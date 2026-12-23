@@ -7,7 +7,7 @@ resource: ../../packages/core/src/OkfitConfig.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T20:04:20Z
+  at: 2026-12-23T01:51:48Z
 tags:
   - architecture
 verified:
@@ -45,7 +45,7 @@ verified:
     at: 2026-12-03T23:14:35Z
 x-okfit-integrity:
   generated:
-    body: 2c7232599037ada9
+    body: 306515b0778c2151
   verified:
     by: human:spencer
     at: 2026-12-03T23:14:35Z
@@ -60,12 +60,15 @@ An explicit `--config <path>` is statted before any layer is built and, if
 present, is the only source — no upward walk, no XDG probe. Otherwise
 discovery proceeds tier by tier:
 
-1. **Project** — each directory from the discovery start up to the
-   filesystem root is checked for `.okfit.toml`, then `okfit.toml`, then
-   `.config/okfit.toml`; the first file found anywhere wins. This walk
-   reaches `$HOME`, so a `~/.config/okfit.toml` (or `~/okfit.toml`,
-   `~/.okfit.toml`) is itself a project-tier file: it shadows the user
-   tier below and anchors every project directory beneath `$HOME` to it.
+1. **Project** — each directory from the discovery start up to the root of
+   the repository that holds it (the nearest directory with a `.git` entry,
+   a directory or a file, whoever owns it) is checked for `.okfit.toml`,
+   then `okfit.toml`, then `.config/okfit.toml`; the first file found wins.
+   A config above the repository is never found. Outside a repository the
+   walk goes on to the filesystem root and so reaches `$HOME`: there a
+   `~/.config/okfit.toml` (or `~/okfit.toml`, `~/.okfit.toml`) is a
+   project-tier file that shadows the user tier below and anchors the
+   directory to `$HOME`.
 2. **XDG** — `$XDG_CONFIG_HOME/okfit/config.toml` and `$XDG_CONFIG_DIRS`.
 3. **Native** — `~/.config/okfit/config.toml`, or the platform-native
    directory: `~/Library/Application Support/okfit/config.toml` on macOS,

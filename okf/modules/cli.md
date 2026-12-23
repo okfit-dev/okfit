@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T04:59:14Z
+  at: 2026-12-23T01:51:48Z
 x-okfit-integrity:
   generated:
-    body: 169bef97cec0fc72
+    body: 910b4963d57ae7e5
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -219,7 +219,7 @@ layer carries only `resolvers: [ConfigResolver.explicitPath(path)]` and
 `xdg: false`, no upward walk, no XDG probe (the user, native and system tiers are still read for
 a `[profiles] allow_code = false`, which holds profile code whatever the flag says). No `--config` -- the layer
 carries `resolvers: [ConfigResolver.upwardWalk({ filenames: [".okfit.toml",
-"okfit.toml", ".config/okfit.toml"], name: "project" })]` and
+"okfit.toml", ".config/okfit.toml"], stopAtMarker: [".git"], name: "project" })]` and
 `systemEtc: true`, landing personal defaults at
 `$XDG_CONFIG_HOME/okfit/config.toml` (`xdg`/`native` stay on their
 defaults) and system defaults at `/etc/okfit/config.toml`. A

@@ -6,7 +6,7 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-20T23:31:39Z
+  at: 2026-12-23T01:51:48Z
 status: stable
 verified:
   - by: human:spencer
@@ -19,7 +19,7 @@ verified:
     at: 2026-11-30T20:00:57Z
 x-okfit-integrity:
   generated:
-    body: ec37f65a96cf5438
+    body: 7f7cb6c380a627a7
   verified:
     by: human:spencer
     at: 2026-11-30T20:00:57Z
@@ -31,10 +31,10 @@ x-okfit-integrity:
 ## Context
 
 Project config follows the config-dir convention (as git-cliff and Tombi
-do): from the discovery start up to the filesystem root, each directory is
-checked for `.okfit.toml`, then `okfit.toml`, then `.config/okfit.toml`,
-and the first file found anywhere wins -- no `.git` probe, no ceiling --
-then XDG, native, and system. The convention replaced an earlier shape
+do): from the discovery start up to the root of the repository that holds
+it, each directory is checked for `.okfit.toml`, then `okfit.toml`, then
+`.config/okfit.toml`, and the first file found wins, then XDG, native, and
+system. The convention replaced an earlier shape
 that hard-coded two project-local filenames (a `config.toml` under
 `.config/okfit/` and `okfit.config.toml`) and offered no path to a third;
 SchemaStore's `fileMatch` hygiene lint also rejects a generic basename
@@ -64,10 +64,24 @@ chain options vary:
   (`machineConfigLayer`, read by `readProjectConfigFile`; [profile code is
   trusted narrowly](profile-code-trust.md)).
 - No `--config`: `resolvers: [ConfigResolver.upwardWalk({ filenames:
-  [".okfit.toml", "okfit.toml", ".config/okfit.toml"], cwd, name: "project"
-  })]`, `systemEtc: true`; `xdg` and `native` stay on `AppConfig.layer`'s own
+  [".okfit.toml", "okfit.toml", ".config/okfit.toml"], cwd, stopAtMarker:
+  [".git"], name: "project" })]`, `systemEtc: true`; `xdg` and `native` stay on `AppConfig.layer`'s own
   defaults, which is what puts personal defaults at
   `$XDG_CONFIG_HOME/okfit/config.toml` and the native probe behind it.
+
+**The walk stops at the repository root**, inclusive: the nearest directory
+that holds a `.git` entry of any kind (a directory, or the file a worktree and
+a submodule have). The entry is looked for on the file system and git is never
+run. A config above the repository belongs to something else, and one planted in
+a shared parent directory is not picked up. Three edges are deliberate:
+
+- **Outside a repository** the walk goes on to the filesystem root, as it always did.
+- **A `.git` another user owns** stops the walk like any other.
+  [Profile code is trusted narrowly](profile-code-trust.md) judges its owner and
+  holds profile code; skipping it would widen the search to directories above it.
+- **A mounted checkout is a repository of its own**, so a command run inside one
+  never takes the consumer's config. `enclosingCheckout` still looks above on
+  purpose, only to say which project declares the checkout.
 
 The `upwardWalk` resolver is named `"project"` so
 `resolveProjectRoot` (`packages/engine/src/config/anchor.ts`) can read
@@ -100,6 +114,12 @@ file is a project-tier overlay](local-config-file.md).
 
 ## Alternatives rejected
 
+Walking to the filesystem root whatever repositories lie on the way was the first
+rule. It let one stray config above a repository (`~/okfit.toml`) anchor every
+project below it that had none. Finding nothing at all outside a repository
+(`requireMarker`) was rejected because okfit also runs in directories that are not
+under git.
+
 Keeping the hand-rolled `projectResolver` plus `ConfigFile.layer` was the
 prior mechanism and still works, but it duplicates logic `AppConfig.layer`
 now owns upstream and it string-matched the discovered path's tail to
@@ -113,7 +133,11 @@ This repo's own config lives at `.config/okfit.toml` and is found from any
 subdirectory with no flag; `init` refuses when any of the three
 project-level names already exists, and refuses (exit 64) to start in a
 subdirectory below an existing project's config unless `--root` (or `--config`)
-says the nested project is deliberate or a `.git` entry makes the directory a
-repository of its own, since the config it wrote would silently shadow the
-parent's for every command run there. Whenever the new config shadows a
-project config above it, `init` prints one stderr note naming it.
+says the nested project is deliberate, since the config it wrote would silently
+shadow the parent's for every command run there. Whenever the new config shadows a
+project config above it, `init` prints one stderr note naming it. A directory that
+is, or lies in, a repository of its own finds no config above that repository, so
+there `init` neither refuses nor prints the note.
+
+A shared config kept above several repositories is no longer found from inside
+them. It goes to `$XDG_CONFIG_HOME/okfit/config.toml`, or is named with `--config`.

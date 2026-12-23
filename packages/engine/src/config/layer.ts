@@ -18,8 +18,14 @@ import { ConfigMalformedError, ConfigPathNotFoundError } from "../errors.js";
  * - `explicitConfigPath` is `None`: `resolvers: [ConfigResolver.upwardWalk({ filenames, ... })]`
  *   carrying C-1's three per-directory candidates (`.okfit.toml`,
  *   `okfit.toml`, `.config/okfit.toml`, directory-major so a child's later
- *   candidate beats a parent's earlier one — C-2's ascent to the filesystem
- *   root is `upwardWalk`'s own default with no `stopAt`), named `"project"`
+ *   candidate beats a parent's earlier one), up to and including the root of
+ *   the repository around the start: the nearest directory, going up the path
+ *   as given (not its real path), where `.git` exists, a directory or a file,
+ *   links followed. It is looked for on the file system, never by running git.
+ *   Outside a repository the walk goes on to the filesystem root. The marker
+ *   counts whoever owns it: `workingRepository.ts` judges ownership and holds
+ *   profile code, and skipping another user's `.git` here would only widen
+ *   the search. The resolver is named `"project"`
  *   so `resolve.ts`/`anchor.ts` can identify it without string-matching a
  *   path tail. `systemEtc` is C-5's `/etc` tier, present unless
  *   `systemConfigDir` overrides its root (tests only — no production call
@@ -72,6 +78,7 @@ export const buildConfigLayer = (options: {
 					ConfigResolver.upwardWalk({
 						filenames: [".okfit.toml", "okfit.toml", ".config/okfit.toml"],
 						cwd: options.discoveryCwd,
+						stopAtMarker: [".git"],
 						name: "project",
 					}),
 				],

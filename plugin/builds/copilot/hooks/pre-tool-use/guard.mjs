@@ -10693,7 +10693,10 @@ const GIT_VALUE_OPTIONS = /* @__PURE__ */ new Set([
 	"--git-dir",
 	"--work-tree",
 	"--namespace",
-	"--super-prefix"
+	"--super-prefix",
+	"--attr-source",
+	"--shallow-file",
+	"--config-env"
 ]);
 const gitReads = (words) => {
 	for (let i = 1; i < words.length; i++) {
@@ -10708,6 +10711,59 @@ const gitReads = (words) => {
 		return !(word === "grep" && words.slice(i + 1).some((arg) => arg !== void 0 && /^(?:-O|--open-files-in-pager)/.test(arg)));
 	}
 	return false;
+};
+const GH_REQUESTS = /* @__PURE__ */ new Set([
+	"api",
+	"browse",
+	"issue",
+	"label",
+	"pr",
+	"release",
+	"repo",
+	"run",
+	"search",
+	"workflow"
+]);
+const gitSubcommandAt = (words) => {
+	let at = 1;
+	for (let word = words[at]; word !== void 0; word = words[at]) {
+		if (!word.startsWith("-")) return at;
+		at += GIT_VALUE_OPTIONS.has(word) || word === "-c" ? 2 : 1;
+	}
+	return words.length;
+};
+const GIT_BUILTINS = /* @__PURE__ */ new Set([
+	...GIT_READERS,
+	"add",
+	"apply",
+	"branch",
+	"checkout",
+	"cherry-pick",
+	"clean",
+	"commit",
+	"fetch",
+	"init",
+	"ls-remote",
+	"merge",
+	"mv",
+	"pull",
+	"push",
+	"remote",
+	"reset",
+	"restore",
+	"revert",
+	"rm",
+	"stash",
+	"switch",
+	"tag",
+	"worktree"
+]);
+const GIT_CONFIG_WORD = /^(?:-c|--config-env(?:=|$))/;
+const GIT_PROGRAM_OPTION = /^--(?:rec|e|u)/;
+const withoutGitDirectories = (words) => {
+	const end = gitSubcommandAt(words);
+	if (!GIT_BUILTINS.has(words[end] ?? "") || words.slice(1, end).some((word) => GIT_CONFIG_WORD.test(word ?? "")) || words.slice(end + 1).some((word) => GIT_PROGRAM_OPTION.test(word ?? ""))) return words;
+	return words.map((word, i) => i > 0 && i < end && (GIT_VALUE_OPTIONS.has(words[i - 1] ?? "") || GIT_VALUE_OPTIONS.has(word?.split("=")[0] ?? "")) ? "" : word);
 };
 const PRINTERS = /* @__PURE__ */ new Set(["echo", "printf"]);
 const INTERPRETERS = /* @__PURE__ */ new Set([
@@ -10882,20 +10938,36 @@ const envSplitStrings = (words) => {
 };
 const gitConfigCommands = (words) => {
 	const commands = [];
-	const take = (pair) => {
+	const at = gitSubcommandAt(words);
+	const alias = words[at] ?? "";
+	const plainKey = `alias.${alias}`.toLowerCase();
+	const run = /* @__PURE__ */ new Map();
+	const take = (pair, beforeSubcommand) => {
 		const equals = pair?.indexOf("=") ?? -1;
 		if (pair === void 0 || equals < 0) return;
 		const value = pair.slice(equals + 1);
-		if (value.startsWith("!") || /\s/.test(value)) commands.push(value.startsWith("!") ? value.slice(1) : value);
+		const key = pair.slice(0, equals);
+		const plain = key.length === plainKey.length && key.toLowerCase() === plainKey;
+		const long = /^alias\.(.*)\.command$/is.exec(key)?.[1] === alias;
+		if (beforeSubcommand && value.startsWith("!") && (plain || long)) run.set(plain ? "plain" : "long", value.slice(1));
+		if (value.startsWith("!")) commands.push(value.slice(1));
+		else if (/\s/.test(value)) commands.push(value);
 	};
 	for (let i = 1; i < words.length; i++) {
 		const word = words[i];
 		if (word === void 0) continue;
-		if (word === "-c") take(words[i + 1]);
-		else if (/^-c./.test(word) && !word.startsWith("--")) take(word.slice(2));
+		if (word === "-c" || word === "--config") take(words[i + 1], i < at);
+		else if (/^-c./.test(word) && !word.startsWith("--")) take(word.slice(2), i < at);
+		else if (word.startsWith("--config=")) take(word.slice(9), i < at);
+		else if (word === "--upload-pack" || word === "-u" && alias === "clone") commands.push(words[i + 1] ?? "");
+		else if (word.startsWith("--upload-pack=")) commands.push(word.slice(14));
 		else if (word.startsWith("-O") && word.length > 2) commands.push(word.slice(2));
 		else if (word.startsWith("--open-files-in-pager=")) commands.push(word.slice(22));
 		else if (word.startsWith("alias.") && !word.includes("=") && words[i + 1]?.startsWith("!")) commands.push(words[i + 1].slice(1));
+	}
+	if (run.size > 0) {
+		const given = words.slice(at + 1).map((word) => word === void 0 ? "\"$_\"" : `'${word.replaceAll("'", "'\\''")}'`).join(" ");
+		for (const command of run.values()) commands.push(`${command} ${given}`);
 	}
 	return commands;
 };
@@ -10909,7 +10981,10 @@ const segmentFinding = (segment, nested, source) => {
 	const name = getOrUndefined(command.name);
 	const base = name === void 0 ? void 0 : baseName(name);
 	const reader = base !== void 0 && (READERS.has(base) || base === "git" && gitReads([name, ...command.args.map(literalOf)]));
-	const printer = base !== void 0 && PRINTERS.has(base);
+	const ghWords = name === "gh" ? command.args.map(literalOf) : [];
+	const ghGit = ghWords.indexOf("--");
+	const ghRequest = GH_REQUESTS.has(ghWords[0] ?? "");
+	const printer = base !== void 0 && (PRINTERS.has(base) || ghGit < 0 && ghRequest);
 	if (segment.assignments.some((assignment) => assignment.name === VARIABLE)) return "trusted-roots";
 	if (!reader) {
 		const assigning = command.wrappers.includes("env") || base !== void 0 && ASSIGNERS.has(base);
@@ -10957,14 +11032,20 @@ const segmentFinding = (segment, nested, source) => {
 		for (const word of words.slice(1)) if (word !== void 0 && word !== "") lines.push(word);
 	}
 	if (base === "git") lines.push(...gitConfigCommands(words));
+	if (ghGit >= 0) lines.push(...gitConfigCommands([
+		"git",
+		"clone",
+		...ghWords.slice(ghGit + 1)
+	]));
 	for (const text of lines) {
 		const found = nested(text);
 		if (found !== void 0) return found;
 	}
 	if (name === void 0 && command.args.length > 0 && words.includes("trust") && !readOnly(words)) return "trust";
 	const trustFrom = runsTrustFrom(words);
-	for (let i = 0; i < words.length; i++) {
-		const word = words[i];
+	const named = base === "git" ? withoutGitDirectories(words) : ghRequest && ghGit >= 0 ? words.map((word, i) => i > 0 && i <= ghGit ? "" : word) : words;
+	for (let i = 0; i < named.length; i++) {
+		const word = named[i];
 		if (word !== void 0 && (namesOkfit(word) || underOkfitPackage(word)) && trustFrom(i + 1)) return "trust";
 	}
 	if (base !== void 0 && RUNNERS.has(base) && words.includes(void 0) && words.includes("trust") && !readOnly(words)) return "trust";

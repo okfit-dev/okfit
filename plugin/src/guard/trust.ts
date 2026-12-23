@@ -131,6 +131,9 @@ const GIT_VALUE_OPTIONS: ReadonlySet<string> = new Set([
 	"--work-tree",
 	"--namespace",
 	"--super-prefix",
+	"--attr-source",
+	"--shallow-file",
+	"--config-env",
 ]);
 
 /**
@@ -154,6 +157,98 @@ const gitReads = (words: ReadonlyArray<string | undefined>): boolean => {
 		);
 	}
 	return false;
+};
+
+/**
+ * Subcommands of `gh` that pass their words to GitHub or print them: a word such as the repository `okfit-dev/okfit` is no
+ * command. Words after `--` are not covered (`gh repo clone x -- -c core.sshCommand=…` hands them to git). Left out are `codespace` (which runs a command on another machine), `alias`,
+ * `extension` and any name that may be an extension's.
+ */
+const GH_REQUESTS: ReadonlySet<string> = new Set([
+	"api",
+	"browse",
+	"issue",
+	"label",
+	"pr",
+	"release",
+	"repo",
+	"run",
+	"search",
+	"workflow",
+]);
+
+/**
+ * The index of a `git`'s subcommand, the first word after its global options; the number of words when there is none, or when a
+ * word before it cannot be read.
+ */
+const gitSubcommandAt = (words: ReadonlyArray<string | undefined>): number => {
+	let at = 1;
+	for (let word = words[at]; word !== undefined; word = words[at]) {
+		if (!word.startsWith("-")) return at;
+		at += GIT_VALUE_OPTIONS.has(word) || word === "-c" ? 2 : 1;
+	}
+	return words.length;
+};
+
+/**
+ * Subcommands git defines and that start no program their arguments name, but for `GIT_PROGRAM_OPTION`. Git ignores an alias with the name of one, so what
+ * follows is an argument however the aliases are set (a config file, `GIT_CONFIG_*`, an earlier `git config`).
+ */
+const GIT_BUILTINS: ReadonlySet<string> = new Set([
+	...GIT_READERS,
+	"add",
+	"apply",
+	"branch",
+	"checkout",
+	"cherry-pick",
+	"clean",
+	"commit",
+	"fetch",
+	"init",
+	"ls-remote",
+	"merge",
+	"mv",
+	"pull",
+	"push",
+	"remote",
+	"reset",
+	"restore",
+	"revert",
+	"rm",
+	"stash",
+	"switch",
+	"tag",
+	"worktree",
+]);
+
+/** A `git` word that sets a config value for this run: `-c k=v`, `-ck=v`, `--config-env k=VAR`, `--config-env=k=VAR`. */
+const GIT_CONFIG_WORD = /^(?:-c|--config-env(?:=|$))/;
+
+/**
+ * An option of `push`, `fetch`, `pull` or `ls-remote` that names a program git starts: `--receive-pack`, `--exec`,
+ * `--upload-pack` and every abbreviation git takes for one. Some other options match too, which only keeps the strict reading.
+ */
+const GIT_PROGRAM_OPTION = /^--(?:rec|e|u)/;
+
+/**
+ * The words of a `git` with the directories its global options name (`-C ~/work/okfit`, `--git-dir=/w/okfit`) blanked, so none
+ * is taken for the CLI. Nothing is blanked when a config value is set before the subcommand, or when the subcommand is not one of
+ * `GIT_BUILTINS`: it can be an alias, which can reach the CLI in ways this file does not follow, so every word counts then.
+ * The same holds for an option that names a program, which git runs with the repository's name added.
+ */
+const withoutGitDirectories = (words: ReadonlyArray<string | undefined>): ReadonlyArray<string | undefined> => {
+	const end = gitSubcommandAt(words);
+	if (
+		!GIT_BUILTINS.has(words[end] ?? "") ||
+		words.slice(1, end).some((word) => GIT_CONFIG_WORD.test(word ?? "")) ||
+		words.slice(end + 1).some((word) => GIT_PROGRAM_OPTION.test(word ?? ""))
+	)
+		return words;
+	return words.map((word, i) =>
+		i > 0 && i < end && (GIT_VALUE_OPTIONS.has(words[i - 1] ?? "") || GIT_VALUE_OPTIONS.has(word?.split("=")[0] ?? ""))
+			? ""
+			: word,
+	);
 };
 
 /** Readers that also print their words: harmless for `okfit trust`, not for a line they append to a shell's rc file. */
@@ -407,28 +502,51 @@ const envSplitStrings = (words: ReadonlyArray<string | undefined>): ReadonlyArra
 
 /**
  * The command lines a git word holds: the value of `-c key=value` (or `-ckey=value`), which can name a pager, an editor or
- * a `!` alias that runs a shell command, the program `git grep -O` opens its matches in, and the command of
- * `git config alias.x '!cmd'`. A value with no blank and no `!` is
- * skipped: it names a program by itself and is no command line.
+ * a `!` alias that runs a shell command, the same pair after `git clone --config`, the program of `--upload-pack` (`-u` for
+ * `clone`), the program `git grep -O` opens its matches in, and the command of `git config alias.x '!cmd'`. A value with no blank and no `!` is
+ * skipped: it names a program by itself and is no command line. Git runs the alias the subcommand names with
+ * the words after it added, so those are added here to that alias alone, the last one given (to add them to every pair would cost
+ * the square of the command's length).
  */
 const gitConfigCommands = (words: ReadonlyArray<string | undefined>): ReadonlyArray<string> => {
 	const commands: Array<string> = [];
-	const take = (pair: string | undefined): void => {
+	const at = gitSubcommandAt(words);
+	const alias = words[at] ?? "";
+	// Lower-cased once: the name can be as long as the command, and so can the list of pairs.
+	const plainKey = `alias.${alias}`.toLowerCase();
+	const run = new Map<string, string>();
+	const take = (pair: string | undefined, beforeSubcommand: boolean): void => {
 		const equals = pair?.indexOf("=") ?? -1;
 		if (pair === undefined || equals < 0) return;
 		const value = pair.slice(equals + 1);
-		if (value.startsWith("!") || /\s/.test(value)) commands.push(value.startsWith("!") ? value.slice(1) : value);
+		// `alias.x` ignores case; the name in `alias.x.command` does not.
+		const key = pair.slice(0, equals);
+		const plain = key.length === plainKey.length && key.toLowerCase() === plainKey;
+		const long = /^alias\.(.*)\.command$/is.exec(key)?.[1] === alias;
+		if (beforeSubcommand && value.startsWith("!") && (plain || long)) run.set(plain ? "plain" : "long", value.slice(1));
+		if (value.startsWith("!")) commands.push(value.slice(1));
+		else if (/\s/.test(value)) commands.push(value);
 	};
 	for (let i = 1; i < words.length; i++) {
 		const word = words[i];
 		if (word === undefined) continue;
-		if (word === "-c") take(words[i + 1]);
-		else if (/^-c./.test(word) && !word.startsWith("--")) take(word.slice(2));
+		if (word === "-c" || word === "--config") take(words[i + 1], i < at);
+		else if (/^-c./.test(word) && !word.startsWith("--")) take(word.slice(2), i < at);
+		else if (word.startsWith("--config=")) take(word.slice("--config=".length), i < at);
+		else if (word === "--upload-pack" || (word === "-u" && alias === "clone")) commands.push(words[i + 1] ?? "");
+		else if (word.startsWith("--upload-pack=")) commands.push(word.slice("--upload-pack=".length));
 		else if (word.startsWith("-O") && word.length > 2) commands.push(word.slice(2));
 		else if (word.startsWith("--open-files-in-pager=")) commands.push(word.slice("--open-files-in-pager=".length));
 		else if (word.startsWith("alias.") && !word.includes("=") && words[i + 1]?.startsWith("!")) {
 			commands.push((words[i + 1] as string).slice(1));
 		}
+	}
+	if (run.size > 0) {
+		const given = words
+			.slice(at + 1)
+			.map((word) => (word === undefined ? '"$_"' : `'${word.replaceAll("'", "'\\''")}'`))
+			.join(" ");
+		for (const command of run.values()) commands.push(`${command} ${given}`);
 	}
 	return commands;
 };
@@ -447,7 +565,11 @@ const segmentFinding = (
 	const base = name === undefined ? undefined : baseName(name);
 	const reader =
 		base !== undefined && (READERS.has(base) || (base === "git" && gitReads([name, ...command.args.map(literalOf)])));
-	const printer = base !== undefined && PRINTERS.has(base);
+	// `gh` by its own name only: a path (`./gh`) can be any program.
+	const ghWords = name === "gh" ? command.args.map(literalOf) : [];
+	const ghGit = ghWords.indexOf("--");
+	const ghRequest = GH_REQUESTS.has(ghWords[0] ?? "");
+	const printer = base !== undefined && (PRINTERS.has(base) || (ghGit < 0 && ghRequest));
 
 	// An assignment prefix (`OKFIT_TRUSTED_ROOTS=* okfit validate`, or on its own).
 	if (segment.assignments.some((assignment) => assignment.name === VARIABLE)) return "trusted-roots";
@@ -522,6 +644,7 @@ const segmentFinding = (
 	}
 	if (base === "trap") for (const word of words.slice(1)) if (word !== undefined && word !== "") lines.push(word);
 	if (base === "git") lines.push(...gitConfigCommands(words));
+	if (ghGit >= 0) lines.push(...gitConfigCommands(["git", "clone", ...ghWords.slice(ghGit + 1)]));
 	for (const text of lines) {
 		const found = nested(text);
 		if (found !== undefined) return found;
@@ -531,8 +654,14 @@ const segmentFinding = (
 	if (name === undefined && command.args.length > 0 && words.includes("trust") && !readOnly(words)) return "trust";
 
 	const trustFrom = runsTrustFrom(words);
-	for (let i = 0; i < words.length; i++) {
-		const word = words[i];
+	const named =
+		base === "git"
+			? withoutGitDirectories(words)
+			: ghRequest && ghGit >= 0
+				? words.map((word, i) => (i > 0 && i <= ghGit ? "" : word))
+				: words;
+	for (let i = 0; i < named.length; i++) {
+		const word = named[i];
 		if (word !== undefined && (namesOkfit(word) || underOkfitPackage(word)) && trustFrom(i + 1)) return "trust";
 	}
 

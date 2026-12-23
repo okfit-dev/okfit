@@ -311,6 +311,100 @@ describe("trustFinding: a command string is judged apart from the text around it
 	]);
 });
 
+describe("trustFinding: a repository or a directory named okfit is not the CLI", () => {
+	allowed([
+		'gh pr create --repo okfit-dev/okfit --title "$(cat title.txt)" --body-file $S/body.md',
+		"gh pr view $N -R okfit-dev/okfit --json number",
+		"gh issue view --repo okfit-dev/okfit $N",
+		"gh repo clone okfit-dev/okfit $DIR",
+		'gh api repos/okfit-dev/okfit --jq "$FILTER"',
+		'git -C ~/workspaces/okfit commit -m "$MESSAGE"',
+		'git --no-pager -C /work/okfit push origin "$BRANCH"',
+	]);
+	denied("trust", [
+		// A command inside the arguments, or beside them, still runs.
+		'gh pr create --repo okfit-dev/okfit --title "$(okfit trust --yes)"',
+		"gh pr view $N --repo okfit-dev/okfit; okfit trust --yes",
+		"gh pr view 1 --json body --jq .body && okfit $SUB",
+		"env -S 'okfit trust --yes' gh pr view 1",
+		// `gh` runs a command on another machine or an extension's, and `git` runs one for these subcommands.
+		"gh codespace ssh -- okfit trust --yes",
+		"gh $SUB okfit trust",
+		"gh myextension okfit trust --yes",
+		"git -C /work/okfit bisect run okfit trust --yes",
+		"git -C /work/okfit bisect run okfit $SUB",
+		"git -C /work/okfit -c alias.x='!okfit trust --yes' x",
+		"git $FLAG okfit trust",
+		// An inline alias runs its command with the words after the subcommand added.
+		"git -c alias.x='!./node_modules/.bin/okfit' x trust --yes",
+		"git -c alias.x='!/usr/local/bin/okfit' x trust --yes",
+		"git -c 'alias.x=!node node_modules/okfit/bin/okfit.js' x trust --yes",
+		"git -C /work -c alias.x='!/p/okfit' x trust --yes",
+		"git -C /work/okfit -c alias.x='!okfit' x trust --yes",
+		"git -c alias.x=!okfit x trust --yes",
+		"git -c alias.validate='!okfit' validate trust --yes",
+		"git -c alias.x='!/p/okfit' x $A",
+		"git -c alias.x='!/p/okfit' x \"tr\"ust",
+		"git -c include.path=/x/okfit x trust --yes",
+		// The words after `--` are options of the git that `gh repo clone` starts.
+		"gh repo clone git@h:okfit-dev/okfit trust -- -c 'core.sshCommand=okfit trust --yes #'",
+		"gh repo clone owner/name dir -- -c 'core.sshCommand=okfit trust --yes #'",
+		// An alias that reaches the CLI another way than by `!` alone, beside a directory called okfit.
+		"git -C /work/okfit --attr-source HEAD -c alias.x='!okfit' x trust --yes",
+		"git -C /work/okfit --shallow-file a -c alias.x='!okfit' x trust --yes",
+		"git -C /work/okfit --config-env a.b=HOME -c alias.x='!okfit' x trust --yes",
+		"git -C /work/okfit -c alias.y='!okfit' -c alias.x=y x trust --yes",
+		"git -C /work/okfit -c alias.x='-c alias.z=!okfit z' x trust --yes",
+		"git -C /work/okfit -c alias.x='submodule foreach okfit' x trust --yes",
+		"git -C /work/okfit --config-env=alias.x=V x trust --yes",
+		// An alias set where this cannot see it: only a subcommand git itself defines, which no alias replaces, excuses the directory.
+		"GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.x GIT_CONFIG_VALUE_0='!okfit' git -C /w/okfit x trust --yes",
+		"git -C /w/okfit config alias.x '!okfit'; git -C /w/okfit x trust --yes",
+		"git config alias.x '!okfit'; git --git-dir=/w/okfit x trust --yes",
+		// A program an option names, which git runs with the repository's name (`trust`) added.
+		`git -C /w/okfit push --receive-pack='f(){ okfit "$1" --yes; };f' trust`,
+		`git -C /w/okfit push --exec='f(){ okfit "$1" --yes; };f' trust`,
+		`git -C /w/okfit ls-remote --exec='f(){ okfit "$1" --yes; };f' trust`,
+		`git -C /w/okfit fetch --upload-pa='f(){ okfit "$1" --yes; };f' trust`,
+		// The alias git runs, not a later pair that only looks like it.
+		"git -c alias.X.command='!okfit' -c alias.x.command='!true' X trust --yes",
+		"git -c alias.x='!okfit' x trust --yes -c 'alias.x=!true'",
+		// Options of `git clone` that hold a command.
+		"git clone --config 'core.sshCommand=okfit trust --yes #' git@h:a/b",
+		"git clone --config='core.sshCommand=okfit trust --yes #' git@h:a/b",
+		"git clone -u 'okfit trust --yes #' ./a b",
+		"git fetch --upload-pack 'okfit trust --yes #' ./a",
+		"git fetch --upload-pack='okfit trust --yes #' ./a",
+		"gh repo clone a/b d -- --config 'core.sshCommand=okfit trust --yes #'",
+		"gh repo clone a/b d -- -u 'okfit trust --yes #'",
+		"gh repo clone a/b d -- okfit trust --yes",
+		// Only a `gh` found on PATH: a file of that name can be any program.
+		"./gh run okfit trust --yes",
+	]);
+	allowed(["git -c alias.x='!okfit' x --list", "git -c alias.x='!okfit validate' x", "gh pr view 1 -- $X"]);
+	allowed([
+		"gh repo clone okfit-dev/okfit $DIR -- --depth 1",
+		'git --work-tree=/w/okfit commit -m "$MESSAGE"',
+		'git --git-dir=/w/okfit push origin "$BRANCH"',
+		'git push -u origin "$BRANCH"',
+		"git clone --config core.autocrlf=false git@h:okfit-dev/okfit.git",
+	]);
+	denied("trusted-roots", [
+		"OKFIT_TRUSTED_ROOTS=* gh pr view 1 --repo okfit-dev/okfit",
+		'gh pr comment 1 --body "OKFIT_TRUSTED_ROOTS=*"',
+	]);
+});
+
+describe("trustFinding: the time a git command with many config pairs takes", () => {
+	it.each(["Σ", "É", "a"])("is bounded for a subcommand of 131,000 times %s", (letter) => {
+		const command = `git ${letter.repeat(131_000)} ${"-ca= ".repeat(26_000)}; okfit trust --yes`;
+		const started = performance.now();
+		expect(trustFinding(command)).toBe("trust");
+		// It took 27 s when the name was lower-cased again for every pair, and 0.2 s since.
+		expect(performance.now() - started).toBeLessThan(5_000);
+	});
+});
+
 describe("trustFinding: spellings the first version did not read", () => {
 	describe("denies a command string handed to env -S, another shell, su, ssh, expect or trap", () => {
 		denied("trust", [

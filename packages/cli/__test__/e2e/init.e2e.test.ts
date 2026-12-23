@@ -833,7 +833,8 @@ describe("okfit init inside an existing project", () => {
 	});
 
 	// A directory that is its own repository is a separate project: a `.git` entry (directory, or a file as a submodule or
-	// worktree has) at the directory or between it and the parent project's root (exclusive) is a boundary.
+	// worktree has) at the directory or between it and the parent project's root (exclusive) is a boundary. Discovery stops
+	// there too, so the new config shadows nothing and no note is printed.
 	describe("a git repository of its own is a boundary", () => {
 		const GIT_FORMS = [
 			["directory", async (dir: string) => mkdir(`${dir}/.git`)],
@@ -842,19 +843,26 @@ describe("okfit init inside an existing project", () => {
 
 		describe.each(GIT_FORMS)(".git as a %s at the directory", (_form, mark) => {
 			it.each(MODES.map((args) => [args.join(" "), args] as const))(
-				"%s proceeds with the shadow note",
+				"%s proceeds, and says nothing about the config above the repository",
 				async (_name, args) => {
 					const { cwd, env } = await parentProject("okfit.toml", SINGLE);
 					await mark(`${cwd}/sub`);
 					const result = await withServices(runOkfit([...args], { cwd: `${cwd}/sub`, env: baseEnv(env) }));
 					assert.strictEqual(result.exitCode, 0, result.stderr);
-					assert.include(
-						result.stderr,
-						`note: the new config in ${cwd}/sub shadows ${cwd}/okfit.toml for commands run under it\n`,
-					);
-					assert.strictEqual((result.stderr.match(/note:/g) ?? []).length, 1);
+					assert.notInclude(result.stderr, "note:");
 				},
 			);
+
+			it("--config naming a config in it says nothing about the config above the repository", async () => {
+				const { cwd, env } = await parentProject("okfit.toml", SINGLE);
+				await mark(`${cwd}/sub`);
+				await writeFile(`${cwd}/sub/custom.toml`, SINGLE);
+				const result = await withServices(
+					runOkfit(["init", "--config", "sub/custom.toml"], { cwd, env: baseEnv(env) }),
+				);
+				assert.strictEqual(result.exitCode, 0, result.stderr);
+				assert.notInclude(result.stderr, "note:");
+			});
 		});
 
 		it("a .git above the directory but below the project root counts", async () => {
@@ -863,7 +871,7 @@ describe("okfit init inside an existing project", () => {
 			await mkdir(`${cwd}/sub/.git`);
 			const result = await withServices(runOkfit(["init"], { cwd: `${cwd}/sub/deep`, env: baseEnv(env) }));
 			assert.strictEqual(result.exitCode, 0, result.stderr);
-			assert.include(result.stderr, `note: the new config in ${cwd}/sub/deep shadows ${cwd}/okfit.toml`);
+			assert.notInclude(result.stderr, "note:");
 			assert.deepStrictEqual((await readdir(`${cwd}/sub/deep`)).sort(), [".config", ".gitignore", "okf"]);
 		});
 
@@ -876,6 +884,27 @@ describe("okfit init inside an existing project", () => {
 			assert.deepStrictEqual(await treeSnapshot(cwd), before);
 		});
 
+		it("a declared checkout is initialised as its own project, and says which config declares it", async () => {
+			const { cwd, env } = await parentProject(
+				"okfit.toml",
+				`${SINGLE}\n[checkouts.shared]\nrepo = "acme/shared"\npath = "bundles/shared"\naccess = "read"\n`,
+			);
+			await mkdir(`${cwd}/bundles/shared/.git`, { recursive: true });
+			const result = await withServices(
+				runOkfit(["init", "--knowledge-repo"], { cwd: `${cwd}/bundles/shared`, env: baseEnv(env) }),
+			);
+			assert.strictEqual(result.exitCode, 0, result.stderr);
+			assert.include(result.stderr, 'lies inside checkout "shared", declared by');
+			assert.notInclude(result.stderr, "shadows");
+			// A config of the checkout's own that the new one shadows does not hide which checkout this is.
+			const nested = await withServices(
+				runOkfit(["init", "--root", "new"], { cwd: `${cwd}/bundles/shared`, env: baseEnv(env) }),
+			);
+			assert.strictEqual(nested.exitCode, 0, nested.stderr);
+			assert.include(nested.stderr, 'lies inside checkout "shared", declared by');
+			assert.include(nested.stderr, "shadows");
+		});
+
 		it("an empty mounted knowledge repository checkout inside a consumer can be initialised", async () => {
 			const { cwd, env } = await parentProject("okfit.toml", SINGLE);
 			await mkdir(`${cwd}/bundles/shared/.git`, { recursive: true });
@@ -883,10 +912,7 @@ describe("okfit init inside an existing project", () => {
 				runOkfit(["init", "--knowledge-repo"], { cwd: `${cwd}/bundles/shared`, env: baseEnv(env) }),
 			);
 			assert.strictEqual(result.exitCode, 0, result.stderr);
-			assert.strictEqual(
-				result.stderr,
-				`note: the new config in ${cwd}/bundles/shared shadows ${cwd}/okfit.toml for commands run under it\n`,
-			);
+			assert.strictEqual(result.stderr, "");
 			assert.include(await readFile(`${cwd}/bundles/shared/okfit.toml`, "utf8"), "[bundle_set]");
 		});
 	});

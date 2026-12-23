@@ -35,8 +35,8 @@ resolver chain:
   the flag.
 - **No `--config`:** `AppConfig.layer` with
   `resolvers: [ConfigResolver.upwardWalk({ filenames: [".okfit.toml",
-  "okfit.toml", ".config/okfit.toml"], cwd, name: "project" })]` (C-1/C-2,
-  ascending to the filesystem root) plus its own `systemEtc` tier (C-5,
+  "okfit.toml", ".config/okfit.toml"], cwd, stopAtMarker: [".git"], name: "project" })]` (C-1/C-2,
+  ascending to the repository root, or to the filesystem root outside a repository) plus its own `systemEtc` tier (C-5,
   `/etc/okfit/config.toml`, Linux and macOS only) and its default `xdg`/
   `native` tiers (C-4) — personal defaults at
   `$XDG_CONFIG_HOME/okfit/config.toml`, then the native probe.

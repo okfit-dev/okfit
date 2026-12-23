@@ -7,6 +7,10 @@
 * Updated Profile code runs only where the consumer's own config lets it, and false wins
 * Updated VS Code Extension
 * Updated okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale
+* Updated Agent plugin hooks contract
+* Updated CLI
+* Updated Config discovery is assembled through AppConfig.layer, not a hand-rolled resolver chain
+* Updated okfit config file schema
 
 ## 2026-12-22
 

@@ -193,6 +193,67 @@ describe("buildConfigLayer", () => {
 		}).pipe(Effect.scoped),
 	);
 
+	/** A project `outer` with a config, a directory `outer/repo/deep`, and `mark` run on `outer/repo`. */
+	const nestedRepository = (mark: (repo: string) => Promise<unknown>) =>
+		Effect.gen(function* () {
+			const root = yield* acquireTempDir();
+			const outer = join(root, "outer");
+			const repo = join(outer, "repo");
+			const deep = join(repo, "deep");
+			yield* Effect.promise(async () => {
+				await mkdir(deep, { recursive: true });
+				await writeFile(join(outer, "okfit.toml"), 'bundle.path = "outer"\n', "utf8");
+				await mark(repo);
+			});
+			return { root, outer, repo, deep };
+		});
+	const REPOSITORY_FORMS = [
+		{ form: "directory", mark: (repo: string) => mkdir(join(repo, ".git")) },
+		{ form: "file", mark: (repo: string) => writeFile(join(repo, ".git"), "gitdir: /elsewhere\n", "utf8") },
+	] as const;
+
+	for (const { form, mark } of REPOSITORY_FORMS) {
+		it.effect(`stops at the repository root (.git as a ${form}): a config above it is not found`, () =>
+			Effect.gen(function* () {
+				const { root, repo, deep } = yield* nestedRepository(mark);
+				assert.deepStrictEqual(yield* discoverIn(root, { discoveryCwd: deep, systemConfigDir: join(root, "etc") }), []);
+				assert.deepStrictEqual(yield* discoverIn(root, { discoveryCwd: repo, systemConfigDir: join(root, "etc") }), []);
+			}).pipe(Effect.scoped),
+		);
+
+		it.effect(`finds a config at the repository root itself (.git as a ${form})`, () =>
+			Effect.gen(function* () {
+				const { root, repo, deep } = yield* nestedRepository(mark);
+				yield* Effect.promise(() => mkdir(join(repo, ".config")));
+				const winner = join(repo, ".config", "okfit.toml");
+				yield* Effect.promise(() => writeFile(winner, 'bundle.path = "repo"\n', "utf8"));
+				const sources = yield* discoverIn(root, { discoveryCwd: deep });
+				assert.strictEqual(sources[0]?.path, winner);
+				assert.strictEqual(sources[0]?.match?.dir, repo);
+			}).pipe(Effect.scoped),
+		);
+	}
+
+	it.effect("still reaches the user's own config from inside a repository that has none", () =>
+		Effect.gen(function* () {
+			const { root, deep } = yield* nestedRepository((repo) => mkdir(join(repo, ".git")));
+			yield* Effect.promise(() => mkdir(join(root, "xdg", "okfit"), { recursive: true }));
+			const winner = join(root, "xdg", "okfit", "config.toml");
+			yield* Effect.promise(() => writeFile(winner, 'bundle.path = "xdg"\n', "utf8"));
+			const sources = yield* discoverIn(root, { discoveryCwd: deep });
+			assert.strictEqual(sources[0]?.path, winner);
+			assert.strictEqual(sources[0]?.resolver, "xdg");
+		}).pipe(Effect.scoped),
+	);
+
+	it.effect("outside any repository the walk goes on past the start, as before", () =>
+		Effect.gen(function* () {
+			const { root, outer, deep } = yield* nestedRepository(() => Promise.resolve());
+			const sources = yield* discoverIn(root, { discoveryCwd: deep });
+			assert.strictEqual(sources[0]?.path, join(outer, "okfit.toml"));
+		}).pipe(Effect.scoped),
+	);
+
 	// K-63/C-1: `Walker.findUpward`'s own test proved this for the deleted
 	// hand-rolled `projectResolver`; `ConfigResolver.upwardWalk`'s error
 	// channel is `never` by the interface's own contract
