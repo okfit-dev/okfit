@@ -14,7 +14,7 @@ may act on is `okf/decisions/cli-acts-on-every-writable-bundle.md`.
 
 `okfit context` prints the same orientation data (project root, bundle
 root, config path, profile, vocabulary, and the engine's `checks` with each
-one's status, the `config_states`, `profile_source`, the profile's `codes`, and each type's `origin` and `scaffold`)
+one's status, the `config_states`, `profile_source`, the profile's `codes`, and each type's `origin` and `scaffold`, and the checkout another project declares around this one)
 without loading the bundle — cheap
 enough for a Claude Code hook to call on every session and every in-bundle
 write.

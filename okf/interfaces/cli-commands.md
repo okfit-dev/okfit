@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T01:51:48Z
+  at: 2026-12-23T02:04:38Z
 tags:
   - architecture
 verified:
@@ -69,7 +69,7 @@ verified:
     at: 2026-12-13T19:27:27Z
 x-okfit-integrity:
   generated:
-    body: a713dbb9bd7fc24b
+    body: 8c9d2fdcaf14ed20
   verified:
     by: human:spencer
     at: 2026-12-13T19:27:27Z
@@ -212,6 +212,12 @@ Per command, over several bundles:
   unchanged. The state agrees with `okfit bundles`: a declaration the list reports as invalid is `invalid`
   (`blocked: config`) and a missing submodule with a left-over module directory is `not-mounted` with
   `blocked: leftover-module` (git is asked only about that case; a failure to ask keeps the resolver's view).
+- **`context` names the checkout the project itself lies in** when a config above it declares one (`enclosing_checkout`
+  in the JSON envelope, an `inside checkout:` line under the project root in human output): `name`, `path` (absolute),
+  `access`, `config` (the file that declares it) and `sources` (every file read for the answer: the project config and
+  its local file). `access` is `read` when that checkout, or one around it, is mounted read-only. The key is omitted when
+  there is none. Discovery stops at the repository root, so nothing else in the envelope says that another project mounts
+  this one. okfit's own commands still act on the checkout as its own project and do not consult this access.
 
 Exit `64` (a refused request, [Exit codes are a fixed six-value total
 order](../decisions/cli-exit-codes.md)): an unknown `--bundle`; a write (`sync`

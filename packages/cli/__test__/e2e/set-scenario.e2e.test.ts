@@ -185,6 +185,27 @@ describe("the bundle set, end to end", () => {
 		}),
 	);
 
+	it.effect("context reports the checkout around the project, in JSON and in text, and only there", () =>
+		Effect.gen(function* () {
+			const { cwd, env } = yield* scenario;
+			const at = (dir: string, ...args: ReadonlyArray<string>) =>
+				runOkfit(["context", ...args], { cwd: dir, env }).pipe(Effect.provide(TestPlatform));
+			const kit = join(cwd, "bundles", "shared", "kit");
+			const inside = JSON.parse((yield* at(kit, "--format", "json")).stdout);
+			assert.deepStrictEqual(inside.enclosing_checkout, {
+				name: "shared",
+				path: join(cwd, "bundles", "shared"),
+				access: "read-write",
+				config: join(cwd, "okfit.toml"),
+				sources: [join(cwd, "okfit.toml"), join(cwd, "okfit.local.toml")],
+			});
+			const line = `inside checkout: shared  read-write  (declared in ${join(cwd, "okfit.toml")})`;
+			assert.include((yield* at(kit)).stdout.split("\n"), line);
+			assert.notProperty(JSON.parse((yield* at(cwd, "--format", "json")).stdout), "enclosing_checkout");
+			assert.notInclude((yield* at(cwd)).stdout, "inside checkout:");
+		}),
+	);
+
 	it.effect("every command that reads prints the note once", () =>
 		Effect.gen(function* () {
 			const sandbox = yield* scenario;

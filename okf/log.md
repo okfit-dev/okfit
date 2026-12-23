@@ -11,6 +11,7 @@
 * Updated CLI
 * Updated Config discovery is assembled through AppConfig.layer, not a hand-rolled resolver chain
 * Updated okfit config file schema
+* Updated A PreToolUse guard denies agent writes into a read-only checkout, from a bundled Node script that caches the CLI's answer
 
 ## 2026-12-22
 
