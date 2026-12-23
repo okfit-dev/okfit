@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T04:04:54Z
+  at: 2026-12-23T06:09:29Z
 x-okfit-integrity:
   generated:
-    body: fdc77fa93e5abe70
+    body: f44f3be104504220
   verified:
     by: human:spencer
     at: 2026-12-23T03:55:33Z
@@ -997,8 +997,10 @@ attempt while that checkout's new file is at fault in the retry, the folder is
 first read in the retry are neither recorded nor rejected. A folder seen for
 the first time fails as it did before the rule.
 
-The roots a folder reaches become bundles with inputs taken from the first
-`present` entry that holds them. A pin keeps its inputs over a folder's. A root
+The roots a folder reaches become bundles with inputs taken from the `present`
+entry of the first folder whose own bundle the root is, else from the first `present`
+entry that holds them. Folders are read by `FolderInput.order`, then in the order they
+were added. A pin keeps its inputs over a folder's. A root
 no folder reaches any more loses its inputs and its result, and the engine releases
 its sources and the facts derived from them. A removed folder's sources, and those of
 a config file that leaves the record, are released too; a pinned root's sources and

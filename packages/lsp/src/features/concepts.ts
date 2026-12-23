@@ -207,8 +207,10 @@ export const registerConcepts = (
 					handles,
 					(handle) =>
 						Effect.gen(function* () {
-							const bundle = yield* handle.session.bundle();
-							if (Option.isSome(bundle)) return;
+							if (Option.isSome(yield* handle.session.bundle())) return;
+							// A folder that joined the root while the folders were warmed can have scheduled it: that run is the warm-up.
+							yield* handle.scheduler.settle;
+							if (Option.isSome(yield* handle.session.bundle())) return;
 							const alreadyWarmed = yield* Ref.modify(warmed, (set) => {
 								if (set.has(handle.bundleRoot)) return [true, set] as const;
 								return [false, new Set(set).add(handle.bundleRoot)] as const;

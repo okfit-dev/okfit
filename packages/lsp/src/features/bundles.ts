@@ -16,6 +16,8 @@ import { Effect, Option } from "effect";
 import { URI_OPTIONS } from "../convert/platform.js";
 import type { LspTransportShape } from "../protocol/LspTransport.js";
 import type { SessionRegistryShape } from "../session/registry.js";
+import type { Seen } from "../session/serving.js";
+import { seenIn, servingOf } from "../session/serving.js";
 import { readOnlyReasonOf } from "./refusals.js";
 
 /** One declared bundle. Every text from a config or a bundle's files is one plain line, never markdown. @public */
@@ -58,25 +60,43 @@ const mountOf = (set: BundleSet, entry: BundleEntry): string | undefined =>
 					Option.contains(entry.checkout, checkout.name) && checkout.managed && checkout.state === "not-mounted",
 			)?.name;
 
-const declaredBundle = (set: BundleSet, entry: BundleEntry, row: BundleRow): DeclaredBundle => ({
-	root: entry.root,
-	rootUri: LspUri.fromPath(entry.root, URI_OPTIONS),
-	name: untrustedLine(row.name),
-	path: UntrustedText.verbatim(row.path),
-	own: row.own,
-	access: row.access,
-	state: row.state,
-	purpose: row.purpose === null ? null : untrustedLine(row.purpose),
-	description: row.description === null ? null : untrustedLine(row.description),
-	concepts: row.concepts,
-	readOnlyReason: row.access === "read" ? readOnlyReasonOf(entry) : undefined,
-	mount: mountOf(set, entry),
-});
+/** What one workspace folder answers for a root. */
+interface Listed {
+	readonly seen: Seen;
+	readonly set: BundleSet;
+	readonly row: BundleRow;
+}
+
+/**
+ * The one row of a root the folders of `listed` declare, whatever their order in it: the deciding folder's, chosen as a
+ * session's is, among those that hold the bundle when any does. It is the project's own only when no folder mounts it.
+ */
+const declaredBundle = (listed: readonly [Listed, ...ReadonlyArray<Listed>]): DeclaredBundle => {
+	const [first, ...rest] = listed.filter(({ row }) => row.state === "present");
+	const answering: readonly [Listed, ...ReadonlyArray<Listed>] = first === undefined ? listed : [first, ...rest];
+	const [one, ...others] = answering;
+	const { decides, access, readOnlyEntry } = servingOf([one.seen, ...others.map(({ seen }) => seen)]);
+	const { row } = answering.find(({ seen }) => seen === decides) ?? one;
+	return {
+		root: decides.entry.root,
+		rootUri: LspUri.fromPath(decides.entry.root, URI_OPTIONS),
+		name: untrustedLine(row.name),
+		path: UntrustedText.verbatim(row.path),
+		own: listed.every(({ seen }) => seen.own),
+		access,
+		state: row.state,
+		purpose: row.purpose === null ? null : untrustedLine(row.purpose),
+		description: row.description === null ? null : untrustedLine(row.description),
+		concepts: row.concepts,
+		readOnlyReason: readOnlyEntry === undefined ? undefined : readOnlyReasonOf(readOnlyEntry),
+		mount: answering.map(({ set, seen }) => mountOf(set, seen.entry)).find((checkout) => checkout !== undefined),
+	};
+};
 
 /**
  * Wires `okfit/bundles` onto `transport`: every workspace folder's set is resolved afresh and answered in declaration
- * order, folder by folder. A root several folders declare is one row, the first folder's, with the narrowest access any of
- * them gives it. A concept count comes from the bundle a session already holds, else from disk; nothing is warmed up. A
+ * order, folder by folder. A root several folders declare is one row, the deciding folder's (`session/serving.ts`), with the
+ * narrowest access any of them gives it and the reason of the one that does. A concept count comes from the bundle a session already holds, else from disk; nothing is warmed up. A
  * folder whose set does not resolve has no rows: its failure is a diagnostic on its config file.
  *
  * @public
@@ -89,7 +109,7 @@ export const registerBundles = (
 		const services = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
 		yield* transport.onRequest<Record<string, never>, BundlesResult>(BUNDLES_REQUEST, () =>
 			Effect.gen(function* () {
-				const rows = new Map<string, DeclaredBundle>();
+				const roots = new Map<string, [Listed, ...Array<Listed>]>();
 				for (const folder of yield* registry.folders) {
 					const { resolution } = yield* registry.refreshFolder(folder);
 					if (resolution._tag === "Failed") continue;
@@ -104,15 +124,14 @@ export const registerBundles = (
 							}),
 					});
 					for (const [index, row] of listed.entries()) {
-						const next = declaredBundle(set, set.bundles[index] as BundleEntry, row);
-						const before = rows.get(next.root);
-						if (before === undefined) rows.set(next.root, next);
-						else if (next.access === "read" && before.access !== "read") {
-							rows.set(next.root, { ...before, access: "read", readOnlyReason: next.readOnlyReason });
-						}
+						const seen = seenIn(folder, set, set.bundles[index] as BundleEntry);
+						const listing = { seen, set, row };
+						const declared = roots.get(seen.entry.root);
+						if (declared === undefined) roots.set(seen.entry.root, [listing]);
+						else declared.push(listing);
 					}
 				}
-				return { bundles: [...rows.values()] };
+				return { bundles: [...roots.values()].map(declaredBundle) };
 			}).pipe(Effect.provideContext(services)),
 		);
 	});

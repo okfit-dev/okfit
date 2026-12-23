@@ -34,9 +34,8 @@ const REQUEST_FAILED = -32803;
 export const readOnlyReasonOf = (entry: BundleEntry): string =>
 	untrustedLine(new BundleReadOnlyError({ bundle: entry.name, root: entry.root, ...readOnlySource(entry) }).message);
 
-/** {@link readOnlyReasonOf} for `handle`'s bundle at the access the registry holds for it. */
-export const readOnlyReason = (handle: SessionHandle): string =>
-	readOnlyReasonOf({ ...handle.entry, access: handle.access });
+/** {@link readOnlyReasonOf} the entry that makes `handle`'s bundle read-only, which another folder than its own may hold. */
+export const readOnlyReason = (handle: SessionHandle): string => readOnlyReasonOf(handle.readOnlyEntry ?? handle.entry);
 
 const refusal = (message: string, data: RefusalData): LspError => new LspError({ code: REQUEST_FAILED, message, data });
 

@@ -136,17 +136,24 @@ src/
                        holds it is resolved. `RootSession` is what a
                        handle holds (buffers, the last bundle/graph/signals,
                        `config()`, `planMigration`, `shapeOf`, `revalidate`)
+    serving.ts      -- servingOf: what a root is for every folder that serves it.
+                       One folder decides, and its entry is taken whole: the
+                       first in workspace order whose own bundle it is, else the
+                       first. `access` is the narrowest of all, `own` is all of
+                       them, `readOnlyEntry` is the entry a refusal's reason is
+                       from. Shared by the handles and the `okfit/bundles` rows.
+                       Only a change of what the deciding folder sees, or of the
+                       access, installs a handle that is announced
+                       (`__test__/features/sharedRoot.test.ts`)
     registry.ts     -- makeSessionRegistry: bookkeeping over one window engine.
                        A folder's bundle set is `window.resolve(folder)`; the
                        registry builds and disposes no session, only a
                        `SessionHandle` per served bundle root (its entry, the
                        window's `RootSession` for the root, a scheduler). State
                        is one Ref of { folders, roots: bundleRoot -> entry }; a
-                       root entry holds the handle, its scope and the entry
-                       each folder resolving to it saw, with whether it is
-                       that folder's own (the refcount, the narrowest access
-                       any of them resolved, and `own` only when all agree;
-                       a resolution is compared with the same folder's last). sessionFor
+                       root entry holds the handle, its scope, the entry
+                       each folder resolving to it saw (the refcount) and what
+                       those come to (serving.ts, below). sessionFor
                        resolves the owning folder's set fresh (bundleForPath)
                        and gets or installs the handle; sessionAt answers the
                        live handle whose root (or real root) holds a path and

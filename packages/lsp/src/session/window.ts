@@ -117,9 +117,13 @@ export interface WindowEngine {
 	 * Adds or re-resolves a workspace folder from disk in one event that validates nothing, and answers what the folder
 	 * resolved to with the config files that event accepted and rejected. `state` is the one this event resolved the folder
 	 * to, else the one it kept; a `remove` of the window waits its turn, so it cannot drop the folder in between. Never
-	 * interrupted part-way: an interrupt that arrives while it waits or runs waits for it to finish.
+	 * interrupted part-way: an interrupt that arrives while it waits or runs waits for it to finish. `order` is the folder's
+	 * place among the workspace folders, which decides whose entry a root several of them hold is validated with.
 	 */
-	readonly resolve: (folder: string) => Effect.Effect<{
+	readonly resolve: (
+		folder: string,
+		order?: number,
+	) => Effect.Effect<{
 		readonly state: FolderState;
 		readonly accepted: ReadonlyArray<string>;
 		readonly rejected: ReadonlyArray<string>;
@@ -177,8 +181,9 @@ const UNUSED_NOW = DateTime.makeUnsafe(0);
 const LOCAL_CHECKS: ReadonlySet<string> = new Set(["untracked", "config-local-tracked"]);
 
 /** The folder a workspace folder is resolved as: discovery walks up from the folder, as a command run in it would. */
-const inputOf = (folder: string): FolderInput => ({
+const inputOf = (folder: string, order: number | undefined): FolderInput => ({
 	folder,
+	order,
 	resolve: { pathArg: Option.none(), explicitConfigPath: Option.none(), cwd: folder },
 	discoveryCwd: folder,
 });
@@ -223,11 +228,11 @@ export const makeWindowEngine = (): Effect.Effect<WindowEngine, never, EngineFol
 			for (const root of refreshing) if (!known.has(root)) refreshing.delete(root);
 		});
 
-		const resolve: WindowEngine["resolve"] = (folder) =>
+		const resolve: WindowEngine["resolve"] = (folder, order) =>
 			exclusive(
 				Effect.gen(function* () {
 					const key = path.resolve(folder);
-					const outcome = yield* commit([{ _tag: "FolderAdded", folder: inputOf(folder) }]);
+					const outcome = yield* commit([{ _tag: "FolderAdded", folder: inputOf(folder, order) }]);
 					// The state this event resolved the folder to, else the one it kept.
 					const state = outcome.folders.get(key) ?? Option.getOrUndefined(yield* engine.folder(folder));
 					// Under the folder turn no remove can commit between the event and this read: the engine holding no state is a bug.

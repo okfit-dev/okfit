@@ -222,6 +222,7 @@ src/
                                 `stage` reads a file and records nothing; the ConfigActions its Fate yields are applied in the
                                 apply turn. Staged, Fate, ConfigAction, Rejection, SourceState, ConfigDelta
     folders.ts              -- makeFolders: which folders are known, what each resolves to, the roots they reach
+                                (a root's inputs: the first folder by `FolderInput.order` whose own bundle it is, else the first)
     resolveFolder.ts        -- resolveFolder: one folder's resolution from last good config values, as a plan of ConfigActions
                                 that records nothing until the resolution's outcome is known
     render.ts               -- renderDiagnostics, rejectionDiagnostics (a rejection's text is untrusted)

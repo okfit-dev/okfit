@@ -41,6 +41,7 @@ export const makeFakeRegistry = (
 		name: "fake",
 		own: true,
 		access: "read-write",
+		readOnlyEntry: undefined,
 		entry,
 		session,
 		scheduler: {

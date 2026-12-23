@@ -11,3 +11,4 @@
 ## Bug Fixes
 
 * A window that holds a project and, as a folder of its own, a checkout the project mounts no longer revalidates the shared bundle on every request, which made an editor refresh without end. The bundle counts as the project's own only when it is for every folder that serves it
+* A bundle that several workspace folders serve takes its name, config and profile from one of them by a fixed rule: the first whose own bundle it is, else the first in workspace order. Closing that folder, or editing its config, moves the bundle to the next one without a restart

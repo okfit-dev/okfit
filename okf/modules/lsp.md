@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T04:41:24Z
+  at: 2026-12-23T06:09:29Z
 x-okfit-integrity:
   generated:
-    body: 9a5644aca753b85b
+    body: 5c28b7e4afd8e0fc
 ---
 
 # LSP
@@ -326,10 +326,24 @@ right in every answer, only later: when one goes as a whole, the next full
 revalidate, save, or `okfit/bundles` request resolves the folder and sends the `set`.
 
 A bundle root that two workspace folders serve (a project that mounts a repository,
-beside that repository's checkout as a folder of its own) has one session. It
-answers `read` when either folder's access is `read`, and `own` only when it is the
-own bundle of both, whichever resolved last; a folder's resolution is compared with
-that folder's previous one alone, so asking again changes nothing.
+beside that repository's checkout as a folder of its own) has one session. One
+folder decides what it is, by a fixed rule (`session/serving.ts`): the first, in
+workspace folder order, for which the bundle is its own `[bundle]`, else the first that
+serves it. The handle takes that folder's entry whole (name, config, profile, code
+state, project root), never a part of another's, and never by who resolved first or
+last. Three answers are for all the folders: `access` is `read` when any of them sees
+`read`; `own` is true only when it is the own bundle of each, since where one mounts it
+its text is another repository's; and the reason it is read-only is that of the deciding
+folder when it is the one that sees `read`, else of the first that does, whole. The
+registry installs a new handle and revalidates when another folder decides with a
+different view, when the deciding folder's view changes, or when the access changes: a
+folder added, removed, starting or stopping to serve the root, or its config edited. A
+change in any other folder does nothing, so asking again changes nothing. The engine
+validates the root by the same rule, given each folder's place in the workspace
+(`FolderInput.order`). An `okfit/bundles` row follows it too, among the folders that hold
+the bundle when any does; its `own` is false when any folder mounts it, so a client that
+hides a project's own missing bundle still shows one that is a missing mount. Only
+folders the server has resolved count; `okfit/concepts` and `okfit/bundles` resolve every one.
 
 ## The transport seam
 
