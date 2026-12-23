@@ -41,7 +41,7 @@ import type { ReferenceContext } from "../../src/validate/references.js";
  * shares with the real runner, to answer the `stats` the real one added, and to resolve a severity per file. That it does
  * by its own means: it asks the config afresh at each use, and holds the severity facts only for their revisions: one per
  * code for a bundle run, and one per code and file for a document run, since what it depends on is the levels at its
- * document and at each other file its findings name.
+ * document and at each other file its findings name. It applies no suppression comment, so the fuzz writes none.
  */
 /** Runs an effect under the git trust of one bundle's repository: `repositoryTrustFor`'s answer. */
 type UnderTrust = <A, E, R>(self: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>;
@@ -191,6 +191,13 @@ export const makeScanRunner = (env: RunnerEnv): Runner => {
 			(root, file) => {
 				if (file === undefined) throw new Error("Facts.Markdown is read for a document-scope run");
 				return documents.markdown(root, file);
+			},
+		],
+		[
+			Facts.Suppressions,
+			(root, file) => {
+				if (file === undefined) throw new Error("Facts.Suppressions is read for a document-scope run");
+				return documents.suppressions(root, file);
 			},
 		],
 		[

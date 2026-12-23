@@ -10,6 +10,7 @@ import type { MarkdownSettings } from "./MarkdownSettings.js";
 import type { OkfitConfig } from "./OkfitConfig.js";
 import type { ScaffoldDefinition, ScaffoldOptionUnknown } from "./Scaffold.js";
 import type { ResolvedShape } from "./Shape.js";
+import type { Suppression } from "./Suppressions.js";
 
 /**
  * The name of one fact a check reads: a typed handle, never a value. `scope` is the widest unit the fact
@@ -182,6 +183,12 @@ export const Facts = {
 	 * run is told which of its codes are `off`. It is core's own and not in {@link ProfileFacts}.
 	 */
 	MarkdownSettings: key<MarkdownSettings>("MarkdownSettings", "document"),
+	/**
+	 * The suppression comments of one Markdown file ({@link Suppressions.of}), concept or not, in order; none when the read
+	 * was refused or the file cannot be parsed. Two values are equal when every comment says the same at the same place. It
+	 * is core's own and not in {@link ProfileFacts}.
+	 */
+	Suppressions: key<ReadonlyArray<Suppression>>("Suppressions", "document"),
 	/** What every document's links resolve against: the bundle's files, concept ids and heading slugs. */
 	LinkTargets: key<LinkTargets>("LinkTargets", "bundle"),
 	/**

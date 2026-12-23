@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T09:04:03Z
+  at: 2026-12-23T15:20:49Z
 x-okfit-integrity:
   generated:
-    body: 497ba7501054258e
+    body: 5939e1d23f5a979b
   verified:
     by: human:spencer
     at: 2026-12-23T07:54:14Z
@@ -1146,6 +1146,11 @@ text. A file nested too deeply for the parser keeps its text and has no document
 `okf_version` edit in the root index, which reparses every concept, reruns no concept's reader: the kept value may then
 hold the older document, equal to the one the parse holds now. It is released before the parse and the text it reads.
 `CoreChecks.markdown` reads it.
+
+`suppressions[root\0file]` (`Facts.Suppressions`) is the `okfit-disable` comments of that parse, equal by value, so an edit
+that moves none of them moves nothing. The runner reads it for every file as it puts a report together and takes out what the
+comments cover, after an `edit` event has held back what it must. A report with comments is made afresh each time; one with
+none is kept as before. See [Suppressions](../decisions/suppressions.md).
 
 A bundle that declares no reference holds an `undefined` reference context, whatever the set holds, so another
 bundle's edit does not move what its `references` check reads. A project root of `""` stays `""` (never the working

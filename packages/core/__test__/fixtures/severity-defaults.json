@@ -59,5 +59,7 @@
  "shape-section-duplicate": "warning",
  "shape-lead-missing": "warning",
  "shape-section-words": "warning",
- "override-unmatched": "warning"
+ "override-unmatched": "warning",
+	"suppression-invalid": "warning",
+	"suppression-unused": "warning"
 }

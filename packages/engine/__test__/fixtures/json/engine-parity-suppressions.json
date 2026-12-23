@@ -1,0 +1,303 @@
+{
+	"schema": 1,
+	"engine_version": "0.0.0",
+	"okf_version": "0.3",
+	"root": "<root>/okf",
+	"profile": null,
+	"bundles": [
+		{
+			"name": "okf",
+			"path": "okf",
+			"access": "read-write",
+			"state": "present",
+			"declared_in": "project",
+			"concepts": 5,
+			"okf_version": "0.3",
+			"profile": null
+		}
+	],
+	"config_sources": [
+		{
+			"path": "<root>/okfit.toml",
+			"tier": "project"
+		}
+	],
+	"exit_code": 0,
+	"summary": {
+		"conformance_errors": 0,
+		"lint_errors": 0,
+		"lint_warnings": 19,
+		"lint_info": 0,
+		"profile_errors": 0,
+		"migration_findings": 0,
+		"concepts": 5
+	},
+	"diagnostics": [
+		{
+			"source": "core.lint",
+			"file": "next-line.md",
+			"code": "broken-links",
+			"severity": "warning",
+			"message": "Link target \"gone.md\" does not exist in the bundle",
+			"range": {
+				"offset": 371,
+				"length": 15,
+				"line": 17,
+				"character": 10
+			},
+			"bundle": "okf"
+		},
+		{
+			"source": "markdown",
+			"file": "next-line.md",
+			"code": "markdown/no-bare-urls",
+			"severity": "warning",
+			"message": "Bare URL used [Context: \"https://example.com/bare\"] (MD034)",
+			"range": {
+				"offset": 391,
+				"length": 24,
+				"line": 17,
+				"character": 30
+			},
+			"bundle": "okf"
+		},
+		{
+			"source": "core.lint",
+			"file": "next-line.md",
+			"code": "broken-links",
+			"severity": "warning",
+			"message": "Link target \"gone.md\" does not exist in the bundle",
+			"range": {
+				"offset": 480,
+				"length": 15,
+				"line": 21,
+				"character": 6
+			},
+			"bundle": "okf"
+		},
+		{
+			"source": "markdown",
+			"file": "old/silent.md",
+			"code": "markdown/no-bare-urls",
+			"severity": "warning",
+			"message": "Bare URL used [Context: \"https://example.com/bare\"] (MD034)",
+			"range": {
+				"offset": 101,
+				"length": 24,
+				"line": 9,
+				"character": 24
+			},
+			"bundle": "okf"
+		},
+		{
+			"source": "markdown",
+			"file": "ranges.md",
+			"code": "markdown/no-inline-html",
+			"severity": "warning",
+			"message": "Inline HTML [Element: b] (MD033)",
+			"range": {
+				"offset": 290,
+				"length": 3,
+				"line": 15,
+				"character": 52
+			},
+			"bundle": "okf"
+		},
+		{
+			"source": "core.lint",
+			"file": "ranges.md",
+			"code": "suppression-invalid",
+			"severity": "warning",
+			"message": "okfit-enable names no code",
+			"range": {
+				"offset": 303,
+				"length": 21,
+				"line": 17,
+				"character": 0
+			},
+			"bundle": "okf"
+		},
+		{
+			"source": "core.lint",
+			"file": "ranges.md",
+			"code": "broken-links",
+			"severity": "warning",
+			"message": "Link target \"gone.md\" does not exist in the bundle",
+			"range": {
+				"offset": 377,
+				"length": 15,
+				"line": 21,
+				"character": 4
+			},
+			"bundle": "okf"
+		},
+		{
+			"source": "markdown",
+			"file": "ranges.md",
+			"code": "markdown/no-bare-urls",
+			"severity": "warning",
+			"message": "Bare URL used [Context: \"https://example.com/bare\"] (MD034)",
+			"range": {
+				"offset": 397,
+				"length": 24,
+				"line": 21,
+				"character": 24
+			},
+			"bundle": "okf"
+		},
+		{
+			"source": "markdown",
+			"file": "ranges.md",
+			"code": "markdown/no-inline-html",
+			"severity": "warning",
+			"message": "Inline HTML [Element: b] (MD033)",
+			"range": {
+				"offset": 425,
+				"length": 3,
+				"line": 21,
+				"character": 52
+			},
+			"bundle": "okf"
+		},
+		{
+			"source": "core.lint",
+			"file": "whole-file.md",
+			"code": "broken-links",
+			"severity": "warning",
+			"message": "Link target \"gone.md\" does not exist in the bundle",
+			"range": {
+				"offset": 175,
+				"length": 15,
+				"line": 12,
+				"character": 4
+			},
+			"bundle": "okf"
+		},
+		{
+			"source": "core.lint",
+			"file": "wrong.md",
+			"code": "suppression-unused",
+			"severity": "warning",
+			"message": "okfit-disable-next-line names \"markdown/no-bare-urls\", and it covers no such finding",
+			"range": {
+				"offset": 106,
+				"length": 21,
+				"line": 9,
+				"character": 29
+			},
+			"bundle": "okf"
+		},
+		{
+			"source": "core.lint",
+			"file": "wrong.md",
+			"code": "suppression-invalid",
+			"severity": "warning",
+			"message": "okfit-disable names \"frontmatter-unclosed\", a conformance error, which nothing suppresses",
+			"range": {
+				"offset": 166,
+				"length": 20,
+				"line": 12,
+				"character": 19
+			},
+			"bundle": "okf"
+		},
+		{
+			"source": "core.lint",
+			"file": "wrong.md",
+			"code": "suppression-invalid",
+			"severity": "warning",
+			"message": "okfit-disable names no code",
+			"range": {
+				"offset": 192,
+				"length": 22,
+				"line": 14,
+				"character": 0
+			},
+			"bundle": "okf"
+		},
+		{
+			"source": "core.lint",
+			"file": "wrong.md",
+			"code": "suppression-invalid",
+			"severity": "warning",
+			"message": "okfit-disable names \"broken_links\", which is no lint code; write it \"broken-links\"",
+			"range": {
+				"offset": 235,
+				"length": 12,
+				"line": 16,
+				"character": 19
+			},
+			"bundle": "okf"
+		},
+		{
+			"source": "core.lint",
+			"file": "wrong.md",
+			"code": "suppression-invalid",
+			"severity": "warning",
+			"message": "okfit-disable names \"no-bare-urls\", which is no lint code; write it \"markdown/no-bare-urls\"",
+			"range": {
+				"offset": 249,
+				"length": 12,
+				"line": 16,
+				"character": 33
+			},
+			"bundle": "okf"
+		},
+		{
+			"source": "core.lint",
+			"file": "wrong.md",
+			"code": "suppression-invalid",
+			"severity": "warning",
+			"message": "okfit-disable names \"nope/*\", which is no lint code of this bundle",
+			"range": {
+				"offset": 263,
+				"length": 6,
+				"line": 16,
+				"character": 47
+			},
+			"bundle": "okf"
+		},
+		{
+			"source": "core.lint",
+			"file": "wrong.md",
+			"code": "suppression-invalid",
+			"severity": "warning",
+			"message": "okfit-disable names \"suppression-unused\", which only the config can switch off",
+			"range": {
+				"offset": 271,
+				"length": 18,
+				"line": 16,
+				"character": 55
+			},
+			"bundle": "okf"
+		},
+		{
+			"source": "core.lint",
+			"file": "wrong.md",
+			"code": "suppression-invalid",
+			"severity": "warning",
+			"message": "\"okfit-disable-line\" is no okfit comment: the names are okfit-disable, okfit-disable-next-line, okfit-disable-file, okfit-enable",
+			"range": {
+				"offset": 295,
+				"length": 40,
+				"line": 18,
+				"character": 0
+			},
+			"bundle": "okf"
+		},
+		{
+			"source": "core.lint",
+			"file": "wrong.md",
+			"code": "suppression-unused",
+			"severity": "warning",
+			"message": "okfit-disable names \"stale\", and it covers no such finding",
+			"range": {
+				"offset": 356,
+				"length": 5,
+				"line": 20,
+				"character": 19
+			},
+			"bundle": "okf"
+		}
+	]
+}

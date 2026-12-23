@@ -1272,6 +1272,8 @@ const LINT_KEY: Record<LintCode, LintTableKey> = {
 	"shape-lead-missing": "shape_lead_missing",
 	"shape-section-words": "shape_section_words",
 	"override-unmatched": "override_unmatched",
+	"suppression-unused": "suppression_unused",
+	"suppression-invalid": "suppression_invalid",
 };
 
 // D-34 defaults, keyed by the [lint] table spelling.
@@ -1337,6 +1339,8 @@ const DEFAULT_LINT: Required<typeof LintTable.Type> = {
 	shape_lead_missing: "warn",
 	shape_section_words: "warn",
 	override_unmatched: "warn",
+	suppression_unused: "warn",
+	suppression_invalid: "warn",
 };
 
 const toSeverity = (level: LintLevel): ResolvedSeverity => (level === "warn" ? "warning" : level);

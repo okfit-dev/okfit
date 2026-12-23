@@ -366,6 +366,22 @@ export const CoreChecks = {
 		run: () => Effect.succeed([]),
 	}),
 	/**
+	 * `suppression-unused` and `suppression-invalid`, the findings about a file's `okfit-disable` comments. What the
+	 * comments suppressed is known only once every other check has answered, so a run gives nothing: the engine judges the
+	 * comments (`Suppressions.apply`) when it puts a report together, and gives these codes there. Declaring them here
+	 * lists them, sets their levels as any check's, and reruns this when a file's comments change.
+	 */
+	suppressions: Check.make({
+		id: "suppressions",
+		codes: ["suppression-unused", "suppression-invalid"],
+		source: "core.lint",
+		scope: "document",
+		status: "implemented",
+		kind: "memoized",
+		reads: { suppressions: Facts.Suppressions },
+		run: () => Effect.succeed([]),
+	}),
+	/**
 	 * The `markdown/<alias>` codes for one Markdown file, concept or not: markdownlint's rules, as
 	 * `@effected/markdown-lint` ports them, each under its settings at the file. A rule whose code is `off` there does not
 	 * run. markdownlint's inline comments hold (`<!-- markdownlint-disable-next-line -->`), but none switches on a rule that

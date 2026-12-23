@@ -32,6 +32,8 @@ Format](https://github.com/open-knowledge-format/open-knowledge-format/blob/main
   empty heading in its place. The default `software-project` profile ships
   shapes with their lints off: set `shape_section_missing = "warn"` under
   `[lint]` to see the diagnostic.
+- **Suppress a finding.** A lint diagnostic offers `Suppress <code> on this line`
+  and `Suppress <code> in this file`, which write an `okfit-disable` comment.
 - **Language Status item.** Shows the active document's bundle and
   profile, or the worst diagnostic severity among that bundle's own
   files, in the editor's status area.

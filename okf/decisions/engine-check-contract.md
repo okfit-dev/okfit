@@ -9,7 +9,7 @@ sources:
   - resource: ../../packages/core/src/Check.ts
     title: The contract - Check.make and its refusals, CheckScope, CheckStatus, RefreshPolicy and RefreshAnswer.
   - resource: ../../packages/core/src/Facts.ts
-    title: The fact keys a check reads (Document, LinkTargets, Bundle, Now, TypeRules, Actors, ConfigFile, NonConcepts, Layout, DeclaredVersion, Walk, Outline, OutlineShape, Markdown, Shapes) and their scopes.
+    title: The fact keys a check reads (Document, LinkTargets, Bundle, Now, TypeRules, Actors, ConfigFile, NonConcepts, Layout, DeclaredVersion, Walk, Outline, OutlineShape, Markdown, Suppressions, Shapes) and their scopes.
   - resource: ../../packages/core/src/OutsideFacts.ts
     title: GitFacts and DiskFacts, the services a check that declares requires is given.
   - resource: ../../packages/core/src/CoreChecks.ts
@@ -44,11 +44,11 @@ sources:
     title: The engine foundation epic.
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T09:04:03Z
+  at: 2026-12-23T15:20:49Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 4a29f7a0da2068e1
+    body: 9f68b02dd7e33d1f
   verified:
     by: human:spencer
     at: 2026-12-23T07:54:14Z
@@ -375,6 +375,11 @@ the walk) and facts over them.
   and no disk, so it runs on a keystroke: on the largest concept here (156 KB), with every rule on, a parse and the
   check took 36 ms (median, 2026-12-23), 12 ms of it the parse. Its report over a fixture is held to the findings
   `markdownlint-cli2` gave for the same files.
+
+- **A suppression comment acts on the report, not on a check (issue 601).** `CoreChecks.suppressions` declares
+  `suppression-unused` and `suppression-invalid`, reads `Facts.Suppressions` and answers nothing itself: both depend on what
+  every other check found, so the runner gives them when it puts a report together, at the level the config sets. See
+  [Suppressions](suppressions.md).
 
 ## Alternatives rejected
 

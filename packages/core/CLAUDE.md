@@ -60,7 +60,8 @@ src/
     its own load findings and `NonConcepts`) and actorEmailDocument (id `actor-email-document`, the concept half of `actor-email`). After `stale`: shape (the six implemented `shape-*` codes over one concept: reads
     `Facts.Document`, `Facts.Outline` and `Facts.Shapes` and takes its own type's shape; internal/checks/shape.ts holds the codes, internal/shapeMessages.ts the messages), markdown (id `markdown`, source `markdown`: one check for every
     `markdown/<alias>` code over `Facts.Markdown` and `Facts.MarkdownSettings`; internal/checks/markdown.ts maps the rules of `@effected/markdown-lint` to codes and its findings to ranges) and shapeWords (id `shape-words`, the code
-    `shape-section-words`: planned, never runs). The bundle-scope checks:
+    `shape-section-words`: planned, never runs) and suppressions (`suppression-unused` and `suppression-invalid` over
+    `Facts.Suppressions`; its run answers nothing, the engine's runner gives both codes with `Suppressions.apply`). The bundle-scope checks:
     configUnknownKey (`ConfigFile`, `UnknownLintKeys`; `unknownConfigKeys` in internal/checks/config.ts gives the same messages for a whole config, for the engine's config with no bundle),
     overrideUnmatched (`OverrideSelectors`, `Layout`; internal/checks/overrides.ts), configOkfVersionStale (`ConfigFile`, `DeclaredVersion`), actorEmailConfig (id `actor-email-config`, the config half of
     `actor-email`; `Actors`), missingIndex (`Layout`), loadWalk (id `load-walk`: `walk-unreadable`, `symlink-escape`, `read-changed`; `Walk`) and, document scope,
@@ -115,6 +116,8 @@ src/
                        `false` for a trust, provenance, confinement or config code; `Profile.Manifest` refuses a `[lint]` key set to a level that is `false`, naming the code; a new key must be classified or core does not compile and `profileLintDefaults` fails
                        internal/hiddenNames.ts: `keysAreVisible`, `namesAreVisible`, `nameIsVisible`, `hiddenIssue`: the one guard for a hidden character in a name or key position of the config (`concepts.required`, `[lint]` namespaces and keys and `bundle.profile` by the path rule, required-tag names and a shape's headings and aliases by the text rule), shown (`shown`) never echoed.
                        A type name, a tag name, a field key and an allowed value are NOT guarded: `packages/mcp/__test__/hostileNames.test.ts` (#581) declares hostile ones in a mounted bundle on purpose, and every front end cleans a name it shows
+  Suppressions.ts   -- Suppression, SuppressionTarget, SuppressionRules, SuppressionIssue, Suppressions: the `okfit-disable*` comments of a document (`of`; `mayHold`
+                       is the cheap test of a text), whether a comment can cover a code (`canCover`), and `apply`: the findings they cover and what is wrong with them (indexed, near linear)
   Shape.ts          -- document shapes: `Shape.Declaration` (the schema of `[types.<Name>.shape]`: a table of sections keyed by id plus `order`, `lead`, `extra_sections`, or `false`),
                        and the pure comparison: `Shape.resolve(type, declaration)` (defaults and slugs; never fails, notes what it sets aside), `Shape.compare(shape, outline)`
                        (findings with codes and ranges from a `MarkdownOutline`), `Shape.message(shape, finding)` (the text the check reports for a finding), `Shape.insertion` and `Shape.fix` (the edit for a missing section, placed by `order`; a refusal keeps the kit's reason).

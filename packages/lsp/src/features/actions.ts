@@ -4,7 +4,7 @@
  * file as last loaded), resolved once per request and never a trigger or a
  * wait.
  *
- * Three groups of actions (plus the migration quick fixes below, offered before the editTarget lookup so a non-concept file gets them), each computed by `features/edits.ts` and sent as a
+ * Three groups of actions (plus the migration and suppress quick fixes, computed apart from the editTarget lookup so a non-concept file gets them), each computed by `features/edits.ts` and sent as a
  * versioned `WorkspaceEdit` (`versionedEdit`):
  *
  * - **Quick fixes.** When `context.diagnostics` carries a `status-missing`
@@ -22,6 +22,11 @@
  *   which inserts the empty section where the type's shape orders it. A
  *   section with no place gets none. Not preferred: the author still has to
  *   write it. In a read-only bundle it is disabled, as the migration ones are.
+ *   For each lint code among the diagnostics, in any Markdown file of a bundle: `Suppress <code> on this line` and
+ *   `Suppress <code> in this file`, which write an `okfit-disable-next-line` or an `okfit-disable-file` comment
+ *   (`features/suppressEdits.ts`), after every other quick fix and never preferred. The first is left out in the
+ *   frontmatter, for a finding that names no place, where no comment can cover the line, and in an `index.md` or a
+ *   `log.md`, whose lists may hold no comment between them. Also disabled in a read-only bundle.
  * - **Status actions** (kind `okfit.status`). `Set status: <status>` for each
  *   status the raw frontmatter `status` is not already (all three when it has
  *   no explicit status), in `Status`'s literal order, minus any a quick fix
@@ -53,10 +58,11 @@
 
 import type { Git } from "@effected/git";
 import { LspUri } from "@effected/lsp";
-import { ConceptId, Status } from "@okfit/core";
+import { ConceptId, Profile, Status, Suppressions, coreNamespaceOf, isLintCode } from "@okfit/core";
 import { untrustedLine } from "@okfit/engine";
 import { DateTime, Effect, Option, Result } from "effect";
 import type { Digest } from "effect/crypto";
+import { fromBufferPosition, hasBom, toBufferRange, withoutBom } from "../convert/bom.js";
 import { URI_OPTIONS } from "../convert/platform.js";
 import type { LspTransportShape } from "../protocol/LspTransport.js";
 import type { CodeAction, CodeActionParams, Position, Range, TextEdit } from "../protocol/types.js";
@@ -71,12 +77,14 @@ import {
 	resolveActor,
 	sectionInsertions,
 	statusTextEdits,
+	toTextEdits,
 	verifiedStableTextEdits,
 	verifiedTextEdits,
 	versionedEdit,
 } from "./edits.js";
 import { MIGRATION_TITLES } from "./names.js";
 import { readOnlyReason } from "./refusals.js";
+import { suppressInFile, suppressOnLine } from "./suppressEdits.js";
 
 /** `Status`'s own literal order: `draft`, `stable`, `deprecated` (D-28's `Schema.Literals` declaration order). */
 const STATUSES: ReadonlyArray<Status> = Status.literals;
@@ -99,6 +107,19 @@ const diagnosticsWith = (diagnostics: ContextDiagnostics, code: string): Context
  * another depth since the diagnostic changes that clause, and the section is still missing.
  */
 const withoutDepth = (message: string): string => message.replace(/ \(found at depth \d+\)$/, "");
+
+/** Whether a comment in a document may suppress `code`: a lint code of core, of a family core owns or of a profile. */
+const isSuppressible = (code: string): boolean =>
+	Suppressions.canCover(code) &&
+	(isLintCode(code) || coreNamespaceOf(code) !== undefined || Profile.isProfileCode(code));
+
+/** Whether a diagnostic's `data` leaves it one a comment can cover: not a migration's, nor one about the whole bundle. */
+const isAboutFile = (data: { readonly source?: unknown; readonly bundle?: unknown } | undefined): boolean =>
+	data?.source !== "migrate" && data?.bundle !== true;
+
+/** Whether `range` is the empty one at a file's start, where a finding that names no place is shown in a file with no frontmatter. */
+const isFileStart = ({ start, end }: Range): boolean =>
+	start.line === 0 && start.character === 0 && end.line === 0 && end.character === 0;
 
 /** Whether `kind` is one of `only`'s kinds or nested under one (LSP code action kinds are dot-hierarchical). */
 const named = (only: ReadonlyArray<string>, kind: string): boolean =>
@@ -289,14 +310,95 @@ export const registerCodeActions = (
 				});
 			});
 
-		yield* transport.onRequest<CodeActionParams, ReadonlyArray<CodeAction>>("textDocument/codeAction", (params) =>
+		/**
+		 * The suppress quick fixes for the lint diagnostics of the request: one for each code and line, then one for each code
+		 * over the file. They are computed from the open buffer alone, so a file that is no concept gets them too.
+		 */
+		const suppressActions = (
+			params: CodeActionParams,
+			uri: string,
+			path: string,
+			disabledSupport: boolean,
+		): Effect.Effect<ReadonlyArray<CodeAction>> =>
 			Effect.gen(function* () {
-				const uri = params.textDocument.uri;
-				const path = LspUri.toPath(uri, URI_OPTIONS);
-				if (Option.isNone(path)) return [];
-				const disabledSupport = options?.disabledSupport?.() === true;
-				const migration = yield* migrationActions(params, uri, path.value, disabledSupport);
-				const found = yield* editTarget(registry, documents, path.value);
+				const only = params.context.only;
+				if (!path.endsWith(".md") || (only !== undefined && !named(only, CODE_ACTION_KIND_QUICKFIX))) return [];
+				const reported = params.context.diagnostics.flatMap((diagnostic) =>
+					typeof diagnostic.code === "string" &&
+					isSuppressible(diagnostic.code) &&
+					isAboutFile(diagnostic.data as { readonly source?: unknown; readonly bundle?: unknown } | undefined)
+						? [{ code: diagnostic.code, diagnostic }]
+						: [],
+				);
+				if (reported.length === 0) return [];
+				const owner = yield* registry.sessionAt(path);
+				const open = yield* documents.get(path);
+				if (Option.isNone(owner) || Option.isNone(open)) return [];
+				if (Option.isNone(yield* owner.value.session.bundle())) return [];
+				const readOnly = owner.value.access === "read";
+				if (readOnly && !disabledSupport) return [];
+
+				const { text } = open.value;
+				const bom = hasBom(text);
+				const source = withoutBom(text);
+				const reserved = /(?:^|[\\/])(?:index|log)\.md$/.test(path);
+				const wanted = new Map<
+					string,
+					{
+						readonly title: string;
+						readonly edit: ReturnType<typeof suppressInFile>;
+						readonly diagnostics: Array<ContextDiagnostics[number]>;
+					}
+				>();
+				const want = (
+					key: string,
+					title: string,
+					diagnostic: ContextDiagnostics[number],
+					edit: () => ReturnType<typeof suppressInFile>,
+				): void => {
+					const held = wanted.get(key);
+					if (held === undefined) wanted.set(key, { title, edit: edit(), diagnostics: [diagnostic] });
+					else held.diagnostics.push(diagnostic);
+				};
+				for (const { code, diagnostic } of reserved ? [] : reported) {
+					const { start, end } = diagnostic.range;
+					if (isFileStart({ start: fromBufferPosition(start, bom), end: fromBufferPosition(end, bom) })) continue;
+					const { line } = diagnostic.range.start;
+					want(`${line} ${code}`, `Suppress ${code} on this line`, diagnostic, () =>
+						suppressOnLine(source, line, code),
+					);
+				}
+				for (const { code, diagnostic } of reported)
+					want(code, `Suppress ${code} in this file`, diagnostic, () => suppressInFile(source, code));
+				return [...wanted.values()].flatMap(({ title, edit, diagnostics }): ReadonlyArray<CodeAction> => {
+					if (Option.isNone(edit)) return [];
+					const edits = toTextEdits(source, [edit.value]).map((entry) => ({
+						...entry,
+						range: toBufferRange(entry.range, bom),
+					}));
+					return [
+						{
+							title,
+							kind: CODE_ACTION_KIND_QUICKFIX,
+							diagnostics,
+							...(readOnly
+								? { disabled: { reason: readOnlyReason(owner.value) } }
+								: { edit: versionedEdit(uri, open.value, edits) }),
+						},
+					];
+				});
+			});
+
+		/** Every action but the suppress ones, in the order the file header lists them. */
+		const otherActions = (
+			params: CodeActionParams,
+			uri: string,
+			path: string,
+			disabledSupport: boolean,
+		): Effect.Effect<ReadonlyArray<CodeAction>, never, Git | Digest.Digest> =>
+			Effect.gen(function* () {
+				const migration = yield* migrationActions(params, uri, path, disabledSupport);
+				const found = yield* editTarget(registry, documents, path);
 				if (Option.isNone(found)) return migration;
 				const target = found.value;
 				const insertSections = yield* insertSectionActions(params, uri, target, disabledSupport);
@@ -402,6 +504,16 @@ export const registerCodeActions = (
 				}
 
 				return actions;
+			});
+
+		yield* transport.onRequest<CodeActionParams, ReadonlyArray<CodeAction>>("textDocument/codeAction", (params) =>
+			Effect.gen(function* () {
+				const uri = params.textDocument.uri;
+				const path = LspUri.toPath(uri, URI_OPTIONS);
+				if (Option.isNone(path)) return [];
+				const disabledSupport = options?.disabledSupport?.() === true;
+				const others = yield* otherActions(params, uri, path.value, disabledSupport);
+				return [...others, ...(yield* suppressActions(params, uri, path.value, disabledSupport))];
 			}).pipe(Effect.provideContext(context)),
 		);
 	});

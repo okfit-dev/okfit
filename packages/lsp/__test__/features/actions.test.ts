@@ -393,6 +393,7 @@ describe("registerCodeActions", () => {
 					["Set status: draft", "quickfix", true],
 					["Set status: stable", "quickfix", false],
 					["Set status: deprecated", "okfit.status", false],
+					["Suppress status-missing in this file", "quickfix", false],
 				]);
 				for (const action of inFrontmatter.slice(0, 2)) assert.deepStrictEqual(action.diagnostics, diagnostics);
 
@@ -400,6 +401,7 @@ describe("registerCodeActions", () => {
 				assert.deepStrictEqual(shapeOf(inBody), [
 					["Set status: draft", "quickfix", true],
 					["Set status: stable", "quickfix", false],
+					["Suppress status-missing in this file", "quickfix", false],
 				]);
 			}).pipe(Effect.scoped),
 	);

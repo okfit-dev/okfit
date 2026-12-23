@@ -147,6 +147,11 @@ section that has no place in the document gets no quick fix. The default
 `software-project` profile ships shapes with their lints off, so under it there
 is no such diagnostic until the config sets `shape_section_missing` in `[lint]`.
 
+A lint diagnostic in any Markdown file of a bundle carries `Suppress <code> on
+this line` and `Suppress <code> in this file`. Each writes an `okfit-disable`
+comment. The first is left out where a comment has no place, such as a code
+block, a table, the frontmatter or an `index.md`.
+
 Hover on a concept shows its `integrity` (`current`, `drifted` or `none`),
 inlay hints append `· drifted` to a drifted concept's hint, and a
 `verified-drift` diagnostic carries a preferred `Re-verify as <actor>` quick

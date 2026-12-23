@@ -505,6 +505,22 @@ export const LintTable = Schema.Struct({
 			default: "warn",
 		}),
 	),
+	suppression_unused: Schema.optionalKey(
+		LintLevel.annotate({
+			title: "suppression-unused",
+			description:
+				'A code named by an okfit-disable comment suppressed no finding. A code whose level is "off" for the file, or whose check did not run, is not reported. Default "warn".',
+			default: "warn",
+		}),
+	),
+	suppression_invalid: Schema.optionalKey(
+		LintLevel.annotate({
+			title: "suppression-invalid",
+			description:
+				'An okfit-disable or okfit-enable comment names no code, an unknown one, or one that no comment can suppress (a conformance error, or a finding about a comment). Default "warn".',
+			default: "warn",
+		}),
+	),
 }).annotate({
 	title: "Lint severities",
 	description: "Per-code severity overrides. Any key omitted keeps its default.",
@@ -591,6 +607,8 @@ export const PROFILE_MAY_DEFAULT: Readonly<Record<LintKey, boolean>> = Object.fr
 	config_okf_version_stale: false,
 	scaffold_invalid: false,
 	override_unmatched: false,
+	suppression_unused: false,
+	suppression_invalid: false,
 	config_misplaced_key: false,
 	config_local_tracked: false,
 	bundle_config_invalid: false,

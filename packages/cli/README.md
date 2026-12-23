@@ -727,6 +727,21 @@ nothing else (no summary line, no warnings — those still go to stderr):
 }
 ```
 
+A comment in a file suppresses a lint finding there. Name at least one code, as
+the report spells it, or a namespace such as `markdown/*`:
+
+```markdown
+<!-- okfit-disable-next-line broken-links, markdown/line-length -- why -->
+<!-- okfit-disable markdown/no-inline-html -->
+<!-- okfit-enable markdown/no-inline-html -->
+<!-- okfit-disable-file stale -->
+```
+
+A conformance error cannot be suppressed. A named code that suppressed nothing is
+`suppression-unused`, and a code that does not exist or cannot be suppressed is
+`suppression-invalid`. To silence a code for a path or a kind of file, set it to
+`off` in an `[overrides.<id>.lint]` table instead.
+
 A diagnostic's `source` says where the finding comes from. It is an open string:
 its values today are `core.conformance`, `core.lint`, `profile`, `migrate` and
 `markdown`, and a script that reads the report

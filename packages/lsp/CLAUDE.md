@@ -643,6 +643,15 @@ The action set, in order, after any migration quick fix:
   `shape-section-content` follows until the author writes it. In a read-only
   bundle it is disabled with `readOnlyReason`, like the migration quick fixes
   (`__test__/features/insertSection.test.ts`).
+- **Suppress quick fixes** (`suppressActions`, last in the answer). For each
+  lint code among the request's diagnostics, in any open `.md` file of a loaded
+  bundle: `Suppress <code> on this line` (one per code and line) and `Suppress
+  <code> in this file`, kind `quickfix`, never preferred, computed apart from
+  `editTarget`. `features/suppressEdits.ts` tries the edit and gives none when
+  the re-read text lacks the comment or a block changed. Only the second for an
+  `index.md`, a `log.md`, the frontmatter or an empty range at 0:0. Read-only:
+  disabled with `readOnlyReason` (`__test__/features/suppressActions.test.ts`,
+  `suppressEdits.test.ts`).
 - **Quick fixes.** On a `status-missing` diagnostic (same shape check):
   `Set status: draft`
   (`isPreferred`) and `Set status: stable`, kind `quickfix`, each carrying

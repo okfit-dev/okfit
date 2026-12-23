@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T09:04:03Z
+  at: 2026-12-23T15:20:49Z
 x-okfit-integrity:
   generated:
-    body: 9b0b81db735de41c
+    body: 809075885933bc57
 ---
 
 # Core
@@ -108,7 +108,7 @@ diagnostic, exactly like a URL (`packages/core/README.md:26`).
 by the caller (`packages/core/README.md:15-24`); in the engine that caller is one function, which can also put
 [severity layers](engine.md#severity-layers) between the profile and the file. A type's `shape` is the one
 key with a merge rule of its own ([below](#document-shapes)). The `[lint]` table's
-sixty-one keys, including `generated_at_drift`, `generated_missing`,
+sixty-three keys, including `generated_at_drift`, `generated_missing`,
 `verified_before_change` (default `warn`) and the
 ten added for OKF v0.3 (`index_metadata_invalid`, `entry_ignored`,
 `value_malformed`, `value_unknown`, `frontmatter_missing`, `type_missing`,

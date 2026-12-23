@@ -62,6 +62,8 @@ export const toLspDiagnostic = (
 		message: diagnostic.message,
 		data: {
 			source: diagnostic.source,
+			// A finding about the bundle is shown on the root index and is not about that file.
+			...(diagnostic.file === "" ? { bundle: true } : {}),
 			...(diagnostic.fix === undefined ? {} : { fix: diagnostic.fix }),
 			...(held === undefined ? {} : { held: { reason: held.reason, remedy: held.remedy } }),
 		},

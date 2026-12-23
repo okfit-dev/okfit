@@ -12,8 +12,9 @@ import type {
 	LoadedBundle,
 	MarkdownFile,
 	ParsedFile,
+	Suppression,
 } from "@okfit/core";
-import { Bundle, Derive, Graph, LinkTargets, LoadedConcept, OkfVersion } from "@okfit/core";
+import { Bundle, Derive, Graph, LinkTargets, LoadedConcept, OkfVersion, Suppressions } from "@okfit/core";
 import type { Context, FileSystem, Path } from "effect";
 import { Effect, Equal, Option, Result } from "effect";
 import { fileOfKey, inRoot, memberKey, rootOfKey } from "../facts/keys.js";
@@ -36,6 +37,8 @@ interface WalkState {
 }
 
 const EMPTY_FILES: ReadonlySet<string> = new Set();
+
+const NO_SUPPRESSIONS: ReadonlyArray<Suppression> = [];
 
 const sameSet = <A>(a: ReadonlySet<A>, b: ReadonlySet<A>): boolean =>
 	a.size === b.size && [...a].every((value) => b.has(value));
@@ -112,6 +115,11 @@ export interface Documents {
 	 * equal to the one the parse holds now.
 	 */
 	readonly markdown: (root: string, file: string) => Fact<MarkdownFile | undefined>;
+	/**
+	 * The suppression comments of one Markdown file, concept or not (`Facts.Suppressions`), compared by what they say and
+	 * where. A file whose text holds none is not parsed for it.
+	 */
+	readonly suppressions: (root: string, file: string) => Fact<ReadonlyArray<Suppression>>;
 	/** `Bundle.assemble` over the root's walk and every file's parse; what `Bundle.load` gives for the same reads. */
 	readonly bundle: (root: string) => Fact<LoadedBundle>;
 	/**
@@ -217,6 +225,17 @@ export const makeDocuments = (facts: FactGraph): Documents => {
 		{ equals: sameMarkdown },
 	);
 
+	const suppressionsFamily = facts.family<ReadonlyArray<Suppression>>(
+		"suppressions",
+		(key) => (read) => {
+			const entry = read(texts.get(key));
+			if (!("text" in entry) || !Suppressions.mayHold(entry.text)) return NO_SUPPRESSIONS;
+			const document = read(markdownFamily.get(key))?.document;
+			return document === undefined ? NO_SUPPRESSIONS : Suppressions.of(document);
+		},
+		{ equals: Equal.equals },
+	);
+
 	/** What the root index's parse declares as `okf_version`, as written; `None` without a root index or a declaration. */
 	const declaredIn = (read: Read, root: string): Option.Option<string> => {
 		const walked = read(walks.get(root));
@@ -318,6 +337,7 @@ export const makeDocuments = (facts: FactGraph): Documents => {
 		outline: (root, file) => outlineFamily.get(memberKey(root, file)),
 		outlineShape: (root, file) => outlineShapeFamily.get(memberKey(root, file)),
 		markdown: (root, file) => markdownFamily.get(memberKey(root, file)),
+		suppressions: (root, file) => suppressionsFamily.get(memberKey(root, file)),
 		bundle: (root) => bundleFamily.get(root),
 		conceptPaths: (root) => conceptPathsFamily.get(root),
 		linkTargets: (root) => linkTargetsFamily.get(root),
@@ -335,6 +355,8 @@ export const makeDocuments = (facts: FactGraph): Documents => {
 			// The outline reads the parse and its shape reads the outline, so each goes before what it reads.
 			for (const key of gone) outlineShapeFamily.remove(key);
 			for (const key of gone) outlineFamily.remove(key);
+			// The comments read the Markdown value and the text, so they go before both.
+			for (const key of gone) suppressionsFamily.remove(key);
 			// The Markdown value reads the parse and the text, so it goes before both.
 			for (const key of gone) markdownFamily.remove(key);
 			if (keep === undefined) {

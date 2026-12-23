@@ -37,6 +37,7 @@ __test__/
                         # exit code, `[lint.markdown]`, a profile's code of the same local name, a failure on every document folded to one)
                         # checks/shape.test.ts: the `shape` check (each code at its range and message, severity, `shape = false`, profile code withheld,
                         # a mounted bundle's own shapes, a typo in a shape table, what a change reruns it for; fixtures/shapes.ts)
+                        # checks/suppressions.test.ts and engine/paritySuppressions.int.test.ts: the `okfit-disable` comments, on both tiers and over a bundle
                         # checks/markdown.test.ts: the registered `markdown` check: the files it runs for, what an edit reruns, its status; engine/parityMarkdown.int.test.ts holds its
                         # report to markdownlint's findings (`fixtures/json/markdownlint-findings.json`, made once by markdownlint-cli2: `fixtures/engine/markdown.ts` says how);
                         # checks/markdownSettings.test.ts: `Facts.MarkdownSettings` through a probe: what each file reads, which files an edit reruns, its release;

@@ -233,7 +233,12 @@ describe("the shape check is registered", () => {
 		const words = BUILTIN_CHECKS.find((entry) => entry.id === "shape-words");
 		assert.strictEqual(words?.status, "planned");
 		assert.deepStrictEqual(words?.codes, ["shape-section-words"]);
-		assert.deepStrictEqual(LINT_CODE_ORDER.slice(-7), [...(check?.codes ?? []), "shape-section-words"]);
+		assert.deepStrictEqual(LINT_CODE_ORDER.slice(-9), [
+			...(check?.codes ?? []),
+			"shape-section-words",
+			"suppression-unused",
+			"suppression-invalid",
+		]);
 	});
 });
 
