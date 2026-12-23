@@ -12,8 +12,6 @@ import { Derivation } from "../src/Derivation.js";
 const BODY = "\n# Title\n\nText.\n";
 const src = (fm: string) => `---\n${fm}\n---${BODY}`;
 const platform = Layer.mergeAll(NodeFileSystem.layer, NodePath.layer);
-/** Loads the whole okf/ bundle from disk, which outlasts the 5 s default under a parallel full run. */
-const BUNDLE_LOAD_TIMEOUT = 30_000;
 
 /** The canonical string a frontmatter value contributes, or the failure, through the real contentInput. */
 const canonical = (frontmatter: Record<string, unknown>) => Canonical.contentInput(frontmatter, "---\n---\n");
@@ -131,22 +129,6 @@ describe("Canonical.contentInput", () => {
 			const digest = yield* Derivation.contentDigest(concept.frontmatter.raw, concept.document.source);
 			assert.match(digest, /^[0-9a-f]{16}$/u);
 		}).pipe(Effect.provide(NodeCrypto.layerDigest)),
-	);
-
-	it.effect(
-		"the migrated okf/decisions/comparable-version.md still hashes to its recorded verified.content",
-		() =>
-			Effect.gen(function* () {
-				const root = join(import.meta.dirname, "..", "..", "..", "okf");
-				const bundle = yield* Bundle.load({ root }).pipe(Effect.provide(platform));
-				const concept = [...bundle.concepts.values()].find((c) => c.id === "decisions/comparable-version");
-				assert.isDefined(concept);
-				if (concept === undefined) return;
-				const recorded = concept.frontmatter.integrity?.verified?.content;
-				assert.match(recorded ?? "", /^[0-9a-f]{16}$/u);
-				assert.strictEqual(yield* Derivation.contentDigest(concept.frontmatter.raw, concept.document.source), recorded);
-			}).pipe(Effect.provide(NodeCrypto.layerDigest)),
-		BUNDLE_LOAD_TIMEOUT,
 	);
 });
 

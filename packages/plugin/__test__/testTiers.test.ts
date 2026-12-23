@@ -5,6 +5,7 @@ import type { TestProject, Tier } from "../../../lib/scripts/test-tiers.js";
 import {
 	DEPTH_AWARE_TESTS,
 	E2E_GLOB,
+	OKF_TESTS,
 	PROJECTS,
 	RELEASE_ONLY_TESTS,
 	TIERS,
@@ -28,7 +29,7 @@ const SELF = relative(ROOT, import.meta.filename)
 	.join("/");
 
 /**
- * The run each `OKFIT_TEST_TIER` selects, derived from file names and two named lists (#639).
+ * The run each `OKFIT_TEST_TIER` selects, derived from file names and three named lists (#639).
  *
  * @remarks
  * `vitest.config.ts` only wires the functions of `lib/scripts/test-tiers.ts` to the projects it lists, so the rules
@@ -36,8 +37,8 @@ const SELF = relative(ROOT, import.meta.filename)
  * loading, and, over the real files of the workspace, that each test file runs in exactly one tier.
  */
 describe("the tier variable", () => {
-	it("names the three tiers", () => {
-		assert.deepStrictEqual([...TIERS], ["fast", "e2e", "release"]);
+	it("names the four tiers", () => {
+		assert.deepStrictEqual([...TIERS], ["fast", "e2e", "release", "okf"]);
 	});
 
 	it("reads an unset tier as none and a named one as itself", () => {
@@ -46,7 +47,7 @@ describe("the tier variable", () => {
 	});
 
 	it("refuses an unknown tier, the empty string included", () => {
-		assert.throws(() => parseTier("slow"), /OKFIT_TEST_TIER must be one of fast, e2e, release/);
+		assert.throws(() => parseTier("slow"), /OKFIT_TEST_TIER must be one of fast, e2e, release, okf/);
 		// A workflow expression that expands to nothing must not read as a local run, which runs every test.
 		assert.throws(() => parseTier(""), /OKFIT_TEST_TIER/);
 		assert.throws(() => parseTier("Fast"), /OKFIT_TEST_TIER/);
@@ -56,6 +57,7 @@ describe("the tier variable", () => {
 		assert.strictEqual(depthOf("fast"), "sample");
 		assert.strictEqual(depthOf("e2e"), "full");
 		assert.strictEqual(depthOf("release"), "full");
+		assert.strictEqual(depthOf("okf"), "full");
 		assert.strictEqual(depthOf(undefined), "full");
 	});
 });
@@ -67,17 +69,22 @@ describe("validateLists", () => {
 		validateLists({
 			releaseOnly: ["packages/a/__test__/e2e/p.e2e.test.ts"],
 			depthAware: ["packages/a/__test__/d.test.ts"],
+			okf: ["packages/a/__test__/o.test.ts"],
 			exists,
 		});
 	});
 
-	it("refuses a path that is missing, in either list", () => {
+	it("refuses a path that is missing, in any list", () => {
 		assert.throws(
-			() => validateLists({ releaseOnly: ["packages/a/__test__/gone.test.ts"], depthAware: [], exists }),
+			() => validateLists({ releaseOnly: ["packages/a/__test__/gone.test.ts"], depthAware: [], okf: [], exists }),
 			/do not exist[\s\S]*gone\.test\.ts/,
 		);
 		assert.throws(
-			() => validateLists({ releaseOnly: [], depthAware: ["packages/a/__test__/gone.test.ts"], exists }),
+			() => validateLists({ releaseOnly: [], depthAware: ["packages/a/__test__/gone.test.ts"], okf: [], exists }),
+			/do not exist[\s\S]*gone\.test\.ts/,
+		);
+		assert.throws(
+			() => validateLists({ releaseOnly: [], depthAware: [], okf: ["packages/a/__test__/gone.test.ts"], exists }),
 			/do not exist[\s\S]*gone\.test\.ts/,
 		);
 	});
@@ -85,14 +92,30 @@ describe("validateLists", () => {
 	// A depth-aware file already runs in the release tier; listed there too, it would run twice in one run.
 	it("refuses a file that is both release-only and depth-aware", () => {
 		const file = "packages/a/__test__/d.test.ts";
-		assert.throws(() => validateLists({ releaseOnly: [file], depthAware: [file], exists }), /both release-only/);
+		assert.throws(
+			() => validateLists({ releaseOnly: [file], depthAware: [file], okf: [], exists }),
+			/both release-only/,
+		);
 	});
 
 	// The fast tier excludes every e2e file, so an e2e depth-aware file would never run at sample depth.
 	it("refuses a depth-aware e2e file", () => {
 		assert.throws(
-			() => validateLists({ releaseOnly: [], depthAware: ["packages/a/__test__/e2e/d.e2e.test.ts"], exists }),
+			() => validateLists({ releaseOnly: [], depthAware: ["packages/a/__test__/e2e/d.e2e.test.ts"], okf: [], exists }),
 			/must not be an e2e file/,
+		);
+	});
+
+	// The okf tier takes its files out of every other tier, so a file in a second list would run twice or not at all.
+	it("refuses an okf file that is also release-only or depth-aware", () => {
+		const file = "packages/a/__test__/d.test.ts";
+		assert.throws(
+			() => validateLists({ releaseOnly: [file], depthAware: [], okf: [file], exists }),
+			/also an okf file/,
+		);
+		assert.throws(
+			() => validateLists({ releaseOnly: [], depthAware: [file], okf: [file], exists }),
+			/also an okf file/,
 		);
 	});
 
@@ -100,6 +123,7 @@ describe("validateLists", () => {
 		validateLists({
 			releaseOnly: RELEASE_ONLY_TESTS,
 			depthAware: DEPTH_AWARE_TESTS,
+			okf: OKF_TESTS,
 			exists: (file) => existsSync(join(ROOT, file)),
 		});
 	});
@@ -112,31 +136,34 @@ describe("projectSelection", () => {
 		"packages/p/__test__/e2e/t.e2e.test.tsx",
 		"packages/p/__test__/e2e/packed-install.e2e.test.ts",
 		"packages/p/__test__/d.test.ts",
+		"packages/p/__test__/o.test.ts",
+		"packages/p/__test__/e2e/o.e2e.test.ts",
 	];
 	const releaseOnly = ["packages/p/__test__/e2e/packed-install.e2e.test.ts"];
 	const depthAware = ["packages/p/__test__/d.test.ts"];
-	const input = { files, releaseOnly, depthAware };
+	const okf = ["packages/p/__test__/o.test.ts", "packages/p/__test__/e2e/o.e2e.test.ts"];
+	const input = { files, releaseOnly, depthAware, okf };
 
 	it("with no tier, takes everything at full depth", () => {
 		assert.deepStrictEqual(projectSelection({ tier: undefined, ...input }), { env: { OKFIT_TEST_DEPTH: "full" } });
 	});
 
-	it("fast excludes the e2e files and the release-only files, at sample depth", () => {
+	it("fast excludes the e2e files, the release-only files and the okf files, at sample depth", () => {
 		assert.deepStrictEqual(projectSelection({ tier: "fast", ...input }), {
-			exclude: [E2E_GLOB, "packages/p/__test__/e2e/packed-install.e2e.test.ts"],
+			exclude: [E2E_GLOB, "packages/p/__test__/e2e/packed-install.e2e.test.ts", ...okf],
 			env: { OKFIT_TEST_DEPTH: "sample" },
 		});
 	});
 
-	it("e2e includes every e2e file but the release-only ones, and drops a project with none", () => {
+	it("e2e includes every e2e file but the release-only and okf ones, and drops a project with none", () => {
 		assert.deepStrictEqual(projectSelection({ tier: "e2e", ...input }), {
 			include: ["packages/p/__test__/e2e/s.e2e.test.ts", "packages/p/__test__/e2e/t.e2e.test.tsx"],
 			env: { OKFIT_TEST_DEPTH: "full" },
 		});
 		assert.isNull(
-			projectSelection({ tier: "e2e", files: ["packages/p/__test__/a.test.ts"], releaseOnly: [], depthAware }),
+			projectSelection({ tier: "e2e", files: ["packages/p/__test__/a.test.ts"], releaseOnly: [], depthAware, okf: [] }),
 		);
-		assert.isNull(projectSelection({ tier: "e2e", files: releaseOnly, releaseOnly, depthAware: [] }));
+		assert.isNull(projectSelection({ tier: "e2e", files: releaseOnly, releaseOnly, depthAware: [], okf: [] }));
 	});
 
 	it("release includes the release-only and depth-aware files at full depth, and drops a project with none", () => {
@@ -144,7 +171,15 @@ describe("projectSelection", () => {
 			include: [...releaseOnly, ...depthAware],
 			env: { OKFIT_TEST_DEPTH: "full" },
 		});
-		assert.isNull(projectSelection({ tier: "release", files, releaseOnly: [], depthAware: [] }));
+		assert.isNull(projectSelection({ tier: "release", files, releaseOnly: [], depthAware: [], okf }));
+	});
+
+	it("okf includes the okf files alone, and drops a project with none", () => {
+		assert.deepStrictEqual(projectSelection({ tier: "okf", ...input }), {
+			include: okf,
+			env: { OKFIT_TEST_DEPTH: "full" },
+		});
+		assert.isNull(projectSelection({ tier: "okf", files, releaseOnly, depthAware, okf: [] }));
 	});
 });
 
@@ -172,6 +207,7 @@ const selectionOf = (tier: Tier | undefined, project: TestProject) => {
 				files: testFilesOf(ROOT, project.dir),
 				releaseOnly: ownedBy(RELEASE_ONLY_TESTS, project.dir),
 				depthAware: ownedBy(DEPTH_AWARE_TESTS, project.dir),
+				okf: ownedBy(OKF_TESTS, project.dir),
 			}),
 		);
 	}
@@ -191,7 +227,7 @@ describe("the real test files of the workspace", () => {
 	it("finds them, so a glob that stopped matching cannot pass vacuously", () => {
 		assert.isAbove(real.length, 300);
 		assert.isTrue(real.some(({ file }) => file === "plugin/__test__/guard/real.e2e.test.ts"));
-		for (const file of [...RELEASE_ONLY_TESTS, ...DEPTH_AWARE_TESTS]) {
+		for (const file of [...RELEASE_ONLY_TESTS, ...DEPTH_AWARE_TESTS, ...OKF_TESTS]) {
 			assert.isTrue(
 				real.some((each) => each.file === file),
 				file,
@@ -199,10 +235,10 @@ describe("the real test files of the workspace", () => {
 		}
 	});
 
-	it("runs each file in exactly one of fast, e2e and release, a depth-aware file in fast and release", () => {
+	it("runs each file in exactly one of fast, e2e, release and okf, a depth-aware file in fast and release", () => {
 		const wrong = real.flatMap(({ project, file }) => {
 			const tiers = TIERS.filter((tier) => runs(tier, project, file));
-			const expected = DEPTH_AWARE_TESTS.includes(file) ? ["fast", "release"] : [releaseOrE2eOrFast(file)];
+			const expected = DEPTH_AWARE_TESTS.includes(file) ? ["fast", "release"] : [onlyTierOf(file)];
 			return JSON.stringify(tiers) === JSON.stringify(expected) ? [] : [`${file}: ${tiers.join(", ") || "none"}`];
 		});
 		assert.deepStrictEqual(wrong, []);
@@ -260,7 +296,8 @@ describe("the real test files of the workspace", () => {
 });
 
 /** The one tier a file that is not depth-aware belongs to. */
-const releaseOrE2eOrFast = (file: string): string => {
+const onlyTierOf = (file: string): string => {
+	if (OKF_TESTS.includes(file)) return "okf";
 	if (RELEASE_ONLY_TESTS.includes(file)) return "release";
 	return isE2e(file) ? "e2e" : "fast";
 };

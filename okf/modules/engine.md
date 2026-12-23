@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T02:31:00Z
+  at: 2026-12-23T06:34:47Z
 x-okfit-integrity:
   generated:
-    body: 29c6750560fcf07b
+    body: 50755b30f96a8f3f
   verified:
     by: human:spencer
     at: 2026-12-22T19:28:53Z
@@ -1358,9 +1358,13 @@ unsorted finding order (compared per file, the order every consumer sorts or pub
 in) and an `edit`-tier report, and one whose load-time codes interleave across files. They were
 stored before any lint became a check and are never rewritten to make a run pass. The
 envelope is built without `okfit_version`, `producer` and `distribution`. A malformed
-config and a set that cannot exist fail as the resolution does. This repository's own
-`okf/` is a smoke test only (no conformance error, at least one concept): `run` and
-`runSet` both go through the engine, so there is no second path to compare it with.
+config and a set that cannot exist fail as the resolution does.
+
+`__test__/engine/parityRepository.int.test.ts` runs the engine over this repository's own
+`okf/` as a smoke test only (no conformance error, at least one concept): `run` and
+`runSet` both go through the engine, so there is no second path to compare it with. It reads
+the bundle, so it is one of the files of the `okf` tier (see [Tests run in
+tiers](../decisions/test-tiers.md)).
 
 ## Process boundary
 

@@ -9,11 +9,12 @@ import {
 	E2E_BIN_PACKAGES,
 	E2E_BUILDS,
 	FAST_BUILD_READS,
+	OKF_BUILDS,
 	buildCommand,
 	buildFilters,
 	buildPackages,
 } from "../../../lib/scripts/test-builds.js";
-import { PROJECTS, RELEASE_ONLY_TESTS, isE2e } from "../../../lib/scripts/test-tiers.js";
+import { OKF_TESTS, PROJECTS, RELEASE_ONLY_TESTS, isE2e } from "../../../lib/scripts/test-tiers.js";
 
 const ROOT = resolve(import.meta.dirname, "..", "..", "..");
 
@@ -66,9 +67,10 @@ const closureOf = (names: ReadonlyArray<string>): ReadonlySet<string> => {
  * recognised, and its package has to be kept in the lists by hand; the closure test below covers the e2e ones.
  */
 describe("what each tier builds", () => {
-	it("builds the engine for fast, the three bins and their closure for e2e and the whole workspace for release and for no tier", () => {
+	it("builds the engine for fast, the three bins and their closure for e2e, the cli, the mcp server and their closure for okf and the whole workspace for release and for no tier", () => {
 		assert.deepStrictEqual(buildPackages("fast"), ["@okfit/engine"]);
 		assert.deepStrictEqual(buildPackages("e2e"), [...E2E_BUILDS]);
+		assert.deepStrictEqual(buildPackages("okf"), [...OKF_BUILDS]);
 		assert.isUndefined(buildPackages("release"));
 		assert.isUndefined(buildPackages(undefined));
 	});
@@ -112,6 +114,10 @@ describe("what each tier builds", () => {
 			[],
 			"these packages are loaded from built output by a spawned bin; add them to E2E_BUILDS in lib/scripts/test-builds.ts",
 		);
+	});
+
+	it("builds the cli, the mcp server and every package their bins load for the okf tier, which spawns them", () => {
+		assert.deepStrictEqual([...closureOf(["@okfit/cli", "@okfit/mcp"])].sort(), [...OKF_BUILDS].sort());
 	});
 
 	it("would have caught the engine missing from the e2e list", () => {
@@ -392,6 +398,18 @@ describe("the e2e modules that read built output", () => {
 			[...E2E_BUILD_READS].filter(([file]) => file !== "packages/cli/__test__/e2e/utils/okfit.ts"),
 		);
 		assert.deepStrictEqual(unlistedE2eReaders(without), ["packages/cli/__test__/e2e/utils/okfit.ts"]);
+	});
+
+	// The okf tier builds less than the e2e tier: a file in it that reads another bin must add that package.
+	it("name only packages the okf tier builds, for the readers its files reach", () => {
+		const reached = OKF_TESTS.flatMap((file) => [file, ...reachableFrom(file, importsOfSource)]).filter(isBuildReader);
+		// Non-vacuity: the dogfood suite spawns the built cli.
+		assert.include(reached, "packages/cli/__test__/e2e/utils/okfit.ts");
+		for (const file of reached) {
+			for (const name of E2E_BUILD_READS.get(file) ?? [FAST_BUILD_READS.get(file) ?? `unlisted: ${file}`]) {
+				assert.include(OKF_BUILDS, name, `${file} reads ${name}, which the okf tier does not build`);
+			}
+		}
 	});
 
 	it("covers every release-only reader by leaving it to the release tier", () => {
