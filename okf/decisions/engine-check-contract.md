@@ -44,11 +44,11 @@ sources:
     title: The engine foundation epic.
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T04:35:01Z
+  at: 2026-12-23T05:12:40Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: ab4161c0b87bde0d
+    body: 6f999775f22ba0b8
   verified:
     by: human:spencer
     at: 2026-12-23T03:55:33Z
@@ -197,8 +197,9 @@ the walk) and facts over them.
   file, or none, records the levels there as well, a finding that was `off` included, because they decided what it
   reported. A bundle run may name any file, so it still depends on each code's whole scope, and on `conceptPaths` when an
   override selects by `kinds`. The fact is keyed by the codes and not by the check's id, so a profile that comes back with
-  other codes under one id never reads the old levels. It is dropped when no pair is made from it any more (a document
-  that went, a file no finding names now) and with its root.
+  other codes under one id never reads the old levels. It is dropped when no stored result is made from it (a
+  document that went, a file no finding names now, a run that was interrupted or refused before its result was stored), at
+  the latest by the next event that decides what the root's checks owe, and with its root.
 - **A rule's settings at a file are one fact, and its level is not in it (Spencer, issue 732).** `Facts.MarkdownSettings`
   (document scope) is `[markdown.rules.<rule>]` with the matching overrides merged over it, in the order and by the
   selection the severities use, compared by value. No fact carries the raw tables or the overrides, and none carries a

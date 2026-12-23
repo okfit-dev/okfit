@@ -883,9 +883,13 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		enlist(pair, ids);
 		return true;
 	};
-	/** Drops the root's facts for one file that no pair is made from: those of `ids`, or every one. */
-	const sweep = (table: RootTable, ids?: Iterable<string>): void => {
-		fileFacts.sweep(table.root, (id) => readers.has(id), ids);
+	/**
+	 * Drops the root's facts for one file that no pair is made from. Only one made since the last sweep, or that a pair was
+	 * taken off, can be such. It comes where every pair is listed under what its stored result was made from: at the end of
+	 * `due` and of `settle`, never between a run and the commit of its result.
+	 */
+	const sweep = (table: RootTable): void => {
+		fileFacts.sweep(table.root, (id) => readers.has(id), table.loose);
 		table.loose.clear();
 	};
 
@@ -957,7 +961,6 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			table.dirty.delete(pair);
 		}
 		for (const key of [...table.stored.keys()]) if (!wanted.has(key)) dropResult(table, key);
-		sweep(table);
 		// A registry that goes takes with it the severity facts of the codes only it held: nothing reads them any more.
 		if (table.checks !== undefined && table.checks !== rc) {
 			const kept = new Set(rc.all.flatMap(configurableCodesOf));
@@ -1059,7 +1062,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			if (found === undefined) table.dirty.delete(pair);
 			else owed.push({ check: pair.check, root, file: pair.file, failure: undefined, ...found });
 		}
-		sweep(table, table.loose);
+		sweep(table);
 		return owed;
 	};
 
@@ -1204,7 +1207,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		// After every pair is listed: a file one result no longer names may be one the next does.
 		for (const root of new Set(runs.map((run) => run.root))) {
 			const table = tables.get(root);
-			if (table !== undefined) sweep(table, table.loose);
+			if (table !== undefined) sweep(table);
 		}
 	};
 

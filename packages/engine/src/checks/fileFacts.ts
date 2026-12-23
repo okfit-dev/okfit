@@ -81,8 +81,12 @@ export interface FileFacts {
 	readonly levels: (root: string, codes: ReadonlyArray<string>, file: string) => Fact<ReadonlyArray<ResolvedSeverity>>;
 	/** `Facts.MarkdownSettings`: the settings of each markdown rule at `file`. */
 	readonly markdownSettings: (root: string, file: string) => Fact<MarkdownSettings>;
-	/** Drops each of the root's facts whose node id `isRead` answers false for, of `ids` or of all it holds. */
-	readonly sweep: (root: string, isRead: (id: string) => boolean, ids?: Iterable<string>) => void;
+	/**
+	 * Drops each of the root's facts whose node id `isRead` answers false for, of `ids` and of those made since the last
+	 * sweep. A fact is made before anything is listed as reading it, and what it was made for may never come to be (a run
+	 * that is interrupted), so a new one is asked about whether or not the caller names it.
+	 */
+	readonly sweep: (root: string, isRead: (id: string) => boolean, ids: Iterable<string>) => void;
 	/** Drops every fact of the root. It comes before the root's documents, which a `kinds` override makes a fact read. */
 	readonly release: (root: string) => void;
 	/** How many facts are held, over every root. */
@@ -95,8 +99,8 @@ export interface FileFacts {
  * @internal
  */
 export const makeFileFacts = (facts: FactGraph, env: FileFactsEnv): FileFacts => {
-	/** Each root's facts by node id, each with what drops it. */
-	const held = new Map<string, Map<string, () => void>>();
+	/** Each root's facts: what drops each, by node id, and the ids made since the last sweep. */
+	const held = new Map<string, { readonly drops: Map<string, () => void>; readonly made: Set<string> }>();
 
 	const levels = facts.family<ReadonlyArray<ResolvedSeverity>>("levels", (key) => {
 		const root = rootOfKey(key);
@@ -120,22 +124,26 @@ export const makeFileFacts = (facts: FactGraph, env: FileFactsEnv): FileFacts =>
 	});
 
 	const hold = <A>(root: string, family: { readonly remove: (key: string) => boolean }, key: string, fact: Fact<A>) => {
-		const ofRoot = held.get(root) ?? new Map<string, () => void>();
+		const ofRoot = held.get(root) ?? { drops: new Map<string, () => void>(), made: new Set<string>() };
 		held.set(root, ofRoot);
 		const id = FactGraph.nodeId(fact);
-		if (!ofRoot.has(id)) ofRoot.set(id, () => family.remove(key));
+		if (!ofRoot.drops.has(id)) {
+			ofRoot.drops.set(id, () => family.remove(key));
+			ofRoot.made.add(id);
+		}
 		return fact;
 	};
 
 	const sweep: FileFacts["sweep"] = (root, isRead, ids) => {
 		const ofRoot = held.get(root);
 		if (ofRoot === undefined) return;
-		for (const id of ids ?? [...ofRoot.keys()]) {
-			const drop = ofRoot.get(id);
+		for (const id of [...ids, ...ofRoot.made]) {
+			const drop = ofRoot.drops.get(id);
 			if (drop === undefined || isRead(id)) continue;
-			ofRoot.delete(id);
+			ofRoot.drops.delete(id);
 			drop();
 		}
+		ofRoot.made.clear();
 	};
 
 	return {
@@ -149,9 +157,9 @@ export const makeFileFacts = (facts: FactGraph, env: FileFactsEnv): FileFacts =>
 		},
 		sweep,
 		release: (root) => {
-			sweep(root, () => false);
+			for (const drop of held.get(root)?.drops.values() ?? []) drop();
 			held.delete(root);
 		},
-		size: () => [...held.values()].reduce((sum, ofRoot) => sum + ofRoot.size, 0),
+		size: () => [...held.values()].reduce((sum, ofRoot) => sum + ofRoot.drops.size, 0),
 	};
 };

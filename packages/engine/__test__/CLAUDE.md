@@ -19,6 +19,8 @@ __test__/
                         # (edits, `full` events, refresh requests, documents that come and go, config changes) built into two engines (`EngineExtra.runner`), and the cases the fuzz does not reach
                         # (a reference a document cites moving, a refused read that comes back, the order of findings of one code, an edit while a check runs);
                         # checks/runnerOracleSet.test.ts (depth-aware): the same comparison over two roots that events validate in turn, a config repinned to any projection and a profile swapped (a changed registry);
+                        # checks/runnerFresh.test.ts (depth-aware): after each random event (some interrupted or refused half way) the report and `Runner.stats().held` are those of
+                        # a new engine over the same config and text, which states no rule about what a result depends on;
                         # checks/readded.test.ts: a document removed and added back with other text reruns its checks and keeps none of the old findings (the graph's `nodeId` names a name and key, so the runner's id-keyed watches must not outlive the document);
                         # checks/{runner,brokenLinks,provenance,registry}.test.ts: which checks an event reran (`EventOutcome.checkRuns`, over fixture
                         # checks from utils/checks.ts), a code set to `off`, a failed run, a planned check, and `broken-links` as a check
@@ -38,7 +40,7 @@ __test__/
                         # checks/markdownSettings.test.ts: `Facts.MarkdownSettings` through a probe: what each file reads, which files an edit reruns, its release;
                         # checks/fileLevels.test.ts: which documents an edit of `[lint]` or `[overrides]` reruns, on both tiers (counted: only those whose
                         # levels it changes, none when it changes none, a document that stops being a concept, a finding about another file), and the
-                        # release of the `levels` facts;
+                        # release of the `levels` facts (after interrupted and refused runs too);
                         # checks/overrides.test.ts: `[overrides.<id>]` through the runner (`files`, `kinds`, both, id order, a finding about no file, a mounted bundle's own),
                         # what an edit of an override or of a file's kind reruns, and `override-unmatched`
   profiles/            # profiles/resolver.test.ts (also: a module that returns the wrong shape is `code-failed`, status/source/set mismatches,
@@ -145,8 +147,8 @@ End-to-end coverage of the assembled program lives in `@okfit/cli`'s and
 - **A depth-aware test is named in `lib/scripts/test-tiers.ts`.** It reads its
   depth through `utils/testDepth.ts`, runs at sample depth on every pull request and at
   full depth in the `release` tier and locally. Add the file to `DEPTH_AWARE_TESTS`
-  (see `okf/decisions/test-tiers.md`). Today that is the two runner oracle fuzzes,
-  `checks/runnerOracle.test.ts` and `checks/runnerOracleSet.test.ts`; the fact graph's own
+  (see `okf/decisions/test-tiers.md`). Today that is the runner's three fuzzes,
+  `checks/runnerOracle.test.ts`, `checks/runnerOracleSet.test.ts` and `checks/runnerFresh.test.ts`; the fact graph's own
   loop fuzz moved to `@effected/facts` with the graph.
 - **`boundaries.test.ts` reads built output, so it is named in
   `lib/scripts/test-builds.ts`.** The `fast` tier builds `@okfit/engine` for it. A

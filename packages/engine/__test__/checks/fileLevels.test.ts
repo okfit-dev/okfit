@@ -1,8 +1,9 @@
 import { assert, describe, it } from "@effect/vitest";
 import { FactGraph } from "@effected/facts";
-import type { AnyCheck, OkfitConfig } from "@okfit/core";
+import type { AnyCheck, OkfitConfig, RefreshPolicy } from "@okfit/core";
 import { Facts } from "@okfit/core";
-import { Effect } from "effect";
+import { RepositoryConfigRefusedError } from "@okfit/profiles";
+import { Effect, Exit, Fiber } from "effect";
 import type { EngineShape } from "../../src/engine/Engine.js";
 import { make as makePinned } from "../../src/engine/Engine.js";
 import type { EngineChange } from "../../src/engine/events.js";
@@ -229,6 +230,101 @@ describe("a level is released with what it was made for", () => {
 				]);
 			assert.strictEqual(names, 4);
 			assert.deepStrictEqual(yield* held(engine), before);
+		}).pipe(Effect.provide(enginePlatform(SEED))),
+	);
+
+	it.effect("a check whose findings name another file and then none leaves none, and is followed there no more", () =>
+		Effect.gen(function* () {
+			const elsewhere = probe({
+				id: "p",
+				code: "broken-links",
+				scope: "document",
+				reads: { document: Facts.Document },
+				give: ({ file, values }) =>
+					file === "a.md" && JSON.stringify(values).includes("Names it.")
+						? [finding("gone.md", "broken-links", "there")]
+						: [],
+			});
+			const engine = yield* started([elsewhere.check], undefined);
+			const before = yield* held(engine);
+			yield* ranFor(engine, [edited(`${ROOT}/a.md`, moduleConcept("A", "Names it."))], "edit");
+			// Control: while it is named it holds one, and the pair is listed under it.
+			const named = yield* held(engine);
+			assert.deepStrictEqual([named.fileFacts, named.readers], [before.fileFacts + 1, before.readers + 1]);
+			yield* ranFor(engine, [edited(`${ROOT}/a.md`, moduleConcept("A", "Names none."))], "edit");
+			assert.deepStrictEqual(yield* held(engine), before);
+			const gone = repinned({ g: { files: ["okf/gone.md"], lint: { broken_links: "error" } } });
+			assert.deepStrictEqual(yield* ranFor(engine, [gone], "edit"), []);
+		}).pipe(Effect.provide(enginePlatform(SEED))),
+	);
+
+	const refused = new RepositoryConfigRefusedError({ directory: "/repo", keys: ["core.fsmonitor"] });
+	for (const [how, stop] of [
+		["interrupted", Effect.interrupt],
+		["refused", Effect.fail(refused)],
+	] as const)
+		it.effect(`runs that are ${how} leave none once an event settles`, () =>
+			Effect.gen(function* () {
+				let names = 0;
+				let stopping = false;
+				const elsewhere = probe({
+					id: "a",
+					code: "broken-links",
+					scope: "document",
+					reads: { document: Facts.Document },
+					give: ({ file }) => (file === "a.md" ? [finding(`gone-${names++}.md`, "broken-links", "there")] : []),
+				});
+				const stopper = probe({
+					id: "b",
+					code: "broken-links",
+					scope: "document",
+					reads: { document: Facts.Document },
+					effect: Effect.suspend(() => (stopping ? stop : Effect.succeed([]))),
+				});
+				const engine = yield* started([elsewhere.check, stopper.check], undefined);
+				const before = yield* held(engine);
+				const edit = (body: string) =>
+					ranFor(engine, [edited(`${ROOT}/a.md`, moduleConcept("A", body))], "edit").pipe(
+						Effect.forkChild,
+						Effect.flatMap(Fiber.join),
+						Effect.exit,
+					);
+				stopping = true;
+				for (const body of ["One.", "Two.", "Three."]) {
+					const exit = yield* edit(body);
+					// Neither run of a refused event is reported, and an interrupted event has no outcome.
+					assert.deepStrictEqual(Exit.isSuccess(exit) ? exit.value : how, how === "refused" ? [] : how);
+				}
+				// Control: each of those runs named a file of its own.
+				assert.strictEqual(names, 4);
+				stopping = false;
+				assert.deepStrictEqual(yield* edit("Four."), Exit.succeed(["a.md", "a.md"]));
+				assert.deepStrictEqual(yield* held(engine), before);
+			}).pipe(Effect.provide(enginePlatform(SEED))),
+		);
+
+	it.effect("a fact only a refresh policy reads is not held past the event that asked", () =>
+		Effect.gen(function* () {
+			const asked: Array<unknown> = [];
+			const opaque = probe({
+				id: "p",
+				code: "broken-links",
+				scope: "document",
+				reads: {},
+				kind: "opaque",
+				refresh: {
+					reads: { settings: Facts.MarkdownSettings },
+					check: ({ values }) => {
+						asked.push(values.settings);
+						return false;
+					},
+				} as RefreshPolicy,
+			});
+			const engine = yield* started([opaque.check], undefined);
+			assert.deepStrictEqual(yield* ranFor(engine, [], "full"), []);
+			// Control: the policy was asked for each document and given the fact.
+			assert.strictEqual(asked.filter((settings) => settings instanceof Map).length, FILES.length);
+			assert.strictEqual((yield* held(engine)).fileFacts, FILES.length);
 		}).pipe(Effect.provide(enginePlatform(SEED))),
 	);
 
