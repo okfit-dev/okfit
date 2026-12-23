@@ -896,6 +896,13 @@ describe("okfit init inside an existing project", () => {
 			assert.strictEqual(result.exitCode, 0, result.stderr);
 			assert.include(result.stderr, 'lies inside checkout "shared", declared by');
 			assert.notInclude(result.stderr, "shadows");
+			// A config of the checkout's own that the new one shadows does not hide which checkout this is.
+			const nested = await withServices(
+				runOkfit(["init", "--root", "new"], { cwd: `${cwd}/bundles/shared`, env: baseEnv(env) }),
+			);
+			assert.strictEqual(nested.exitCode, 0, nested.stderr);
+			assert.include(nested.stderr, 'lies inside checkout "shared", declared by');
+			assert.include(nested.stderr, "shadows");
 		});
 
 		it("an empty mounted knowledge repository checkout inside a consumer can be initialised", async () => {

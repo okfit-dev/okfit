@@ -224,7 +224,7 @@ export const initProgram = (input: InitInput, cwd: string) =>
 					});
 
 				// A checkout is a repository of its own, so discovery does not see the project that declares it: say so before writing.
-				if (shadowed === undefined) yield* printEnclosingNote(anchoredRoot(), { cwd, noLocal: false });
+				yield* printEnclosingNote(anchoredRoot(), { cwd, noLocal: false });
 
 				if (input.knowledgeRepo) {
 					const projectRoot = anchoredRoot();

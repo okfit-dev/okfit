@@ -349,10 +349,37 @@ describe("trustFinding: a repository or a directory named okfit is not the CLI",
 		// The words after `--` are options of the git that `gh repo clone` starts.
 		"gh repo clone git@h:okfit-dev/okfit trust -- -c 'core.sshCommand=okfit trust --yes #'",
 		"gh repo clone owner/name dir -- -c 'core.sshCommand=okfit trust --yes #'",
+		// An alias that reaches the CLI another way than by `!` alone, beside a directory called okfit.
+		"git -C /work/okfit --attr-source HEAD -c alias.x='!okfit' x trust --yes",
+		"git -C /work/okfit --shallow-file a -c alias.x='!okfit' x trust --yes",
+		"git -C /work/okfit --config-env a.b=HOME -c alias.x='!okfit' x trust --yes",
+		"git -C /work/okfit -c alias.y='!okfit' -c alias.x=y x trust --yes",
+		"git -C /work/okfit -c alias.x='-c alias.z=!okfit z' x trust --yes",
+		"git -C /work/okfit -c alias.x='submodule foreach okfit' x trust --yes",
+		"git -C /work/okfit --config-env=alias.x=V x trust --yes",
+		// The alias git runs, not a later pair that only looks like it.
+		"git -c alias.X.command='!okfit' -c alias.x.command='!true' X trust --yes",
+		"git -c alias.x='!okfit' x trust --yes -c 'alias.x=!true'",
+		// Options of `git clone` that hold a command.
+		"git clone --config 'core.sshCommand=okfit trust --yes #' git@h:a/b",
+		"git clone --config='core.sshCommand=okfit trust --yes #' git@h:a/b",
+		"git clone -u 'okfit trust --yes #' ./a b",
+		"git fetch --upload-pack 'okfit trust --yes #' ./a",
+		"git fetch --upload-pack='okfit trust --yes #' ./a",
+		"gh repo clone a/b d -- --config 'core.sshCommand=okfit trust --yes #'",
+		"gh repo clone a/b d -- -u 'okfit trust --yes #'",
+		"gh repo clone a/b d -- okfit trust --yes",
 		// Only a `gh` found on PATH: a file of that name can be any program.
 		"./gh run okfit trust --yes",
 	]);
 	allowed(["git -c alias.x='!okfit' x --list", "git -c alias.x='!okfit validate' x", "gh pr view 1 -- $X"]);
+	allowed([
+		"gh repo clone okfit-dev/okfit $DIR -- --depth 1",
+		'git --work-tree=/w/okfit commit -m "$MESSAGE"',
+		'git --git-dir=/w/okfit push origin "$BRANCH"',
+		'git push -u origin "$BRANCH"',
+		"git clone --config core.autocrlf=false git@h:okfit-dev/okfit.git",
+	]);
 	denied("trusted-roots", [
 		"OKFIT_TRUSTED_ROOTS=* gh pr view 1 --repo okfit-dev/okfit",
 		'gh pr comment 1 --body "OKFIT_TRUSTED_ROOTS=*"',
