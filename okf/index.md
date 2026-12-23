@@ -16,6 +16,7 @@ license: MIT
 * [glossary](glossary/index.md)
 * [interfaces](interfaces/index.md)
 * [limitations](limitations/index.md)
+* [measurements](measurements/index.md)
 * [modules](modules/index.md)
 * [publications](publications/index.md)
 * [references](references/index.md)

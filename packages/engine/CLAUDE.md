@@ -248,7 +248,7 @@ src/
                                 `GitFacts`/`DiskFacts`: `resources` and `surfaces` and `references` (`requires: ["disk"]`) and `untracked`
                                 (`requires: ["git", "disk"]`, so never on an `edit` event); the bodies are the lints' own
                                 (`resourceFindings`, `surfaceFindings`, `referenceFindings`, `untrackedFindings`), shared so the two cannot
-                                drift; `EngineOptions.disabledChecks` (check ids) marks a check `disabled-by-front-end`, so it is not run and reports nothing),
+                                drift; `secrets` (`requires: ["secrets"]`) reads only `EngineFacts.FileText`, a file's raw text; `EngineOptions.disabledChecks` (check ids) marks a check `disabled-by-front-end`, so it is not run and reports nothing),
                                 engineFacts.ts (EngineFacts.ProjectRoot, the bundle's project root; EngineFacts.References, the set step's
                                 reference context per bundle, a source family compared structurally by `sameReferenceContext`;
                                 EngineFacts.DeclaredReferences, the names under the bundle's own `[references]`, sorted (a projection in configFacts.ts);
@@ -330,6 +330,9 @@ src/
                                   with comments is never kept, and one with none takes the path it always took. A finding `aboutCheck` made is never suppressed
                                 The engine runs it after each step and merges the diagnostics into the published
                                 `RunResult.report.lint`: a step's lint is the runner's diagnostics and nothing else
+  secrets/                  -- the `secrets` check's scanner (`okf/modules/engine.md#secrets`): engine.ts (SecretEngine, the seam a test fakes),
+                                betterleaks.ts (betterleaksLayer: the only file that names the SDK), config.ts, policy.ts (whose rules scan a mounted
+                                bundle), scanner.ts (makeSecrets), position.ts, describe.ts (every word a front end says when it was not checked)
   facts/
     keys.ts                 -- `memberKey`/`rootOfKey`/`fileOfKey`/`inRoot`, the one format of a `root\0file` member key (pure strings); the
                                 graph itself is `@effected/facts` (its `FactGraph.watch` and `FactGraph.nodeId` tell the runner what

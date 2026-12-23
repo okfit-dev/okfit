@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T09:04:03Z
+  at: 2026-12-23T17:53:41Z
 tags:
   - architecture
 verified:
@@ -73,7 +73,7 @@ verified:
     at: 2026-12-23T03:55:33Z
 x-okfit-integrity:
   generated:
-    body: 4be74bfe4ccbc88d
+    body: 70a5a4eb0365bcce
   verified:
     by: human:spencer
     at: 2026-12-23T03:55:33Z
@@ -799,7 +799,7 @@ source was never stamped.
 ## okfit lint
 
 `okfit lint [targets...] [--root <dir>] [--config <file>] [--format human|json]
-[--skip-provenance]` shares `validate`'s whole handler (including its optional targets, which scope the reported diagnostics only, so link lints stay right) — the same config
+[--skip-provenance] [--require-secrets]` shares `validate`'s whole handler (including its optional targets, which scope the reported diagnostics only, so link lints stay right) — the same config
 resolution, the same engine `run` (both the conformance and lint tiers
 still run internally, and `--skip-provenance` still means exactly what it
 means for `validate`), the same human and JSON renderers — except the
@@ -810,6 +810,18 @@ in its JSON envelope is always `0`. Exit `1` on a lint or profile error,
 that fails only on conformance (frontmatter parsing, a missing required
 key at the OKF spec level) reports clean under `lint`, even though `okfit
 validate` would exit `2` against it.
+
+### Secrets that were not checked
+
+`validate` and `lint` check for [secrets](okfit-config-schema.md#secret-detected-and-the-betterleaks-config). A bundle that could
+not be checked gets one line on stderr, `secrets: not checked (<reason>)`, or `secrets: not checked in a, b (<reason>: <config>)`
+when several bundles are in the run or a config is to blame. The reason is one of a closed set, such as `Betterleaks has no build
+for this platform`, `the Betterleaks SDK is not installed`, `its config was rejected` or `its config has no rules`. The exit code
+does not change, so a report with no finding and that line is not a clean bill.
+
+`--require-secrets`, on both commands, exits at least `1` when any bundle of the run was not checked, `secret_detected = "off"`
+included. It is for CI. In `--format json` each `bundles` entry carries `secrets`: `checked`, and for one that was not, `reason` and
+`config_path`. `okfit context` lists the `secrets` check as `unavailable` with the same reason.
 
 ## okfit graph
 
@@ -1463,7 +1475,7 @@ not exist is a hard failure, exit `3` (the Config discovery section of
 | `64` | Usage error |
 | `3` | Infrastructure failure; for `okfit trust` and `okfit untrust`, a grants file that cannot be trusted |
 | `2` | One or more conformance errors |
-| `1` | One or more lint or profile errors; for `okfit bundles`, a git failure on a checkout (an invalid checkout is `64`); for `okfit bundles submit`, a conflict, an invalid edited tree or a failed step |
+| `1` | One or more lint or profile errors; for `okfit bundles`, a git failure on a checkout (an invalid checkout is `64`); for `okfit bundles submit`, a conflict, an invalid edited tree or a failed step; for `okfit lint` and `okfit validate` with `--require-secrets`, a bundle that was not checked for secrets |
 | `0` | Otherwise |
 
 A usage error (`64`) prints its help and parse errors on stderr and leaves
@@ -1499,7 +1511,7 @@ exit is always `0`, `1`, or one of the process-level codes above.
 run adds, as optional keys, `bundles` (one entry per bundle of the run: `name`,
 `path` relative to the project root, `access`, `state` of `present`, `not-mounted`
 or `invalid`, `declared_in` of `project` or `local`, `concepts`, `okf_version`,
-`profile`) and `config_sources` (`{ path, tier }` for each loaded config file),
+`profile`, and `secrets`, whether it was [checked for secrets](#secrets-that-were-not-checked)) and `config_sources` (`{ path, tier }` for each loaded config file),
 and each diagnostic gains `bundle`, absent for a finding of the set itself. With
 one bundle in the run, `root`, `profile` and `okf_version` are that bundle's; with
 several they are the project root and `null`, and `summary` counts add up. The
