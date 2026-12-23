@@ -108,7 +108,7 @@ const bundleListLines = (envelope: ContextEnvelope): ReadonlyArray<string> => {
 	return [
 		"bundles:",
 		...bundles.flatMap((b) => [
-			`  ${oneLine(b.name)}  ${b.state}  ${b.access}  ${oneLine(b.path)}${b.declared_in === "local" ? "  (local)" : ""}`,
+			`  ${oneLine(b.name)}  ${b.state}  ${b.access}  ${oneLine(b.path)}${b.private === true ? "  (private)" : ""}${b.declared_in === "local" ? "  (local)" : ""}`,
 			...(b.description === null ? [] : [`    description: ${oneLine(b.description)}`]),
 			...(b.purpose === null ? [] : [`    purpose: ${oneLine(b.purpose)}`]),
 		]),
@@ -138,7 +138,7 @@ const checkoutLines = (envelope: ContextEnvelope): ReadonlyArray<string> => {
 	return [
 		"checkouts:",
 		...checkouts.flatMap((c) => [
-			`  ${oneLine(c.name)}  ${c.state}  ${c.access}  ${oneLine(c.path)}${c.declared_in === "local" ? "  (local)" : ""}`,
+			`  ${oneLine(c.name)}  ${c.state}  ${c.access}  ${oneLine(c.path)}${c.private === true ? "  (private)" : ""}${c.declared_in === "local" ? "  (local)" : ""}`,
 			...(c.blocked === "leftover-module"
 				? ["    mount will skip it: a git directory is left over from an earlier submodule"]
 				: c.blocked === "not-initialized"

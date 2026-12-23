@@ -75,6 +75,8 @@ export interface CheckoutReport {
 	readonly managed: boolean;
 	readonly access: Access;
 	readonly declaredIn: "project" | "local";
+	/** The checkout is private, and every bundle in it. Absent when it is not. */
+	readonly private?: true;
 	readonly state: CheckoutReportState;
 	/** Whole plumbing state of a present checkout; `None` otherwise. */
 	readonly git: Option.Option<CheckoutGit>;
@@ -82,7 +84,7 @@ export interface CheckoutReport {
 	 * The bundles the set says this checkout contributes, with their state in the set passed in. Never re-resolved: after
 	 * a `mount` or `update` the set is stale, and the front end resolves again.
 	 */
-	readonly bundles: ReadonlyArray<{ readonly name: string; readonly state: BundleState }>;
+	readonly bundles: ReadonlyArray<{ readonly name: string; readonly state: BundleState; readonly private?: true }>;
 	/** `None` for the list. */
 	readonly action: Option.Option<MountAction>;
 	/** `invalid`: slice 1 refused the path; `config`: the declaration cannot be managed here (list mode: `detail` says why). */
@@ -364,7 +366,11 @@ const run = (set: BundleSet, names: ReadonlyArray<string>, mode: Mode) =>
 		const bundlesOf = (entry: CheckoutEntry) =>
 			set.bundles
 				.filter((bundle) => Option.exists(bundle.checkout, (name) => name === entry.name))
-				.map((bundle) => ({ name: bundle.name, state: bundle.state }));
+				.map((bundle) => ({
+					name: bundle.name,
+					state: bundle.state,
+					...(bundle.private === undefined ? {} : { private: true as const }),
+				}));
 		/** Where the checkout really is, when a consumer link moved it off the written path. */
 		const resolvedPathOf = (entry: CheckoutEntry): Option.Option<string> =>
 			Option.flatMap(project, (root) => {
@@ -411,6 +417,7 @@ const run = (set: BundleSet, names: ReadonlyArray<string>, mode: Mode) =>
 			managed: entry.managed,
 			access: entry.access,
 			declaredIn: entry.declaredIn,
+			...(entry.private === undefined ? {} : { private: true as const }),
 			state: entry.state === "not-mounted" ? "missing" : "present",
 			git: Option.none(),
 			bundles: bundlesOf(entry),

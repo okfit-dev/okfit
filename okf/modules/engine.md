@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T19:58:02Z
+  at: 2026-12-23T21:20:19Z
 x-okfit-integrity:
   generated:
-    body: 6f458853c539797e
+    body: 5e63d621967d5ba3
   verified:
     by: human:spencer
     at: 2026-12-23T20:32:26Z
@@ -531,7 +531,8 @@ Read-only git inside a bundle's repository runs in `@effected/git`'s untrusted m
 holds `assertWritable`, `writableOf` and the `guardWrite` each writer (`sync`,
 `verify`, `migrate/fix.ts`, `move/run.ts`, `new/run.ts`) runs on its `entry`, failing
 `BundleReadOnlyError` (exit 64) before any write. `config/localTracked.ts` produces
-`config-local-tracked`, and `config/contextBundles.ts#runContextSet` lists the bundles
+`config-local-tracked`, `validate/privateNames.ts` produces `private-concept-named`
+([what marks a bundle private](../decisions/private-bundles.md)), and `config/contextBundles.ts#runContextSet` lists the bundles
 for `context`. `config/enclosing.ts#enclosingCheckout` (with its path, access, the files read and every checkout the same project mounts read-only) finds the declared checkout a project root
 lies inside: it looks for a config in each directory above the root and never fails.
 
@@ -805,7 +806,7 @@ resources stay off the engine until an engine outlives a call.
 in an event that validates nothing, on the given tier, and answers its
 `resolved` config, its `set` and the event's `outcome`; a `Failed` folder fails
 with the folder's own error, and `engine.folder` holds the state with its `site`. The tier matters: on the `full` tier that event
-publishes the set's own findings (`config-local-tracked`).
+publishes the set's own findings (`config-local-tracked`, `private-concept-named`).
 `openDocuments(engine, root, documents, { now })` checks the documents as
 `provideDocuments` does, then opens them in one event (a `DocumentOpened` change per
 document, `validate: "none"`, tier `edit`, no span); an empty list checks and
@@ -836,7 +837,7 @@ folder or config change, and needs the same services without `AppDirs` and
 defect. The scope that builds an engine disposes its graph when it closes.
 `EngineOptions` has two fields: `disabledChecks` is a set of check ids that are
 `disabled-by-front-end` for this engine (not run, reporting nothing; the language server passes
-`untracked` and `config-local-tracked`, the two that ask git), and `migrationTarget` is the
+`untracked`, `config-local-tracked` and `private-concept-named`, the three that ask git), and `migrationTarget` is the
 target of every folder bundle (a pinned bundle carries its own). `Engine.checkStatus(root)`
 answers the engine's check list with each check's status and, for one with a stored result, the age and
 reason of its last run.
@@ -1077,8 +1078,8 @@ from that set. A folder bundle runs from its folder entry's inputs, with the loa
 bundle and reference context the set step prepared. The set step (`setStep.ts`)
 runs once per folder per event, for a folder the event resolved or that holds a
 bundle the event validates. It publishes the folder's own findings (the set's
-issues and, on the `full` tier unless `config-local-tracked` is in `disabledChecks`, the
-tracked-local-config finding). When a folder bundle to validate declares a reference and needs a
+issues and, on the `full` tier, the two findings that ask git, `config-local-tracked` and
+`private-concept-named`, less those in `disabledChecks`: `gitFindingsOf`, which `runSet` shares). When a folder bundle to validate declares a reference and needs a
 context, it loads once the bundles to validate and those the references of the ones that need a context
 point into (`neededBundles`), and no other bundle of the set; a pinned bundle is never prepared. Then:
 
@@ -1314,7 +1315,7 @@ whose severity an override changes for some files, shows `mixed`. A check the pr
 manifest (`unloadedChecksOf`), as `profile-code-disallowed` (the project's config switched profile code off) or
 `checkout-untrusted` (the user has not granted the repository, or the checkout holds no trust); the loader of built-ins yields neither. The status, one of `CheckStatusName`, is `planned` or `unavailable` as declared, and `unavailable` for the `secrets` check when it cannot run (with its
 `reason` as one plain line), else `disabled-by-front-end` when `disabledChecks` holds it, else `disabled-by-config` when every code is `off` in every file, else
-`implemented`. `config-local-tracked` is a set-step finding and no registered check, so it is never listed.
+`implemented`. `config-local-tracked` and `private-concept-named` are set-step findings and no registered checks, so they are never listed.
 `describeConfigStates(sources, recorded?)` gives each config source the command read as `committed`,
 and a source the engine rejected as `rejected` with its reason as one plain line. It
 needs no live engine, so `okfit context` and `describe_vocabulary` call both from the resolved config

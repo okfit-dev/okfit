@@ -1,7 +1,7 @@
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem } from "effect";
-import { copyMountedSetProject } from "./utils/fixtureProject.js";
+import { copyMountedSetProject, markPrivate } from "./utils/fixtureProject.js";
 import { makeHarness } from "./utils/harness.js";
 
 interface Row {
@@ -16,6 +16,7 @@ interface Row {
 	readonly okf_version: string | null;
 	readonly profile: string | null;
 	readonly read_only_by?: ReadonlyArray<string>;
+	readonly private?: boolean;
 }
 interface Listed {
 	readonly project_root: string;
@@ -182,6 +183,18 @@ describe("list_bundles", () => {
 			const resource = yield* harness.readResource("okf://bundles");
 			assert.strictEqual(resource.contents[0]?.mimeType, "application/json");
 			assert.deepStrictEqual(JSON.parse(resource.contents[0]?.text ?? ""), tool);
+		}).pipe(Effect.scoped),
+	);
+
+	it.effect("says which bundles are private, and nothing where none is", () =>
+		Effect.gen(function* () {
+			const root = yield* copyMountedSetProject();
+			assert.isFalse((yield* list(root)).bundles.some((b) => "private" in b));
+			yield* markPrivate(root);
+			assert.deepStrictEqual(
+				(yield* list(root)).bundles.flatMap((b) => (b.private === true ? [b.name] : [])),
+				["infra", "ghost"],
+			);
 		}).pipe(Effect.scoped),
 	);
 

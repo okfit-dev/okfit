@@ -2,11 +2,10 @@ import type { Diagnostic } from "@okfit/core";
 import { RepositoryConfigRefusedError } from "@okfit/profiles";
 import type { DateTime } from "effect";
 import { Effect, Option, Path } from "effect";
-import { localTrackedFindings } from "../config/localTracked.js";
 import type { BundleEntry, BundleSet } from "../config/set.js";
 import type { EngineServices } from "../engine/Engine.js";
 import { make } from "../engine/Engine.js";
-import { LOCAL_TRACKED } from "../engine/setStep.js";
+import { gitFindingsOf } from "../engine/setStep.js";
 import type { SecretsStatus } from "../secrets/scanner.js";
 import type { RevalidateError, RevalidateTier } from "../session/tier.js";
 import { refusedCheckoutFinding } from "./refusedCheckout.js";
@@ -24,7 +23,7 @@ export interface SetRunOptions {
 	/** How much of the validation is owed; `full` by default. `edit` makes no git command (`--skip-provenance`). */
 	readonly tier?: RevalidateTier;
 	/**
-	 * The ids of the checks to leave out, `config-local-tracked` (the set's own finding) among them, whatever the tier.
+	 * The ids of the checks to leave out, `config-local-tracked` and `private-concept-named` (the set's own findings) among them, whatever the tier.
 	 *
 	 * @internal
 	 */
@@ -53,7 +52,7 @@ export interface SetRunResult {
 	/** `set.projectRoot`: what a bundle's path is reported relative to. */
 	readonly projectRoot: string;
 	readonly runs: ReadonlyArray<BundleRun>;
-	/** `set.issues` plus the findings of the run itself that belong to no bundle (`config-local-tracked`). */
+	/** `set.issues` plus the findings of the run itself that belong to no bundle (`config-local-tracked`, `private-concept-named`). */
 	readonly issues: ReadonlyArray<Diagnostic>;
 }
 
@@ -79,7 +78,7 @@ export const diagnosticsOf = (bundleRun: BundleRun): ReadonlyArray<Diagnostic> =
  * `bundle-config-invalid` error finding (whatever the lint is set to) naming the bundle and the refused keys, so the
  * other bundles still report. A bundle that has to be read and cannot be, or a refusal in the consumer's own
  * repository, fails the whole run, with the first failure in the order of `bundles`. The `full` tier adds the set's
- * `config-local-tracked` finding unless it is disabled.
+ * `config-local-tracked` and `private-concept-named` findings unless they are disabled.
  *
  * @public
  */
@@ -140,12 +139,9 @@ export const runSet = (options: SetRunOptions): Effect.Effect<SetRunResult, Reva
 					secrets: yield* engine.secretsStatus(entry.root),
 				});
 			}
-			// The git tier: asking whether the local file is tracked is a finding of the full tier.
-			const tracked =
-				tier === "full" && options.disabledChecks?.has(LOCAL_TRACKED) !== true
-					? yield* localTrackedFindings(options.set)
-					: [];
-			return { projectRoot: options.set.projectRoot, runs, issues: [...options.set.issues, ...tracked] };
+			// The git tier: the set's own findings that ask git are the full tier's.
+			const found = tier === "full" ? yield* gitFindingsOf(options.set, options.disabledChecks) : [];
+			return { projectRoot: options.set.projectRoot, runs, issues: [...options.set.issues, ...found] };
 		}),
 	).pipe(Effect.withSpan("Validate.runSet", { attributes: { "okfit.bundles.count": options.bundles.length } }));
 

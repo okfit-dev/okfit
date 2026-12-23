@@ -53,6 +53,7 @@ export const FROZEN_LEVELS: Readonly<Record<string, Level>> = {
 	reference_local_only: "info",
 	config_misplaced_key: "warn",
 	config_local_tracked: "warn",
+	private_concept_named: "warn",
 	bundle_config_invalid: "error",
 	profile_unloadable: "error",
 	profile_contract_unsupported: "error",

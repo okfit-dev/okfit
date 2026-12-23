@@ -2881,5 +2881,104 @@
 			"offset": 135,
 			"message": "Surface resource \"../docs/**/*.md\" matches nothing under ../docs"
 		}
+	],
+	"private": {
+		"schema": 1,
+		"engine_version": "0.0.0",
+		"okf_version": null,
+		"root": "<root>",
+		"profile": null,
+		"bundles": [
+			{
+				"name": "okf",
+				"path": "okf",
+				"access": "read-write",
+				"state": "present",
+				"declared_in": "project",
+				"concepts": 0,
+				"okf_version": "0.3",
+				"profile": null,
+				"secrets": {
+					"checked": false,
+					"reason": "the Betterleaks SDK is not installed",
+					"config_path": null
+				}
+			},
+			{
+				"name": "pv",
+				"path": "pv",
+				"access": "read-write",
+				"state": "present",
+				"declared_in": "project",
+				"concepts": 2,
+				"okf_version": null,
+				"profile": null,
+				"secrets": {
+					"checked": false,
+					"reason": "the Betterleaks SDK is not installed",
+					"config_path": null
+				}
+			}
+		],
+		"config_sources": [
+			{
+				"path": "<root>/okfit.toml",
+				"tier": "project"
+			}
+		],
+		"exit_code": 0,
+		"summary": {
+			"conformance_errors": 0,
+			"lint_errors": 0,
+			"lint_warnings": 2,
+			"lint_info": 0,
+			"profile_errors": 0,
+			"migration_findings": 0,
+			"concepts": 2
+		},
+		"diagnostics": [
+			{
+				"source": "core.lint",
+				"file": "README.md",
+				"code": "private-concept-named",
+				"severity": "warning",
+				"message": "a link here names a concept of private bundle \"pv\", so this public file says the concept exists; remove it, or point at the bundle's root or its root index.md",
+				"range": {
+					"offset": 46,
+					"length": 17,
+					"line": 2,
+					"character": 35
+				}
+			},
+			{
+				"source": "core.lint",
+				"file": "README.md",
+				"code": "private-concept-named",
+				"severity": "warning",
+				"message": "an inline code span here names a concept of private bundle \"pv\", so this public file says the concept exists; remove it, or point at the bundle's root or its root index.md",
+				"range": {
+					"offset": 69,
+					"length": 13,
+					"line": 2,
+					"character": 58
+				}
+			}
+		]
+	},
+	"private-order": [
+		{
+			"bundle": null,
+			"tier": "set",
+			"file": "README.md",
+			"code": "private-concept-named",
+			"message": "a link here names a concept of private bundle \"pv\", so this public file says the concept exists; remove it, or point at the bundle's root or its root index.md"
+		},
+		{
+			"bundle": null,
+			"tier": "set",
+			"file": "README.md",
+			"code": "private-concept-named",
+			"message": "an inline code span here names a concept of private bundle \"pv\", so this public file says the concept exists; remove it, or point at the bundle's root or its root index.md"
+		}
 	]
 }

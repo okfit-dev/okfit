@@ -265,6 +265,15 @@ describe("humanContext checkouts", () => {
 		}),
 	);
 
+	it.effect("marks a private checkout before (local)", () =>
+		Effect.sync(() => {
+			const checkouts = input.checkouts.map((checkout) => ({ ...checkout, private: true as const }));
+			const lines = humanContext(contextEnvelope({ ...input, checkouts }));
+			assert.include(lines, "  pat  present  read  pat  (private)");
+			assert.include(lines, "  gone  not-mounted  read-write  gone  (private)  (local)");
+		}),
+	);
+
 	it.effect("prints nothing when there are no checkouts, and the block also follows a set's bundle list", () =>
 		Effect.sync(() => {
 			const plain = humanContext(contextEnvelope({ ...input, checkouts: [] }));

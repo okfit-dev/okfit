@@ -3,7 +3,7 @@ import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem } from "effect";
 import { cliValidateReport } from "./utils/engineReport.js";
-import { copyFixtureProject, copyMountedSetProject, listTree } from "./utils/fixtureProject.js";
+import { copyFixtureProject, copyMountedSetProject, listTree, markPrivate } from "./utils/fixtureProject.js";
 import { makeHarness } from "./utils/harness.js";
 import { git, scratchGitEnv } from "./utils/hostileCheckout.js";
 
@@ -11,7 +11,12 @@ const NodeFs = NodeFileSystem.layer;
 const NOW = "2026-10-01T00:00:00Z";
 
 type Structured = Record<string, unknown> & {
-	readonly diagnostics?: ReadonlyArray<{ readonly code: string; readonly bundle?: string }>;
+	readonly diagnostics?: ReadonlyArray<{
+		readonly code: string;
+		readonly bundle?: string;
+		readonly file?: string;
+		readonly severity?: string;
+	}>;
 	readonly bundles?: ReadonlyArray<{ readonly name: string }>;
 	readonly error?: { readonly _tag: string; readonly inputs?: ReadonlyArray<string> };
 };
@@ -234,6 +239,32 @@ describe("validate_bundle and the findings of the set itself", () => {
 				assert.notInclude(
 					codes(yield* harness.callTool("validate_bundle", { bundle: "okf", now: NOW })),
 					"config-local-tracked",
+				);
+			}).pipe(Effect.scoped),
+		30_000,
+	);
+
+	it.effect(
+		"reports a public file that names a private concept, and repeats nothing of it",
+		() =>
+			Effect.gen(function* () {
+				const root = yield* project;
+				yield* markPrivate(root);
+				writeFileSync(`${root}/README.md`, "[the uptime number](mounts/knowledge/infra/metrics/uptime.md)\n");
+				const harness = yield* makeHarness(root);
+				yield* harness.initialize;
+				const result = yield* harness.callTool("validate_bundle", { now: NOW });
+				const found = ((result.structuredContent as Structured).diagnostics ?? []).filter(
+					(d) => d.code === "private-concept-named",
+				);
+				assert.strictEqual(found.length, 1);
+				assert.deepInclude(found[0], { file: "README.md", severity: "warning" });
+				assert.isUndefined(found[0]?.bundle);
+				// The structured content and its text rendering, both.
+				assert.notInclude(JSON.stringify(result), "uptime");
+				assert.notInclude(
+					codes(yield* harness.callTool("validate_bundle", { bundle: "okf", now: NOW })),
+					"private-concept-named",
 				);
 			}).pipe(Effect.scoped),
 		30_000,

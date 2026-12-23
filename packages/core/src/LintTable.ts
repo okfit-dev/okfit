@@ -362,6 +362,14 @@ export const LintTable = Schema.Struct({
 			default: "warn",
 		}),
 	),
+	private_concept_named: Schema.optionalKey(
+		LintLevel.annotate({
+			title: "private-concept-named",
+			description:
+				'A CLAUDE.md, AGENTS.md or README.md of the project, outside every bundle and checkout, names a concept of a bundle the config marks `private = true`. The finding never says which concept. Default "warn".',
+			default: "warn",
+		}),
+	),
 	bundle_config_invalid: Schema.optionalKey(
 		LintLevel.annotate({
 			title: "bundle-config-invalid",
@@ -619,6 +627,7 @@ export const PROFILE_MAY_DEFAULT: Readonly<Record<LintKey, boolean>> = Object.fr
 	suppression_invalid: false,
 	config_misplaced_key: false,
 	config_local_tracked: false,
+	private_concept_named: false,
 	bundle_config_invalid: false,
 	profile_unloadable: false,
 	profile_contract_unsupported: false,

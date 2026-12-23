@@ -19,6 +19,8 @@ export interface ContextBundle {
 	readonly access: Access;
 	readonly state: BundleState;
 	readonly declaredIn: "project" | "local";
+	/** The bundle is private: a public file must not name its concepts. Absent when it is not. */
+	readonly private?: true;
 	/** The root `index.md` `description`, for a present bundle that has one. */
 	readonly description?: string;
 	/** The `purpose` of the checkout the bundle sits in, when it declares one. */
@@ -58,6 +60,8 @@ export interface ContextCheckout {
 	readonly access: Access;
 	readonly state: "present" | "not-mounted" | "invalid";
 	readonly declaredIn: "project" | "local";
+	/** The checkout is private, and every bundle in it. Absent when it is not. */
+	readonly private?: true;
 	readonly purpose?: string;
 	readonly layout?: string;
 	readonly startHere?: string;
@@ -133,6 +137,7 @@ export const runContextSet = (
 				access: entry.access,
 				state: entry.state,
 				declaredIn: entry.declaredIn,
+				...(entry.private === undefined ? {} : { private: true as const }),
 				...(description === undefined ? {} : { description }),
 				...(Option.isSome(entry.purpose) ? { purpose: entry.purpose.value } : {}),
 			});
@@ -149,6 +154,7 @@ export const runContextSet = (
 				access: entry.access,
 				state: entry.state,
 				declaredIn: entry.declaredIn,
+				...(entry.private === undefined ? {} : { private: true as const }),
 				...(Option.isSome(entry.purpose) ? { purpose: entry.purpose.value } : {}),
 				...(Option.isSome(entry.layout) ? { layout: entry.layout.value } : {}),
 				...(Option.isSome(entry.startHere) ? { startHere: entry.startHere.value } : {}),

@@ -27,6 +27,8 @@ export interface BundleRow extends Omit<JsonBundle, "concepts"> {
 	readonly concepts: number | null;
 	/** The declared checkouts whose `access = "read"` made the bundle read-only; absent when none did. */
 	readonly read_only_by?: ReadonlyArray<string>;
+	/** The config marks the bundle private: a public file must not name its concepts. Absent when it does not. */
+	readonly private?: true;
 }
 
 /**
@@ -76,6 +78,7 @@ export const bundleRows = (
 					description: about?.description ?? null,
 					concepts: loaded === undefined ? null : shared.concepts,
 					...(entry.readOnlyBy === undefined ? {} : { read_only_by: [...entry.readOnlyBy] }),
+					...(entry.private === undefined ? {} : { private: true as const }),
 				};
 			}),
 		);
