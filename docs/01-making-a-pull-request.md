@@ -28,10 +28,10 @@ Every package keeps its tests under `__test__/`. Nothing under `src/` is a test 
 
 Where a test file sits and what it is called decide which test tier runs it. The [test tiers Decision](../okf/decisions/test-tiers.md) explains the tiers; these are the steps you take:
 
-- Name an end-to-end test `*.e2e.test.ts` (or `.tsx`) and give it the `e2e` module tag. The `e2e` tier runs it; the `fast` tier does not.
+- Name an end-to-end test `*.e2e.test.ts` (or `.tsx`) and give it the `e2e` module tag. The `e2e` tier runs it, unless it is listed as release-only or as an `okf` file (below); the `fast` tier does not.
 - If a test that is not an e2e file builds a path to `dist/prod` from `import.meta`, itself or through a module it imports, add it to `FAST_BUILD_READS` in `lib/scripts/test-builds.ts`, so the `fast` tier builds the package it reads. A guard test in `@okfit/plugin` fails when the entry is missing.
 - If only a release should run a file, or its depth changes what it checks, add it to `RELEASE_ONLY_TESTS` or `DEPTH_AWARE_TESTS` in `lib/scripts/test-tiers.ts`.
-- Put a test that reads this repository's own `okf/` in a file of its own, and add it to `OKF_TESTS` in `lib/scripts/test-tiers.ts`. It belongs to the `okf` tier, and the other CI lanes are meant to run without the bundle. Nothing scans for a reader that is not listed.
+- Put a test that reads this repository's own `okf/` in a file of its own, and add it to `OKF_TESTS` in `lib/scripts/test-tiers.ts`. It belongs to the `okf` tier. In CI, the Build, Shell Tests, Test and E2E lanes check out no `okf/` Markdown, while the Quality and OKF lanes see every file, so a reader left in another tier fails there or, if it skips on a missing file, passes for want of input. Nothing scans for a reader that is not listed. Tag a BATS case that reads the bundle `okf` instead, and `test:bats:okf` runs it.
 
 ## Write the commit
 

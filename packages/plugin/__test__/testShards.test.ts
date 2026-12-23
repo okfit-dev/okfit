@@ -100,7 +100,7 @@ describe("FILE_SECONDS", () => {
 describe("ShardSequencer", () => {
 	const [slow, slower] = [
 		"packages/engine/__test__/settle/run.int.test.ts",
-		"packages/cli/__test__/e2e/bundles.e2e.test.ts",
+		"packages/cli/__test__/e2e/bundles-add.e2e.test.ts",
 	];
 	const spec = (root: string, path: string, size: number, groupOrder = 0): TestSpecification & { size: number } =>
 		({
