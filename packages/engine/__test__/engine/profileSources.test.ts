@@ -272,28 +272,32 @@ describe("a reload goes through the gate the first load did", () => {
 });
 
 describe("what a long-lived process keeps of a profile", () => {
-	it.effect("many edits, good and refused, leave one revision, one last good profile and two sources", () =>
-		withDir("okfit-reload-", (dir) =>
-			Effect.gen(function* () {
-				const key = uniqueKey();
-				const resolver = yield* ProfileResolver;
-				const { engine, root, manifest } = yield* started(dir, reloadTree(key));
-				const EDITS = 25;
-				for (let edit = 0; edit < EDITS; edit++) {
-					yield* overwrite(dir, "prof/okfit-profile.toml", manifestText(edit % 2 === 0 ? "error" : "warn", `reload`));
-					yield* overwrite(dir, "prof/checks.js", moduleText(key, `// edit ${edit}`));
-					yield* reload(engine, root, [changed(manifest)]);
-					yield* overwrite(dir, "prof/okfit-profile.toml", `[profile\n# refused ${edit}\n`);
-					yield* reload(engine, root, [changed(manifest)]);
-				}
-				assert.deepStrictEqual(resolver.held(), { loads: 1, lastGood: 1 });
-				const profileSources = (yield* engine.sources()).filter((source) => source.digest !== undefined);
-				assert.strictEqual(profileSources.length, 2);
-				// every good edit was one accepted change; every refused one moved nothing
-				assert.strictEqual((yield* sourceAt(engine, manifest))?.revision, EDITS + 1);
-				assert.deepStrictEqual(yield* findingsOf(engine, root), [CODE]);
-			}),
-		).pipe(Effect.provide(foldersPlatform)),
+	it.effect(
+		"many edits, good and refused, leave one revision, one last good profile and two sources",
+		() =>
+			withDir("okfit-reload-", (dir) =>
+				Effect.gen(function* () {
+					const key = uniqueKey();
+					const resolver = yield* ProfileResolver;
+					const { engine, root, manifest } = yield* started(dir, reloadTree(key));
+					const EDITS = 25;
+					for (let edit = 0; edit < EDITS; edit++) {
+						yield* overwrite(dir, "prof/okfit-profile.toml", manifestText(edit % 2 === 0 ? "error" : "warn", `reload`));
+						yield* overwrite(dir, "prof/checks.js", moduleText(key, `// edit ${edit}`));
+						yield* reload(engine, root, [changed(manifest)]);
+						yield* overwrite(dir, "prof/okfit-profile.toml", `[profile\n# refused ${edit}\n`);
+						yield* reload(engine, root, [changed(manifest)]);
+					}
+					assert.deepStrictEqual(resolver.held(), { loads: 1, lastGood: 1 });
+					const profileSources = (yield* engine.sources()).filter((source) => source.digest !== undefined);
+					assert.strictEqual(profileSources.length, 2);
+					// every good edit was one accepted change; every refused one moved nothing
+					assert.strictEqual((yield* sourceAt(engine, manifest))?.revision, EDITS + 1);
+					assert.deepStrictEqual(yield* findingsOf(engine, root), [CODE]);
+				}),
+			).pipe(Effect.provide(foldersPlatform)),
+		// Fifty reloads: about two seconds alone, past the default five on a loaded machine.
+		30_000,
 	);
 
 	it.effect("a change to a profile's file resolves the folders that hold it and no other", () =>
