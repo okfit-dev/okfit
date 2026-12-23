@@ -37,6 +37,12 @@ export interface ConceptSummary {
 export interface BundleSummary {
 	readonly root: string;
 	readonly rootUri: string;
+	/** The bundle's name in the project's set. Absent, like the next two, from a server that predates it. */
+	readonly name?: string | undefined;
+	/** Whether it is the project's own bundle, not one mounted from another repository. */
+	readonly own?: boolean | undefined;
+	/** `read` for a bundle the server refuses to edit. */
+	readonly access?: "read" | "read-write" | undefined;
 	readonly profile: string | undefined;
 	readonly concepts: ReadonlyArray<ConceptSummary>;
 }

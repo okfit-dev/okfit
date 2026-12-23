@@ -97,8 +97,9 @@ src/
                             notifications coalesces into one request; the
                             first refresh from attach() stays immediate
     decorations.ts          -- ConceptDecorations: status, stale and drift badges, and the attention count (stale plus drifted)
-    wire.ts                 -- the okfit/concepts wire types, mirroring
-                            @okfit/lsp's ConceptsResult without importing it
+    wire.ts                 -- the okfit wire types, mirroring @okfit/lsp's
+                            without importing it; __test__/wire.test.ts holds
+                            each copied interface to the server's source
 server/
   main.ts              -- the bundled language server entry: calls
                            @okfit/lsp/main's main() with a Distribution

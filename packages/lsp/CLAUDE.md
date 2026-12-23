@@ -517,7 +517,7 @@ implementations. `INITIALIZE_RESULT.capabilities.experimental` advertises
   last-loaded bundle: one `BundleSummary` per session whose `bundle()` is
   `Some` (a session whose bundle still never loaded -- no config, or one that
   failed -- contributes no entry), each carrying `root`, `rootUri`,
-  the resolved `profile` name (`session.config().bundle?.profile`, with the
+  the handle's `name` (through `untrustedLine`), `own` and `access`, the resolved `profile` name (`session.config().bundle?.profile`, with the
   documented `"none"` sentinel -- profile merging disabled -- mapped to
   `undefined`; `OkfitConfig.DEFAULTS.bundle.profile` is always
   `"software-project"`, so an unset `profile` key never itself yields

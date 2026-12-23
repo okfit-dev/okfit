@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T21:31:28Z
+  at: 2026-12-23T04:06:29Z
 x-okfit-integrity:
   generated:
-    body: 2e95c479ee38efce
+    body: 949276e9c8703643
 ---
 
 # LSP
@@ -275,8 +275,12 @@ wires `registerConcepts`'s `forgetWarmup` into the session registry's
 changed the root's entry) and `onConfigAccepted` (a config file of the root's
 folder was accepted) callbacks, so a fixed config or a re-added folder is
 retried on its next warm-up. It then answers from every live
-session's last-loaded bundle, each concept carrying its `tier`, `integrity`,
-`stale` and `staleness` alongside the derived `status` (`draft`, `stable`,
+session's last-loaded bundle. Each bundle carries its `root`, `rootUri` and
+`profile`, its `name` in the set (as one plain line), `own` (`true` only for the
+project's own bundle) and `access` (`read` when any workspace folder resolves
+it into a read checkout, else `read-write`), so a client labels a bundle
+without guessing from its directory. Each concept carries its `tier`,
+`integrity` and `stale` alongside the derived `status` (`draft`, `stable`,
 `deprecated` or `unknown`) and, for an unknown status only, `rawStatus`, the
 value as written; `okfit/bundleChanged` is sent from the
 registry's own revalidate and dispose callbacks, after diagnostics for the

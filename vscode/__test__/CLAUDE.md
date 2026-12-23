@@ -22,6 +22,7 @@ __test__/
   status-model.test.ts    # statusFor's Language Status item text/detail/severity
   status-picks.test.ts    # statusPicks and conceptUriFrom
   tree-model.test.ts      # tree node shape helpers for the OKF Concepts view
+  wire.test.ts            # src/tree/wire.ts's copied interfaces against the server's source, member by member
   client.test.ts          # startClient over a fake `vscode` and `vscode-languageclient/node` (vi.mock): the bundled server only,
                            # told `workspaceTrusted: false`, while the workspace is untrusted; trust is re-read on every start
   node-on-path.test.ts    # findNodeOnPath: absolute entries only, nothing inside a workspace folder (own, real or directory path), Windows

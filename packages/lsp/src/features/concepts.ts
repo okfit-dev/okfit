@@ -58,6 +58,12 @@ export interface ConceptSummary {
 export interface BundleSummary {
 	readonly root: string;
 	readonly rootUri: string;
+	/** The bundle's name in the project's set, as one plain line. */
+	readonly name: string;
+	/** Whether it is the project's own bundle, not one mounted from another repository. */
+	readonly own: boolean;
+	/** `read` for a bundle the server refuses to edit: any workspace folder resolves it into a read checkout. */
+	readonly access: "read" | "read-write";
 	readonly profile: string | undefined;
 	readonly concepts: ReadonlyArray<ConceptSummary>;
 }
@@ -122,6 +128,9 @@ const bundleSummary = (handle: SessionHandle, now: DateTime.Utc): Effect.Effect<
 		return Option.map(bundle, (loaded) => ({
 			root: handle.bundleRoot,
 			rootUri: LspUri.fromPath(handle.bundleRoot, URI_OPTIONS),
+			name: untrustedLine(handle.name),
+			own: handle.own,
+			access: handle.access,
 			profile: profileOf(handle),
 			concepts: summarise(loaded, now, signals, handle.own),
 		}));
