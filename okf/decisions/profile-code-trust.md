@@ -17,11 +17,11 @@ sources:
     title: The per-user grant that a project's own allow_code = true now also needs.
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T06:53:08Z
+  at: 2026-12-23T07:03:45Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: ba526febc5adc396
+    body: 20be992e60f1c844
 ---
 
 # Profile code runs only where the consumer's own config lets it, and false wins
@@ -150,10 +150,14 @@ unloaded; it stays in the process (see [how a profile resolves](profile-resoluti
 
 When several workspace folders of an editor serve one bundle, the first that holds its profile's code, or could not load
 the profile, decides, before the folder whose own bundle it is, so no check from the code runs for the bundle while a folder
-the server has resolved refuses it ([how the server decides](../modules/lsp.md)). Two limits stay. A folder counts once it
-is resolved, which opening a file does only for the folders above that file and a request for the bundles does for all, and
-one whose config never loaded refuses nothing. And a folder that allows the code still imports the module for
-its own resolution, so the module's top level and its `register` run, although no check from it runs for the shared bundle.
+the server has resolved holds that code ([how the server decides](../modules/lsp.md)). Three limits stay:
+
+- A folder counts once it is resolved, which opening a file does only for the folders above that file and a request for the
+  bundles does for all. One whose config never loaded holds nothing.
+- A folder holds only the code of the profile it sees. Where its own view of the bundle names a profile with no code,
+  `allow_code = false` there does not stop a profile that another folder's config names, allows and has a grant for.
+- A folder that allows the code still imports the module for its own resolution, so the module's top level and its
+  `register` run, although no check from it runs for the shared bundle.
 
 ## The default is off
 
