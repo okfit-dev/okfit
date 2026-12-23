@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T07:26:01Z
+  at: 2026-12-23T07:57:54Z
 x-okfit-integrity:
   generated:
-    body: 24199a9d50d4f7c0
+    body: 348c8cb1354c66c8
   verified:
     by: human:spencer
     at: 2026-12-23T03:55:33Z
@@ -55,7 +55,8 @@ okfit's monorepo root holds the seven `packages/*` workspace packages (`core`,
   never published, excluded from changesets, CI and coverage; see
   [scratchpad](scratchpad.md).
 - `lib/scripts/` and `lib/test/` -- the test tiers' rules and builds
-  (`test-tiers.ts`, `test-builds.ts`) and the e2e children's resolve hook
+  (`test-tiers.ts`, `test-builds.ts`), the shard balance (`test-shards.ts`,
+  `test-sequencer.ts`) and the e2e children's resolve hook
   (`built-siblings.mjs`, `e2e-siblings.mjs`); see [Tests run in
   tiers](../decisions/test-tiers.md).
 - `layers.json` -- the intended package-dependency layering (`plugin` →
@@ -98,7 +99,9 @@ okfit's monorepo root holds the seven `packages/*` workspace packages (`core`,
     every file but the e2e, release-only and okf files, at sample depth.
   - `e2e` (`ci:test:e2e`): every `*.e2e.test.{ts,tsx}` file but the
     release-only and okf ones. It runs on every pull request as the bot's
-    three `E2E` lanes, one shard each.
+    three `E2E` lanes, one shard each. Both sharded tiers split their files by
+    measured seconds, not by count: the table in `lib/scripts/test-shards.ts`,
+    refreshed from a recent CI run's per-file times when the lanes grow uneven.
   - `release` (`ci:test:release`): the three
     `packed-install.e2e.test.ts` files (`packages/{plugin,cli,mcp}/__test__/e2e/`)
     and the depth-aware files at full depth. The `Release Tests` job in

@@ -20,6 +20,9 @@ sources:
   - id: bot-lanes
     resource: https://github.com/okfit-dev/okfit/pull/763
     title: "ci: add the dispatch-only silk workflow for the Savvy Web bot"
+  - id: test-shards
+    resource: ../../lib/scripts/test-shards.ts
+    title: The measured seconds per test file and the shard assignment
   - id: built-siblings
     resource: ../../lib/test/built-siblings.mjs
     title: The resolve hook of the e2e children
@@ -34,7 +37,7 @@ sources:
     title: "ci: run CLI e2e tests in their own job against a built CLI instead of tsx spawns"
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T07:43:09Z
+  at: 2026-12-23T07:57:54Z
 verified:
   - by: human:spencer
     at: 2026-12-10T03:07:45Z
@@ -46,7 +49,7 @@ verified:
     at: 2026-12-23T03:55:33Z
 x-okfit-integrity:
   generated:
-    body: 3210ed53965e25c8
+    body: 5c3fbc572f494bb2
   verified:
     by: human:spencer
     at: 2026-12-23T03:55:33Z
@@ -95,9 +98,9 @@ run a whole suite in a job meant for one tier.[^test-tiers]
 
 **The bundle's readers are a tier of their own.** A test that reads this
 repository's own `okf/` goes in a file of its own, named in `OKF_TESTS`, so
-that every check of the bundle can run as one CI lane and the other lanes can
-run without `okf/`. A reader left in another tier would then fail there, or
-pass without having looked. `pnpm ci:okf` is that lane's script: it runs
+that every check of the bundle runs as one CI lane and the other lanes run
+without `okf/`. A reader left in another tier fails there, or passes without
+having looked. `pnpm ci:okf` is that lane's script: it runs
 `okf:check`, then builds and runs the `okf` tier whether or not the check
 passed, then runs `test:bats:okf` when the tier passed, and fails when any of
 the three fails. `pnpm test:okf` runs the tier alone. Nothing scans for a new
@@ -117,12 +120,29 @@ lane. The lanes run side by side, so they cost the slowest and not their sum:
 `Build` (`ci:build`), `Shell Tests` (`test:bats`, with no build before it),
 `Test` 1 to 3 (`ci:test --shard=i/3`), `E2E` 1 to 3
 (`ci:test:e2e --shard=i/3`) and the OKF lane (`ci:okf`), the one lane that runs
-okfit's checks of `okf/`. The shard counts are recipe settings the bot holds, not this repository. The bot reports
-one summary check, `Savvy Web`, and also runs the recipe on each push to
-`main`; those runs fill the shared Turbo cache. The `Build` lane type-checks
+okfit's checks of `okf/`. The shard counts are recipe settings the bot holds,
+not this repository. The bot reports one summary check, `Savvy Web`, and also
+runs the recipe on each push to `main`; those runs fill the shared Turbo cache.
+The `Build` lane type-checks
 every package, test files included, and builds it, which the tiers do not do
 because `fast` builds only the engine and `e2e` only the bins and their
 closure.[^bot-lanes]
+
+The recipe takes `okf/` out of the checkout of every lane but `Quality` and the
+OKF lane (`ignore: ["okf/**"]`), and a push that changes only `okf/` lets the
+other lanes keep their earlier pass.
+
+**Shards are balanced by measured time.** Vitest's own `--shard` splits the
+files into equal counts by a hash of their path, and a few dozen files take most
+of the time, so its shards differ by a factor of three. The sequencer in
+`lib/scripts/test-sequencer.ts` instead gives each file, slowest first, to the
+shard with the least time so far, and starts each shard's slowest file first. A
+run without `--shard` keeps Vitest's order. The seconds are the table in
+`lib/scripts/test-shards.ts`: the files that took 20 or more on CI, every other
+file counting as one. Refresh it from the per-file times of a recent CI run when
+the lanes of a tier have grown uneven. A wrong or missing number costs time and
+never a test; a listed file that no longer exists fails
+`packages/plugin/__test__/testShards.test.ts`.[^test-shards]
 
 `ci:test:release` is the `Release Tests` job of
 `.github/workflows/tier-tests.yml`. It runs only on the release pull request
@@ -210,6 +230,7 @@ TypeScript driver.[^built-siblings]
 [^test-builds]: `lib/scripts/test-builds.ts`
 [^tier-workflow]: `.github/workflows/tier-tests.yml`
 [^bot-lanes]: <https://github.com/okfit-dev/okfit/pull/763>
+[^test-shards]: `lib/scripts/test-shards.ts`
 [^built-siblings]: `lib/test/built-siblings.mjs`
 [^issue-639]: `issue 639`
 [^issue-640]: `issue 640`
