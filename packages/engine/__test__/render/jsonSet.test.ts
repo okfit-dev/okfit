@@ -128,6 +128,24 @@ describe("collectSet", () => {
 		),
 	);
 
+	it.effect("takes a bundle with more findings than one call takes arguments", () =>
+		withDir("okfit-jsonset-", (dir) =>
+			Effect.gen(function* () {
+				const { result } = yield* runAll(dir);
+				const count = 200_000;
+				const finding = Diagnostic.make({ file: "a.md", code: "broken-links", severity: "warning", message: "m" });
+				const runs = result.runs.map((run) => ({
+					...run,
+					result: Option.map(run.result, (ran) => ({
+						...ran,
+						report: { ...ran.report, lint: Array.from({ length: count }, () => finding) },
+					})),
+				}));
+				assert.isAbove(collectSet({ ...result, runs }, posixPath).diagnostics.length, count);
+			}),
+		),
+	);
+
 	it.effect("the exit code of the merged list is the worst across bundles", () =>
 		withDir("okfit-jsonset-", (dir) =>
 			Effect.gen(function* () {

@@ -47,10 +47,10 @@ const PORTED = [
 
 /**
  * The other checks that run for every document: the load findings, `actor-email`'s concept half, profiles'
- * `verified-drift` and core's `shape`. `suppressions` reads the comments of a file alone, so it runs once and an edit of prose
+ * `verified-drift`, core's `shape` and `markdown` (one of its rules is on where nothing sets it). `suppressions` reads the comments of a file alone, so it runs once and an edit of prose
  * leaves it.
  */
-const ALSO_PER_DOCUMENT = ["load-document", "actor-email-document", "verified-drift", "shape"];
+const ALSO_PER_DOCUMENT = ["load-document", "actor-email-document", "verified-drift", "shape", "markdown"];
 
 /**
  * The engine's own lints that run for every document: `untracked` is left out (these engines switch it off, as the language

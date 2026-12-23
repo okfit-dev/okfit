@@ -103,7 +103,7 @@ export interface DescribeChecksInput {
 
 /**
  * Every severity one code resolves to under the config, its base one and each override's. The base: a core lint code
- * reads its `[lint]` key; a core-owned family's code its `[lint.<family>]` key, else that table's `default`, else `off`;
+ * reads its `[lint]` key; a core-owned family's code its `[lint.<family>]` key, else that table's `default`, else the code's own default (`off` for all but okfit's own rules);
  * a profile's code its `[lint.<namespace>]` key, else the default the profile's manifest declares for it (`error` when it
  * declares none); any other code is an `error`.
  */

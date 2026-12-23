@@ -14,10 +14,10 @@ sources:
 status: draft
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T09:04:03Z
+  at: 2026-12-23T16:45:55Z
 x-okfit-integrity:
   generated:
-    body: 47b2d1ee44bb3424
+    body: 7c2900ce5ef4b03b
 ---
 
 # A regular expression in a markdown rule's settings can hang okfit
@@ -39,6 +39,6 @@ the harm is the hang.
 
 ## Why it is acceptable, and what would fix it
 
-Every markdown rule is `off` until a config turns it on, and markdownlint takes the same patterns. A JavaScript regular
+Every rule that takes a pattern is `off` until a config turns it on, and markdownlint takes the same patterns. A JavaScript regular
 expression cannot be stopped once it runs, so okfit cannot put a time limit on one. The fix belongs in the kit, which
 compiles the patterns: refuse one that can backtrack without end, or match with an engine that cannot.

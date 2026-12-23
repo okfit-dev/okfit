@@ -270,10 +270,11 @@ describe("a check that reads the markdown fact, as the engine runs it", () => {
 		}).pipe(Effect.provide(enginePlatform(SEED))),
 	);
 
-	it.effect("the built-in checks do not read it, so no file is parsed for it", () =>
+	it.effect("with the markdown family off no built-in check reads it, so no file is parsed for it", () =>
 		Effect.gen(function* () {
 			const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
-			yield* committing(engine, [pinned(inputsAt())]);
+			const config = { ...sessionConfig(), lint: { ...sessionConfig().lint, markdown: { default: "off" as const } } };
+			yield* committing(engine, [pinned(inputsAt(ROOT, { config }))]);
 			const outcome = yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
 			const names = new Set(outcome.recomputed.map((fact) => fact.name));
 			assert.isTrue(names.has("parsed"));
