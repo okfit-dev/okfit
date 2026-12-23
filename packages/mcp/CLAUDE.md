@@ -80,7 +80,7 @@ src/
     bundleRefusal.ts           -- the selection refusals as data (BundleRequired, UnknownBundle, BundleNotMounted,
                                    BundleInvalid, NoBundles, ConflictingInputs): an `ok: false` envelope member
                                    of a tool's `success`, never `isError`
-    bundleList.ts              -- bundleList: the engine's describeBundle and runContextSet rows, each present bundle loaded on its own
+    bundleList.ts              -- bundleList: the engine's `bundleRows`, with another repository's words cleaned here
     conceptRegistry.ts         -- ConceptRegistry and conceptRegistryLayer (@public: the toolkit and ConceptResources must share one
                                    instance, which ServerLayer wires): the concept resources registered so far and `reconcile`, the one way
                                    to change them (a `McpResourceSet` that follows the own bundle in both directions)
