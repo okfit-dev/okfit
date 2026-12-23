@@ -4,8 +4,12 @@ import { Effect, Path, Result } from "effect";
 import { classifyLink } from "../confinement.js";
 import { stripBom } from "../verify/locate.js";
 
+/** What the root of a write is, for the words of a refusal. */
+export type WritePlace = "bundle" | "project";
+
 /** The reason a file's links-out refusal carries. */
-export const linksOut = (file: string) => `${file} links out of the bundle, so it is not written`;
+export const linksOut = (file: string, place: WritePlace = "bundle") =>
+	`${file} links out of the ${place}, so it is not written`;
 
 /** The reason a file that changed under a confined read is not read: it is neither a link now nor the file it was. */
 const changedWhileRead = (file: string) => `${file} changed while it was read; try again`;
@@ -18,7 +22,7 @@ const changedWhileRead = (file: string) => `${file} changed while it was read; t
  * any more means the file changed under the read (a link swapped in and out again, or the file vanished), reported as
  * such and not `escaped`. After a check that passed, these answers are guards reachable only through a race.
  */
-export const readKeepingBom = (root: string, file: string) =>
+export const readKeepingBom = (root: string, file: string, place?: WritePlace) =>
 	Effect.gen(function* () {
 		const path = yield* Path.Path;
 		return yield* AtomicFile.readText(path.join(root, file), { confineTo: root });
@@ -30,7 +34,7 @@ export const readKeepingBom = (root: string, file: string) =>
 							verdict === undefined
 								? ({ reason: changedWhileRead(file), escaped: false } as const)
 								: verdict.escapes
-									? ({ reason: linksOut(file), escaped: true } as const)
+									? ({ reason: linksOut(file, place), escaped: true } as const)
 									: ({ reason: aliasReason(file, verdict.inside), escaped: false } as const),
 						),
 						Effect.orElseSucceed(() => ({ reason: changedWhileRead(file), escaped: false }) as const),
@@ -74,10 +78,10 @@ export const linkedReason = (root: string, file: string) =>
 	);
 
 /** The reason a file is not written because it is, or sits under, a link of either kind; `undefined` for one that is not. */
-export const anyLinkReason = (root: string, file: string) =>
+export const anyLinkReason = (root: string, file: string, place?: WritePlace) =>
 	linkVerdict(root, file).pipe(
 		Effect.map((verdict) =>
-			verdict === undefined ? undefined : verdict.escapes ? linksOut(file) : aliasReason(file, verdict.inside),
+			verdict === undefined ? undefined : verdict.escapes ? linksOut(file, place) : aliasReason(file, verdict.inside),
 		),
 	);
 
@@ -109,13 +113,15 @@ export interface FailedWrite {
  */
 export const makeConfinedWriter = <Edit extends PlannedText, E>(options: {
 	readonly root: string;
+	/** What `root` is, for the words of a refusal; a bundle unless given. */
+	readonly place?: WritePlace;
 	readonly escaped: (file: string) => boolean;
 	readonly failed: (failure: FailedWrite) => E;
 }): {
 	readonly written: ReadonlyArray<Edit>;
 	readonly write: (edit: Edit) => Effect.Effect<string | undefined, E, FileSystem.FileSystem | Path.Path>;
 } => {
-	const { root } = options;
+	const { root, place } = options;
 	const written: Array<Edit> = [];
 	const failed = (file: string) => (cause: PlatformError.PlatformError) =>
 		options.failed({ written: written.map((edit) => edit.path).sort(), file, reason: cause.message });
@@ -124,10 +130,10 @@ export const makeConfinedWriter = <Edit extends PlannedText, E>(options: {
 		Effect.gen(function* () {
 			// The load's finding answers first; the kit's write rule decides every other case, a link that appeared after the
 			// load included.
-			if (options.escaped(edit.path)) return linksOut(edit.path);
-			const linked = yield* anyLinkReason(root, edit.path);
+			if (options.escaped(edit.path)) return linksOut(edit.path, place);
+			const linked = yield* anyLinkReason(root, edit.path, place);
 			if (linked !== undefined) return linked;
-			const current = yield* readKeepingBom(root, edit.path);
+			const current = yield* readKeepingBom(root, edit.path, place);
 			if ("reason" in current) return current.reason;
 			// A file already holding the intended text (a link inside the bundle names it twice) is not a lost update.
 			const now = stripBom(current.text).text;

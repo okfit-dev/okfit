@@ -1,11 +1,12 @@
 import { CliExit } from "@effected/cli-kit";
 import { Git } from "@effected/git";
 import { CurrentDistribution } from "@effected/kit";
-import type { JsonLintFixes, RevalidateTier } from "@okfit/engine";
+import type { BundleSet, JsonLintFixes, RevalidateTier, SetRunResult } from "@okfit/engine";
 import {
 	JsonEnvelope,
 	Now,
 	jsonError,
+	lintRepository,
 	makeEngine,
 	provideConfig,
 	resolveFolderSet,
@@ -18,10 +19,11 @@ import { Argument, Command, Flag } from "effect/cli";
 import { bundleFlag, configFlag, noLocalFlag, verboseFlag } from "../internal/bundle-flag.js";
 import { noBundlesLine, printSources, resolveSet, selectSet, targetsAgree } from "../internal/bundle-set.js";
 import { Format, withFormat } from "../internal/format.js";
-import { checkCodes, fixLint } from "../internal/lint-fixes.js";
+import { checkCodes, fixLint, fixOutside } from "../internal/lint-fixes.js";
 import { printSetText } from "../internal/print-set.js";
 import { printJson } from "../internal/printJson.js";
 import { reportEnvelope, reportOf } from "../internal/report-set.js";
+import { askRepository } from "../internal/repository.js";
 import { rootFlag } from "../internal/root.js";
 import { reportSecrets, requireSecretsFlag } from "../internal/secrets.js";
 import { usageError } from "../internal/validate-usage.js";
@@ -31,7 +33,7 @@ import { CLI_VERSION } from "../version.js";
 const targetsArg = Argument.String("targets").pipe(
 	Argument.variadic({ min: 0 }),
 	Argument.withDescription(
-		"only report diagnostics for these files: concept ids or paths; the whole bundle still loads",
+		"only report diagnostics for these files: concept ids or paths, or paths and globs of [markdown] files; the whole bundle still loads",
 	),
 );
 
@@ -59,6 +61,9 @@ const dryRunFlag = Flag.Boolean("dry-run").pipe(
 	Flag.withDefault(false),
 	Flag.withDescription("with --fix: say what would change and write nothing"),
 );
+
+/** The run of a call whose every target lies outside the bundles: none is asked about, nor is the set itself. */
+const noBundleRun = (set: BundleSet): SetRunResult => ({ projectRoot: set.projectRoot, runs: [], issues: [] });
 
 /**
  * `okfit lint [targets...] [--root <dir>] [--config <file>] [--format human|json] [--skip-provenance] [--require-secrets]
@@ -111,9 +116,11 @@ export const lintCommand = Command.make(
 				});
 				const { set, selected } = project;
 				if (input.verbose) yield* printSources(set);
-				const result = yield* runSet({ set, bundles: selected, now, tier });
-				yield* targetsAgree(project, input.targets, cwd, result.runs);
-				return { project, result, lintFixes: undefined as JsonLintFixes | undefined };
+				const ask = yield* askRepository(project, input.targets, cwd);
+				const result = ask.only ? noBundleRun(set) : yield* runSet({ set, bundles: selected, now, tier });
+				yield* targetsAgree(project, ask.targets, cwd, result.runs);
+				const repository = ask.listed === undefined ? undefined : yield* lintRepository(set, ask.listed);
+				return { project, ask, result, repository, lintFixes: undefined as JsonLintFixes | undefined };
 			});
 
 			const fixing = Effect.fnUntraced(function* (tier: RevalidateTier) {
@@ -127,22 +134,25 @@ export const lintCommand = Command.make(
 				const project = yield* selectSet(resolved, set, { bundle: input.bundle, cwd, noLocal: input.noLocal });
 				yield* checkCodes(input.code, project.selected);
 				if (input.verbose) yield* printSources(set);
-				const run = runEntries(engine, cwd, project.selected, { now, tier });
+				const ask = yield* askRepository(project, input.targets, cwd);
+				const run = ask.only
+					? Effect.succeed(noBundleRun(set))
+					: runEntries(engine, cwd, project.selected, { now, tier });
 				const result = yield* run;
-				yield* targetsAgree(project, input.targets, cwd, result.runs);
-				const { fixes, stale } = yield* fixLint({
-					engine,
-					set,
-					result,
-					targets: input.targets,
-					codes: input.code,
-					dryRun: input.dryRun,
-					cwd,
-					now,
-					tier,
-					text: input.format !== "json",
-				});
-				return { project, result: stale ? yield* run : result, lintFixes: fixes };
+				yield* targetsAgree(project, ask.targets, cwd, result.runs);
+				const how = { set, codes: input.code, dryRun: input.dryRun, text: input.format !== "json" };
+				const { fixes, stale } = ask.only
+					? { fixes: { dry_run: input.dryRun, bundles: [] }, stale: false }
+					: yield* fixLint({ ...how, engine, result, targets: ask.targets, cwd, now, tier });
+				const { listed } = ask;
+				const outside = listed === undefined ? undefined : yield* fixOutside({ ...how, listed });
+				return {
+					project,
+					ask,
+					result: stale ? yield* run : result,
+					repository: listed === undefined ? undefined : yield* lintRepository(set, listed),
+					lintFixes: outside === undefined ? fixes : { ...fixes, repository: outside },
+				};
 			}, Effect.scoped);
 
 			const body = Effect.gen(function* () {
@@ -150,14 +160,15 @@ export const lintCommand = Command.make(
 				if (input.code.length > 0 && !input.fix) return yield* usageError("--code requires --fix");
 				if (input.dryRun && !input.fix) return yield* usageError("--dry-run requires --fix");
 				const tier = input.skipProvenance ? ("edit" as const) : ("full" as const);
-				const { project, result, lintFixes } = yield* input.fix ? fixing(tier) : linting(tier);
+				const { project, ask, result, repository, lintFixes } = yield* input.fix ? fixing(tier) : linting(tier);
 				const { set } = project;
 				const found = yield* reportOf({
 					result,
 					named: project.named,
-					targets: input.targets,
+					targets: ask.targets,
 					cwd,
 					withoutConformance: true,
+					repository,
 				});
 				const code = yield* reportSecrets({
 					runs: result.runs,
@@ -180,10 +191,11 @@ export const lintCommand = Command.make(
 					yield* printSetText({
 						set,
 						runs: result.runs,
-						diagnostics: report.diagnostics,
+						diagnostics: report.inBundles,
+						repository: report.repository,
 						named: project.named,
 						cwd,
-						noBundles: noBundlesLine(project, cwd),
+						noBundles: ask.only ? undefined : noBundlesLine(project, cwd),
 					});
 				}
 

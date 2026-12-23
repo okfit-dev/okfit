@@ -7,7 +7,7 @@ import { secretsReport } from "../secrets/describe.js";
 import type { SetRunResult } from "../validate/runSet.js";
 import { diagnosticsOf } from "../validate/runSet.js";
 import type { Distribution } from "./distribution.js";
-import type { JsonBundle, JsonEnvelope, JsonFixes, JsonLintFixes } from "./json.js";
+import type { JsonBundle, JsonEnvelope, JsonFixes, JsonLintFixes, JsonRepository } from "./json.js";
 import { json } from "./json.js";
 import type { RenderedDiagnostic } from "./sort.js";
 import { collect, sort } from "./sort.js";
@@ -113,6 +113,8 @@ export const setEnvelope = (input: {
 	readonly fixes?: JsonFixes;
 	/** What `lint --fix` did; omitted from the envelope when absent. */
 	readonly lintFixes?: JsonLintFixes;
+	/** The files outside every bundle the run covered; omitted from the envelope when absent. */
+	readonly repository?: JsonRepository;
 	readonly distribution?: Distribution;
 }): JsonEnvelope => {
 	const { set, result, collected } = input;
@@ -136,6 +138,7 @@ export const setEnvelope = (input: {
 		...(input.target === undefined ? {} : { target: input.target }),
 		...(input.fixes === undefined ? {} : { fixes: input.fixes }),
 		...(input.lintFixes === undefined ? {} : { lintFixes: input.lintFixes }),
+		...(input.repository === undefined ? {} : { repository: input.repository }),
 		...(input.distribution === undefined ? {} : { distribution: input.distribution }),
 	});
 };

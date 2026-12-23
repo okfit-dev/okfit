@@ -1,15 +1,17 @@
-import type { BundleSet, Distribution, JsonFixes, JsonLintFixes, SetRunResult } from "@okfit/engine";
-import { collectSet, foldCheckFailures, forDiagnostics, setEnvelope } from "@okfit/engine";
+import type { BundleSet, Distribution, JsonFixes, JsonLintFixes, RepositoryRun, SetRunResult } from "@okfit/engine";
+import { collect, collectSet, foldCheckFailures, forDiagnostics, setEnvelope, sort } from "@okfit/engine";
 import { Effect, Option, Path } from "effect";
 import { CLI_VERSION } from "../version.js";
 import { scopeSet } from "./bundle-set.js";
+import type { RepositoryReport } from "./repository.js";
 
 /**
  * What `validate` and `lint` report about a set run: the findings (narrowed to the positional targets, conformance
  * dropped for `lint`), the exit code over them, and the collected `bundles` array.
  *
  * @remarks
- * Naming a bundle asks about that bundle only, so the findings of the set itself are left out.
+ * Naming a bundle asks about that bundle only, so the findings of the set itself are left out. `diagnostics` is every
+ * finding; `inBundles` leaves out those of `repository`, the files outside the bundles, which name no bundle either.
  *
  * @internal
  */
@@ -20,6 +22,8 @@ export const reportOf = (options: {
 	readonly cwd: string;
 	/** `lint` reports the lint and profile tiers only. */
 	readonly withoutConformance?: boolean;
+	/** What the files outside the bundles gave, already narrowed to the targets; absent when none were linted. */
+	readonly repository?: RepositoryRun | undefined;
 }) =>
 	Effect.gen(function* () {
 		const collected = collectSet(
@@ -39,8 +43,12 @@ export const reportOf = (options: {
 			ran,
 			options.cwd,
 		);
-		const diagnostics = foldCheckFailures(scoped);
-		return { collected, diagnostics, code: forDiagnostics(diagnostics) };
+		const inBundles = foldCheckFailures(scoped);
+		const { repository: run } = options;
+		const repository: RepositoryReport | undefined =
+			run === undefined ? undefined : { run, diagnostics: sort(collect([], run.diagnostics, [])) };
+		const diagnostics = repository === undefined ? inBundles : sort([...repository.diagnostics, ...inBundles]);
+		return { collected, diagnostics, inBundles, repository, code: forDiagnostics(diagnostics) };
 	});
 
 /**
@@ -70,6 +78,14 @@ export const reportEnvelope = (options: {
 		...(options.target === undefined ? {} : { target: options.target }),
 		...(options.fixes === undefined ? {} : { fixes: options.fixes }),
 		...(options.lintFixes === undefined ? {} : { lintFixes: options.lintFixes }),
+		...(options.report.repository === undefined
+			? {}
+			: {
+					repository: {
+						files: options.report.repository.run.files.length,
+						unread: options.report.repository.run.unread,
+					},
+				}),
 		...(Option.isSome(options.distribution) ? { distribution: options.distribution.value } : {}),
 	});
 };

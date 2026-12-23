@@ -4,7 +4,7 @@ import { readConfinedPrefix } from "@okfit/core";
 import type { FileSystem } from "effect";
 import { Effect, Path, Result } from "effect";
 import type { BundleSet } from "../config/set.js";
-import type { RepositoryFilesError, UnreadRepositoryFile } from "./files.js";
+import type { RepositoryFiles, RepositoryFilesError, UnreadRepositoryFile } from "./files.js";
 import { repositoryFiles } from "./files.js";
 import { repositoryLinter } from "./lint.js";
 
@@ -50,14 +50,16 @@ export const readRepositoryFile = (projectRoot: string, file: string) =>
  *
  * @remarks
  * See {@link repositoryFiles} for which files, and {@link repositoryLinter} for what is judged. A file git still lists and
- * the disk no longer holds is left out. With no `[markdown] files` nothing is asked and nothing is found.
+ * the disk no longer holds is left out. With no `[markdown] files` nothing is asked and nothing is found. `only` is a
+ * listing the caller has already, or a part of it, and git is not asked again.
  *
  * @public
  */
 export const lintRepository = Effect.fn("Repository.lint")(function* (
 	set: BundleSet,
+	only?: RepositoryFiles,
 ): Effect.fn.Return<RepositoryRun, RepositoryFilesError, Git | FileSystem.FileSystem | Path.Path> {
-	const listed = yield* repositoryFiles(set);
+	const listed = only ?? (yield* repositoryFiles(set));
 	const lint = repositoryLinter(set);
 	const judged = yield* Effect.forEach(
 		listed.files,

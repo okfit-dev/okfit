@@ -108,6 +108,7 @@ export type { AppliedFixes, ApplyFixesOptions } from "./fixes/apply.js";
 export { applyFixes } from "./fixes/apply.js";
 export type { FixRounds, FixableFile, PlannedFix } from "./fixes/plan.js";
 export { planFixes } from "./fixes/plan.js";
+export type { RefusedFix } from "./fixes/write.js";
 export type { CodeHold, ProfileGrantView, ProfileHeld, ProfileStanding } from "./grants/held.js";
 export { HeldReason, ProfileGrantState } from "./grants/held.js";
 export type { GrantLookup, GrantOverrideValue, ProfileGrantsValue } from "./grants/reference.js";
@@ -247,6 +248,7 @@ export {
 	JsonErrorEnvelope,
 	JsonFixes,
 	JsonLintFixes,
+	JsonRepository,
 	JsonSecrets,
 	jsonError,
 	setDiagnostics,
@@ -290,6 +292,8 @@ export {
 } from "./render/verify.js";
 export type { RepositoryFiles, UnreadRepositoryFile } from "./repository/files.js";
 export { RepositoryFilesError, lintsRepositoryFiles, repositoryFiles } from "./repository/files.js";
+export type { FixRepositoryOptions, RepositoryFixes } from "./repository/fix.js";
+export { fixRepository } from "./repository/fix.js";
 export type { RepositoryLinter, UnjudgedText } from "./repository/lint.js";
 export { repositoryLinter } from "./repository/lint.js";
 export type { RepositoryRun } from "./repository/run.js";
