@@ -26,6 +26,8 @@
 * Updated okfit sync's log mode appends into the newest logged day and dedupes on its own spellings
 * Updated okfit's front ends build on @effected/{engine,cli,mcp} rather than hand-rolled equivalents
 * Updated okfit-mcp — MCP tool and resource contract
+* Added Integration worlds, from okfit's own repository to a city-guide organization
+* Added Work is planned as slices toward end-state worlds, and every feature is represented in the fact graph before its logic
 
 ## 2026-12-22
 
