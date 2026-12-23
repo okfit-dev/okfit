@@ -7,12 +7,23 @@ import type {
 	FactKey,
 	MemoizedInput,
 	OpaqueInput,
+	OutsideState,
 	RefreshAnswer,
 	RefreshPolicy,
 	ResolvedSeverity,
 	Suppression,
 } from "@okfit/core";
-import { CoreChecks, Diagnostic, DiskFacts, Facts, GitFacts, LintCode, Profile, Suppressions } from "@okfit/core";
+import {
+	CoreChecks,
+	Diagnostic,
+	DiskFacts,
+	Facts,
+	GitFacts,
+	LintCode,
+	Profile,
+	SecretFacts,
+	Suppressions,
+} from "@okfit/core";
 import { RepositoryConfigRefusedError } from "@okfit/profiles";
 import { Cause, Context, DateTime, Duration, Effect, FileSystem, Option, Path } from "effect";
 import { checkFailureMessage } from "../checkFailure.js";
@@ -24,6 +35,7 @@ import { identical } from "../engine/same.js";
 import { fileOfKey, memberKey, rootOfKey } from "../facts/keys.js";
 import { scrubText, scrubbedFailureText } from "../failureText.js";
 import { plainLine } from "../render/plainLine.js";
+import type { Secrets } from "../secrets/scanner.js";
 import type { RevalidateTier } from "../session/tier.js";
 import { relativeInside } from "../targets/inside.js";
 import type { ReferenceContext } from "../validate/references.js";
@@ -70,6 +82,8 @@ export interface RunnerEnv {
 	readonly inputsOf: (root: string) => Source<Option.Option<BundleInputs>>;
 	/** The ids of the checks a front end switched off: a profile's check among them is not run either. */
 	readonly disabledChecks?: ReadonlySet<string> | undefined;
+	/** The secret scanners; a check that requires `secrets` fails without them, so it never reads as having found nothing. */
+	readonly secrets?: Secrets | undefined;
 }
 
 /**
@@ -105,12 +119,15 @@ export interface Runner {
 	 * there, so a keystroke (or `--skip-provenance`) never spawns git, even first. A trust refusal of the repository's
 	 * config fails the call. `refresh` is a refresh request: every answer kept for the root, and every disk answer, is
 	 * forgotten, so the checks that read them (which {@link Runner.due} owes again for the same request) ask afresh.
+	 *
+	 * On either tier it also makes the secret scanners the root needs and answers the changes that say so, for the engine to
+	 * commit before it asks {@link Runner.due}.
 	 */
 	readonly refreshServices: (
 		root: string,
 		tier: RevalidateTier,
 		refresh?: boolean,
-	) => Effect.Effect<void, RepositoryConfigRefusedError>;
+	) => Effect.Effect<ReadonlyArray<Change>, RepositoryConfigRefusedError>;
 	/**
 	 * The runs owed for a root: every implemented check with a code that is not `off` in every file, for each scope key
 	 * (each document of `files` that holds a parse, for a document-scope check; the root, for a bundle-scope one), whose
@@ -547,11 +564,12 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		});
 		return outsideHeld;
 	};
-	const requiresOf = (check: AnyCheck, state: "git" | "disk"): boolean => check.requires?.includes(state) === true;
+	const requiresOf = (check: AnyCheck, state: OutsideState): boolean => check.requires?.includes(state) === true;
 	/**
 	 * Whether a check reads the outside state (git, disk): what a refresh request asks afresh besides an opaque check.
 	 */
-	const askedOutside = (check: AnyCheck): boolean => requiresOf(check, "git") || requiresOf(check, "disk");
+	const askedOutside = (check: AnyCheck): boolean =>
+		requiresOf(check, "git") || requiresOf(check, "disk") || requiresOf(check, "secrets");
 	/** A check that does not run on the `edit` tier: it keeps its last result through a keystroke. */
 	const keptOnEdit = (check: AnyCheck): boolean => check.kind === "opaque" || requiresOf(check, "git");
 
@@ -669,6 +687,10 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		// The disk the check declared: the answers it read are as old as this revision. Git's revision is the run's to
 		// note, since a run that asks git nothing depends on none.
 		...(requiresOf(check, "disk") ? [["service:disk", diskRevision] as const] : []),
+		// The scanners the root is scanned by: a config that changes the rules owes every document a run.
+		...(env.secrets !== undefined && requiresOf(check, "secrets")
+			? [["service:secrets", env.secrets.revision(root)] as const]
+			: []),
 	];
 
 	/** The revision of each node. Each fact is computed first, so its revision is that of the value it holds now. */
@@ -1272,7 +1294,11 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			const withGit = requiresOf(check, "git")
 				? Effect.provideService(served, GitFacts, outside().gitFor(root, usage))
 				: served;
-			const running = requiresOf(check, "disk") ? Effect.provideService(withGit, DiskFacts, outside().disk) : withGit;
+			const withDisk = requiresOf(check, "disk") ? Effect.provideService(withGit, DiskFacts, outside().disk) : withGit;
+			const running =
+				env.secrets !== undefined && requiresOf(check, "secrets")
+					? Effect.provideService(withDisk, SecretFacts, env.secrets.factsFor(root))
+					: withDisk;
 			// The span ends with the run's own exit, so a typed failure and a defect read as such to a trace, and the cause
 			// is logged: the result below keeps only a message. A trust refusal or an interruption is neither a bug in a
 			// check.
@@ -1352,6 +1378,10 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 	/** Whether a check that requires git can run for the root. */
 	const needsGit = (root: string): boolean =>
 		activeFor(root).some((check) => requiresOf(check, "git") && !disabled(root, check));
+
+	/** Whether a check that requires the secret scanner can run for the root: with none, no config is read and no scanner made. */
+	const needsSecrets = (root: string): boolean =>
+		activeFor(root).some((check) => requiresOf(check, "secrets") && !disabled(root, check));
 
 	/**
 	 * Whether a result stored for the root holds an answer of git, so the revision it was made at is worth reading now.
@@ -1535,14 +1565,16 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		references,
 		refreshServices: (root, tier, refresh = false) =>
 			Effect.suspend(() => {
-				if (tier !== "full") return Effect.void;
+				const secrets = needsSecrets(root) ? env.secrets?.refresh(root, tier) : undefined;
+				const changes = secrets ?? Effect.succeed<ReadonlyArray<Change>>([]);
+				if (tier !== "full") return changes;
 				// A refresh request forgets what the outside state answered, for every check of the root that asks it.
 				if (refresh && activeFor(root).some((check) => askedOutside(check) && !disabled(root, check)))
 					outside().drop(root);
-				if (!needsGit(root)) return Effect.void;
+				if (!needsGit(root)) return changes;
 				const services = outside();
 				services.begin(root);
-				return askedGit(root) ? Effect.asVoid(services.revisionNow(root)) : Effect.void;
+				return askedGit(root) ? Effect.andThen(services.revisionNow(root), changes) : changes;
 			}),
 		due,
 		run: (runs, now, under = (self) => self) =>
@@ -1596,6 +1628,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			fileFacts.release(root);
 			configFacts.release(root);
 			outsideHeld?.release(root);
+			env.secrets?.release(root);
 			references.remove(root);
 			for (const check of registry)
 				for (const code of configurableCodesOf(check)) severities.remove(severityKey(root, code));

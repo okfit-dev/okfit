@@ -149,24 +149,26 @@ export interface DiskFactsShape {
 export class DiskFacts extends Context.Service<DiskFacts, DiskFactsShape>()("@okfit/core/DiskFacts") {}
 
 /**
- * One secret a scanner found: the id of the rule that found it and where it is. It never holds the value, or any text the
+ * One secret a scanner found: the id of the rule that found it and where it is (`undefined` when the scanner named no place
+ * in the text, which makes it no less a secret). It never holds the value, or any text the
  * scanner gave about it.
  *
  * @public
  */
 export interface FoundSecret {
 	readonly rule: string;
-	readonly range: DiagnosticRange;
+	readonly range: DiagnosticRange | undefined;
 }
 
 /**
- * What a scan of one text came to: every secret found, or `Incomplete` when the text is more than the scanner takes (its
- * size, or how many it found), which is never the same as finding none.
+ * What a scan of one text came to: every secret found, or `Incomplete` when a scan did not finish (the text is larger than
+ * the scanner takes, or holds too many), with what was found all the same. It is never the same as finding none.
  *
  * @public
  */
 export type SecretScan =
-	{ readonly _tag: "Scanned"; readonly found: ReadonlyArray<FoundSecret> } | { readonly _tag: "Incomplete" };
+	| { readonly _tag: "Scanned"; readonly found: ReadonlyArray<FoundSecret> }
+	| { readonly _tag: "Incomplete"; readonly found: ReadonlyArray<FoundSecret> };
 
 /**
  * What {@link SecretFacts} answers for the bundle being checked.

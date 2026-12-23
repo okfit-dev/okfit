@@ -22,6 +22,8 @@ import { planMigrationFixes } from "../migrate/fix.js";
 import { OverlayDocuments, makeOverlayFileSystem } from "../overlay/layer.js";
 import { ProfileResolver } from "../profiles/resolver.js";
 import type { RenderedDiagnostic } from "../render/sort.js";
+import { SecretEngine } from "../secrets/engine.js";
+import { makeSecrets } from "../secrets/scanner.js";
 import type { DiagnosticsByFile } from "../session/diff.js";
 import { diffDiagnostics, groupByFile } from "../session/diff.js";
 import { relativeInside } from "../targets/inside.js";
@@ -417,6 +419,14 @@ const build = (
 		};
 		/** Every root with inputs that encloses the file, in the order the roots were first seen. */
 		const ownersOf = (file: string): ReadonlyArray<string> => rootsWithInputs().filter((root) => owns(root, file));
+		const secrets = makeSecrets({
+			facts,
+			engine: yield* SecretEngine,
+			fileSystem,
+			path,
+			inputsOf: (root) => sourcesOf(root).inputs,
+			scope: yield* Effect.scope,
+		});
 		const runner = runnerOf({
 			facts,
 			documents: documentFacts,
@@ -424,6 +434,7 @@ const build = (
 			context: overlayContext,
 			inputsOf: (root) => sourcesOf(root).inputs,
 			disabledChecks: options.disabledChecks,
+			secrets,
 		});
 		const report = makeReportFacts(facts, documentFacts, (root) => sourcesOf(root).inputs);
 		const steps = makeSetSteps({
@@ -650,6 +661,7 @@ const build = (
 					.pipe(underTrust, Effect.result);
 				// A refused repository config fails the bundle, or refuses its declared checkout, as it did the step.
 				if (Result.isFailure(refreshed)) return steps.failed(prepared.get(root), refreshed.failure);
+				if (refreshed.success.length > 0) recomputed.push(...facts.commit(refreshed.success).recomputed);
 				const owed = runner.due(root, event.tier, files, { now: event.now, refresh: event.refresh === true });
 				const ran = yield* runner.run(owed, event.now, underTrust).pipe(Effect.result);
 				if (Result.isFailure(ran)) return steps.failed(prepared.get(root), ran.failure);
