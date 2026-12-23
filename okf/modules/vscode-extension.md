@@ -10,10 +10,10 @@ tags:
   - release
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T01:07:39Z
+  at: 2026-12-23T04:21:05Z
 x-okfit-integrity:
   generated:
-    body: 884c87cae9ee790f
+    body: 3ffb594916746223
 ---
 
 # VS Code Extension
@@ -33,7 +33,7 @@ packages/](../decisions/vscode-extension-location.md). It wraps
 workspace symbols come from the language client VS Code already knows how
 to render; the concept explorer, Language Status item and commands are
 this extension's own additions over `okfit-lsp`'s protocol extensions
-(`okfit/concepts`, `okfit/bundleChanged` — see [LSP](lsp.md)'s Custom
+(`okfit/concepts`, `okfit/bundles`, `okfit/bundleChanged` — see [LSP](lsp.md)'s Custom
 methods).
 
 ## Layout
@@ -85,10 +85,7 @@ methods).
   `LOCAL_CONFIG_GLOB` is the git-ignored override beside each config file
   (`okfit.local.toml` and its two other spellings): `client.ts` watches it too, so
   the language server reloads when it changes, but it is not an activation event,
-  since a project with only a local file has no config to activate on. The
-  extension's views show one bundle although the language server serves the whole set
-  ([The VS Code extension serves one
-  bundle](../limitations/single-bundle-front-ends.md)).
+  since a project with only a local file has no config to activate on.
 - `src/resolve-server.ts` -- `resolveServer`: the pure, priority-ordered
   candidate-list builder plus the bundled launch's own host-Node check
   (Server resolution below).
@@ -104,16 +101,20 @@ methods).
   result and the workspace's current diagnostics to a `StatusView` (text,
   detail, severity), or `undefined` when no live bundle owns the document.
 - `src/commands.ts` (`vscode/src/commands.ts:6-23`) -- `registerCommands`:
-  `okfit.validateBundle` and `okfit.openConcept` (Views and commands
-  below).
+  the commands under Views and commands below.
+- `src/mount-command.ts` -- `mountCommandFrom`: the text Copy Mount Command puts on
+  the clipboard, or nothing for a name a config would not accept.
+- `src/plain-label.ts` -- `plainLabel`: keeps VS Code from reading a link or an icon in
+  a bundle's name or path where it parses text (a status item, a notification).
 - `src/serial-queue.ts` -- `createSerialQueue`: a one-at-a-time async run
   queue, the mechanism behind the no-overlapping-restarts rule above.
-- `src/tree/` -- the OKF Concepts explorer: `model.ts` (tree node shapes),
+- `src/tree/` -- the OKF Concepts explorer: `model.ts` (`buildTree` and the tree
+  node shapes), `read-only.ts` (whether and why a document's bundle is read-only),
   `provider.ts` (`ConceptsProvider`, a `TreeDataProvider` fed by
   `okfit/concepts` and refreshed on `okfit/bundleChanged`),
   `decorations.ts` (`ConceptDecorations`, a `FileDecorationProvider` for
-  status, stale and drift badges), `wire.ts` (the `okfit/concepts` wire types,
-  mirroring `packages/lsp/src/features/concepts.ts`'s `ConceptsResult`
+  status, stale and drift badges), `wire.ts` (the `okfit/concepts` and `okfit/bundles` wire types,
+  mirroring `packages/lsp/src/features/concepts.ts` and `bundles.ts`
   without importing `@okfit/lsp` itself, since the client only ever
   receives this shape over JSON-RPC).
 - `server/main.ts` -- the bundled language server entry: calls
@@ -267,6 +268,28 @@ free it.
   `okfit.lsp.serverPath`), and skips the tree entirely; diagnostics, hover
   and navigation are unaffected either way, since they come from the
   language client itself.
+  From a server that also advertises `experimental.okfitBundles`, each refresh asks
+  for `okfit/bundles` too, and the tree has one node per declared bundle, in the
+  order of the config (`buildTree`). The node has the bundle's name, not its
+  directory's; a read-only bundle has a lock, `read-only` in its description and the
+  server's reason in its tooltip. A bundle that is not loaded is a leaf with its state
+  (`not mounted`, `invalid` or `not loaded`), never an error badge ([missing
+  mounts](../decisions/missing-mounts.md)). One editable bundle alone still puts its
+  type groups at the top. A project's own bundle that is missing is left out, since the
+  server lists the default `okf` for a folder that has nothing to do with okfit, and the
+  welcome text belongs there. Without the capability, the tree is the one of loaded
+  bundles, labelled by directory. A bundle's name, purpose and description come from
+  other repositories: they are shown as plain strings, never as a `MarkdownString`.
+- **No edit in a read-only bundle.** Its concepts have the context value
+  `okfit.concept.readOnly`, which no edit entry in `package.json` matches, and
+  `okfit.isConcept` is false for its documents, so the palette has none either. The
+  handlers of Set Status, Mark Verified and Mark Verified and Stable check again and
+  show the server's reason, because a keybinding reaches a handler past a hidden menu.
+- **OKF: Copy Mount Command** (`okfit.copyMountCommand`) -- on a not-mounted bundle
+  whose checkout okfit manages, copies `okfit bundles mount <checkout>`. The extension
+  does not run it: mounting clones a repository. The text is pasted in a shell, so
+  `mountCommandFrom` accepts only a name that matches the config's own name pattern and
+  copies nothing otherwise. The command is hidden from the palette, which has no node.
 - **Allow profile code** (a quick fix, not a contributed command; its command id `okfit.openGrantTerminal` is not in
   `package.json`). A `profile-code-skipped` diagnostic whose `data.held.remedy` is exactly `okfit trust` or `okfit trust
   --foreign-owner` gets the action "Review and allow this repository's okfit profile code in a terminal...". Running it
@@ -284,8 +307,8 @@ free it.
   matches) when no live bundle owns the active document rather than being
   disposed and rebuilt per document (`vscode/src/extension.ts:17,68-101`);
   its command opens `okfit.validateBundle`. `statusFor`
-  (`vscode/src/status.ts:19-30`) computes its text, detail and severity
-  from the active document's bundle and the workspace's own diagnostics;
+  (`vscode/src/status.ts`) computes its text (the bundle's name, else its
+  directory's, and the profile), detail and severity from the active document's bundle and the workspace's own diagnostics;
   its caller (`updateStatus`) re-parses each `bundle.rootUri` through
   `vscode.Uri` before comparing it against `document.uri.toString()` and
   each diagnostic's `uri`, since `rootUri` is Node's unencoded
@@ -350,7 +373,7 @@ free it.
   Mark Verified enabled.
 
 The extension's own command ids (`okfit.setStatus`, `okfit.markVerified`,
-`okfit.verifyAndMarkStable`, `okfit.validateBundle`, `okfit.refresh`) and the server's (`okfit.lsp.*`) must never
+`okfit.verifyAndMarkStable`, `okfit.validateBundle`, `okfit.refresh`, `okfit.copyMountCommand`) and the server's (`okfit.lsp.*`) must never
 coincide: `vscode-languageclient` registers every id in the server's
 `executeCommandProvider.commands` as a VS Code command, and a duplicate
 throws "command already exists" during client initialization, so the

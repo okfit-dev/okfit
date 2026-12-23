@@ -82,16 +82,29 @@ src/
   commands.ts             -- registerCommands: okfit.validateBundle,
                             okfit.refresh, okfit.openConcept,
                             okfit.setStatus, okfit.markVerified,
-                            okfit.verifyAndMarkStable
+                            okfit.verifyAndMarkStable (these three refuse a
+                            read-only bundle's concept themselves),
+                            okfit.copyMountCommand
+  mount-command.ts        -- mountCommandFrom: `okfit bundles mount <name>` for a
+                            tree node, nothing for a name the config's own
+                            pattern rejects (a person pastes it in a shell)
+  plain-label.ts          -- plainLabel: breaks link and icon markup in text a
+                            status item or a notification would parse
   server-commands.ts      -- commandSupport: the context keys (hasActions,
                             hasVerifyAndMarkStable, hasRefresh) read from a
                             server's advertised commands; runRefresh:
                             okfit.refresh's logic over injected deps
   serial-queue.ts         -- createSerialQueue: serializes client restarts
   tree/
-    model.ts              -- tree node shapes for the OKF Concepts view
+    model.ts              -- buildTree, contextValueFor and the tree node
+                            shapes for the OKF Concepts view: loaded bundles
+                            alone, or every declared one (okfit/bundles)
+    read-only.ts            -- readOnlyReasonOf, readOnlyReasonFor: whether and
+                            why a bundle, or the bundle of a document, is
+                            read-only; bundleNameOf
     provider.ts            -- ConceptsProvider: a TreeDataProvider fed by
-                            okfit/concepts, refreshed on okfit/bundleChanged,
+                            okfit/concepts (and okfit/bundles when the server
+                            advertises it), refreshed on okfit/bundleChanged,
                             debounced 250ms trailing (createDebouncer) so a
                             settling multi-root window's burst of
                             notifications coalesces into one request; the
@@ -129,7 +142,8 @@ Tests live in `__test__/`, never in `src/`; see `__test__/CLAUDE.md`.
   `node_modules` dependency.
 - `build` (tsdown) bundles `@okfit/lsp` from its `src/` through the
   workspace link, so no package build has to run first.
-- `src/tree/model.ts`, `src/status.ts`, `src/resolve-server.ts`,
+- `src/tree/model.ts`, `src/tree/read-only.ts`, `src/mount-command.ts`,
+  `src/plain-label.ts`, `src/status.ts`, `src/resolve-server.ts`,
   `src/next-candidate.ts`, `src/status-picks.ts`, `src/save-after-apply.ts`,
   `src/server-commands.ts`, `src/debounce.ts`, `src/workspace-trust.ts`,
   `src/node-on-path.ts`, `src/grant-action.ts` and
@@ -148,7 +162,7 @@ Tests live in `__test__/`, never in `src/`; see `__test__/CLAUDE.md`.
   implementations). A file that needs the `vscode` API belongs next to
   these, not inside them.
 - `src/tree/wire.ts` copies two things verbatim from `@okfit/lsp`, rather
-  than importing the package: the `okfit/concepts`/`okfit/bundleChanged`
+  than importing the package: the `okfit/concepts`/`okfit/bundles`/`okfit/bundleChanged`
   wire types and method names, and `OKFIT_COMMANDS`
   (`packages/lsp/src/features/names.ts`) -- the `workspace/
   executeCommand` ids (`okfit.lsp.setStatus`, `okfit.lsp.markVerified`,
@@ -164,6 +178,9 @@ Tests live in `__test__/`, never in `src/`; see `__test__/CLAUDE.md`.
   extension contributes: `vscode-languageclient` registers every advertised
   id itself, and a duplicate throws "command already exists" during client
   initialization. `__test__/manifest.test.ts` guards it.
+- A bundle's name, purpose and description are another repository's text: show
+  them as plain strings, never in a `MarkdownString`, never in a command, and
+  through `plainLabel` in a status item or a notification.
 - Everything the extension needs at runtime is bundled; nothing is read
   from `node_modules` at activation. `vsce package` is always run
   `--no-dependencies` (`lib/package-vsix.ts:13`) -- both `dist/extension.js`

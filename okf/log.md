@@ -39,6 +39,10 @@
 * Updated mount holds a submodule's pin, update moves and stages it, and okfit never commits in the consumer repository
 * Updated okfit manages only the checkouts that declare a kind, and shares nothing with silk's .repos/
 * Updated LSP
+* Updated MCP
+* Updated Several bundles, mounted bundles and visibility
+* Updated The MCP server serves the bundle set one bundle per call, chosen by a bundle input
+* Updated The language server serves every present bundle, one bundle per document, chosen by path
 
 ## 2026-12-22
 

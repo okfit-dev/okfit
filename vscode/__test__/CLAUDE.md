@@ -8,8 +8,12 @@ The root `vitest.config.ts` lists this package as a Vitest project. Tests live h
 ```text
 __test__/
   assert-version.test.ts  # lib/assert-version.sh's tag-vs-package.json version check
+  bundle-tree.test.ts     # buildTree over declared bundles (read-only, not mounted, invalid), context values,
+                           # readOnlyReasonFor, and the status item naming the bundle as plain text
+  commands.test.ts        # the edit commands refuse a read-only bundle and Copy Mount Command, over a fake `vscode`
   debounce.test.ts        # createDebouncer's trailing-edge coalescing, with fake timers
   manifest.test.ts        # Marketplace-manifest field and packaging assertions
+  mount-command.test.ts   # mountCommandFrom withholds every name that is not one the config accepts
   next-candidate.test.ts  # nextCandidate's keep/try-next decision
   resolve-server.test.ts  # resolveServer's candidate-list priority order, including the
                            # minServerVersion gate on workspace candidates, and outdatedNotice

@@ -4,9 +4,10 @@ import type { Debouncer } from "../debounce.js";
 import { createDebouncer } from "../debounce.js";
 import type { ConceptDecorations } from "./decorations.js";
 import type { TreeNode } from "./model.js";
-import { attentionCount, buildTree, iconFor, shouldApplyRefresh } from "./model.js";
-import type { ConceptsResult } from "./wire.js";
-import { BUNDLE_CHANGED_NOTIFICATION, CONCEPTS_REQUEST } from "./wire.js";
+import { attentionCount, buildTree, contextValueFor, iconFor, shouldApplyRefresh } from "./model.js";
+import { readOnlyReasonFor } from "./read-only.js";
+import type { BundlesResult, ConceptsResult, DeclaredBundle } from "./wire.js";
+import { BUNDLES_REQUEST, BUNDLE_CHANGED_NOTIFICATION, CONCEPTS_REQUEST } from "./wire.js";
 
 /** Trailing debounce window for a `bundleChanged`-driven refresh: one request per burst, not one per notification. */
 const REFRESH_DEBOUNCE_MS = 250;
@@ -21,6 +22,8 @@ export class ConceptsProvider implements vscode.TreeDataProvider<TreeNode>, vsco
 	private readonly changed = new vscode.EventEmitter<TreeNode | undefined>();
 	readonly onDidChangeTreeData = this.changed.event;
 	private result: ConceptsResult = { bundles: [] };
+	/** Every declared bundle; `undefined` from a server that does not answer `okfit/bundles`. */
+	private declared: ReadonlyArray<DeclaredBundle> | undefined;
 	private roots: ReadonlyArray<TreeNode> = [];
 	private readonly subscriptions: Array<vscode.Disposable> = [];
 
@@ -43,6 +46,8 @@ export class ConceptsProvider implements vscode.TreeDataProvider<TreeNode>, vsco
 		private readonly client: LanguageClient,
 		private readonly decorations: ConceptDecorations,
 		private readonly log: (error: string | Error) => void,
+		/** Whether the server advertises `experimental.okfitBundles`. */
+		private readonly supportsBundles: boolean,
 	) {
 		this.refreshDebouncer = createDebouncer(REFRESH_DEBOUNCE_MS, () => void this.refresh());
 		this.subscriptions.push(client.onNotification(BUNDLE_CHANGED_NOTIFICATION, () => this.refreshDebouncer.trigger()));
@@ -58,11 +63,20 @@ export class ConceptsProvider implements vscode.TreeDataProvider<TreeNode>, vsco
 		return this.result;
 	}
 
+	/** Why the server refuses to edit the bundle that holds the document at `uri`; `undefined` when it can be edited. */
+	readOnlyReason(uri: string): string | undefined {
+		return readOnlyReasonFor(this.result, this.declared, uri, (value) => vscode.Uri.parse(value).toString());
+	}
+
 	async refresh(): Promise<void> {
 		const generation = ++this.generation;
 		let result: ConceptsResult;
+		let declared: ReadonlyArray<DeclaredBundle> | undefined;
 		try {
 			result = await this.client.sendRequest<ConceptsResult>(CONCEPTS_REQUEST, {});
+			if (this.supportsBundles) {
+				declared = (await this.client.sendRequest<BundlesResult>(BUNDLES_REQUEST, {})).bundles;
+			}
 		} catch (error) {
 			// A request on a stopping or already-stopped client (a restart's
 			// `disposeTree()` + `stopQuietly()` raced this call) rejects; log
@@ -79,7 +93,8 @@ export class ConceptsProvider implements vscode.TreeDataProvider<TreeNode>, vsco
 		// or write into a disposed view.
 		if (!shouldApplyRefresh(generation, this.generation, this.disposed)) return;
 		this.result = result;
-		this.roots = buildTree(this.result);
+		this.declared = declared;
+		this.roots = buildTree(this.result, this.declared);
 		this.decorations.update(this.roots);
 		const { stale, drifted } = attentionCount(this.result);
 		if (this.view !== undefined) {
@@ -89,7 +104,12 @@ export class ConceptsProvider implements vscode.TreeDataProvider<TreeNode>, vsco
 					? { value: total, tooltip: `${stale} stale, ${drifted} drifted concept${total === 1 ? "" : "s"}` }
 					: undefined;
 		}
-		await vscode.commands.executeCommand("setContext", "okfit.hasBundle", this.result.bundles.length > 0);
+		// A project whose only bundles are not mounted has a tree, so it is not "no bundle found".
+		await vscode.commands.executeCommand(
+			"setContext",
+			"okfit.hasBundle",
+			this.result.bundles.length > 0 || this.roots.length > 0,
+		);
 		this.changed.fire(undefined);
 	}
 
@@ -99,7 +119,7 @@ export class ConceptsProvider implements vscode.TreeDataProvider<TreeNode>, vsco
 	// copying the array on every call instead of spreading into a fresh one.
 	getChildren(node?: TreeNode): Array<TreeNode> {
 		if (node === undefined) return this.roots as Array<TreeNode>;
-		return node.kind === "concept" ? [] : (node.children as Array<TreeNode>);
+		return node.kind === "concept" || node.kind === "absent" ? [] : (node.children as Array<TreeNode>);
 	}
 
 	getTreeItem(node: TreeNode): vscode.TreeItem {
@@ -109,16 +129,29 @@ export class ConceptsProvider implements vscode.TreeDataProvider<TreeNode>, vsco
 			item.description = node.description;
 			item.resourceUri = vscode.Uri.parse(node.uri);
 			item.iconPath = new vscode.ThemeIcon(iconFor(node.type));
-			item.contextValue = "okfit.concept";
-			item.tooltip = `${node.type} · ${node.id}`;
+			item.contextValue = contextValueFor(node);
+			// A string, never a `MarkdownString`: the reason names a bundle another repository describes.
+			item.tooltip = [`${node.type} · ${node.id}`, ...(node.readOnly === undefined ? [] : [node.readOnly])].join("\n");
 			item.command = { command: "vscode.open", title: "Open", arguments: [item.resourceUri] };
+			return item;
+		}
+		if (node.kind === "absent") {
+			const item = new vscode.TreeItem(node.label, vscode.TreeItemCollapsibleState.None);
+			item.id = node.root;
+			item.description = node.description;
+			item.tooltip = node.tooltip;
+			item.iconPath = new vscode.ThemeIcon(node.state === "not-mounted" ? "circle-outline" : "circle-slash");
+			item.contextValue = contextValueFor(node);
 			return item;
 		}
 		const item = new vscode.TreeItem(node.label, vscode.TreeItemCollapsibleState.Expanded);
 		item.id = node.kind === "type" ? `${node.root}::${node.type}` : node.root;
 		item.description = node.kind === "type" ? String(node.count) : node.description;
-		item.iconPath = new vscode.ThemeIcon(node.kind === "type" ? iconFor(node.type) : "root-folder");
-		item.contextValue = node.kind === "type" ? "okfit.type" : "okfit.bundle";
+		item.iconPath = new vscode.ThemeIcon(
+			node.kind === "type" ? iconFor(node.type) : node.readOnly === undefined ? "root-folder" : "lock",
+		);
+		if (node.kind === "bundle" && node.tooltip !== undefined) item.tooltip = node.tooltip;
+		item.contextValue = contextValueFor(node);
 		return item;
 	}
 

@@ -347,17 +347,19 @@ const outlineOf = (resolution: SetResolution): string =>
 					.sort(),
 			);
 
-/** Every directory a resolution expects a mount at, with the state it holds it in. */
-const mountsOf = (
+/** Every directory a resolution holds a checkout or a bundle at, with the state it holds it in. */
+const placesOf = (
 	resolution: SetResolution,
-): ReadonlyArray<{ readonly path: string; readonly state: BundleEntry["state"] }> =>
+): ReadonlyArray<{ readonly path: string; readonly state: BundleEntry["state"]; readonly own: boolean }> =>
 	resolution._tag === "Failed"
 		? []
 		: [
-				...resolution.set.checkouts.map(({ path, state }) => ({ path, state })),
-				...resolution.set.bundles
-					.filter((entry) => !isOwn(resolution.set, entry))
-					.map(({ root, state }) => ({ path: root, state })),
+				...resolution.set.checkouts.map(({ path, state }) => ({ path, state, own: false })),
+				...resolution.set.bundles.map((entry) => ({
+					path: entry.root,
+					state: entry.state,
+					own: isOwn(resolution.set, entry),
+				})),
 			];
 
 /** Every config file a resolution names: the sources of its set and the config file of each bundle. */
@@ -821,18 +823,19 @@ export const makeSessionRegistry = (
 			});
 
 		const mountPaths: SessionRegistryShape["mountPaths"] = Effect.map(Ref.get(resolutions), (map) => [
-			...new Set([...map.values()].flatMap(mountsOf).map(({ path }) => path)),
+			...new Set(
+				[...map.values()]
+					.flatMap(placesOf)
+					.filter(({ own }) => !own)
+					.map(({ path }) => path),
+			),
 		]);
 
 		const moved: SessionRegistryShape["moved"] = (paths) =>
 			Effect.gen(function* () {
 				const found: Array<string> = [];
 				for (const [folder, resolution] of yield* Ref.get(resolutions)) {
-					const own = resolution._tag === "Resolved" ? Option.toArray(resolution.set.own) : [];
-					for (const { path, state } of [
-						...own.map(({ root, state }) => ({ path: root, state })),
-						...mountsOf(resolution),
-					]) {
+					for (const { path, state } of placesOf(resolution)) {
 						if (state === "invalid" || !paths.some((changed) => isUnder(path, changed) || isUnder(changed, path)))
 							continue;
 						// A path that cannot be asked about is taken as unchanged: the next full revalidate resolves the folder anyway.

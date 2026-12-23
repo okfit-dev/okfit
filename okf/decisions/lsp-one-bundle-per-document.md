@@ -8,7 +8,7 @@ tags:
 status: draft
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T03:32:32Z
+  at: 2026-12-23T04:21:05Z
 sources:
   - resource: ../../packages/lsp/src/session/registry.ts
     title: The registry of sessions keyed by bundle root, the set resolution and the access it holds.
@@ -20,7 +20,7 @@ sources:
     title: The publisher, the set report and the refused-checkout finding.
 x-okfit-integrity:
   generated:
-    body: 52572548b6aae556
+    body: 459a2b98bb89ad60
 ---
 
 # The language server serves every present bundle, one bundle per document, chosen by path
@@ -29,8 +29,7 @@ x-okfit-integrity:
 
 `okfit-lsp` served only the project's own bundle: a mounted bundle got no editor
 diagnostics, and a config that describes a set with no bundle of its own got no session
-at all (see [The language server and the VS Code extension serve one
-bundle](../limitations/single-bundle-front-ends.md), now narrowed to the extension).
+at all.
 The MCP server already serves the set one bundle per call ([The MCP server serves the
 bundle set one bundle per call](mcp-one-bundle-per-call.md)). This is the second piece
 of slice 4 of [the multi-bundle roadmap](../roadmaps/multi-bundle-sets.md).

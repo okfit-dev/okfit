@@ -24,7 +24,9 @@ Format](https://github.com/open-knowledge-format/open-knowledge-format/blob/main
   every live bundle's concepts by type, with status decorations, a `!` drift badge that
   outranks the stale badge, and an activity-bar count of stale plus drifted
   concepts. A `verified-drift` diagnostic offers a `Re-verify as <actor>`
-  quick fix.
+  quick fix. With several bundles, each declared bundle is a node with its
+  name: a lock marks a read-only one, whose concepts offer no edit, and a bundle
+  that is not mounted or is invalid is listed with that state.
 - **Insert a missing section.** When a concept type declares a shape and a
   required section is missing, the `Insert section "<Name>"` quick fix adds the
   empty heading in its place. The default `software-project` profile ships
@@ -67,6 +69,9 @@ Format](https://github.com/open-knowledge-format/open-knowledge-format/blob/main
   draft concept, asks the language server to set `status: stable` and add a
   `verified` entry in one write, as `okfit verify --stable` does. Available
   from the Command Palette and the item context menu (not inline).
+- **OKF: Copy Mount Command** (`okfit.copyMountCommand`) -- on a bundle that is
+  not mounted, copies the `okfit bundles mount` command that puts its checkout
+  in place, for you to run in a terminal. In the OKF Concepts view only.
 
 `okfit.validateBundle` and `okfit.openConcept` appear in the Command
 Palette only while a bundle is live, and as toolbar actions on the OKF

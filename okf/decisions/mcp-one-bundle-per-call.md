@@ -7,7 +7,7 @@ tags:
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-05T17:26:09Z
+  at: 2026-12-23T04:21:05Z
 sources:
   - resource: ../../packages/mcp/src/internal/servedSet.ts
     title: The per-call seam that resolves the set, chooses one bundle and loads it.
@@ -21,7 +21,7 @@ sources:
     title: SERVER_INSTRUCTIONS, the text served to clients.
 x-okfit-integrity:
   generated:
-    body: 146135c81e84eb1f
+    body: c97a497c56489d32
   verified:
     by: human:spencer
     at: 2026-12-05T23:43:53Z
@@ -138,8 +138,8 @@ accepted for this piece. `resources.listChanged` is advertised on all three prot
 versions, the two stateful ones deliver the notification, and the stateless
 2026-07-28 adapter over stdio does not, so such a client sees a change by
 listing again. The language server now serves the set too ([The language server serves
-every present bundle](lsp-one-bundle-per-document.md)); the VS Code extension still shows
-one bundle ([limitation](../limitations/single-bundle-front-ends.md)).
+every present bundle](lsp-one-bundle-per-document.md)); the VS Code extension shows every
+declared bundle in its explorer ([VS Code Extension](../modules/vscode-extension.md)).
 
 ## Cost
 

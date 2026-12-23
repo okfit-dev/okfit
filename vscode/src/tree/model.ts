@@ -1,5 +1,6 @@
 import { basename } from "node:path";
-import type { ConceptSummary, ConceptsResult } from "./wire.js";
+import { bundleNameOf, readOnlyReasonOf } from "./read-only.js";
+import type { BundleSummary, ConceptSummary, ConceptsResult, DeclaredBundle } from "./wire.js";
 
 export type Status = "draft" | "stable" | "deprecated";
 
@@ -12,7 +13,22 @@ export type TreeNode =
 			readonly root: string;
 			readonly label: string;
 			readonly description: string;
+			/** Plain text: a purpose and a description are another repository's. */
+			readonly tooltip?: string | undefined;
+			/** Why the server refuses to edit it; `undefined` for a bundle that can be edited. */
+			readonly readOnly?: string | undefined;
 			readonly children: ReadonlyArray<TreeNode>;
+	  }
+	| {
+			/** A declared bundle with nothing loaded: a leaf that says why. */
+			readonly kind: "absent";
+			readonly root: string;
+			readonly label: string;
+			readonly description: string;
+			readonly state: DeclaredBundle["state"];
+			readonly tooltip: string;
+			/** The checkout `okfit bundles mount` would put in place; `undefined` when none would help. */
+			readonly mount: string | undefined;
 	  }
 	| {
 			readonly kind: "type";
@@ -32,6 +48,8 @@ export type TreeNode =
 			readonly stale: boolean;
 			readonly drifted: boolean;
 			readonly status: DerivedStatus;
+			/** Why the server refuses to edit its bundle; `undefined` when it can be edited. */
+			readonly readOnly?: string | undefined;
 	  };
 
 const ICONS: Readonly<Record<string, string>> = {
@@ -84,7 +102,7 @@ export const writtenStatus = (
 	return status === "unknown" ? undefined : status;
 };
 
-const conceptNode = (c: ConceptSummary): Extract<TreeNode, { kind: "concept" }> => {
+const conceptNode = (c: ConceptSummary, readOnly: string | undefined): Extract<TreeNode, { kind: "concept" }> => {
 	const { status, shown } = normalizeStatus(c);
 	return {
 		kind: "concept",
@@ -96,14 +114,19 @@ const conceptNode = (c: ConceptSummary): Extract<TreeNode, { kind: "concept" }> 
 		stale: c.stale,
 		drifted: c.integrity === "drifted",
 		status,
+		...(readOnly === undefined ? {} : { readOnly }),
 	};
 };
 
-const typeNodes = (root: string, concepts: ReadonlyArray<ConceptSummary>): ReadonlyArray<TreeNode> => {
+const typeNodes = (
+	root: string,
+	concepts: ReadonlyArray<ConceptSummary>,
+	readOnly?: string,
+): ReadonlyArray<TreeNode> => {
 	const groups = new Map<string, Array<Extract<TreeNode, { kind: "concept" }>>>();
 	for (const c of concepts) {
 		const list = groups.get(c.type) ?? [];
-		list.push(conceptNode(c));
+		list.push(conceptNode(c, readOnly));
 		groups.set(c.type, list);
 	}
 	return [...groups.entries()]
@@ -111,20 +134,87 @@ const typeNodes = (root: string, concepts: ReadonlyArray<ConceptSummary>): Reado
 		.map(([type, children]) => ({ kind: "type", root, type, label: type, count: children.length, children }));
 };
 
-/** One bundle node per root when more than one bundle is live; with one bundle, the type groups sit at the top. */
-export const buildTree = (result: ConceptsResult): ReadonlyArray<TreeNode> => {
-	if (result.bundles.length === 0) return [];
-	const [only, ...rest] = result.bundles;
-	if (only !== undefined && rest.length === 0) {
-		return typeNodes(only.root, only.concepts);
-	}
-	return result.bundles.map((b) => ({
+/** The tree of a server that answers loaded bundles only: one node per root when more than one is live, else the type groups. */
+const loadedTree = (bundles: ConceptsResult["bundles"]): ReadonlyArray<TreeNode> => {
+	const [only, ...rest] = bundles;
+	if (only !== undefined && rest.length === 0) return typeNodes(only.root, only.concepts);
+	return bundles.map((b) => ({
 		kind: "bundle",
 		root: b.root,
 		label: basename(b.root),
 		description: b.root,
 		children: typeNodes(b.root, b.concepts),
 	}));
+};
+
+const STATE_TEXT: Readonly<Record<DeclaredBundle["state"], string>> = {
+	present: "not loaded",
+	"not-mounted": "not mounted",
+	invalid: "invalid",
+};
+
+const bundleNode = (bundle: BundleSummary, row: DeclaredBundle | undefined): TreeNode => {
+	const readOnly = readOnlyReasonOf(bundle, row);
+	const about = [row?.purpose, row?.description, readOnly].filter((line) => typeof line === "string");
+	return {
+		kind: "bundle",
+		root: bundle.root,
+		label: row?.name ?? bundleNameOf(bundle),
+		description: [
+			...(row === undefined || row.state === "present" ? [] : [STATE_TEXT[row.state]]),
+			...(readOnly === undefined ? [] : ["read-only"]),
+			bundle.root,
+		].join(" \u00b7 "),
+		tooltip: about.length === 0 ? bundle.root : about.join("\n"),
+		readOnly,
+		children: typeNodes(bundle.root, bundle.concepts, readOnly),
+	};
+};
+
+const absentNode = (row: DeclaredBundle): TreeNode => ({
+	kind: "absent",
+	root: row.root,
+	label: row.name,
+	description: STATE_TEXT[row.state],
+	state: row.state,
+	tooltip: [row.purpose, row.root].filter((line) => typeof line === "string").join("\n"),
+	mount: row.mount,
+});
+
+/**
+ * The tree over the loaded bundles and, from a server that answers `okfit/bundles`, every declared one (`declared`, in its
+ * order): a loaded bundle is a node named by its name, one that is not loaded a leaf with its state. A single bundle that
+ * can be edited puts its type groups at the top. A project's own bundle that is not there is left out: the server lists the
+ * default `okf` for any folder, okfit's or not, and there is nothing to mount.
+ */
+export const buildTree = (
+	result: ConceptsResult,
+	declared?: ReadonlyArray<DeclaredBundle>,
+): ReadonlyArray<TreeNode> => {
+	if (declared === undefined) return loadedTree(result.bundles);
+	const loaded = new Map(result.bundles.map((bundle) => [bundle.root, bundle]));
+	const nodes: Array<TreeNode> = [];
+	for (const row of declared) {
+		const bundle = loaded.get(row.root);
+		loaded.delete(row.root);
+		if (bundle !== undefined) nodes.push(bundleNode(bundle, row));
+		else if (!(row.own && row.state === "not-mounted")) nodes.push(absentNode(row));
+	}
+	for (const bundle of loaded.values()) nodes.push(bundleNode(bundle, undefined));
+	const [only, ...rest] = nodes;
+	return only?.kind === "bundle" && only.readOnly === undefined && rest.length === 0 ? only.children : nodes;
+};
+
+/** The `viewItem` the menus in `package.json` match: a read-only concept has its own, so no edit is offered on it. */
+export const contextValueFor = (node: TreeNode): string => {
+	switch (node.kind) {
+		case "concept":
+			return node.readOnly === undefined ? "okfit.concept" : "okfit.concept.readOnly";
+		case "absent":
+			return node.mount === undefined ? "okfit.bundle.absent" : "okfit.bundle.mountable";
+		default:
+			return `okfit.${node.kind}`;
+	}
 };
 
 /** How many concepts across all bundles need attention: past stale_after, or drifted from a human verification. */
