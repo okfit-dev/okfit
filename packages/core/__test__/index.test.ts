@@ -40,6 +40,8 @@ const VALUES = [
 	"ConformanceCode",
 	"Diagnostic",
 	"DiagnosticCode",
+	"DiagnosticFix",
+	"MarkdownFixes",
 	"DiagnosticRange",
 	"DiagnosticSeverity",
 	"LintCode",

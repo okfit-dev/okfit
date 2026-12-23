@@ -53,7 +53,7 @@ plugin/
     fixtures/                          -- hook stdin envelopes, plus bundles/clean/ for the real-CLI smoke test
     manifest.bats, launchers.bats, session-start-orientation.bats, session-start-settle.bats,
     session-start-submit.bats, session-start-held.bats, session-start-secrets.bats, post-tool-use-validate.bats, pre-tool-use-guard.bats, stop-remind.bats,
-    settle-monitor.bats, agent-skill-registration.bats
+    settle-monitor.bats, agent-skill-registration.bats, bundle-guidance.bats
 ```
 
 The hook and launcher suites run against `builds/<target>/`, once per host,

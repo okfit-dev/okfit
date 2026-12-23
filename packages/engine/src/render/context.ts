@@ -1,6 +1,14 @@
 import { UntrustedText } from "@effected/kit";
-import type { Access, ScaffoldDefinition } from "@okfit/core";
-import { CONFIG_SCHEMA_VERSION, DiagnosticSeverity, LintCode, LintLevel, OkfitConfig, Profile } from "@okfit/core";
+import type { Access, ScaffoldDefinition, ShapeNote } from "@okfit/core";
+import {
+	CONFIG_SCHEMA_VERSION,
+	DiagnosticSeverity,
+	LintCode,
+	LintLevel,
+	OkfitConfig,
+	Profile,
+	Shape,
+} from "@okfit/core";
 import { Equal, Option, Result, Schema } from "effect";
 import { CheckStatusEntry, ConfigSourceState } from "../checks/status.js";
 import type { ContextBundle, ContextCheckout } from "../config/contextBundles.js";
@@ -84,6 +92,46 @@ export const ContextScaffold = Schema.Struct({
 export type ContextScaffold = typeof ContextScaffold.Type;
 
 /**
+ * One section of a type's shape, its defaults filled in. `heading` is what a new section is headed with; a heading that
+ * reads the same up to letter case and punctuation counts too, and so does each of `aliases`. `contains` names the
+ * kinds of block the section must hold, `min_links` how many links. `min_words` and `role` are `null` when the shape sets
+ * none; nothing checks either.
+ *
+ * @public
+ */
+export const ContextShapeSection = Schema.Struct({
+	id: Schema.String,
+	heading: Schema.String,
+	aliases: Schema.Array(Schema.String),
+	required: Schema.Boolean,
+	allow_empty: Schema.Boolean,
+	contains: Schema.Array(Shape.ContentKind),
+	min_links: Schema.Int,
+	min_words: Schema.NullOr(Schema.Int),
+	role: Schema.NullOr(Schema.Literals(["procedure", "explanation"])),
+});
+/** @public */
+export type ContextShapeSection = typeof ContextShapeSection.Type;
+
+/**
+ * The structure a concept body of a type holds (`[types.<Name>.shape]`), as the `shape` check reads it. `lead` is
+ * `required` when text must sit under the title, `extra_sections` is `forbid` when a section the shape does not name is
+ * reported, `order` lists the ids whose relative order counts, and `sections` holds those first, in that order, then the
+ * others by id. `notes` says, one plain line each, what in the declaration has no effect and why.
+ *
+ * @public
+ */
+export const ContextShape = Schema.Struct({
+	lead: Schema.Literals(["optional", "required"]),
+	extra_sections: Schema.Literals(["allow", "forbid"]),
+	order: Schema.Array(Schema.String),
+	sections: Schema.Array(ContextShapeSection),
+	notes: Schema.Array(Schema.String),
+});
+/** @public */
+export type ContextShape = typeof ContextShape.Type;
+
+/**
  * One `types[]` entry (M-15). `required`, `require_verified` and `fields`
  * carry the constraints `validate` enforces (issue #33): without them an
  * agent learns that `Interface` exists but not that it requires `kind`, nor
@@ -106,6 +154,8 @@ export const ContextType = Schema.Struct({
 	 */
 	scaffold: Schema.NullOr(ContextScaffold),
 	scaffold_error: Schema.NullOr(Schema.String),
+	/** What a concept body of the type holds, or `null` for a type that declares no shape (or `shape = false`). */
+	shape: Schema.NullOr(ContextShape),
 });
 /** @public */
 export type ContextType = typeof ContextType.Type;
@@ -230,6 +280,8 @@ export const ContextBundleEnvelope = Schema.Struct({
 	access: Schema.Literals(["read", "read-write"] satisfies ReadonlyArray<Access>),
 	state: Schema.Literals(["present", "not-mounted", "invalid"] satisfies ReadonlyArray<BundleState>),
 	declared_in: Schema.Literals(["project", "local"]),
+	/** Present and `true` when the config marks it private: a public file must not name its concepts. */
+	private: Schema.optionalKey(Schema.Literal(true)),
 	description: Schema.NullOr(Schema.String),
 	purpose: Schema.NullOr(Schema.String),
 });
@@ -254,6 +306,8 @@ export const ContextCheckoutEnvelope = Schema.Struct({
 	access: Schema.Literals(["read", "read-write"] satisfies ReadonlyArray<Access>),
 	state: Schema.Literals(["present", "not-mounted", "invalid"]),
 	declared_in: Schema.Literals(["project", "local"]),
+	/** Present and `true` when the config marks it private: a public file must not name its concepts. */
+	private: Schema.optionalKey(Schema.Literal(true)),
 	purpose: Schema.optionalKey(Schema.String),
 	layout: Schema.optionalKey(Schema.String),
 	start_here: Schema.optionalKey(Schema.String),
@@ -391,7 +445,7 @@ export type ContextEnvelope = typeof ContextEnvelope.Type;
 
 /**
  * What a bundle's profile adds to its context: where the profile came from, the codes it declares, and for each type
- * and tag where it was declared (and for each type how a concept of it is made). Built by {@link describeProfile}.
+ * and tag where it was declared (and for each type how a concept of it is made and what its body holds). Built by {@link describeProfile}.
  *
  * @public
  */
@@ -402,7 +456,12 @@ export interface ProfileDescription {
 	readonly codes: ReadonlyArray<ContextCode>;
 	readonly types: ReadonlyMap<
 		string,
-		{ readonly origin: ContextOrigin; readonly scaffold: ContextScaffold | null; readonly scaffoldError: string | null }
+		{
+			readonly origin: ContextOrigin;
+			readonly scaffold: ContextScaffold | null;
+			readonly scaffoldError: string | null;
+			readonly shape: ContextShape | null;
+		}
 	>;
 	readonly tags: ReadonlyMap<string, ContextOrigin>;
 }
@@ -458,6 +517,56 @@ const scaffoldEntry = (
 	};
 };
 
+/** What `Shape.resolve` set aside, said to the author of the config. */
+const shapeNote = (note: ShapeNote): string => {
+	switch (note._tag) {
+		case "section-heading-missing":
+			return `section "${note.id}" is left out: it has no heading with a letter or digit in it`;
+		case "slug-collision":
+			return `section "${note.id}": "${note.slug}" already names the section "${note.holder}", so it does not count here`;
+		case "alias-empty":
+			return `section "${note.id}": the alias "${note.alias}" is left out: it has no letter or digit in it`;
+		case "order-entry-unknown":
+			return `order names "${note.id}", which is no declared section`;
+		case "order-entry-repeated":
+			return `order names "${note.id}" more than once`;
+	}
+};
+
+/**
+ * The shape of the type `type` as the envelope lists it, `null` for a type with none. The headings and aliases a profile
+ * wrote are cleaned as {@link scaffoldEntry} cleans its words. The aliases are the declared ones: `notes` says which of
+ * them do not count.
+ */
+const shapeEntry = (type: string, config: OkfitConfig, prose: ProfileProse): ContextShape | null => {
+	const declaration = config.types?.[type]?.shape;
+	const declared = declaration === undefined || declaration === false ? undefined : declaration.sections;
+	return Option.match(Shape.resolve(type, declaration), {
+		onNone: () => null,
+		onSome: (shape) => ({
+			lead: shape.lead,
+			extra_sections: shape.extraSections,
+			order: shape.order,
+			sections: shape.sections.map((section) => {
+				const text = (value: string, key: "heading" | "aliases"): string =>
+					isProfileProse(prose, "types", type, "shape", "sections", section.id, key) ? untrustedLine(value) : value;
+				return {
+					id: section.id,
+					heading: text(section.heading, "heading"),
+					aliases: (declared?.[section.id]?.aliases ?? []).map((alias) => text(alias, "aliases")),
+					required: section.required,
+					allow_empty: section.allowEmpty,
+					contains: section.contains,
+					min_links: section.minLinks,
+					min_words: section.minWords ?? null,
+					role: section.role ?? null,
+				};
+			}),
+			notes: shape.notes.map((note) => untrustedLine(shapeNote(note))),
+		}),
+	});
+};
+
 /** The core lint codes, as `codes` lists them: owned by core, at the severity the config gives them. */
 const coreCodesOf = (config: OkfitConfig): ReadonlyArray<ContextCode> =>
 	LintCode.literals.map((code) => {
@@ -473,8 +582,8 @@ const coreCodesOf = (config: OkfitConfig): ReadonlyArray<ContextCode> =>
 	});
 
 /**
- * Describes the profile of one bundle for `okfit context` and `describe_vocabulary`: its source, its codes, and the origin
- * and scaffold of each type of `config` (the merged config of the bundle) and the origin of each tag. Pure over the config
+ * Describes the profile of one bundle for `okfit context` and `describe_vocabulary`: its source, its codes, and the origin,
+ * scaffold and shape of each type of `config` (the merged config of the bundle) and the origin of each tag. Pure over the config
  * and the profile, as {@link describeChecks} is. `profileProse` (the bundle's `profileProse`) says which strings a profile
  * wrote and the project's files did not override: those, and the profile's own `version`, `description` and code
  * descriptions, are another author's text and come back as one plain line; the project's own strings stay as written.
@@ -506,7 +615,14 @@ export const describeProfile = (input: {
 							}),
 							onFailure: (failure) => ({ scaffold: null, scaffoldError: untrustedLine(failure.message) }),
 						});
-			return [name, { origin: originOf(base.types, config.types, name), ...entry }] as const;
+			return [
+				name,
+				{
+					origin: originOf(base.types, config.types, name),
+					...entry,
+					shape: shapeEntry(name, config, profileProse),
+				},
+			] as const;
 		}),
 	);
 	const tags = new Map(
@@ -651,6 +767,7 @@ export const contextEnvelope = (input: {
 					origin: typeInfo?.origin ?? "project",
 					scaffold: typeInfo?.scaffold ?? null,
 					scaffold_error: typeInfo?.scaffoldError ?? null,
+					shape: typeInfo?.shape ?? null,
 				};
 			})
 			.toSorted((a, b) => byName(a.name, b.name)),
@@ -672,6 +789,7 @@ export const contextEnvelope = (input: {
 						access: bundle.access,
 						state: bundle.state,
 						declared_in: bundle.declaredIn,
+						...(bundle.private === true ? { private: true as const } : {}),
 						description: bundle.description ?? null,
 						purpose: bundle.purpose ?? null,
 					})),
@@ -688,6 +806,7 @@ export const contextEnvelope = (input: {
 						access: checkout.access,
 						state: checkout.state,
 						declared_in: checkout.declaredIn,
+						...(checkout.private === true ? { private: true as const } : {}),
 						...(checkout.purpose === undefined ? {} : { purpose: checkout.purpose }),
 						...(checkout.layout === undefined ? {} : { layout: checkout.layout }),
 						...(checkout.startHere === undefined ? {} : { start_here: checkout.startHere }),

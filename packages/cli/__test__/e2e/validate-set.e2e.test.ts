@@ -356,6 +356,67 @@ describe("okfit validate over a bundle set", () => {
 			}),
 	);
 
+	it.effect("a public file that names a private concept is reported without what it named, in text and JSON", () =>
+		Effect.gen(function* () {
+			const base = setProject();
+			const secret = "merger-plan";
+			const seed = {
+				...base,
+				"okfit.toml": `${base["okfit.toml"]}private = true\n`,
+				"okfit.local.toml": `${base["okfit.local.toml"]}private = true\n`,
+				[`bundles/shared/kit/${secret}.md`]: note(),
+				[`private/${secret}-two.md`]: note(),
+				"README.md": `# App\n\nSee [the ${secret}](bundles/shared/kit/${secret}.md).\n`,
+				"docs/CLAUDE.md": `@../private/${secret}-two.md\n`,
+			};
+			const { sandbox, result } = yield* inSandbox(seed, ["validate", "--format", "json"]);
+			assert.strictEqual(result.exitCode, 0, result.stderr);
+			const found = (
+				JSON.parse(result.stdout) as {
+					readonly diagnostics: ReadonlyArray<Record<string, unknown> & { readonly code: string }>;
+				}
+			).diagnostics.filter((d) => d.code === "private-concept-named");
+			assert.deepStrictEqual(
+				found.map((d) => [d.file, d.severity, "bundle" in d, "range" in d]),
+				[
+					["README.md", "warning", false, true],
+					["docs/CLAUDE.md", "warning", false, true],
+				],
+			);
+			for (const args of [["validate"], ["validate", "--verbose"], ["lint"], ["lint", "--format", "json"]]) {
+				const run = yield* runOkfit(args, sandbox);
+				assert.include(run.stdout, "private-concept-named", args.join(" "));
+				assert.notInclude(run.stdout + run.stderr, secret, args.join(" "));
+			}
+			assert.notInclude(result.stdout + result.stderr, secret);
+			// Asked about one bundle, or without the checks that ask git, the set's own finding is left out.
+			for (const args of [
+				["validate", "--bundle", "kit"],
+				["validate", "--skip-provenance"],
+			]) {
+				const run = yield* runOkfit(args, sandbox);
+				assert.notInclude(run.stdout, "private-concept-named", args.join(" "));
+			}
+		}).pipe(Effect.provide(TestPlatform)),
+	);
+
+	it.effect("a target in the only bundle does not keep a finding of the set about a file of the same name", () =>
+		Effect.gen(function* () {
+			const seed = {
+				"okfit.toml": '[bundles.kit]\npath = "kit"\nprivate = true\n',
+				"kit/okfit.toml": '[bundle]\nprofile = "none"\n',
+				"kit/README.md": note(),
+				"kit/plan.md": note(),
+				"README.md": "# App\n\n[plan](kit/plan.md)\n",
+			};
+			const { sandbox, result } = yield* inSandbox(seed, ["validate"]);
+			assert.include(result.stdout, "private-concept-named");
+			const targeted = yield* runOkfit(["validate", "kit/README.md"], sandbox);
+			assert.strictEqual(targeted.exitCode, 0, targeted.stderr);
+			assert.notInclude(targeted.stdout, "private-concept-named");
+		}).pipe(Effect.provide(TestPlatform)),
+	);
+
 	it.effect("lint runs the same set but never reports conformance", () =>
 		Effect.gen(function* () {
 			const seed = { ...failing, "bundles/shared/kit/x.md": "---\ntype: Note\n" };

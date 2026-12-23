@@ -9,14 +9,14 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T19:58:02Z
+  at: 2026-12-23T22:14:04Z
 x-okfit-integrity:
   generated:
-    body: 6f458853c539797e
+    body: b947572a136abd82
   verified:
     by: human:spencer
-    at: 2026-12-23T18:30:05Z
-    content: 184cb07cc6d2068b
+    at: 2026-12-23T22:36:54Z
+    content: af870ffcaf0d8c45
 verified:
   - by: human:spencer
     at: 2026-12-05T23:43:50Z
@@ -42,6 +42,10 @@ verified:
     at: 2026-12-23T07:54:14Z
   - by: human:spencer
     at: 2026-12-23T18:30:05Z
+  - by: human:spencer
+    at: 2026-12-23T20:32:26Z
+  - by: human:spencer
+    at: 2026-12-23T22:36:54Z
 ---
 
 # Engine
@@ -230,6 +234,10 @@ gets an `okf-version-undeclared` finding for `index.md` with no fix. A root
 index whose frontmatter never closes or does not parse gets the same code
 with a message that names that cause (`okf_version cannot be read, because
 ...`) and keeps the fix, which `fix.ts` then refuses with its reason.
+`fixes/` applies the [fixes that diagnostics carry](../decisions/fixes-on-diagnostics.md): `plan.ts#planFixes` plans over
+texts in at most ten rounds, and `apply.ts#applyFixes` runs it for one bundle on an engine (each round is an event over the
+planned texts as open documents, closed at the end) and writes the result, or fails with `FixWriteError`.
+`edits/confinedWrite.ts` is the writer it shares with the migration fixes.
 `migrate/fix.ts` holds `planMigrationFixes` and `applyMigrationFixes`, which
 write the two safe fixes (`okf-version`, `root-relative-path`), refuse the
 version fix while a root-only reference remains, while an Attested
@@ -529,7 +537,8 @@ Read-only git inside a bundle's repository runs in `@effected/git`'s untrusted m
 holds `assertWritable`, `writableOf` and the `guardWrite` each writer (`sync`,
 `verify`, `migrate/fix.ts`, `move/run.ts`, `new/run.ts`) runs on its `entry`, failing
 `BundleReadOnlyError` (exit 64) before any write. `config/localTracked.ts` produces
-`config-local-tracked`, and `config/contextBundles.ts#runContextSet` lists the bundles
+`config-local-tracked`, `validate/privateNames.ts` produces `private-concept-named`
+([what marks a bundle private](../decisions/private-bundles.md)), and `config/contextBundles.ts#runContextSet` lists the bundles
 for `context`. `config/enclosing.ts#enclosingCheckout` (with its path, access, the files read and every checkout the same project mounts read-only) finds the declared checkout a project root
 lies inside: it looks for a config in each directory above the root and never fails.
 
@@ -768,7 +777,7 @@ is therefore collectable.
 
 `src/engine/` (`Engine.ts`, `events.ts`, `run.ts`, `bundleStep.ts`, `reportFacts.ts`, `setStep.ts`,
 `documents.ts`, `configFiles.ts`, `folders.ts`, `resolveFolder.ts`, `render.ts`,
-`failureSite.ts`, `documentShape.ts`, `same.ts`) is an in-memory service over the fact graph. It takes events, applies
+`failureSite.ts`, `same.ts`) is an in-memory service over the fact graph. It takes events, applies
 their changes to the graph, runs validation steps and the checks they owe, and
 answers queries from committed state. Every step runs outside the graph, and its
 result goes in as a source.
@@ -778,8 +787,7 @@ The package barrel exports the engine's public surface and nothing else from
 `EngineFolderServices` and `EngineServices` (the services `run` and `runSet` need); the event and state types (`EngineEvent`,
 `EngineChange`, `EngineOutcome`, `BundleOutcome`, `BundleInputs`, `FolderInput`,
 `FolderState`, `FailureSite`, `FailurePhase`, `FolderError`, `EngineBundle`, `SourceState`,
-`Rejection`, with `ConfigRole` and `ConfigLocation` which `Rejection` names); `DocumentShape` and
-`MissingSection`, what `shapeOf` answers; and the
+`Rejection`, with `ConfigRole` and `ConfigLocation` which `Rejection` names); and the
 run recipe `resolveFolderSet`, `openDocuments` and `runEntries` (`run.ts`), with
 `describeFolderError` (`failureSite.ts`), the text of a failed folder's error. The public `Engine`
 has no `snapshot` and its `dispatch` answers an `EngineOutcome` without
@@ -803,7 +811,7 @@ resources stay off the engine until an engine outlives a call.
 in an event that validates nothing, on the given tier, and answers its
 `resolved` config, its `set` and the event's `outcome`; a `Failed` folder fails
 with the folder's own error, and `engine.folder` holds the state with its `site`. The tier matters: on the `full` tier that event
-publishes the set's own findings (`config-local-tracked`).
+publishes the set's own findings (`config-local-tracked`, `private-concept-named`).
 `openDocuments(engine, root, documents, { now })` checks the documents as
 `provideDocuments` does, then opens them in one event (a `DocumentOpened` change per
 document, `validate: "none"`, tier `edit`, no span); an empty list checks and
@@ -834,7 +842,7 @@ folder or config change, and needs the same services without `AppDirs` and
 defect. The scope that builds an engine disposes its graph when it closes.
 `EngineOptions` has two fields: `disabledChecks` is a set of check ids that are
 `disabled-by-front-end` for this engine (not run, reporting nothing; the language server passes
-`untracked` and `config-local-tracked`, the two that ask git), and `migrationTarget` is the
+`untracked`, `config-local-tracked` and `private-concept-named`, the three that ask git), and `migrationTarget` is the
 target of every folder bundle (a pinned bundle carries its own). `Engine.checkStatus(root)`
 answers the engine's check list with each check's status and, for one with a stored result, the age and
 reason of its last run.
@@ -1075,8 +1083,8 @@ from that set. A folder bundle runs from its folder entry's inputs, with the loa
 bundle and reference context the set step prepared. The set step (`setStep.ts`)
 runs once per folder per event, for a folder the event resolved or that holds a
 bundle the event validates. It publishes the folder's own findings (the set's
-issues and, on the `full` tier unless `config-local-tracked` is in `disabledChecks`, the
-tracked-local-config finding). When a folder bundle to validate declares a reference and needs a
+issues and, on the `full` tier, the two findings that ask git, `config-local-tracked` and
+`private-concept-named`, less those in `disabledChecks`: `gitFindingsOf`, which `runSet` shares). When a folder bundle to validate declares a reference and needs a
 context, it loads once the bundles to validate and those the references of the ones that need a context
 point into (`neededBundles`), and no other bundle of the set; a pinned bundle is never prepared. Then:
 
@@ -1312,7 +1320,7 @@ whose severity an override changes for some files, shows `mixed`. A check the pr
 manifest (`unloadedChecksOf`), as `profile-code-disallowed` (the project's config switched profile code off) or
 `checkout-untrusted` (the user has not granted the repository, or the checkout holds no trust); the loader of built-ins yields neither. The status, one of `CheckStatusName`, is `planned` or `unavailable` as declared, and `unavailable` for the `secrets` check when it cannot run (with its
 `reason` as one plain line), else `disabled-by-front-end` when `disabledChecks` holds it, else `disabled-by-config` when every code is `off` in every file, else
-`implemented`. `config-local-tracked` is a set-step finding and no registered check, so it is never listed.
+`implemented`. `config-local-tracked` and `private-concept-named` are set-step findings and no registered checks, so they are never listed.
 `describeConfigStates(sources, recorded?)` gives each config source the command read as `committed`,
 and a source the engine rejected as `rejected` with its reason as one plain line. It
 needs no live engine, so `okfit context` and `describe_vocabulary` call both from the resolved config
@@ -1320,8 +1328,8 @@ and answer `checks` and `config_states`; the CLI and the MCP server stop on a ma
 before, so there a source is only ever `committed`. `describeProfile({ config, profile, profileProse })` (`render/context.ts`) is the same kind of pure function for the rest of
 what `okfit context` and `describe_vocabulary` say about a profile: `profile_source`, the profile's declared `codes` with their
 resolved severity, and per type and tag where it came from (`origin`: `profile`, `project` or `both`, by structural comparison with
-the profile's own config) and the type's `scaffold` (`scaffoldsOf`, the projection `Facts.Scaffolds` holds too). The profile's
-own words in it (version, description, a code's description, scaffold option text, a scaffold failure's message) leave it as one
+the profile's own config), the type's `scaffold` (`scaffoldsOf`, the projection `Facts.Scaffolds` holds too) and its `shape` (`Shape.resolve`, with what it set aside as `notes`). The profile's
+own words in it (version, description, a code's description, scaffold option text, a scaffold failure's message, a shape's headings and aliases) leave it as one
 `untrustedLine`; the project's own text is passed on as written. `contextEnvelope` takes it as `profileDescription`.
 `Engine.checkStatus(root)` adds `last_run`
 (`age_seconds` against the engine's clock and the stored refresh `reason`) for a check with a result;
@@ -1367,13 +1375,13 @@ old findings, or some bundles' new results beside the rest's old ones):
   plus one `documents` entry (path `""`) at the revision of the open
   documents.
 - `configRevision(root)`, `snapshot()`: the input revision and the live graph.
-- `shapeOf(root, file, text)`: the document shape the type of `text` declares
-  and, for each required section `text` lacks, its message and the edit that
-  inserts it, or why it has no place. The caller passes the text it holds, so
-  an edit is never made from an older one than the buffer version it is sent
-  with; the query reads only the root's committed config. `None` for a root
-  with no inputs, a text that is no concept and a type with no shape. The
-  placement is core's `Shape.fix`. The query goes when a check can carry a fix.
+- `fixes(root)`: the files with a diagnostic that carries a fix, each with the text its diagnostics are of, as of the last
+  validation. It waits its turn in the event queue.
+- `fixesIn(root, file, text)`: the diagnostics of one document that carry a fix, as they would be over the text the caller
+  holds, so an edit is never made from an older one than the buffer version it is sent with. It runs the memoized document
+  checks over `text` and moves no result. A diagnostic of any other check is there only while `text` is what the file held
+  when that check ran. It is empty for a bundle that was never validated, for a file the last read of the bundle did not find,
+  and for a link.
 - `planMigration(root, options)`: writes nothing, and answers `None` for a
   root with no inputs, no migration target (a pin's own, or the engine's for a
   folder bundle) or a reading that is not older than it. It is the only query

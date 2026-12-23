@@ -110,6 +110,11 @@ export interface BundleEntry {
 	 * (the bundle is read-write, or only its own entry's `access` narrowed it).
 	 */
 	readonly readOnlyBy?: ReadonlyArray<string>;
+	/**
+	 * The project's config, or its local overlay, marks the bundle or a checkout that contains it `private = true`; absent
+	 * otherwise. `nameable` is whether a report may say the bundle's name: only when the project's committed config writes it.
+	 */
+	readonly private?: { readonly nameable: boolean };
 	readonly state: BundleState;
 	readonly declaredIn: "project" | "local";
 	/** The checkout the bundle sits in. */
@@ -147,6 +152,8 @@ export interface CheckoutEntry {
 	 */
 	readonly localKeys?: ReadonlyArray<string>;
 	readonly access: Access;
+	/** The project's config, or its local overlay, marks the checkout (or one that contains it) `private = true`; absent otherwise. */
+	readonly private?: true;
 	/**
 	 * `invalid`: its path goes through a link stored in another declared checkout that leaves that checkout. It is there,
 	 * and hostile: it contributes no bundles, and the set carries one `bundle-config-invalid` finding naming it.
@@ -1309,6 +1316,25 @@ export const resolveBundleSetWith = (
 		const { project, placedCheckouts, known, anchors, declaredCheckouts, accessOf, purposeOf } = placement;
 		const place = (draft: Draft) => placeDraft(placement, consumerConfig, draft);
 
+		// Read from the two files, not from their merge: a `true` in either wins, so the overlay's `false` withdraws nothing.
+		const configs = [resolved.fileConfig, ...Option.toArray(resolved.localConfig)];
+		const marked = (key: "bundles" | "checkouts", name: string): boolean =>
+			configs.some((config) => tableEntry<{ readonly private?: boolean }>(config[key], name)?.private === true);
+		const inPrivateCheckout = (names: ReadonlyArray<string>): boolean =>
+			names.some((name) => marked("checkouts", name));
+		/** Whether the project's committed config writes the bundle's name: one it only discovers in a checkout is not written there. */
+		const writesName = (name: string): boolean =>
+			projectTier &&
+			(resolved.fileConfig.bundle?.name === name ||
+				tableEntry(resolved.fileConfig.bundles, name) !== undefined ||
+				Object.values(resolved.fileConfig.checkouts ?? {}).some(
+					(checkout) => checkout.bundles?.includes(name) === true,
+				));
+		const privacyOf = (draft: Draft): Pick<BundleEntry, "private"> =>
+			marked("bundles", draft.name) || inPrivateCheckout([...draft.within, ...Option.toArray(draft.checkout)])
+				? { private: { nameable: writesName(draft.name) } }
+				: {};
+
 		// Checkouts first: a [bundles.<n>] that points at a checkout's bundle narrows its access instead of declaring a second bundle.
 		const checkouts: Array<CheckoutEntry> = [];
 		const checkoutDrafts: Array<Draft> = [];
@@ -1348,6 +1374,9 @@ export const resolveBundleSetWith = (
 				kind: checkout.kind ?? "path",
 				...(localKeys.length > 0 ? { localKeys } : {}),
 				access,
+				...(inPrivateCheckout([name, ...(placed._tag === "leaves" ? [] : placed.within)])
+					? { private: true as const }
+					: {}),
 				state: placed._tag === "leaves" ? "invalid" : present ? "present" : "not-mounted",
 				declaredIn,
 				purpose,
@@ -1670,8 +1699,11 @@ export const resolveBundleSetWith = (
 							),
 			);
 		}
-		const configs = [...(own === undefined ? [] : [resolved.config]), ...[...governings.values()].map((g) => g.config)];
-		const needsOwnRepository = configs.some((config) =>
+		const governed = [
+			...(own === undefined ? [] : [resolved.config]),
+			...[...governings.values()].map((g) => g.config),
+		];
+		const needsOwnRepository = governed.some((config) =>
 			Object.values(config.references ?? {}).some(
 				(reference) => !presentCheckouts.some((c) => RepoIdentity.equals(c.repo, normalised(reference.repo))),
 			),
@@ -1715,6 +1747,7 @@ export const resolveBundleSetWith = (
 					configPath: resolved.configPath,
 					access: draft.access,
 					...(draft.readOnlyBy.length > 0 ? { readOnlyBy: draft.readOnlyBy } : {}),
+					...privacyOf(draft),
 					state: ownState,
 					declaredIn: "project",
 					checkout: draft.checkout,
@@ -1752,6 +1785,7 @@ export const resolveBundleSetWith = (
 				configPath: governing.configPath,
 				access: draft.access,
 				...(draft.readOnlyBy.length > 0 ? { readOnlyBy: draft.readOnlyBy } : {}),
+				...privacyOf(draft),
 				state: governing.state,
 				declaredIn: draft.declaredIn,
 				checkout: draft.checkout,

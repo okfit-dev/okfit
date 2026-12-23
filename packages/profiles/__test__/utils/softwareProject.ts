@@ -1,6 +1,13 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import type { AnyCheck, Diagnostic, LoadedBundle, OkfitConfig, ProfileApi, ProfileManifest } from "@okfit/core";
-import { Check, DiagnosticRange, Diagnostic as DiagnosticValue, Profile, ProfileFacts } from "@okfit/core";
+import {
+	Check,
+	DiagnosticFix,
+	DiagnosticRange,
+	Diagnostic as DiagnosticValue,
+	Profile,
+	ProfileFacts,
+} from "@okfit/core";
 import { DateTime, Effect, Path } from "effect";
 import { Digest } from "effect/crypto";
 import { manifest } from "../../src/software-project/manifest.js";
@@ -13,6 +20,7 @@ export const api: ProfileApi = {
 	Facts: ProfileFacts,
 	Diagnostic: DiagnosticValue,
 	DiagnosticRange,
+	DiagnosticFix,
 	Effect,
 	Path: Path.Path,
 	Digest: Digest.Digest,

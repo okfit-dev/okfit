@@ -5,6 +5,7 @@ import { Check } from "./Check.js";
 import type { MarkdownCode } from "./CoreCode.js";
 import type { DiagnosticRange, LintCode } from "./Diagnostic.js";
 import { Diagnostic } from "./Diagnostic.js";
+import type { DiagnosticFix } from "./DiagnosticFix.js";
 import { Facts } from "./Facts.js";
 import { Graph } from "./Graph.js";
 import {
@@ -59,7 +60,16 @@ const found = (
 	code: LintCode | MarkdownCode,
 	message: string,
 	range: DiagnosticRange | undefined,
-): Diagnostic => Diagnostic.make({ file, code, severity: "error", message, ...(range === undefined ? {} : { range }) });
+	fix?: DiagnosticFix,
+): Diagnostic =>
+	Diagnostic.make({
+		file,
+		code,
+		severity: "error",
+		message,
+		...(range === undefined ? {} : { range }),
+		...(fix === undefined ? {} : { fix }),
+	});
 
 /**
  * A memoized, document-scope check of one lint code over one concept: it reads the document's parse and the facts in
@@ -347,7 +357,7 @@ export const CoreChecks = {
 				return concept === undefined || outline === undefined || shape === undefined
 					? []
 					: shapeFindings(concept, shape, outline).map((entry) =>
-							found(concept.path, entry.code, entry.message, entry.range),
+							found(concept.path, entry.code, entry.message, entry.range, entry.fix),
 						);
 			}),
 	}),
@@ -399,7 +409,7 @@ export const CoreChecks = {
 		run: ({ file = "", values: { markdown, settings }, off }) =>
 			Effect.sync(() =>
 				markdownFindings(file, markdown, settings, off ?? NONE_OFF).map((entry) =>
-					found(file, entry.code, entry.message, entry.range),
+					found(file, entry.code, entry.message, entry.range, entry.fix),
 				),
 			),
 	}),

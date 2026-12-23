@@ -6,6 +6,7 @@
 
 | Dependency | Type | Action | From | To |
 | --- | --- | --- | --- | --- |
+| @effect/platform-node | dependency | updated | 4.2.1 | 4.2.2 |
 | @effected/cli-kit | dependency | updated | 0.42.3 | 0.44.0 |
 | @effected/config-file | dependency | updated | 0.43.2 | 0.45.0 |
 | @effected/files | dependency | updated | 0.15.1 | 0.17.0 |
@@ -16,3 +17,4 @@
 | @effected/schemastore | dependency | updated | 0.38.2 | 0.38.4 |
 | @effected/toml | dependency | updated | 0.24.0 | 0.25.0 |
 | @effected/walker | dependency | updated | 0.38.1 | 0.40.0 |
+| effect | dependency | updated | 4.2.1 | 4.2.2 |

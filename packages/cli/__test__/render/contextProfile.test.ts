@@ -229,6 +229,29 @@ describe("okfit context prints a profile's text clean", () => {
 						},
 					},
 					{ ...note, name: "Broken", scaffold: null, scaffold_error: HOSTILE_PROSE },
+					{
+						...note,
+						name: "Shaped",
+						shape: {
+							lead: "optional" as const,
+							extra_sections: "allow" as const,
+							order: [],
+							sections: [
+								{
+									id: "why",
+									heading: HOSTILE_PROSE,
+									aliases: [],
+									required: true,
+									allow_empty: false,
+									contains: [],
+									min_links: 0,
+									min_words: null,
+									role: null,
+								},
+							],
+							notes: [HOSTILE_PROSE],
+						},
+					},
 				],
 			};
 			const lines = humanContext(raw);
@@ -236,6 +259,8 @@ describe("okfit context prints a profile's text clean", () => {
 			assert.isTrue(lines.some((line) => line.startsWith("profile source: builtin ")));
 			assert.isTrue(lines.some((line) => line.startsWith("profile description: ")));
 			assert.isTrue(lines.some((line) => line.startsWith("    scaffold: does not fit: ")));
+			assert.isTrue(lines.some((line) => line.startsWith("    shape: ")));
+			assert.isTrue(lines.some((line) => line.startsWith("    shape note: ")));
 			assert.isTrue(lines.some((line) => line.includes("(changed here)")));
 			for (const line of lines) assert.notMatch(line, UNSAFE);
 		}),

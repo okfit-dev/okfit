@@ -64,6 +64,27 @@ describe("[checkouts.<name>] trusted", () => {
 	);
 });
 
+describe("private on [bundles.<name>] and [checkouts.<name>]", () => {
+	it.effect("decodes as a boolean in both tables and is absent unless written", () =>
+		Effect.gen(function* () {
+			const config = yield* decodeConfig({
+				bundles: { team: { path: "team", private: true }, open: { path: "open" } },
+				checkouts: {
+					kit: { repo: "acme/kit", path: ".repos/kit", private: true },
+					other: { repo: "acme/other", path: ".repos/other" },
+				},
+			});
+			assert.strictEqual(config.bundles?.team?.private, true);
+			assert.isFalse(Object.hasOwn(config.bundles?.open ?? {}, "private"));
+			assert.strictEqual(config.checkouts?.kit?.private, true);
+			assert.isFalse(Object.hasOwn(config.checkouts?.other ?? {}, "private"));
+			assert.isUndefined(config.unknownPaths);
+			const error = yield* Effect.flip(decodeConfig({ bundles: { team: { path: "team", private: "yes" } } }));
+			assert.isString(String(error));
+		}),
+	);
+});
+
 describe("a stray key under [checkouts.<name>]", () => {
 	it("is named, so a misspelt trust key is not silent", () => {
 		assert.deepStrictEqual(

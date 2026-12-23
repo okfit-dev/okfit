@@ -193,8 +193,9 @@ export const makeRevalidatePublisher = (
 					// revalidate. Everything else the root published is taken back first: the engine holds no result for it, and
 					// its next successful revalidate reports every file again, the root `index.md` included, which clears this one.
 					const target = path.join(handle.bundleRoot, "index.md");
+					const { file, code, severity, message } = outcome.finding;
 					const lsp = toLspDiagnostic(
-						{ ...outcome.finding, source: "core.lint", message: untrustedLine(outcome.finding.message) },
+						{ file, code, severity, source: "core.lint", message: untrustedLine(message) },
 						undefined,
 					);
 					const bom = yield* bomAt(documents, target);

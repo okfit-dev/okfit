@@ -149,6 +149,14 @@
 							"read",
 							"read-write"
 						]
+					},
+					"private": {
+						"type": "boolean",
+						"title": "Private bundle",
+						"description": "Whether this bundle is private while the project that mounts it is not. Absent means false. It says that a public file must not name the concepts here: `private-concept-named` reports a CLAUDE.md, AGENTS.md or README.md that does, and `okfit context` tells an agent before it writes. Only this config file, the project's own, can set it; a `true` anywhere in it or in its local overlay wins, so nothing can withdraw it. okfit never looks the visibility up online.",
+						"examples": [
+							true
+						]
 					}
 				},
 				"required": [
@@ -261,6 +269,14 @@
 						"type": "boolean",
 						"title": "Trusted checkout",
 						"description": "Whether okfit may run the code of a profile that a bundle in this checkout names. Absent means false: the profile's manifest still loads, its code module is never imported, and its checks are listed as `checkout-untrusted`. Setting it to true lets that code run on this machine with your permissions once the user has also granted the repository with `okfit trust` (or `OKFIT_TRUSTED_ROOTS` in CI); the key alone runs nothing. It never covers the checkout's git configuration, which stays in untrusted mode. Only this config file (the project's config, or its local overlay while git does not track it) can grant it; a bundle's own config cannot.",
+						"examples": [
+							true
+						]
+					},
+					"private": {
+						"type": "boolean",
+						"title": "Private checkout",
+						"description": "Whether this repository is private while the project that mounts it is not: every bundle in it is then private. Absent means false. It says that a public file must not name the concepts here: `private-concept-named` reports a CLAUDE.md, AGENTS.md or README.md that does, and `okfit context` tells an agent before it writes. Only this config file, the project's own, can set it; a `true` anywhere in it or in its local overlay wins, so nothing can withdraw it. okfit never looks the visibility up online.",
 						"examples": [
 							true
 						]
@@ -1480,6 +1496,28 @@
 					],
 					"title": "config-local-tracked",
 					"description": "The local config file (okfit.local.toml and its two other spellings) is tracked by git, so it is no longer private to one checkout. Default \"warn\".",
+					"default": "warn",
+					"x-taplo": {
+						"docs": {
+							"enumValues": [
+								"Never reported.",
+								"Reported as information.",
+								"Reported as a warning.",
+								"Reported as an error."
+							]
+						}
+					}
+				},
+				"private_concept_named": {
+					"type": "string",
+					"enum": [
+						"off",
+						"info",
+						"warn",
+						"error"
+					],
+					"title": "private-concept-named",
+					"description": "A CLAUDE.md, AGENTS.md or README.md of the project, outside every bundle and checkout, names a concept of a bundle the config marks `private = true`. The finding never says which concept. Default \"warn\".",
 					"default": "warn",
 					"x-taplo": {
 						"docs": {
@@ -3040,6 +3078,28 @@
 								],
 								"title": "config-local-tracked",
 								"description": "The local config file (okfit.local.toml and its two other spellings) is tracked by git, so it is no longer private to one checkout. Default \"warn\".",
+								"default": "warn",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"private_concept_named": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "private-concept-named",
+								"description": "A CLAUDE.md, AGENTS.md or README.md of the project, outside every bundle and checkout, names a concept of a bundle the config marks `private = true`. The finding never says which concept. Default \"warn\".",
 								"default": "warn",
 								"x-taplo": {
 									"docs": {

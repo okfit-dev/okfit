@@ -1,7 +1,9 @@
 import type { MarkdownOutline } from "@effected/markdown";
+import { Result } from "effect";
 import type { LoadedConcept } from "../../Bundle.js";
 import type { LintCode } from "../../Diagnostic.js";
 import { DiagnosticRange } from "../../Diagnostic.js";
+import { DiagnosticFix } from "../../DiagnosticFix.js";
 import type { ResolvedShapes } from "../../Facts.js";
 import type { ResolvedShape } from "../../Shape.js";
 import { Shape } from "../../Shape.js";
@@ -24,12 +26,26 @@ export interface ShapeLocated {
 	readonly code: (typeof SHAPE_CODES)[number];
 	readonly message: string;
 	readonly range: DiagnosticRange | undefined;
+	readonly fix?: DiagnosticFix;
 }
+
+/** The insert of a missing section, a suggestion since it writes an empty one; none when the document has no place for it. */
+const insertOf = (
+	shape: ResolvedShape,
+	outline: MarkdownOutline,
+	{ section, heading }: { readonly section: string; readonly heading: string },
+): { readonly fix?: DiagnosticFix } =>
+	Result.match(Shape.fix(shape, outline, section), {
+		onFailure: () => ({}),
+		onSuccess: (edit) => ({
+			fix: DiagnosticFix.make({ title: `Insert section "${heading}"`, edits: [edit], safe: false }),
+		}),
+	});
 
 /**
  * The findings of the `shape` check for one concept: how its heading outline departs from its type's shape, each with
  * a message and the range of the heading it is about (the title's heading for a missing section or lead, none without a
- * title). The ranges are over the document's source.
+ * title). The ranges are over the document's source. A missing section carries the edit that inserts it.
  */
 export const shapeFindings = (
 	concept: LoadedConcept,
@@ -43,4 +59,5 @@ export const shapeFindings = (
 			finding.range === undefined
 				? undefined
 				: DiagnosticRange.fromDocument(concept.document, finding.range.offset, finding.range.length),
+		...(finding._tag === "missing" ? insertOf(shape, outline, finding) : {}),
 	}));

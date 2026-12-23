@@ -63,6 +63,32 @@ describe("the profile prose of a resolved config", () => {
 			}),
 	);
 
+	it("records a shape's headings and each list of aliases, unless the file writes its own", () => {
+		const prose = profileProseOf(
+			{
+				extensions: {},
+				types: {
+					Note: {
+						shape: {
+							sections: { why: { heading: "Why", aliases: ["Reason"] }, rule: { heading: "Rule", aliases: ["Law"] } },
+						},
+					},
+					Off: { shape: false },
+				},
+			},
+			{
+				extensions: {},
+				types: { Note: { shape: { sections: { why: { heading: "Because" }, rule: { aliases: [] } } } } },
+			},
+		);
+		const has = (id: string, key: string) => isProfileProse(prose, "types", "Note", "shape", "sections", id, key);
+		assert.deepStrictEqual(
+			[has("why", "heading"), has("why", "aliases"), has("rule", "heading"), has("rule", "aliases")],
+			[false, true, true, false],
+		);
+		assert.strictEqual(prose.size, 2);
+	});
+
 	it.effect("is empty for no profile and for a profile that writes no prose", () =>
 		Effect.gen(function* () {
 			const none = yield* mergeWithProfile({ extensions: {}, bundle: { profile: "none" } }).pipe(

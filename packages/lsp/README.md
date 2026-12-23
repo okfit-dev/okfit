@@ -140,12 +140,18 @@ both drop the version when applying a code action -- so it stays safe only
 because it is computed from the current buffer at request time, not because
 a stale one is refused.
 
+A diagnostic whose finding has a fix carries it as a quick fix, in any Markdown
+file of a bundle: most `markdown/<rule>` findings have one, and so may a
+profile's. An editor that runs `source.fixAll.okfit` (on save, for example)
+applies every safe fix of the document in one edit.
+
 A `shape-section-missing` diagnostic carries an `Insert section "<Name>"` quick
 fix. It adds the empty section where the type's shape orders it, and leaves the
-text to you: a section left empty is what `shape-section-content` reports. A
-section that has no place in the document gets no quick fix. The default
-`software-project` profile ships shapes with their lints off, so under it there
-is no such diagnostic until the config sets `shape_section_missing` in `[lint]`.
+text to you: a section left empty is what `shape-section-content` reports, and
+fix-all leaves it out. A section that has no place in the document gets no quick
+fix. The default `software-project` profile ships shapes with their lints off, so
+under it there is no such diagnostic until the config sets
+`shape_section_missing` in `[lint]`.
 
 A lint diagnostic in any Markdown file of a bundle carries `Suppress <code> on
 this line` and `Suppress <code> in this file`. Each writes an `okfit-disable`

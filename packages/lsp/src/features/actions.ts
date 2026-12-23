@@ -4,7 +4,7 @@
  * file as last loaded), resolved once per request and never a trigger or a
  * wait.
  *
- * Three groups of actions (plus the migration and suppress quick fixes, computed apart from the editTarget lookup so a non-concept file gets them), each computed by `features/edits.ts` and sent as a
+ * Four groups of actions (plus the migration and suppress quick fixes, computed apart from the editTarget lookup so a non-concept file gets them), each computed by `features/edits.ts` and sent as a
  * versioned `WorkspaceEdit` (`versionedEdit`):
  *
  * - **Quick fixes.** When `context.diagnostics` carries a `status-missing`
@@ -17,11 +17,10 @@
  *   `Re-verify as <actor>` (`isPreferred`), the same edit as Mark verified; a
  *   draft or deprecated concept, or an unresolvable actor, gets none. When it
  *   is offered, the identical `Mark verified by` action is skipped.
- *   For each `shape-section-missing` diagnostic (same shape check) whose
- *   message, its depth clause aside, is still one the current text earns: `Insert section "<Name>"`,
- *   which inserts the empty section where the type's shape orders it. A
- *   section with no place gets none. Not preferred: the author still has to
- *   write it. In a read-only bundle it is disabled, as the migration ones are.
+ *   For each diagnostic whose finding the current text still has and that carries a fix, in any Markdown file of a
+ *   bundle: that fix, under its own title (`features/fixActions.ts`). A safe one is preferred; a suggestion (`Insert
+ *   section "<Name>"` for a `shape-section-missing`) is not. In a read-only bundle it is disabled, as the migration ones
+ *   are.
  *   For each lint code among the diagnostics, in any Markdown file of a bundle: `Suppress <code> on this line` and
  *   `Suppress <code> in this file`, which write an `okfit-disable-next-line` or an `okfit-disable-file` comment
  *   (`features/suppressEdits.ts`), after every other quick fix and never preferred. The first is left out in the
@@ -37,6 +36,9 @@
  *   `Mark verified by <actor> and set status: stable` (one edit, the same
  *   write `okfit verify --stable` performs) when that actor has not yet
  *   verified it.
+ *
+ * - **Fix all** (kind `source.fixAll.okfit`), only when `context.only` names the kind: every safe fix over the current
+ *   text (`features/fixActions.ts`).
  *
  * When the client sent `textDocument.codeAction.disabledSupport: true`
  * ({@link CodeActionOptions.disabledSupport}), a verify action that would be
@@ -59,10 +61,9 @@
 import type { Git } from "@effected/git";
 import { LspUri } from "@effected/lsp";
 import { ConceptId, Profile, Status, Suppressions, coreNamespaceOf, isLintCode } from "@okfit/core";
-import { untrustedLine } from "@okfit/engine";
 import { DateTime, Effect, Option, Result } from "effect";
 import type { Digest } from "effect/crypto";
-import { fromBufferPosition, hasBom, toBufferRange, withoutBom } from "../convert/bom.js";
+import { fromBufferPosition, hasBom, withoutBom } from "../convert/bom.js";
 import { URI_OPTIONS } from "../convert/platform.js";
 import type { LspTransportShape } from "../protocol/LspTransport.js";
 import type { CodeAction, CodeActionParams, Position, Range, TextEdit } from "../protocol/types.js";
@@ -75,13 +76,13 @@ import {
 	describeFailure,
 	editTarget,
 	resolveActor,
-	sectionInsertions,
 	statusTextEdits,
-	toTextEdits,
+	toBufferEdits,
 	verifiedStableTextEdits,
 	verifiedTextEdits,
 	versionedEdit,
 } from "./edits.js";
+import { fixActions, named } from "./fixActions.js";
 import { MIGRATION_TITLES } from "./names.js";
 import { readOnlyReason } from "./refusals.js";
 import { suppressInFile, suppressOnLine } from "./suppressEdits.js";
@@ -102,12 +103,6 @@ const diagnosticsWith = (diagnostics: ContextDiagnostics, code: string): Context
 			(diagnostic.data === undefined || (diagnostic.data as { readonly source?: unknown }).source === "core.lint"),
 	);
 
-/**
- * A `shape-section-missing` message without the depth it says the heading was found at. A heading typed or removed at
- * another depth since the diagnostic changes that clause, and the section is still missing.
- */
-const withoutDepth = (message: string): string => message.replace(/ \(found at depth \d+\)$/, "");
-
 /** Whether a comment in a document may suppress `code`: a lint code of core, of a family core owns or of a profile. */
 const isSuppressible = (code: string): boolean =>
 	Suppressions.canCover(code) &&
@@ -120,10 +115,6 @@ const isAboutFile = (data: { readonly source?: unknown; readonly bundle?: unknow
 /** Whether `range` is the empty one at a file's start, where a finding that names no place is shown in a file with no frontmatter. */
 const isFileStart = ({ start, end }: Range): boolean =>
 	start.line === 0 && start.character === 0 && end.line === 0 && end.character === 0;
-
-/** Whether `kind` is one of `only`'s kinds or nested under one (LSP code action kinds are dot-hierarchical). */
-const named = (only: ReadonlyArray<string>, kind: string): boolean =>
-	only.some((requested) => kind === requested || kind.startsWith(`${requested}.`));
 
 /** `a` before `b` in document order. */
 const before = (a: Position, b: Position): boolean =>
@@ -273,44 +264,6 @@ export const registerCodeActions = (
 			});
 
 		/**
-		 * One `quickfix` per section a `shape-section-missing` diagnostic of the request is about. A diagnostic names its
-		 * section only in its message, so it is matched by the message the current text earns, as the publisher sent it, the
-		 * depth clause aside: a finding the buffer no longer has matches nothing and gets no action.
-		 */
-		const insertSectionActions = (
-			params: CodeActionParams,
-			uri: string,
-			target: EditTarget,
-			disabledSupport: boolean,
-		): Effect.Effect<ReadonlyArray<CodeAction>> =>
-			Effect.gen(function* () {
-				const only = params.context.only;
-				if (only !== undefined && !named(only, CODE_ACTION_KIND_QUICKFIX)) return [];
-				const reported = diagnosticsWith(params.context.diagnostics, "shape-section-missing");
-				const { handle } = target;
-				const readOnly = handle.access === "read";
-				if (reported.length === 0 || (readOnly && !disabledSupport)) return [];
-				const shown = handle.own ? (text: string) => text : untrustedLine;
-				return (yield* sectionInsertions(target)).flatMap(({ heading, message, edits }): ReadonlyArray<CodeAction> => {
-					const earned = withoutDepth(shown(message));
-					const diagnostics = reported.filter(
-						({ message: sent }) => typeof sent === "string" && withoutDepth(sent) === earned,
-					);
-					if (diagnostics.length === 0) return [];
-					return [
-						{
-							title: `Insert section "${shown(heading)}"`,
-							kind: CODE_ACTION_KIND_QUICKFIX,
-							diagnostics,
-							...(readOnly
-								? { disabled: { reason: readOnlyReason(handle) } }
-								: { edit: versionedEdit(uri, target, edits) }),
-						},
-					];
-				});
-			});
-
-		/**
 		 * The suppress quick fixes for the lint diagnostics of the request: one for each code and line, then one for each code
 		 * over the file. They are computed from the open buffer alone, so a file that is no concept gets them too.
 		 */
@@ -372,10 +325,6 @@ export const registerCodeActions = (
 					want(code, `Suppress ${code} in this file`, diagnostic, () => suppressInFile(source, code));
 				return [...wanted.values()].flatMap(({ title, edit, diagnostics }): ReadonlyArray<CodeAction> => {
 					if (Option.isNone(edit)) return [];
-					const edits = toTextEdits(source, [edit.value]).map((entry) => ({
-						...entry,
-						range: toBufferRange(entry.range, bom),
-					}));
 					return [
 						{
 							title,
@@ -383,7 +332,7 @@ export const registerCodeActions = (
 							diagnostics,
 							...(readOnly
 								? { disabled: { reason: readOnlyReason(owner.value) } }
-								: { edit: versionedEdit(uri, open.value, edits) }),
+								: { edit: versionedEdit(uri, open.value, toBufferEdits(source, [edit.value], bom)) }),
 						},
 					];
 				});
@@ -399,9 +348,9 @@ export const registerCodeActions = (
 			Effect.gen(function* () {
 				const migration = yield* migrationActions(params, uri, path, disabledSupport);
 				const found = yield* editTarget(registry, documents, path);
-				if (Option.isNone(found)) return migration;
+				const fixes = yield* fixActions({ registry, documents, params, uri, path, disabledSupport });
+				if (Option.isNone(found)) return [...migration, ...fixes];
 				const target = found.value;
-				const insertSections = yield* insertSectionActions(params, uri, target, disabledSupport);
 				// The derived status: an unknown one offers every Set status (choosing one fixes it) and no enabled verify action
 				// (only a disabled one, when the client supports it).
 				const derived = derivedStatusOf(target.status);
@@ -416,12 +365,12 @@ export const registerCodeActions = (
 					const reason = readOnlyReason(target.handle);
 					return [
 						...migration,
-						...insertSections,
+						...fixes,
 						...(offer("okfit.status") ? [{ title: "Set status", kind: "okfit.status", disabled: { reason } }] : []),
 						...(offer("okfit.verify") ? [{ title: "Mark verified", kind: "okfit.verify", disabled: { reason } }] : []),
 					];
 				}
-				const actions: Array<CodeAction> = [...migration, ...insertSections];
+				const actions: Array<CodeAction> = [...migration, ...fixes];
 				const statusMissing = diagnosticsWith(params.context.diagnostics, "status-missing")[0];
 				const quickFixes =
 					statusMissing !== undefined && (only === undefined || named(only, CODE_ACTION_KIND_QUICKFIX))

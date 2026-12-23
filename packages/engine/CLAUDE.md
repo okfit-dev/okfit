@@ -37,7 +37,7 @@ src/
     choose.ts              -- chooseBundle, BundleChoice (pure): the one bundle a call acts on (`name` exactly, else the own bundle
                               when `preferOwn`, else the only present one), or why none can be chosen (Unknown, NotPresent,
                               Ambiguous, None); the MCP server maps it to refusals as data
-    scaffolds.ts           -- scaffoldsOf: each type's `Scaffold.of` Result over a merged config (configFacts' `Scaffolds` and `describeProfile` share it)
+    scaffolds.ts           -- scaffoldsOf: each type's `Scaffold.of` Result over a merged config (configFacts' `Scaffolds` and `describeProfile` share it; `describeProfile` resolves each type's `shape` too)
     prose.ts               -- ProfileProse, isProfileProse (`@public`), profileProseOf, NO_PROFILE_PROSE: which strings of a resolved config a profile
                               wrote and the file did not override (type and tag descriptions, guidance, field and value descriptions, by path); `mergeWithProfile` returns it,
                               `ResolvedProjectConfig` and `BundleEntry` carry it as `profileProse`, and a front end cleans those strings as another author's text even in the
@@ -168,6 +168,8 @@ src/
     run.ts                 -- runContextTrust: the opt-in `context --trust` summary (loads the bundle; kept
                                out of context/ so run.ts stays bundle-free)
   edits/
+    confinedWrite.ts        -- makeConfinedWriter, readKeepingBom, linkedReason (all internal): the one writer of planned texts, shared by
+                                `fixes/apply.ts` and `migrate/fix.ts`: atomic, confined, never through a link, refused when the file moved on
     FrontmatterEdits.ts     -- FrontmatterEdits (Context-free facade), UnsupportedFrontmatterError:
                                MarkdownEdits for a concept's top-level `status` scalar and its
                                `verified` list, whole-file offsets into the source as passed (BOM
@@ -209,8 +211,6 @@ src/
     setStep.ts              -- makeSetSteps: the set step (once per folder per event; loads the bundles to validate and those
                                 their references point into), loadPinned (the same load for an event with a `pinnedSet`),
                                 reference contexts, refused checkouts, setRun
-    documentShape.ts        -- DocumentShape, MissingSection (public); documentShapeOf (internal): what `Engine.shapeOf` answers, the resolved
-                                shape of a text's type and, per missing required section, core's `Shape.fix` edit and `Shape.message` text
     documents.ts            -- makeDocuments, makeDocumentReads (internal): each bundle's walk and each Markdown file's text are
                                 sources (`walk[root]`, `text[root\0file]`), each parse is a fact (`parsed`, which also reads
                                 `rootFallback[root]`, the root index's declared version), the bundle a step validates is the
@@ -260,7 +260,7 @@ src/
                                 describeChecks (pure: the built-in registry plus the loaded profile's `checks`, each with its severity (a profile code's default is its manifest's `[codes]` default, passed as `severityFor`'s `declared`; so is the runner's severity family's)
                                 (`mixed` when its codes differ, or an override gives one of them another severity) and status: `planned` or `unavailable` (with its `reason`, one plain line) as declared, `disabled-by-front-end`
                                 for a `disabledChecks` id, `disabled-by-config` when every code is `off`, else `implemented`;
-                                `config-local-tracked` is a set-step finding and never listed), ConfigSourceState and
+                                `config-local-tracked` and `private-concept-named` are set-step findings and never listed), ConfigSourceState and
                                 describeConfigStates (each config source `committed`, or `rejected` with its reason as one plain line,
                                 from `Engine.sources()`); `describeChecksOver` is the internal form over a registry the caller passes;
                                 `Engine.checkStatus(root)` adds `last_run` (age against the engine clock, the stored refresh reason) from
@@ -308,7 +308,7 @@ src/
                                   check that fails the same way for several documents leaves one diagnostic per document; the CLI and the MCP
                                   `validate_bundle` fold them with `foldCheckFailures` (render/failures.ts) after their own scope is applied
                                 - `EngineOptions.disabledChecks` ids that name no check (of the registry, of any named profile, or the set step's
-                                  `config-local-tracked`) are logged once as a warning when the engine is built (`unknownDisabled`; the profile check ids come from the resolver's `checkIds` when one is provided: always for a folder engine, optionally (`Effect.serviceOption`) for a pinned one)
+                                  `config-local-tracked` and `private-concept-named`) are logged once as a warning when the engine is built (`unknownDisabled`; the profile check ids come from the resolver's `checkIds` when one is provided: always for a folder engine, optionally (`Effect.serviceOption`) for a pinned one)
                                 - a refresh request on a `full` event also owes every memoized check that requires `git` or `disk`,
                                   and drops what `GitFacts`/`DiskFacts` kept for the root, so each asks afresh
                                 - a result stamped after the event's `now` is owed without asking the policy; a `check`
@@ -349,8 +349,10 @@ src/
     neededBundles.ts       -- neededBundles, narrowedTo (internal): which present bundles a selection needs (itself and those its
                                 declared reference roots overlap; not followed further); the one rule of runSet and the set step
     runSet.ts              -- runSet: pins each present requested bundle on one fresh engine and validates them in one event at
-                                `tier`, handing it the set (`pinnedSet`) so the engine reads each needed bundle once; adds each entry's issues and, on the `full` tier unless `config-local-tracked` is in
-                                `disabledChecks`, the set's tracked-local finding
+                                `tier`, handing it the set (`pinnedSet`) so the engine reads each needed bundle once; adds each entry's issues and, on the `full` tier, `gitFindingsOf`
+                                (engine/setStep.ts): the set's `config-local-tracked` and `private-concept-named`, less those in `disabledChecks`
+    privateNames.ts        -- privateNameFindings: `private-concept-named`, a CLAUDE.md, AGENTS.md or README.md outside every bundle that names a
+                                concept of a private bundle (`BundleEntry.private`); its message, spans and logs never hold what was named
     repository.ts           -- withinRoot, resourceCandidates, locateResource: a repository `resource` is
                                 checked only inside the project root (R1); resource-outside-project
     references.ts           -- ReferenceContext, ReferenceResolution, resolveReference, referenceFindings (the `references` check's body): a named reference
@@ -382,6 +384,13 @@ src/
   targets/
     resolve.ts               -- Targets.resolve/suggest, ResolvedTarget: the shared concept-target resolver
                                 (absolute, cwd-relative, id; all or nothing)
+  fixes/
+    plan.ts                 -- FixableFile, PlannedFix, FixRounds, planFixes: the rounds (at most ten) over texts and a `check` that judges them again;
+                                the `markdown` group by the kit's policy, the others in report order, a loser waiting for the next round;
+                                a file still changing at the last round is `unsettled` and has no edit
+    apply.ts                -- ApplyFixesOptions, AppliedFixes, applyFixes: one bundle's safe fixes planned on an engine (`Engine.fixes`) and written;
+                                touches no stamp or digest and names the verified concepts that drift; an unsettled, unreadable
+                                or not UTF-8 file is `refused`; a failed write is `FixWriteError`
   migrate/
     findings.ts             -- MigrationCode, MigrationFixKind, MigrationFinding, migrationFindings: what reads
                                 differently under a target OKF version (pure); `validate --target` tags them

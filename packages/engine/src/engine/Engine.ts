@@ -15,6 +15,7 @@ import type { CheckStatusEntry } from "../checks/status.js";
 import { describeChecksOver } from "../checks/status.js";
 import { repositoryTrustFor } from "../config/repositoryTrust.js";
 import type { BundleEntry } from "../config/set.js";
+import type { FixableFile } from "../fixes/plan.js";
 import type { MigrationFixKind } from "../migrate/findings.js";
 import { readsOlderThan } from "../migrate/findings.js";
 import type { MigrationFixPlan } from "../migrate/fix.js";
@@ -34,8 +35,6 @@ import type { SetRunResult } from "../validate/runSet.js";
 import type { StepResult } from "./bundleStep.js";
 import { entryIssueCount, makeValidateSpan, reportedCount } from "./bundleStep.js";
 import type { ConfigDelta, SourceState } from "./configFiles.js";
-import type { DocumentShape } from "./documentShape.js";
-import { documentShapeOf } from "./documentShape.js";
 import { makeDocumentReads, makeDocuments } from "./documents.js";
 import type {
 	BundleInputs,
@@ -65,8 +64,9 @@ export interface EngineOptions {
 	/**
 	 * The ids of the checks a front end switches off: a disabled check is not run and reports nothing, and its codes are
 	 * not reported by anything else. `config-local-tracked`, the set step's finding that the local config file is tracked
-	 * by git, is read from the same set. The language server passes `untracked` and `config-local-tracked`, leaving both
-	 * to a save-time `okfit validate`. Absent, every check runs.
+	 * by git, and `private-concept-named`, its finding that a public file names a private bundle's concept, are read from
+	 * the same set. The language server passes `untracked` and those two, leaving all three to a save-time
+	 * `okfit validate`. Absent, every check runs.
 	 */
 	readonly disabledChecks?: ReadonlySet<string>;
 	/** The migration target of every folder bundle; a pinned bundle carries its own. */
@@ -171,13 +171,20 @@ export interface Engine {
 		},
 	) => Effect.Effect<Option.Option<MigrationFixPlan>, PlatformError.PlatformError | BundleLoadError>;
 	/**
-	 * The shape the type of a document declares and the edit that inserts each required section the document lacks.
-	 * `file` is bundle-relative. The document is `text`, which the caller holds: every edit is an offset into it, so a
-	 * front end that pairs `text` with its buffer's version sends an edit that is never older than what it was made from.
-	 * Reads the bundle's committed config and nothing else. `None` for a root with no inputs, a text that is no concept
-	 * and a type that declares no shape.
+	 * The files of a bundle with a diagnostic that carries a fix, as of its last validation, each with the text its
+	 * diagnostics are of. None is suppressed and none is `off`. It waits its turn in the event queue, so it answers what one
+	 * whole validation left; a bundle that was never validated has none.
 	 */
-	readonly shapeOf: (root: string, file: string, text: string) => Effect.Effect<Option.Option<DocumentShape>>;
+	readonly fixes: (root: string) => Effect.Effect<ReadonlyArray<FixableFile>>;
+	/**
+	 * The diagnostics of one document that carry a fix, as they would be if the bundle-relative `file` held `text`. The
+	 * caller holds `text`, and every edit is an offset into it, so a front end that pairs it with its buffer's version sends
+	 * an edit that is never older than what it was made from. Waits for no validation and moves no result. The checks that
+	 * run on an edit are run over `text`; a diagnostic of any other check is there only while `text` is what the file held
+	 * when that check ran. `text` has no byte order mark. Empty for a bundle that was never validated, for a file the bundle
+	 * does not load (one that was not on disk when it was last read, too), and for one that is a link or under one.
+	 */
+	readonly fixesIn: (root: string, file: string, text: string) => Effect.Effect<ReadonlyArray<Diagnostic>>;
 	/** What a project folder resolves to now; `None` for a folder the engine does not know. */
 	readonly folder: (folder: string) => Effect.Effect<Option.Option<FolderState>>;
 	/**
@@ -921,11 +928,25 @@ const build = (
 						);
 					}).pipe(Effect.provideService(FileSystem.FileSystem, fileSystem), Effect.provideContext(context)),
 				),
-			shapeOf: (root, file, text) =>
-				Effect.sync(() => {
-					const held = bundles.get(path.resolve(root));
-					const inputs = held === undefined ? Option.none() : facts.current(held.inputs);
-					return Option.flatMap(inputs, ({ config }) => documentShapeOf(config.types, file, text));
+			fixes: (root) =>
+				queue.withPermit(
+					Effect.sync((): ReadonlyArray<FixableFile> => {
+						const key = path.resolve(root);
+						if (Option.isNone(resultOf(key))) return [];
+						const byName = Map.groupBy(
+							runner.diagnosticsOf(key, "edit").filter((entry) => entry.fix !== undefined),
+							(entry) => entry.file,
+						);
+						return [...byName].flatMap(([file, diagnostics]) => {
+							const entry = facts.current(documentFacts.text(key, file));
+							return "text" in entry ? [{ file, text: entry.text, diagnostics }] : [];
+						});
+					}),
+				),
+			fixesIn: (root, file, text) =>
+				Effect.suspend(() => {
+					const key = path.resolve(root);
+					return bundles.has(key) ? runner.fixesIn(key, file, text) : Effect.succeed([]);
 				}),
 			folder: (folder) => Effect.sync(() => folders?.folder(folder) ?? Option.none()),
 			bundles: () =>

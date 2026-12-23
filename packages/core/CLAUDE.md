@@ -21,7 +21,8 @@ src/
   index.ts          -- public barrel; never exports from internal/
   Actor.ts (Actor, ActorPattern, Actor.matches/allowed/isPattern) Timestamp.ts Source.ts Generated.ts Verification.ts Status.ts (Status, DerivedStatus) AttestedComputation.ts
   Concept.ts (Concept, EntryPaths, Concept.entryPath: a kept entry's YAML path, Concept.isAbsent: the OKF 0.3 §11.2 rule 1 absent test)
-  ConceptId.ts Diagnostic.ts (isLintCode: the one lint-code guard; codeSourceOf: a code's report source, reached as `Profile.reportSource`) IndexDocument.ts LogDocument.ts Derive.ts
+  DiagnosticFix.ts (DiagnosticFix: title, edits, safe, group; `fits`, `ordered`, `applyAll`) MarkdownFixes.ts (the `markdown` group and the kit's way to compose it)
+  ConceptId.ts Diagnostic.ts (`fix?`; isLintCode: the one lint-code guard; codeSourceOf: a code's report source, reached as `Profile.reportSource`) IndexDocument.ts LogDocument.ts Derive.ts
   Validate.ts (Validate.conformance, ValidationReport; LINT_CODE_ORDER: the code order of core's lint checks; loadTimeLint: the
     load-coded diagnostics at the severity asked for: what the engine's two load-time checks give, for a caller with a bundle.
     The lint tier is `CoreChecks`, run by the engine; there is no `Validate.lint`)
@@ -93,7 +94,7 @@ src/
                        its own because CoreCode.ts reaches LintTable.ts through ProfileCode.ts, so LintTable.ts cannot ask which families core owns
   Scaffold.ts       -- Scaffold.of (declared scaffold over the derived one; a `Result`: the merged pieces are checked, so `options = { title }` with no `frontmatter` fails with `ScaffoldOptionUnknown`
                        naming `description` when the definition is built), Scaffold.render (pure: `{ file, text, pending }` or a typed ScaffoldError; time and actor are arguments; `pending` lists
-                       the required keys the concept lacks), Scaffold.slug; ScaffoldDefinition (with `required`, the type's required keys), the five Scaffold* errors. Placeholders are `{option}`,
+                       the required keys the concept lacks), Scaffold.slug (the derived body is the title and the heading of each section the type's shape requires); ScaffoldDefinition (with `required`, the type's required keys), the five Scaffold* errors. Placeholders are `{option}`,
                        `{slug}` (of `title`), `{{` for a literal `{`; a `}` has no escape, so `{{title}}` is `{title}}`. A required field marked `list = true` in `[types.<Name>.fields]` takes no derived
                        option (and `tags`, `sources`, `verified`, `parameters` never do). Refused in a value, a frontmatter literal, a body or a file: control characters, bidi embeddings, overrides and isolates, the zero-width space, the word joiner and invisible operators, the soft hyphen, the BOM, blank fillers, TAG characters
                        (`internal/unsafeText.ts`, separate from the config path check); allowed in a value, a literal and a body (Persian, Indic and emoji text need them) but refused in the expanded file path: ZWNJ, ZWJ, LRM, RLM, ALM,

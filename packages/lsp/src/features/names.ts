@@ -18,8 +18,14 @@ export const OKFIT_COMMANDS = [
 	"okfit.lsp.applyMigrationFix",
 ] as const;
 
+/** The kind of the action that applies every safe fix of a document, under the standard `source.fixAll`. @internal */
+export const FIX_ALL_KIND = "source.fixAll.okfit";
+
+/** The title of that action. @internal */
+export const FIX_ALL_TITLE = "Fix all safe okfit problems in this file";
+
 /** Code action kinds the server advertises in `codeActionProvider.codeActionKinds`. @public */
-export const OKFIT_CODE_ACTION_KINDS = ["quickfix", "okfit.status", "okfit.verify"] as const;
+export const OKFIT_CODE_ACTION_KINDS = ["quickfix", FIX_ALL_KIND, "okfit.status", "okfit.verify"] as const;
 
 /** The quick fix title and `workspace/applyEdit` label for each migration fix kind, shared by the code action and the command. @internal */
 export const MIGRATION_TITLES = {

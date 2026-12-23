@@ -16,15 +16,15 @@ sources:
     last_modified: "2026-12-13"
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T03:05:05Z
+  at: 2026-12-23T21:16:19Z
 x-okfit-integrity:
   generated:
-    body: 7285c5dceed88475
+    body: 33c02a84190529ca
 ---
 
 # Integration worlds, from okfit's own repository to a city-guide organization
 
-## The gate
+## Gate
 
 [Work is planned as slices toward end-state worlds, and every feature is
 represented in the fact graph before its logic](../decisions/end-state-first-work-model.md)

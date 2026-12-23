@@ -65,7 +65,7 @@
 		"@okfit/plugin": "workspace:*",
 		"@savvy-web/silk": "catalog:silk",
 		"@vitest-agent/plugin": "catalog:vitest-agent",
-		"pluginfinity": "^0.8.9",
+		"pluginfinity": "^0.9.0",
 		"tsx": "catalog:effected"
 	},
 	"engines": {

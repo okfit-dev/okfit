@@ -11,3 +11,12 @@ humans = ["human:spencer"]
 [lint]
 # A new concept-holding directory with no index.md must fail CI, not warn.
 missing_index = "error"
+# The profile declares document shapes with their checks off, so an upgrade adds no findings to a bundle that did not
+# ask for them. This bundle opts in: the shapes were drawn from its own concepts, so it is where a section that goes
+# missing, or a shape that no longer fits, should show first. `warn` reports without failing CI.
+shape_section_missing = "warn"
+shape_section_order = "warn"
+shape_section_content = "warn"
+shape_section_unexpected = "warn"
+shape_section_duplicate = "warn"
+shape_lead_missing = "warn"

@@ -174,6 +174,17 @@ export const copyMountedSetProject = (options?: { readonly own?: boolean }) =>
 		return root;
 	}).pipe(Effect.provide(NodeServices.layer), Effect.orDie);
 
+/** Marks the checkout `knowledge` of a `mounted-set` project private in its committed config. */
+export const markPrivate = (root: string) =>
+	Effect.gen(function* () {
+		const fs = yield* FileSystem.FileSystem;
+		const config = `${root}/.config/okfit.toml`;
+		const text = yield* fs.readFileString(config);
+		const marked = text.replace("[checkouts.knowledge]\n", "[checkouts.knowledge]\nprivate = true\n");
+		if (marked === text) return yield* Effect.die(new Error(`fixture drift: no [checkouts.knowledge] in ${config}`));
+		yield* fs.writeFileString(config, marked);
+	}).pipe(Effect.provide(NodeServices.layer), Effect.orDie);
+
 /** Every file under `dir` with its bytes: what "nothing changed" means for a directory a tool must not touch. */
 export const listTree = (dir: string) =>
 	Effect.gen(function* () {

@@ -121,8 +121,8 @@ src/
                        instead and returns
     window.ts       -- makeWindowEngine, WindowEngine, RootSession, RootOutcome:
                        the window's engine, one `Engine` over every workspace
-                       folder, built with `disabledChecks` of `untracked` and
-                       `config-local-tracked` (the two that ask git: a keystroke
+                       folder, built with `disabledChecks` of `untracked`,
+                       `config-local-tracked` and `private-concept-named` (the three that ask git: a keystroke
                        and a save leave them to `okfit validate`) (`resolve`, `remove`, `configChanged`, `folder`,
                        `revalidate(root, tier, now)`, `session(root, config)`,
                        `rejections()`). Folder operations (`resolve`, `remove`,
@@ -135,7 +135,7 @@ src/
                        local file that never was good, while every folder that
                        holds it is resolved. `RootSession` is what a
                        handle holds (buffers, the last bundle/graph/signals,
-                       `config()`, `planMigration`, `shapeOf`, `revalidate`)
+                       `config()`, `planMigration`, `fixesIn`, `revalidate`)
     serving.ts      -- servingOf: what a root is for every folder that serves it.
                        One folder decides, and its entry is taken whole: the
                        first in workspace order that holds the profile's code
@@ -284,7 +284,7 @@ src/
                        features that implement them and copied into the VS
                        Code extension
     edits.ts        -- EditFailure, EditTarget, editTarget, derivedStatusOf, statusTextEdits,
-                       verifiedTextEdits, sectionInsertions (@internal), resolveActor, versionedEdit,
+                       verifiedTextEdits, toBufferEdits (@internal), resolveActor, versionedEdit,
                        describeFailure: the edit machinery actions.ts and
                        commands.ts share -- one request's target (current
                        buffer text and version), TextEdits for a concept's
@@ -296,6 +296,9 @@ src/
     actions.ts      -- registerCodeActions(transport, registry, documents, options?):
                        textDocument/codeAction; CodeActionOptions
                        { disabledSupport? } (see Code actions below)
+    fixActions.ts   -- fixActions (@internal): the quickfix of each diagnostic whose
+                       finding carries a fix, and source.fixAll.okfit (see Code
+                       actions below)
     commands.ts     -- registerCommands(transport, registry, documents): workspace/
                        executeCommand, RevalidateResult (see Commands below)
     inlayHints.ts   -- registerInlayHints(transport, registry, documents):
@@ -613,12 +616,9 @@ below) also shares:
   `actor` already holds the CURRENT binding (`Trust.evaluate`, which sees `EditTarget.generated`; a drifted, superseded or
   verified-before-change entry does not count, so such a concept can be re-verified) -- `okfit verify --all`'s
   skip rules, not the single-concept `okfit verify <id>`'s.
-- `sectionInsertions(target)` asks `RootSession.shapeOf` for the current text's
-  missing required sections and answers each one's heading, message and
-  `TextEdit`. The engine reads a text without its BOM, so the ranges go back
-  through `toBufferRange`. A section with no place (the document ends inside an
-  unclosed HTML block) is left out. The placement is core's `Shape.fix` over the
-  kit's `insertSection`; nothing here decides a position.
+- `toBufferEdits(source, edits, bom)` is `toTextEdits` for a text without its BOM, its
+  ranges put back through `toBufferRange`: what the engine's edits and the suppress
+  comments go through.
 - `resolveActor(handle)` wraps `Derivation.verifier({ cwd: handle.folder,
   config })` (`handle.folder`, never `bundleRoot`: V-7's cwd) and fails
   `ActorUnresolved` on its typed failure only (no human resolves, `okfit.actor`
@@ -630,19 +630,21 @@ below) also shares:
 
 The action set, in order, after any migration quick fix:
 
-- **Insert section quick fix.** For each `shape-section-missing` diagnostic
-  in `params.context.diagnostics` (`code` matches and, when it carries `data`,
-  `data.source === "core.lint"`): `Insert section "<Name>"`, kind `quickfix`,
-  one empty section where the type's shape orders it. A diagnostic names its section only
-  in its message, so it is matched against the messages the current text earns
-  (`Shape.message`, through `untrustedLine` for a bundle that is not the
-  project's own, as it was published). The `(found at depth N)` clause is left
-  out of the match, since a heading typed or removed at another depth changes it
-  while the section stays missing; a finding the buffer no longer has gets no
-  action. Not `isPreferred`: the section it adds is empty, so
-  `shape-section-content` follows until the author writes it. In a read-only
-  bundle it is disabled with `readOnlyReason`, like the migration quick fixes
-  (`__test__/features/insertSection.test.ts`).
+- **Fix quick fixes** (`fixActions.ts`). For each diagnostic in
+  `params.context.diagnostics` whose finding carries a `Diagnostic.fix`: that fix, kind
+  `quickfix`, under its own title, `isPreferred` when it is safe and not when it is a
+  suggestion (`Insert section "<Name>"`). They come from `RootSession.fixesIn` over the
+  current text, so any `.md` file the bundle loads has them, a concept or not (`fixesIn` is
+  empty for a link and for a file the bundle does not load). A sent
+  diagnostic is known by code and message as it was published (through `untrustedLine`
+  for a bundle that is not the project's own; the `(found at depth N)` clause of a
+  missing section is left out), then by where it starts. One that starts nowhere known
+  is matched only when it is the one finding of that code and message. Each fix is
+  offered once. In a read-only bundle it is disabled with `readOnlyReason`
+  (`__test__/features/fixActions.test.ts`, `insertSection.test.ts`).
+- **Fix all** (`source.fixAll.okfit`), only when `context.only` names the kind or a prefix of
+  it: the engine's `planFixes` over `fixesIn`, safe fixes only, as one edit; none when they
+  never settle.
 - **Suppress quick fixes** (`suppressActions`, last in the answer). For each
   lint code among the request's diagnostics, in any open `.md` file of a loaded
   bundle: `Suppress <code> on this line` (one per code and line) and `Suppress

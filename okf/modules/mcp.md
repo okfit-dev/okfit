@@ -11,6 +11,13 @@ generated:
 x-okfit-integrity:
   generated:
     body: 6f63bb233b8909d8
+  verified:
+    by: human:spencer
+    at: 2026-12-23T20:32:26Z
+    content: 5462d728babfa7c2
+verified:
+  - by: human:spencer
+    at: 2026-12-23T20:32:26Z
 ---
 
 # MCP

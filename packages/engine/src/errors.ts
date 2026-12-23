@@ -489,6 +489,26 @@ export class MigrationWriteError extends Schema.TaggedError<MigrationWriteError>
 }
 
 /**
+ * `okfit lint --fix` failed on the file system while its plan was being written. `written` lists the bundle-relative
+ * files already replaced (empty when nothing landed), `file` the one that failed, `reason` the underlying message.
+ * Nothing is rolled back. Exit 3, as for {@link MigrationWriteError}.
+ *
+ * @public
+ */
+export class FixWriteError extends Schema.TaggedError<FixWriteError>()("FixWriteError", {
+	written: Schema.Array(Schema.String),
+	file: Schema.String,
+	reason: Schema.String,
+}) {
+	override readonly [Runtime.errorExitCode] = 3;
+	override get message(): string {
+		const done =
+			this.written.length === 0 ? "no file was written before it" : `already written: ${this.written.join(", ")}`;
+		return `could not write ${this.file}: ${this.reason}; ${done}`;
+	}
+}
+
+/**
  * `okfit mv` refused before writing anything. `outside-bundle`, `destination-exists`, `reserved`,
  * `same-path` and `invalid-name` (whitespace in a destination path segment) name a bad destination
  * (`detail` is the destination); `unrewritable` lists every link that needs rewriting for this move

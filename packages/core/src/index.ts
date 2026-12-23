@@ -59,6 +59,7 @@ export {
 	LintCode,
 	isLintCode,
 } from "./Diagnostic.js";
+export { DiagnosticFix } from "./DiagnosticFix.js";
 export type {
 	BundleLayout,
 	ConfigFileFacts,
@@ -120,6 +121,7 @@ export {
 	lintNamespaceTable,
 } from "./LintTable.js";
 export { LogDocument, LogGroup, LogItem } from "./LogDocument.js";
+export { MarkdownFixes } from "./MarkdownFixes.js";
 export type { MarkdownSettings, MarkdownSettingsOverride, ScopedMarkdownSettings } from "./MarkdownSettings.js";
 export { markdownSettingsAt } from "./MarkdownSettings.js";
 export type {

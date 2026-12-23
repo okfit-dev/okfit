@@ -2,7 +2,6 @@ import type { BundleLoadError, Diagnostic, LinkGraph, LoadedBundle, OkfitConfig 
 import { OKF_SPEC_VERSION } from "@okfit/core";
 import type {
 	DiagnosticsByFile,
-	DocumentShape,
 	Engine,
 	EngineChange,
 	EngineFolderServices,
@@ -64,10 +63,10 @@ export interface RootSession {
 		readonly tier: RevalidateTier;
 	}) => Effect.Effect<RootOutcome>;
 	/**
-	 * The shape of the document `text`, read as the bundle-relative `file`, and the edit that inserts each required
-	 * section it lacks, as the engine's `shapeOf` gives them. Every edit is an offset into `text`.
+	 * The diagnostics that carry a fix if the bundle-relative `file` held `text`, as the engine's `fixesIn` gives them.
+	 * Every edit is an offset into `text`, which has no byte order mark.
 	 */
-	readonly shapeOf: (file: string, text: string) => Effect.Effect<Option.Option<DocumentShape>>;
+	readonly fixesIn: (file: string, text: string) => Effect.Effect<ReadonlyArray<Diagnostic>>;
 	/**
 	 * Plans the safe migration fixes of the bundle over the open buffers, as the engine's `planMigration` does. `None`
 	 * for a root the engine holds no inputs for, or a bundle that does not read as older than OKF 0.3. Writes nothing.
@@ -177,11 +176,12 @@ export interface WindowEngine {
 const UNUSED_NOW = DateTime.makeUnsafe(0);
 
 /**
- * The checks the language server leaves to a save-time `okfit validate`: the untracked-resource lint and the finding that
- * the local config file is tracked both ask git, which a keystroke never does. Check ids, as `EngineOptions.disabledChecks`
+ * The checks the language server leaves to a save-time `okfit validate`: the untracked-resource lint, the finding that the
+ * local config file is tracked and the finding that a public file names a private bundle's concept all ask git, which a
+ * keystroke never does, and no session holds the files the last one reads. Check ids, as `EngineOptions.disabledChecks`
  * reads them.
  */
-const LOCAL_CHECKS: ReadonlySet<string> = new Set(["untracked", "config-local-tracked"]);
+const LOCAL_CHECKS: ReadonlySet<string> = new Set(["untracked", "config-local-tracked", "private-concept-named"]);
 
 /** The folder a workspace folder is resolved as: discovery walks up from the folder, as a command run in it would. */
 const inputOf = (folder: string, order: number | undefined): FolderInput => ({
@@ -342,7 +342,7 @@ export const makeWindowEngine = (): Effect.Effect<WindowEngine, never, EngineFol
 					profileProse: () => profileProse,
 					requestRefresh: () => Effect.sync(() => void refreshing.add(key)),
 					revalidate: ({ now, tier }) => revalidate(key, tier, now),
-					shapeOf: (file, text) => engine.shapeOf(key, file, text),
+					fixesIn: (file, text) => engine.fixesIn(key, file, text),
 					planMigration: (options) => engine.planMigration(key, options),
 				};
 			},

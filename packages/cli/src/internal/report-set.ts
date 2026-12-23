@@ -1,4 +1,4 @@
-import type { BundleSet, Distribution, JsonFixes, SetRunResult } from "@okfit/engine";
+import type { BundleSet, Distribution, JsonFixes, JsonLintFixes, SetRunResult } from "@okfit/engine";
 import { collectSet, foldCheckFailures, forDiagnostics, setEnvelope } from "@okfit/engine";
 import { Effect, Option, Path } from "effect";
 import { CLI_VERSION } from "../version.js";
@@ -56,6 +56,7 @@ export const reportEnvelope = (options: {
 	readonly distribution: Option.Option<Distribution>;
 	readonly target?: string;
 	readonly fixes?: JsonFixes;
+	readonly lintFixes?: JsonLintFixes;
 }) => {
 	return setEnvelope({
 		okfitVersion: CLI_VERSION,
@@ -68,6 +69,7 @@ export const reportEnvelope = (options: {
 		// exactOptionalPropertyTypes: omit the key rather than set it to undefined.
 		...(options.target === undefined ? {} : { target: options.target }),
 		...(options.fixes === undefined ? {} : { fixes: options.fixes }),
+		...(options.lintFixes === undefined ? {} : { lintFixes: options.lintFixes }),
 		...(Option.isSome(options.distribution) ? { distribution: options.distribution.value } : {}),
 	});
 };

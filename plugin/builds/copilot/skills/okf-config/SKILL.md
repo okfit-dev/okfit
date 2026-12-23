@@ -82,6 +82,11 @@ validation on the file without any further setup.
   found in a directory above the one you stand in, a file another user owns, a bundle
   in a nested repository no trusted checkout holds, and an editor workspace in
   restricted mode all hold the code too.
+- `private` (default `false`) on `[bundles.<name>]` or `[checkouts.<name>]` --
+  `private = true` says no public file of the project may name the bundle's
+  concepts; a private checkout covers every bundle in it, and any `true` wins.
+  `private_concept_named` (`warn`) reports a `CLAUDE.md`, `AGENTS.md` or
+  `README.md` that does. It judges only a bundle that is present.
 - `[concepts]` -- `required` (array of frontmatter keys every concept must
   carry) and `tags.required` (array of tags every concept must carry).
 - `[lifecycle]` -- `default_stale_after`, a `StaleAfterDuration`: either

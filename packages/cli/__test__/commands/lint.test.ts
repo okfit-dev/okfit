@@ -26,16 +26,28 @@ describe("lintCommand", () => {
 		);
 		assert.deepStrictEqual(
 			config.flags.map((flag) => nameOf(flag)),
-			["root", "config", "bundle", "no-local", "verbose", "skip-provenance", "require-secrets"],
+			[
+				"root",
+				"config",
+				"bundle",
+				"no-local",
+				"verbose",
+				"skip-provenance",
+				"require-secrets",
+				"fix",
+				"code",
+				"dry-run",
+			],
 		);
 	});
 
-	it("--skip-provenance defaults to false", () => {
-		const config = configOf(lintCommand);
-		const skipProvenanceFlag = config.flags.find((flag) => nameOf(flag) === "skip-provenance");
-		if (skipProvenanceFlag === undefined) throw new Error("expected a --skip-provenance flag");
-		assert.strictEqual(defaultOf(skipProvenanceFlag), false);
-	});
+	for (const name of ["skip-provenance", "fix", "dry-run"]) {
+		it(`--${name} defaults to false`, () => {
+			const flag = configOf(lintCommand).flags.find((one) => nameOf(one) === name);
+			if (flag === undefined) throw new Error(`expected a --${name} flag`);
+			assert.strictEqual(defaultOf(flag), false);
+		});
+	}
 
 	it("--config carries no mustExist on its underlying Path primitive", () => {
 		const config = configOf(lintCommand);

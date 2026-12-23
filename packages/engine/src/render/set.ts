@@ -7,7 +7,7 @@ import { secretsReport } from "../secrets/describe.js";
 import type { SetRunResult } from "../validate/runSet.js";
 import { diagnosticsOf } from "../validate/runSet.js";
 import type { Distribution } from "./distribution.js";
-import type { JsonBundle, JsonEnvelope, JsonFixes } from "./json.js";
+import type { JsonBundle, JsonEnvelope, JsonFixes, JsonLintFixes } from "./json.js";
 import { json } from "./json.js";
 import type { RenderedDiagnostic } from "./sort.js";
 import { collect, sort } from "./sort.js";
@@ -111,6 +111,8 @@ export const setEnvelope = (input: {
 	readonly exitCode: 0 | 1 | 2;
 	readonly target?: string;
 	readonly fixes?: JsonFixes;
+	/** What `lint --fix` did; omitted from the envelope when absent. */
+	readonly lintFixes?: JsonLintFixes;
 	readonly distribution?: Distribution;
 }): JsonEnvelope => {
 	const { set, result, collected } = input;
@@ -133,6 +135,7 @@ export const setEnvelope = (input: {
 		// exactOptionalPropertyTypes: omit the key rather than set it to undefined.
 		...(input.target === undefined ? {} : { target: input.target }),
 		...(input.fixes === undefined ? {} : { fixes: input.fixes }),
+		...(input.lintFixes === undefined ? {} : { lintFixes: input.lintFixes }),
 		...(input.distribution === undefined ? {} : { distribution: input.distribution }),
 	});
 };

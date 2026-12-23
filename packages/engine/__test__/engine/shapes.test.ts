@@ -233,7 +233,7 @@ describe("the resolved shapes as facts", () => {
 		}).pipe(Effect.provide(enginePlatform(SEED))),
 	);
 
-	it.effect("a shape edit reruns no reader of the scaffolds, which read the same type tables", () =>
+	it.effect("a shape edit reruns a reader of the scaffolds only when it changes a derived body", () =>
 		Effect.gen(function* () {
 			const scaffolds = probe({
 				id: "reads-scaffolds",
@@ -244,9 +244,14 @@ describe("the resolved shapes as facts", () => {
 			const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS }, { checks: [scaffolds.check] });
 			yield* committing(engine, [pinned(inputsAt(ROOT, { config: configOf(TYPES()) }))]);
 			yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
-			const shaped = yield* reconfigure(engine, configOf({ ...TYPES(), Note: { shape: false } }));
+			// What a section must hold is not in a body the scaffold derives.
+			const linked = { sections: { summary: { heading: "Summary", min_links: 1 } } };
+			const shaped = yield* reconfigure(engine, configOf({ ...TYPES(), Note: { shape: linked } }));
 			assert.deepStrictEqual(runs(shaped), []);
-			// Control: a key the scaffold is derived from does rerun it.
+			// The headings of the required sections are, so a shape switched off is another body.
+			const off = yield* reconfigure(engine, configOf({ ...TYPES(), Note: { shape: false } }));
+			assert.deepStrictEqual(runs(off), ["reads-scaffolds\0"]);
+			// Control: another key the scaffold is derived from reruns it too.
 			const required = yield* reconfigure(engine, configOf({ ...TYPES(), Plain: { required: ["owner"] } }));
 			assert.deepStrictEqual(runs(required), ["reads-scaffolds\0"]);
 		}).pipe(Effect.provide(enginePlatform(SEED))),

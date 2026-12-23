@@ -1,4 +1,4 @@
-import type { ContextEnvelope, ContextScaffoldOption, ContextType } from "@okfit/engine";
+import type { ContextEnvelope, ContextScaffoldOption, ContextShapeSection, ContextType } from "@okfit/engine";
 import { oneLine } from "./text.js";
 
 /** `kind (a | b)` for an enum field, `resource (path)` for a path field, bare `layer` for free text. */
@@ -77,6 +77,34 @@ const scaffoldLines = (type: ContextType): ReadonlyArray<string> =>
 			? [`    scaffold: does not fit: ${oneLine(type.scaffold_error)}`]
 			: [];
 
+/** `Steps* (ordered_list, 2 links)`: a section's heading, `*` when it is required, then what it must hold. */
+const renderSection = (section: ContextShapeSection): string => {
+	const holds = [
+		...section.contains,
+		...(section.min_links === 0 ? [] : [`${section.min_links} ${section.min_links === 1 ? "link" : "links"}`]),
+	];
+	return `${oneLine(section.heading)}${section.required ? "*" : ""}${holds.length === 0 ? "" : ` (${holds.join(", ")})`}`;
+};
+
+/**
+ * What a body of the type holds: its sections in the shape's order (`*` marks a required one), then the lead and the ban on
+ * other sections where the shape asks for them, and one line per part of the declaration that has no effect. Empty for a
+ * type with no shape.
+ */
+const shapeLines = (type: ContextType): ReadonlyArray<string> => {
+	const { shape } = type;
+	if (shape === null) return [];
+	const parts = [
+		...(shape.sections.length === 0 ? [] : [shape.sections.map(renderSection).join(", ")]),
+		...(shape.lead === "required" ? ["text under the title*"] : []),
+		...(shape.extra_sections === "forbid" ? ["no other sections"] : []),
+	];
+	return [
+		`    shape: ${parts.length === 0 ? "asks for nothing" : parts.join("; ")}`,
+		...shape.notes.map((note) => `    shape note: ${oneLine(note)}`),
+	];
+};
+
 /** The one-line drift legend; the session-start hook prints the same sentence. */
 const DRIFT_LEGEND =
 	"drift: concepts changed since a human verified them; editing is fine, a human re-verifies (okfit query list --drifted).";
@@ -108,7 +136,7 @@ const bundleListLines = (envelope: ContextEnvelope): ReadonlyArray<string> => {
 	return [
 		"bundles:",
 		...bundles.flatMap((b) => [
-			`  ${oneLine(b.name)}  ${b.state}  ${b.access}  ${oneLine(b.path)}${b.declared_in === "local" ? "  (local)" : ""}`,
+			`  ${oneLine(b.name)}  ${b.state}  ${b.access}  ${oneLine(b.path)}${b.private === true ? "  (private)" : ""}${b.declared_in === "local" ? "  (local)" : ""}`,
 			...(b.description === null ? [] : [`    description: ${oneLine(b.description)}`]),
 			...(b.purpose === null ? [] : [`    purpose: ${oneLine(b.purpose)}`]),
 		]),
@@ -138,7 +166,7 @@ const checkoutLines = (envelope: ContextEnvelope): ReadonlyArray<string> => {
 	return [
 		"checkouts:",
 		...checkouts.flatMap((c) => [
-			`  ${oneLine(c.name)}  ${c.state}  ${c.access}  ${oneLine(c.path)}${c.declared_in === "local" ? "  (local)" : ""}`,
+			`  ${oneLine(c.name)}  ${c.state}  ${c.access}  ${oneLine(c.path)}${c.private === true ? "  (private)" : ""}${c.declared_in === "local" ? "  (local)" : ""}`,
 			...(c.blocked === "leftover-module"
 				? ["    mount will skip it: a git directory is left over from an earlier submodule"]
 				: c.blocked === "not-initialized"
@@ -248,6 +276,7 @@ const humanBundle = (envelope: ContextEnvelope, bundleRoot: string, notMounted?:
 		`  ${oneLine(t.name)}  ${oneLine(t.description ?? "")}${originNote(envelope, t.origin)}`,
 		...constraintLines(t),
 		...scaffoldLines(t),
+		...shapeLines(t),
 	]),
 	"",
 	"tags:",

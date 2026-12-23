@@ -4,6 +4,7 @@ import { LineIndex } from "@effected/source";
 import { Option, Schema } from "effect";
 import type { CodeSource } from "./CoreCode.js";
 import { MarkdownCode, coreNamespaceOf } from "./CoreCode.js";
+import { DiagnosticFix } from "./DiagnosticFix.js";
 import { findFrontmatterKeySpan, frontmatterPathSpan } from "./internal/yamlPathSpan.js";
 import { ProfileCode } from "./ProfileCode.js";
 
@@ -75,6 +76,7 @@ export const LintCode = Schema.Literals([
 	"reference-local-only",
 	"config-misplaced-key",
 	"config-local-tracked",
+	"private-concept-named",
 	"bundle-config-invalid",
 	"profile-unloadable",
 	"profile-contract-unsupported",
@@ -229,6 +231,8 @@ export class Diagnostic extends Schema.Class<Diagnostic>("Diagnostic")({
 	code: DiagnosticCode,
 	severity: DiagnosticSeverity,
 	message: Schema.String,
+	/** A change that settles the finding, when the check that made it knows one. */
+	fix: Schema.optionalKey(DiagnosticFix),
 }) {
 	/** True when `code` is one of `ConformanceCode`'s always-error members. */
 	static readonly isConformance = (diagnostic: Diagnostic): boolean => CONFORMANCE_CODES.has(diagnostic.code);

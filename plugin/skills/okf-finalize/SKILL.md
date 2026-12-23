@@ -2,7 +2,7 @@
 name: okf-finalize
 description: >-
   Branch-end sweep: reconcile every concept the branch's diff touches, run
-  okfit validate and fix what it reports, check CLAUDE.md pointer coverage,
+  okfit validate and fix what it reports, check CLAUDE.md and AGENTS.md pointer coverage,
   and report what changed. Use at the end of a branch of work that touched
   the okf/ bundle or its context files, before handing off to a human for
   commit and changeset. Trigger phrases -- "finalize the bundle", "wrap up
@@ -37,6 +37,9 @@ Where a step says `okfit <command>`, the SessionStart context's `Run okfit as:` 
    worth quoting, cite its `engine_version` and `okf_version`; a
    different `okfit_version` between the tool and the CLI is each front
    end's own version, not a different engine.
+   For findings a rule can fix (`markdown/*`), `okfit lint --fix --dry-run <file>`
+   shows the change and `okfit lint --fix <file>` makes it. A fix in a verified
+   concept ends its verification: name each concept it lists as drifting.
 4. Run `okfit sync` (or `okfit sync --dry-run` first to inspect) to
    regenerate `generated.at`, `x-okfit-integrity.generated.body`, `index.md`, and
    `log.md`. A concept whose recorded digest still matches its body is
@@ -61,9 +64,10 @@ Where a step says `okfit <command>`, the SessionStart context's `Run okfit as:` 
    To rename a concept file, run `okfit mv <from> <to>` and then `okfit sync`;
    `mv` rewrites every reference, and a sync regenerates `index.md` and the
    stamps. Never rename by hand.
-5. Check CLAUDE.md pointer coverage with `okf-context`'s checklist, in both
+5. Check CLAUDE.md and AGENTS.md pointer coverage with `okf-context`'s checklist, in both
    directions.
-6. Tell the user what changed. Separately, list any concept step 3's
+6. Tell the user what changed and, with several bundles, which bundle each
+   new concept went into and why. Separately, list any concept step 3's
    `okfit validate` reported as `require-verified-unmet` as "awaiting human
    verification" and stop there — this skill never runs `okfit verify`. Tell
    the human that once they have reviewed a draft, `okfit verify <id>
@@ -106,6 +110,16 @@ Where a step says `okfit <command>`, the SessionStart context's `Run okfit as:` 
    repository only. Never commit in the consumer repository. The
    command's flags and outcomes are in the okfit CLI's `bundles submit`
    help.
+
+   The knowledge repository's `[contribute]` decides how a change lands: a pull
+   request, perhaps through a merge queue, or a direct push. Assume none of
+   them, and never push, merge or approve by hand. A submitted pull request is not on the
+   followed branch until it lands, so report it as submitted, not as done. When it waits for a person
+   (`waiting on a review` on the submit line, `waiting` for a review from settle), give the user
+   its number and stop: submitting again does not help. When a merge queue rejects it, change nothing by hand:
+   `okfit bundles settle <checkout>` asks for the merge again (`requeued`), rebuilds
+   the change (`repaired`), or says what needs you, as below. `settle --check`
+   only reads.
 
    A session may also start with an `okfit settle:` line about an earlier pull
    request, and `okfit bundles settle` reports what became of each one. Act on

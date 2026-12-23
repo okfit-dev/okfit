@@ -10,10 +10,10 @@ tags:
   - config
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T09:04:03Z
+  at: 2026-12-23T22:14:04Z
 x-okfit-integrity:
   generated:
-    body: 27c5f2e002776fc8
+    body: c32fc8a346c3fe2e
 ---
 
 # The profile contract
@@ -74,11 +74,18 @@ A path in `[layout]` or a preset is relative and stays inside the bundle (`Profi
 
 The default export is `ProfileRegister`: `(api: ProfileApi) => ProfileModule`, where `ProfileModule` is
 `{ checks }`. `ProfileApi` is a frozen copy of the values of the running okfit: `contract`, `Check`, `Facts`,
-`Diagnostic`, `DiagnosticRange`, `Effect`, `Path` and `Digest`. A module imports only types from `@okfit/core` and
+`Diagnostic`, `DiagnosticFix`, `DiagnosticRange`, `Effect`, `Path` and `Digest`. A module imports only types from `@okfit/core` and
 builds every Effect with `api.Effect`, because a repository's dependencies and a globally installed okfit resolve
 different copies of `effect` and the runner cannot run an Effect from another copy. A profile defines no facts: it
 declares checks that read the facts `api.Facts` publishes, and a check that reads a key the engine does not supply
 refuses the profile.
+
+A check's diagnostic may carry a `fix` ([why](../decisions/fixes-on-diagnostics.md)), built with `api.DiagnosticFix.make` or as plain data: a one-line `title`,
+`edits` (each `offset`, `length` and `content`, over the text of the diagnostic's own file without a byte order mark), and
+`safe`. `okfit lint --fix` applies it when `safe` is `true`, and the editor offers it either way. okfit removes hidden
+characters from the title and the text, ignores a `group`, and drops a fix whose edits overlap, leave the text or start or end
+inside a character or a CRLF, that throws when it is read, or that is not of this form; the finding is reported all the same.
+Several inserts at one offset are written in the order they are listed, before a replacement that starts there.
 
 `api.Facts` is `ProfileFacts`, a frozen object of fourteen facts and not every fact core has: `Document`,
 `LinkTargets`, `SupersededByTarget`, `Bundle`, `Now`, `TypeRules`, `Tags`, `Scaffolds`, `Actors`, `ConfigFile`,

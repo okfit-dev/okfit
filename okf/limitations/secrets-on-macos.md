@@ -14,24 +14,30 @@ sources:
 status: draft
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T18:06:58Z
+  at: 2026-12-23T21:16:19Z
 x-okfit-integrity:
   generated:
-    body: 42ef2e31f29c3274
+    body: e396cf567b629bcf
 ---
 
 # Secrets are not checked on macOS
 
-**When.** okfit runs on a Mac, with `secret_detected` not `off`.
+## Condition
 
-**What you see.** `okfit lint` and `okfit validate` print `secrets: not checked (Betterleaks has no build for this platform)` on
+okfit runs on a Mac, with `secret_detected` not `off`.
+
+## Symptom
+
+`okfit lint` and `okfit validate` print `secrets: not checked (Betterleaks has no build for this platform)` on
 stderr and exit as they would without it. `okfit context` lists the check as `unavailable`, and the editor says so on the bundle.
 With `--require-secrets` the exit code is 1.
 
-**Why it is so.** GitHub's advisories flag early versions of the macOS packages as malware. Betterleaks disputes them and has
+## Why it is acceptable, and what would fix it
+
+GitHub's advisories flag early versions of the macOS packages as malware. Betterleaks disputes them and has
 paused publishing for macOS until its appeal is answered, so there is no macOS package of 2.0. okfit does not fall back to the command-line tool, since two scanners could disagree.
 
-**What to do.** Run `okfit lint --require-secrets` in CI on Linux. Nothing in okfit has to change when the packages appear: an
+Run `okfit lint --require-secrets` in CI on Linux. Nothing in okfit has to change when the packages appear: an
 install that finds one uses it.
 
 The VS Code extension's bundled server cannot carry the scanner on any platform, because it is a native file. It says the SDK is

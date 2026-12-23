@@ -1,5 +1,5 @@
 import { UntrustedText } from "@effected/kit";
-import type { ContextScaffold, ContextTag, ContextType, ProfileProse } from "@okfit/engine";
+import type { ContextScaffold, ContextShape, ContextTag, ContextType, ProfileProse } from "@okfit/engine";
 import {
 	contextEnvelope,
 	describeChecks,
@@ -24,7 +24,7 @@ import type { DescribeVocabularyParams } from "../schema/tools.js";
 import { DescribeVocabularySuccess, DescribeVocabularyParams as Params } from "../schema/tools.js";
 
 const DESCRIPTION =
-	"Returns one bundle's resolved okfit configuration: roots, profile and where it came from, agent actor, every concept type (its origin and how a new concept is scaffolded) and tag, the profile's codes, docs_presets, checks (severity and status, never when last run) and config_states. Optional bundle name. Call this first, before filtering or writing any concept.";
+	"Returns one bundle's resolved okfit configuration: roots, profile and where it came from, agent actor, every concept type (its origin, how a new concept is scaffolded, the sections its body holds) and tag, the profile's codes, docs_presets, checks (severity and status, never when last run) and config_states. Optional bundle name. Call this first, before filtering or writing any concept.";
 
 /**
  * No `dependencies`: since Effect 4.1 a declared dependency becomes a
@@ -73,6 +73,24 @@ const cleanScaffold = (scaffold: ContextScaffold | null, own: boolean): ContextS
 };
 
 /**
+ * A type's shape made safe to hand an agent. Its headings and aliases are what `describeProfile` returned (a profile's
+ * already cleaned, the project's own as written) in the project's own bundle, one plain line each in a mounted
+ * bundle's. A note is one plain line already, and the rest is okfit's own words, numbers and ids, which are lower-case
+ * words joined by hyphens.
+ */
+const cleanShape = (shape: ContextShape | null, own: boolean): ContextShape | null =>
+	shape === null || own
+		? shape
+		: {
+				...shape,
+				sections: shape.sections.map((section) => ({
+					...section,
+					heading: untrustedLine(section.heading),
+					aliases: section.aliases.map(untrustedLine),
+				})),
+			};
+
+/**
  * The vocabulary a config declares, made safe to hand an agent. Every name (a type, a tag, a field, a required field,
  * an allowed value) is something an agent passes back, so it goes through `UntrustedText.verbatim`, whichever bundle's config
  * it is. The prose (descriptions and authoring guidance) the project's own config wrote stays as written; a mounted
@@ -103,6 +121,7 @@ const cleanVocabulary = (
 			scaffold: cleanScaffold(type.scaffold, own),
 			// One plain line already; a mounted bundle's is cut like its other prose.
 			scaffold_error: nullable(type.scaffold_error, (text) => (own ? text : untrustedLine(text))),
+			shape: cleanShape(type.shape, own),
 			fields: type.fields.map((field) => ({
 				name: UntrustedText.verbatim(field.name),
 				description: description(field.description, "types", type.name, "fields", field.name, "description"),

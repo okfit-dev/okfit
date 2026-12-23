@@ -61,7 +61,6 @@ export type { ContextResult, ContextRunOptions } from "./context/run.js";
 export { runContext } from "./context/run.js";
 export { FrontmatterEdits, UnsupportedFrontmatterError } from "./edits/FrontmatterEdits.js";
 export type { ConfigLocation, ConfigRole, Rejection, SourceState } from "./engine/configFiles.js";
-export type { DocumentShape, MissingSection } from "./engine/documentShape.js";
 export type { Engine, EngineFolderServices, EngineOptions, EngineServices } from "./engine/Engine.js";
 export { makeEngine } from "./engine/Engine.js";
 export type {
@@ -84,6 +83,7 @@ export {
 	ConfigMalformedError,
 	ConfigPathNotFoundError,
 	DocumentPathError,
+	FixWriteError,
 	InitOverwriteError,
 	MigrationWriteError,
 	MoveError,
@@ -104,6 +104,10 @@ export {
 	VerifyUnsupportedFrontmatterError,
 } from "./errors.js";
 export { describeFailure } from "./failureText.js";
+export type { AppliedFixes, ApplyFixesOptions } from "./fixes/apply.js";
+export { applyFixes } from "./fixes/apply.js";
+export type { FixRounds, FixableFile, PlannedFix } from "./fixes/plan.js";
+export { planFixes } from "./fixes/plan.js";
 export type { CodeHold, ProfileGrantView, ProfileHeld, ProfileStanding } from "./grants/held.js";
 export { HeldReason, ProfileGrantState } from "./grants/held.js";
 export type { GrantLookup, GrantOverrideValue, ProfileGrantsValue } from "./grants/reference.js";
@@ -222,6 +226,8 @@ export {
 	ContextProfileSource,
 	ContextScaffold,
 	ContextScaffoldOption,
+	ContextShape,
+	ContextShapeSection,
 	ContextTag,
 	ContextTrust,
 	ContextType,
@@ -240,6 +246,7 @@ export {
 	JsonEnvelope,
 	JsonErrorEnvelope,
 	JsonFixes,
+	JsonLintFixes,
 	JsonSecrets,
 	jsonError,
 	setDiagnostics,

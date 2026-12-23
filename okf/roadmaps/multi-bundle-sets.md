@@ -17,14 +17,14 @@ sources:
     title: The bundle set model slice 1 built.
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T17:53:41Z
+  at: 2026-12-23T21:28:30Z
 x-okfit-integrity:
   generated:
-    body: 4c549b1c6c0e73a2
+    body: 52fe8d7ade8d2431
   verified:
     by: human:spencer
-    at: 2026-12-23T18:30:05Z
-    content: abe0201e325a5433
+    at: 2026-12-23T22:36:54Z
+    content: a1089aa941abf3f2
 verified:
   - by: human:spencer
     at: 2026-12-05T23:43:52Z
@@ -34,6 +34,8 @@ verified:
     at: 2026-12-23T07:54:14Z
   - by: human:spencer
     at: 2026-12-23T18:30:05Z
+  - by: human:spencer
+    at: 2026-12-23T22:36:54Z
 ---
 
 # Several bundles, mounted bundles and visibility
@@ -178,9 +180,12 @@ Slice 4 is four pieces, designed and built one at a time, in this order.
    changes. See [VS Code Extension](../modules/vscode-extension.md) and
    [LSP](../modules/lsp.md).
 
-Routers, authoring skills and publications learn about bundles along the way. The
+The plugin's skills and agents choose the bundle for a new concept and name it, and
+drive submit and settle. How a router links into a bundle is a
+[convention](../conventions/router-links.md), and a review agent in CI has a
+[runbook](../runbooks/review-agents-in-ci.md) (issue 451; built, not released). The
 publications rule (a private bundle rendering into a public surface) stays with
-this epic, which must first say how a bundle is marked private. A mounted bundle is checked for secrets
+this epic; [the config now marks a bundle private](../decisions/private-bundles.md), and a lint reads the project's `CLAUDE.md`, `AGENTS.md` and `README.md` files (issue 735; built, not released). A mounted bundle is checked for secrets
 by the project's rules ([decision](../decisions/secrets-through-betterleaks.md)).
 
 ## Slice 5: the okfit-action repository

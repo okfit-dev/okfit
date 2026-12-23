@@ -98,7 +98,7 @@ bundle could not be loaded and `"failed"` (the envelope's own literal) when its 
 `validate --fix`'s `by_bundle.failed.message` uses too. Failure text that
 can carry untrusted data goes through `oneLine` in `renderFailure`/`printSkipped`; the engine's `failureExitCode` is the
 one exit-code reader. Every helper here that leads to a write takes a
-required `entry` (as the engine's own options do). `validate` runs on the engine's folder recipe (`makeEngine`, `resolveFolderSet`, `runEntries`: one scoped engine and one resolution of the folder per run, `--fix`'s re-run included; a `--document` is checked and handed to that engine as an open buffer by the engine's `openDocuments`, in one `DocumentOpened` event that validates nothing), so `config-local-tracked` comes from the engine's set step; the other commands still call `resolveSet` and `runSet`.
+required `entry` (as the engine's own options do). `validate` runs on the engine's folder recipe (`makeEngine`, `resolveFolderSet`, `runEntries`: one scoped engine and one resolution of the folder per run, `--fix`'s re-run included; a `--document` is checked and handed to that engine as an open buffer by the engine's `openDocuments`, in one `DocumentOpened` event that validates nothing), so `config-local-tracked` and `private-concept-named` come from the engine's set step; the other commands still call `resolveSet` and `runSet`.
 
 Exit codes: `0` clean, `1` lint/profile errors, `2` conformance errors, `3`
 infrastructure failure, `64` usage error, `130` interrupt. See `README.md`
@@ -234,6 +234,7 @@ src/
     printJson.ts                  -- printJson: the one way a command prints its JSON document (the kit's `CliFormat.printJson` on one
                                       line, `escape: "invisible"`): a bidi, zero-width or other invisible character in a path, title or
                                       config value is written as `\uXXXX`, and parses back to the same value
+    lint-fixes.ts                 -- fixLint: `lint --fix` over one bundle or a set (the engine's `applyFixes` per bundle, the text, the `lint_fixes` data); checkCodes: the `--code` refusal
     print-set.ts                  -- printSetText: validate/lint text over a set (a heading per bundle, the set's own
                                       findings under `project`, one line per not-mounted bundle); one bundle prints as before
     format.ts                     -- Format: the --format human|json GlobalFlag.Setting, attached with

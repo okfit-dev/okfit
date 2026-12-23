@@ -43,9 +43,9 @@ pnpm exec bats plugin/__test__/launchers.bats
 | Skill | Purpose |
 | --- | --- |
 | `okf-spec` | OKF v0.3 condensed reference: the conformance floor, the frontmatter field table by family, links and path fields, reserved files, the actor convention, and the changes from v0.2. |
-| `okf-authoring` | Twenty-three imperative rules for writing and editing OKF concept files under a config: what is required, what to never touch, and the actor/timestamp conventions. |
+| `okf-authoring` | Twenty-three imperative rules for writing and editing OKF concept files under a config: how to choose the bundle for a new concept, how to find the sections a type requires, what is required, what to never touch, and the actor/timestamp conventions. |
 | `okf-config` | The okfit config file: discovery order, the TOML schema table by table, lint severities, and what the `software-project` profile contributes. |
-| `okf-context` | CLAUDE.md as a thin router into the bundle, checked against `index.md` — a pointer-coverage checklist. |
+| `okf-context` | `CLAUDE.md` and `AGENTS.md` as thin routers into the project's bundles: which links load a file, what to link in a mounted bundle, what a missing mount means, and a pointer-coverage checklist against `index.md`. |
 | `okf-upgrade` | Upgrade a bundle to OKF v0.3: run `okfit validate --target 0.3`, apply the safe fixes, work through what is left, and stop for the human where trust is involved. |
 | `okf-finalize` | Branch-end sweep: reconcile touched concepts, run `okfit validate`, regenerate derived files, check CLAUDE.md pointer coverage, and report. |
 | `okf-security` | Keeps secrets and private details out of a bundle: what to write instead, what to do on finding one, what no scanner finds, and where the Betterleaks config lives. |

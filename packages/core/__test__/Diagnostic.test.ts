@@ -154,6 +154,7 @@ describe("Diagnostic", () => {
 				"reference-local-only",
 				"config-misplaced-key",
 				"config-local-tracked",
+				"private-concept-named",
 				"bundle-config-invalid",
 				"profile-unloadable",
 				"profile-contract-unsupported",

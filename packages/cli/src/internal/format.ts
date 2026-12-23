@@ -29,7 +29,7 @@ export const Format = GlobalFlag.Setting("format")({
 	flag: CliFormat.flag<"json", { readonly human: "auto" }>(["json"], {
 		aliases: { human: "auto" },
 		default: "human",
-		description: "output format: human (default) or json",
+		description: "output format: human or json",
 	}),
 });
 

@@ -52,7 +52,9 @@ bundle and leaves the pages alone.
 
 Run this loop; each step needs the one before it.
 
-1. **Discover.** Call `describe_vocabulary` (it returns `docs_presets`),
+1. **Discover.** With several bundles, call `list_bundles` first and settle
+   which bundle holds the Publications: the project's own unless the user names
+   another. Pass it as `bundle` on every tool call and `--bundle` to okfit, and name it in the report. Call `describe_vocabulary` (it returns `docs_presets`),
    then `list_concepts` for Surfaces and Publications, and
    `concept_neighbors` for what links to a source (grep the bundle only
    when the MCP server is not connected). Run `okfit validate` (as the
@@ -86,12 +88,19 @@ Run this loop; each step needs the one before it.
    Scan each Surface's `resource` location for pages that restate bundle
    facts but have no Publication, and list them as suggestions only, along
    with any unmatched Surface, for `{{agent okf-docs}}` or the main session to act on.
+   With each suggested Publication, name the bundle it belongs in: the one that
+   holds its Surface and sources.
 
 ## What this agent does NOT do
 
-- Never writes inside `okf/`. The one exception is restamping through
+- Never writes inside a bundle. The one exception is restamping through
   `okfit sync --publication`, which the CLI performs; the agent never
   edits a digest by hand.
+- Never renders a page whose Publication sits in a read-only bundle, since okfit
+  refuses the restamp there, or whose sources are in a bundle that is not
+  mounted. It reports the page as blocked.
+- Never puts facts from a private bundle on a page more people can read without
+  asking the user first.
 - Never creates a Publication or Surface itself. It reports suggestions,
   and `{{agent okf-docs}}` or the main session writes them.
 - Never edits a source concept to make a page easier to write. If a fact
