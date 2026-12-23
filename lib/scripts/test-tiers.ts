@@ -1,18 +1,19 @@
 /**
- * The vitest tiers, derived from test file names and two named lists (#639, #640).
+ * The vitest tiers, derived from test file names and three named lists (#639, #640).
  *
  * @remarks
  * `OKFIT_TEST_TIER` selects a run. `vitest.config.ts` wires these functions to the projects it lists; the rules live
  * here so they can be tested, and `packages/plugin/__test__/testTiers.test.ts` pins them.
  *
  * - No tier (a local run): every test file, at full depth.
- * - `fast` (`ci:test`): every file except the e2e files and the release-only files, at sample depth.
- * - `e2e` (`ci:test:e2e`): every `*.e2e.test.{ts,tsx}` file except the release-only ones.
+ * - `fast` (`ci:test`): every file except the e2e, release-only and okf files, at sample depth.
+ * - `e2e` (`ci:test:e2e`): every `*.e2e.test.{ts,tsx}` file except the release-only and okf ones.
  * - `release` (`ci:test:release`): the release-only files, and the depth-aware files at full depth.
+ * - `okf` (`ci:okf`, after `okf:check`): the files that read this repository's own `okf/` bundle.
  *
  * Files leave a tier by `include` and `exclude` on each project, never by a tag filter. Every test file is in exactly
- * one of `fast`, `e2e` and `release`, except a depth-aware file, which is in `fast` (sample depth) and `release` (full
- * depth).
+ * one of `fast`, `e2e`, `release` and `okf`, except a depth-aware file, which is in `fast` (sample depth) and `release`
+ * (full depth).
  *
  * A depth-aware test reads its depth from `OKFIT_TEST_DEPTH`, which the config sets from {@link depthOf}, so the
  * rule is written here once: `sample` under `fast`, `full` otherwise.
@@ -20,7 +21,7 @@
 import { globSync } from "node:fs";
 
 /** The tiers `OKFIT_TEST_TIER` names. */
-export const TIERS = ["fast", "e2e", "release"] as const;
+export const TIERS = ["fast", "e2e", "release", "okf"] as const;
 
 /** A run `OKFIT_TEST_TIER` selects. */
 export type Tier = (typeof TIERS)[number];
@@ -40,6 +41,23 @@ export const RELEASE_ONLY_TESTS: ReadonlyArray<string> = [
 	"packages/cli/__test__/e2e/packed-install.e2e.test.ts",
 	"packages/mcp/__test__/e2e/packed-install.e2e.test.ts",
 	"packages/plugin/__test__/e2e/packed-install.e2e.test.ts",
+];
+
+/**
+ * The files that read this repository's own `okf/` bundle, which only the `okf` tier runs. Repo-relative, validated
+ * to exist.
+ *
+ * @remarks
+ * The other CI lanes run with `okf/` taken out of their checkout, and are skipped when only `okf/` changed, so a test
+ * that reads the bundle and is not listed here fails there, or passes without having looked. Nothing scans for one:
+ * to find it, run the `fast` and `e2e` tiers with `okf/` removed and compare the test counts.
+ */
+export const OKF_TESTS: ReadonlyArray<string> = [
+	"packages/cli/__test__/e2e/dogfood.e2e.test.ts",
+	"packages/engine/__test__/engine/parityRepository.int.test.ts",
+	"packages/mcp/__test__/e2e/server-lifecycleBundle.e2e.test.ts",
+	"packages/profiles/__test__/CanonicalBundle.test.ts",
+	"packages/profiles/__test__/DigestBundle.test.ts",
 ];
 
 /**
@@ -100,15 +118,16 @@ export const depthOf = (tier: Tier | undefined): Depth => (tier === "fast" ? "sa
 /**
  * Refuses lists that would drop a file from every tier or run it in two.
  *
- * @throws When a listed path does not exist, a depth-aware file is also release-only, or a depth-aware file is an e2e
- * file (the `fast` tier would not run it at sample depth).
+ * @throws When a listed path does not exist, a depth-aware file is also release-only, an okf file is also in another
+ * list, or a depth-aware file is an e2e file (the `fast` tier would not run it at sample depth).
  */
 export const validateLists = (input: {
 	readonly releaseOnly: ReadonlyArray<string>;
 	readonly depthAware: ReadonlyArray<string>;
+	readonly okf: ReadonlyArray<string>;
 	readonly exists: (path: string) => boolean;
 }): void => {
-	const missing = [...input.releaseOnly, ...input.depthAware].filter((file) => !input.exists(file));
+	const missing = [...input.releaseOnly, ...input.depthAware, ...input.okf].filter((file) => !input.exists(file));
 	if (missing.length > 0) {
 		throw new Error(`the test tier lists name files that do not exist:\n  ${missing.join("\n  ")}`);
 	}
@@ -116,6 +135,12 @@ export const validateLists = (input: {
 	if (both.length > 0) {
 		throw new Error(
 			`a file is both release-only and depth-aware; a depth-aware file already runs in the release tier:\n  ${both.join("\n  ")}`,
+		);
+	}
+	const twice = input.okf.filter((file) => input.releaseOnly.includes(file) || input.depthAware.includes(file));
+	if (twice.length > 0) {
+		throw new Error(
+			`a file is also an okf file and release-only or depth-aware; only the okf tier runs an okf file:\n  ${twice.join("\n  ")}`,
 		);
 	}
 	const e2e = input.depthAware.filter(isE2e);
@@ -136,7 +161,7 @@ export interface ProjectSelection {
 /**
  * What one project runs under `tier`, or `null` to drop the project from the run.
  *
- * @param input - `files` is every test file the project has; `releaseOnly` and `depthAware` are the lists of the
+ * @param input - `files` is every test file the project has; `releaseOnly`, `depthAware` and `okf` are the lists of the
  * files the project owns; all repo-relative.
  */
 export const projectSelection = (input: {
@@ -144,21 +169,26 @@ export const projectSelection = (input: {
 	readonly files: ReadonlyArray<string>;
 	readonly releaseOnly: ReadonlyArray<string>;
 	readonly depthAware: ReadonlyArray<string>;
+	readonly okf: ReadonlyArray<string>;
 }): ProjectSelection | null => {
 	const env = { OKFIT_TEST_DEPTH: depthOf(input.tier) };
 	switch (input.tier) {
 		case undefined:
 			return { env };
 		case "fast":
-			return { exclude: [E2E_GLOB, ...input.releaseOnly], env };
+			return { exclude: [E2E_GLOB, ...input.releaseOnly, ...input.okf], env };
 		case "e2e": {
-			const include = input.files.filter((file) => isE2e(file) && !input.releaseOnly.includes(file));
+			const include = input.files.filter(
+				(file) => isE2e(file) && !input.releaseOnly.includes(file) && !input.okf.includes(file),
+			);
 			return include.length === 0 ? null : { include, env };
 		}
 		case "release": {
 			const include = [...input.releaseOnly, ...input.depthAware];
 			return include.length === 0 ? null : { include, env };
 		}
+		case "okf":
+			return input.okf.length === 0 ? null : { include: input.okf, env };
 	}
 };
 

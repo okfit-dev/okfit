@@ -5,8 +5,8 @@
 // Acceptance suite for okfit's own dogfooded okf/ bundle (decisions.md
 // F-13): a structural smoke check, not a content gate. Bundle content
 // (warnings, drift, staleness, `okfit sync` having nothing to write) is
-// checked by `pnpm okf:check` and the okf.yml workflow (#381), so ordinary
-// authoring never turns this suite red. Repo root is resolved from THIS
+// checked by `pnpm okf:check` (#381), so ordinary authoring never turns this
+// suite red. Only the okf tier runs it (lib/scripts/test-tiers.ts). Repo root is resolved from THIS
 // FILE's own location, never process.cwd(). Hermetic-sandbox exception:
 // see packages/cli/__test__/CLAUDE.md.
 

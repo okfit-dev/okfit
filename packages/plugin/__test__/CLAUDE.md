@@ -80,5 +80,5 @@ __test__/
   closure, that a non-e2e test file that builds a path to `dist/prod` from `import.meta`
   (itself or through a module it imports) is named, and that an e2e module that does has
   its package in the e2e list. A new e2e file, a
-  release-only or depth-aware file, or a bin package changes one of the lists
+  release-only, depth-aware or okf file, or a bin package changes one of the lists
   those tests read; the rules are in `okf/decisions/test-tiers.md`.

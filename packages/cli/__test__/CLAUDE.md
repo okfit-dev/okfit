@@ -139,7 +139,9 @@ __test__/
   subcommand and `@okfit/core`'s read-only `Bundle.load`. It asserts exit 0,
   zero errors, a concept-count floor, `project.md` as a `Project`, and index
   completeness -- never warnings, diagnostics, exact totals, or staleness.
-  Bundle content is gated by `pnpm okf:check` and `okf.yml` (#381).
+  Bundle content is gated by `pnpm okf:check` (#381). It reads the bundle, so it
+  is in `OKF_TESTS` (`lib/scripts/test-tiers.ts`): only the `okf` tier runs it,
+  through `pnpm ci:okf`, never `e2e`.
 - **One packed smoke, everything else on the workspace build.** The many fast cases
   here run the built bin through `runOkfit`; only
   `e2e/packed-install.e2e.test.ts` installs the packed `@okfit/cli` tarballs

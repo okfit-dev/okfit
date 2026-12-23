@@ -69,13 +69,18 @@ pnpm typecheck    # effect-tsgo tsc --noEmit per package via Turbo
 pnpm lint         # Biome
 pnpm lint:md      # markdownlint
 pnpm test         # Vitest across the monorepo: every file, full depth, whole-workspace build first
-pnpm test:fast    # OKFIT_TEST_TIER=fast: all but e2e and release-only files, sample depth (ci:test)
+pnpm test:fast    # OKFIT_TEST_TIER=fast: all but e2e, release-only and okf files, sample depth (ci:test)
 pnpm test:e2e     # OKFIT_TEST_TIER=e2e: the *.e2e.test.ts files that spawn built bins (ci:test:e2e)
 pnpm test:release # OKFIT_TEST_TIER=release: packed-install tests, full-depth fuzz (ci:test:release)
+pnpm test:okf     # OKFIT_TEST_TIER=okf: the test files that read this repository's own okf/ bundle
+pnpm ci:okf       # every check of okf/: okf:check, then the okf tier (the bot's OKF lane)
 pnpm test:bats    # BATS for plugin shell scripts
 pnpm claude       # Claude Code with the local plugin loaded
 pnpm vscode:install  # build, package, reinstall the extension locally
 ```
+
+A test that reads this repository's own `okf/` goes in a file of its own, named in
+`OKF_TESTS` (`lib/scripts/test-tiers.ts`): the other CI lanes run with `okf/` removed.
 
 Run one package's tests with `pnpm vitest run packages/core`. The tiers, the
 rules for adding a test file and the e2e children's built siblings are in
