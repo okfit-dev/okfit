@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T06:53:08Z
+  at: 2026-12-23T15:20:49Z
 x-okfit-integrity:
   generated:
-    body: 467df16e8e89a964
+    body: 902035b504370b3e
 ---
 
 # LSP
@@ -152,6 +152,13 @@ handle. On a `verified-drift` diagnostic it offers a preferred `Re-verify as
 <actor>` quick fix. The already-verified check uses the profiles package's
 `Trust.evaluate` (given the concept's `generated`, so a binding older than the
 last change is not already verified), and the Re-verify quick fix needs the `verified-drift` diagnostic, so with that lint off only `Mark verified` is offered.
+On a lint diagnostic of any Markdown file it offers `Suppress <code> on this line` and `Suppress <code> in this file`,
+which write an `okfit-disable-next-line` or an `okfit-disable-file` comment
+([Suppressions](../decisions/suppressions.md)). `features/suppressEdits.ts` tries each edit over the text and offers it only
+when the file then holds the comment and every block of it is as it was, so a line in a code block or a table gets the
+second action alone; so does a range in the frontmatter, a finding that names no place, and every finding of an `index.md`
+or a `log.md`. Both are disabled in a read-only bundle.
+
 On a `shape-section-missing` diagnostic it offers `Insert section "<Name>"`, which
 adds an empty section where the type's
 [shape](../interfaces/okfit-config-schema.md#typesnameshape) orders it. The edit

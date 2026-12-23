@@ -1888,6 +1888,50 @@
 						}
 					}
 				},
+				"suppression_unused": {
+					"type": "string",
+					"enum": [
+						"off",
+						"info",
+						"warn",
+						"error"
+					],
+					"title": "suppression-unused",
+					"description": "A code named by an okfit-disable comment suppressed no finding. A code whose level is \"off\" for the file, or whose check did not run, is not reported. Default \"warn\".",
+					"default": "warn",
+					"x-taplo": {
+						"docs": {
+							"enumValues": [
+								"Never reported.",
+								"Reported as information.",
+								"Reported as a warning.",
+								"Reported as an error."
+							]
+						}
+					}
+				},
+				"suppression_invalid": {
+					"type": "string",
+					"enum": [
+						"off",
+						"info",
+						"warn",
+						"error"
+					],
+					"title": "suppression-invalid",
+					"description": "An okfit-disable or okfit-enable comment names no code, an unknown one, or one that no comment can suppress (a conformance error, or a finding about a comment). Default \"warn\".",
+					"default": "warn",
+					"x-taplo": {
+						"docs": {
+							"enumValues": [
+								"Never reported.",
+								"Reported as information.",
+								"Reported as a warning.",
+								"Reported as an error."
+							]
+						}
+					}
+				},
 				"markdown": {
 					"type": "object",
 					"properties": {
@@ -3370,6 +3414,50 @@
 								],
 								"title": "override-unmatched",
 								"description": "A glob in the `files` of an [overrides.<id>] matches no file, or the override has neither `files` nor `kinds`, so it applies to nothing. A glob is judged against the files of the bundle, so one written for a file outside the bundle is reported too. An override that comes from the profile alone is not reported. Default \"warn\".",
+								"default": "warn",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"suppression_unused": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "suppression-unused",
+								"description": "A code named by an okfit-disable comment suppressed no finding. A code whose level is \"off\" for the file, or whose check did not run, is not reported. Default \"warn\".",
+								"default": "warn",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"suppression_invalid": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "suppression-invalid",
+								"description": "An okfit-disable or okfit-enable comment names no code, an unknown one, or one that no comment can suppress (a conformance error, or a finding about a comment). Default \"warn\".",
 								"default": "warn",
 								"x-taplo": {
 									"docs": {

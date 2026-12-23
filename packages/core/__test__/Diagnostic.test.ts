@@ -166,6 +166,8 @@ describe("Diagnostic", () => {
 				"shape-lead-missing",
 				"shape-section-words",
 				"override-unmatched",
+				"suppression-unused",
+				"suppression-invalid",
 			];
 			assert.deepStrictEqual([...codes].sort(), [...LintCode.literals].sort());
 			for (const code of codes) {

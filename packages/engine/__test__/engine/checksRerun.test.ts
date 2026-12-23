@@ -47,7 +47,8 @@ const PORTED = [
 
 /**
  * The other checks that run for every document: the load findings, `actor-email`'s concept half, profiles'
- * `verified-drift` and core's `shape`.
+ * `verified-drift` and core's `shape`. `suppressions` reads the comments of a file alone, so it runs once and an edit of prose
+ * leaves it.
  */
 const ALSO_PER_DOCUMENT = ["load-document", "actor-email-document", "verified-drift", "shape"];
 
@@ -124,7 +125,7 @@ describe("the per-document core checks, as the engine runs them", () => {
 			assert.deepStrictEqual(
 				ran.filter((entry) => !entry.startsWith("broken-links\0")),
 				[
-					...expectedRuns([...PORTED, ...ALSO_PER_DOCUMENT, ...ENGINE_PER_DOCUMENT], ["a.md", "b.md"]),
+					...expectedRuns([...PORTED, ...ALSO_PER_DOCUMENT, "suppressions", ...ENGINE_PER_DOCUMENT], ["a.md", "b.md"]),
 					...expectedRuns(PER_BUNDLE, [""]),
 				].sort(),
 			);

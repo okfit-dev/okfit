@@ -50,6 +50,7 @@ export const CORE_LINT_CHECKS: ReadonlyArray<AnyCheck> = [
 	CoreChecks.stale,
 	CoreChecks.shape,
 	CoreChecks.shapeWords,
+	CoreChecks.suppressions,
 ];
 
 /** What a run of core's lints is given besides the bundle and the config. */
@@ -124,6 +125,7 @@ export const lintOf = (
 				}
 				if (key === Facts.Outline)
 					return document?.concept === undefined ? undefined : MarkdownOutline.of(document.concept.document);
+				if (key === Facts.Suppressions) return [];
 				if (key === Facts.Shapes) {
 					return new Map(
 						Object.entries(config.types ?? {}).flatMap(([type, declaration]) => {

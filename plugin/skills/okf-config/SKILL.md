@@ -103,7 +103,7 @@ validation on the file without any further setup.
   (`HumanActorNotAllowedError`, exit 3). A person sets their own id with
   `git config okfit.actor human:<id>`, which is read before anything else.
 - `[lint]` -- one `LintLevel` (`off | info | warn | error`) per lint code,
-  snake_case keys, sixty-one in all. The defaults, in `DEFAULT_LINT` order,
+  snake_case keys, sixty-three in all. The defaults, in `DEFAULT_LINT` order,
   without the seven about a set of bundles (`reference_*`, `config_misplaced_key`,
   `config_local_tracked`, `bundle_config_invalid`):
 
@@ -163,12 +163,25 @@ validation on the file without any further setup.
   | `shape_lead_missing` | `warn` |
   | `shape_section_words` | `warn` |
   | `override_unmatched` | `warn` |
+  | `suppression_unused` | `warn` |
+  | `suppression_invalid` | `warn` |
 
   The `shape_*` keys compare a concept's body with the `shape` its type declares;
   `shape_section_words` is not checked yet. The software-project profile
   sets the other six to `off`. `override_unmatched` reports a glob
   in an override's `files` that matches no file of the bundle, and an override
   with neither `files` nor `kinds`.
+
+  A comment in a file suppresses a lint finding there:
+  `<!-- okfit-disable-next-line broken-links, markdown/line-length -- why -->`
+  for the next line that is not blank, `okfit-disable-file` for the whole file,
+  frontmatter included, and `okfit-disable` up to `okfit-enable` or the end of
+  the file. Codes are written as reports spell them, or `markdown/*` for a whole
+  namespace, and at least one is required. `suppression_unused` reports a code
+  that suppressed nothing and `suppression_invalid` one that cannot be
+  suppressed; conformance errors never can. Fix the finding before you suppress
+  it. In an `index.md` use an override with `kinds = ["index"]` instead, since
+  `okfit sync --index` rewrites the file and drops the comment.
 
   `walk_unreadable` is a bundle directory the walk could not read (its
   files are left out); a file is never `walk_unreadable`. `read_changed` is

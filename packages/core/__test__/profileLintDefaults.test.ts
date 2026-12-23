@@ -53,6 +53,8 @@ describe("which core codes a profile may default", () => {
 			"actor_email",
 			"scaffold_invalid",
 			"override_unmatched",
+			"suppression_unused",
+			"suppression_invalid",
 		] as const) {
 			assert.isFalse(PROFILE_MAY_DEFAULT[key], key);
 		}

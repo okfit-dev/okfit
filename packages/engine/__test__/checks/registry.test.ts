@@ -57,6 +57,7 @@ describe("the registry", () => {
 			CoreChecks.stale,
 			CoreChecks.shape,
 			CoreChecks.shapeWords,
+			CoreChecks.suppressions,
 			Provenance.bodyCheck,
 			Provenance.gitCheck,
 			Trust.check,
@@ -106,7 +107,12 @@ describe("the registry", () => {
 		assert.strictEqual(rankOf("scaffold-invalid"), rankOf("override-unmatched") + 1);
 		// The shape codes follow every older one.
 		assert.strictEqual(rankOf("shape-section-missing"), rankOf("stale") + 1);
-		assert.strictEqual(rankOf("shape-section-words"), LINT_CODE_ORDER.length - 1);
+		// What is said about the comments follows what they were judged by.
+		assert.deepStrictEqual(LINT_CODE_ORDER.slice(-3), [
+			"shape-section-words",
+			"suppression-unused",
+			"suppression-invalid",
+		]);
 	});
 
 	it("places a core-owned family after every other finding, in the families' own order, so a new one moves nothing", () => {

@@ -487,8 +487,11 @@ export const resolveActor = (handle: SessionHandle): Effect.Effect<string, EditF
  *
  * @public
  */
-export const versionedEdit = (uri: string, target: EditTarget, edits: ReadonlyArray<TextEdit>): WorkspaceEdit =>
-	LspEdit.workspace(uri, target.version, edits);
+export const versionedEdit = (
+	uri: string,
+	target: Pick<EditTarget, "version">,
+	edits: ReadonlyArray<TextEdit>,
+): WorkspaceEdit => LspEdit.workspace(uri, target.version, edits);
 
 /** The `NotCurrent` message for each `kind`: blocked, future and near-future each name a different next step. */
 const describeNotCurrent = (failure: Extract<EditFailure, { readonly _tag: "NotCurrent" }>): string => {

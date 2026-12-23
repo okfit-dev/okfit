@@ -7,7 +7,7 @@ resource: ../../packages/core/src/OkfitConfig.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T09:04:03Z
+  at: 2026-12-23T15:20:49Z
 tags:
   - architecture
 verified:
@@ -51,7 +51,7 @@ verified:
     at: 2026-12-23T07:54:14Z
 x-okfit-integrity:
   generated:
-    body: f18b7a85b6176334
+    body: 9dcfac813652d406
   verified:
     by: human:spencer
     at: 2026-12-23T07:54:14Z
@@ -325,7 +325,7 @@ A config that fails decode is reported as `malformed config <path>: <key>:
 
 ## Lint severities
 
-The sixty-one default lint codes (the twenty-eight below, the ten that OKF v0.3 support added, listed after them, `non_concept_unlisted`, the three described after it, `scaffold_invalid`, `override_unmatched`, the three about a profile, the seven `shape_*` codes and the seven bundle-set codes, all in this section): `broken_links`, `missing_index`,
+The sixty-three default lint codes (the twenty-eight below, the ten that OKF v0.3 support added, listed after them, `non_concept_unlisted`, the three described after it, `scaffold_invalid`, `override_unmatched`, the three about a profile, the seven `shape_*` codes, the two about suppression comments and the seven bundle-set codes, all in this section): `broken_links`, `missing_index`,
 `footnote_source_unknown`, `footnote_undefined`, `log_frontmatter`, `config_unknown_key`,
 `walk_unreadable` (a directory could not be read while walking), `read_changed` (a file was replaced while it was being read, so it is left out of that load: try again; output derived from the changed file is held back), `generated_at_drift`, `source_resource_missing`, `generated_missing`,
 `surface_unmatched`, `verified_before_change` and `verified_drift` default `warn`;
@@ -369,6 +369,12 @@ one was found, if any. `shape_section_order` (`info`): a section sits out of the
 title where `lead = "required"`. `shape_section_words` (`warn`) is planned: the key is accepted and nothing raises the code yet.
 A missing section or lead is reported at the title's heading and the others at the heading they are about. Drafts are
 checked like any other concept.
+
+`suppression_unused` and `suppression_invalid` (both default `warn`, never a profile's to default) are about
+[okfit's suppression comments](../decisions/suppressions.md). The first reports a code a comment names that suppressed
+nothing; the second a comment that names no code, a code that does not exist, or a code no comment can cover, and a comment
+whose name starts like one of okfit's and is none of them. No comment suppresses either: set the key, in `[lint]` or in an
+override.
 
 `status_missing` defaults `off`, because the spec reads an absent `status`
 as `stable` and core keeps no opinion about it -- the software-project

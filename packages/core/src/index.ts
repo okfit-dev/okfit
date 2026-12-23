@@ -196,6 +196,14 @@ export type {
 export { Shape } from "./Shape.js";
 export { Source, UsageWindow } from "./Source.js";
 export { DerivedStatus, Status } from "./Status.js";
+export type {
+	Suppression,
+	SuppressionIssue,
+	SuppressionKind,
+	SuppressionRules,
+	SuppressionTarget,
+} from "./Suppressions.js";
+export { Suppressions } from "./Suppressions.js";
 export { Timestamp } from "./Timestamp.js";
 export type { ValidationReport } from "./Validate.js";
 export { LINT_CODE_ORDER, Validate, loadTimeLint } from "./Validate.js";

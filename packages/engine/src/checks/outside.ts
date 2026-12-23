@@ -10,6 +10,12 @@ import { confinedReal } from "../validate/repository.js";
 
 /** The revision of a root that is in no git work tree: every read of it answers the same. */
 const OUTSIDE = "outside";
+/** What a revision starts with when git could not answer. */
+const UNAVAILABLE = "unavailable:";
+
+/** Whether git had nothing to say at `revision`: the root is in no repository, or git could not answer. @internal */
+export const isWithoutGit = (revision: string | undefined): boolean =>
+	revision === OUTSIDE || revision?.startsWith(UNAVAILABLE) === true;
 
 /** The members of the kit's `Git` service {@link GitFacts} answers, each cached per git revision. */
 const GIT_MEMBERS = [
@@ -285,7 +291,7 @@ export const makeOutside = (env: OutsideEnv): Outside => {
 				if (Option.isSome(found) && found.value instanceof RepositoryConfigRefusedError)
 					return Effect.fail(found.value);
 				return Effect.logWarning("the git revision could not be read", cause).pipe(
-					Effect.map(() => `unavailable:${++unavailable}`),
+					Effect.map(() => `${UNAVAILABLE}${++unavailable}`),
 				);
 			}),
 		);

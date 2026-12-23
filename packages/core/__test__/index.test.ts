@@ -21,6 +21,7 @@ const VALUES = [
 	"IntegrityVerified",
 	"Verification",
 	"Status",
+	"Suppressions",
 	"AttestedComputation",
 	"ComputationAttester",
 	"ComputationExecutor",

@@ -220,7 +220,8 @@ src/
                                 `shape` under `Equal.equals`, so a prose or offset-only edit leaves it and the checks that read it) are made on
                                 first read, from the parse, and released before it. `markdown[root\0file]` (`Facts.Markdown`: the text and the parse of
                                 any Markdown file, concept or not) is made on first read from the text, reuses a concept's own document, is
-                                equal while the text is, and is released before the parse and the text. A `full` step
+                                equal while the text is, and is released before the parse and the text. `suppressions[root\0file]` (`Facts.Suppressions`) is the `okfit-disable*` comments
+                                of that parse, empty without a parse when the text names none. A `full` step
                                 reads the whole bundle (`Bundle.read`); an `edit` step re-reads only the files touched since the
                                 root was last read (`Bundle.readFile`) and reads the whole bundle when it has nothing to go on.
                                 Reads go through the overlay file system
@@ -274,7 +275,7 @@ src/
                                 runner sweeps the ones no result is made from, of those made or left by a pair since the last sweep; `Runner.stats().held.fileFacts` counts them),
                                 registry.ts (BUILTIN_CHECKS: the two load-time checks (`load-walk`, `load-document`), then core's checks in `LINT_CODE_ORDER` (`broken-links`, the
                                 per-document lints, the bundle-level ones: `config-unknown-key`, `config-okf-version-stale`, `override-unmatched`, `scaffold-invalid` (reads `Facts.Scaffolds`), both halves of `actor-email`,
-                                `missing-index`; last `stale`, `shape` and the planned `shape-words`) and profiles' two `generated-at-drift` checks, `Provenance.bodyCheck` and `Provenance.gitCheck`, then profiles' `Trust.check` (`verified-drift`), then engineChecks.ts's four (see below), last core's `markdown`; a root's checks are these plus its loaded profile's `checks` (`profileChecksOf`; software-project's `publications`), validated when first seen (an id in both lists is a defect), pruned and released with the root's other results when the profile changes;
+                                `missing-index`; last `stale`, `shape`, the planned `shape-words` and `suppressions`, whose codes the runner gives) and profiles' two `generated-at-drift` checks, `Provenance.bodyCheck` and `Provenance.gitCheck`, then profiles' `Trust.check` (`verified-drift`), then engineChecks.ts's four (see below), last core's `markdown`; a root's checks are these plus its loaded profile's `checks` (`profileChecksOf`; software-project's `publications`), validated when first seen (an id in both lists is a defect), pruned and released with the root's other results when the profile changes;
                                 PRODUCER_ORDER: core's LINT_CODE_ORDER then `generated-at-drift`, the order of a file's findings in a report;
                                 rankOf(code, checkId): the load-time codes all rank -1, ahead of every producer, so a file's load findings lead
                                 it in the load's order; core's codes (and `generated-at-drift`) rank by code; the trailing checks (`verified-drift`,
@@ -325,6 +326,8 @@ src/
                                   `off` at its configured severity, its cause logged and its span ended as a failure or a
                                   defect; a diagnostic of an undeclared code is dropped for one such diagnostic; on an `edit`
                                   event an opaque result withholds the diagnostics of a file whose parse moved since it ran
+                                - `diagnosticsOf` applies the suppression comments last (`applyComments`), after an `edit` event's withholding; a report
+                                  with comments is never kept, and one with none takes the path it always took. A finding `aboutCheck` made is never suppressed
                                 The engine runs it after each step and merges the diagnostics into the published
                                 `RunResult.report.lint`: a step's lint is the runner's diagnostics and nothing else
   facts/

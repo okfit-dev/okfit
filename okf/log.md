@@ -77,6 +77,7 @@
 * Updated okfit bundles submit carries a checkout's edits to its knowledge repository by the flow it declares, one pull request in flight per checkout
 * Updated okfit's own frontmatter keys carry the x-okfit- prefix
 * Added A regular expression in a markdown rule's settings can hang okfit
+* Added A comment in a document suppresses lint findings, never conformance ones, and one that suppresses nothing is reported
 
 ## 2026-12-22
 

@@ -10,8 +10,9 @@ import type {
 	RefreshAnswer,
 	RefreshPolicy,
 	ResolvedSeverity,
+	Suppression,
 } from "@okfit/core";
-import { Diagnostic, DiskFacts, Facts, GitFacts, Profile } from "@okfit/core";
+import { CoreChecks, Diagnostic, DiskFacts, Facts, GitFacts, LintCode, Profile, Suppressions } from "@okfit/core";
 import { RepositoryConfigRefusedError } from "@okfit/profiles";
 import { Cause, Context, DateTime, Duration, Effect, FileSystem, Option, Path } from "effect";
 import { checkFailureMessage } from "../checkFailure.js";
@@ -30,7 +31,7 @@ import { makeConfigFacts } from "./configFacts.js";
 import { EngineFacts, citedNamesOf, sameCitedReferences, sameReferenceContext } from "./engineFacts.js";
 import { makeFileFacts, readsKinds, severityAtFile } from "./fileFacts.js";
 import type { GitUsage, Outside } from "./outside.js";
-import { makeOutside } from "./outside.js";
+import { isWithoutGit, makeOutside } from "./outside.js";
 import { profileChecksOf, rankOf, withoutDisabled } from "./registry.js";
 import type { CodeScope } from "./severity.js";
 import { configuredScope, isConfigurableCode, offEverywhere } from "./severity.js";
@@ -419,6 +420,13 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			},
 		],
 		[
+			Facts.Suppressions,
+			(root, file) => {
+				if (file === undefined) throw new Error("Facts.Suppressions is read for a document-scope run");
+				return documents.suppressions(root, file);
+			},
+		],
+		[
 			Facts.MarkdownSettings,
 			(root, file) => {
 				if (file === undefined) throw new Error("Facts.MarkdownSettings is read for a document-scope run");
@@ -745,12 +753,16 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		ids: ReadonlyArray<string>;
 	}
 
-	/** One result's diagnostics, each with what the order of a report needs. */
-	interface Entry {
+	/** A diagnostic with what the order of a report needs. */
+	interface Placed {
 		readonly diagnostic: Diagnostic;
 		readonly file: string;
 		readonly check: number;
 		readonly rank: number;
+	}
+
+	/** One of a stored result's diagnostics. */
+	interface Entry extends Placed {
 		readonly stored: StoredResult;
 	}
 
@@ -1084,6 +1096,9 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 	 */
 	const plain = (check: AnyCheck, text: string): string => (builtinChecks.has(check) ? text : plainLine(text));
 
+	/** The findings {@link aboutCheck} made, which no comment suppresses. */
+	const aboutChecks = new WeakSet<Diagnostic>();
+
 	/**
 	 * An error finding about the check itself, under the first of its codes that is not `off` in `file`, at that code's
 	 * severity there (`error` for a code that has no lint entry, or when every one is `off`). A bundle check whose codes are
@@ -1097,12 +1112,14 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		const code =
 			check.codes.find((candidate) => severityIn(root, candidate, file) !== "off") ?? (check.codes[0] as string);
 		const resolved = severityIn(root, code, file);
-		return Diagnostic.make({
+		const made = Diagnostic.make({
 			file: file ?? "",
 			code: code as Diagnostic["code"],
 			severity: resolved === undefined || resolved === "off" ? "error" : resolved,
 			message,
 		});
+		aboutChecks.add(made);
+		return made;
 	};
 
 	/**
@@ -1367,7 +1384,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		}));
 	};
 
-	const inReportOrder = (a: Entry, b: Entry): number =>
+	const inReportOrder = (a: Placed, b: Placed): number =>
 		a.rank - b.rank || (a.file === b.file ? 0 : a.file < b.file ? -1 : 1) || a.check - b.check;
 
 	/**
@@ -1396,6 +1413,109 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			report.output = undefined;
 		}
 		return report;
+	};
+
+	/**
+	 * Whether no comment can be called unused for a code of `check`, whatever the file: the check does not run here
+	 * (planned, switched off by the front end, or a profile's whose code did not load), has not run yet for some document,
+	 * failed for one, or asked git where there is no repository or no answer.
+	 */
+	const isUnsettled = (table: RootTable, check: AnyCheck): boolean => {
+		if (check.status !== "implemented") return true;
+		for (const pair of table.pairs.values()) {
+			if (pair.check !== check) continue;
+			const source = table.stored.get(pair.key);
+			const stored = source === undefined ? undefined : facts.current(source);
+			if (stored === undefined || stored.failed || isWithoutGit(stored.gitRevision)) return true;
+		}
+		return false;
+	};
+
+	/**
+	 * The report with the comments of its files applied: `entries` without what a comment suppresses, and what the comments
+	 * themselves earn, in report order. `withheld` is what an `edit` event leaves out: it was read from other text, so its
+	 * places say nothing about which comment covers it, and no comment for its code is called unused in its file. A finding
+	 * about a check itself (it failed) is never suppressed.
+	 */
+	const applyComments = (
+		root: string,
+		entries: ReadonlyArray<Entry>,
+		withheld: ReadonlyArray<Entry>,
+		comments: ReadonlyMap<string, ReadonlyArray<Suppression>>,
+	): ReadonlyArray<Diagnostic> => {
+		const table = tableOf(root);
+		const rc = checksOf(root);
+		const inputs = Option.getOrUndefined(facts.current(env.inputsOf(root)));
+		const manifest = Option.getOrUndefined(inputs?.profile ?? Option.none())?.manifest;
+		const named = inputs?.config.bundle?.profile;
+		const codes = new Set<string>([
+			...LintCode.literals,
+			...CoreChecks.markdown.codes,
+			...(manifest === undefined
+				? []
+				: Object.keys(manifest.codes ?? {}).map((local) => Profile.qualify(manifest.profile.name, local))),
+		]);
+		const registered = new Set(rc.all.flatMap((check) => check.codes));
+		const judge = rc.active.find((check) => check.id === CoreChecks.suppressions.id);
+		// Asked of a check at most once, and only for a code some comment names in vain: it looks at every result of the check.
+		const unsettled = new Map<AnyCheck, boolean>();
+		const isJudged = (check: AnyCheck): boolean => {
+			const held = unsettled.get(check) ?? isUnsettled(table, check);
+			unsettled.set(check, held);
+			return !held;
+		};
+
+		const inFile = new Map<string, Array<Diagnostic>>();
+		for (const { diagnostic } of entries) {
+			if (!comments.has(diagnostic.file) || aboutChecks.has(diagnostic)) continue;
+			const held = inFile.get(diagnostic.file);
+			if (held === undefined) inFile.set(diagnostic.file, [diagnostic]);
+			else held.push(diagnostic);
+		}
+		const moved = new Set(withheld.map(({ diagnostic }) => memberKey(diagnostic.file, diagnostic.code)));
+
+		const gone = new Set<Diagnostic>();
+		const added: Array<Placed> = [];
+		for (const [file, held] of comments) {
+			const { suppressed, issues } = Suppressions.apply(held, inFile.get(file) ?? [], {
+				codes,
+				isOff: (code) => severityIn(root, code, file) === "off",
+				isSettled: (code) => {
+					// Core's codes with no check are the config's own, which are never about a document; a profile's is a code
+					// whose check did not load.
+					if (Profile.isProfileCode(code) && !registered.has(code)) return false;
+					return (
+						!moved.has(memberKey(file, code)) && rc.all.every((check) => !check.codes.includes(code) || isJudged(check))
+					);
+				},
+				profileMissing: manifest === undefined && named !== undefined && named !== "none",
+			});
+			for (const diagnostic of suppressed) gone.add(diagnostic);
+			if (judge === undefined) continue;
+			const given = issues.map((issue) => Diagnostic.make({ file, severity: "warning", ...issue }));
+			for (const diagnostic of atConfiguredSeverity(root, given))
+				added.push({
+					diagnostic,
+					file,
+					check: rc.order.get(judge.id) ?? 0,
+					rank: rankOf(diagnostic.code, judge.id),
+				});
+		}
+		const left: ReadonlyArray<Placed> =
+			gone.size === 0 ? entries : entries.filter(({ diagnostic }) => !gone.has(diagnostic));
+		return (added.length === 0 ? left : [...left, ...added].toSorted(inReportOrder)).map(
+			({ diagnostic }) => diagnostic,
+		);
+	};
+
+	/** The suppression comments of each of the root's files that has any. */
+	const commentsOf = (root: string): ReadonlyMap<string, ReadonlyArray<Suppression>> => {
+		const comments = new Map<string, ReadonlyArray<Suppression>>();
+		for (const file of tableOf(root).scoped) {
+			const held = valueIn(documents.suppressions(root, file));
+			if (held.length > 0) comments.set(file, held);
+		}
+		return comments;
 	};
 
 	return {
@@ -1431,12 +1551,16 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		diagnosticsOf: (root, tier) => {
 			const report = reportOf(root);
 			const sorted = report.sorted ?? [];
+			const comments = commentsOf(root);
 			// On the `edit` tier a result kept from before a keystroke withholds what it says about a file that keystroke changed.
 			if (tier === "edit") {
-				return sorted
-					.filter((entry) => !movedSince(root, entry.stored, entry.diagnostic.file))
-					.map((entry) => entry.diagnostic);
+				const withheld = new Set(sorted.filter((entry) => movedSince(root, entry.stored, entry.diagnostic.file)));
+				const shown = withheld.size === 0 ? sorted : sorted.filter((entry) => !withheld.has(entry));
+				return comments.size === 0
+					? shown.map((entry) => entry.diagnostic)
+					: applyComments(root, shown, [...withheld], comments);
 			}
+			if (comments.size > 0) return applyComments(root, sorted, [], comments);
 			report.output ??= sorted.map((entry) => entry.diagnostic);
 			return report.output;
 		},
