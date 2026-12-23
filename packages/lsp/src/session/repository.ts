@@ -170,17 +170,18 @@ export const makeRepositoryDocuments = (
 				}).pipe(Effect.provideContext(context)),
 		});
 
+		/** Whether some folder's globs select the document; git may still ignore it. */
+		const isSelected = (at: string): boolean => [...scopes.values()].some((scope) => scope.candidate(at) !== undefined);
+
 		/** Whether a document is open that some folder's globs select. */
-		const isWanted = (): boolean =>
-			[...open.keys()].some((at) => [...scopes.values()].some((scope) => scope.candidate(at) !== undefined));
+		const isWanted = (): boolean => [...open.keys()].some(isSelected);
 
 		/**
 		 * After the folders changed: a document none selects any more is taken back now, before a bundle that holds it publishes
 		 * for it, and the rest are listed and judged again.
 		 */
 		const rescoped = Effect.gen(function* () {
-			for (const [at, held] of [...open])
-				if (![...scopes.values()].some((scope) => scope.candidate(at) !== undefined)) yield* takeBack(at, held);
+			for (const [at, held] of [...open]) if (!isSelected(at)) yield* takeBack(at, held);
 			if (isWanted()) yield* scheduler.schedule("full");
 		});
 
@@ -212,7 +213,7 @@ export const makeRepositoryDocuments = (
 						held.text = text;
 						held.version = version;
 					}
-					if (![...scopes.values()].some((scope) => scope.candidate(at) !== undefined)) return Effect.void;
+					if (!isSelected(at)) return Effect.void;
 					return scheduler.schedule(held === undefined ? "full" : "edit");
 				}),
 			forget: (at) =>

@@ -119,7 +119,7 @@ export interface OverrideSelectors {
 	 * Set when the project also lints files outside every bundle (`[markdown] files`): a glob may then be written for one of
 	 * those, which a bundle's check does not see.
 	 */
-	readonly repository?: boolean;
+	readonly outside?: boolean;
 }
 
 /**

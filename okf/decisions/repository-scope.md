@@ -25,10 +25,10 @@ sources:
     title: The ticket for the text.
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T23:37:37Z
+  at: 2026-12-23T23:54:21Z
 x-okfit-integrity:
   generated:
-    body: c956c1687ac66781
+    body: dc448af92a594d19
 ---
 
 # Markdown outside the bundles is linted only where the project's config asks
@@ -62,7 +62,7 @@ concept: no front matter, link or secret check runs on it.
 The command line, the fixes, the editor's buffers and `lint_text` all ask it.
 
 **Only `okfit lint` reports the files.** `validate`, `validate_bundle` and the plugin's hook are about bundles. The findings come under a
-heading of their own after the bundles, and in JSON without a `bundle`, with a `repository` key that says how many files were
+heading of their own after the bundles, and in JSON without a `bundle`, with an `outside` key that says how many files were
 read and which could not be. A file that is over 1 MiB, unreadable or unparsable is named and does not change the exit code.
 A target may be a path or a glob of such files; when all are, no bundle is run. `--bundle` leaves the scope out.
 

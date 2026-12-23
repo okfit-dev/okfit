@@ -114,7 +114,7 @@ export const setEnvelope = (input: {
 	/** What `lint --fix` did; omitted from the envelope when absent. */
 	readonly lintFixes?: JsonLintFixes;
 	/** The files outside every bundle the run covered; omitted from the envelope when absent. */
-	readonly repository?: JsonRepository;
+	readonly outside?: JsonRepository;
 	readonly distribution?: Distribution;
 }): JsonEnvelope => {
 	const { set, result, collected } = input;
@@ -138,7 +138,7 @@ export const setEnvelope = (input: {
 		...(input.target === undefined ? {} : { target: input.target }),
 		...(input.fixes === undefined ? {} : { fixes: input.fixes }),
 		...(input.lintFixes === undefined ? {} : { lintFixes: input.lintFixes }),
-		...(input.repository === undefined ? {} : { repository: input.repository }),
+		...(input.outside === undefined ? {} : { outside: input.outside }),
 		...(input.distribution === undefined ? {} : { distribution: input.distribution }),
 	});
 };

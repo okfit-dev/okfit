@@ -106,11 +106,10 @@ describe("a check that reads any Markdown document", () => {
 
 describe("override-unmatched in a project that lints repository files", () => {
 	const layout = { files: ["a.md"], indexDirs: new Set([""]), readChangedIndexes: new Set<string>() };
-	const messages = (prefix: string, files: ReadonlyArray<string>, repository: boolean) =>
-		overrideUnmatchedFindings(
-			{ prefix, entries: [{ id: "o", files }], ...(repository ? { repository } : {}) },
-			layout,
-		).map(({ message }) => message);
+	const messages = (prefix: string, files: ReadonlyArray<string>, outside: boolean) =>
+		overrideUnmatchedFindings({ prefix, entries: [{ id: "o", files }], ...(outside ? { outside } : {}) }, layout).map(
+			({ message }) => message,
+		);
 
 	it("judges only the globs written inside the bundle", () => {
 		const globs = ["README.md", "**/CHANGELOG.md", "okf/gone.md", "./okf/a.md"];

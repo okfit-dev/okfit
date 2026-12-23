@@ -21,8 +21,8 @@ import { usageError } from "./validate-usage.js";
 /** One entry of the envelope's `lint_fixes.bundles`. */
 type BundleFixes = JsonLintFixes["bundles"][number];
 
-/** The envelope's `lint_fixes.repository`: the files outside every bundle. */
-type RepositoryFixes = NonNullable<JsonLintFixes["repository"]>;
+/** The envelope's `lint_fixes.outside`: the files outside every bundle. */
+type RepositoryFixes = NonNullable<JsonLintFixes["outside"]>;
 
 const namespaceOf = (code: string): string | undefined => (code.includes("/") ? code.split("/", 1)[0] : undefined);
 

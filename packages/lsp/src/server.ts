@@ -207,24 +207,21 @@ const serveUnder = (
 		};
 		const forgetWarmup = (root: string): Effect.Effect<void> =>
 			Effect.suspend(() => conceptsBox.forgetWarmup?.(root) ?? Effect.void);
-		const repository = yield* makeRepositoryDocuments(traced, { delay, maxWait });
+		const outside = yield* makeRepositoryDocuments(traced, { delay, maxWait });
 		const registry = yield* makeSessionRegistry({
 			delay,
 			maxWait,
 			// A resolution may have moved the profile files; the client is asked in a fiber of its own, never in the caller's.
 			onResolve: (folder, resolution, rejections) =>
 				Effect.andThen(
-					Effect.andThen(
-						publisher.publishSet(folder, resolution, rejections),
-						repository.onResolve(folder, resolution),
-					),
+					Effect.andThen(publisher.publishSet(folder, resolution, rejections), outside.onResolve(folder, resolution)),
 					Effect.forkIn(
 						Effect.suspend(() => watchersBox.sync ?? Effect.void),
 						serveScope,
 					),
 				),
 			onSetChanged: (folder) => notifyBundleChanged(traced, folder, "set"),
-			onFolderDropped: (folder) => Effect.andThen(publisher.clearSet(folder), repository.onFolderDropped(folder)),
+			onFolderDropped: (folder) => Effect.andThen(publisher.clearSet(folder), outside.onFolderDropped(folder)),
 			// A root whose entry changed, or whose config an event accepted, is warmed up afresh by the next `okfit/concepts`.
 			onEntryChanged: (handle) => forgetWarmup(handle.bundleRoot),
 			onConfigAccepted: (handle) => forgetWarmup(handle.bundleRoot),
@@ -236,7 +233,7 @@ const serveUnder = (
 					forgetWarmup(handle.bundleRoot),
 				),
 		});
-		const feature = yield* makeDiagnosticsFeature(registry, repository);
+		const feature = yield* makeDiagnosticsFeature(registry, outside);
 		memoryBox.documents = feature.documents;
 		linksBox.registry = registry;
 
@@ -339,7 +336,7 @@ const serveUnder = (
 		yield* registerBundles(traced, registry);
 		yield* registerCodeActions(traced, registry, feature.documents, {
 			disabledSupport: () => capabilityBox.disabledSupport,
-			repository,
+			outside,
 		});
 		yield* registerCommands(traced, registry, feature.documents);
 		yield* registerInlayHints(traced, registry, feature.documents);
@@ -355,7 +352,7 @@ const serveUnder = (
 				yield* Deferred.await(drained);
 				const handles = yield* registry.sessions;
 				yield* Effect.forEach(handles, (handle) => handle.scheduler.settle, { discard: true });
-				yield* repository.settle;
+				yield* outside.settle;
 			}),
 		);
 

@@ -138,7 +138,7 @@ export interface CodeActionOptions {
 	 */
 	readonly disabledSupport?: () => boolean;
 	/** The open documents outside every bundle, whose fix and suppress actions are offered for those the project lints. */
-	readonly repository?: RepositoryDocuments;
+	readonly outside?: RepositoryDocuments;
 }
 
 /**
@@ -291,7 +291,7 @@ export const registerCodeActions = (
 				const owner = Option.getOrUndefined(yield* registry.sessionAt(path));
 				if (owner !== undefined && (!path.endsWith(".md") || Option.isNone(yield* owner.session.bundle()))) return [];
 				const open = yield* owner === undefined
-					? (options?.repository?.at(path) ?? Effect.succeedNone)
+					? (options?.outside?.at(path) ?? Effect.succeedNone)
 					: documents.get(path);
 				if (Option.isNone(open)) return [];
 				const refusal = owner?.access === "read" ? readOnlyReason(owner) : undefined;
@@ -357,7 +357,7 @@ export const registerCodeActions = (
 				const fixes = yield* fixActions({
 					registry,
 					documents,
-					repository: options?.repository,
+					outside: options?.outside,
 					params,
 					uri,
 					path,

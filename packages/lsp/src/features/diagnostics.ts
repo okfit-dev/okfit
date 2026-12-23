@@ -383,13 +383,13 @@ export const makeRevalidatePublisher = (
  * also retry a folder whose config failed to load. Open-document memory
  * (`session/documents.ts`) is registry-wide, not per-folder: ownership of a
  * path shifts with the workspace folder set. A document no bundle holds is
- * given to `repository`, which publishes for one the project lints.
+ * given to `outside`, which publishes for one the project lints.
  *
  * @public
  */
 export const makeDiagnosticsFeature = (
 	registry: SessionRegistryShape,
-	repository?: RepositoryDocuments,
+	outside?: RepositoryDocuments,
 ): Effect.Effect<DiagnosticsFeature> =>
 	Effect.gen(function* () {
 		const documents = yield* makeDocumentMemory();
@@ -403,10 +403,10 @@ export const makeDiagnosticsFeature = (
 					unserved.delete(event.path);
 					const found = yield* registry.sessionFor(event.path, { resolve: true });
 					if (Option.isNone(found.handle)) {
-						if (event.kind === "save") return yield* repository?.refresh ?? Effect.void;
-						return yield* repository?.record(event.path, event.text, event.version) ?? Effect.void;
+						if (event.kind === "save") return yield* outside?.refresh ?? Effect.void;
+						return yield* outside?.record(event.path, event.text, event.version) ?? Effect.void;
 					}
-					yield* repository?.forget(event.path) ?? Effect.void;
+					yield* outside?.forget(event.path) ?? Effect.void;
 					const { session, scheduler } = found.handle.value;
 					// One file, one key: a document reached through a link is kept under the bundle root's spelling.
 					const path = found.choice?._tag === "Chosen" ? found.choice.path : event.path;
@@ -425,10 +425,10 @@ export const makeDiagnosticsFeature = (
 				}
 				if (Option.isNone(owner)) {
 					return yield* (event.kind === "change"
-						? repository?.record(event.path, event.text, event.version)
-						: repository?.forget(event.path)) ?? Effect.void;
+						? outside?.record(event.path, event.text, event.version)
+						: outside?.forget(event.path)) ?? Effect.void;
 				}
-				yield* repository?.forget(event.path) ?? Effect.void;
+				yield* outside?.forget(event.path) ?? Effect.void;
 				const { session, scheduler } = owner.value;
 				const path = respellUnder(owner.value.bundleRoot, owner.value.entry.realRoot, event.path);
 				if (event.kind === "change") {
@@ -447,7 +447,7 @@ export const makeDiagnosticsFeature = (
 				// A config file that changed or vanished is one window event: a config that fails to load keeps its last good
 				// value and is published on the file, one that loads installs fresh handles for the roots it changed.
 				yield* registry.configChanged(paths);
-				yield* repository?.refresh ?? Effect.void;
+				yield* outside?.refresh ?? Effect.void;
 				// A set can also change without any config file being touched: a bundle or checkout that came or went, or a
 				// folder whose set failed to resolve (fixing its config, or anything under it, retries it).
 				const failed = yield* registry.failed;

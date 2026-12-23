@@ -72,7 +72,7 @@ describe("okfit lint over the files outside the bundles", () => {
 		Effect.gen(function* () {
 			const { run } = yield* inSandbox(PROJECT);
 			const envelope = envelopeOf(yield* run("--format", "json"));
-			assert.deepStrictEqual(envelope.repository, { files: 2, unread: [] });
+			assert.deepStrictEqual(envelope.outside, { files: 2, unread: [] });
 			assert.deepStrictEqual(placesOf(envelope), [
 				[undefined, "README.md"],
 				[undefined, "docs/guide.md"],
@@ -88,7 +88,7 @@ describe("okfit lint over the files outside the bundles", () => {
 			const scoped = yield* inSandbox(PROJECT);
 			for (const ran of [plain.run("--format", "json"), scoped.run("--bundle", "okf", "--format", "json")]) {
 				const envelope = envelopeOf(yield* ran);
-				assert.isFalse("repository" in envelope);
+				assert.isFalse("outside" in envelope);
 				assert.deepStrictEqual(placesOf(envelope), [["okf", "a.md"]]);
 			}
 			assert.notInclude((yield* plain.run()).stderr, "outside the bundles");
@@ -139,7 +139,7 @@ describe("okfit lint --fix over the files outside the bundles", () => {
 			assert.deepStrictEqual(envelope.lint_fixes, {
 				dry_run: false,
 				bundles: [],
-				repository: {
+				outside: {
 					applied: [{ path: "README.md", codes: ["markdown/no-trailing-spaces"] }],
 					refused: [],
 					settled: true,
@@ -148,7 +148,7 @@ describe("okfit lint --fix over the files outside the bundles", () => {
 			assert.strictEqual(yield* read("okf/a.md"), page("One. "));
 			assert.strictEqual(yield* read("docs/guide.md"), DIRTY);
 			const bundleOnly = envelopeOf(yield* run("a", "--fix", "--format", "json"));
-			assert.isFalse("repository" in (bundleOnly.lint_fixes ?? {}));
+			assert.isFalse("outside" in (bundleOnly.lint_fixes ?? {}));
 			assert.strictEqual(yield* read("docs/guide.md"), DIRTY);
 		}),
 	);

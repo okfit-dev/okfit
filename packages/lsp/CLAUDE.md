@@ -648,7 +648,7 @@ The action set, in order, after any migration quick fix:
   offered once. In a read-only bundle it is disabled with `readOnlyReason`
   (`__test__/features/fixActions.test.ts`, `insertSection.test.ts`).
 - The fix, fix-all and suppress actions are also given in an open document of the repository scope
-  (`CodeActionOptions.repository`), except that an `.mdx` file has no suppress action.
+  (`CodeActionOptions.outside`), except that an `.mdx` file has no suppress action.
 - **Fix all** (`source.fixAll.okfit`), only when `context.only` names the kind or a prefix of
   it: the engine's `planFixes` over `fixesIn`, safe fixes only, as one edit; none when they
   never settle.

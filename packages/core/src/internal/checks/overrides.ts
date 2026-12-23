@@ -26,7 +26,7 @@ export const overrideUnmatchedFindings = (
 		return set === undefined || !paths.some((path) => set.matches(path));
 	};
 	const judged = (glob: string): boolean =>
-		!glob.startsWith("!") && (overrides.repository !== true || glob.startsWith(overrides.prefix));
+		!glob.startsWith("!") && (overrides.outside !== true || glob.startsWith(overrides.prefix));
 	return overrides.entries.flatMap(({ id, files, kinds }) => {
 		const table = `[overrides.${named(id)}]`;
 		if (files === undefined) {

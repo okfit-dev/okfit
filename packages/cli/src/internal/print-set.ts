@@ -30,7 +30,7 @@ export const printSetText = Effect.fn("Cli.printSetText")(function* (options: {
 	/** The `no bundles: ...` line of a set that holds no bundle (see `noBundlesLine`), printed in place of the bundles. */
 	readonly noBundles?: string | undefined;
 	/** The findings of the files outside the bundles, printed last and not among `diagnostics`. */
-	readonly repository?: RepositoryReport | undefined;
+	readonly outside?: RepositoryReport | undefined;
 	/** The refusals an un-narrowed `--fix` would report, by bundle name. */
 	readonly refused?: ReadonlyMap<string, ReadonlyArray<{ readonly file: string; readonly code: string }>>;
 }) {
@@ -40,12 +40,12 @@ export const printSetText = Effect.fn("Cli.printSetText")(function* (options: {
 		(yield* Config.String("GITHUB_WORKSPACE").pipe(Config.option)).pipe(Option.filter((value) => value !== "")),
 	);
 	const setLevel = diagnostics.filter((d) => d.bundle === undefined);
-	const { repository } = options;
+	const { outside } = options;
 	const grouped =
 		runs.length > 1 ||
 		(!options.named && setLevel.length > 0) ||
 		// A file of the bundle and one outside it can have the same name.
-		(repository !== undefined && repository.diagnostics.length > 0);
+		(outside !== undefined && outside.diagnostics.length > 0);
 
 	const printRun = (entry: BundleEntry, run: BundleRun) =>
 		Effect.gen(function* () {
@@ -84,7 +84,7 @@ export const printSetText = Effect.fn("Cli.printSetText")(function* (options: {
 	}
 	for (const run of runs) yield* printRun(run.entry, run);
 	if (options.noBundles !== undefined) yield* Console.log(options.noBundles);
-	if (repository !== undefined) yield* printRepository({ set, report: repository, cwd, workspace });
+	if (outside !== undefined) yield* printRepository({ set, report: outside, cwd, workspace });
 
 	// #493: a hint, once per run, on stderr; not a finding, so it never changes the exit code.
 	const legacy = runs.reduce((n, run) => n + (Option.isSome(run.result) ? run.result.value.legacyKeys.length : 0), 0);

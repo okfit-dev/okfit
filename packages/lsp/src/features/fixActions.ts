@@ -65,8 +65,8 @@ const inBundle = (handle: SessionHandle, file: string) => ({
 });
 
 /** The open document at `path` that lies in no bundle, when the project lints it. */
-const repositoryTarget = (repository: RepositoryDocuments | undefined, path: string) =>
-	Effect.map(repository?.at(path) ?? Effect.succeedNone, (open): FixTarget | undefined =>
+const repositoryTarget = (outside: RepositoryDocuments | undefined, path: string) =>
+	Effect.map(outside?.at(path) ?? Effect.succeedNone, (open): FixTarget | undefined =>
 		Option.isNone(open)
 			? undefined
 			: {
@@ -173,7 +173,7 @@ const allFixed = ({ fixesIn, file, source }: FixTarget) =>
 export const fixActions = (input: {
 	readonly registry: SessionRegistryShape;
 	readonly documents: OpenDocuments;
-	readonly repository?: RepositoryDocuments | undefined;
+	readonly outside?: RepositoryDocuments | undefined;
 	readonly params: CodeActionParams;
 	readonly uri: string;
 	readonly path: string;
@@ -187,7 +187,7 @@ export const fixActions = (input: {
 		if (!quick && !all) return [];
 		const target =
 			(yield* bundleTarget(input.registry, input.documents, input.path)) ??
-			(yield* repositoryTarget(input.repository, input.path));
+			(yield* repositoryTarget(input.outside, input.path));
 		if (target === undefined) return [];
 		const { refusal, source, bom } = target;
 		if (refusal !== undefined && !input.disabledSupport) return [];

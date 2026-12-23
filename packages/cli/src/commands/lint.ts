@@ -119,8 +119,8 @@ export const lintCommand = Command.make(
 				const ask = yield* askRepository(project, input.targets, cwd);
 				const result = ask.only ? noBundleRun(set) : yield* runSet({ set, bundles: selected, now, tier });
 				yield* targetsAgree(project, ask.targets, cwd, result.runs);
-				const repository = ask.listed === undefined ? undefined : yield* lintRepository(set, ask.listed);
-				return { project, ask, result, repository, lintFixes: undefined as JsonLintFixes | undefined };
+				const outside = ask.listed === undefined ? undefined : yield* lintRepository(set, ask.listed);
+				return { project, ask, result, outside, lintFixes: undefined as JsonLintFixes | undefined };
 			});
 
 			const fixing = Effect.fnUntraced(function* (tier: RevalidateTier) {
@@ -145,13 +145,13 @@ export const lintCommand = Command.make(
 					? { fixes: { dry_run: input.dryRun, bundles: [] }, stale: false }
 					: yield* fixLint({ ...how, engine, result, targets: ask.targets, cwd, now, tier });
 				const { listed } = ask;
-				const outside = listed === undefined ? undefined : yield* fixOutside({ ...how, listed });
+				const outsideFixes = listed === undefined ? undefined : yield* fixOutside({ ...how, listed });
 				return {
 					project,
 					ask,
 					result: stale ? yield* run : result,
-					repository: listed === undefined ? undefined : yield* lintRepository(set, listed),
-					lintFixes: outside === undefined ? fixes : { ...fixes, repository: outside },
+					outside: listed === undefined ? undefined : yield* lintRepository(set, listed),
+					lintFixes: outsideFixes === undefined ? fixes : { ...fixes, outside: outsideFixes },
 				};
 			}, Effect.scoped);
 
@@ -160,7 +160,7 @@ export const lintCommand = Command.make(
 				if (input.code.length > 0 && !input.fix) return yield* usageError("--code requires --fix");
 				if (input.dryRun && !input.fix) return yield* usageError("--dry-run requires --fix");
 				const tier = input.skipProvenance ? ("edit" as const) : ("full" as const);
-				const { project, ask, result, repository, lintFixes } = yield* input.fix ? fixing(tier) : linting(tier);
+				const { project, ask, result, outside, lintFixes } = yield* input.fix ? fixing(tier) : linting(tier);
 				const { set } = project;
 				const found = yield* reportOf({
 					result,
@@ -168,7 +168,7 @@ export const lintCommand = Command.make(
 					targets: ask.targets,
 					cwd,
 					withoutConformance: true,
-					repository,
+					outside,
 				});
 				const code = yield* reportSecrets({
 					runs: result.runs,
@@ -192,7 +192,7 @@ export const lintCommand = Command.make(
 						set,
 						runs: result.runs,
 						diagnostics: report.inBundles,
-						repository: report.repository,
+						outside: report.outside,
 						named: project.named,
 						cwd,
 						noBundles: ask.only ? undefined : noBundlesLine(project, cwd),

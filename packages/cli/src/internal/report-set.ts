@@ -11,7 +11,7 @@ import type { RepositoryReport } from "./repository.js";
  *
  * @remarks
  * Naming a bundle asks about that bundle only, so the findings of the set itself are left out. `diagnostics` is every
- * finding; `inBundles` leaves out those of `repository`, the files outside the bundles, which name no bundle either.
+ * finding; `inBundles` leaves out those of `outside`, the files outside the bundles, which name no bundle either.
  *
  * @internal
  */
@@ -23,7 +23,7 @@ export const reportOf = (options: {
 	/** `lint` reports the lint and profile tiers only. */
 	readonly withoutConformance?: boolean;
 	/** What the files outside the bundles gave, already narrowed to the targets; absent when none were linted. */
-	readonly repository?: RepositoryRun | undefined;
+	readonly outside?: RepositoryRun | undefined;
 }) =>
 	Effect.gen(function* () {
 		const collected = collectSet(
@@ -44,11 +44,11 @@ export const reportOf = (options: {
 			options.cwd,
 		);
 		const inBundles = foldCheckFailures(scoped);
-		const { repository: run } = options;
-		const repository: RepositoryReport | undefined =
+		const { outside: run } = options;
+		const outside: RepositoryReport | undefined =
 			run === undefined ? undefined : { run, diagnostics: sort(collect([], run.diagnostics, [])) };
-		const diagnostics = repository === undefined ? inBundles : sort([...repository.diagnostics, ...inBundles]);
-		return { collected, diagnostics, inBundles, repository, code: forDiagnostics(diagnostics) };
+		const diagnostics = outside === undefined ? inBundles : sort([...outside.diagnostics, ...inBundles]);
+		return { collected, diagnostics, inBundles, outside, code: forDiagnostics(diagnostics) };
 	});
 
 /**
@@ -78,12 +78,12 @@ export const reportEnvelope = (options: {
 		...(options.target === undefined ? {} : { target: options.target }),
 		...(options.fixes === undefined ? {} : { fixes: options.fixes }),
 		...(options.lintFixes === undefined ? {} : { lintFixes: options.lintFixes }),
-		...(options.report.repository === undefined
+		...(options.report.outside === undefined
 			? {}
 			: {
-					repository: {
-						files: options.report.repository.run.files.length,
-						unread: options.report.repository.run.unread,
+					outside: {
+						files: options.report.outside.run.files.length,
+						unread: options.report.outside.run.unread,
 					},
 				}),
 		...(Option.isSome(options.distribution) ? { distribution: options.distribution.value } : {}),

@@ -192,7 +192,7 @@ export const JsonLintFixes = Schema.Struct({
 		}),
 	),
 	/** What was done in the files outside every bundle; present only when the run took some in. Paths are the project root's. */
-	repository: Schema.optionalKey(
+	outside: Schema.optionalKey(
 		Schema.Struct({
 			applied: Schema.Array(Schema.Struct({ path: Schema.String, codes: Schema.Array(Schema.String) })),
 			refused: Schema.Array(
@@ -252,7 +252,7 @@ export const JsonEnvelope = Schema.Struct({
 	/** Present only for `okfit lint --fix`. */
 	lint_fixes: Schema.optionalKey(JsonLintFixes),
 	/** Present only when the run took in files outside every bundle. */
-	repository: Schema.optionalKey(JsonRepository),
+	outside: Schema.optionalKey(JsonRepository),
 	summary: JsonSummary,
 	diagnostics: Schema.Array(JsonDiagnostic),
 });
@@ -341,7 +341,7 @@ export const json = (input: {
 	/** What `lint --fix` did; omitted from the envelope when absent. */
 	readonly lintFixes?: JsonLintFixes;
 	/** The files outside every bundle the run covered; omitted from the envelope when absent. */
-	readonly repository?: JsonRepository;
+	readonly outside?: JsonRepository;
 }): JsonEnvelope => {
 	const t = tally(input.diagnostics);
 	return {
@@ -359,7 +359,7 @@ export const json = (input: {
 		...(input.target === undefined ? {} : { target: input.target }),
 		...(input.fixes === undefined ? {} : { fixes: input.fixes }),
 		...(input.lintFixes === undefined ? {} : { lint_fixes: input.lintFixes }),
-		...(input.repository === undefined ? {} : { repository: input.repository }),
+		...(input.outside === undefined ? {} : { outside: input.outside }),
 		summary: {
 			conformance_errors: t.conformanceErrors,
 			lint_errors: t.lintErrors,

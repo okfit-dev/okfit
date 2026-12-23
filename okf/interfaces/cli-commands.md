@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T23:37:37Z
+  at: 2026-12-23T23:54:21Z
 tags:
   - architecture
 verified:
@@ -79,7 +79,7 @@ verified:
     at: 2026-12-23T22:36:54Z
 x-okfit-integrity:
   generated:
-    body: 196421c5f60940f6
+    body: 427b77e6af1c19f4
   verified:
     by: human:spencer
     at: 2026-12-23T22:36:54Z
@@ -1648,8 +1648,8 @@ fields plus `frontmatter`, `links` and `drift`); `query neighbors` prints
 it has `lint_fixes`: `dry_run`, and `bundles`, one entry per bundle the run covered, each with `bundle`, `applied`
 (`path`, `codes`), `refused` (`file`, `codes`, `reason`), `drifts`, `settled` (`false` when a file in `refused` is one whose fixes keep changing each other), and `failed` (`message`, `exit_code`, `written`) or
 `skipped: "read-only"` when it was not fixed. When the run covered [Markdown outside the bundles](#markdown-outside-the-bundles) it
-has `repository` (`files`, how many were linted, and `unread`, each with `file` and `reason`), their findings carry no `bundle`, and
-`lint_fixes.repository` holds `applied`, `refused` and `settled`. `okfit graph
+has `outside` (`files`, how many were linted, and `unread`, each with `file` and `reason`), their findings carry no `bundle`, and
+`lint_fixes.outside` holds `applied`, `refused` and `settled`. `okfit graph
 --format json` prints a distinct `GraphEnvelope` with `schema`,
 `okfit_version`, `engine_version`, `producer`, `distribution`,
 `okf_version`, `root`, `profile`, `summary` (`nodes`, `edges`), `nodes`,

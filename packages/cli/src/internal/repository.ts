@@ -60,7 +60,7 @@ export const askRepository = (project: ProjectSet, targets: ReadonlyArray<string
 			return yield* usageError(`${unknown}: no file of [markdown] files, and no bundle to look for it in`);
 		}
 		return named.size === 0
-			? ({ targets, only: false } satisfies RepositoryAsk)
+			? asOnly
 			: ({
 					listed: { files: listed.files.filter((file) => named.has(file)), unread: [] },
 					targets: rest,
