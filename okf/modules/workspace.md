@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T06:34:47Z
+  at: 2026-12-23T07:04:20Z
 x-okfit-integrity:
   generated:
-    body: 5fdcda710355fa79
+    body: cf6114ead8750dea
   verified:
     by: human:spencer
     at: 2026-12-22T19:28:53Z
@@ -108,11 +108,11 @@ okfit's monorepo root holds the seven `packages/*` workspace packages (`core`,
     installs it); locally they run whichever of npm, pnpm and bun are
     installed.
   - `okf` (`ci:okf`, after `okf:check`): the files that read this repository's
-    own `okf/`, named in `OKF_TESTS`. Where CI runs them, and `okf:check`,
-    today is in [Tests run in tiers](../decisions/test-tiers.md).
+    own `okf/`, named in `OKF_TESTS`. `ci:okf` is the bot's OKF lane, the one
+    lane that runs okfit's checks of `okf/`.
   - `Build` is not a tier: the bot's `Build` lane runs `ci:build` on every pull
     request, which type-checks and builds every package, and then `test:bats`
-    as Shell Tests. The tiers build only what their tests read, so this lane is
+    as Shell Tests, without the one case that reads `okf/`. The tiers build only what their tests read, so this lane is
     what covers the rest.
   - The bot's lanes are dispatches of `.github/workflows/silk.yml` on `main`,
     planned from the recipe `npm-library@1` and reported as one summary check,
@@ -121,13 +121,16 @@ okfit's monorepo root holds the seven `packages/*` workspace packages (`core`,
     `packages/plugin/__test__/testTiers.test.ts`; the builds are in
     `lib/scripts/test-builds.ts`, pinned by `testBuilds.test.ts` beside it.
     An unknown `OKFIT_TEST_TIER`, the empty string too, throws.
-- `pnpm test:bats` -- BATS for the plugin's shell scripts.
+- `pnpm test:bats` -- BATS for the plugin's shell scripts, except the one case
+  tagged `okf`, which reads `okf/`.
+- `pnpm test:bats:okf` -- that case alone; it fails when the bundle or the
+  built CLI is missing.
 - `pnpm okf:check` -- the bundle gate (`lib/okf-check.mjs`): `okfit validate` over `okf/` (errors fail;
   warnings are reported only, as annotations) plus `okfit sync --dry-run`
   (fails when sync would write anything). Bundle content is gated here, not in
   the dogfood e2e suite, which is only a structural smoke check (#381).
-- `pnpm ci:okf` -- every check of `okf/`: `okf:check`, then the `okf` test
-  tier.
+- `pnpm ci:okf` -- every check of `okf/`: `okf:check`, the `okf` test tier,
+  then `test:bats:okf`.
 - `pnpm claude` -- Claude Code with the local plugin loaded.
 
 Scope a single package's tests with `pnpm vitest run packages/core`
