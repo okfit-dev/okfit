@@ -51,11 +51,13 @@ x-okfit-integrity:
     body: b82f44197b348e3e
   verified:
     by: human:spencer
-    at: 2026-12-13T19:27:29Z
-    content: 1c86542f00790ac7
+    at: 2026-12-22T19:28:53Z
+    content: fa58948ddd0b7742
 verified:
   - by: human:spencer
     at: 2026-12-13T19:27:29Z
+  - by: human:spencer
+    at: 2026-12-22T19:28:53Z
 ---
 
 # A check is declared in core as data with an Effect run, and the engine reruns it by what it read

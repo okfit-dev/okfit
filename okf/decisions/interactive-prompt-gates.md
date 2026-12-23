@@ -20,13 +20,15 @@ verified:
     at: 2026-11-02T19:15:49Z
   - by: human:spencer
     at: 2026-11-23T22:13:15Z
+  - by: human:spencer
+    at: 2026-12-22T19:28:53Z
 x-okfit-integrity:
   generated:
     body: 0485f3ad6d97deac
   verified:
     by: human:spencer
-    at: 2026-11-23T22:13:15Z
-    content: d4bfec8c9d9b0cbb
+    at: 2026-12-22T19:28:53Z
+    content: 05395d5989a587a5
 ---
 
 # Interactive prompts are gated by audience and terminal, and the audience refuses nothing but a profile-code grant

@@ -48,13 +48,15 @@ x-okfit-integrity:
     body: e96253f139d4822f
   verified:
     by: human:spencer
-    at: 2026-12-05T23:44:26Z
-    content: e6b6c0cf0d1b5acd
+    at: 2026-12-22T19:28:53Z
+    content: d4529ec692e1b81b
 verified:
   - by: human:spencer
     at: 2026-12-03T23:14:39Z
   - by: human:spencer
     at: 2026-12-05T23:44:26Z
+  - by: human:spencer
+    at: 2026-12-22T19:28:53Z
 ---
 
 # okfit bundles settle follows each submitted pull request until it lands, repairing it by a lease-guarded rebuild and handing real conflicts to the agent
