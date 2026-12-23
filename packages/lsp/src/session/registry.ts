@@ -49,7 +49,10 @@ export interface SessionHandle {
 	readonly bundleRoot: string;
 	/** The bundle's name in its set (`entry.name`). */
 	readonly name: string;
-	/** Whether the bundle is the project's own (`set.own`). */
+	/**
+	 * Whether the bundle is the project's own (`set.own`) for every live workspace folder that serves it. One that is another
+	 * folder's mount is another repository's text, so `false` wins, as `read` does for the access.
+	 */
 	readonly own: boolean;
 	/** The narrowest access any live workspace folder resolved for this root: `read` wins over `read-write`. */
 	readonly access: "read" | "read-write";
@@ -167,8 +170,9 @@ export interface SessionRegistryShape {
 	readonly profileFiles: Effect.Effect<ReadonlyArray<string>>;
 	/**
 	 * The directories whose coming or going changes a set: every declared checkout and every bundle that is not a project's
-	 * own, there or not, of each folder's last resolution. What a client is asked to watch, since an editor that sees a
-	 * directory removed as a whole reports no file in it.
+	 * own, there or not, of each folder's last resolution, and the directories above each inside its project. What a client is
+	 * asked to watch, since an editor that sees a directory removed as a whole reports nothing in it. Most wanted first: what
+	 * a project's own config names comes before what a checkout holds.
 	 */
 	readonly mountPaths: Effect.Effect<ReadonlyArray<string>>;
 	/**
@@ -257,13 +261,25 @@ export type SessionRegistryServices =
 interface Built {
 	readonly handle: SessionHandle;
 	readonly scope: Scope.Closeable;
-	/** The live value of the handle's `access`; recomputed whenever the folders resolving to the root change. */
-	readonly accessBox: { current: "read" | "read-write" };
+	/** The live values the folders decide together; recomputed whenever the folders resolving to the root change. */
+	readonly shared: { current: Shared };
 }
 
-/** One bundle root's live session plus the entry each workspace folder resolving to it saw; disposed when `folders` empties. */
+/** What a workspace folder resolved a root to: its entry, and whether the bundle is that folder's own. */
+interface Seen {
+	readonly entry: BundleEntry;
+	readonly own: boolean;
+}
+
+/**
+ * What a handle answers for all the folders of its root at once, whichever of them resolved last. Everything else a handle
+ * is installed from is compared only with what the same folder saw before, so two folders that differ in it change nothing.
+ */
+type Shared = Pick<SessionHandle, "access" | "own">;
+
+/** One bundle root's live session plus what each workspace folder resolving to it saw; disposed when `folders` empties. */
 interface RootEntry extends Built {
-	readonly folders: ReadonlyMap<string, BundleEntry>;
+	readonly folders: ReadonlyMap<string, Seen>;
 }
 
 /** The registry's whole state: the workspace folder set (insertion ordered) and the live roots. */
@@ -272,14 +288,17 @@ interface State {
 	readonly roots: ReadonlyMap<string, RootEntry>;
 }
 
-/** `read` when any folder's entry is read-only, else `read-write`. */
-const narrowest = (entries: Iterable<BundleEntry>): "read" | "read-write" => {
-	for (const entry of entries) if (entry.access === "read") return "read";
-	return "read-write";
+/** The narrowest of what the folders saw: `read` when any entry is read-only, own only when it is every folder's own. */
+const narrowest = (folders: Iterable<Seen>): Shared => {
+	const seen = [...folders];
+	return {
+		access: seen.some(({ entry }) => entry.access === "read") ? "read" : "read-write",
+		own: seen.every(({ own }) => own),
+	};
 };
 
 /** What a change of entry compares: every entry field the handle is installed from or the editor enforces. */
-const fingerprint = (entry: BundleEntry, own: boolean): string =>
+const fingerprint = ({ entry, own }: Seen): string =>
 	JSON.stringify([
 		entry.name,
 		entry.root,
@@ -295,16 +314,18 @@ const fingerprint = (entry: BundleEntry, own: boolean): string =>
 	]);
 
 /**
- * Whether the entry a folder saw before and the one it resolves to now are the same for a handle: the fields above, and
+ * Whether what a folder saw before and what it resolves to now are the same for a handle: the fields above, and
  * the config and profile the session answers `config()` from (the engine compares its own inputs the same way).
  */
-const sameEntry = (before: BundleEntry, next: BundleEntry, own: boolean): boolean =>
-	fingerprint(before, own) === fingerprint(next, own) &&
-	Equal.equals(before.config, next.config) &&
-	Equal.equals(before.profile, next.profile);
+const sameSeen = (before: Seen, next: Seen): boolean =>
+	fingerprint(before) === fingerprint(next) &&
+	Equal.equals(before.entry.config, next.entry.config) &&
+	Equal.equals(before.entry.profile, next.entry.profile);
 
 const isOwn = (set: BundleSet, entry: BundleEntry): boolean =>
 	Option.isSome(set.own) && set.own.value.root === entry.root;
+
+const seenIn = (set: BundleSet, entry: BundleEntry): Seen => ({ entry, own: isOwn(set, entry) });
 
 /**
  * Whether `entry` has a session to serve: a present bundle, or the project's own bundle before `okfit init` creates its
@@ -350,17 +371,53 @@ const outlineOf = (resolution: SetResolution): string =>
 /** Every directory a resolution holds a checkout or a bundle at, with the state it holds it in. */
 const placesOf = (
 	resolution: SetResolution,
-): ReadonlyArray<{ readonly path: string; readonly state: BundleEntry["state"]; readonly own: boolean }> =>
+): ReadonlyArray<{ readonly path: string; readonly state: BundleEntry["state"] }> =>
 	resolution._tag === "Failed"
 		? []
 		: [
-				...resolution.set.checkouts.map(({ path, state }) => ({ path, state, own: false })),
-				...resolution.set.bundles.map((entry) => ({
-					path: entry.root,
-					state: entry.state,
-					own: isOwn(resolution.set, entry),
-				})),
+				...resolution.set.checkouts.map(({ path, state }) => ({ path, state })),
+				...resolution.set.bundles.map(({ root, state }) => ({ path: root, state })),
 			];
+
+/** The directories from below `base` down to `directory`, itself included; `directory` alone when it is not under `base`. */
+const downTo = (path: Path.Path, base: string, directory: string): ReadonlyArray<string> => {
+	const chain = [directory];
+	if (!isUnder(base, directory)) return chain;
+	for (let above = path.dirname(directory); above !== base && isUnder(base, above); above = path.dirname(above)) {
+		chain.unshift(above);
+	}
+	return chain;
+};
+
+/**
+ * The directories of a set's mounts, each with its turn, lowest first, since a client is asked for a bounded number of
+ * them: 0 for those the project's own config names, then what each checkout holds, counted from 1. Which bundles a
+ * checkout holds can be the other repository's to say, so the checkouts take turns and none can crowd out another.
+ */
+const mountTurnsOf = (
+	path: Path.Path,
+	set: BundleSet,
+): ReadonlyArray<{ readonly directory: string; readonly turn: number }> => {
+	const named = set.checkouts.flatMap((checkout) => downTo(path, set.projectRoot, checkout.path));
+	const held = new Map<string, Set<string>>();
+	for (const entry of set.bundles) {
+		if (isOwn(set, entry)) continue;
+		const checkout = set.checkouts.find(({ name }) => Option.contains(entry.checkout, name));
+		if (checkout === undefined) {
+			named.push(...downTo(path, set.projectRoot, entry.root));
+			continue;
+		}
+		const directories = held.get(checkout.name) ?? new Set<string>();
+		for (const directory of downTo(path, checkout.path, entry.root)) directories.add(directory);
+		held.set(checkout.name, directories);
+	}
+	return [
+		...named.map((directory) => ({ directory, turn: 0 })),
+		...[...held.values()].flatMap((directories) =>
+			[...directories].map((directory, index) => ({ directory, turn: index + 1 })),
+		),
+	];
+};
 
 /** Every config file a resolution names: the sources of its set and the config file of each bundle. */
 const configFilesOf = (resolution: SetResolution | undefined): ReadonlyArray<string> => {
@@ -377,8 +434,8 @@ const configFilesOf = (resolution: SetResolution | undefined): ReadonlyArray<str
  * served bundle root, lazily. Each folder's whole bundle set is resolved by the window (own bundle, mounted bundles, a
  * set with no own bundle) and a document's bundle is the one whose root contains its path (`bundleForPath`). Two
  * folders resolving a root (a repository and a checkout opened on its own, say) share one handle: the root entry
- * reference-counts the folders mapped to it, keeps the narrowest access any of them resolved, and is disposed only
- * when the last of them goes.
+ * reference-counts the folders mapped to it, keeps the narrowest access any of them resolved (and is own only when it is every
+ * folder's own), and is disposed only when the last of them goes.
  *
  * Open, save, commands and watched changes resolve the set fresh; a failed resolution is logged once per distinct
  * message per folder. A fresh resolution whose entry for a live root differs installs a new handle for the root around
@@ -441,10 +498,10 @@ export const makeSessionRegistry = (
 				yield* Ref.update(lastLogged, (map) => new Map(map).set(folder, line));
 			});
 
-		/** Recomputes every root's access from the folders now resolving to it. */
-		const syncAccess: Effect.Effect<void> = Effect.flatMap(Ref.get(state), (current) =>
+		/** Recomputes what each root's handle answers for all the folders now resolving to it. */
+		const syncShared: Effect.Effect<void> = Effect.flatMap(Ref.get(state), (current) =>
 			Effect.sync(() => {
-				for (const entry of current.roots.values()) entry.accessBox.current = narrowest(entry.folders.values());
+				for (const entry of current.roots.values()) entry.shared.current = narrowest(entry.folders.values());
 			}),
 		);
 
@@ -455,20 +512,21 @@ export const makeSessionRegistry = (
 		/** Closes a built session that never got installed (it never published, so no `onDispose`). */
 		const discard = (built: Built): Effect.Effect<void> => Scope.close(built.scope, Exit.void);
 
-		/** One handle for `entry`; the same `accessBox` and `scheduler` carry across a change of entry. */
+		/** One handle for `entry`; the same `shared` and `scheduler` carry across a change of entry. */
 		const handleOf = (
 			folder: string,
 			entry: BundleEntry,
-			own: boolean,
-			accessBox: Built["accessBox"],
+			shared: Built["shared"],
 			scheduler: Scheduler,
 		): SessionHandle => ({
 			folder,
 			bundleRoot: entry.root,
 			name: entry.name,
-			own,
+			get own() {
+				return shared.current.own;
+			},
 			get access() {
-				return accessBox.current;
+				return shared.current.access;
 			},
 			entry,
 			session: window.session(entry.root, entry.config, entry.profileProse),
@@ -522,16 +580,11 @@ export const makeSessionRegistry = (
 			Effect.tap(resolveOnly(folder), (resolution) => record(folder, resolution));
 
 		/** Installs a handle and its scheduler for `entry`; `folder` is recorded on the handle. */
-		const buildSession = (
-			folder: string,
-			entry: BundleEntry,
-			own: boolean,
-			folders: ReadonlyMap<string, BundleEntry>,
-		): Effect.Effect<Built> =>
+		const buildSession = (folder: string, seen: Seen): Effect.Effect<Built> =>
 			Effect.gen(function* () {
 				const scope = yield* Scope.make();
-				const accessBox = { current: narrowest(folders.values()) };
-				const root = entry.root;
+				const shared = { current: narrowest([seen]) };
+				const root = seen.entry.root;
 				// The scheduler outlives a change of entry, so it revalidates whichever handle the root has when it runs.
 				const scheduler = yield* Effect.provideService(
 					Scope.Scope,
@@ -547,7 +600,7 @@ export const makeSessionRegistry = (
 							}),
 					}),
 				);
-				return { handle: handleOf(folder, entry, own, accessBox, scheduler), scope, accessBox };
+				return { handle: handleOf(folder, seen.entry, shared, scheduler), scope, shared };
 			});
 
 		/** A handle whose entry changed (or that a recovered folder serves again): announced, then its full revalidate is scheduled. */
@@ -559,13 +612,13 @@ export const makeSessionRegistry = (
 
 		/**
 		 * Swaps `old` for the root's next state: no `folders` disposes it, `build` installs a fresh handle around the same
-		 * scheduler (from the given folder's entry), otherwise the same handle keeps serving the changed folder set. Answers
+		 * scheduler (from that folder's entry), otherwise the same handle keeps serving the changed folder set. Answers
 		 * the handles installed.
 		 */
 		const replaceRoot = (
 			old: RootEntry,
-			folders: ReadonlyMap<string, BundleEntry>,
-			build: { readonly folder: string; readonly own: boolean } | undefined,
+			folders: ReadonlyMap<string, Seen>,
+			build: string | undefined,
 		): Effect.Effect<ReadonlyArray<SessionHandle>> =>
 			Effect.gen(function* () {
 				const root = old.handle.bundleRoot;
@@ -584,17 +637,17 @@ export const makeSessionRegistry = (
 						if (current.roots.get(root) !== old) return current;
 						return { ...current, roots: new Map(current.roots).set(root, { ...old, folders }) };
 					});
-					yield* syncAccess;
+					yield* syncShared;
 					return [];
 				}
-				const entry = folders.get(build.folder) as BundleEntry;
-				const handle = handleOf(build.folder, entry, build.own, old.accessBox, old.handle.scheduler);
+				const { entry } = folders.get(build) as Seen;
+				const handle = handleOf(build, entry, old.shared, old.handle.scheduler);
 				const installed = yield* Ref.modify(state, (current): readonly [boolean, State] => {
 					if (current.roots.get(root) !== old) return [false, current];
 					return [true, { ...current, roots: new Map(current.roots).set(root, { ...old, handle, folders }) }];
 				});
 				if (!installed) return [];
-				yield* syncAccess;
+				yield* syncShared;
 				yield* announce(handle);
 				return [handle];
 			});
@@ -619,11 +672,13 @@ export const makeSessionRegistry = (
 						changed.push(...(yield* replaceRoot(old, folders, undefined)));
 						continue;
 					}
-					folders.set(folder, next);
-					const own = isOwn(resolution.set, next);
+					const seen = seenIn(resolution.set, next);
+					folders.set(folder, seen);
 					const before = old.folders.get(folder);
-					const differs = old.handle.own !== own || (before !== undefined && !sameEntry(before, next, own));
-					changed.push(...(yield* replaceRoot(old, folders, differs ? { folder, own } : undefined)));
+					// Only what this folder saw before counts: the handle answers for every folder of the root, so comparing it with
+					// one folder's answer would replace it each time two that disagree are resolved in turn.
+					const differs = before !== undefined && !sameSeen(before, seen);
+					changed.push(...(yield* replaceRoot(old, folders, differs ? folder : undefined)));
 				}
 				return changed;
 			});
@@ -631,10 +686,11 @@ export const makeSessionRegistry = (
 		/** The live handle for `entry`'s root with `folder` attached, installing one when the root has none. */
 		const ensure = (folder: string, set: BundleSet, entry: BundleEntry): Effect.Effect<SessionHandle> =>
 			Effect.gen(function* () {
+				const seen = seenIn(set, entry);
 				const attach = (current: State): readonly [SessionHandle | undefined, State] => {
 					const existing = current.roots.get(entry.root);
 					if (existing === undefined) return [undefined, current];
-					const folders = new Map(existing.folders).set(folder, entry);
+					const folders = new Map(existing.folders).set(folder, seen);
 					return [
 						existing.handle,
 						{ ...current, roots: new Map(current.roots).set(entry.root, { ...existing, folders }) },
@@ -642,19 +698,19 @@ export const makeSessionRegistry = (
 				};
 				const present = yield* Ref.modify(state, attach);
 				if (present !== undefined) {
-					yield* syncAccess;
+					yield* syncShared;
 					return present;
 				}
-				const built = yield* buildSession(folder, entry, isOwn(set, entry), new Map([[folder, entry]]));
+				const built = yield* buildSession(folder, seen);
 				const outcome = yield* Ref.modify(state, (current): readonly [SessionHandle | undefined, State] => {
 					const [existing, attached] = attach(current);
 					if (existing !== undefined) return [existing, attached];
-					const roots = new Map(current.roots).set(entry.root, { ...built, folders: new Map([[folder, entry]]) });
+					const roots = new Map(current.roots).set(entry.root, { ...built, folders: new Map([[folder, seen]]) });
 					return [undefined, { ...current, roots }];
 				});
 				if (outcome !== undefined) {
 					yield* discard(built);
-					yield* syncAccess;
+					yield* syncShared;
 					return outcome;
 				}
 				return built.handle;
@@ -825,9 +881,9 @@ export const makeSessionRegistry = (
 		const mountPaths: SessionRegistryShape["mountPaths"] = Effect.map(Ref.get(resolutions), (map) => [
 			...new Set(
 				[...map.values()]
-					.flatMap(placesOf)
-					.filter(({ own }) => !own)
-					.map(({ path }) => path),
+					.flatMap((resolution) => (resolution._tag === "Failed" ? [] : mountTurnsOf(pathService, resolution.set)))
+					.sort((a, b) => a.turn - b.turn)
+					.map(({ directory }) => directory),
 			),
 		]);
 
@@ -909,7 +965,7 @@ export const makeSessionRegistry = (
 						return [[gone, disposedEntries], { folders, roots }];
 					},
 				);
-				yield* syncAccess;
+				yield* syncShared;
 				yield* Effect.forEach(disposed, disposeEntry, { discard: true });
 				yield* Effect.forEach(dropped, forgetLogged, { discard: true });
 				yield* Ref.update(resolutions, (map) => {

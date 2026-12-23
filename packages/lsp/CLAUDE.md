@@ -143,8 +143,10 @@ src/
                        window's `RootSession` for the root, a scheduler). State
                        is one Ref of { folders, roots: bundleRoot -> entry }; a
                        root entry holds the handle, its scope and the entry
-                       each folder resolving to it saw (the refcount, and the
-                       narrowest access any of them resolved). sessionFor
+                       each folder resolving to it saw, with whether it is
+                       that folder's own (the refcount, the narrowest access
+                       any of them resolved, and `own` only when all agree;
+                       a resolution is compared with the same folder's last). sessionFor
                        resolves the owning folder's set fresh (bundleForPath)
                        and gets or installs the handle; sessionAt answers the
                        live handle whose root (or real root) holds a path and
@@ -189,7 +191,7 @@ src/
                        `workspace/didChangeWatchedFiles` registration (id `okfit-profile-files`) of relative patterns over the real
                        manifest and module paths the engine loaded (`registry.profileFiles`, a source with a `digest`), never text from
                        a manifest; only when the client declares dynamic registration and relative patterns, after `initialized`;
-                       at most 256 profile files (the grants file is watched besides, never cut by the cap), none whose name holds a glob character; one request at a time, each answered within ten
+                       at most 256 profile files (the grants file is watched besides, never cut by the cap, and the mount directories under a cap of their own), none whose name holds a glob character; one request at a time, each answered within ten
                        seconds; a client that refuses it is not asked again. `registry.configChanged` also forwards these files'
                        events, so a profile reloads through the engine's gate. `setReport.ts` places each entry's own issues
                        (a profile that did not load), not only an invalid entry's
@@ -554,7 +556,9 @@ implementations. `INITIALIZE_RESULT.capabilities.experimental` advertises
   `Ref.modify`, so once per change; never for a first resolution. The watched-files
   handler re-resolves the folders `registry.moved(paths)` names (a checkout or
   bundle that came or went), and `registry.mountPaths` are the directories the
-  client is asked to watch, there or not (`__test__/features/setChanged.test.ts`).
+  client is asked to watch, there or not, with those above them inside the project
+  (`__test__/features/setChanged.test.ts`): at most `MAX_WATCHED_MOUNTS`, what a
+  project's config names first, then the checkouts' own in turns.
 
 ## Code actions
 

@@ -84,6 +84,29 @@ describe("okfit/bundleChanged with the reason set", () => {
 	);
 
 	it.live(
+		"is sent once when a parent of the checkouts goes, with each bundle under it dropped once",
+		() =>
+			Effect.gen(function* () {
+				const h = yield* makeSetHarnessWith();
+				yield* request(h.client, CONCEPTS_REQUEST, {});
+				yield* h.pollNotifications;
+				yield* Effect.promise(() => rm(join(h.root, "mounts"), { recursive: true }));
+				yield* h.watch("mounts");
+				yield* request(h.client, "shutdown", undefined);
+				const changes = (yield* h.pollNotifications)
+					.filter((notification) => notification.method === BUNDLE_CHANGED_NOTIFICATION)
+					.map((notification) => notification.params as BundleChangedParams)
+					.filter((change) => change.reason !== "revalidated");
+				assert.sameDeepMembers(changes, [
+					{ rootUri: folderUri(h), reason: "set" },
+					{ rootUri: h.uriOf(`${KNOWLEDGE}/infra`), reason: "dropped" },
+					{ rootUri: h.uriOf("mounts/notes/api"), reason: "dropped" },
+				]);
+			}).pipe(Effect.scoped),
+		30_000,
+	);
+
+	it.live(
 		"is sent once when the config declares one more bundle, not mounted",
 		() =>
 			Effect.gen(function* () {
@@ -112,7 +135,7 @@ describe("okfit/bundleChanged with the reason set", () => {
 	);
 
 	it.live(
-		"has the client watch the directory of every declared checkout and mounted bundle, there or not",
+		"has the client watch every declared checkout and mounted bundle, there or not, and the directories above them",
 		() =>
 			Effect.gen(function* () {
 				const h = yield* makeSetHarnessWith({ clientCapabilities: WATCHING_CLIENT, prepare: unmounted });
@@ -137,6 +160,7 @@ describe("okfit/bundleChanged with the reason set", () => {
 				assert.sameMembers(
 					watched.filter((uri) => uri.startsWith(folderUri(h))),
 					[
+						"mounts",
 						KNOWLEDGE,
 						`${KNOWLEDGE}/infra`,
 						`${KNOWLEDGE}/ghost`,

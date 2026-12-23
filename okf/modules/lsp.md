@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T04:14:22Z
+  at: 2026-12-23T04:41:24Z
 x-okfit-integrity:
   generated:
-    body: '1499442293589721'
+    body: 9a5644aca753b85b
 ---
 
 # LSP
@@ -113,9 +113,11 @@ folder. When the client declares `workspace.didChangeWatchedFiles.dynamicRegistr
 `relativePatternSupport`, the server registers one `workspace/didChangeWatchedFiles` registration
 (id `okfit-profile-files`, `features/profileWatchers.ts`) whose patterns are relative to each
 file's own directory and name the engine's resolved real paths, never text from a manifest; it
-is made after `initialized`, moved when the set of files moves, and capped at 256 profile files (the user's grants file is watched besides, outside the cap). A file whose
+is made after `initialized`, moved when the set of files moves, and capped at 256 profile files (`MAX_WATCHED_PROFILE_FILES`). The user's grants file is
+watched besides, outside the cap, and so are the directories of the set's mounts, at most 256 of them by a bound of their own
+(`MAX_WATCHED_MOUNTS`, below). A path whose
 name holds a glob character is not watched. A client that refuses it is asked once. The server reads
-and watches nothing outside the files the engine confined. A watched change reaches the engine as a
+and watches no profile file the engine did not confine. A watched change reaches the engine as a
 `ConfigChanged` for the file, which reloads the profile through the gate the first load went through
 (no module is imported when `allow_code` is now not true, the repository is not granted or the checkout is untrusted, and no restart
 is needed). The user's grants file (`profileGrantsPath`) is watched in the same registration, so `okfit trust` or `okfit untrust` in a terminal
@@ -314,8 +316,20 @@ resolves a folder again when a watched path is at, under or above a declared
 checkout or bundle whose presence on disk no longer matches the last resolution
 (`registry.moved`). An editor reports a directory removed as a whole as one event
 that no `**/*.md` pattern matches, so the server also asks a client that supports
-dynamic registration to watch each of those directories (`registry.mountPaths`),
-in the registration that holds the profile files.
+dynamic registration to watch each of those directories, and every directory above
+one inside its project (`registry.mountPaths`), in the registration that holds the
+profile files. At most 256 are watched. What a project's own config names comes
+first, for every workspace folder; what the checkouts hold follows, one directory of
+each checkout in turn, because another repository can decide how many bundles a
+checkout has and must not crowd out the rest. A directory past the bound is still
+right in every answer, only later: when one goes as a whole, the next full
+revalidate, save, or `okfit/bundles` request resolves the folder and sends the `set`.
+
+A bundle root that two workspace folders serve (a project that mounts a repository,
+beside that repository's checkout as a folder of its own) has one session. It
+answers `read` when either folder's access is `read`, and `own` only when it is the
+own bundle of both, whichever resolved last; a folder's resolution is compared with
+that folder's previous one alone, so asking again changes nothing.
 
 ## The transport seam
 

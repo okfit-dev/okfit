@@ -264,7 +264,8 @@ const serveUnder = (
 			registry,
 			// A client takes no request from the server before it has sent `initialized`.
 			() => capabilityBox.watchProfiles && capabilityBox.initialized,
-			Effect.map(registry.mountPaths, (mounts) => [grantsFile, ...mounts]),
+			Effect.succeed([grantsFile]),
+			registry.mountPaths,
 		);
 		watchersBox.sync = watchers.sync;
 		yield* traced.onInitialize((params) =>

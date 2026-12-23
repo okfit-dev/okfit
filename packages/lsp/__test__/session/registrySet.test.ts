@@ -123,6 +123,108 @@ describe("SessionRegistry over a bundle set", () => {
 		}).pipe(Effect.scoped, Effect.provide(platform)),
 	);
 
+	for (const order of [
+		["/p", "/p/mounts/k"],
+		["/p/mounts/k", "/p"],
+	] as const) {
+		it.effect(`a root is own only while every folder of it says so (${order.join(" then ")})`, () =>
+			Effect.gen(function* () {
+				const answers = new Map([
+					["/p", resolved(setOf([okf, infra], "okf"))],
+					["/p/mounts/k", resolved(setOf([presentEntry("infra", "/p/mounts/k/infra")], "infra"))],
+				]);
+				const { registry, disposed, entryChanged } = yield* makeRegistry(answers);
+				const seen = Effect.map(registry.sessions, (handles) => {
+					const handle = handles.find((candidate) => candidate.bundleRoot === "/p/mounts/k/infra");
+					return [handle?.own, handle?.access];
+				});
+				yield* registry.setFolders([order[0]]);
+				yield* registry.warm(order[0]);
+				const alone = { "/p": [false, "read"], "/p/mounts/k": [true, "read-write"] } as const;
+				assert.deepStrictEqual<unknown>(yield* seen, alone[order[0]]);
+
+				yield* registry.addFolders([order[1]]);
+				yield* registry.warm(order[1]);
+				for (const folder of [...order, ...order]) {
+					assert.deepStrictEqual((yield* registry.refreshFolder(folder)).changed, []);
+					assert.deepStrictEqual<unknown>(yield* seen, [false, "read"]);
+				}
+
+				yield* registry.removeFolders([order[0]]);
+				assert.deepStrictEqual<unknown>(yield* seen, alone[order[1]]);
+				assert.deepStrictEqual(entryChanged, []);
+				assert.notInclude(disposed, "infra");
+			}).pipe(Effect.scoped, Effect.provide(platform)),
+		);
+	}
+
+	it.effect(
+		"lists the mount directories the project declares before any a checkout decides, one checkout at a time",
+		() =>
+			Effect.gen(function* () {
+				const inCheckout = (checkout: string, name: string) =>
+					entryAt(`/p/m/${checkout}/deep/${name}`, { name, checkout: Option.some(checkout) });
+				const checkout = (name: string, path: string) =>
+					({ name, path, state: "present", managed: false }) as unknown as BundleSet["checkouts"][number];
+				const set: BundleSet = {
+					...setOf(
+						[
+							okf,
+							inCheckout("many", "a1"),
+							inCheckout("many", "a2"),
+							inCheckout("many", "a3"),
+							inCheckout("one", "b1"),
+						],
+						"okf",
+					),
+					checkouts: [checkout("many", "/p/m/many"), checkout("one", "/p/m/one"), checkout("out", "/elsewhere/out")],
+				};
+				const second = { ...setOf([]), projectRoot: "/q", checkouts: [checkout("theirs", "/q/theirs")] };
+				const { registry } = yield* makeRegistry(
+					new Map([
+						["/p", resolved(set)],
+						["/q", resolved(second)],
+					]),
+				);
+				yield* registry.setFolders(["/p", "/q"]);
+				yield* registry.warm("/p");
+				yield* registry.warm("/q");
+				assert.deepStrictEqual(yield* registry.mountPaths, [
+					// The declared checkouts and what is above them inside the project; nothing above one outside it.
+					"/p/m",
+					"/p/m/many",
+					"/p/m/one",
+					"/elsewhere/out",
+					// Every folder's, before what any checkout holds.
+					"/q/theirs",
+					// Then what each checkout holds: the first directory of each, the second of each, ...
+					"/p/m/many/deep",
+					"/p/m/one/deep",
+					"/p/m/many/deep/a1",
+					"/p/m/one/deep/b1",
+					"/p/m/many/deep/a2",
+					"/p/m/many/deep/a3",
+				]);
+			}).pipe(Effect.scoped, Effect.provide(platform)),
+	);
+
+	it.effect("a bundle one folder stops calling its own installs a fresh handle once", () =>
+		Effect.gen(function* () {
+			const answers = new Map([["/p", resolved(setOf([okf], "okf"))]]);
+			const { registry, entryChanged } = yield* makeRegistry(answers);
+			yield* registry.setFolders(["/p"]);
+			yield* registry.warm("/p");
+			answers.set("/p", resolved(setOf([okf])));
+			const { changed } = yield* registry.refreshFolder("/p");
+			assert.deepStrictEqual(
+				changed.map((handle) => handle.own),
+				[false],
+			);
+			assert.deepStrictEqual((yield* registry.refreshFolder("/p")).changed, []);
+			assert.deepStrictEqual(entryChanged, ["okf"]);
+		}).pipe(Effect.scoped, Effect.provide(platform)),
+	);
+
 	it.effect("a second resolve that unmounts a bundle disposes its session", () =>
 		Effect.gen(function* () {
 			const answers = new Map([["/p", resolved(setOf([okf, infra], "okf"))]]);
