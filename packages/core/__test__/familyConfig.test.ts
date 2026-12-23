@@ -44,7 +44,7 @@ describe("family tables and overrides", () => {
 		Effect.gen(function* () {
 			const config = yield* decode({
 				lint: { markdown: "warn" },
-				markdown: { rule: {}, exclude: ["a"] },
+				markdown: { rule: {}, include: ["a"] },
 				overrides: {
 					"gen-a": {
 						file: ["x"],
@@ -56,7 +56,7 @@ describe("family tables and overrides", () => {
 			});
 			assert.deepStrictEqual(Object.keys(config.unknownPaths ?? {}).sort(), [
 				"lint.markdown",
-				"markdown.exclude",
+				"markdown.include",
 				"markdown.rule",
 				"overrides.gen-a.file",
 				'overrides.gen-a.lint."a.b"',
@@ -78,7 +78,7 @@ describe("family tables and overrides", () => {
 				[{ overrides: { a: { files: ["x/**", "!"] } } }, 'after "!"'],
 				[{ overrides: { a: { files: ["x\u202e"] } } }, "U+202E"],
 				[{ overrides: { a: { kinds: [] } } }, "kinds"],
-				[{ overrides: { a: { kinds: ["file"] } } }, "kinds"],
+				[{ overrides: { a: { kinds: ["files"] } } }, "kinds"],
 				[{ overrides: { a: { files: ["x"], lint: { markdown: { default: "loud" } } } } }, "default"],
 				[{ markdown: { rules: { line_length: {} } } }, "line_length"],
 				[{ lint: { markdown: { "a\u200b": "off" } } }, "U+200B"],

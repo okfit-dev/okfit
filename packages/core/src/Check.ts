@@ -122,6 +122,12 @@ export interface CheckDeclaration<T extends CheckReads, R, I extends MemoizedInp
 	readonly source: CodeSource;
 	readonly scope: CheckScope;
 	readonly status: CheckStatus;
+	/**
+	 * Which documents a document-scope check is for: those of a bundle (`"bundle"`, the default), or also the Markdown files
+	 * outside every bundle that `[markdown] files` selects (`"all"`). Such a file has no bundle, so an `"all"` check may read
+	 * no fact but `Facts.Markdown` and `Facts.MarkdownSettings`. A profile's checks are for a bundle's documents.
+	 */
+	readonly documents?: "bundle" | "all";
 	readonly reads: T;
 	/**
 	 * The outside state a memoized check's `run` reads through `GitFacts` and `DiskFacts`: the runner records the revision
@@ -187,6 +193,16 @@ const assertValid = (
 	if (spec.kind === "memoized" && spec.refresh !== undefined) {
 		throw new Error(`Check "${spec.id}" is memoized and cannot declare refresh`);
 	}
+	if (spec.documents === "all") {
+		if (spec.scope !== "document") {
+			throw new Error(`Check "${spec.id}" has scope "${spec.scope}" and cannot declare documents "all"`);
+		}
+		if (spec.source === "profile") {
+			throw new Error(
+				`Check "${spec.id}" is a profile's and cannot declare documents "all": it runs over bundles only`,
+			);
+		}
+	}
 	const requires = spec.requires ?? [];
 	if (spec.kind === "opaque" && requires.length > 0) {
 		throw new Error(`Check "${spec.id}" is opaque and cannot declare requires (it reads what the engine cannot see)`);
@@ -210,7 +226,7 @@ export const Check = {
 	/**
 	 * Declares a check. Throws (a programming error) when `codes` is empty, a code is not a core `LintCode` or
 	 * `ConformanceCode`, not a code of a family core owns (`markdown/<alias>`) and not a profile code
-	 * (`<namespace>/<name>`), `status` is `disabled-by-front-end` or an `unavailable` with no visible reason, a memoized check declares `refresh`, or a bundle- or set-scope check reads a
+	 * (`<namespace>/<name>`), `status` is `disabled-by-front-end` or an `unavailable` with no visible reason, a memoized check declares `refresh`, a check of another scope or of a profile declares `documents` as `all`, or a bundle- or set-scope check reads a
 	 * document-scope fact (a document-scope check may read a fact of any scope, and a set-scope check may read bundle- and set-scope facts). A memoized check's
 	 * requirements are limited to the engine services core can name (`Digest.Digest` and `Path.Path`) at the type level, and its
 	 * `run` receives no clock (read `Facts.Now`). A memoized check that uses `GitFacts` or `DiskFacts` must declare

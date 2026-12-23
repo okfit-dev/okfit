@@ -496,7 +496,7 @@ const localName = (title: string, description: string, example: string) =>
 	}).check(Schema.isPattern(LOCAL_NAME_PATTERN));
 
 // `[markdown]`, at the root and in an override. No rule exists yet to judge a rule's settings, so they are an open record.
-const MarkdownTable = Schema.Struct({
+const MARKDOWN_TABLE_FIELDS = {
 	rules: Schema.optionalKey(
 		Schema.Record(
 			Schema.String,
@@ -514,29 +514,94 @@ const MarkdownTable = Schema.Struct({
 					"One table per rule, keyed by the rule's name as its code spells it: [markdown.rules.line-length]. Whether a rule reports, and how, is set in [lint.markdown].",
 			}),
 	),
-}).annotate({
+};
+
+/**
+ * `[markdown]` in an override and in a profile: the rules' settings alone.
+ *
+ * @internal
+ */
+export const MarkdownTable = Schema.Struct(MARKDOWN_TABLE_FIELDS).annotate({
 	title: "Markdown rules",
 	description: "How the markdown rules judge a file. Their severities are in [lint.markdown].",
 });
 
+/** Whether a file `glob` matches could be outside the directory it is relative to. A class (`[.]`) matches only names a listing holds. */
+const canEscape = (glob: string): boolean => {
+	const plain = glob.replaceAll("\\", "");
+	return /^[{(]?(?:\/|[A-Za-z]:)/.test(plain) || /(?:^|[/{(,|])\.\.(?:$|[/}),|])/.test(plain);
+};
+
+/** Why `entry` cannot stand in `[markdown] files`, or `undefined`. */
+const repositoryGlobProblem = (entry: string): string | undefined =>
+	fileGlobProblem(entry) ??
+	(canEscape(entry.startsWith("!") ? entry.slice(1) : entry)
+		? `Expected a glob inside the project root, got ${JSON.stringify(entry)}: write it relative to the project root, with no ".." segment`
+		: undefined);
+
+/** Why `entry` cannot stand in `[markdown] exclude`, or `undefined`. */
+const excludeGlobProblem = (entry: string): string | undefined =>
+	entry.startsWith("!")
+		? `Expected a glob of files to leave out, got ${JSON.stringify(entry)}: an entry of \`exclude\` has no leading "!"`
+		: repositoryGlobProblem(entry);
+
+/** A list of file globs that leaves out what its `!` entries match, so one entry at least must be no exclusion. */
+const fileGlobs = (
+	problem: (entry: string) => string | undefined,
+	annotations: {
+		readonly title: string;
+		readonly description: string;
+		readonly examples: ReadonlyArray<ReadonlyArray<string>>;
+	},
+) =>
+	Schema.Array(Schema.String.check(Schema.makeFilter((entry: string) => problem(entry) ?? true)))
+		.annotate(annotations)
+		.check(Schema.isMinLength(1, { message: "`files` must hold at least one glob; leave the key out instead" }))
+		.check(
+			Schema.makeFilter(
+				(files: ReadonlyArray<string>) =>
+					files.length === 0 ||
+					files.some((entry) => !entry.startsWith("!")) ||
+					'`files` must hold at least one glob that does not start with "!": a "!" entry only leaves files out',
+			),
+		);
+
+// `[markdown]` at the root, which also says which files outside every bundle the rules judge: a project's to say, so
+// neither an override nor a profile has these keys.
+const ProjectMarkdownTable = Schema.Struct({
+	...MARKDOWN_TABLE_FIELDS,
+	files: Schema.optionalKey(
+		fileGlobs(repositoryGlobProblem, {
+			title: "Repository files",
+			description:
+				"Globs of the Markdown files outside every bundle that the markdown rules judge too, relative to the project root. Absent: none, and only the files of a bundle are linted. Of the files git lists (those it ignores are left out; in a project with no git repository, every file), a file in a bundle or in a declared checkout is never one of these. An entry that starts with `!` leaves files out, whatever its place in the list. No glob may leave the project root. A wildcard never matches a segment that starts with a dot. Only the project's own config sets it: the key is ignored in the config of a mounted bundle.",
+			examples: [["**/*.md"], ["README.md", "docs/**/*.md"]],
+		}),
+	),
+	exclude: Schema.optionalKey(
+		Schema.Array(Schema.String.check(Schema.makeFilter((entry: string) => excludeGlobProblem(entry) ?? true))).annotate(
+			{
+				title: "Excluded repository files",
+				description:
+					"Globs of the files that `files` selects and the markdown rules leave alone, relative to the project root. It does nothing without `files`, and never leaves out a file of a bundle.",
+				examples: [["**/CHANGELOG.md"]],
+			},
+		),
+	),
+}).annotate({
+	title: "Markdown rules",
+	description:
+		"How the markdown rules judge a file, and which files outside every bundle they judge. Their severities are in [lint.markdown].",
+});
+
 const OverrideTable = Schema.Struct({
 	files: Schema.optionalKey(
-		Schema.Array(Schema.String.check(Schema.makeFilter((entry: string) => fileGlobProblem(entry) ?? true)))
-			.annotate({
-				title: "Files",
-				description:
-					"Globs of the files this override applies to, relative to the project root of the config that holds it. An entry that starts with `!` leaves files out, whatever its place in the list. At least one entry must not start with `!`. A path has no leading `./` and no trailing `/`: `okf/generated/**` selects what a directory holds. A wildcard never matches a segment that starts with a dot, so `**` selects nothing in a bundle at `.okf`: name the segment, as in `.okf/**`.",
-				examples: [["okf/generated/**", "!okf/generated/keep.md"]],
-			})
-			.check(Schema.isMinLength(1, { message: "`files` must hold at least one glob; leave the key out instead" }))
-			.check(
-				Schema.makeFilter(
-					(files: ReadonlyArray<string>) =>
-						files.length === 0 ||
-						files.some((entry) => !entry.startsWith("!")) ||
-						'`files` must hold at least one glob that does not start with "!": a "!" entry only leaves files out',
-				),
-			),
+		fileGlobs(fileGlobProblem, {
+			title: "Files",
+			description:
+				"Globs of the files this override applies to, relative to the project root of the config that holds it. An entry that starts with `!` leaves files out, whatever its place in the list. At least one entry must not start with `!`. A path has no leading `./` and no trailing `/`: `okf/generated/**` selects what a directory holds. A wildcard never matches a segment that starts with a dot, so `**` selects nothing in a bundle at `.okf`: name the segment, as in `.okf/**`.",
+			examples: [["okf/generated/**", "!okf/generated/keep.md"]],
+		}),
 	),
 	kinds: Schema.optionalKey(
 		Schema.Array(FileKind)
@@ -769,7 +834,7 @@ export const okfitConfigFields = Schema.Struct({
 		}),
 	),
 	lint: Schema.optionalKey(LintConfig),
-	markdown: Schema.optionalKey(MarkdownTable),
+	markdown: Schema.optionalKey(ProjectMarkdownTable),
 	overrides: Schema.optionalKey(
 		Schema.Record(Schema.String, OverrideTable)
 			.check(Schema.isPropertyNames(localName("Override id", "An override's id", "generated")))
