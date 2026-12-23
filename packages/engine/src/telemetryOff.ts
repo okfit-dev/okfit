@@ -8,7 +8,7 @@ import { Cause, Config, Schema } from "effect";
 
 /**
  * Every variable `Otlp.layerFromConfig` and the signal layers it builds (`OtlpTracer`, `OtlpMetrics`, `OtlpLogger`,
- * `OtlpResource`, and the shared `internal/otlpEnv`) read through `Config`, as of effect 4.2.1: the literal names in
+ * `OtlpResource`, and the shared `internal/otlpEnv`) read through `Config`, as of effect 4.2.2: the literal names in
  * `node_modules/effect/src/observability/*.ts` and the three `<SIGNAL>` expansions of `OTEL_<SIGNAL>_EXPORTER` and
  * `OTEL_EXPORTER_OTLP_<SIGNAL>_ENDPOINT` / `_HEADERS` / `_COMPRESSION` / `_TIMEOUT`. A name outside this set never
  * reaches the line.
