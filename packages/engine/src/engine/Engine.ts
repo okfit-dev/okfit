@@ -199,7 +199,7 @@ export interface Engine {
 	 * the last one did. A bundle's result is the last that succeeded: it is served after a later step `Failed` too (a
 	 * front end reads `outcome.bundles` for that), and a bundle that a pin owns is never `Refused`.
 	 *
-	 * A bundle reached by several folders has one result, from the first folder whose own bundle it is, else the first that holds it present, so another
+	 * A bundle reached by several folders has one result, from the folder that decides (`decidingView`) of those that hold it present, so another
 	 * folder's run carries that result with its own entry's issues. A bundle a pin owns keeps the pin's inputs and step:
 	 * the folder's run for its entry carries the pin's result, whatever the folder's own config would have said.
 	 *

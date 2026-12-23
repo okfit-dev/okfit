@@ -41,8 +41,8 @@ import { makeWindowEngine } from "./window.js";
 export interface SessionHandle {
 	/**
 	 * Absolute workspace folder whose view of the root this handle has, whole. Several folders can resolve to one bundle
-	 * root and share its session: the first, in workspace order, whose own bundle it is decides, else the first that serves
-	 * it (`servingOf`). The registry keys by `bundleRoot` and installs a new handle when another folder decides.
+	 * root and share its session: the first, in workspace order, that holds the code of its profile decides, else the first
+	 * whose own bundle it is, else the first that serves it (`decidingView`). The registry keys by `bundleRoot` and installs a new handle when another folder decides.
 	 */
 	readonly folder: string;
 	/** Absolute, resolved bundle root (`entry.root`); the registry's key for this session. */
@@ -303,17 +303,20 @@ const fingerprint = ({ entry, own }: Seen): string =>
 		Option.getOrNull(entry.checkout),
 		entry.profileName,
 		entry.state,
+		entry.held ?? null,
 		own,
 	]);
 
 /**
- * Whether what a folder saw before and what it resolves to now are the same for a handle: the fields above, and
- * the config and profile the session answers `config()` from (the engine compares its own inputs the same way).
+ * Whether what a folder saw before and what it resolves to now are the same for a handle: the fields above, the config
+ * and profile the session answers `config()` from (the engine compares its own inputs the same way), and where its
+ * references lead, which only this server's validation reads.
  */
 const sameSeen = (before: Seen, next: Seen): boolean =>
 	fingerprint(before) === fingerprint(next) &&
 	Equal.equals(before.entry.config, next.entry.config) &&
-	Equal.equals(before.entry.profile, next.entry.profile);
+	Equal.equals(before.entry.profile, next.entry.profile) &&
+	Equal.equals(before.entry.references, next.entry.references);
 
 /**
  * Whether `entry` has a session to serve: a present bundle, or the project's own bundle before `okfit init` creates its
@@ -526,8 +529,8 @@ export const makeSessionRegistry = (
 
 		/**
 		 * `old` once `folders` serve its root, in the workspace's order `order`; `undefined` when none does. The handle is
-		 * replaced when another folder decides, and `changed` holds it when that leaves a different entry or access: a change
-		 * in a folder that decides neither is no change of the root.
+		 * replaced, and `changed` holds the new one, when another folder decides, when what that folder sees differs, or when
+		 * the access does: any other change of a folder is no change of the root.
 		 */
 		const served = (
 			old: RootEntry,
@@ -537,14 +540,15 @@ export const makeSessionRegistry = (
 			const serving = servingIn(order, folders.values());
 			if (serving === undefined) return undefined;
 			const before = old.serving;
-			const differs = before.access !== serving.access || !sameSeen(before.decides, serving.decides);
-			if (!differs && before.decides.folder === serving.decides.folder) {
+			const same = before.access === serving.access && sameSeen(before.decides, serving.decides);
+			if (same && before.decides.folder === serving.decides.folder) {
 				return { entry: { ...old, folders, serving }, changed: [] };
 			}
-			// Another folder that sees the very same root: the handle names it, and there is nothing to read again.
-			const session = differs ? undefined : old.handle.session;
+			// Another folder that sees the very same bundle keeps its session. It is validated again all the same: what its
+			// references resolve against is the rest of that folder's set, which no entry holds.
+			const session = same ? old.handle.session : undefined;
 			const handle = handleOf(serving.decides, old.shared, old.handle.scheduler, session);
-			return { entry: { ...old, handle, folders, serving }, changed: differs ? [handle] : [] };
+			return { entry: { ...old, handle, folders, serving }, changed: [handle] };
 		};
 
 		/** Resolves `folder` through the window (or the test's `resolveSet`); records nothing. */
@@ -633,7 +637,7 @@ export const makeSessionRegistry = (
 		 */
 		const moveRoot = (
 			root: string,
-			update: (folders: ReadonlyMap<string, Seen>) => ReadonlyMap<string, Seen>,
+			update: (folders: ReadonlyMap<string, Seen>, order: State["folders"]) => ReadonlyMap<string, Seen>,
 		): Effect.Effect<ReadonlyArray<SessionHandle>> =>
 			Effect.gen(function* () {
 				const { disposed, changed } = yield* Ref.modify(
@@ -646,7 +650,7 @@ export const makeSessionRegistry = (
 					] => {
 						const old = current.roots.get(root);
 						if (old === undefined) return [{ disposed: undefined, changed: [] }, current];
-						const next = served(old, current.folders, update(old.folders));
+						const next = served(old, current.folders, update(old.folders, current.folders));
 						const roots = new Map(current.roots);
 						if (next === undefined) roots.delete(root);
 						else roots.set(root, next.entry);
@@ -663,21 +667,21 @@ export const makeSessionRegistry = (
 			});
 
 		/**
-		 * Brings every live root `folder` belongs to in line with `resolution`: a root the set no longer serves is
-		 * released for the folder, and any other has what the folder sees of it now. Installs nothing new.
+		 * Brings every live root in line with `resolution`: one the set no longer serves is released for `folder`, and any it
+		 * serves has what the folder sees of it now, whether or not the folder served it before (the engine counts a folder from
+		 * the resolution that reaches the root, and the two must follow the same one). Installs nothing new.
 		 */
 		const reconcile = (folder: string, resolution: SetResolution): Effect.Effect<ReadonlyArray<SessionHandle>> =>
 			Effect.gen(function* () {
-				const mine = [...(yield* Ref.get(state)).roots].filter(([, entry]) => entry.folders.has(folder));
+				const set = resolution._tag === "Resolved" ? resolution.set : undefined;
 				const changed: Array<SessionHandle> = [];
-				for (const [root] of mine) {
-					const set = resolution._tag === "Resolved" ? resolution.set : undefined;
+				for (const [root, { folders: serving }] of (yield* Ref.get(state)).roots) {
 					const next = set?.bundles.find((entry) => servable(set, entry) && entry.root === root);
 					const seen = set === undefined || next === undefined ? undefined : seenIn(folder, set, next);
 					changed.push(
-						...(yield* moveRoot(root, (current) => {
-							// Released meanwhile: it is not put back.
-							if (!current.has(folder)) return current;
+						...(yield* moveRoot(root, (current, order) => {
+							// The folder was removed, or released the root, meanwhile: it is not put back.
+							if (!order.has(folder) || (serving.has(folder) && !current.has(folder))) return current;
 							const folders = new Map(current);
 							if (seen === undefined) folders.delete(folder);
 							else folders.set(folder, seen);
@@ -802,23 +806,25 @@ export const makeSessionRegistry = (
 
 		/**
 		 * A folder whose set could not be resolved before and now can recovers: its bundles are served again, each announced
-		 * like a handle whose entry changed so it revalidates.
+		 * like a handle whose entry changed so it revalidates, but for those in `announced`.
 		 */
 		const recover = (
 			folder: string,
 			resolution: SetResolution,
 			wasFailed: boolean,
+			announced: ReadonlyArray<SessionHandle>,
 		): Effect.Effect<ReadonlyArray<SessionHandle>> =>
 			Effect.gen(function* () {
 				if (!wasFailed || resolution._tag !== "Resolved") return [];
 				const { handles, changed } = yield* warmSet(folder, resolution.set);
+				const recovered = handles.filter((handle) => !announced.includes(handle));
 				// One that the folder joining it replaced is announced already.
 				yield* Effect.forEach(
-					handles.filter((handle) => !changed.includes(handle)),
+					recovered.filter((handle) => !changed.includes(handle)),
 					announce,
 					{ discard: true },
 				);
-				return handles;
+				return recovered;
 			});
 
 		const refreshFolder: SessionRegistryShape["refreshFolder"] = (folder) =>
@@ -827,7 +833,7 @@ export const makeSessionRegistry = (
 				const resolution = yield* resolveFolder(folder);
 				if (!(yield* stillHeld(folder))) return { resolution, changed: [] };
 				const changed = [...(yield* reconcile(folder, resolution))];
-				changed.push(...(yield* recover(folder, resolution, wasFailed)));
+				changed.push(...(yield* recover(folder, resolution, wasFailed, changed)));
 				return { resolution, changed };
 			});
 
@@ -881,8 +887,8 @@ export const makeSessionRegistry = (
 					if (resolution === undefined) continue;
 					const wasFailed = (yield* Ref.get(failedFolders)).has(folder);
 					yield* record(folder, resolution);
-					yield* reconcile(folder, resolution);
-					yield* recover(folder, resolution, wasFailed);
+					const changed = yield* reconcile(folder, resolution);
+					yield* recover(folder, resolution, wasFailed, changed);
 				}
 				if (options.onConfigAccepted === undefined || outcome.accepted.length === 0) return;
 				const held = yield* Ref.get(resolutions);

@@ -138,8 +138,9 @@ src/
                        `config()`, `planMigration`, `shapeOf`, `revalidate`)
     serving.ts      -- servingOf: what a root is for every folder that serves it.
                        One folder decides, and its entry is taken whole: the
-                       first in workspace order whose own bundle it is, else the
-                       first. `access` is the narrowest of all, `own` is all of
+                       first in workspace order that holds the profile's code
+                       (`entry.held`), else the first whose own bundle it is,
+                       else the first (the engine's `decidingView`). `access` is the narrowest of all, `own` is all of
                        them, `readOnlyEntry` is the entry a refusal's reason is
                        from. Shared by the handles and the `okfit/bundles` rows.
                        Only a change of what the deciding folder sees, or of the

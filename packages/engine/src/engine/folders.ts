@@ -3,6 +3,8 @@ import { FactGraph } from "@effected/facts";
 import type { Access, OkfitConfig } from "@okfit/core";
 import type { Context, Path } from "effect";
 import { Effect, Equal, FileSystem, Option } from "effect";
+import type { BundleView } from "../config/deciding.js";
+import { decidingView } from "../config/deciding.js";
 import type { ProjectConfigFile } from "../config/resolve.js";
 import type { BundleEntry } from "../config/set.js";
 import type { ProfileSourceNote } from "../profiles/external.js";
@@ -118,8 +120,8 @@ export interface FoldersShape {
 	/** Every root a folder reaches, in the order first reached. */
 	readonly reached: () => ReadonlyArray<EngineBundle>;
 	/**
-	 * The folder and entry each folder bundle's inputs are built from, by root: the `present` entry of the first folder
-	 * whose own bundle it is, else the first `present` one. A root only a pin names, or that no folder holds present, is absent.
+	 * The folder and entry each folder bundle's inputs are built from, by root: the one that decides (`decidingView`) of the
+	 * folders that hold it `present`. A root only a pin names, or that no folder holds present, is absent.
 	 */
 	readonly owners: () => ReadonlyMap<string, FolderOwner>;
 	/** A pin on `root` ended: takes the root back for the folders that reach it. `true` when one does. */
@@ -191,15 +193,13 @@ interface Reach {
 	readonly folders: Array<string>;
 	/** The entry of {@link Reach.present}, else the first any folder holds for the root. */
 	entry: BundleEntry;
-	/**
-	 * What a folder bundle's inputs are built from: the `present` entry of the first folder whose own bundle the root is,
-	 * else the first `present` one, and the folder it belongs to.
-	 */
+	/** What a folder bundle's inputs are built from: the `present` entry that decides, and the folder it belongs to. */
 	present: Option.Option<FolderOwner>;
-	/** Whether `present` is that folder's own bundle: no later folder takes its place. */
-	own: boolean;
 	access: Access;
 }
+
+/** What a folder sees of a root it holds `present`. */
+interface PresentView extends FolderOwner, BundleView {}
 
 /**
  * Builds the folders component of an engine. Every mutable value here is written only in `commit`, which runs in the
@@ -260,6 +260,7 @@ export const makeFolders = (env: FoldersEnv): FoldersShape => {
 	 */
 	const reach = (): Map<string, Reach> => {
 		const reached = new Map<string, Reach>();
+		const present = new Map<string, [PresentView, ...Array<PresentView>]>();
 		for (const [key] of [...inputs].sort(([, a], [, b]) => (a.order ?? 0) - (b.order ?? 0))) {
 			const state = states.get(key);
 			if (state === undefined || state._tag !== "Resolved") continue;
@@ -271,19 +272,24 @@ export const makeFolders = (env: FoldersEnv): FoldersShape => {
 					folders: [],
 					entry,
 					present: Option.none(),
-					own: false,
 					access: entry.access,
 				};
 				reached.set(root, held);
 				if (!held.folders.includes(key)) held.folders.push(key);
 				if (entry.access === "read") held.access = "read";
 				if (entry.state !== "present") continue;
-				const isOwn = Option.contains(own, root);
-				if (Option.isSome(held.present) && (held.own || !isOwn)) continue;
-				held.present = Option.some({ folder: key, entry });
-				held.entry = entry;
-				held.own = isOwn;
+				const view = { folder: key, entry, own: Option.contains(own, root) };
+				const views = present.get(root);
+				if (views === undefined) present.set(root, [view]);
+				else views.push(view);
 			}
+		}
+		for (const [root, views] of present) {
+			const held = reached.get(root);
+			if (held === undefined) continue;
+			const decides = decidingView(views);
+			held.present = Option.some({ folder: decides.folder, entry: decides.entry });
+			held.entry = decides.entry;
 		}
 		return reached;
 	};
