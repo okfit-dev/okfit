@@ -100,7 +100,7 @@ describe("privateNameFindings", () => {
 	for (const [what, text] of [
 		["an image", `![a](kb/team/decisions/${SECRET}.md)`],
 		["a link definition", `[a]\n\n[a]: ./kb/team/decisions/${SECRET}.md#part "t"`],
-		["a link from the project root, percent-encoded", `[a](/kb/team/decisions/${SECRET.replace("-", "%2D")}.md)`],
+		["a link from the project root, percent-encoded", `[a](/kb/team/decisions/${SECRET.replaceAll("-", "%2D")}.md)`],
 		["a link with no .md", `[a](kb/team/decisions/${SECRET})`],
 		["an import", `Read @kb/team/decisions/${SECRET}.md, then go on.`],
 		["an import with an underscore, in brackets", "- (@./kb/team/guide_one.md)"],
