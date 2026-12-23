@@ -210,6 +210,7 @@
 		"@effect/platform-node": "catalog:effected",
 		"@effect/vitest": "catalog:effected",
 		"@effected/commands": "catalog:effected",
+		"@effected/kit": "catalog:effected",
 		"@effected/memfs": "catalog:effected",
 		"@okfit/lsp": "workspace:*",
 		"@types/node": "catalog:effected",

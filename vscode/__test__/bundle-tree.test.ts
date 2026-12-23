@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { plainLabel } from "../src/plain-label.js";
 import { statusFor } from "../src/status.js";
+import type { TreeNode } from "../src/tree/model.js";
 import { buildTree, contextValueFor } from "../src/tree/model.js";
 import { readOnlyReasonFor } from "../src/tree/read-only.js";
 import type { BundleSummary, ConceptSummary, ConceptsResult, DeclaredBundle } from "../src/tree/wire.js";
@@ -126,6 +127,49 @@ describe("buildTree over every declared bundle", () => {
 			["okf", "/w/okf"],
 		]);
 		expect(tree.map(contextValueFor)).toEqual(["okfit.bundle", "okfit.bundle"]);
+	});
+});
+
+describe("text of another repository in the tree", () => {
+	// Built from code points, so no editing tool can turn an escape into the character.
+	const RLO = String.fromCodePoint(0x202e);
+	const HOSTILE = `a${RLO}gnp.exe\nsecond`;
+	const root = `/w/mounts/${HOSTILE}/kit`;
+	const shown = (node: TreeNode): ReadonlyArray<string> => [
+		node.label,
+		...("description" in node ? [node.description] : []),
+		...("tooltip" in node ? (node.tooltip ?? "").split("\n") : []),
+		...("readOnly" in node ? [node.readOnly ?? ""] : []),
+		...("children" in node ? node.children.flatMap(shown) : []),
+	];
+	const hostile = summary({
+		root,
+		name: HOSTILE,
+		access: "read",
+		concepts: [{ ...concept(root), id: HOSTILE, title: HOSTILE, type: HOSTILE, status: HOSTILE }],
+	});
+	const { name: _name, own: _own, access: _access, ...older } = hostile;
+	const declared = row({ root, name: HOSTILE, access: "read", readOnlyReason: HOSTILE, purpose: HOSTILE });
+
+	it.each<[string, ReadonlyArray<TreeNode>, number]>([
+		["a loaded bundle", buildTree({ bundles: [hostile] }, [declared]), 4],
+		["a bundle that is not there", buildTree({ bundles: [] }, [{ ...declared, state: "invalid" }]), 1],
+		["an older server's bundles", buildTree({ bundles: [older, { ...older, root: `${root}2` }] }), 4],
+	])("is one clean line each for %s", (_case, tree, least) => {
+		const lines = tree.flatMap(shown).filter((line) => line !== "");
+		expect(lines.filter((line) => line.includes("agnp.exe second")).length).toBeGreaterThanOrEqual(least);
+		expect(lines.filter((line) => line.includes(RLO) || line.includes("\n"))).toEqual([]);
+	});
+
+	it("keeps the raw root as what a node is identified by", () => {
+		expect(buildTree({ bundles: [hostile] }, [declared])[0]?.kind).toBe("bundle");
+		expect(buildTree({ bundles: [hostile] }, [declared])[0]).toMatchObject({ root });
+	});
+
+	it("has no hidden character or link in what a status item shows", () => {
+		expect(plainLabel(`${root}/[x]${String.fromCodePoint(0x200b)}(command:evil)`)).toBe(
+			"/w/mounts/agnp.exe second/kit/[x] (command:evil)",
+		);
 	});
 });
 

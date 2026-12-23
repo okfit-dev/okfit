@@ -2,6 +2,7 @@ import * as vscode from "vscode";
 import type { LanguageClient } from "vscode-languageclient/node";
 import type { Debouncer } from "../debounce.js";
 import { createDebouncer } from "../debounce.js";
+import { plainLine } from "../plain-label.js";
 import type { ConceptDecorations } from "./decorations.js";
 import type { TreeNode } from "./model.js";
 import { attentionCount, buildTree, contextValueFor, iconFor, shouldApplyRefresh } from "./model.js";
@@ -131,7 +132,10 @@ export class ConceptsProvider implements vscode.TreeDataProvider<TreeNode>, vsco
 			item.iconPath = new vscode.ThemeIcon(iconFor(node.type));
 			item.contextValue = contextValueFor(node);
 			// A string, never a `MarkdownString`: the reason names a bundle another repository describes.
-			item.tooltip = [`${node.type} · ${node.id}`, ...(node.readOnly === undefined ? [] : [node.readOnly])].join("\n");
+			item.tooltip = [
+				plainLine(`${node.type} · ${node.id}`),
+				...(node.readOnly === undefined ? [] : [node.readOnly]),
+			].join("\n");
 			item.command = { command: "vscode.open", title: "Open", arguments: [item.resourceUri] };
 			return item;
 		}

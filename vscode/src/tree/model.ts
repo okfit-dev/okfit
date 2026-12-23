@@ -1,4 +1,5 @@
 import { basename } from "node:path";
+import { plainLine } from "../plain-label.js";
 import { bundleNameOf, readOnlyReasonOf } from "./read-only.js";
 import type { BundleSummary, ConceptSummary, ConceptsResult, DeclaredBundle } from "./wire.js";
 
@@ -108,8 +109,8 @@ const conceptNode = (c: ConceptSummary, readOnly: string | undefined): Extract<T
 		kind: "concept",
 		id: c.id,
 		uri: c.uri,
-		label: c.title,
-		description: c.integrity === "drifted" ? `${shown} \u00b7 drifted` : shown,
+		label: plainLine(c.title),
+		description: plainLine(c.integrity === "drifted" ? `${shown} \u00b7 drifted` : shown),
 		type: c.type,
 		stale: c.stale,
 		drifted: c.integrity === "drifted",
@@ -131,7 +132,14 @@ const typeNodes = (
 	}
 	return [...groups.entries()]
 		.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-		.map(([type, children]) => ({ kind: "type", root, type, label: type, count: children.length, children }));
+		.map(([type, children]) => ({
+			kind: "type",
+			root,
+			type,
+			label: plainLine(type),
+			count: children.length,
+			children,
+		}));
 };
 
 /** The tree of a server that answers loaded bundles only: one node per root when more than one is live, else the type groups. */
@@ -141,8 +149,8 @@ const loadedTree = (bundles: ConceptsResult["bundles"]): ReadonlyArray<TreeNode>
 	return bundles.map((b) => ({
 		kind: "bundle",
 		root: b.root,
-		label: basename(b.root),
-		description: b.root,
+		label: plainLine(basename(b.root)),
+		description: plainLine(b.root),
 		children: typeNodes(b.root, b.concepts),
 	}));
 };
@@ -153,19 +161,23 @@ const STATE_TEXT: Readonly<Record<DeclaredBundle["state"], string>> = {
 	invalid: "invalid",
 };
 
+/** The texts there are, each one clean line: a break inside one would pass it off as another. */
+const tooltipOf = (...texts: ReadonlyArray<string | null | undefined>): string =>
+	texts.flatMap((text) => (typeof text === "string" ? [plainLine(text)] : [])).join("\n");
+
 const bundleNode = (bundle: BundleSummary, row: DeclaredBundle | undefined): TreeNode => {
 	const readOnly = readOnlyReasonOf(bundle, row);
-	const about = [row?.purpose, row?.description, readOnly].filter((line) => typeof line === "string");
+	const root = plainLine(bundle.root);
 	return {
 		kind: "bundle",
 		root: bundle.root,
-		label: row?.name ?? bundleNameOf(bundle),
+		label: plainLine(row?.name ?? bundleNameOf(bundle)),
 		description: [
 			...(row === undefined || row.state === "present" ? [] : [STATE_TEXT[row.state]]),
 			...(readOnly === undefined ? [] : ["read-only"]),
-			bundle.root,
+			root,
 		].join(" \u00b7 "),
-		tooltip: about.length === 0 ? bundle.root : about.join("\n"),
+		tooltip: tooltipOf(row?.purpose, row?.description, readOnly) || root,
 		readOnly,
 		children: typeNodes(bundle.root, bundle.concepts, readOnly),
 	};
@@ -174,10 +186,10 @@ const bundleNode = (bundle: BundleSummary, row: DeclaredBundle | undefined): Tre
 const absentNode = (row: DeclaredBundle): TreeNode => ({
 	kind: "absent",
 	root: row.root,
-	label: row.name,
+	label: plainLine(row.name),
 	description: STATE_TEXT[row.state],
 	state: row.state,
-	tooltip: [row.purpose, row.root].filter((line) => typeof line === "string").join("\n"),
+	tooltip: tooltipOf(row.purpose, row.root),
 	mount: row.mount,
 });
 

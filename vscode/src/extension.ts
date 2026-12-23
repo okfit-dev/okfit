@@ -4,6 +4,7 @@ import type { LanguageClient } from "vscode-languageclient/node";
 import { startClient } from "./client.js";
 import { registerCommands } from "./commands.js";
 import { registerGrantAction } from "./grant-terminal.js";
+import { notify } from "./notify.js";
 import { plainLabel } from "./plain-label.js";
 import { outdatedNotice } from "./resolve-server.js";
 import { createSerialQueue } from "./serial-queue.js";
@@ -212,8 +213,8 @@ export const { activate, deactivate } = defineExtension(async (context) => {
 		if (started.outdated.length > 0) {
 			if (!outdatedNoticeShown) {
 				outdatedNoticeShown = true;
-				void vscode.window
-					.showInformationMessage(outdatedNotice(started.outdated.length, MIN_SERVER_VERSION), "Show folders")
+				void notify
+					.info(outdatedNotice(started.outdated.length, MIN_SERVER_VERSION), "Show folders")
 					.then((selection) => {
 						if (selection !== "Show folders") return;
 						logger.info(`okfit: workspace folders running an outdated @okfit/lsp (needs ${MIN_SERVER_VERSION}):`);

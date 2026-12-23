@@ -15,6 +15,7 @@ __test__/
   manifest.test.ts        # Marketplace-manifest field and packaging assertions
   mount-command.test.ts   # mountCommandFrom withholds every name that is not one the config accepts
   next-candidate.test.ts  # nextCandidate's keep/try-next decision
+  notify.test.ts          # no file but src/notify.ts raises a notification
   resolve-server.test.ts  # resolveServer's candidate-list priority order, including the
                            # minServerVersion gate on workspace candidates, and outdatedNotice
   save-after-apply.test.ts # saveAfterApply's save-or-skip decision, with a fake document

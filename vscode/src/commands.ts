@@ -2,6 +2,7 @@ import { useCommand } from "reactive-vscode";
 import * as vscode from "vscode";
 import type { LanguageClient } from "vscode-languageclient/node";
 import { mountCommandFrom } from "./mount-command.js";
+import { notify } from "./notify.js";
 import { plainLabel } from "./plain-label.js";
 import { finishEditCommand } from "./save-after-apply.js";
 import { runRefresh } from "./server-commands.js";
@@ -45,11 +46,11 @@ const runEditCommand = async (
 		const result = await executeOnServer<ApplyWorkspaceEditResult>(client, command, args);
 		await finishEditCommand(result, args, fallbackMessage, {
 			open: (target) => vscode.workspace.openTextDocument(vscode.Uri.parse(target)),
-			showError: (message) => void vscode.window.showErrorMessage(message),
-			showWarning: (message) => void vscode.window.showWarningMessage(message),
+			showError: (message) => void notify.error(message),
+			showWarning: (message) => void notify.warning(message),
 		});
 	} catch (error) {
-		void vscode.window.showErrorMessage(error instanceof Error ? error.message : String(error));
+		void notify.error(error);
 	}
 };
 
@@ -85,7 +86,7 @@ export const registerCommands = (
 		const uri = conceptUriFrom(arg, activeDocumentUri());
 		const reason = uri === undefined ? undefined : getProvider()?.readOnlyReason(uri);
 		if (reason === undefined) return uri;
-		void vscode.window.showWarningMessage(plainLabel(reason));
+		void notify.warning(reason);
 		return undefined;
 	};
 
@@ -103,7 +104,7 @@ export const registerCommands = (
 			try {
 				await executeOnServer(client, "okfit.lsp.revalidate", []);
 			} catch (error) {
-				void vscode.window.showErrorMessage(error instanceof Error ? error.message : String(error));
+				void notify.error(error);
 			}
 		} else {
 			log("okfit language server does not advertise okfit.lsp.revalidate -- Validate Bundle only refreshes the tree.");
@@ -118,7 +119,7 @@ export const registerCommands = (
 			execute: client === undefined ? undefined : (command, args) => executeOnServer(client, command, args),
 			supports: (command) => client !== undefined && supportsCommand(client, command),
 			log,
-			showError: (message) => void vscode.window.showErrorMessage(message),
+			showError: (message) => void notify.error(message),
 			refreshTree: async () => getProvider()?.refresh(),
 		});
 	});
@@ -127,7 +128,12 @@ export const registerCommands = (
 		const current = getProvider()?.current;
 		if (current === undefined) return;
 		const items = current.bundles.flatMap((b) =>
-			b.concepts.map((c) => ({ label: c.title, description: c.type, detail: c.id, uri: c.uri })),
+			b.concepts.map((c) => ({
+				label: plainLabel(c.title),
+				description: plainLabel(c.type),
+				detail: plainLabel(c.id),
+				uri: c.uri,
+			})),
 		);
 		const picked = await vscode.window.showQuickPick(items, {
 			matchOnDescription: true,
@@ -145,7 +151,7 @@ export const registerCommands = (
 			return;
 		}
 		await vscode.env.clipboard.writeText(command);
-		void vscode.window.showInformationMessage(`Copied: ${command}`);
+		void notify.info(`Copied: ${command}`);
 	});
 
 	/** Quick pick over the statuses the concept does not already have (`status-picks.ts`), then `workspace/executeCommand` `okfit.lsp.setStatus [uri, status]`. */

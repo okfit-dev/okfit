@@ -88,8 +88,11 @@ src/
   mount-command.ts        -- mountCommandFrom: `okfit bundles mount <name>` for a
                             tree node, nothing for a name the config's own
                             pattern rejects (a person pastes it in a shell)
-  plain-label.ts          -- plainLabel: breaks link and icon markup in text a
-                            status item or a notification would parse
+  plain-label.ts          -- plainLine: one line, no hidden characters (the
+                            kit's UntrustedText.line); plainLabel: that with
+                            link and icon markup broken
+  notify.ts               -- notify: the only place that raises a
+                            notification, always through plainLabel
   server-commands.ts      -- commandSupport: the context keys (hasActions,
                             hasVerifyAndMarkStable, hasRefresh) read from a
                             server's advertised commands; runRefresh:
@@ -178,9 +181,11 @@ Tests live in `__test__/`, never in `src/`; see `__test__/CLAUDE.md`.
   extension contributes: `vscode-languageclient` registers every advertised
   id itself, and a duplicate throws "command already exists" during client
   initialization. `__test__/manifest.test.ts` guards it.
-- A bundle's name, purpose and description are another repository's text: show
-  them as plain strings, never in a `MarkdownString`, never in a command, and
-  through `plainLabel` in a status item or a notification.
+- A bundle's name, purpose, description and directory, a concept's title and
+  type, and any server message that quotes them are another repository's text.
+  Show each through `plainLine` in a tree item and `plainLabel` in a status item
+  or quick pick, raise notifications only through `notify`, and never put one in
+  a `MarkdownString` or a command. Raw roots, ids and URIs identify, never show.
 - Everything the extension needs at runtime is bundled; nothing is read
   from `node_modules` at activation. `vsce package` is always run
   `--no-dependencies` (`lib/package-vsix.ts:13`) -- both `dist/extension.js`

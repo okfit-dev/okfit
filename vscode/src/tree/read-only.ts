@@ -1,4 +1,5 @@
 import { basename } from "node:path";
+import { plainLine } from "../plain-label.js";
 import type { BundleSummary, ConceptsResult, DeclaredBundle } from "./wire.js";
 
 /** The bundle's name in the config; its directory's for a server that does not send one. */
@@ -15,7 +16,7 @@ export const readOnlyReasonOf = (
 ): string | undefined => {
 	if (bundle?.access !== "read" && row?.access !== "read") return undefined;
 	const name = row?.name ?? (bundle === undefined ? "" : bundleNameOf(bundle));
-	return row?.readOnlyReason ?? `Bundle "${name}" is read-only.`;
+	return plainLine(row?.readOnlyReason ?? `Bundle "${name}" is read-only.`);
 };
 
 /**

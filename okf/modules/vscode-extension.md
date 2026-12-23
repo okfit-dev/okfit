@@ -10,10 +10,10 @@ tags:
   - release
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T04:21:05Z
+  at: 2026-12-23T04:52:35Z
 x-okfit-integrity:
   generated:
-    body: 3ffb594916746223
+    body: d77bf24a4151c5e7
 ---
 
 # VS Code Extension
@@ -104,8 +104,10 @@ methods).
   the commands under Views and commands below.
 - `src/mount-command.ts` -- `mountCommandFrom`: the text Copy Mount Command puts on
   the clipboard, or nothing for a name a config would not accept.
-- `src/plain-label.ts` -- `plainLabel`: keeps VS Code from reading a link or an icon in
-  a bundle's name or path where it parses text (a status item, a notification).
+- `src/plain-label.ts` -- `plainLine`: another repository's text as one line without
+  hidden characters (the kit's `UntrustedText.line`); `plainLabel`: the same with links
+  and icons broken, where VS Code parses text (a status item, a notification, a quick pick).
+- `src/notify.ts` -- the only place that raises a notification, always through `plainLabel`.
 - `src/serial-queue.ts` -- `createSerialQueue`: a one-at-a-time async run
   queue, the mechanism behind the no-overlapping-restarts rule above.
 - `src/tree/` -- the OKF Concepts explorer: `model.ts` (`buildTree` and the tree
@@ -279,7 +281,13 @@ free it.
   server lists the default `okf` for a folder that has nothing to do with okfit, and the
   welcome text belongs there. Without the capability, the tree is the one of loaded
   bundles, labelled by directory. A bundle's name, purpose and description come from
-  other repositories: they are shown as plain strings, never as a `MarkdownString`.
+  other repositories, and so can its directory's name and a concept's title or type: each
+  is shown as one clean plain string, never as a `MarkdownString`. The raw root and URI only
+  identify.
+- **No live link in a message.** VS Code makes `[x](command:...)` in a notification a
+  clickable command, and a server message can quote a bundle's config, so every message
+  goes through `notify`. The language client shows the failure of a command a quick fix
+  runs by itself; the `executeCommand` middleware in `client.ts` replaces that.
 - **No edit in a read-only bundle.** Its concepts have the context value
   `okfit.concept.readOnly`, which no edit entry in `package.json` matches, and
   `okfit.isConcept` is false for its documents, so the palette has none either. The
