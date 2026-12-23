@@ -1,9 +1,9 @@
 // The one resolver of the checkout boundary (boundary-rule.md): a table of path shapes, each resolved over the
-// recording filesystem, which must show that the walk only `lstat`s prefixes, `realPath`s a link held by a checkout and
-// `readLink`s a consumer's link, and never touches anything under a refused link's target.
+// recording filesystem, which must show that the walk only looks entries up (`lstat`, `readLink`) and never reads, lists or opens anything
+// under a refused link's target.
 
 import { chmod, mkdir, symlink, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
 import type { Boundary, KnownCheckout } from "../../src/config/boundary.js";
@@ -180,7 +180,7 @@ describe("resolveBoundary", () => {
 						checkouts,
 					}).pipe(Effect.provide(recordingPlatform(calls)));
 					assert.deepStrictEqual(result, expected(dir));
-					// only lstat of prefixes, realPath of a checkout's link and readLink of a consumer's link
+					// only lstat of prefixes, readLink of a link and, where the platform reports no inode, realPath of a checkout
 					assert.deepStrictEqual(
 						calls.filter((call) => !/^(lstat|realPath|readLink) /.test(call)),
 						[],
@@ -189,33 +189,66 @@ describe("resolveBoundary", () => {
 						assert.isTrue(calls.includes(`lstat ${call.slice(call.indexOf(" ") + 1)}`), `${call} was lstat'ed first`);
 					}
 					if (result._tag === "leaves") {
-						// nothing under the refused link's target, and the link itself only lstat'ed and resolved
+						// nothing under the refused link's target is read, listed or opened
 						assert.deepStrictEqual(touching(calls, join(dir, "outside"), result.link), []);
-						assert.deepStrictEqual(
-							calls.filter((call) => call.startsWith("readLink ") && call.endsWith(result.link)),
-							[],
-						);
 					}
 				}),
 			),
 		);
 	}
 
-	it.effect("with no checkout declared, a single bundle's walk touches nothing outside the project root", () =>
-		withDir("okfit-boundary-", (dir) =>
-			Effect.gen(function* () {
-				yield* tree(dir);
-				const p = join(dir, "p");
-				const calls: Array<string> = [];
-				const result = yield* resolveBoundary({
-					target: join(p, "okf"),
-					anchors: [{ path: p, real: p }],
-					checkouts: [],
-				}).pipe(Effect.provide(recordingPlatform(calls)));
-				assert.strictEqual(result._tag, "resolved");
-				assert.deepStrictEqual(calls, [`lstat ${join(p, "okf")}`]);
-			}),
-		),
+	it.effect(
+		"an outer checkout's link that passes through a link leaving an inner checkout is refused for the inner one",
+		() =>
+			withDir("okfit-boundary-", (dir) =>
+				Effect.gen(function* () {
+					yield* tree(dir);
+					const shared = join(dir, "p", "bundles", "shared");
+					// `inner/x` leaves `inner` and stays in `shared`; `through` is stored in `shared` and ends there too
+					yield* Effect.promise(async () => {
+						await symlink("../kit", join(shared, "inner", "x"));
+						await symlink("inner/x", join(shared, "through"));
+					});
+					const result = yield* resolveBoundary({
+						target: join(shared, "through"),
+						anchors: [{ path: join(dir, "p"), real: join(dir, "p") }],
+						checkouts: [
+							{ name: "shared", real: shared },
+							{ name: "inner", real: join(shared, "inner") },
+						],
+					}).pipe(Effect.provide(TestPlatform));
+					assert.deepStrictEqual(result, {
+						_tag: "leaves",
+						checkout: "inner",
+						link: join(shared, "inner", "x"),
+						reason: "link",
+					});
+				}),
+			),
+	);
+
+	it.effect(
+		"with no checkout declared, a single bundle's walk looks up the target and the directories above it, nothing else",
+		() =>
+			withDir("okfit-boundary-", (dir) =>
+				Effect.gen(function* () {
+					yield* tree(dir);
+					const p = join(dir, "p");
+					const calls: Array<string> = [];
+					const result = yield* resolveBoundary({
+						target: join(p, "okf"),
+						anchors: [{ path: p, real: p }],
+						checkouts: [],
+					}).pipe(Effect.provide(recordingPlatform(calls)));
+					assert.strictEqual(result._tag, "resolved");
+					const above = (at: string): ReadonlyArray<string> =>
+						dirname(at) === at ? [at] : [...above(dirname(at)), at];
+					assert.deepStrictEqual(
+						calls,
+						above(join(p, "okf")).map((at) => `lstat ${at}`),
+					);
+				}),
+			),
 	);
 });
 

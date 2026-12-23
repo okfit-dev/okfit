@@ -113,7 +113,7 @@ export const touching = (calls: ReadonlyArray<string>, target: string, linkItsel
 	calls.filter((call) => {
 		const [method, ...rest] = call.split(" ");
 		const subject = rest.join(" ");
-		if (subject.startsWith(target)) return true;
+		if (subject.startsWith(target)) return linkItself === undefined || method !== "lstat";
 		if (linkItself !== undefined && subject.startsWith(linkItself)) {
 			return !["lstat", "realPath", "readLink"].includes(method ?? "") || subject !== linkItself;
 		}

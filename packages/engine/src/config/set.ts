@@ -1222,7 +1222,7 @@ export const placePaths = (input: {
  * Every checkout directory, bundle root, bundle or checkout `okfit.toml` and reference root is placed by one rule
  * (`config/boundary.ts`): a symbolic link that physically lives inside a declared checkout may not lead outside that
  * checkout; a symbolic link that lives anywhere else belongs to the consumer and is followed. A path through a link that
- * leaves is `invalid` and nothing under its target is touched; a bundle's access is the narrowest of its entry's and
+ * leaves is `invalid` and nothing under its target is read; a bundle's access is the narrowest of its entry's and
  * every declared checkout containing it.
  *
  * It reads every config file of the set from disk.
