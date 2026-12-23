@@ -51,6 +51,7 @@
 * Updated Tests live in __test__/, never in src/
 * Updated Tests run in tiers chosen by file name and three named lists, and e2e children run built siblings
 * Updated Contributor guide -- making a pull request
+* Updated AI Plugins
 
 ## 2026-12-22
 

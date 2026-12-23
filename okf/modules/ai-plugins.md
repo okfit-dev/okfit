@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T19:41:21Z
+  at: 2026-12-23T07:04:20Z
 x-okfit-integrity:
   generated:
-    body: 57bac15e269b4f57
+    body: 02af0ba377c70925
 ---
 
 # AI Plugins
@@ -63,7 +63,10 @@ hooks file; they run on the pluginfinity hook library. The first two share
 inside their own scripts, through `runCli` in `plugin/src/guard/cache.ts`.
 The BATS suite lives
 in `plugin/__test__/` (`pnpm test:bats`) and runs the built scripts under
-`builds/<target>/` once per host (`plugin/README.md:14-40`).
+`builds/<target>/` once per host (`plugin/README.md:14-40`). One case, tagged
+`okf`, reads this repository's own `okf/` and runs only under `pnpm
+test:bats:okf`, part of `ci:okf` (see [Tests run in
+tiers](../decisions/test-tiers.md)).
 
 ## The guard bundle and its build step
 
