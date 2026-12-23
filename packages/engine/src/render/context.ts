@@ -280,6 +280,8 @@ export const ContextBundleEnvelope = Schema.Struct({
 	access: Schema.Literals(["read", "read-write"] satisfies ReadonlyArray<Access>),
 	state: Schema.Literals(["present", "not-mounted", "invalid"] satisfies ReadonlyArray<BundleState>),
 	declared_in: Schema.Literals(["project", "local"]),
+	/** Present and `true` when the config marks it private: a public file must not name its concepts. */
+	private: Schema.optionalKey(Schema.Literal(true)),
 	description: Schema.NullOr(Schema.String),
 	purpose: Schema.NullOr(Schema.String),
 });
@@ -304,6 +306,8 @@ export const ContextCheckoutEnvelope = Schema.Struct({
 	access: Schema.Literals(["read", "read-write"] satisfies ReadonlyArray<Access>),
 	state: Schema.Literals(["present", "not-mounted", "invalid"]),
 	declared_in: Schema.Literals(["project", "local"]),
+	/** Present and `true` when the config marks it private: a public file must not name its concepts. */
+	private: Schema.optionalKey(Schema.Literal(true)),
 	purpose: Schema.optionalKey(Schema.String),
 	layout: Schema.optionalKey(Schema.String),
 	start_here: Schema.optionalKey(Schema.String),
@@ -785,6 +789,7 @@ export const contextEnvelope = (input: {
 						access: bundle.access,
 						state: bundle.state,
 						declared_in: bundle.declaredIn,
+						...(bundle.private === true ? { private: true as const } : {}),
 						description: bundle.description ?? null,
 						purpose: bundle.purpose ?? null,
 					})),
@@ -801,6 +806,7 @@ export const contextEnvelope = (input: {
 						access: checkout.access,
 						state: checkout.state,
 						declared_in: checkout.declaredIn,
+						...(checkout.private === true ? { private: true as const } : {}),
 						...(checkout.purpose === undefined ? {} : { purpose: checkout.purpose }),
 						...(checkout.layout === undefined ? {} : { layout: checkout.layout }),
 						...(checkout.startHere === undefined ? {} : { start_here: checkout.startHere }),

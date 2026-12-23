@@ -21,10 +21,10 @@ sources:
     title: The skill that carries this rule to agents in other repositories.
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T20:56:09Z
+  at: 2026-12-23T21:28:30Z
 x-okfit-integrity:
   generated:
-    body: b13533f5287c8eff
+    body: 0439bbc0d7e0cc2d
 ---
 
 # Routers point into bundles and import nothing from a mount
@@ -42,7 +42,9 @@ A router is a `CLAUDE.md` or an `AGENTS.md` that sends an agent into a bundle.
 - **Link a mounted bundle at its root `index.md`,** with the bundle's name and
   what it is for. Import nothing from a mount.
 - **Do not name a private bundle's concepts in a file the public can read.** Link
-  the bundle's root instead. This is advice: okfit does not check it.
+  the bundle's root instead. `okfit validate` reports a `CLAUDE.md`, `AGENTS.md` or
+  `README.md` that does it, for a present bundle [the config marks
+  private](../decisions/private-bundles.md).
 - **Do not name a bundle that only the [local config
   file](../decisions/local-config-file.md) declares** in a committed router.
 - **Leave a pointer into a missing mount as it is.** The bundle is [not

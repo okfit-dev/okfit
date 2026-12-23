@@ -350,6 +350,23 @@ export const REFERENCES_TREE: CodesProject = {
 };
 
 /**
+ * A set that raises `private-concept-named`, by a link and by an id in a code span: its README names two concepts of a
+ * bundle the project marks private. A finding of the set itself that asks git, so only the full tier has it.
+ */
+export const PRIVATE_TREE: CodesProject = {
+	committed: {
+		"okfit.toml": '[bundle]\npath = "okf"\nprofile = "none"\n\n[bundles.pv]\npath = "pv"\nprivate = true\n',
+		"okf/index.md": ROOT_INDEX,
+		"pv/okfit.toml": OWN(),
+		"pv/index.md": "# Index\n",
+		"pv/decisions/index.md": "# Decisions\n",
+		"pv/decisions/x.md": note(),
+		"pv/decisions/y.md": note(),
+		"README.md": "# Project\n\nSee [the bundle](pv/index.md), [x](pv/decisions/x.md) and `decisions/y`.\n",
+	},
+};
+
+/**
  * The project file of {@link INTERLEAVED_TREE}: two keys every `Note` must carry, and the link code an error so it reads
  * apart from the rule findings that share a file.
  */

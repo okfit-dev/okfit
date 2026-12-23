@@ -89,13 +89,13 @@ export const withoutDisabled = (
 						: check,
 			);
 
-/** The id of the set step's finding that the local config file is tracked: a name a front end may switch off, and no check. */
-const LOCAL_TRACKED_ID = "config-local-tracked";
+/** The ids of the set step's own findings: names a front end may switch off, and no check. */
+const SET_STEP_IDS: ReadonlyArray<string> = ["config-local-tracked", "private-concept-named"];
 
 /**
  * The ids in `disabled` that name nothing the engine can switch off: no check of `checks`, none of `profileChecks` (the
  * ids of every check a built-in profile adds: they are added only for a bundle that has the profile, so a front end may
- * name one before any bundle does) and not the set step's `config-local-tracked`. Sorted. A mistyped id would otherwise
+ * name one before any bundle does) and not one of the set step's own ({@link SET_STEP_IDS}). Sorted. A mistyped id would otherwise
  * leave its check running with no word.
  *
  * @internal
@@ -106,7 +106,7 @@ export const unknownDisabled = (
 	profileChecks: ReadonlySet<string>,
 ): ReadonlyArray<string> => {
 	if (disabled === undefined || disabled.size === 0) return [];
-	const known = new Set<string>([LOCAL_TRACKED_ID, ...checks.map((check) => check.id), ...profileChecks]);
+	const known = new Set<string>([...SET_STEP_IDS, ...checks.map((check) => check.id), ...profileChecks]);
 	return [...disabled].filter((id) => !known.has(id)).toSorted();
 };
 

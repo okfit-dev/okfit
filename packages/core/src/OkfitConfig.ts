@@ -586,6 +586,14 @@ const repoField = (title: string, description: string) =>
 		),
 	);
 
+/** The `private` key of a `[bundles.<name>]` or a `[checkouts.<name>]`: one meaning, worded for each table by `subject`. */
+const privateField = (title: string, subject: string) =>
+	Schema.Boolean.annotate({
+		title,
+		description: `${subject} It says that a public file must not name the concepts here: \`private-concept-named\` reports a CLAUDE.md, AGENTS.md or README.md that does, and \`okfit context\` tells an agent before it writes. Only this config file, the project's own, can set it; a \`true\` anywhere in it or in its local overlay wins, so nothing can withdraw it. okfit never looks the visibility up online.`,
+		examples: [true],
+	});
+
 /** A string check refusing control characters, for a path key. */
 const noControlCharacters = Schema.makeFilter((value: string) => {
 	const problem = controlCharacterProblem(value);
@@ -810,6 +818,12 @@ export const okfitConfigFields = Schema.Struct({
 					examples: ["../shared/okf"],
 				}).check(noControlCharacters),
 				access: Schema.optionalKey(Access),
+				private: Schema.optionalKey(
+					privateField(
+						"Private bundle",
+						"Whether this bundle is private while the project that mounts it is not. Absent means false.",
+					),
+				),
 			}).annotate({ title: "Bundle", description: "A bundle declared directly, with no checkout." }),
 		)
 			.check(Schema.isPropertyNames(ReferenceName))
@@ -873,6 +887,12 @@ export const okfitConfigFields = Schema.Struct({
 							"Whether okfit may run the code of a profile that a bundle in this checkout names. Absent means false: the profile's manifest still loads, its code module is never imported, and its checks are listed as `checkout-untrusted`. Setting it to true lets that code run on this machine with your permissions once the user has also granted the repository with `okfit trust` (or `OKFIT_TRUSTED_ROOTS` in CI); the key alone runs nothing. It never covers the checkout's git configuration, which stays in untrusted mode. Only this config file (the project's config, or its local overlay while git does not track it) can grant it; a bundle's own config cannot.",
 						examples: [true],
 					}),
+				),
+				private: Schema.optionalKey(
+					privateField(
+						"Private checkout",
+						"Whether this repository is private while the project that mounts it is not: every bundle in it is then private. Absent means false.",
+					),
 				),
 				purpose: Schema.optionalKey(
 					Schema.String.annotate({
@@ -1260,6 +1280,7 @@ const LINT_KEY: Record<LintCode, LintTableKey> = {
 	"reference-local-only": "reference_local_only",
 	"config-misplaced-key": "config_misplaced_key",
 	"config-local-tracked": "config_local_tracked",
+	"private-concept-named": "private_concept_named",
 	"bundle-config-invalid": "bundle_config_invalid",
 	"profile-unloadable": "profile_unloadable",
 	"profile-contract-unsupported": "profile_contract_unsupported",
@@ -1328,6 +1349,7 @@ const DEFAULT_LINT: Required<typeof LintTable.Type> = {
 	reference_local_only: "info",
 	config_misplaced_key: "warn",
 	config_local_tracked: "warn",
+	private_concept_named: "warn",
 	bundle_config_invalid: "error",
 	profile_unloadable: "error",
 	profile_contract_unsupported: "error",

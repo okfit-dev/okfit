@@ -48,7 +48,9 @@ are never seen.
   loads another repository's text as instructions.
 - A file the public can read should not name a private bundle's concepts:
   an id or a title already says something. Link the bundle's root instead.
-  This is advice; okfit does not check it.
+  `list_bundles` shows `private: true` on a bundle the config marks so, and
+  `okfit validate` reports a router or README that names one of its concepts
+  (`private-concept-named`), without repeating the name.
 - Never name a bundle in a committed router that only `okfit.local.toml`
   declares. Nobody else has it.
 - A pointer into a mount that is not there is not broken. Look the bundle

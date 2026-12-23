@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T21:27:46Z
+  at: 2026-12-23T21:28:30Z
 tags:
   - architecture
 verified:
@@ -77,7 +77,7 @@ verified:
     at: 2026-12-23T20:32:26Z
 x-okfit-integrity:
   generated:
-    body: 4069bb31a63024a6
+    body: 2a79c57c3c53ef2f
   verified:
     by: human:spencer
     at: 2026-12-23T20:32:26Z
@@ -131,8 +131,10 @@ Per command, over several bundles:
 - **`validate` and `lint`** validate every present selected bundle by its own
   config, profile and project root and print each under a `bundle <name>
   (<path>)` heading with its own summary; the findings of the set itself
-  (`config-local-tracked`, a checkout's `bundle-config-invalid`) come first under
-  a `project` heading. A bundle that is not mounted is the line `bundle <name>
+  (`config-local-tracked`, `private-concept-named`, a checkout's
+  `bundle-config-invalid`) come first under a `project` heading, and are left out
+  when `--bundle` names one. `--skip-provenance` also leaves out the first two,
+  which ask git. A bundle that is not mounted is the line `bundle <name>
   (<path>): not mounted`. Positional targets narrow the findings to the bundle
   that holds them. The exit code is the worst across bundles, and a not-mounted
   bundle never changes it. Both load the bundles the run selects and the present
@@ -213,7 +215,8 @@ Per command, over several bundles:
   it describes the project). Each entry has `name`, `repo` (normalised),
   `path` (relative to the project root with `/` separators, absolute when
   outside it), `kind`, `managed`, `access`, `state` (`present`, `not-mounted`,
-  `invalid`), `declared_in`, and, when set, `purpose`, `layout`, `start_here`
+  `invalid`), `declared_in`, and, when set, `private` (`true` only, on a bundle's
+  entry too; `(private)` in human output), `purpose`, `layout`, `start_here`
   and `bundles` (the declared selection), and `blocked` (`leftover-module`, `config` or `not-initialized`: why `okfit bundles
   mount` would not act on it). A managed, present, `read-write` checkout whose repository declares `[contribute]` also has `submit`: `{ flow, sign, rules, mismatches }`, where `flow` is `pull-request` or `push`, `sign` whether its commits are signed, `rules` is `checked` when GitHub's live branch rules were read and `not-checked` otherwise (no token, offline, no permission, not on GitHub, a read past 2 seconds), and `mismatches` is one sentence for each way the policy and those rules disagree. The followed branch is the declared `branch`, else what the checkout holds on disk, never the remote; the pass shares one 4-second deadline (a checkout not finished by it has no `submit`), nothing is written inside any checkout or repository (GitHub's rules are cached under the user cache directory), and a checkout that is `invalid`, `blocked`, or whose own git config okfit will not run git under has no `submit`. The key is omitted, never an empty
   array, when the config declares no checkouts, so every other envelope is
@@ -481,7 +484,7 @@ scaffold and shape text is printed as written in JSON. The human output adds `pr
 lines under `profile:`, a `codes:` block after the checks, and a `scaffold: <file> (<option>*, ...)` line under each
 type (`*` marks a required option, and every string is one plain line), then for a type with a shape a
 `shape: <heading>*, <heading> (<what it must hold>)` line (`*` marks a required section) and a `shape note:` line for each note; a type or tag the project's files declare or
-change carries `(this project's)` or `(changed here)` when the bundle has a profile. The language server's `untracked` and `config-local-tracked` checks are
+change carries `(this project's)` or `(changed here)` when the bundle has a profile. The language server's `untracked`, `config-local-tracked` and `private-concept-named` checks are
 not shown here: `context` lists what the CLI runs.
 
 ## okfit verify
@@ -1177,9 +1180,10 @@ and `update` always fetch what they need.
   (`error: <n> checkout(s) cannot be used as declared: <names>; …`).
 
 Human output is one block per checkout, in declaration order: a line naming the checkout (name,
-repository, path, kind, access, `(local config)` when declared there, `(not managed by okfit)`), then
-indented lines for its state in words, anything else git said, the bundles the checkout contributes and its
-`purpose`. After `mount` and `update` each block starts with an outcome line (`mounted shared (added)`,
+repository, path, kind, access, `(private)` when the config marks it so, `(local config)` when declared there, `(not managed by okfit)`), then
+indented lines for its state in words, anything else git said, the bundles the checkout contributes (one that
+is private in a checkout that is not says so beside its state) and its `purpose`. In JSON a private checkout, and each private bundle in its `bundles`,
+carries `private: true`; the key is absent otherwise. After `mount` and `update` each block starts with an outcome line (`mounted shared (added)`,
 `cloned private`, `updated shared (fast-forwarded)`, `updated shared (pin moved; staged, not committed)`,
 `unchanged shared`, `skipped private: <reason>`, `unavailable private: <git's line>`, `failed private:
 <error>`). A project that declares no checkout prints `no checkouts declared` and exits `0`. Text that came

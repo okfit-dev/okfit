@@ -87,5 +87,5 @@ describe("an existing config keeps its severities", () => {
 		assert.strictEqual(OkfitConfig.severityFor(config, "markdown/line-length" as ProfileCode), "warning");
 	});
 
-	it("holds sixty codes", () => assert.lengthOf(CORE, 60));
+	it("holds sixty-one codes", () => assert.lengthOf(CORE, 61));
 });

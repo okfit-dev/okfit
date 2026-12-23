@@ -28,6 +28,7 @@ import {
 	BUNDLE_TREE,
 	INTERLEAVED_TREE,
 	OVERRIDES_TREE,
+	PRIVATE_TREE,
 	PUBLICATIONS_TREE,
 	REFERENCES_TREE,
 	SHAPES_TREE,
@@ -339,6 +340,8 @@ describe("the engine's validate report equals runSet's for every code", () => {
 	stored("state-edit", STATE_TREE, { skipProvenance: true });
 	stored("publications", PUBLICATIONS_TREE);
 	stored("references", REFERENCES_TREE);
+	// A public file that names a private concept: on the full tier only.
+	stored("private", PRIVATE_TREE);
 	// The existing set's tracked local file: the full tier reports `config-local-tracked`, the edit tier does not.
 	stored("set-edit", SET_TRACKED_LOCAL, { skipProvenance: true });
 

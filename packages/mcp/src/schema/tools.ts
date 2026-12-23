@@ -404,6 +404,8 @@ export const ListedBundle = Schema.Struct({
 	profile: Schema.NullOr(Schema.String),
 	/** The declared checkouts whose `access = "read"` made the bundle read-only; absent when none did. */
 	read_only_by: Schema.optionalKey(Schema.Array(Schema.String)),
+	/** Present and `true` when the config marks the bundle private: a public file must not name its concepts. */
+	private: Schema.optionalKey(Schema.Literal(true)),
 });
 /** @public */
 export type ListedBundle = typeof ListedBundle.Type;

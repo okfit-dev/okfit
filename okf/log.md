@@ -88,6 +88,7 @@
 * Updated Mount bundles in CI
 * Added Routers point into bundles and import nothing from a mount
 * Added Run a review agent in CI over mounted bundles
+* Added The config marks a bundle private, and okfit never looks its visibility up
 
 ## 2026-12-22
 

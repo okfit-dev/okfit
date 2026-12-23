@@ -1,5 +1,6 @@
 import type { Change, Recomputed, Source, SourceFamily } from "@effected/facts";
 import { FactGraph } from "@effected/facts";
+import type { Git } from "@effected/git";
 import type { BundleLoadError, Diagnostic, LoadedBundle } from "@okfit/core";
 import { Bundle } from "@okfit/core";
 import { RepositoryConfigRefusedError } from "@okfit/profiles";
@@ -10,6 +11,7 @@ import type { BundleEntry, BundleSet } from "../config/set.js";
 import type { SecretsStatus } from "../secrets/scanner.js";
 import type { RevalidateError } from "../session/tier.js";
 import { narrowedTo, neededBundles } from "../validate/neededBundles.js";
+import { PRIVATE_NAMED, privateNameFindings } from "../validate/privateNames.js";
 import type { LoadedSet, ReferenceContext } from "../validate/references.js";
 import { referenceContextFor } from "../validate/references.js";
 import { refusedCheckoutFinding } from "../validate/refusedCheckout.js";
@@ -196,6 +198,22 @@ export interface SetSteps {
 /** The id the set step's finding that the local config file is tracked goes by in `EngineOptions.disabledChecks`. */
 export const LOCAL_TRACKED = "config-local-tracked";
 
+/**
+ * The set's own findings that ask git, for the `full` tier alone: `config-local-tracked` and `private-concept-named`,
+ * less those `disabled` names. The one list the set step and `runSet` share.
+ *
+ * @internal
+ */
+export const gitFindingsOf = (
+	set: BundleSet,
+	disabled: ReadonlySet<string> | undefined,
+): Effect.Effect<ReadonlyArray<Diagnostic>, never, Git | FileSystem.FileSystem | Path.Path> =>
+	Effect.gen(function* () {
+		const tracked = disabled?.has(LOCAL_TRACKED) === true ? [] : yield* localTrackedFindings(set);
+		const named = disabled?.has(PRIVATE_NAMED) === true ? [] : yield* privateNameFindings(set);
+		return [...tracked, ...named];
+	});
+
 /** The findings of a folder that has none. */
 const NO_FINDINGS: ReadonlyArray<Diagnostic> = [];
 
@@ -229,14 +247,17 @@ export const makeSetSteps = (env: SetStepEnv): SetSteps => {
 	const attempts = new Set<string>();
 	const lastContexts = new Map<string, ReferenceContext>();
 
-	/** Publishes the folder's own findings: `set.issues`, and on the `full` tier unless it is disabled, the tracked-local check. */
+	/** Publishes the folder's own findings: `set.issues`, and on the `full` tier those that ask git ({@link gitFindingsOf}). */
 	const publishFindings = (folder: string, bundleSet: BundleSet, event: EngineEvent) =>
 		Effect.gen(function* () {
-			const tracked =
-				event.tier === "full" && env.options.disabledChecks?.has(LOCAL_TRACKED) !== true
-					? yield* localTrackedFindings(bundleSet).pipe(Effect.provideContext(env.context))
+			const found =
+				event.tier === "full"
+					? yield* gitFindingsOf(bundleSet, env.options.disabledChecks).pipe(
+							Effect.provideService(FileSystem.FileSystem, env.fileSystem),
+							Effect.provideContext(env.context),
+						)
 					: [];
-			facts.commit([FactGraph.set(findingsSource(folder), [...bundleSet.issues, ...tracked])]);
+			facts.commit([FactGraph.set(findingsSource(folder), [...bundleSet.issues, ...found])]);
 		});
 
 	const rootPrep = (owner: FolderOwner, parts: Partial<Omit<RootPrep, "owner">>): RootPrep => ({

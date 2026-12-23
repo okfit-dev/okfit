@@ -53,6 +53,8 @@ export const BundlesCheckout = Schema.Struct({
 	managed: Schema.Boolean,
 	access: Schema.Literals(["read", "read-write"]),
 	declared_in: Schema.Literals(["project", "local"]),
+	/** Present and `true` when the config marks the checkout private: a public file must not name the concepts of its bundles. */
+	private: Schema.optionalKey(Schema.Literal(true)),
 	state: Schema.Literals(["missing", "present", "unmanaged-directory", "invalid", "unavailable"]),
 	action: Schema.optionalKey(
 		Schema.Literals([
@@ -92,7 +94,11 @@ export const BundlesCheckout = Schema.Struct({
 	error: Schema.optionalKey(Schema.String),
 	git: Schema.optionalKey(BundlesCheckoutGit),
 	bundles: Schema.Array(
-		Schema.Struct({ name: Schema.String, state: Schema.Literals(["present", "not-mounted", "invalid"]) }),
+		Schema.Struct({
+			name: Schema.String,
+			state: Schema.Literals(["present", "not-mounted", "invalid"]),
+			private: Schema.optionalKey(Schema.Literal(true)),
+		}),
 	),
 	/** Where the checkout really is when a consumer link moved it off `path`: project-relative with `/` when inside, else absolute. */
 	resolved_path: Schema.optionalKey(Schema.String),
@@ -213,13 +219,18 @@ export const bundlesEnvelope = (input: {
 			managed: report.managed,
 			access: report.access,
 			declared_in: report.declaredIn,
+			...(report.private === true ? { private: true as const } : {}),
 			state: report.state,
 			...(Option.isSome(report.action) ? { action: report.action.value } : {}),
 			...(Option.isSome(report.reason) ? { reason: report.reason.value } : {}),
 			...(Option.isSome(report.detail) ? { detail: report.detail.value } : {}),
 			...(Option.isSome(report.error) ? { error: report.error.value } : {}),
 			...(Option.isSome(report.git) ? { git: gitOf(report.git.value) } : {}),
-			bundles: report.bundles.map(({ name, state }) => ({ name, state })),
+			bundles: report.bundles.map((bundle) => ({
+				name: bundle.name,
+				state: bundle.state,
+				...(bundle.private === true ? { private: true as const } : {}),
+			})),
 			...(Option.isSome(report.purpose) ? { purpose: report.purpose.value } : {}),
 			...(report.urlSet ? { url_set: true as const } : {}),
 			...(Option.isSome(report.resolvedPath) ? { resolved_path: report.resolvedPath.value } : {}),

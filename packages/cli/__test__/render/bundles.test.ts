@@ -867,3 +867,18 @@ describe("humanBundles: the cut falls between code points", () => {
 		assert.isTrue(lines.every((line) => line === line.toWellFormed()));
 	});
 });
+
+describe("humanBundles: a private checkout or bundle", () => {
+	const bundles = [
+		{ name: "kit", state: "present" as const, private: true as const },
+		{ name: "open", state: "present" as const },
+	];
+	it("says it once: on the checkout's line, or on the one bundle that is private", () => {
+		const closed = humanBundles([checkoutReport({ private: true, bundles })], { mode: "list" });
+		assert.strictEqual(closed[0], `${HEADER}  (private)`);
+		assert.strictEqual(closed.join("\n").split("private").length, 2);
+		const open = humanBundles([checkoutReport({ bundles })], { mode: "list" });
+		assert.strictEqual(open[0], HEADER);
+		assert.include(open.join("\n"), "bundles: kit (present, private), open (present)");
+	});
+});

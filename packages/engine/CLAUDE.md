@@ -260,7 +260,7 @@ src/
                                 describeChecks (pure: the built-in registry plus the loaded profile's `checks`, each with its severity (a profile code's default is its manifest's `[codes]` default, passed as `severityFor`'s `declared`; so is the runner's severity family's)
                                 (`mixed` when its codes differ, or an override gives one of them another severity) and status: `planned` or `unavailable` (with its `reason`, one plain line) as declared, `disabled-by-front-end`
                                 for a `disabledChecks` id, `disabled-by-config` when every code is `off`, else `implemented`;
-                                `config-local-tracked` is a set-step finding and never listed), ConfigSourceState and
+                                `config-local-tracked` and `private-concept-named` are set-step findings and never listed), ConfigSourceState and
                                 describeConfigStates (each config source `committed`, or `rejected` with its reason as one plain line,
                                 from `Engine.sources()`); `describeChecksOver` is the internal form over a registry the caller passes;
                                 `Engine.checkStatus(root)` adds `last_run` (age against the engine clock, the stored refresh reason) from
@@ -308,7 +308,7 @@ src/
                                   check that fails the same way for several documents leaves one diagnostic per document; the CLI and the MCP
                                   `validate_bundle` fold them with `foldCheckFailures` (render/failures.ts) after their own scope is applied
                                 - `EngineOptions.disabledChecks` ids that name no check (of the registry, of any named profile, or the set step's
-                                  `config-local-tracked`) are logged once as a warning when the engine is built (`unknownDisabled`; the profile check ids come from the resolver's `checkIds` when one is provided: always for a folder engine, optionally (`Effect.serviceOption`) for a pinned one)
+                                  `config-local-tracked` and `private-concept-named`) are logged once as a warning when the engine is built (`unknownDisabled`; the profile check ids come from the resolver's `checkIds` when one is provided: always for a folder engine, optionally (`Effect.serviceOption`) for a pinned one)
                                 - a refresh request on a `full` event also owes every memoized check that requires `git` or `disk`,
                                   and drops what `GitFacts`/`DiskFacts` kept for the root, so each asks afresh
                                 - a result stamped after the event's `now` is owed without asking the policy; a `check`
@@ -349,8 +349,10 @@ src/
     neededBundles.ts       -- neededBundles, narrowedTo (internal): which present bundles a selection needs (itself and those its
                                 declared reference roots overlap; not followed further); the one rule of runSet and the set step
     runSet.ts              -- runSet: pins each present requested bundle on one fresh engine and validates them in one event at
-                                `tier`, handing it the set (`pinnedSet`) so the engine reads each needed bundle once; adds each entry's issues and, on the `full` tier unless `config-local-tracked` is in
-                                `disabledChecks`, the set's tracked-local finding
+                                `tier`, handing it the set (`pinnedSet`) so the engine reads each needed bundle once; adds each entry's issues and, on the `full` tier, `gitFindingsOf`
+                                (engine/setStep.ts): the set's `config-local-tracked` and `private-concept-named`, less those in `disabledChecks`
+    privateNames.ts        -- privateNameFindings: `private-concept-named`, a CLAUDE.md, AGENTS.md or README.md outside every bundle that names a
+                                concept of a private bundle (`BundleEntry.private`); its message, spans and logs never hold what was named
     repository.ts           -- withinRoot, resourceCandidates, locateResource: a repository `resource` is
                                 checked only inside the project root (R1); resource-outside-project
     references.ts           -- ReferenceContext, ReferenceResolution, resolveReference, referenceFindings (the `references` check's body): a named reference

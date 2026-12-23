@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T21:20:36Z
+  at: 2026-12-23T21:28:30Z
 x-okfit-integrity:
   generated:
-    body: 2413d6451845574f
+    body: b36d6b306a33e4ae
 ---
 
 # LSP
@@ -430,8 +430,8 @@ seam](../decisions/lsp-reference-transport.md).
 - A bundle-level diagnostic (engine file `""`) publishes against the
   bundle root's `index.md`, together with that file's own diagnostics in one
   notification: either changing resends both.
-- The window's engine is built with `disabledChecks` holding `untracked` and
-  `config-local-tracked`, the two checks that ask git, so a keystroke or a save
+- The window's engine is built with `disabledChecks` holding `untracked`,
+  `config-local-tracked` and `private-concept-named`, the three checks that ask git, so a keystroke or a save
   never spawns git for them; the rest of the checks run, and the ones that
   require git or disk run on a `full` revalidate only.
 - The OKF 0.3 migration report is part of the diagnostics. The window's

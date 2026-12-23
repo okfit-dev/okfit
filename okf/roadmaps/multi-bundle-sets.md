@@ -17,10 +17,10 @@ sources:
     title: The bundle set model slice 1 built.
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T20:56:09Z
+  at: 2026-12-23T21:28:30Z
 x-okfit-integrity:
   generated:
-    body: a7d67006d131f85f
+    body: 52fe8d7ade8d2431
   verified:
     by: human:spencer
     at: 2026-12-23T18:30:05Z
@@ -183,7 +183,7 @@ drive submit and settle. How a router links into a bundle is a
 [convention](../conventions/router-links.md), and a review agent in CI has a
 [runbook](../runbooks/review-agents-in-ci.md) (issue 451; built, not released). The
 publications rule (a private bundle rendering into a public surface) stays with
-this epic, which must first say how a bundle is marked private. A mounted bundle is checked for secrets
+this epic; [the config now marks a bundle private](../decisions/private-bundles.md), and a lint reads the project's `CLAUDE.md`, `AGENTS.md` and `README.md` files (issue 735; built, not released). A mounted bundle is checked for secrets
 by the project's rules ([decision](../decisions/secrets-through-betterleaks.md)).
 
 ## Slice 5: the okfit-action repository

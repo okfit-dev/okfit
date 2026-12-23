@@ -176,11 +176,12 @@ export interface WindowEngine {
 const UNUSED_NOW = DateTime.makeUnsafe(0);
 
 /**
- * The checks the language server leaves to a save-time `okfit validate`: the untracked-resource lint and the finding that
- * the local config file is tracked both ask git, which a keystroke never does. Check ids, as `EngineOptions.disabledChecks`
+ * The checks the language server leaves to a save-time `okfit validate`: the untracked-resource lint, the finding that the
+ * local config file is tracked and the finding that a public file names a private bundle's concept all ask git, which a
+ * keystroke never does, and no session holds the files the last one reads. Check ids, as `EngineOptions.disabledChecks`
  * reads them.
  */
-const LOCAL_CHECKS: ReadonlySet<string> = new Set(["untracked", "config-local-tracked"]);
+const LOCAL_CHECKS: ReadonlySet<string> = new Set(["untracked", "config-local-tracked", "private-concept-named"]);
 
 /** The folder a workspace folder is resolved as: discovery walks up from the folder, as a command run in it would. */
 const inputOf = (folder: string, order: number | undefined): FolderInput => ({

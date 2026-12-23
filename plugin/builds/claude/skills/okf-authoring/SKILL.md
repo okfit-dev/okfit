@@ -60,8 +60,8 @@ write it, and say in your report which bundle you chose and why.
    true only of this repository goes in its own bundle. What holds for several
    repositories, or is about another subject, goes in the bundle whose purpose
    or description covers it; of two that fit, take the narrower. When none
-   fits, use the project's own bundle and say that none fitted. Never carry a
-   private bundle's facts into a bundle more people can read.
+   fits, use the project's own bundle and say that none fitted. Never carry the
+   facts of a bundle marked `private` into one more people can read.
 3. Look in that bundle for a concept to extend before you make a new one.
 4. Name the bundle on every call: `bundle` on the MCP tools, `--bundle <name>`
    on `okfit new`, which otherwise writes to the project's own bundle. Types,

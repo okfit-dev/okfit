@@ -64,8 +64,9 @@ export interface EngineOptions {
 	/**
 	 * The ids of the checks a front end switches off: a disabled check is not run and reports nothing, and its codes are
 	 * not reported by anything else. `config-local-tracked`, the set step's finding that the local config file is tracked
-	 * by git, is read from the same set. The language server passes `untracked` and `config-local-tracked`, leaving both
-	 * to a save-time `okfit validate`. Absent, every check runs.
+	 * by git, and `private-concept-named`, its finding that a public file names a private bundle's concept, are read from
+	 * the same set. The language server passes `untracked` and those two, leaving all three to a save-time
+	 * `okfit validate`. Absent, every check runs.
 	 */
 	readonly disabledChecks?: ReadonlySet<string>;
 	/** The migration target of every folder bundle; a pinned bundle carries its own. */

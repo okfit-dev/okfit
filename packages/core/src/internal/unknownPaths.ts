@@ -127,6 +127,7 @@ export const CHECKOUT_KEYS: ReadonlyArray<string> = [
 	"bundles",
 	"access",
 	"trusted",
+	"private",
 	"purpose",
 	"layout",
 	"start_here",

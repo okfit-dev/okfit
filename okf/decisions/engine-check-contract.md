@@ -44,11 +44,11 @@ sources:
     title: The engine foundation epic.
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T15:20:49Z
+  at: 2026-12-23T21:20:19Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 9f68b02dd7e33d1f
+    body: 938d1c095565a290
   verified:
     by: human:spencer
     at: 2026-12-23T18:30:05Z
@@ -308,9 +308,9 @@ the walk) and facts over them.
   `RunOptions` and `SetRunOptions` take `tier` (`full` by default; `edit` is
   `--skip-provenance`) in place of the skip flags, and `EngineOptions.disabledChecks`
   (check ids) in place of `untracked`: a disabled check is marked `disabled-by-front-end`, so it is
-  not run and reports nothing. The language server disables `untracked` and
-  `config-local-tracked`. `config-local-tracked` stays a set-step finding (the
-  engine runs no set-scope check yet) that reads the same set. `run` and
+  not run and reports nothing. The language server disables `untracked`,
+  `config-local-tracked` and `private-concept-named`. The last two stay set-step findings (the
+  engine runs no set-scope check yet) that read the same set. `run` and
   `runSet` are one batch on a fresh engine. The functions that ran the lints
   as one step are gone: `Validate.lint`, `Validate.all`, `Provenance.lint`,
   `Trust.lint` and `Publications.lint` (with `ValidateOptions`), and the

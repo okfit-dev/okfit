@@ -207,7 +207,8 @@ const bundlesLine = (report: CheckoutReport): ReadonlyArray<string> =>
 		: report.bundles.length === 0
 			? []
 			: [
-					`bundles: ${report.bundles.map((bundle) => `${oneLine(bundle.name)} (${BUNDLE_STATE_WORDS[bundle.state]})`).join(", ")}`,
+					// A private checkout says so on its own line, and every bundle in it is private with it.
+					`bundles: ${report.bundles.map((bundle) => `${oneLine(bundle.name)} (${BUNDLE_STATE_WORDS[bundle.state]}${bundle.private === true && report.private !== true ? ", private" : ""})`).join(", ")}`,
 				];
 
 /** The words for a repository at a submodule's path that the project does not register: said once, here. */
@@ -311,6 +312,7 @@ const headerLine = (report: CheckoutReport): string => {
 		where,
 		report.kind,
 		report.access,
+		...(report.private === true ? ["(private)"] : []),
 		...(report.declaredIn === "local" ? ["(local config)"] : []),
 		...(report.managed ? [] : ["(not managed by okfit)"]),
 	].join("  ");
