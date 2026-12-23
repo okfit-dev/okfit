@@ -5,7 +5,7 @@ import type { BundleEntry, BundleSet } from "../config/set.js";
 import { judgeWorkingRepository, judgedConfigFiles } from "../config/workingRepository.js";
 import { foreignOwned } from "../profiles/external.js";
 import { untrustedLine } from "../render/plainLine.js";
-import { CODE_UNSET_BECAUSE, FOREIGN_OWNER_HINT, FOREIGN_OWNER_REMEDY } from "./held.js";
+import { FOREIGN_OWNER_HINT, FOREIGN_OWNER_REMEDY, scopeCodeOf } from "./held.js";
 import { pinKeyOf } from "./judge.js";
 import { GrantOverride, ProfileGrants, profileGrantsFromFile } from "./reference.js";
 import type { GrantStoreError, MergedGrant, PinnedProfile, ProfileGrant } from "./store.js";
@@ -98,6 +98,9 @@ export interface TrustInput {
 	readonly existing: ReadonlyArray<ProfileGrant>;
 }
 
+/** What the plan says of a config that is not a project's, which cannot set the switch at all. */
+const CODE_UNSET_BECAUSE = "[profiles] allow_code is not set in the project's config";
+
 /** Why a profile that lies outside the repository is left out of a pinned grant. */
 const OUTSIDE_REPOSITORY_BECAUSE =
 	"the profile lies outside the repository, so it cannot be pinned; only okfit trust --track can grant it";
@@ -120,20 +123,21 @@ const unloadedBecause = (entry: BundleEntry): string | undefined =>
  */
 export const planTrust = Effect.fn("ProfileGrants.plan")(function* (input: TrustInput) {
 	const { resolved, set } = input;
+	const { codeHold } = resolved;
 	const fs = yield* FileSystem.FileSystem;
 	const path = yield* Path.Path;
 	const root = resolved.grant.root;
 	const blocked = (message: string) => new TrustError({ reason: "blocked", message: untrustedLine(message) });
-	if (resolved.profileCode === "disallowed") {
-		return yield* blocked(
-			`profile code is off here, so there is nothing to grant: ${resolved.profileCodeOff ?? CODE_UNSET_BECAUSE}`,
-		);
+	if (codeHold !== undefined && scopeCodeOf(codeHold) === "disallowed") {
+		// A user-level or system config is no project's: what the user has to do is the same as for a project that never set it.
+		const why = codeHold.reason === "not-project" ? CODE_UNSET_BECAUSE : codeHold.because;
+		return yield* blocked(`profile code is off here, so there is nothing to grant: ${why}`);
 	}
 	// Only an ownership hold that `--foreign-owner` can lift is the plan's to judge below. Any other hold (the config outside the
 	// repository, a `.git` that is a link, an owner that cannot be established) is not lifted by a grant: say so now, in the
 	// hold's own words, instead of recording a grant that could never count.
-	if (resolved.configHold !== undefined && resolved.configHold.remedy !== FOREIGN_OWNER_REMEDY) {
-		return yield* blocked(`profile code cannot be granted here: ${resolved.configHold.because}`);
+	if (codeHold?.covers === "project" && codeHold.reason !== "ungranted" && codeHold.remedy !== FOREIGN_OWNER_REMEDY) {
+		return yield* blocked(`profile code cannot be granted here: ${codeHold.because}`);
 	}
 
 	const profiles: Array<TrustProfile> = [];

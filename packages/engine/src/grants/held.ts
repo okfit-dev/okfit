@@ -1,4 +1,5 @@
-import { Option, Schema } from "effect";
+import { Option, Schema, Struct } from "effect";
+import type { ProfileScope } from "../profiles/external.js";
 import type { LoadedProfile } from "../profiles/load.js";
 import { untrustedLine } from "../render/plainLine.js";
 import type { GrantLookup } from "./reference.js";
@@ -45,11 +46,29 @@ export interface ProfileHeld {
 	readonly remedy: string | null;
 }
 
+/**
+ * The hold on a config's profile code, and what it covers. `project`: every profile the config governs (its own bundle's, and
+ * that of each bundle it declares), decided before any profile was read. `profile`: the profile the config itself names and no
+ * other, decided from that profile's files (one is owned by another user, or the grant does not cover them as they are now).
+ *
+ * @public
+ */
+export interface CodeHold extends ProfileHeld {
+	readonly covers: "project" | "profile";
+}
+
+/** The reasons that switch profile code off, as against the ones that say it is not trusted. */
+const SWITCHED_OFF: ReadonlySet<HeldReason> = new Set(["host", "config-false", "config-unset", "not-project"]);
+
+/** What a scope lets a profile's code do under `hold`: nothing held runs, and the reason says whether it is off or not trusted. */
+export const scopeCodeOf = (hold: ProfileHeld | undefined): ProfileScope["code"] =>
+	hold === undefined ? "run" : SWITCHED_OFF.has(hold.reason) ? "disallowed" : "untrusted";
+
+/** The hold as a bundle reports it, without what it covers. */
+export const heldOf = (hold: CodeHold): ProfileHeld => Struct.omit(hold, ["covers"]);
+
 /** The words that follow an ownership hold that a `--foreign-owner` grant could lift. */
 export const FOREIGN_OWNER_HINT = "; if you trust this repository, run `okfit trust --foreign-owner` in it";
-
-/** What a `config-unset` hold says when no more specific words came from the config. */
-export const CODE_UNSET_BECAUSE = "[profiles] allow_code is not set in the project's config";
 
 /** The remedy of an ownership hold that a `--foreign-owner` grant could lift. */
 export const FOREIGN_OWNER_REMEDY = "okfit trust --foreign-owner";
@@ -157,32 +176,23 @@ export interface ProfileStanding {
 export const NO_STANDING: ProfileStanding = { held: undefined, grant: null };
 
 /**
- * The standing of `profile` (as loaded for a bundle) under the grants: `code` is the hold the bundle's scope made before the
- * loader (`undefined` when the scope said `run`), `loaded` what the loader found when the scope said `run`, and `grant` the
- * lookup the bundle was judged against.
+ * The standing of `profile` (as loaded for a bundle) under the grants: `hold` is what held its code (the bundle's scope before
+ * the loader, or the loader when the scope said `run`), `digestMatches` what the loader found when it compared a digest, and
+ * `grant` the lookup the bundle was judged against. A profile whose code was not held stands clear whatever `hold` says.
  *
  * @internal
  */
 export const standingOf = (input: {
 	readonly profile: Option.Option<LoadedProfile>;
-	readonly code: ProfileHeld | undefined;
-	readonly loaded: {
-		readonly because: string | undefined;
-		readonly reason: HeldReason | undefined;
-		readonly matches: boolean | null | undefined;
-	};
+	readonly hold: ProfileHeld | undefined;
+	readonly digestMatches: boolean | null | undefined;
 	readonly grant: GrantLookup;
 }): ProfileStanding => {
 	if (Option.isNone(input.profile)) return NO_STANDING;
 	const { code, origin, manifest } = input.profile.value;
 	if (origin === "builtin" || manifest.profile.checks === undefined) return NO_STANDING;
-	const { loaded } = input;
-	const held =
-		code !== "disallowed" && code !== "untrusted"
-			? undefined
-			: (input.code ??
-				(loaded.because === undefined || loaded.reason === undefined
-					? undefined
-					: heldFor(loaded.reason, loaded.because, { foreignOwner: loaded.because.includes(FOREIGN_OWNER_HINT) })));
-	return { held, grant: grantViewOf(input.grant, loaded.matches ?? null) };
+	return {
+		held: code === "disallowed" || code === "untrusted" ? input.hold : undefined,
+		grant: grantViewOf(input.grant, input.digestMatches ?? null),
+	};
 };

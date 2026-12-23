@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { assert, describe, it } from "@effect/vitest";
 import { DateTime, Effect, Option } from "effect";
 import { resolveFolderSet } from "../../src/engine/run.js";
+import { profileCodeOf } from "../utils/codeHold.js";
 import { build, folderAt, foldersPlatform } from "../utils/folders.js";
 import { withDir } from "../utils/git.js";
 import { writeTree } from "../utils/set.js";
@@ -40,13 +41,13 @@ describe("a folder resolved with --no-local", () => {
 				yield* writeTree(dir, tree(key, "[profiles]\nallow_code = false\n"));
 				for (const noLocal of [false, true]) {
 					const resolved = yield* resolveWith(dir, noLocal);
-					assert.strictEqual(resolved.profileCode, "disallowed", `noLocal=${noLocal}`);
+					assert.strictEqual(profileCodeOf(resolved), "disallowed", `noLocal=${noLocal}`);
 					assert.strictEqual(Option.getOrThrow(resolved.profile).code, "disallowed", `noLocal=${noLocal}`);
 				}
 				assert.strictEqual(loadsOf(key), 0);
 				// control: with nothing in the local file the code runs under the flag
 				yield* writeTree(dir, tree(key, "# nothing\n"));
-				assert.strictEqual((yield* resolveWith(dir, true)).profileCode, "run");
+				assert.strictEqual(profileCodeOf(yield* resolveWith(dir, true)), "run");
 				assert.strictEqual(loadsOf(key), 1);
 			}),
 		),
@@ -59,7 +60,7 @@ describe("a folder resolved with --no-local", () => {
 				yield* writeTree(dir, tree(key, "[profiles\nallow_code = false\n"));
 				const resolved = yield* resolveWith(dir, true);
 				assert.strictEqual(Option.getOrThrow(resolved.profile).code, "disallowed");
-				assert.include(resolved.profileCodeOff ?? "", "could not be read");
+				assert.include(resolved.codeHold?.because ?? "", "could not be read");
 				assert.strictEqual(loadsOf(key), 0);
 			}),
 		),

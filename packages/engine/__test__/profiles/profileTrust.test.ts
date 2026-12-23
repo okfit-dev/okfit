@@ -7,6 +7,7 @@ import type { ProjectConfigFile } from "../../src/config/resolve.js";
 import { resolveProjectConfigFrom } from "../../src/config/resolve.js";
 import { resolveBundleSet } from "../../src/config/set.js";
 import { describeProfile } from "../../src/render/context.js";
+import { profileCodeOf } from "../utils/codeHold.js";
 import { withDir } from "../utils/git.js";
 import { ResolvingPlatform, TestPlatform } from "../utils/platform.js";
 import { testProfiles } from "../utils/profiles.js";
@@ -206,7 +207,7 @@ describe("[profiles] allow_code in the project's own config", { timeout: 60_000 
 				Option.some(winner),
 				Option.none(),
 			).pipe(Effect.provide(ResolvingPlatform));
-			assert.strictEqual(resolved.profileCode, "disallowed");
+			assert.strictEqual(profileCodeOf(resolved), "disallowed");
 			const profile = Option.getOrThrow(resolved.profile);
 			assert.strictEqual(profile.name, "software-project");
 			assert.notStrictEqual(profile.code, "disallowed");
@@ -236,8 +237,8 @@ describe("[profiles] outside the project's own config", { timeout: 60_000 }, () 
 					Option.some(winner),
 					Option.none(),
 				).pipe(Effect.provide(ResolvingPlatform));
-				assert.isFalse(resolved.projectTier);
-				assert.strictEqual(resolved.profileCode, "disallowed");
+				assert.strictEqual(resolved.codeHold?.reason, "not-project");
+				assert.strictEqual(profileCodeOf(resolved), "disallowed");
 				assert.isUndefined(resolved.config.profiles);
 				const set = yield* resolveBundleSet(resolved).pipe(
 					Effect.provide(Layer.merge(TestPlatform, gitAnswering(undefined))),
@@ -267,7 +268,7 @@ describe("[profiles] outside the project's own config", { timeout: 60_000 }, () 
 					Option.none(),
 				).pipe(Effect.provide(ResolvingPlatform));
 				assert.isUndefined(resolved.config.profiles);
-				assert.isFalse(resolved.projectTier);
+				assert.strictEqual(resolved.codeHold?.reason, "not-project");
 			}).pipe(Effect.provide(testProfiles)),
 	);
 

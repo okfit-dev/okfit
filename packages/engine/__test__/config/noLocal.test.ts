@@ -5,6 +5,7 @@ import { Effect, Layer, Option } from "effect";
 import { buildConfigLayer } from "../../src/config/layer.js";
 import { resolveProjectConfig } from "../../src/config/resolve.js";
 import { resolveBundleSet } from "../../src/config/set.js";
+import { profileCodeOf } from "../utils/codeHold.js";
 import { testEnv } from "../utils/configEnv.js";
 import { withDir } from "../utils/git.js";
 import { TestPlatform } from "../utils/platform.js";
@@ -62,7 +63,7 @@ describe("--no-local never undoes a local refusal", () => {
 				yield* writeTree(dir, own("", key, { "okfit.local.toml": "[profiles]\nallow_code = false\n" }));
 				for (const noLocal of [false, true]) {
 					const resolved = yield* resolveAt(dir, noLocal);
-					assert.strictEqual(resolved.profileCode, "disallowed", `noLocal=${noLocal}`);
+					assert.strictEqual(profileCodeOf(resolved), "disallowed", `noLocal=${noLocal}`);
 					assert.strictEqual(Option.getOrThrow(resolved.profile).code, "disallowed", `noLocal=${noLocal}`);
 				}
 				assert.strictEqual(loadsOf(key), 0);
@@ -80,7 +81,7 @@ describe("--no-local never undoes a local refusal", () => {
 			Effect.gen(function* () {
 				const key = uniqueKey();
 				yield* writeTree(dir, own("", key));
-				assert.strictEqual((yield* resolveAt(dir, true)).profileCode, "run");
+				assert.strictEqual(profileCodeOf(yield* resolveAt(dir, true)), "run");
 				assert.strictEqual(loadsOf(key), 1);
 			}),
 		),
@@ -94,7 +95,7 @@ describe("--no-local never undoes a local refusal", () => {
 					dir,
 					own("[profiles]\nallow_code = false\n", key, { "okfit.local.toml": "[profiles]\nallow_code = true\n" }),
 				);
-				assert.strictEqual((yield* resolveAt(dir, true)).profileCode, "disallowed");
+				assert.strictEqual(profileCodeOf(yield* resolveAt(dir, true)), "disallowed");
 				assert.strictEqual(loadsOf(key), 0);
 			}),
 		),
@@ -132,9 +133,9 @@ describe("--no-local never undoes a local refusal", () => {
 				// without the flag it still fails the command
 				assert.strictEqual((yield* Effect.result(resolveAt(dir, false)))._tag, "Failure");
 				const resolved = yield* resolveAt(dir, true);
-				assert.strictEqual(resolved.profileCode, "disallowed");
+				assert.strictEqual(profileCodeOf(resolved), "disallowed");
 				assert.strictEqual(Option.getOrThrow(resolved.profile).code, "disallowed");
-				assert.include(resolved.profileCodeOff ?? "", "okfit.local.toml could not be read");
+				assert.include(resolved.codeHold?.because ?? "", "okfit.local.toml could not be read");
 				assert.strictEqual(loadsOf(key), 0);
 			}),
 		),

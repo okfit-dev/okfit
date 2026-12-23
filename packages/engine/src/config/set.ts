@@ -9,7 +9,7 @@ import { Effect, FileSystem, Option, Path, PlatformError, Runtime, Schema, Struc
 import type { Digest } from "effect/crypto";
 import { ConfigMalformedError } from "../errors.js";
 import type { ProfileGrantView, ProfileHeld } from "../grants/held.js";
-import { CODE_UNSET_BECAUSE, heldFor, standingOf, withForeignOwnerHint } from "../grants/held.js";
+import { heldFor, heldOf, scopeCodeOf, standingOf, withForeignOwnerHint } from "../grants/held.js";
 import type { ProfileRefusal, ProfileScope, ProfileSourceNote } from "../profiles/external.js";
 import { foreignOwned } from "../profiles/external.js";
 import type { LoadedProfile } from "../profiles/load.js";
@@ -685,7 +685,7 @@ const readGoverning = (
 			...(foreignHold === undefined ? {} : { code: "untrusted" as const }),
 		};
 		const merged = yield* mergeWithProfile(own, scope);
-		const because = foreignHold ?? options.withheld;
+		const hold = foreignHold ?? options.withheld ?? merged.profileHeld;
 		const issues = [
 			...MISPLACED_KEYS.filter(([key]) => parsed[key] !== undefined).flatMap(([key, where]) =>
 				severityIssue(
@@ -698,17 +698,12 @@ const readGoverning = (
 			// The consumer decides how loudly a mounted bundle's profile problems are told: a checkout's own `[lint]` must not
 			// be able to silence the note that its code did not run, or that its profile did not load.
 			...profileIssues(options.issueConfig, file, merged.profileFindings),
-			...skippedIssues(
-				options.issueConfig,
-				file,
-				merged.profile,
-				foreignHold?.because ?? merged.profileHeld ?? options.withheld?.because ?? "",
-			),
+			...skippedIssues(options.issueConfig, file, merged.profile, hold?.because ?? ""),
 		];
 		const standing = standingOf({
 			profile: merged.profile,
-			code: because,
-			loaded: { because: merged.profileHeld, reason: merged.profileHeldReason, matches: merged.profileDigestMatches },
+			hold,
+			digestMatches: merged.profileDigestMatches,
 			grant: options.profileScope.grant,
 		});
 		return { state: "present", ...merged, ...standing, configPath: file, issues } satisfies Governing;
@@ -794,46 +789,24 @@ const skippedIssues = (
  * inside it.
  */
 const codeFor = (
-	resolved: Pick<
-		ResolvedProjectConfig,
-		| "profileCode"
-		| "profileCodeOff"
-		| "profileCodeOffReason"
-		| "projectTier"
-		| "trustedCheckouts"
-		| "configHold"
-		| "grantHold"
-	>,
+	resolved: Pick<ResolvedProjectConfig, "codeHold" | "trustedCheckouts">,
 	within: ReadonlyArray<string>,
-): { readonly code: ProfileScope["code"]; readonly because: string; readonly held: ProfileHeld | undefined } => {
-	const holding = (code: "disallowed" | "untrusted", held: ProfileHeld) => ({ code, because: held.because, held });
-	if (resolved.profileCode === "disallowed") {
-		return holding(
-			"disallowed",
-			heldFor(
-				resolved.projectTier ? (resolved.profileCodeOffReason ?? "config-unset") : "not-project",
-				resolved.projectTier
-					? (resolved.profileCodeOff ?? CODE_UNSET_BECAUSE)
-					: "the config that governs this run is not a project's config, which cannot allow profile code",
-			),
-		);
-	}
-	if (resolved.configHold !== undefined) return holding("untrusted", resolved.configHold);
-	// A grants file that cannot be trusted comes before the checkout rules; a repository that was merely never granted, after.
-	if (resolved.grantHold?.reason === "grants-unreadable") return holding("untrusted", resolved.grantHold);
+): { readonly code: ProfileScope["code"]; readonly held: ProfileHeld | undefined } => {
+	const holding = (held: ProfileHeld | undefined) => ({ code: scopeCodeOf(held), held });
+	// A hold on the project's own profile alone says nothing about another one: that profile's files are judged when it is read.
+	const hold = resolved.codeHold?.covers === "project" ? heldOf(resolved.codeHold) : undefined;
+	// Every hold on the project comes before the checkout rules, but for a repository that was merely never granted.
+	if (hold !== undefined && hold.reason !== "ungranted") return holding(hold);
 	const untrusted = within.find((name) => !resolved.trustedCheckouts.includes(name));
 	if (untrusted !== undefined) {
 		return holding(
-			"untrusted",
 			heldFor(
 				"checkout",
 				`checkout "${untrustedLine(untrusted)}" is not trusted (set trusted = true on [checkouts.${untrustedLine(untrusted)}] in the project's config to run it)`,
 			),
 		);
 	}
-	return resolved.grantHold === undefined
-		? { code: "run", because: "", held: undefined }
-		: holding("untrusted", resolved.grantHold);
+	return holding(hold);
 };
 
 /** The findings for a profile a config file names and that did not load, on that file, at the severity `config` gives each code. */
@@ -1292,10 +1265,11 @@ export const resolveBundleSetWith = (
 		// Every finding of the set itself takes its severity from the consumer's effective config, never a default table.
 		const consumerConfig = resolved.config;
 		const issues: Array<Diagnostic> = [];
+		const projectTier = resolved.codeHold?.reason !== "not-project";
 		// `[profiles]` in a user-level or system config can only withhold: `allow_code = false` there holds profile code on this
 		// machine, and anything else is ignored and named.
 		if (
-			!resolved.projectTier &&
+			!projectTier &&
 			resolved.fileConfig.profiles !== undefined &&
 			resolved.fileConfig.profiles.allow_code !== false &&
 			resolved.configPath !== undefined
@@ -1310,7 +1284,7 @@ export const resolveBundleSetWith = (
 			);
 		}
 		// So is a checkout's `trusted` there: only the project's config can grant it.
-		if (!resolved.projectTier && resolved.configPath !== undefined) {
+		if (!projectTier && resolved.configPath !== undefined) {
 			for (const [name, checkout] of Object.entries(resolved.fileConfig.checkouts ?? {})) {
 				if (checkout.trusted === undefined) continue;
 				issues.push(
@@ -1630,7 +1604,6 @@ export const resolveBundleSetWith = (
 						? ownCode
 						: {
 								code: "untrusted" as const,
-								because: "",
 								held: heldFor(
 									"nested-repository",
 									`the bundle lies in a nested git repository (${untrustedLine(path.basename(nested))}) that is not the working repository, and no declared checkout with trusted = true holds it (declare the repository under [checkouts] and trust it to run its profile's code)`,
@@ -1719,12 +1692,8 @@ export const resolveBundleSetWith = (
 					profileSources: resolved.profileSources,
 					...standingOf({
 						profile: resolved.profile,
-						code: ownCode.held,
-						loaded: {
-							because: resolved.profileHeld,
-							reason: resolved.profileHeldReason,
-							matches: resolved.profileDigestMatches,
-						},
+						hold: resolved.codeHold === undefined ? undefined : heldOf(resolved.codeHold),
+						digestMatches: resolved.profileDigestMatches,
 						grant: resolved.grant,
 					}),
 					configPath: resolved.configPath,
@@ -1742,7 +1711,7 @@ export const resolveBundleSetWith = (
 							resolved.config,
 							profileFileOf(resolved),
 							resolved.profile,
-							resolved.profileHeld ?? ownCode.because,
+							resolved.codeHold?.because ?? "",
 						),
 					],
 				};

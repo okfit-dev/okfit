@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Option } from "effect";
 import type { ProjectConfigFile } from "../../src/config/resolve.js";
+import { profileCodeOf } from "../utils/codeHold.js";
 import { withDir } from "../utils/git.js";
 import { resolveFound, resolveUnder } from "../utils/grantRun.js";
 import { grantAllValue, grantNoneValue, grantPinnedValue, grantsUnreadableValue } from "../utils/grants.js";
@@ -158,7 +159,7 @@ describe("rows 2 to 5: the holds a grant never overrides", { timeout: 60_000 }, 
 				};
 				const { resolved } = yield* resolveFound(join(dir, "work", "sub"), found, { grants: grantAllValue });
 				assert.strictEqual(Option.getOrThrow(resolved.profile).code, "untrusted");
-				assert.strictEqual(resolved.configHold?.reason, "outside-repository");
+				assert.strictEqual(resolved.codeHold?.reason, "outside-repository");
 				assert.strictEqual(loadsOf(key), 0);
 			}),
 		),
@@ -177,8 +178,8 @@ describe("rows 2 to 5: the holds a grant never overrides", { timeout: 60_000 }, 
 					value: { extensions: {}, profiles: { allow_code: true } },
 				};
 				const { resolved } = yield* resolveFound(dir, found, { grants: grantAllValue });
-				assert.strictEqual(resolved.profileCode, "disallowed");
-				assert.strictEqual(resolved.profileCodeOffReason, "not-project");
+				assert.strictEqual(profileCodeOf(resolved), "disallowed");
+				assert.strictEqual(resolved.codeHold?.reason, "not-project");
 				assert.strictEqual(loadsOf(key), 0);
 			}),
 		),

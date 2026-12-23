@@ -3,6 +3,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { Git, GitCommandError, NotARepositoryError } from "@effected/git";
 import { Effect, Layer, Option } from "effect";
 import { localTrackedFindings } from "../../src/config/localTracked.js";
+import { profileCodeOf } from "../utils/codeHold.js";
 import { commit, git, initRepo, withDir } from "../utils/git.js";
 import { TestPlatform } from "../utils/platform.js";
 import { loadsOf, uniqueKey } from "../utils/profileReload.js";
@@ -56,15 +57,15 @@ describe("a local file that git tracks grants nothing", { timeout: 60_000 }, () 
 				yield* writeTree(dir, { "okfit.local.toml": "[profiles]\nallow_code = true\n" });
 				git(dir, ["add", "okfit.local.toml"]);
 				const resolved = yield* resolvedAt(dir);
-				assert.strictEqual(resolved.profileCode, "disallowed");
+				assert.strictEqual(profileCodeOf(resolved), "disallowed");
 				assert.strictEqual(Option.getOrThrow(resolved.profile).code, "disallowed");
-				assert.include(resolved.profileCodeOff ?? "", "okfit.local.toml");
-				assert.include(resolved.profileCodeOff ?? "", "git tracks that file");
+				assert.include(resolved.codeHold?.because ?? "", "okfit.local.toml");
+				assert.include(resolved.codeHold?.because ?? "", "git tracks that file");
 				assert.strictEqual(loadsOf(key), 0);
 				// control: the same file, no longer in the index, is the user's private switch
 				git(dir, ["rm", "--cached", "-q", "okfit.local.toml"]);
 				const on = yield* resolvedAt(dir);
-				assert.strictEqual(on.profileCode, "run");
+				assert.strictEqual(profileCodeOf(on), "run");
 				assert.strictEqual(Option.getOrThrow(on.profile).code, "ran");
 				assert.strictEqual(loadsOf(key), 1);
 			}),
@@ -79,7 +80,7 @@ describe("a local file that git tracks grants nothing", { timeout: 60_000 }, () 
 				yield* writeTree(dir, { "okfit.local.toml": "[profiles]\nallow_code = true\n" });
 				git(dir, ["add", "okfit.local.toml"]);
 				const resolved = yield* resolvedAt(dir);
-				assert.strictEqual(resolved.profileCode, "run");
+				assert.strictEqual(profileCodeOf(resolved), "run");
 				assert.strictEqual(loadsOf(key), 1);
 			}),
 		),
@@ -93,8 +94,8 @@ describe("a local file that git tracks grants nothing", { timeout: 60_000 }, () 
 				yield* writeTree(dir, { "okfit.local.toml": "[profiles]\nallow_code = false\n" });
 				git(dir, ["add", "okfit.local.toml"]);
 				const resolved = yield* resolvedAt(dir);
-				assert.strictEqual(resolved.profileCode, "disallowed");
-				assert.include(resolved.profileCodeOff ?? "", "allow_code is false in okfit.local.toml");
+				assert.strictEqual(profileCodeOf(resolved), "disallowed");
+				assert.include(resolved.codeHold?.because ?? "", "allow_code is false in okfit.local.toml");
 				assert.strictEqual(loadsOf(key), 0);
 			}),
 		),
@@ -145,7 +146,7 @@ describe("a local file that git tracks grants nothing", { timeout: 60_000 }, () 
 				yield* writeTree(dir, ownProject("", key));
 				yield* writeTree(dir, { "okfit.local.toml": "[profiles]\nallow_code = true\n" });
 				const resolved = yield* resolvedAt(dir);
-				assert.strictEqual(resolved.profileCode, "run");
+				assert.strictEqual(profileCodeOf(resolved), "run");
 				assert.strictEqual(loadsOf(key), 1);
 			}),
 		),
@@ -165,9 +166,9 @@ describe("a local file that git tracks grants nothing", { timeout: 60_000 }, () 
 				yield* repository(dir, ownProject("", key));
 				yield* writeTree(dir, { "okfit.local.toml": "[profiles]\nallow_code = true\n" });
 				const resolved = yield* resolvedAt(dir, broken(dir));
-				assert.strictEqual(resolved.profileCode, "disallowed");
-				assert.include(resolved.profileCodeOff ?? "", "okfit.local.toml");
-				assert.include(resolved.profileCodeOff ?? "", "git could not say whether that file is tracked");
+				assert.strictEqual(profileCodeOf(resolved), "disallowed");
+				assert.include(resolved.codeHold?.because ?? "", "okfit.local.toml");
+				assert.include(resolved.codeHold?.because ?? "", "git could not say whether that file is tracked");
 				assert.strictEqual(loadsOf(key), 0);
 			}),
 		),
@@ -193,8 +194,8 @@ describe("a local file that git tracks grants nothing", { timeout: 60_000 }, () 
 				yield* repository(dir, ownProject("[profiles]\nallow_code = true\n", key));
 				yield* writeTree(dir, { "okfit.local.toml": "[profiles]\nallow_code = false\n" });
 				const resolved = yield* resolvedAt(dir, broken(dir));
-				assert.strictEqual(resolved.profileCode, "disallowed");
-				assert.include(resolved.profileCodeOff ?? "", "allow_code is false in okfit.local.toml");
+				assert.strictEqual(profileCodeOf(resolved), "disallowed");
+				assert.include(resolved.codeHold?.because ?? "", "allow_code is false in okfit.local.toml");
 			}),
 		),
 	);
@@ -206,7 +207,7 @@ describe("a local file that git tracks grants nothing", { timeout: 60_000 }, () 
 				yield* writeTree(dir, ownProject("", key));
 				yield* writeTree(dir, { "okfit.local.toml": "[profiles]\nallow_code = true\n" });
 				const resolved = yield* resolvedAt(dir, failing(new NotARepositoryError({ cwd: dir })));
-				assert.strictEqual(resolved.profileCode, "run");
+				assert.strictEqual(profileCodeOf(resolved), "run");
 				assert.strictEqual(loadsOf(key), 1);
 			}),
 		),
@@ -230,7 +231,7 @@ describe("a local file that git tracks grants nothing", { timeout: 60_000 }, () 
 						}),
 					),
 				);
-				assert.strictEqual(resolved.profileCode, "disallowed");
+				assert.strictEqual(profileCodeOf(resolved), "disallowed");
 				assert.strictEqual(loadsOf(key), 0);
 			}),
 		),
