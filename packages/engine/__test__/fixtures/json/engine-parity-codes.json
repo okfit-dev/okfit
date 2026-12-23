@@ -14,7 +14,12 @@
 				"declared_in": "project",
 				"concepts": 28,
 				"okf_version": "0.3",
-				"profile": null
+				"profile": null,
+				"secrets": {
+					"checked": false,
+					"reason": "the Betterleaks SDK is not installed",
+					"config_path": null
+				}
 			}
 		],
 		"config_sources": [
@@ -723,7 +728,12 @@
 				"declared_in": "project",
 				"concepts": 15,
 				"okf_version": "0.3",
-				"profile": null
+				"profile": null,
+				"secrets": {
+					"checked": false,
+					"reason": "the Betterleaks SDK is not installed",
+					"config_path": null
+				}
 			}
 		],
 		"config_sources": [
@@ -1096,7 +1106,12 @@
 				"declared_in": "project",
 				"concepts": 15,
 				"okf_version": "0.3",
-				"profile": null
+				"profile": null,
+				"secrets": {
+					"checked": false,
+					"reason": "the Betterleaks SDK is not installed",
+					"config_path": null
+				}
 			}
 		],
 		"config_sources": [
@@ -1357,7 +1372,12 @@
 				"declared_in": "project",
 				"concepts": 7,
 				"okf_version": "0.3",
-				"profile": "software-project"
+				"profile": "software-project",
+				"secrets": {
+					"checked": false,
+					"reason": "the Betterleaks SDK is not installed",
+					"config_path": null
+				}
 			}
 		],
 		"config_sources": [
@@ -1464,7 +1484,12 @@
 				"declared_in": "project",
 				"concepts": 0,
 				"okf_version": "0.3",
-				"profile": null
+				"profile": null,
+				"secrets": {
+					"checked": false,
+					"reason": "the Betterleaks SDK is not installed",
+					"config_path": null
+				}
 			},
 			{
 				"name": "pv",
@@ -1474,7 +1499,12 @@
 				"declared_in": "local",
 				"concepts": 1,
 				"okf_version": null,
-				"profile": null
+				"profile": null,
+				"secrets": {
+					"checked": false,
+					"reason": "the Betterleaks SDK is not installed",
+					"config_path": null
+				}
 			},
 			{
 				"name": "aa",
@@ -1484,7 +1514,12 @@
 				"declared_in": "project",
 				"concepts": 2,
 				"okf_version": null,
-				"profile": null
+				"profile": null,
+				"secrets": {
+					"checked": false,
+					"reason": "the Betterleaks SDK is not installed",
+					"config_path": null
+				}
 			}
 		],
 		"config_sources": [
@@ -1637,7 +1672,12 @@
 				"declared_in": "project",
 				"concepts": 1,
 				"okf_version": "0.3",
-				"profile": null
+				"profile": null,
+				"secrets": {
+					"checked": false,
+					"reason": "the Betterleaks SDK is not installed",
+					"config_path": null
+				}
 			},
 			{
 				"name": "extra",
@@ -1647,7 +1687,12 @@
 				"declared_in": "local",
 				"concepts": 1,
 				"okf_version": null,
-				"profile": "held"
+				"profile": "held",
+				"secrets": {
+					"checked": false,
+					"reason": "the Betterleaks SDK is not installed",
+					"config_path": null
+				}
 			},
 			{
 				"name": "aa",
@@ -1657,7 +1702,12 @@
 				"declared_in": "project",
 				"concepts": 1,
 				"okf_version": null,
-				"profile": null
+				"profile": null,
+				"secrets": {
+					"checked": false,
+					"reason": "the Betterleaks SDK is not installed",
+					"config_path": null
+				}
 			},
 			{
 				"name": "bb",
@@ -1667,7 +1717,12 @@
 				"declared_in": "project",
 				"concepts": 1,
 				"okf_version": null,
-				"profile": null
+				"profile": null,
+				"secrets": {
+					"checked": false,
+					"reason": "the Betterleaks SDK is not installed",
+					"config_path": null
+				}
 			},
 			{
 				"name": "bad",

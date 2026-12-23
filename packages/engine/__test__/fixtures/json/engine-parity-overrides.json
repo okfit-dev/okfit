@@ -14,7 +14,12 @@
 				"declared_in": "project",
 				"concepts": 3,
 				"okf_version": "0.3",
-				"profile": null
+				"profile": null,
+				"secrets": {
+					"checked": false,
+					"reason": "the Betterleaks SDK is not installed",
+					"config_path": null
+				}
 			},
 			{
 				"name": "aa",
@@ -24,7 +29,12 @@
 				"declared_in": "project",
 				"concepts": 1,
 				"okf_version": null,
-				"profile": null
+				"profile": null,
+				"secrets": {
+					"checked": false,
+					"reason": "the Betterleaks SDK is not installed",
+					"config_path": null
+				}
 			}
 		],
 		"config_sources": [

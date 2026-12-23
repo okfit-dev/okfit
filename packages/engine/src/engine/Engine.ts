@@ -23,6 +23,7 @@ import { OverlayDocuments, makeOverlayFileSystem } from "../overlay/layer.js";
 import { ProfileResolver } from "../profiles/resolver.js";
 import type { RenderedDiagnostic } from "../render/sort.js";
 import { SecretEngine } from "../secrets/engine.js";
+import type { SecretsStatus } from "../secrets/scanner.js";
 import { makeSecrets } from "../secrets/scanner.js";
 import type { DiagnosticsByFile } from "../session/diff.js";
 import { diffDiagnostics, groupByFile } from "../session/diff.js";
@@ -143,6 +144,11 @@ export interface Engine {
 	 * A number that moves forward each time the bundle's inputs change, `0` for a root never pinned; only ever compared.
 	 */
 	readonly configRevision: (root: string) => Effect.Effect<number>;
+	/**
+	 * Whether the bundle was checked for secrets, as of the last event that validated it. `None` before that, and when its
+	 * config turns the check off.
+	 */
+	readonly secretsStatus: (root: string) => Effect.Effect<Option.Option<SecretsStatus>>;
 	/**
 	 * Every check the engine registers for the bundle (the built-in ones and its profile's) with its resolved severity
 	 * and whether it runs, as `describeChecks` gives for the engine's own registry and `disabledChecks`, plus `last_run`
@@ -424,7 +430,7 @@ const build = (
 			engine: yield* SecretEngine,
 			fileSystem,
 			path,
-			inputsOf: (root) => sourcesOf(root).inputs,
+			inputsOf: (root) => facts.current(sourcesOf(root).inputs),
 			scope: yield* Effect.scope,
 		});
 		const runner = runnerOf({
@@ -450,6 +456,7 @@ const build = (
 			references: runner.references,
 			stateOf: (folder) => folders?.folder(folder) ?? Option.none(),
 			resultOf,
+			secretsOf: runner.secretsStatus,
 		});
 
 		/**
@@ -859,6 +866,7 @@ const build = (
 					const held = bundles.get(path.resolve(root));
 					return held === undefined ? 0 : facts.revision(held.inputs);
 				}),
+			secretsStatus: (root) => Effect.sync(() => Option.fromUndefinedOr(runner.secretsStatus(path.resolve(root)))),
 			checkStatus: (root) =>
 				Effect.sync((): ReadonlyArray<CheckStatusEntry> => {
 					const key = path.resolve(root);
@@ -868,6 +876,8 @@ const build = (
 						config: Option.match(inputs, { onNone: () => OkfitConfig.DEFAULTS, onSome: (found) => found.config }),
 						profile: Option.flatMap(inputs, (found) => found.profile),
 						disabledChecks: options.disabledChecks,
+						secretsPolicy: Option.getOrUndefined(inputs)?.secretsPolicy,
+						secrets: runner.secretsStatus(key),
 					});
 					const ran = runner.lastRuns(key);
 					const now = facts.current(runner.clock);

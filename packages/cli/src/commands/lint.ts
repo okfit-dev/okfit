@@ -12,6 +12,7 @@ import { printSetText } from "../internal/print-set.js";
 import { printJson } from "../internal/printJson.js";
 import { reportEnvelope, reportOf } from "../internal/report-set.js";
 import { rootFlag } from "../internal/root.js";
+import { reportSecrets, requireSecretsFlag } from "../internal/secrets.js";
 import { CLI_VERSION } from "../version.js";
 
 /** Scope: report only these files' diagnostics; the bundle still loads whole so link lints stay right. */
@@ -31,7 +32,7 @@ const skipProvenanceFlag = Flag.Boolean("skip-provenance").pipe(
 );
 
 /**
- * `okfit lint [targets...] [--root <dir>] [--config <file>] [--format human|json] [--skip-provenance]`.
+ * `okfit lint [targets...] [--root <dir>] [--config <file>] [--format human|json] [--skip-provenance] [--require-secrets]`.
  *
  * Same handler skeleton as `commands/validate.ts` — stat `--config` (K-1)
  * via `provideConfig`, discover, resolve the profile and roots through
@@ -55,6 +56,7 @@ export const lintCommand = Command.make(
 		noLocal: noLocalFlag,
 		verbose: verboseFlag,
 		skipProvenance: skipProvenanceFlag,
+		requireSecrets: requireSecretsFlag,
 	},
 	withFormat((input) =>
 		Effect.gen(function* () {
@@ -81,13 +83,20 @@ export const lintCommand = Command.make(
 					tier: input.skipProvenance ? ("edit" as const) : ("full" as const),
 				}).pipe(Effect.provide(Layer.mergeAll(Git.layer, GitHistory.layer)));
 				yield* targetsAgree(project, input.targets, cwd, result.runs);
-				const report = yield* reportOf({
+				const found = yield* reportOf({
 					result,
 					named: project.named,
 					targets: input.targets,
 					cwd,
 					withoutConformance: true,
 				});
+				const code = yield* reportSecrets({
+					runs: result.runs,
+					bundles: found.collected.bundles,
+					required: input.requireSecrets,
+					code: found.code,
+				});
+				const report = { ...found, code };
 
 				if (input.format === "json") {
 					const envelope = reportEnvelope({ set, result, report, distribution });
@@ -103,7 +112,7 @@ export const lintCommand = Command.make(
 					});
 				}
 
-				yield* CliExit.set(report.code);
+				yield* CliExit.set(code);
 			}).pipe(provideConfig({ explicitConfigPath: input.config, discoveryCwd }));
 
 			// K-22: under --format json, an infrastructure failure ALSO gets a stdout

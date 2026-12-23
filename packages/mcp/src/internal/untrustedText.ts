@@ -62,7 +62,9 @@ export const cleanFinding =
 export const cleanEnvelopePaths = <
 	Envelope extends {
 		readonly root: string;
-		readonly bundles?: ReadonlyArray<{ readonly path: string }> | undefined;
+		readonly bundles?:
+			| ReadonlyArray<{ readonly path: string; readonly secrets?: { readonly config_path: string | null } }>
+			| undefined;
 		readonly config_sources?: ReadonlyArray<{ readonly path: string }> | undefined;
 		readonly items?: ReadonlyArray<{ readonly id: string }> | undefined;
 		readonly malformed?: ReadonlyArray<{ readonly id: string; readonly stale_after: string }> | undefined;
@@ -74,7 +76,21 @@ export const cleanEnvelopePaths = <
 	root: UntrustedText.verbatim(envelope.root),
 	...(envelope.bundles === undefined
 		? {}
-		: { bundles: envelope.bundles.map((bundle) => ({ ...bundle, path: UntrustedText.verbatim(bundle.path) })) }),
+		: {
+				bundles: envelope.bundles.map((bundle) => ({
+					...bundle,
+					path: UntrustedText.verbatim(bundle.path),
+					...(bundle.secrets === undefined
+						? {}
+						: {
+								secrets: {
+									...bundle.secrets,
+									config_path:
+										bundle.secrets.config_path === null ? null : UntrustedText.verbatim(bundle.secrets.config_path),
+								},
+							}),
+				})),
+			}),
 	...(envelope.config_sources === undefined
 		? {}
 		: {

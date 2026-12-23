@@ -890,6 +890,7 @@ export const makeScanRunner = (env: RunnerEnv): Runner => {
 			}
 			for (const key of results.keys()) if (partsOfKey(key).root === root && !live.has(key)) results.remove(key);
 		},
+		secretsStatus: (root) => env.secrets?.status(root),
 		lastRuns: (root) => {
 			const latest = new Map<string, { readonly ranAt: DateTime.Utc; readonly reason: string | undefined }>();
 			for (const key of results.keys()) {

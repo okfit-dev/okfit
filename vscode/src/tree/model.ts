@@ -177,7 +177,7 @@ const bundleNode = (bundle: BundleSummary, row: DeclaredBundle | undefined): Tre
 			...(readOnly === undefined ? [] : ["read-only"]),
 			root,
 		].join(" \u00b7 "),
-		tooltip: tooltipOf(row?.purpose, row?.description, readOnly) || root,
+		tooltip: tooltipOf(row?.purpose, row?.description, readOnly, row?.secrets) || root,
 		readOnly,
 		children: typeNodes(bundle.root, bundle.concepts, readOnly),
 	};

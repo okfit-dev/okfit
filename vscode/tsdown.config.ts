@@ -30,8 +30,10 @@ export default defineConfig([
 		platform: "node",
 		target: "node22",
 		outDir: "dist",
-		// Bundle everything, Effect included: the .vsix ships no node_modules.
-		noExternal: [/.*/],
+		// Bundle everything, Effect included: the .vsix ships no node_modules. All but the secret scanner, whose build for a
+		// platform is a file no bundle can hold: left out whole, so the server says it is not installed, which is so.
+		external: ["@betterleaks/sdk"],
+		noExternal: [/^(?!@betterleaks\/sdk$).*/],
 		sourcemap: true,
 		clean: false,
 		dts: false,

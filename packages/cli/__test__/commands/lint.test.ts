@@ -26,7 +26,7 @@ describe("lintCommand", () => {
 		);
 		assert.deepStrictEqual(
 			config.flags.map((flag) => nameOf(flag)),
-			["root", "config", "bundle", "no-local", "verbose", "skip-provenance"],
+			["root", "config", "bundle", "no-local", "verbose", "skip-provenance", "require-secrets"],
 		);
 	});
 

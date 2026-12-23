@@ -3,8 +3,7 @@ import { resolve } from "node:path";
 import type { RunCollectError } from "@effected/commands";
 import { Run } from "@effected/commands"; // CMD/Run.d.ts:452
 import { ENGINE_VERSION } from "@okfit/engine";
-import type { Effect } from "effect";
-import { Stream } from "effect";
+import { Effect, Stream } from "effect";
 import type { ChildProcessSpawner } from "effect/process";
 import { ChildProcess } from "effect/process";
 import { SIBLINGS_IMPORT, SIBLINGS_MODE } from "../../../../../lib/test/e2e-siblings.mjs";
@@ -47,6 +46,12 @@ export interface OkfitRun {
 	readonly stderr: string;
 	readonly exitCode: number;
 }
+
+/**
+ * What a run says where the scanner has no build (macOS), and does not say where it has one: left out of `stderr`, so a test
+ * expects the same text on every platform. Every other reason a bundle was not checked is kept.
+ */
+const NO_BUILD = /^secrets: not checked[^\n]*\(Betterleaks has no build for this platform\)\n/gm;
 
 /**
  * One spawn of the built bin (K-43): `ChildProcess.make(process.execPath,
@@ -92,4 +97,4 @@ export const runOkfit = (
 			}),
 			options.cwd,
 		),
-	);
+	).pipe(Effect.map((run) => ({ ...run, stderr: run.stderr.replace(NO_BUILD, "") })));

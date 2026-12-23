@@ -2,11 +2,11 @@ import type { Change, FactGraph, Source } from "@effected/facts";
 import { FactGraph as Graph } from "@effected/facts";
 import type { FoundSecret, SecretFactsShape, SecretScan } from "@okfit/core";
 import { Effect, Exit, FileSystem, Option, Path, Result, Scope } from "effect";
-import type { BundleInputs } from "../engine/events.js";
 import type { RevalidateTier } from "../session/tier.js";
 import type { SecretsConfig, SecretsConfigProblem } from "./config.js";
 import { findSecretsConfig } from "./config.js";
 import type { SecretEngineError, SecretEngineScanner, SecretEngineShape } from "./engine.js";
+import type { SecretsPolicy } from "./policy.js";
 import { rangeOf } from "./position.js";
 
 /** Why a bundle was not checked for secrets, as a closed set. @public */
@@ -35,6 +35,12 @@ export interface SecretsRules {
 	readonly ownConfigOnly?: true;
 }
 
+/** What says which rules a root is scanned by. @internal */
+export interface SecretsInputs {
+	readonly projectRoot: string;
+	readonly secretsPolicy?: SecretsPolicy | undefined;
+}
+
 /** @internal */
 export interface SecretsEnv {
 	readonly facts: FactGraph;
@@ -42,7 +48,8 @@ export interface SecretsEnv {
 	/** The engine's file system: the overlay, so an open config buffer is what is read. */
 	readonly fileSystem: FileSystem.FileSystem;
 	readonly path: Path.Path;
-	readonly inputsOf: (root: string) => Source<Option.Option<BundleInputs>>;
+	/** What a root is scanned by now; `None` for one the engine does not hold. */
+	readonly inputsOf: (root: string) => Option.Option<SecretsInputs>;
 	/** The engine's own scope: what is still open is closed with it. */
 	readonly scope: Scope.Scope;
 }
@@ -88,7 +95,7 @@ const sameRules = (a: SecretsRules, b: SecretsRules | undefined): boolean =>
  * mounting project obeys no allow marker in another repository's files, and opens that repository's config only when it is
  * trusted. The findings are joined, so a second scan adds and never takes away.
  */
-const rulesOf = ({ projectRoot, secretsPolicy: policy }: BundleInputs): ReadonlyArray<SecretsRules> => {
+const rulesOf = ({ projectRoot, secretsPolicy: policy }: SecretsInputs): ReadonlyArray<SecretsRules> => {
 	if (policy === undefined) return projectRoot === "" ? [] : [{ projectRoot, markers: true }];
 	const project: SecretsRules = { projectRoot: policy.projectRoot, markers: policy.standing === "own" };
 	return policy.standing === "untrusted" ? [project] : [project, { projectRoot, markers: true, ownConfigOnly: true }];
@@ -185,7 +192,7 @@ export const makeSecrets = (env: SecretsEnv): Secrets => {
 
 	const refresh = (root: string, tier: RevalidateTier): Effect.Effect<ReadonlyArray<Change>> =>
 		Effect.gen(function* () {
-			const inputs = facts.current(env.inputsOf(root));
+			const inputs = env.inputsOf(root);
 			const wanted = Option.isNone(inputs) ? [] : rulesOf(inputs.value);
 			const held = slots.get(root);
 			if (

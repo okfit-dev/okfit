@@ -1,6 +1,13 @@
 import { UntrustedText } from "@effected/kit";
 import type { ContextScaffold, ContextTag, ContextType, ProfileProse } from "@okfit/engine";
-import { contextEnvelope, describeChecks, describeConfigStates, describeProfile, isProfileProse } from "@okfit/engine";
+import {
+	contextEnvelope,
+	describeChecks,
+	describeConfigStates,
+	describeProfile,
+	describeSecrets,
+	isProfileProse,
+} from "@okfit/engine";
 
 import { Effect, Option } from "effect";
 
@@ -123,8 +130,13 @@ export const handleDescribeVocabulary = (projectRoot: string, params: DescribeVo
 		const set = yield* resolveSet(projectRoot);
 		const entry = yield* selectEntry(set, params.bundle, { allowAbsentOwn: true });
 		if (isBundleRefusal(entry)) return entry;
-		// Pure over the config and the profile: no engine is started, so no check carries a `last_run`.
-		const checks = describeChecks({ config: entry.config, profile: entry.profile });
+		// Nothing is run, so no check carries a `last_run`; the secret scanner is made and closed, to say whether it can be.
+		const checks = describeChecks({
+			config: entry.config,
+			profile: entry.profile,
+			secretsPolicy: entry.secretsPolicy,
+			secrets: Option.getOrUndefined(yield* describeSecrets(entry)),
+		});
 		// Every config file this call read is committed (a rejected one fails the call); a profile whose current text was refused is listed rejected.
 		const configStates = describeConfigStates(
 			set.sources,

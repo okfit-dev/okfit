@@ -7,8 +7,11 @@ import type { ProfileSourceNote } from "../profiles/external.js";
 import type { LoadedProfile } from "../profiles/load.js";
 import { untrustedLine } from "../render/plainLine.js";
 import { ReportSource } from "../render/source.js";
+import { secretsReason } from "../secrets/describe.js";
+import type { SecretsPolicy } from "../secrets/policy.js";
+import type { SecretsStatus } from "../secrets/scanner.js";
 import { BUILTIN_CHECKS, profileChecksOf, withoutDisabled } from "./registry.js";
-import { configuredScope } from "./severity.js";
+import { configuredScope, mountedSecretScope, scopesOf, stricterOf } from "./severity.js";
 
 /**
  * When a check last ran for a bundle, as an engine that keeps results reports it: the age of its newest stored result
@@ -99,6 +102,10 @@ export interface DescribeChecksInput {
 	readonly profile: Option.Option<LoadedProfile>;
 	/** The ids of the checks the front end switched off (`EngineOptions.disabledChecks`). An id that is no registered check disables nothing; the engine logs one warning naming it. */
 	readonly disabledChecks?: ReadonlySet<string> | undefined;
+	/** The bundle's `BundleEntry.secretsPolicy`: what the mounting project says of `secret-detected` in it. */
+	readonly secretsPolicy?: SecretsPolicy | undefined;
+	/** Whether the bundle is checked for secrets (`describeSecrets`, or an engine's own); one that is not lists the check as `unavailable`. */
+	readonly secrets?: SecretsStatus | undefined;
 }
 
 /**
@@ -111,9 +118,19 @@ const severitiesOfCode = (
 	config: OkfitConfig,
 	code: string,
 	declared: ProfileCodeDefaults | undefined,
+	secretsPolicy: SecretsPolicy | undefined,
 ): ReadonlyArray<ResolvedSeverity> => {
 	const scoped = configuredScope(config, code, declared);
-	return scoped === undefined ? ["error"] : severitiesOf(scoped);
+	if (scoped === undefined) return ["error"];
+	if (code !== "secret-detected" || secretsPolicy === undefined) return severitiesOf(scoped);
+	// A mounted bundle's level for a secret is the project's, joined with its own when it is trusted.
+	const [first = [], ...rest] = scopesOf(mountedSecretScope(secretsPolicy, "", { ...scoped, prefix: "" })).map(
+		(scope) => severitiesOf(scope),
+	);
+	return rest.reduce<ReadonlyArray<ResolvedSeverity>>(
+		(held, next) => held.flatMap((a) => next.map((b) => stricterOf(a, b))),
+		first,
+	);
 };
 
 /** The one severity every one of `codes` has in every file, or `mixed`. */
@@ -121,8 +138,9 @@ const severityOfCodes = (
 	config: OkfitConfig,
 	codes: ReadonlyArray<string>,
 	declared: ProfileCodeDefaults | undefined,
+	secretsPolicy?: SecretsPolicy | undefined,
 ): CheckStatusEntry["severity"] => {
-	const resolved = new Set(codes.flatMap((code) => severitiesOfCode(config, code, declared)));
+	const resolved = new Set(codes.flatMap((code) => severitiesOfCode(config, code, declared, secretsPolicy)));
 	const [only] = resolved;
 	return resolved.size === 1 && only !== undefined ? only : "mixed";
 };
@@ -178,7 +196,19 @@ export const describeChecksOver = (
 	// The runner's own marking, so a check a front end switched off is listed as the runner treats it.
 	const marked = withoutDisabled([...checks, ...profileChecksOf(input.profile)], input.disabledChecks);
 	const entries = marked.map((check): CheckStatusEntry => {
-		const severity = severityOfCodes(input.config, check.codes, Option.getOrUndefined(input.profile)?.manifest.codes);
+		const severity = severityOfCodes(
+			input.config,
+			check.codes,
+			Option.getOrUndefined(input.profile)?.manifest.codes,
+			input.secretsPolicy,
+		);
+		const unchecked =
+			input.secrets?._tag === "NotChecked" &&
+			check.status === "implemented" &&
+			severity !== "off" &&
+			check.requires?.includes("secrets") === true
+				? { unavailable: secretsReason(input.secrets) }
+				: undefined;
 		return {
 			id: check.id,
 			source: check.source,
@@ -186,7 +216,7 @@ export const describeChecksOver = (
 			codes: [...check.codes],
 			kind: check.kind,
 			severity,
-			...statusOf(check.status, severity),
+			...statusOf(unchecked ?? check.status, severity),
 			requires: [...(check.requires ?? [])],
 		};
 	});

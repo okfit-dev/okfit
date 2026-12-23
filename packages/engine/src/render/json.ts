@@ -30,6 +30,21 @@ export const JsonDiagnostic = Schema.Struct({
 export type JsonDiagnostic = typeof JsonDiagnostic.Type;
 
 /**
+ * Whether a bundle of the run was checked for secrets. When `checked` is `false` no secret in it was looked for, so the
+ * report says nothing about them; `reason` says why, and `config_path` names the Betterleaks config that was refused,
+ * relative to the project root.
+ *
+ * @public
+ */
+export const JsonSecrets = Schema.Struct({
+	checked: Schema.Boolean,
+	reason: Schema.NullOr(Schema.String),
+	config_path: Schema.NullOr(Schema.String),
+});
+/** @public */
+export type JsonSecrets = typeof JsonSecrets.Type;
+
+/**
  * One entry of the `bundles` array: a bundle of the run and what is known of it. `path` is the bundle root relative to
  * the project root, with forward slashes. `state` is `present`, `not-mounted` (declared, nothing there) or `invalid`
  * (its own config does not parse); for the last two `concepts` is `0` and `okf_version` and `profile` are `null`.
@@ -46,6 +61,8 @@ export const JsonBundle = Schema.Struct({
 	concepts: Schema.Number,
 	okf_version: Schema.NullOr(Schema.String),
 	profile: Schema.NullOr(Schema.String),
+	/** Absent for a bundle that did not run, and for one whose config turns the check off. */
+	secrets: Schema.optionalKey(JsonSecrets),
 });
 /** @public */
 export type JsonBundle = typeof JsonBundle.Type;

@@ -7,6 +7,7 @@ import type { Context } from "effect";
 import { Effect, FileSystem, Option, Path, Result } from "effect";
 import { localTrackedFindings } from "../config/localTracked.js";
 import type { BundleEntry, BundleSet } from "../config/set.js";
+import type { SecretsStatus } from "../secrets/scanner.js";
 import type { RevalidateError } from "../session/tier.js";
 import { narrowedTo, neededBundles } from "../validate/neededBundles.js";
 import type { LoadedSet, ReferenceContext } from "../validate/references.js";
@@ -86,6 +87,8 @@ export interface SetStepEnv {
 	readonly owners: () => ReadonlyMap<string, FolderOwner>;
 	readonly stateOf: (folder: string) => Option.Option<FolderState>;
 	readonly resultOf: (root: string) => Option.Option<StepResult>;
+	/** Whether a root was checked for secrets; `undefined` when the check is off for it. */
+	readonly secretsOf: (root: string) => SecretsStatus | undefined;
 	/** What each bundle's references resolve against, as a source per root: the set step commits the contexts it builds or keeps. */
 	readonly references: SourceFamily<ReferenceContext | undefined>;
 }
@@ -534,6 +537,7 @@ export const makeSetSteps = (env: SetStepEnv): SetSteps => {
 		return {
 			entry,
 			result: Option.some({ ...ran, report: { ...ran.report, lint: [...ran.report.lint, ...entry.issues] } }),
+			secrets: Option.fromUndefinedOr(env.secretsOf(root)),
 		};
 	};
 

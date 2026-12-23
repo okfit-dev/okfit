@@ -56,6 +56,18 @@ describe("describe_vocabulary", () => {
 		}).pipe(Effect.scoped),
 	);
 
+	it.effect("lists the secrets check as unavailable, with the reason, where no scanner can be made", () =>
+		Effect.gen(function* () {
+			const { result } = yield* call("project");
+			const { checks } = result.structuredContent as DescribeVocabularyFound;
+			const secrets = checks.find((check) => check.id === "secrets");
+			assert.deepStrictEqual(
+				[secrets?.status, secrets?.reason, secrets?.severity],
+				["unavailable", "the Betterleaks SDK is not installed", "error"],
+			);
+		}).pipe(Effect.scoped),
+	);
+
 	it.effect("lists every check with its status and every config file read as committed", () =>
 		Effect.gen(function* () {
 			const { root, result } = yield* call("project");

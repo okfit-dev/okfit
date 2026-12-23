@@ -75,6 +75,7 @@ export const main = (options: MainOptions = {}): Promise<void> =>
 					ProfileResolver,
 					ignoredRootsNote,
 					parseTrustedRoots,
+					betterleaksLayer,
 					processOwnerOf,
 					profileGrantsLayer,
 					telemetryRequested,
@@ -149,6 +150,7 @@ export const main = (options: MainOptions = {}): Promise<void> =>
 						// platform with no user id asks, explicitly, for the owner of the working directory instead.
 						Layer.provideMerge(Layer.succeed(ProcessOwner, processOwnerOf(process.getuid?.()))),
 						Layer.provideMerge(grants),
+						Layer.provideMerge(betterleaksLayer),
 						Layer.provideMerge(telemetry?.layer ?? Layer.empty),
 						Layer.provideMerge(serverLogger),
 					),

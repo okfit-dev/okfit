@@ -2,7 +2,7 @@ import { existsSync, readFileSync, realpathSync } from "node:fs";
 import * as vscode from "vscode";
 import type { LanguageClientOptions, ServerOptions } from "vscode-languageclient/node";
 import { ErrorCodes, LanguageClient, ResponseError, TransportKind } from "vscode-languageclient/node";
-import { CONFIG_GLOB, DOCUMENT_SELECTOR, LOCAL_CONFIG_GLOB } from "./config-glob.js";
+import { CONFIG_GLOB, DOCUMENT_SELECTOR, LOCAL_CONFIG_GLOB, SECRETS_CONFIG_GLOB } from "./config-glob.js";
 import { nextCandidate } from "./next-candidate.js";
 import { notify } from "./notify.js";
 import type { ServerLaunch } from "./resolve-server.js";
@@ -51,6 +51,7 @@ const serverOptions = (launch: ServerLaunch): ServerOptions =>
 const createWatchers = (): ReadonlyArray<vscode.FileSystemWatcher> => [
 	vscode.workspace.createFileSystemWatcher(CONFIG_GLOB),
 	vscode.workspace.createFileSystemWatcher(LOCAL_CONFIG_GLOB),
+	vscode.workspace.createFileSystemWatcher(SECRETS_CONFIG_GLOB),
 	vscode.workspace.createFileSystemWatcher("**/*.md"),
 ];
 

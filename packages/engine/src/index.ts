@@ -240,6 +240,7 @@ export {
 	JsonEnvelope,
 	JsonErrorEnvelope,
 	JsonFixes,
+	JsonSecrets,
 	jsonError,
 	setDiagnostics,
 } from "./render/json.js";
@@ -282,6 +283,8 @@ export {
 } from "./render/verify.js";
 export { betterleaksLayer } from "./secrets/betterleaks.js";
 export type { SecretsConfigProblem } from "./secrets/config.js";
+export type { DescribeSecretsInput } from "./secrets/describe.js";
+export { describeSecrets, secretsNote, secretsReason } from "./secrets/describe.js";
 export type {
 	EngineFinding,
 	SecretEngineOptions,

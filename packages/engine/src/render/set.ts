@@ -3,6 +3,7 @@ import { OkfVersion } from "@okfit/core";
 import type { Path } from "effect";
 import { Option } from "effect";
 import type { BundleEntry, BundleSet } from "../config/set.js";
+import { secretsReport } from "../secrets/describe.js";
 import type { SetRunResult } from "../validate/runSet.js";
 import { diagnosticsOf } from "../validate/runSet.js";
 import type { Distribution } from "./distribution.js";
@@ -77,7 +78,11 @@ export const collectSet = (result: SetRunResult, path: Path.Path): CollectedSet 
 			const ran = run.result.value;
 			add(collect(ran.report.conformance, ran.report.lint, ran.profileDiagnostics, ran.migration, entry.name));
 			concepts += ran.bundle.concepts.size;
-			bundles.push(describeBundle(path, result.projectRoot, entry, ran.bundle));
+			const secrets = Option.getOrUndefined(run.secrets ?? Option.none());
+			bundles.push({
+				...describeBundle(path, result.projectRoot, entry, ran.bundle),
+				...(secrets === undefined ? {} : { secrets: secretsReport(path, result.projectRoot, secrets) }),
+			});
 		} else {
 			add(collect([], diagnosticsOf(run), [], [], entry.name));
 			bundles.push(describeBundle(path, result.projectRoot, entry, undefined));

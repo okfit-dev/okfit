@@ -75,6 +75,22 @@ describe("okfit/bundles", () => {
 	);
 
 	it.live(
+		"says of a bundle it has checked that it was not checked for secrets, and why",
+		() =>
+			Effect.gen(function* () {
+				const h = yield* makeSetHarnessWith({ prepare: configured(CLONE) });
+				yield* request<ConceptsResult>(h.client, "okfit/concepts", {});
+				const bundles = yield* bundlesOf(h);
+				assert.strictEqual(
+					named(bundles, "okf").secrets,
+					"Not checked for secrets (the Betterleaks SDK is not installed)",
+				);
+				assert.isUndefined(named(bundles, "planning").secrets);
+			}).pipe(Effect.scoped),
+		30_000,
+	);
+
+	it.live(
 		"lists every declared bundle in declaration order, and okfit/concepts still answers the loaded ones only",
 		() =>
 			Effect.gen(function* () {

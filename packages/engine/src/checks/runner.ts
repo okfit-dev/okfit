@@ -35,7 +35,7 @@ import { identical } from "../engine/same.js";
 import { fileOfKey, memberKey, rootOfKey } from "../facts/keys.js";
 import { scrubText, scrubbedFailureText } from "../failureText.js";
 import { plainLine } from "../render/plainLine.js";
-import type { Secrets } from "../secrets/scanner.js";
+import type { Secrets, SecretsStatus } from "../secrets/scanner.js";
 import type { RevalidateTier } from "../session/tier.js";
 import { relativeInside } from "../targets/inside.js";
 import type { ReferenceContext } from "../validate/references.js";
@@ -186,6 +186,8 @@ export interface Runner {
 	readonly prune: (root: string, files: ReadonlyArray<string>) => void;
 	/** Drops everything stored or derived for the root. */
 	readonly release: (root: string) => void;
+	/** Whether a root is checked for secrets, as of its last refresh; `undefined` when the check does not run for it. */
+	readonly secretsStatus: (root: string) => SecretsStatus | undefined;
 	/**
 	 * When each check last ran for the root: the newest of its stored results (any scope key), by check id, with the
 	 * reason its run was owed for beyond its reads moving. A check that has no stored result is absent.
@@ -1611,6 +1613,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		prune: (root, files) => {
 			sync(root, files);
 		},
+		secretsStatus: (root) => (needsSecrets(root) ? env.secrets?.status(root) : undefined),
 		lastRuns: (root) => {
 			const latest = new Map<string, { readonly ranAt: DateTime.Utc; readonly reason: string | undefined }>();
 			for (const [key, source] of tables.get(root)?.stored ?? []) {

@@ -42,6 +42,7 @@ import { printJson } from "../internal/printJson.js";
 import { failureMessage, reportFailure } from "../internal/report-failure.js";
 import { reportEnvelope, reportOf } from "../internal/report-set.js";
 import { rootFlag } from "../internal/root.js";
+import { reportSecrets, requireSecretsFlag } from "../internal/secrets.js";
 import { readDocumentText } from "../internal/stdin.js";
 import type { ValidateUsageError } from "../internal/validate-usage.js";
 import { usageError } from "../internal/validate-usage.js";
@@ -180,6 +181,7 @@ export const validateCommand = Command.make(
 		noLocal: noLocalFlag,
 		verbose: verboseFlag,
 		skipProvenance: skipProvenanceFlag,
+		requireSecrets: requireSecretsFlag,
 		document: documentFlag,
 		target: targetFlag,
 		fix: fixFlag,
@@ -385,13 +387,20 @@ export const validateCommand = Command.make(
 					}
 				}
 
-				const report = yield* reportOf({
+				const found = yield* reportOf({
 					result,
 					named: project.named,
 					targets: input.targets,
 					cwd,
 				});
-				const { diagnostics, code } = report;
+				const { diagnostics } = found;
+				const code = yield* reportSecrets({
+					runs: result.runs,
+					bundles: found.collected.bundles,
+					required: input.requireSecrets,
+					code: found.code,
+				});
+				const report = { ...found, code };
 
 				if (json) {
 					const envelope = reportEnvelope({

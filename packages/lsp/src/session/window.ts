@@ -14,8 +14,9 @@ import type {
 	RenderedDiagnostic,
 	RevalidateError,
 	RevalidateTier,
+	SecretsStatus,
 } from "@okfit/engine";
-import { makeEngine } from "@okfit/engine";
+import { makeEngine, plainLine, secretsNote } from "@okfit/engine";
 import type { ConceptSignal } from "@okfit/profiles";
 import type { PlatformError, Scope } from "effect";
 import { DateTime, Effect, Option, Path, Semaphore } from "effect";
@@ -45,6 +46,8 @@ export interface RootSession {
 	readonly graph: () => Effect.Effect<Option.Option<LinkGraph>>;
 	/** Every concept's trust signal from the last validation that succeeded, keyed by concept id. */
 	readonly signals: () => Effect.Effect<Option.Option<ReadonlyMap<string, ConceptSignal>>>;
+	/** Whether the root was checked for secrets, as of its last validation; `None` before one, and when its config turns the check off. */
+	readonly secrets: () => Effect.Effect<Option.Option<SecretsStatus>>;
 	/** The config the caller holds for the root (the bundle entry's), handed back as given. */
 	readonly config: () => OkfitConfig;
 	/** The strings of {@link RootSession.config} a profile wrote and the bundle's own files did not override. */
@@ -222,10 +225,25 @@ export const makeWindowEngine = (): Effect.Effect<WindowEngine, never, EngineFol
 
 		/** The roots that asked for a refresh, until the `full` revalidate that carries it. */
 		const refreshing = new Set<string>();
+		/** What was last logged of each root's secrets, so a state is said once and not on every event. */
+		const noted = new Map<string, string>();
+		/** A bundle that is not checked for secrets has no finding to show it, so the server's log does. */
+		const noteSecrets = (root: string) =>
+			Effect.gen(function* () {
+				const note = Option.getOrUndefined(Option.map(yield* engine.secretsStatus(root), secretsNote));
+				if (note === noted.get(root)) return;
+				if (note === undefined) {
+					noted.delete(root);
+					return;
+				}
+				noted.set(root, note);
+				yield* Effect.logWarning(plainLine(`${root}: ${note}`));
+			});
 		/** Forgets the request of a root the engine no longer knows (its last folder left, or the set dropped it). */
 		const forgetLeft = Effect.gen(function* () {
 			const known = new Set((yield* engine.bundles()).map(({ root }) => root));
 			for (const root of refreshing) if (!known.has(root)) refreshing.delete(root);
+			for (const root of noted.keys()) if (!known.has(root)) noted.delete(root);
 		});
 
 		const resolve: WindowEngine["resolve"] = (folder, order) =>
@@ -257,6 +275,7 @@ export const makeWindowEngine = (): Effect.Effect<WindowEngine, never, EngineFol
 					// exactOptionalPropertyTypes: omit the key rather than set it to undefined.
 					...(refresh ? { refresh } : {}),
 				});
+				if (tier === "full") yield* noteSecrets(key);
 				const one = outcome.bundles.get(key);
 				// The engine validates only the roots that have inputs: a root no folder reaches is not in the outcome.
 				if (one === undefined) return { _tag: "Unknown" } as const;
@@ -318,6 +337,7 @@ export const makeWindowEngine = (): Effect.Effect<WindowEngine, never, EngineFol
 					bundle: () => engine.bundle(key),
 					graph: () => engine.graph(key),
 					signals: () => engine.signals(key),
+					secrets: () => engine.secretsStatus(key),
 					config: () => config,
 					profileProse: () => profileProse,
 					requestRefresh: () => Effect.sync(() => void refreshing.add(key)),
