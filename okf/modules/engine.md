@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T06:15:51Z
+  at: 2026-12-23T06:49:59Z
 x-okfit-integrity:
   generated:
-    body: ae71633e26a6a5bd
+    body: a17a54c67ab87260
   verified:
     by: human:spencer
     at: 2026-12-23T03:55:33Z
@@ -1018,9 +1018,12 @@ attempt while that checkout's new file is at fault in the retry, the folder is
 first read in the retry are neither recorded nor rejected. A folder seen for
 the first time fails as it did before the rule.
 
-The roots a folder reaches become bundles with inputs taken from the `present`
-entry of the first folder whose own bundle the root is, else from the first `present`
-entry that holds them. Folders are read by `FolderInput.order`, then in the order they
+The roots a folder reaches become bundles with inputs taken, whole, from the `present`
+entry of one folder, which `decidingView` (`config/deciding.ts`) picks: the first that
+holds the code of the bundle's profile (`held` says why), else the first whose own
+bundle the root is, else the first. A hold comes first so that no folder that allows the
+code undoes the refusal of another
+([Decision](../decisions/profile-code-trust.md)). Folders are read by `FolderInput.order`, then in the order they
 were added. A pin keeps its inputs over a folder's. A root
 no folder reaches any more loses its inputs and its result, and the engine releases
 its sources and the facts derived from them. A removed folder's sources, and those of

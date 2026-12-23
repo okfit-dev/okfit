@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { BundleEntry, BundleSet } from "@okfit/engine";
+import type { BundleEntry, BundleSet, ProfileHeld } from "@okfit/engine";
 import { Effect, Logger, Option } from "effect";
 import { readOnlyReason } from "../../src/features/refusals.js";
 import type { SessionHandle, SessionRegistryShape, SetResolution } from "../../src/session/registry.js";
@@ -286,6 +286,156 @@ describe("SessionRegistry over a bundle set", () => {
 			);
 		}
 	}
+
+	/** That the folder does not let the profile's code run, and why. */
+	const holding = (reason: ProfileHeld["reason"]): Partial<BundleEntry> => ({
+		held: { reason, because: `because of ${reason}`, remedy: null },
+	});
+
+	for (const workspace of [
+		["/a", "/b", "/k"],
+		["/k", "/b", "/a"],
+		["/b", "/k", "/a"],
+	]) {
+		for (const warming of [workspace, workspace.toReversed()]) {
+			it.effect(
+				`the first folder that holds the profile's code decides, before the one whose own bundle it is (${workspace.join(" ")}, resolved ${warming.join(" ")})`,
+				() =>
+					Effect.gen(function* () {
+						const answers = new Map([
+							["/a", mounts(mountedBy("/a", holding("config-false")))],
+							["/b", mounts(mountedBy("/b"))],
+							["/k", owns(ownOf("/k"))],
+						]);
+						const { registry, disposed, entryChanged } = yield* makeRegistry(answers);
+						yield* registry.setFolders(workspace);
+						for (const folder of warming) yield* registry.warm(folder);
+						const decides = Effect.map(only(registry), ({ entry, folder, name }) => [folder, name, entry.held?.reason]);
+						assert.deepStrictEqual(yield* decides, ["/a", "from /a", "config-false"]);
+						let count = entryChanged.length;
+						/** Every folder is asked again, as a grants-file event does: `expected` changes, then none. */
+						const refresh = (expected: number) =>
+							Effect.gen(function* () {
+								for (const folder of workspace) yield* registry.refreshFolder(folder);
+								count += expected;
+								assert.lengthOf(entryChanged, count);
+								for (const folder of [...workspace, ...warming]) {
+									assert.deepStrictEqual((yield* registry.refreshFolder(folder)).changed, []);
+								}
+								assert.lengthOf(entryChanged, count);
+							});
+						yield* refresh(0);
+
+						// Two folders hold it: the first of the workspace, and each with its own reason.
+						answers.set("/b", mounts(mountedBy("/b", holding("checkout"))));
+						const first = workspace.find((folder) => folder !== "/k");
+						yield* refresh(first === "/b" ? 1 : 0);
+						assert.deepStrictEqual(
+							yield* decides,
+							first === "/b" ? ["/b", "from /b", "checkout"] : ["/a", "from /a", "config-false"],
+						);
+
+						// Another reason of the folder that decides is a change of its view.
+						answers.set(first as string, mounts(mountedBy(first as string, holding("host"))));
+						yield* refresh(1);
+						assert.deepStrictEqual(yield* decides, [first, `from ${first}`, "host"]);
+
+						// The holds are lifted: the folder whose own bundle it is decides, until its own grant goes.
+						answers.set("/a", mounts(mountedBy("/a")));
+						answers.set("/b", mounts(mountedBy("/b")));
+						for (const folder of workspace) yield* registry.refreshFolder(folder);
+						count = entryChanged.length;
+						yield* refresh(0);
+						assert.deepStrictEqual(yield* decides, ["/k", "own of /k", undefined]);
+						answers.set("/k", owns(ownOf("/k", holding("ungranted"))));
+						yield* refresh(1);
+						assert.deepStrictEqual(yield* decides, ["/k", "own of /k", "ungranted"]);
+						answers.set("/k", owns(ownOf("/k")));
+						yield* refresh(1);
+
+						// One hold comes back, and goes with its folder.
+						answers.set("/a", mounts(mountedBy("/a", holding("config-false"))));
+						yield* refresh(1);
+						assert.deepStrictEqual(yield* decides, ["/a", "from /a", "config-false"]);
+						yield* registry.removeFolders(["/a"]);
+						assert.lengthOf(entryChanged, count + 1);
+						assert.deepStrictEqual(yield* decides, ["/k", "own of /k", undefined]);
+						assert.deepStrictEqual(disposed, []);
+					}).pipe(Effect.scoped, Effect.provide(platform)),
+			);
+		}
+	}
+
+	it.effect("a folder that starts to serve a live root joins it with the config event that says so", () =>
+		Effect.gen(function* () {
+			const answers = new Map([
+				["/a", mounts(mountedBy("/a"))],
+				["/k", nothing],
+			]);
+			const { registry, disposed, entryChanged } = yield* makeRegistry(answers);
+			yield* registry.setFolders(["/a", "/k"]);
+			for (const folder of ["/a", "/k"]) yield* registry.warm(folder);
+			assert.strictEqual((yield* only(registry)).folder, "/a");
+
+			const elsewhere = entryAt("/k/elsewhere", { name: "elsewhere" });
+			answers.set("/k", resolved(setOf([ownOf("/k"), elsewhere], "own of /k")));
+			yield* registry.configChanged(["/k/okfit.toml"]);
+			// It joins the live root, and no session is installed for the one nobody asked for.
+			assert.strictEqual((yield* only(registry)).name, "own of /k");
+			assert.lengthOf(entryChanged, 1);
+			yield* registry.configChanged(["/k/okfit.toml"]);
+			assert.lengthOf(entryChanged, 1);
+
+			answers.set("/k", nothing);
+			yield* registry.configChanged(["/k/okfit.toml"]);
+			assert.strictEqual((yield* only(registry)).name, "from /a");
+			assert.lengthOf(entryChanged, 2);
+			assert.deepStrictEqual(disposed, []);
+		}).pipe(Effect.scoped, Effect.provide(platform)),
+	);
+
+	it.effect("a folder that recovers onto a live root announces it once", () =>
+		Effect.gen(function* () {
+			const answers = new Map([["/a", mounts(mountedBy("/a"))]]);
+			const { registry, entryChanged } = yield* makeRegistry(answers);
+			yield* registry.setFolders(["/a", "/k"]);
+			for (const folder of ["/a", "/k"]) yield* registry.warm(folder);
+			assert.deepStrictEqual(yield* registry.failed, ["/k"]);
+			answers.set("/k", owns(ownOf("/k")));
+			yield* registry.refreshFolder("/k");
+			assert.deepStrictEqual(entryChanged, ["own of /k"]);
+		}).pipe(Effect.scoped, Effect.provide(platform)),
+	);
+
+	it.effect(
+		"validates again when another folder decides, or its references lead elsewhere, even if the entry reads the same",
+		() =>
+			Effect.gen(function* () {
+				const same = (local: string) =>
+					entryAt(ROOT, {
+						name: "infra",
+						references: new Map([
+							["shared", { name: "shared", repo: "x/y", path: "", local: Option.some(local), missing: false }],
+						]),
+					});
+				const answers = new Map([
+					["/a", mounts(same("/one"))],
+					["/b", mounts(same("/one"))],
+				]);
+				const { registry, entryChanged } = yield* makeRegistry(answers);
+				yield* registry.setFolders(["/a", "/b"]);
+				for (const folder of ["/a", "/b"]) yield* registry.warm(folder);
+				assert.lengthOf(entryChanged, 0);
+				// The set the references are read from is the deciding folder's, so another one is another set.
+				yield* registry.removeFolders(["/a"]);
+				assert.strictEqual((yield* only(registry)).folder, "/b");
+				assert.lengthOf(entryChanged, 1);
+				answers.set("/b", mounts(same("/two")));
+				assert.lengthOf((yield* registry.refreshFolder("/b")).changed, 1);
+				assert.lengthOf((yield* registry.refreshFolder("/b")).changed, 0);
+				assert.lengthOf(entryChanged, 2);
+			}).pipe(Effect.scoped, Effect.provide(platform)),
+	);
 
 	it.effect("only a change of the deciding folder, or of the access, replaces the handle", () =>
 		Effect.gen(function* () {

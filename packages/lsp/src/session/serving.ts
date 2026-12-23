@@ -5,19 +5,18 @@
  * @packageDocumentation
  */
 
-import type { BundleEntry, BundleSet } from "@okfit/engine";
+import type { BundleEntry, BundleSet, BundleView } from "@okfit/engine";
+import { decidingView } from "@okfit/engine";
 import { Option } from "effect";
 
 /** What a workspace folder resolved a root to: its entry, and whether the bundle is that folder's own. */
-export interface Seen {
+export interface Seen extends BundleView {
 	readonly folder: string;
-	readonly entry: BundleEntry;
-	readonly own: boolean;
 }
 
 /** What a root is for all the folders that serve it at once. */
 export interface Serving {
-	/** The folder whose entry is taken, whole: the first whose own bundle the root is, else the first. */
+	/** The folder whose entry is taken, whole, by the rule the engine validates the root by ({@link decidingView}). */
 	readonly decides: Seen;
 	/** The narrowest access any of them sees. */
 	readonly access: "read" | "read-write";
@@ -40,7 +39,7 @@ export const seenIn = (folder: string, set: BundleSet, entry: BundleEntry): Seen
 
 /** What the root is for `seen`, the folders that serve it, in workspace folder order; there is at least one. */
 export const servingOf = (seen: readonly [Seen, ...ReadonlyArray<Seen>]): Serving => {
-	const decides = seen.find(({ own }) => own) ?? seen[0];
+	const decides = decidingView(seen);
 	const readOnly = [decides, ...seen].find(({ entry }) => entry.access === "read");
 	return {
 		decides,

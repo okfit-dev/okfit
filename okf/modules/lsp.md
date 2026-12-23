@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T06:09:29Z
+  at: 2026-12-23T06:49:59Z
 x-okfit-integrity:
   generated:
-    body: 5c28b7e4afd8e0fc
+    body: 86f052e11f69a68a
 ---
 
 # LSP
@@ -327,18 +327,26 @@ revalidate, save, or `okfit/bundles` request resolves the folder and sends the `
 
 A bundle root that two workspace folders serve (a project that mounts a repository,
 beside that repository's checkout as a folder of its own) has one session. One
-folder decides what it is, by a fixed rule (`session/serving.ts`): the first, in
-workspace folder order, for which the bundle is its own `[bundle]`, else the first that
-serves it. The handle takes that folder's entry whole (name, config, profile, code
+folder decides what it is, by a fixed rule (`session/serving.ts` over the engine's
+`decidingView`): the first, in workspace folder order, that holds the code of the
+bundle's profile (the profile has code and that folder's view does not run it), else the
+first for which the bundle is its own `[bundle]`, else the first that serves it. So a
+project that says `allow_code = false`, does not trust the checkout or has no grant keeps
+that code from running when the checkout is open as a folder that allows it, and a grant
+given or withdrawn while the editor is open moves the decision
+([Decision](../decisions/profile-code-trust.md)); a profile with no code is held by
+nobody. The handle takes that folder's entry whole (name, config, profile, code
 state, project root), never a part of another's, and never by who resolved first or
 last. Three answers are for all the folders: `access` is `read` when any of them sees
 `read`; `own` is true only when it is the own bundle of each, since where one mounts it
 its text is another repository's; and the reason it is read-only is that of the deciding
 folder when it is the one that sees `read`, else of the first that does, whole. The
-registry installs a new handle and revalidates when another folder decides with a
-different view, when the deciding folder's view changes, or when the access changes: a
-folder added, removed, starting or stopping to serve the root, or its config edited. A
-change in any other folder does nothing, so asking again changes nothing. The engine
+registry installs a new handle and revalidates when another folder decides (whatever it
+sees, since references resolve against the rest of its set), when the deciding folder's
+view changes, where its references lead included, or when the access changes: a folder
+added, removed, starting or stopping to serve the root, or its config edited. A folder
+serves a live root from the resolution that reaches it, as in the engine. A change in any
+other folder does nothing, so asking again changes nothing. The engine
 validates the root by the same rule, given each folder's place in the workspace
 (`FolderInput.order`). An `okfit/bundles` row follows it too, among the folders that hold
 the bundle when any does; its `own` is false when any folder mounts it, so a client that

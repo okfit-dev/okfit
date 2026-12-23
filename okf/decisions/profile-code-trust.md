@@ -17,11 +17,11 @@ sources:
     title: The per-user grant that a project's own allow_code = true now also needs.
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T04:43:46Z
+  at: 2026-12-23T06:49:59Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: 2bb8f13de229907a
+    body: fcf8380cc9bebf87
 ---
 
 # Profile code runs only where the consumer's own config lets it, and false wins
@@ -145,6 +145,13 @@ above on the next run, with no restart: `allow_code = false` written after a pro
 every later import of its module and, because the retained "last good" profile is kept per code
 state, a held state never runs the code a run state kept. Code that was already imported cannot be
 unloaded; it stays in the process (see [how a profile resolves](profile-resolution.md)).
+
+## A window with several folders
+
+When several workspace folders of an editor serve one bundle, the first that holds its profile's code decides, before the
+folder whose own bundle it is, so the code runs in no window where a folder that serves the bundle refuses it
+([how the server decides](../modules/lsp.md)). One limit stays: a folder that allows the code still imports the module for
+its own resolution, so the module's top level and its `register` run, although no check from it runs for the shared bundle.
 
 ## The default is off
 

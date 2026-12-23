@@ -1,4 +1,4 @@
-import { rm, writeFile } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { LspUri } from "@effected/lsp";
@@ -9,6 +9,7 @@ import { BUNDLES_REQUEST } from "../../src/features/bundles.js";
 import type { BundleChangedParams, ConceptsResult } from "../../src/features/concepts.js";
 import { BUNDLE_CHANGED_NOTIFICATION, CONCEPTS_REQUEST } from "../../src/features/concepts.js";
 import type { CodeAction, Hover, LspDiagnostic } from "../../src/protocol/types.js";
+import type { Published } from "../utils/harness.js";
 import { notify, request } from "../utils/harness.js";
 import type { SetHarness } from "../utils/setHarness.js";
 import { makeSetHarnessWith } from "../utils/setHarness.js";
@@ -278,6 +279,87 @@ describe("a bundle that is one folder's own and another folder's mount", () => {
 							.map((diagnostic) => diagnostic.severity),
 						[folders[0] === "mounts" ? warning : error],
 					);
+				}).pipe(Effect.scoped),
+			30_000,
+		);
+	}
+
+	/** The last diagnostics published for `file`, once nothing is still to come. */
+	const finalDiagnostics = (h: SetHarness, file: string) =>
+		Effect.gen(function* () {
+			yield* request(h.client, "shutdown", undefined);
+			return (yield* h.pollPublished).filter((published) => published.uri === h.uriOf(file)).at(-1)?.diagnostics ?? [];
+		});
+
+	for (const folders of ORDERS) {
+		it.live(
+			`has one view, hover and diagnostics alike, when a config edit makes a mounted bundle the checkout's own (folders ${JSON.stringify(folders)})`,
+			() =>
+				Effect.gen(function* () {
+					const config = "mounts/knowledge/okfit.toml";
+					const write = (root: string, text: string) => Effect.promise(() => writeFile(join(root, config), text));
+					const h = yield* makeSetHarnessWith({
+						folders,
+						prepare: (root) =>
+							Effect.andThen(
+								Effect.promise(() => mkdir(join(root, "mounts/knowledge/elsewhere"))),
+								write(root, '[bundle]\npath = "elsewhere"\nprofile = "none"\n'),
+							),
+					});
+					yield* load(h);
+					assert.strictEqual(yield* typeHover(h), "project");
+					yield* h.pollNotifications;
+
+					yield* write(
+						h.root,
+						`[bundle]\npath = "infra"\nprofile = "none"\n\n[types.Decision]\ndescription = "${FROM_CHECKOUT}"\nrequired = ["owner"]\n`,
+					);
+					yield* h.watch(config);
+					yield* h.loaded(INFRA);
+					// No request has resolved the folders since the edit.
+					assert.strictEqual(yield* typeHover(h), "checkout");
+					assert.include(
+						(yield* finalDiagnostics(h, CONCEPT)).map(({ code }) => code),
+						"required-key-missing",
+					);
+				}).pipe(Effect.scoped),
+			30_000,
+		);
+	}
+
+	for (const [first, last] of [
+		["", "mounts"],
+		["mounts", ""],
+	] as const) {
+		it.live(
+			`reads references as the folder that is left does once the deciding one is closed (closed "${first}")`,
+			() =>
+				Effect.gen(function* () {
+					const file = "mounts/notes/api/endpoints/orders.md";
+					const h = yield* makeSetHarnessWith({
+						folders: [first, last],
+						// The same bundle with the same settings, but this folder does not mount the repository "shared:" is in.
+						prepare: (root) =>
+							Effect.promise(() =>
+								writeFile(
+									join(root, "mounts/okfit.toml"),
+									'[checkouts.notes]\nrepo = "acme/notes"\npath = "notes"\nkind = "path"\naccess = "read-write"\nbundles = ["api"]\n',
+								),
+							),
+					});
+					const shared = (diagnostics: Published["diagnostics"]) =>
+						diagnostics.filter(({ message }) => message.includes('"shared:metrics/nope.md"')).map(({ code }) => code);
+					const [mounted, absent] = ["reference-missing", "reference-not-mounted"];
+					yield* load(h);
+					yield* h.pollNotifications;
+					yield* h.open(file);
+					yield* h.loaded("mounts/notes/api");
+					const before = (yield* h.pollPublished).filter((published) => published.uri === h.uriOf(file)).at(-1);
+					assert.deepStrictEqual(shared(before?.diagnostics ?? []), [first === "" ? mounted : absent], "control");
+					yield* notify(h.client, "workspace/didChangeWorkspaceFolders", {
+						event: { added: [], removed: [{ uri: LspUri.fromPath(join(h.root, first), URI_OPTIONS), name: "x" }] },
+					});
+					assert.deepStrictEqual(shared(yield* finalDiagnostics(h, file)), [last === "" ? mounted : absent]);
 				}).pipe(Effect.scoped),
 			30_000,
 		);

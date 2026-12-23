@@ -30,6 +30,8 @@ export type {
 	ContextSubmit,
 } from "./config/contextBundles.js";
 export { applyCheckoutReports, runContextSet } from "./config/contextBundles.js";
+export type { BundleView } from "./config/deciding.js";
+export { decidingView } from "./config/deciding.js";
 export type { EnclosingCheckout, ReadOnlyCheckout } from "./config/enclosing.js";
 export { enclosingCheckout } from "./config/enclosing.js";
 export { provideConfig } from "./config/layer.js";
