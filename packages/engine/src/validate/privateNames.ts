@@ -15,7 +15,7 @@ import {
 import { Effect, FileSystem, Option, Path, Result } from "effect";
 import type { BundleEntry, BundleSet } from "../config/set.js";
 import { locateDestination } from "../move/references.js";
-import { confinedReal, realOrAbsent, stripSuffix, withinRoot } from "./repository.js";
+import { confinedReal, heldBy, realOrAbsent, stripSuffix, withinRoot } from "./repository.js";
 
 /**
  * The finding's code, and the id it goes by in `EngineOptions.disabledChecks`.
@@ -208,10 +208,7 @@ export const privateNameFindings = (
 		const realRoot = Option.getOrElse(yield* real(projectRoot), () => projectRoot);
 		const posix = (relative: string) => relative.split(path.sep).join("/");
 
-		const heldRoots = [...set.bundles.map((b) => [b.root, b.realRoot]), ...set.checkouts.map((c) => [c.path, c.real])]
-			.flat()
-			.filter((root) => root !== undefined);
-		const isHeld = (file: string) => heldRoots.some((root) => withinRoot(root, file, path));
+		const isHeld = heldBy(set, path);
 
 		// The names a reference may start with: what the project's own bundle declares, then the private bundles' own names.
 		const declared = Option.match(set.own, { onNone: () => [], onSome: (own) => [...own.references.values()] });

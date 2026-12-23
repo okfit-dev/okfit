@@ -288,6 +288,12 @@ export {
 	verifyBatchEnvelope,
 	verifyEnvelope,
 } from "./render/verify.js";
+export type { RepositoryFiles, UnreadRepositoryFile } from "./repository/files.js";
+export { RepositoryFilesError, lintsRepositoryFiles, repositoryFiles } from "./repository/files.js";
+export type { RepositoryLinter, UnjudgedText } from "./repository/lint.js";
+export { repositoryLinter } from "./repository/lint.js";
+export type { RepositoryRun } from "./repository/run.js";
+export { lintRepository } from "./repository/run.js";
 export { betterleaksLayer } from "./secrets/betterleaks.js";
 export type { SecretsConfigProblem } from "./secrets/config.js";
 export type { DescribeSecretsInput } from "./secrets/describe.js";
