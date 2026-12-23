@@ -58,11 +58,6 @@ const printFixes = (fixes: BundleFixes, dryRun: boolean, heading?: string) =>
 		for (const { path, codes } of fixes.applied)
 			yield* Console.log(`  ${oneLine(path)}: ${codes.map(oneLine).join(", ")}`);
 		for (const { file, reason } of fixes.refused) yield* Console.log(`refused: ${oneLine(file)}: ${oneLine(reason)}`);
-		if (!fixes.settled) {
-			yield* Console.log(
-				"The fixes were still changing each other when okfit stopped: run it again, or fix the rest by hand",
-			);
-		}
 		if (fixes.drifts.length > 0) {
 			yield* Console.log(`Integrity drifted (re-verify with okfit verify): ${fixes.drifts.map(oneLine).join(", ")}`);
 		}
@@ -80,7 +75,8 @@ const doneIn = (bundle: string, { edits, refused, drifts, settled }: AppliedFixe
 
 /**
  * `okfit lint --fix`: applies the safe fixes of what `result` reports, in every writable bundle of the run, and answers
- * what it did for the envelope and whether anything may have been written (so the caller reports what remains).
+ * what it did for the envelope and whether `result` is `stale`: something was written, or refused because the disk may no
+ * longer hold what was planned over, so the caller reports what is there now.
  *
  * @remarks
  * Positional targets narrow the fixes as they narrow the report. A run over one bundle fails as that bundle's fix does;
@@ -128,7 +124,11 @@ export const fixLint = (input: {
 		};
 		const answer = (bundles: ReadonlyArray<BundleFixes>) => ({
 			fixes: { dry_run: dryRun, bundles } satisfies JsonLintFixes,
-			wrote: !dryRun && bundles.some(({ applied, failed }) => applied.length > 0 || failed !== undefined),
+			stale:
+				!dryRun &&
+				bundles.some(
+					({ applied, refused, failed }) => applied.length > 0 || refused.length > 0 || failed !== undefined,
+				),
 		});
 
 		// The form follows the bundles the run acts on, not how many loaded: one that did not load is still one of the run.

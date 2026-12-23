@@ -130,7 +130,7 @@ export const lintCommand = Command.make(
 				const run = runEntries(engine, cwd, project.selected, { now, tier });
 				const result = yield* run;
 				yield* targetsAgree(project, input.targets, cwd, result.runs);
-				const { fixes, wrote } = yield* fixLint({
+				const { fixes, stale } = yield* fixLint({
 					engine,
 					set,
 					result,
@@ -142,7 +142,7 @@ export const lintCommand = Command.make(
 					tier,
 					text: input.format !== "json",
 				});
-				return { project, result: wrote ? yield* run : result, lintFixes: fixes };
+				return { project, result: stale ? yield* run : result, lintFixes: fixes };
 			}, Effect.scoped);
 
 			const body = Effect.gen(function* () {

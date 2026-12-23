@@ -386,9 +386,11 @@ src/
                                 (absolute, cwd-relative, id; all or nothing)
   fixes/
     plan.ts                 -- FixableFile, PlannedFix, FixRounds, planFixes: the rounds (at most ten) over texts and a `check` that judges them again;
-                                the `markdown` group by the kit's policy, the others by position, a loser waiting for the next round
+                                the `markdown` group by the kit's policy, the others in report order, a loser waiting for the next round;
+                                a file still changing at the last round is `unsettled` and has no edit
     apply.ts                -- ApplyFixesOptions, AppliedFixes, applyFixes: one bundle's safe fixes planned on an engine (`Engine.fixes`) and written;
-                                touches no stamp or digest and names the verified concepts that drift; a failed write is `FixWriteError`
+                                touches no stamp or digest and names the verified concepts that drift; an unsettled, unreadable
+                                or not UTF-8 file is `refused`; a failed write is `FixWriteError`
   migrate/
     findings.ts             -- MigrationCode, MigrationFixKind, MigrationFinding, migrationFindings: what reads
                                 differently under a target OKF version (pure); `validate --target` tags them

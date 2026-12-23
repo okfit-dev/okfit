@@ -33,6 +33,7 @@ import { RepositoryConfigRefusedError } from "@okfit/profiles";
 import { Cause, Context, DateTime, Duration, Effect, FileSystem, Option, Path } from "effect";
 import { checkFailureMessage } from "../checkFailure.js";
 import type { ReferenceRoot } from "../config/set.js";
+import { classifyLink } from "../confinement.js";
 import type { Documents } from "../engine/documents.js";
 import type { EngineServices } from "../engine/Engine.js";
 import type { BundleInputs } from "../engine/events.js";
@@ -188,7 +189,7 @@ export interface Runner {
 	 * The diagnostics of one file that carry a fix, as they would be if the file held `text`: each edit is an offset into
 	 * it. The checks an `edit` event runs over a document run over `text` and store nothing; what another check stored
 	 * counts only while `text` is the text it was made from. A suppressed diagnostic and one that is `off` are left out, and
-	 * a check that fails gives none.
+	 * a check that fails gives none. Empty for a file the last read of the bundle did not find, and for a link.
 	 */
 	readonly fixesIn: (root: string, file: string, text: string) => Effect.Effect<ReadonlyArray<Diagnostic>>;
 	/**
@@ -348,21 +349,26 @@ const resultProblem = (value: unknown): string | undefined => {
 	return undefined;
 };
 
-/** A fix a check gave, or `undefined` for a value that is none: it is read as data, as the rest of a result is. */
-const fixOf = (given: unknown): DiagnosticFix | undefined => {
-	if (!isRecord(given)) return undefined;
-	const { title, edits, safe, group } = given;
-	if (typeof title !== "string" || typeof safe !== "boolean" || !Array.isArray(edits)) return undefined;
-	const read = edits.flatMap((edit: unknown) =>
-		isRecord(edit) &&
-		typeof edit.offset === "number" &&
-		typeof edit.length === "number" &&
-		typeof edit.content === "string"
-			? [MarkdownEdit.make({ offset: edit.offset, length: edit.length, content: edit.content })]
-			: [],
-	);
-	if (read.length < edits.length) return undefined;
-	return DiagnosticFix.make({ title, edits: read, safe, ...(typeof group === "string" ? { group } : {}) });
+/**
+ * The fix of a diagnostic a check gave, or `undefined` when it has none or the value is no fix: it is read as data, as the
+ * rest of a result is. Reading it may run the check's own code (a getter, a proxy), so one that throws is no fix either.
+ */
+const fixOf = (entry: Diagnostic): DiagnosticFix | undefined => {
+	try {
+		const given: unknown = entry.fix;
+		if (!isRecord(given)) return undefined;
+		const { title, edits, safe, group } = given;
+		if (typeof title !== "string" || typeof safe !== "boolean" || !Array.isArray(edits)) return undefined;
+		return DiagnosticFix.make({
+			title,
+			// A value of the wrong type makes `make` throw.
+			edits: Array.from(edits, ({ offset, length, content }) => MarkdownEdit.make({ offset, length, content })),
+			safe,
+			...(typeof group === "string" ? { group } : {}),
+		});
+	} catch {
+		return undefined;
+	}
 };
 
 const describeCause = (cause: Cause.Cause<unknown>, root: string): string => describeThrown(Cause.squash(cause), root);
@@ -1174,11 +1180,13 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 	const reported = (check: AnyCheck, entry: Diagnostic, text: (file: string) => string | undefined): Diagnostic => {
 		if (builtinChecks.has(check)) return entry;
 		const message = plain(check, entry.message);
-		if (message === entry.message && entry.fix === undefined) return entry;
-		const { fix: given, ...rest } = entry;
-		const fix = fixOf(given);
+		if (message === entry.message && !("fix" in entry)) return entry;
+		// Every field but the fix, which only `fixOf` may read.
+		const { file, code, severity, range } = entry;
+		const rest = { file, code, severity, ...(range === undefined ? {} : { range }) };
+		const fix = fixOf(entry);
 		const title = plain(check, fix?.title ?? "");
-		const held = text(entry.file);
+		const held = text(file);
 		if (fix === undefined || title === "" || held === undefined || !DiagnosticFix.fits(fix, held))
 			return Diagnostic.make({ ...rest, message });
 		return Diagnostic.make({
@@ -1647,7 +1655,10 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 
 	const fixesIn: Runner["fixesIn"] = (root, file, text) =>
 		Effect.gen(function* () {
-			if (Option.isNone(facts.current(env.inputsOf(root)))) return [];
+			// A fix is for a file the bundle loads and a write would take: nothing is written through a link.
+			const standing = yield* Effect.option(classifyLink(root, file)).pipe(Effect.provideContext(env.context));
+			if (Option.isNone(standing) || standing.value._tag !== "Confined") return [];
+			if (documents.files(root)?.has(file) !== true || Option.isNone(facts.current(env.inputsOf(root)))) return [];
 			const table = tableOf(root);
 			const over = valuesOver(root, file, text);
 			const found: Array<Diagnostic> = [];

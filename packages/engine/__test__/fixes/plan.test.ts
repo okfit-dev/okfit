@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
+import { MarkdownEdit } from "@effected/markdown";
 import { Diagnostic, DiagnosticFix, DiagnosticRange, MarkdownFixes } from "@okfit/core";
-import { Effect } from "effect";
+import { Effect, Schema } from "effect";
 import type { FixableFile } from "../../src/fixes/plan.js";
 import { planFixes } from "../../src/fixes/plan.js";
 
@@ -47,6 +48,7 @@ describe("planFixes", () => {
 			assert.deepStrictEqual(found.asked, ["abc", "AbC"]);
 			assert.deepStrictEqual(found.plan, {
 				edits: [{ path: "a.md", before: "abc", text: "AbC", codes: ["broken-links"] }],
+				unsettled: [],
 				settled: true,
 			});
 		}),
@@ -97,11 +99,39 @@ describe("planFixes", () => {
 		}),
 	);
 
-	it.effect("a plan that never settles stops after ten rounds and says so", () =>
+	it.effect("a file that never settles is left out after ten rounds and named, with its codes", () =>
 		Effect.gen(function* () {
 			const found = yield* planOver("a", (text) => [finding(text, [[text.length, 0, "a"]])]);
-			assert.isFalse(found.plan.settled);
-			assert.strictEqual(found.text, "a".repeat(11));
+			assert.lengthOf(found.asked, 11);
+			assert.deepStrictEqual(found.plan, {
+				edits: [],
+				unsettled: [{ path: "a.md", codes: ["broken-links"] }],
+				settled: false,
+			});
+		}),
+	);
+
+	it.effect("a file that settled is planned beside one that did not", () =>
+		Effect.gen(function* () {
+			const plan = yield* planFixes({
+				check: (changed) =>
+					Effect.sync(() => {
+						const [still, done] = [changed.get("still.md") ?? "", changed.get("done.md") ?? "a"];
+						return [
+							{ file: "still.md", text: still, diagnostics: [finding(still, [[0, 0, "x"]])] },
+							{ file: "done.md", text: done, diagnostics: done === "a" ? [finding(done, [[0, 1, "b"]])] : [] },
+						];
+					}),
+				applies: () => true,
+			});
+			assert.deepStrictEqual(
+				plan.edits.map(({ path, text }) => [path, text]),
+				[["done.md", "b"]],
+			);
+			assert.deepStrictEqual(
+				plan.unsettled.map(({ path }) => path),
+				["still.md"],
+			);
 		}),
 	);
 
@@ -117,6 +147,7 @@ describe("planFixes", () => {
 		Effect.gen(function* () {
 			const found = yield* planOver("a", (text) => [finding(text, [[0, 1, text === "a" ? "b" : "a"]])]);
 			assert.isFalse(found.plan.settled);
+			assert.lengthOf(found.plan.unsettled, 1);
 			assert.deepStrictEqual(found.plan.edits, []);
 		}),
 	);
@@ -127,8 +158,98 @@ describe("planFixes", () => {
 				finding(text, [[0, 1, "X"]], { safe: false }),
 				finding(text, [[2, 9, "X"]]),
 			]);
-			assert.deepStrictEqual(found.plan, { edits: [], settled: true });
+			assert.deepStrictEqual(found.plan, { edits: [], unsettled: [], settled: true });
 			assert.lengthOf(found.asked, 1);
 		}),
+	);
+
+	it.effect("one fix may insert where it replaces: the inserts come first, in their order", () =>
+		Effect.gen(function* () {
+			const once = (edits: ReadonlyArray<Edit>) =>
+				Effect.map(
+					planOver("a word", (text) => (text === "a word" ? [finding(text, edits)] : [])),
+					({ text }) => text,
+				);
+			const insert: Edit = [2, 0, "new "];
+			const replace: Edit = [2, 4, "term"];
+			assert.strictEqual(yield* once([insert, replace]), "a new term");
+			assert.strictEqual(yield* once([replace, insert]), "a new term");
+			assert.strictEqual(
+				yield* once([
+					[2, 0, "1"],
+					[2, 0, "2"],
+				]),
+				"a 12word",
+			);
+		}),
+	);
+
+	it.effect.prop(
+		"every fix that fits is applied, whole and in place, and none throws",
+		[
+			Schema.Array(
+				Schema.Struct({
+					offset: Schema.Literals([0, 1, 2, 3, 4, 5, 6]),
+					length: Schema.Literals([0, 0, 1, 2]),
+					content: Schema.Literals(["", "x", "yz", "1", "2"]),
+				}),
+			),
+		],
+		([edits]) =>
+			Effect.gen(function* () {
+				const text = "abcdef";
+				if (!DiagnosticFix.fits({ edits: edits.map((edit) => MarkdownEdit.make(edit)) }, text)) return;
+				let expected = "";
+				for (let at = 0; at <= text.length; ) {
+					for (const edit of edits) if (edit.offset === at && edit.length === 0) expected += edit.content;
+					const over = edits.find((edit) => edit.offset === at && edit.length > 0);
+					expected += over?.content ?? text.charAt(at);
+					at += over?.length ?? 1;
+				}
+				const found = yield* planOver(text, (now) =>
+					now === text
+						? [
+								finding(
+									text,
+									edits.map(({ offset, length, content }) => [offset, length, content] as const),
+								),
+							]
+						: [],
+				);
+				assert.strictEqual(found.asked[1] ?? text, expected);
+			}),
+		{ arbitrary: { runs: 2000, size: 5 } },
+	);
+
+	it.effect(
+		"tens of thousands of fixes in one file take one pass, whatever order they come in",
+		() =>
+			Effect.gen(function* () {
+				const count = 40_000;
+				const text = "a ".repeat(count);
+				for (const order of [(index: number) => index, (index: number) => count - 1 - index]) {
+					// Each has a second edit that only touches the next fix's place, so none meets another.
+					const fixes = Array.from({ length: count }, (_, index) => {
+						const at = order(index) * 2;
+						return Diagnostic.make({
+							file: "a.md",
+							code: "broken-links",
+							severity: "warning",
+							message: "m",
+							fix: DiagnosticFix.make({
+								title: "Fix it",
+								edits: [
+									{ offset: at, length: 1, content: "b" },
+									{ offset: at + 1, length: 1, content: "-" },
+								],
+								safe: true,
+							}),
+						});
+					});
+					const found = yield* planOver(text, (now) => (now === text ? fixes : []));
+					assert.isTrue(found.text === "b-".repeat(count));
+				}
+			}),
+		15_000,
 	);
 });

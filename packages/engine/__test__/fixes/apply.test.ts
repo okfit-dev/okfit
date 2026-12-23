@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import type { MemoryFileSystemFaults, MemoryFileSystemSeed } from "@effected/memfs";
 import type { OkfitConfig } from "@okfit/core";
+import { Diagnostic, DiagnosticFix } from "@okfit/core";
 import type { ConceptSignal } from "@okfit/profiles";
 import { Effect, FileSystem, Option, PlatformError } from "effect";
 import type { Engine } from "../../src/engine/Engine.js";
@@ -251,5 +252,78 @@ describe("applyFixes", () => {
 			yield* engine.dispatch(eventOf([], { validate: [ROOT] }));
 			assert.strictEqual((yield* engine.fixes(ROOT))[0]?.text, BAD);
 		}).pipe(on({ [`${ROOT}/a.md`]: BAD })),
+	);
+
+	it.effect("a file that is not UTF-8, or is gone or closed by then, is refused, and the others are written", () => {
+		let closed = false;
+		const denied = PlatformError.systemError({ _tag: "PermissionDenied", module: "FileSystem", method: "open" });
+		return Effect.gen(function* () {
+			const fs = yield* FileSystem.FileSystem;
+			const bytes = new Uint8Array([...new TextEncoder().encode(BAD), 0xff, 0x0a]);
+			yield* fs.writeFile(`${ROOT}/latin.md`, bytes);
+			const later = Effect.andThen(
+				Effect.sync(() => {
+					closed = true;
+				}),
+				Effect.orDie(fs.remove(`${ROOT}/gone.md`)),
+			);
+			for (const dryRun of [true, false]) {
+				closed = false;
+				yield* fs.writeFileString(`${ROOT}/gone.md`, BAD);
+				const done = yield* applying({ dryRun }, LINT, afterPlan(later));
+				assert.deepStrictEqual(
+					done.refused.map(({ file, reason }) => [file, reason]),
+					[
+						["closed.md", "closed.md cannot be read (PermissionDenied), so it is not written"],
+						["gone.md", "gone.md is not there any more, so it is not written"],
+						["latin.md", "latin.md is not UTF-8 text, so it is not written"],
+					],
+				);
+				assert.deepStrictEqual(
+					done.edits.map(({ path }) => path),
+					["a.md", "z.md"],
+				);
+			}
+			assert.strictEqual(yield* exact("a.md"), GOOD);
+			assert.deepStrictEqual(yield* fs.readFile(`${ROOT}/latin.md`), bytes);
+		}).pipe(
+			on(
+				{ [`${ROOT}/a.md`]: BAD, [`${ROOT}/closed.md`]: BAD, [`${ROOT}/z.md`]: BAD },
+				{ open: (file) => (closed && String(file).endsWith("closed.md") ? Effect.fail(denied) : undefined) },
+			),
+		);
+	});
+
+	it.effect("a file whose fixes keep changing each other is refused, and the others are written", () =>
+		Effect.gen(function* () {
+			const plain = moduleConcept("B");
+			const done = yield* applying({}, LINT, (engine) => ({
+				...engine,
+				fixes: (root) =>
+					Effect.map(engine.fixes(root), (found) => {
+						const still = found.find(({ file }) => file === "b.md");
+						const [first] = still?.diagnostics ?? [];
+						if (still === undefined || first?.fix === undefined) return found;
+						// The same spaces, one more at each round.
+						const fix = DiagnosticFix.make({
+							...first.fix,
+							edits: [{ offset: still.text.length, length: 0, content: "x   " }],
+						});
+						return found.map((one) =>
+							one === still ? { ...one, diagnostics: [Diagnostic.make({ ...first, fix })] } : one,
+						);
+					}),
+			}));
+			assert.deepStrictEqual(done.refused, [
+				{
+					file: "b.md",
+					codes: ["markdown/no-trailing-spaces"],
+					reason: "b.md has fixes that keep changing each other, so it is not written; fix it by hand",
+				},
+			]);
+			assert.isFalse(done.settled);
+			assert.strictEqual(yield* exact("a.md"), GOOD);
+			assert.strictEqual(yield* exact("b.md"), `${plain}   `);
+		}).pipe(on({ [`${ROOT}/a.md`]: BAD, [`${ROOT}/b.md`]: `${moduleConcept("B")}   ` })),
 	);
 });

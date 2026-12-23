@@ -43,7 +43,7 @@ export interface ApplyFixesOptions {
 export interface AppliedFixes {
 	/** The files written, by path. */
 	readonly edits: ReadonlyArray<PlannedFix>;
-	/** The files the plan would change that were not written, and why. */
+	/** The files with a fix to apply that were not written, and why. */
 	readonly refused: ReadonlyArray<{
 		readonly file: string;
 		readonly codes: ReadonlyArray<string>;
@@ -51,7 +51,7 @@ export interface AppliedFixes {
 	}>;
 	/** The ids of the written concepts whose verification was current and is not any more, sorted. */
 	readonly drifts: ReadonlyArray<string>;
-	/** `false` when the plan stopped at its last round with fixes still to apply. */
+	/** `false` when the fixes of a file kept changing each other; each such file is in `refused`. */
 	readonly settled: boolean;
 }
 
@@ -61,6 +61,17 @@ const selects = (codes: ReadonlyArray<string>, code: string): boolean =>
 
 const BOM = "\uFEFF";
 
+/** Why a file that could not be read again before its write is not written. */
+const unreadable = (file: string, { reason }: PlatformError.PlatformError): string => {
+	const why =
+		reason._tag === "NotFound"
+			? "is not there any more"
+			: reason._tag === "InvalidData"
+				? "is not UTF-8 text"
+				: `cannot be read (${reason._tag})`;
+	return `${file} ${why}, so it is not written`;
+};
+
 /**
  * Applies the safe fixes of one bundle's findings: plans them over the whole bundle ({@link planFixes}), then writes
  * each changed file.
@@ -68,7 +79,8 @@ const BOM = "\uFEFF";
  * @remarks
  * A suggestion (`safe: false`) is never applied, nor is the fix of a finding that is suppressed or `off`. Each write is
  * atomic, confined to the bundle, never through a link, and refused for a file that no longer holds the text the plan
- * was made from; a refusal is reported and the other files are written. A write that fails for another reason fails with
+ * was made from; a refusal is reported and the other files are written. So is a file that cannot be read by then, or is
+ * not UTF-8, and one whose fixes keep changing each other. A write that fails for another reason fails with
  * {@link FixWriteError}, which names the files already written: nothing is rolled back.
  *
  * It is an ordinary content edit: `generated`, `verified` and every recorded digest stay as they are, so a verified
@@ -142,16 +154,21 @@ export const applyFixes = Effect.fn("Fixes.apply")(function* (
 
 	const refused: Array<AppliedFixes["refused"][number]> = [];
 	const ready: Array<PlannedFix> = [];
-	const refuse = (edit: PlannedFix, reason: string) => refused.push({ file: edit.path, codes: edit.codes, reason });
+	const refuse = (edit: Pick<PlannedFix, "path" | "codes">, reason: string) =>
+		refused.push({ file: edit.path, codes: edit.codes, reason });
 	const writer = makeConfinedWriter<PlannedFix, FixWriteError>({
 		root,
 		escaped: () => false,
 		failed: (failure) => new FixWriteError(failure),
 	});
+	for (const edit of plan.unsettled)
+		refuse(edit, `${edit.path} has fixes that keep changing each other, so it is not written; fix it by hand`);
 	for (const edit of plan.edits) {
 		// The confined read refuses a link, so a dry run says what a write would. The engine reads a file without its byte
 		// order mark, which the write gives back.
-		const onDisk = yield* readKeepingBom(root, edit.path);
+		const onDisk = yield* readKeepingBom(root, edit.path).pipe(
+			Effect.catch((error) => Effect.succeed({ reason: unreadable(edit.path, error) })),
+		);
 		if ("reason" in onDisk) refuse(edit, onDisk.reason);
 		else ready.push(onDisk.bom ? { ...edit, text: `${BOM}${edit.text}` } : edit);
 	}

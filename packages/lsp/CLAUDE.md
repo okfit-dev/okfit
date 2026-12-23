@@ -634,7 +634,8 @@ The action set, in order, after any migration quick fix:
   `params.context.diagnostics` whose finding carries a `Diagnostic.fix`: that fix, kind
   `quickfix`, under its own title, `isPreferred` when it is safe and not when it is a
   suggestion (`Insert section "<Name>"`). They come from `RootSession.fixesIn` over the
-  current text, so any `.md` file of a loaded bundle has them, a concept or not. A sent
+  current text, so any `.md` file the bundle loads has them, a concept or not (`fixesIn` is
+  empty for a link and for a file the bundle does not load). A sent
   diagnostic is known by code and message as it was published (through `untrustedLine`
   for a bundle that is not the project's own; the `(found at depth N)` clause of a
   missing section is left out), then by where it starts. One that starts nowhere known
@@ -642,7 +643,8 @@ The action set, in order, after any migration quick fix:
   offered once. In a read-only bundle it is disabled with `readOnlyReason`
   (`__test__/features/fixActions.test.ts`, `insertSection.test.ts`).
 - **Fix all** (`source.fixAll.okfit`), only when `context.only` names the kind or a prefix of
-  it: the engine's `planFixes` over `fixesIn`, safe fixes only, as one edit.
+  it: the engine's `planFixes` over `fixesIn`, safe fixes only, as one edit; none when they
+  never settle.
 - **Suppress quick fixes** (`suppressActions`, last in the answer). For each
   lint code among the request's diagnostics, in any open `.md` file of a loaded
   bundle: `Suppress <code> on this line` (one per code and line) and `Suppress

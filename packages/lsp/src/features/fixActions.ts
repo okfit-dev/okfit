@@ -12,7 +12,8 @@
 
 import { LspEdit } from "@effected/lsp";
 import { LineIndex } from "@effected/source";
-import type { Diagnostic, DiagnosticFix } from "@okfit/core";
+import type { Diagnostic } from "@okfit/core";
+import { DiagnosticFix } from "@okfit/core";
 import { planFixes, untrustedLine } from "@okfit/engine";
 import { Effect, Option } from "effect";
 import { hasBom, toBufferRange, withoutBom } from "../convert/bom.js";
@@ -120,7 +121,7 @@ const matched = (
 	});
 };
 
-/** The document with every safe fix applied, in rounds, or `undefined` when there is none to apply. */
+/** The document with every safe fix applied, in rounds, or `undefined` when there is none to apply or they never settle. */
 const allFixed = ({ handle, file, source }: FixTarget) =>
 	Effect.map(
 		planFixes({
@@ -174,7 +175,7 @@ export const fixActions = (input: {
 					kind: CODE_ACTION_KIND_QUICKFIX,
 					diagnostics: [diagnostic],
 					...(fix.safe ? { isPreferred: true } : {}),
-					...outcome(toBufferEdits(source, fix.edits, bom)),
+					...outcome(toBufferEdits(source, DiagnosticFix.ordered(fix.edits), bom)),
 				});
 		if (all) {
 			const text = yield* allFixed(target);

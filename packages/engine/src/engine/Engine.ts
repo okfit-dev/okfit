@@ -181,7 +181,8 @@ export interface Engine {
 	 * caller holds `text`, and every edit is an offset into it, so a front end that pairs it with its buffer's version sends
 	 * an edit that is never older than what it was made from. Waits for no validation and moves no result. The checks that
 	 * run on an edit are run over `text`; a diagnostic of any other check is there only while `text` is what the file held
-	 * when that check ran. `text` has no byte order mark. Empty for a root with no inputs.
+	 * when that check ran. `text` has no byte order mark. Empty for a bundle that was never validated, for a file the bundle
+	 * does not load (one that was not on disk when it was last read, too), and for one that is a link or under one.
 	 */
 	readonly fixesIn: (root: string, file: string, text: string) => Effect.Effect<ReadonlyArray<Diagnostic>>;
 	/** What a project folder resolves to now; `None` for a folder the engine does not know. */

@@ -1,7 +1,10 @@
-import { appendFile, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
-import { Effect } from "effect";
+import { MarkdownEdit } from "@effected/markdown";
+import { Diagnostic, DiagnosticFix } from "@okfit/core";
+import { Effect, Option } from "effect";
+import { fixActions } from "../../src/features/fixActions.js";
 import type { CodeAction, LspDiagnostic } from "../../src/protocol/types.js";
 import type { Published } from "../utils/harness.js";
 import { makeServeHarness, request } from "../utils/harness.js";
@@ -119,7 +122,75 @@ describe("the quick fix of a finding", () => {
 	);
 });
 
+describe("the edits of a fix", () => {
+	it.effect("are sent with the inserts at one place before the replacement there, in their order", () =>
+		Effect.gen(function* () {
+			const [uri, path, text] = ["file:///w/okf/a.md", "/w/okf/a.md", "a word\n"];
+			const fix = DiagnosticFix.make({
+				title: "Do it",
+				edits: [
+					{ offset: 2, length: 4, content: "term" },
+					{ offset: 2, length: 0, content: "1" },
+					{ offset: 2, length: 0, content: "2" },
+				].map((edit) => MarkdownEdit.make(edit)),
+				safe: true,
+			});
+			const found = Diagnostic.make({ file: "a.md", code: "broken-links", severity: "warning", message: "m", fix });
+			const handle = {
+				own: true,
+				access: "read-write",
+				bundleRoot: "/w/okf",
+				session: { bundle: () => Effect.succeed(Option.some({})), fixesIn: () => Effect.succeed([found]) },
+			};
+			const [action] = yield* fixActions({
+				registry: { sessionAt: () => Effect.succeed(Option.some(handle)) } as never,
+				documents: { get: () => Effect.succeed(Option.some({ text, version: 1 })) } as never,
+				params: {
+					context: {
+						diagnostics: [
+							{
+								code: "broken-links",
+								message: "m",
+								range: { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } },
+							},
+						],
+					},
+				} as never,
+				uri,
+				path,
+				disabledSupport: false,
+			});
+			const [change] = action?.edit?.documentChanges ?? [];
+			assert.deepStrictEqual(
+				change !== undefined && "edits" in change
+					? change.edits.map((edit) => ("newText" in edit ? edit.newText : undefined))
+					: [],
+				["1", "2", "term"],
+			);
+		}),
+	);
+});
+
 describe("source.fixAll.okfit", () => {
+	it.live("offers nothing for a link, or for a file the bundle does not load", () =>
+		Effect.gen(function* () {
+			const h = yield* makeServeHarness({});
+			yield* Effect.promise(async () => {
+				await appendFile(join(h.root, ".okfit.toml"), RULES);
+				await writeFile(join(h.root, FILE), BAD, "utf8");
+				await symlink("play.md", join(h.root, "okf/modules/link.md"));
+				await mkdir(join(h.root, "okf/node_modules"));
+				await writeFile(join(h.root, "okf/node_modules/x.md"), BAD, "utf8");
+			});
+			yield* h.initialize;
+			for (const file of ["okf/modules/link.md", "okf/node_modules/x.md", FILE]) yield* h.open(file);
+			yield* h.drainUntil((entry) => entry.uri === h.uriOf(FILE) && markdownOf(entry).length > 0);
+			assert.lengthOf(yield* ask(h, [], { only: [FIX_ALL] }), 1);
+			for (const file of ["okf/modules/link.md", "okf/node_modules/x.md"])
+				assert.deepStrictEqual(yield* ask(h, [], { file, only: [FIX_ALL] }), [], file);
+		}).pipe(Effect.scoped),
+	);
+
 	it.live("applies every safe fix of the buffer in one versioned edit, when it is asked for by name", () =>
 		Effect.gen(function* () {
 			const { h, uri, diagnostics } = yield* opened(BAD);

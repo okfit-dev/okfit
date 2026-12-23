@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { MarkdownEdit } from "@effected/markdown";
 import type { Diagnostic, OkfitConfig } from "@okfit/core";
-import { Effect, Layer } from "effect";
+import { Effect, FileSystem, Layer } from "effect";
 import { make as makePinned } from "../../src/engine/Engine.js";
 import { ProfileResolver } from "../../src/profiles/resolver.js";
 import { SHAPE_CONFIG_TYPES, SHAPE_DOCUMENTS } from "../fixtures/shapes.js";
@@ -84,6 +84,40 @@ describe("Engine.fixesIn", () => {
 			assert.deepStrictEqual(yield* engine.fixesIn("/elsewhere", "a.md", A), []);
 			assert.deepStrictEqual(yield* engine.fixes("/elsewhere"), []);
 		}).pipe(Effect.provide(enginePlatform(SEED))),
+	);
+
+	it.effect("is empty for a bundle that was never validated", () =>
+		Effect.gen(function* () {
+			const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
+			yield* committing(engine, [pinnedWith({ lint: SPACES })]);
+			assert.deepStrictEqual(yield* engine.fixesIn(ROOT, "a.md", A), []);
+		}).pipe(Effect.provide(enginePlatform(SEED))),
+	);
+
+	it.effect("is empty for a file the bundle does not load, and for a link in it or out of it", () =>
+		Effect.gen(function* () {
+			const fs = yield* FileSystem.FileSystem;
+			yield* fs.symlink("a.md", `${ROOT}/inside.md`);
+			yield* fs.symlink("/repo/outside.md", `${ROOT}/out.md`);
+			yield* fs.symlink("real", `${ROOT}/linked`);
+			const engine = yield* engineWith({ lint: SPACES });
+			assert.lengthOf(yield* engine.fixesIn(ROOT, "a.md", A), 1);
+			for (const file of ["inside.md", "out.md", "linked/c.md", "node_modules/x.md", "not-saved.md", "../outside.md"])
+				assert.deepStrictEqual(yield* engine.fixesIn(ROOT, file, A), [], file);
+			// One that turned into a link since the bundle was read.
+			yield* fs.remove(`${ROOT}/b.md`);
+			yield* fs.symlink("a.md", `${ROOT}/b.md`);
+			assert.deepStrictEqual(yield* engine.fixesIn(ROOT, "b.md", A), []);
+		}).pipe(
+			Effect.provide(
+				enginePlatform({
+					...SEED,
+					"/repo/outside.md": A,
+					[`${ROOT}/node_modules/x.md`]: A,
+					[`${ROOT}/real/c.md`]: A,
+				}),
+			),
+		),
 	);
 });
 
@@ -202,6 +236,24 @@ describe("the fix of a profile check's finding", () => {
 			const found = yield* profileFixes(() => bad.map((fix) => ({ fix })));
 			assert.strictEqual(found.reported, bad.length);
 			assert.deepStrictEqual([found.stored, found.over], [[], []]);
+		}),
+	);
+
+	it.effect("is dropped when reading it throws, and the finding is kept", () =>
+		Effect.gen(function* () {
+			const no = (): never => {
+				throw new Error("no");
+			};
+			const trap = new Proxy({}, { get: no, has: no, ownKeys: no, getOwnPropertyDescriptor: no });
+			const getter = (of: object, key: string) => Object.defineProperty({ ...of }, key, { get: no, enumerable: true });
+			const found = yield* profileFixes(() => [
+				...[trap, getter(GOOD, "title"), getter(GOOD, "group"), { ...GOOD, edits: [trap] }].map((fix) => ({ fix })),
+				{ fix: { ...GOOD, edits: [getter({ offset: 0, length: 0 }, "content")] } },
+				{ fix: GOOD },
+			]);
+			assert.strictEqual(found.reported, 6);
+			assert.lengthOf(found.stored, 1);
+			assert.lengthOf(found.over, 1);
 		}),
 	);
 
