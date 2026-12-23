@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T18:06:58Z
+  at: 2026-12-23T19:00:07Z
 tags:
   - architecture
 verified:
@@ -75,7 +75,7 @@ verified:
     at: 2026-12-23T18:30:05Z
 x-okfit-integrity:
   generated:
-    body: 45982d73ff72e8d1
+    body: 35609aa9c906ec49
   verified:
     by: human:spencer
     at: 2026-12-23T18:30:05Z
@@ -726,6 +726,12 @@ any other run ([decision](../decisions/sync-staged-stamps.md)).
 Index mode under `--staged` lists only concepts in the git index, with
 their staged titles and descriptions; an untracked concept on disk is not
 listed until it is staged.
+
+Before it writes any bundle, `--staged` looks for [secrets](okfit-config-schema.md#secret-detected-and-the-betterleaks-config)
+in every staged Markdown file of the bundles it would write, concept or not, as the index holds it and as the working tree
+does when that differs. Findings go to stderr in every format. One at `error` refuses the whole run: exit `1`, nothing stamped
+in any bundle. At `warn` or `info` it is printed and the run goes on. Where secrets could not be checked it says so on stderr,
+with the reason, and goes on too. `--dry-run` answers the same. A sync without `--staged` does not look.
 
 `okfit sync --format json` prints a `SyncEnvelope` (schema 1): `schema`,
 `okfit_version`, `engine_version`, `distribution`, `root`, `dry_run`,

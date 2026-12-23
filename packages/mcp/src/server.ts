@@ -12,6 +12,7 @@ import { McpProtocol } from "effect/ai";
 import type { Digest } from "effect/crypto";
 import type { ChildProcessSpawner } from "effect/process";
 import { conceptRegistryLayer } from "./internal/conceptRegistry.js";
+import { secretScannersLayer } from "./internal/secretMask.js";
 import { BundlesResource } from "./resources/bundlesResource.js";
 import { ConceptResources } from "./resources/conceptResource.js";
 import { IndexResource } from "./resources/indexResource.js";
@@ -97,6 +98,7 @@ export const SERVER_INSTRUCTIONS: string = [
 	"Each concept carries an okfit trust signal next to its OKF trust tier: integrity is current when a human verified exactly the current content, at or after its last change,",
 	"drifted when it changed since (the reason says why), and none when no human verified it; stale means past stale_after.",
 	"Drifted concepts are safe to edit and read, but weigh them below current ones; only a human re-verifies.",
+	"get_concept and okf://concept/<id> replace a secret the scanner finds with <secret masked by okfit>, which is not the file's text: never write it back. They say when a text was not checked for secrets; not checked never means clean.",
 	"Resources cover the own bundle only: okf://index is its root index.md and okf://concept/<id> is one resource per concept (the list follows the bundle after a tool call that loads it: a new concept is listed, a deleted one is dropped and reads as a resource that does not exist); okf://bundles is the list_bundles payload.",
 ].join(" ");
 
@@ -148,7 +150,9 @@ export const ServerLayer = (
 	options: ServerOptions = {},
 ): Layer.Layer<McpServer.McpServer | McpServer.McpRequest<"Requires", Scope.Scope>, never, PlatformServices> => {
 	// One registry for the boot registrations and the toolkit's reconcile hook: the same instance, bound once.
-	const conceptRegistry = conceptRegistryLayer(projectRoot).pipe(Layer.provide(Layer.mergeAll(Git.layer, profiles)));
+	const conceptRegistry = conceptRegistryLayer(projectRoot).pipe(
+		Layer.provide(Layer.mergeAll(Git.layer, profiles, secretScannersLayer)),
+	);
 	return McpStdio.layer({
 		name: "okfit",
 		version: MCP_VERSION,
@@ -168,6 +172,7 @@ export const ServerLayer = (
 			// `Layer.provide`, not `Layer.provideMerge` — nothing downstream needs
 			// `Git`/`GitHistory` themselves, only the discharge.
 			Layer.provide(Layer.mergeAll(Git.layer, GitHistory.layer, conceptRegistry, profiles)),
+			Layer.provide(secretScannersLayer),
 		),
 	});
 };

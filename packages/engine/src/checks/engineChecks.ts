@@ -1,6 +1,7 @@
 import type { AnyCheck, DiskFactsShape, GitFactsShape } from "@okfit/core";
-import { Check, Diagnostic, DiskFacts, Facts, GitFacts, OkfVersion, SecretFacts } from "@okfit/core";
+import { Check, DiskFacts, Facts, GitFacts, OkfVersion, SecretFacts } from "@okfit/core";
 import { Effect, Path } from "effect";
+import { secretFindings } from "../secrets/findings.js";
 import type { ReferenceContext, ReferenceDisk, ReferenceResolution } from "../validate/references.js";
 import {
 	locateOwnReferenceOn,
@@ -49,10 +50,6 @@ const AT = "error" as const;
 
 /** The severities the `references` check reports at. */
 const REFERENCES_AT = { undeclared: AT, "not-mounted": AT, missing: AT, "local-only": AT } as const;
-
-/** What a file the scanner could not finish reports. */
-const UNFINISHED =
-	"This file was not fully checked for secrets: the scan did not finish (it may be too large, or hold too many findings)";
 
 /** The context of a bundle that declares no references. */
 const NO_REFERENCES: ReferenceContext = {
@@ -237,17 +234,7 @@ export const EngineChecks = {
 			Effect.gen(function* () {
 				if (!("text" in read)) return [];
 				const secrets = yield* SecretFacts;
-				const scan = yield* secrets.scan(file, read.text);
-				const at = (message: string, range?: Diagnostic["range"]) =>
-					Diagnostic.make({
-						file,
-						code: "secret-detected",
-						severity: AT,
-						message,
-						...(range === undefined ? {} : { range }),
-					});
-				const found = scan.found.map(({ rule, range }) => at(`Secret detected by rule ${rule}`, range));
-				return scan._tag === "Scanned" ? found : [...found, at(UNFINISHED)];
+				return secretFindings(file, yield* secrets.scan(file, read.text), AT);
 			}),
 	}),
 } as const;

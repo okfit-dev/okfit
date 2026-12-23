@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T18:06:58Z
+  at: 2026-12-23T19:00:07Z
 x-okfit-integrity:
   generated:
-    body: 47829c83c8af7aea
+    body: 1654c61136cc60d8
   verified:
     by: human:spencer
     at: 2026-12-23T18:30:05Z
@@ -1298,6 +1298,8 @@ nothing and runs on an `edit` event too.
 - `position.ts` turns the SDK's byte positions into a range of the text.
 - `describe.ts` is what a front end says: `secretsReason`, `secretsNote`, and `describeSecrets` for a command that runs no validation.
   `Engine.secretsStatus(root)`, `BundleRun.secrets` and the `secrets` of a report's bundles carry the status.
+- `reader.ts` (`makeSecretsReader`) is the scanner for a text in hand, with no check run: it keeps its scanners and gives the
+  same rules and level. `mask.ts` masks a text, and `sync/stagedSecrets.ts` reads what a commit would take in.
 
 ### Check status
 

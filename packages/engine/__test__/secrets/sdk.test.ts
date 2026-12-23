@@ -1,10 +1,13 @@
 import { platform } from "node:os";
 import { assert, describe, it } from "@effect/vitest";
+import { Bundle, OkfitConfig } from "@okfit/core";
 import { GitHistory } from "@okfit/profiles";
 import { Effect, Option, Path } from "effect";
 import { collectSet } from "../../src/render/set.js";
 import { betterleaksLayer } from "../../src/secrets/betterleaks.js";
 import { SecretEngine } from "../../src/secrets/engine.js";
+import { SECRET_MASK, maskSecrets } from "../../src/secrets/mask.js";
+import { makeSecretsReader } from "../../src/secrets/reader.js";
 import { runSet } from "../../src/validate/runSet.js";
 import { NOW } from "../utils/engine.js";
 import { withDir } from "../utils/git.js";
@@ -138,6 +141,47 @@ describe.skipIf(!loads && platform() !== "linux")("the real Betterleaks SDK", { 
 				const own = "prefilter = '''matchesAny(attributes[\"path\"], [`^vendor/`])'''\n";
 				assert.deepStrictEqual((yield* scan({ ...files, "betterleaks.toml": own + EXTEND })).found, []);
 			}),
+	);
+
+	it.effect("gives places a mask covers whole, so a second scan finds nothing and the file is still a concept", () =>
+		withDir("okfit-sdk-mask-", (dir) =>
+			Effect.gen(function* () {
+				const reader = yield* makeSecretsReader;
+				const encoded = Buffer.from(`token=${TOKEN}`).toString("base64");
+				const key = ["-----BEGIN RSA ", "KEY-----"].join("PRIVATE ");
+				const pem = [
+					key,
+					...Array.from({ length: 4 }, (_, at) => `${TOKEN.slice(4)}${at}`),
+					key.replace("BEGIN", "END"),
+				];
+				const front = (line: string) => `---\ntype: Note\ntitle: N\ndescription: D.\n${line}\n---\n\nBody.\n`;
+				const cases: ReadonlyArray<readonly [text: string, hidden: string]> = [
+					[`${NOTE}é😀 (${TOKEN}), and [x](https://x.test/?t=${TOKEN}).\n`, TOKEN],
+					[`${NOTE}${encoded}\n`, encoded],
+					[`${NOTE}${pem.join("\n")}\n`, pem[2] ?? ""],
+					[front(`token: ${TOKEN}`), TOKEN],
+					[front(`token: "${TOKEN}" # why`), TOKEN],
+					[front(`api_key: '${TOKEN.slice(4)}'`), TOKEN.slice(4)],
+					[front(`tags: [a, ${TOKEN}]`), TOKEN],
+					[front(`note: |\n  ${pem.join("\n  ")}`), pem[2] ?? ""],
+				];
+				const bundle = { root: dir, projectRoot: dir, config: OkfitConfig.DEFAULTS };
+				yield* reader.use(bundle, ({ scan: scanText }) =>
+					Effect.gen(function* () {
+						for (const [text, hidden] of cases) {
+							const { found } = yield* scanText("a.md", text);
+							const label = text.replaceAll(hidden, "…");
+							assert.isAbove(found.length, 0, `control: found in ${label}`);
+							const masked = maskSecrets(text, found) ?? "";
+							assert.include(masked, SECRET_MASK);
+							assert.notInclude(masked, hidden, label);
+							assert.deepStrictEqual((yield* scanText("a.md", masked)).found, [], label);
+							assert.isDefined(Bundle.parseFile("a.md", masked).concept, label);
+						}
+					}),
+				);
+			}).pipe(Effect.scoped, Effect.provide(betterleaksLayer), Effect.provide(TestPlatform)),
+		),
 	);
 
 	it.effect("says a config it refuses was rejected, and does not read as clean", () =>

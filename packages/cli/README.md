@@ -130,6 +130,9 @@ rules, and report each as `secret-detected`. Without it, or on macOS, where Bett
 `secrets: not checked (<reason>)` on stderr. Add `--require-secrets` in CI to make that exit `1`. To turn the check and the line off,
 set `secret_detected = "off"` in `[lint]`.
 
+`okfit sync --staged` looks at the staged Markdown files too. When one holds a secret it exits `1` and writes nothing, so a
+pre-commit hook that runs it stops the commit.
+
 ### `okfit init`
 
 Scaffolds a fresh OKF bundle: a thin `.config/okfit.toml`, the

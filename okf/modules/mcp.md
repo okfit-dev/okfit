@@ -7,10 +7,10 @@ resource: ../../packages/mcp
 x-okfit-kind: package
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T17:53:41Z
+  at: 2026-12-23T19:00:07Z
 x-okfit-integrity:
   generated:
-    body: 8074b2dde7108666
+    body: 6f63bb233b8909d8
 ---
 
 # MCP
@@ -41,7 +41,8 @@ integrity, stale, drift, `raw_status` and the `replacement` of a deprecated
 concept, and `stale_report` lists the drifted concepts and the concepts whose
 `stale_after` is malformed too (see [okfit-mcp](../interfaces/okfit-mcp.md)); the
 trust signals come from [Profiles](profiles.md)' `Trust.evaluate` and are
-computed even when the `verified-drift` lint is off. A bundle's `secrets` in its report, and the `secrets` check of `describe_vocabulary`, say whether it was [checked for secrets](../interfaces/cli-commands.md#secrets-that-were-not-checked). A mounted checkout's own git config is untrusted: `validate_bundle` runs its git under the kit's strict allow-list for that checkout, which refuses a config naming an fsmonitor or gpg program without running git there; the consumer's own repository is read with such programs pinned. `__test__/mountedGitTrust.test.ts` shows the refusal runs nothing and that the pinned own repository's gpg and fsmonitor programs do not run. Text from a mounted bundle's files in a refusal or finding is one plain line capped at 500 characters, while the project's own config and bundle text keeps its lines and length (text of the bundle set that cannot be attributed to the project, a mounted checkout's root config included, is one plain line cut at 2000 characters); every id, path and vocabulary name an answer carries loses only line breaks, controls, bidi and TAG characters (other invisible format characters stay, so two names can look alike), and a mounted bundle's vocabulary descriptions and guidance are flattened. One-bundle successes carry `ok: true`. The server
+computed even when the `verified-drift` lint is off. `get_concept` and the concept resource [mask secrets](../interfaces/okfit-mcp.md#masked-secrets) (`internal/secretMask.ts`, over
+scanners the server keeps between calls). A bundle's `secrets` in its report, and the `secrets` check of `describe_vocabulary`, say whether it was [checked for secrets](../interfaces/cli-commands.md#secrets-that-were-not-checked). A mounted checkout's own git config is untrusted: `validate_bundle` runs its git under the kit's strict allow-list for that checkout, which refuses a config naming an fsmonitor or gpg program without running git there; the consumer's own repository is read with such programs pinned. `__test__/mountedGitTrust.test.ts` shows the refusal runs nothing and that the pinned own repository's gpg and fsmonitor programs do not run. Text from a mounted bundle's files in a refusal or finding is one plain line capped at 500 characters, while the project's own config and bundle text keeps its lines and length (text of the bundle set that cannot be attributed to the project, a mounted checkout's root config included, is one plain line cut at 2000 characters); every id, path and vocabulary name an answer carries loses only line breaks, controls, bidi and TAG characters (other invisible format characters stay, so two names can look alike), and a mounted bundle's vocabulary descriptions and guidance are flattened. One-bundle successes carry `ok: true`. The server
 instructions carry a trust paragraph, while the resource descriptions stay
 unchanged because a snapshot taken at registration would mislead later.
 

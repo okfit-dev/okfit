@@ -185,6 +185,15 @@ export const GetConceptFound = Schema.Struct({
 	staleness: Staleness,
 	drift: Schema.NullOr(TrustDrift),
 	replacement: Schema.NullOr(Schema.String),
+	/**
+	 * What was done about secrets in this answer. `masked` is how many were replaced by `<secret masked by okfit>`, which is
+	 * not the file's own text. When `checked` is false, `reason` says why, and the text may hold a secret.
+	 */
+	secrets: Schema.Struct({
+		checked: Schema.Boolean,
+		masked: Schema.Int,
+		reason: Schema.NullOr(Schema.String),
+	}),
 });
 /** @public */
 export type GetConceptFound = typeof GetConceptFound.Type;

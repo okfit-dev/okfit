@@ -34,6 +34,7 @@ import {
 import { Format, withFormat } from "../internal/format.js";
 import { printJson } from "../internal/printJson.js";
 import { rootFlag } from "../internal/root.js";
+import { reportStagedSecrets } from "../internal/staged-secrets.js";
 import { dataRoot, line } from "../render/human.js";
 import { humanClockWarning, humanPublication, humanSync, publicationNotes } from "../render/sync.js";
 import { CLI_VERSION } from "../version.js";
@@ -221,6 +222,9 @@ export const syncCommand = Command.make(
 				const setFindings = setLevel(project, cwd);
 				for (const text of setFindings.lines) yield* Console.error(text);
 				let invalidCode: 0 | 1 | 2 = setFindings.code;
+				// Before any bundle is written: a secret a commit takes in stays in history, so one refuses the whole run.
+				const refused = input.staged && (yield* reportStagedSecrets(presentOf(writable)));
+				if (refused) invalidCode = Math.max(invalidCode, 1) as 1 | 2;
 				// A bundle skipped as read-only is a note, not part of the run: headings only when more than one bundle is.
 				const grouped = selected.length - skipped.length > 1;
 				// A set that holds no bundle says so on stdout, in human output only: a JSON document is all of stdout.
@@ -237,7 +241,7 @@ export const syncCommand = Command.make(
 						invalidCode = Math.max(invalidCode, forDiagnostics(findings)) as 0 | 1 | 2;
 						continue;
 					}
-					if (!writable.includes(entry)) continue;
+					if (refused || !writable.includes(entry)) continue;
 					// #509: set when the confirm screen already showed the clock warning, so it prints once.
 					const shown = { clockWarning: false };
 					const result = yield* syncWithConfirm(
