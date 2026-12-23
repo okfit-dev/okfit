@@ -27,14 +27,7 @@ export interface RenderedDiagnostic {
 
 const toRendered =
 	(source: DiagnosticSource, bundle?: string) =>
-	(entry: {
-		readonly file: string;
-		readonly range?: DiagnosticRange;
-		readonly code: string;
-		readonly severity: DiagnosticSeverity;
-		readonly message: string;
-		readonly fix?: MigrationFixKind;
-	}): RenderedDiagnostic => ({
+	(entry: Diagnostic | MigrationFinding): RenderedDiagnostic => ({
 		source,
 		file: entry.file,
 		code: entry.code,
@@ -42,7 +35,8 @@ const toRendered =
 		message: entry.message,
 		// exactOptionalPropertyTypes: omit the key rather than set it to undefined (CORE/internal/lintRules.ts:40).
 		...(entry.range === undefined ? {} : { range: entry.range }),
-		...(entry.fix === undefined ? {} : { fix: entry.fix }),
+		// A diagnostic's own fix is text edits, which no report prints: `Engine.fixable` answers it. Only a migration's kind is named.
+		...(typeof entry.fix === "string" ? { fix: entry.fix } : {}),
 		...(bundle === undefined ? {} : { bundle }),
 	});
 

@@ -6,6 +6,7 @@ import { rules } from "@effected/markdown-lint/rules/all";
 import { Option } from "effect";
 import { MarkdownCode, coreNamespaceOf } from "../../CoreCode.js";
 import { DiagnosticRange } from "../../Diagnostic.js";
+import { DiagnosticFix } from "../../DiagnosticFix.js";
 import type { MarkdownFile } from "../../Facts.js";
 import type { MarkdownSettings } from "../../MarkdownSettings.js";
 import { INVISIBLE_CHARACTERS_CODE, invisibleCharacterFindings } from "./invisibleCharacters.js";
@@ -25,6 +26,14 @@ const CODED: ReadonlyArray<Coded> = rules.map((rule) => {
 });
 
 const BY_RULE: ReadonlyMap<string, Coded> = new Map(CODED.map((coded) => [coded.rule.name, coded] as const));
+
+/** The `group` of every fix a markdown rule offers. */
+export const MARKDOWN_FIX_GROUP = "markdown";
+
+const RULE_NAMES: ReadonlyMap<string, string> = new Map(CODED.map(({ rule, code }) => [code, rule.name] as const));
+
+/** The name of the kit's rule behind `code` (`MD009`), which its fixes are ordered by; the code itself when it has none. */
+export const ruleNameOf = (code: string): string => RULE_NAMES.get(code) ?? code;
 
 /** The codes of the markdown rules: one per rule of `@effected/markdown-lint`, in markdownlint's order, then okfit's own. */
 export const MARKDOWN_CODES: ReadonlyArray<MarkdownCode> = [
@@ -59,6 +68,7 @@ interface Finding {
 	readonly code: MarkdownCode;
 	readonly message: string;
 	readonly range: DiagnosticRange;
+	readonly fix?: DiagnosticFix;
 }
 
 /** The findings of the markdown rules over one file: the kit's, then okfit's own. */
@@ -111,6 +121,17 @@ const kitFindings = (
 				code: coded.code,
 				message: messageOf(coded, finding),
 				range: DiagnosticRange.fromDocument(document, offset, length ?? lineEnd - offset),
+				...Option.match(finding.edit, {
+					onNone: () => ({}),
+					onSome: (edit) => ({
+						fix: DiagnosticFix.make({
+							title: `Fix ${coded.code}`,
+							edits: [edit],
+							safe: true,
+							group: MARKDOWN_FIX_GROUP,
+						}),
+					}),
+				}),
 			},
 		];
 	});

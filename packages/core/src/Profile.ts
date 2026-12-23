@@ -5,6 +5,7 @@ import type { AnyCheck, Check } from "./Check.js";
 import type { CodeSource } from "./CoreCode.js";
 import type { Diagnostic, DiagnosticCode, DiagnosticRange } from "./Diagnostic.js";
 import { ConformanceCode, codeSourceOf, isLintCode } from "./Diagnostic.js";
+import type { DiagnosticFix } from "./DiagnosticFix.js";
 import type { ProfileFacts } from "./Facts.js";
 import { unknownFamilyKeys } from "./FamilyConfig.js";
 import type { FileSelector } from "./FileScope.js";
@@ -424,6 +425,8 @@ export interface ProfileApi {
 	readonly Facts: typeof ProfileFacts;
 	readonly Diagnostic: typeof Diagnostic;
 	readonly DiagnosticRange: typeof DiagnosticRange;
+	/** The change that settles a finding; its `edits` are `{ offset, length, content }` over the text its `range` is over. */
+	readonly DiagnosticFix: typeof DiagnosticFix;
 	readonly Effect: typeof Effect;
 	/** The path service a memoized check may require: `yield* okfit.Path`. */
 	readonly Path: typeof Path.Path;

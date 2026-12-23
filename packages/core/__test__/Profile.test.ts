@@ -5,6 +5,7 @@ import { Effect, Path, Result, Schema } from "effect";
 import { Digest } from "effect/crypto";
 import { Check } from "../src/Check.js";
 import { Diagnostic, DiagnosticCode, DiagnosticRange } from "../src/Diagnostic.js";
+import { DiagnosticFix } from "../src/DiagnosticFix.js";
 import { Facts, ProfileFacts } from "../src/Facts.js";
 import { LintTable, lintNamespaceTable } from "../src/LintTable.js";
 import { okfitConfigFields } from "../src/OkfitConfig.js";
@@ -755,6 +756,7 @@ describe("Profile, the contract object", () => {
 			Facts: ProfileFacts,
 			Diagnostic,
 			DiagnosticRange,
+			DiagnosticFix,
 			Effect,
 			Path: Path.Path,
 			Digest: Digest.Digest,

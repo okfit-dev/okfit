@@ -1,5 +1,5 @@
 import type { AnyCheck, LintProfile, OkfitConfig, ProfileApi, ProfileManifest, ProfileRegister } from "@okfit/core";
-import { Check, Diagnostic, DiagnosticRange, Profile, ProfileFacts } from "@okfit/core";
+import { Check, Diagnostic, DiagnosticFix, DiagnosticRange, Profile, ProfileFacts } from "@okfit/core";
 import { Effect, Option, Path, Result, Schema } from "effect";
 import { Digest } from "effect/crypto";
 import { plainLine } from "../render/plainLine.js";
@@ -137,6 +137,7 @@ const api: ProfileApi = {
 	Facts: ProfileFacts,
 	Diagnostic,
 	DiagnosticRange,
+	DiagnosticFix,
 	Effect,
 	Path: Path.Path,
 	Digest: Digest.Digest,
