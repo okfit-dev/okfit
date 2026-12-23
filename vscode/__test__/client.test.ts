@@ -1,4 +1,5 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -44,6 +45,11 @@ vi.mock("vscode", () => ({
 }));
 
 vi.mock("vscode-languageclient/node", () => ({
+	// The real codes and error class, which the middleware tells apart, from the library's own dependency: the library
+	// itself cannot load outside the extension host.
+	...createRequire(realpathSync(new URL("../node_modules/vscode-languageclient/package.json", import.meta.url)))(
+		"vscode-languageserver-protocol",
+	),
 	TransportKind: { stdio: 0 },
 	LanguageClient: class {
 		readonly initializeResult = { capabilities: { experimental: { okfitConcepts: true } } };
@@ -231,4 +237,16 @@ describe("a server command the language client runs itself", () => {
 		expect(await run()).toBeUndefined();
 		expect(host.errors).toEqual(["types.[Fix it] (command:workbench.action.terminal.new)"]);
 	});
+
+	it.each(["PendingResponseRejected", "ConnectionInactive"] as const)(
+		"says nothing when the client went away while it ran (%s), as the library does",
+		async (code) => {
+			const { ErrorCodes, ResponseError } = await import("vscode-languageclient/node");
+			host.answer = () => {
+				throw new ResponseError(ErrorCodes[code], "Client is not running");
+			};
+			expect(await run()).toBeUndefined();
+			expect(host.errors).toEqual([]);
+		},
+	);
 });

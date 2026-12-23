@@ -11,6 +11,7 @@ import { createSerialQueue } from "./serial-queue.js";
 import { BASE_COMMANDS, commandSupport } from "./server-commands.js";
 import { statusFor } from "./status.js";
 import { ConceptDecorations } from "./tree/decorations.js";
+import { updateIsConcept } from "./tree/is-concept.js";
 import type { TreeNode } from "./tree/model.js";
 import { ConceptsProvider } from "./tree/provider.js";
 import type { ConceptsResult } from "./tree/wire.js";
@@ -137,17 +138,9 @@ export const { activate, deactivate } = defineExtension(async (context) => {
 		statusItem.selector = [{ pattern: new vscode.RelativePattern(vscode.Uri.file(status.detail), "**") }];
 	};
 
-	// `okfit.isConcept`: true when the active editor's document is a concept
-	// that can be edited (`ConceptsProvider.isEditableConcept`), since the key
-	// gates only the edit commands.
-	const updateIsConcept = async (): Promise<void> => {
-		const documentUri = vscode.window.activeTextEditor?.document.uri.toString();
-		const isConcept = documentUri !== undefined && (provider?.isEditableConcept(documentUri) ?? false);
-		await vscode.commands.executeCommand("setContext", "okfit.isConcept", isConcept);
-	};
 	const refreshContexts = () => {
 		updateStatus();
-		void updateIsConcept();
+		void updateIsConcept(provider);
 	};
 	useDisposable(vscode.window.onDidChangeActiveTextEditor(() => refreshContexts()));
 	useDisposable(vscode.languages.onDidChangeDiagnostics(() => updateStatus()));

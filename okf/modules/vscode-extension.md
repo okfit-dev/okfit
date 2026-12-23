@@ -10,10 +10,10 @@ tags:
   - release
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T04:53:11Z
+  at: 2026-12-23T06:09:46Z
 x-okfit-integrity:
   generated:
-    body: c180755041c40795
+    body: 2f97b7de106b3dc8
 ---
 
 # VS Code Extension
@@ -114,6 +114,7 @@ methods).
   node shapes), `read-only.ts` (whether and why a document's bundle is read-only),
   `provider.ts` (`ConceptsProvider`, a `TreeDataProvider` fed by
   `okfit/concepts` and refreshed on `okfit/bundleChanged`),
+  `is-concept.ts` (`updateIsConcept`, which sets `okfit.isConcept`),
   `decorations.ts` (`ConceptDecorations`, a `FileDecorationProvider` for
   status, stale and drift badges), `wire.ts` (the `okfit/concepts` and `okfit/bundles` wire types,
   mirroring `packages/lsp/src/features/concepts.ts` and `bundles.ts`
@@ -288,7 +289,8 @@ free it.
 - **No live link in a message.** VS Code makes `[x](command:...)` in a notification a
   clickable command, and a server message can quote a bundle's config, so every message
   goes through `notify`. The language client shows the failure of a command a quick fix
-  runs by itself; the `executeCommand` middleware in `client.ts` replaces that.
+  runs by itself; the `executeCommand` middleware in `client.ts` replaces that, and like
+  the library says nothing when the client stopped or its connection closed.
 - **No edit in a read-only bundle.** Its concepts have the context value
   `okfit.concept.readOnly`, which no edit entry in `package.json` matches, and
   `okfit.isConcept` is false for its documents, so the palette has none either. The

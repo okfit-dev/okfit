@@ -112,6 +112,8 @@ src/
                             settling multi-root window's burst of
                             notifications coalesces into one request; the
                             first refresh from attach() stays immediate
+    is-concept.ts           -- updateIsConcept: sets okfit.isConcept from the active
+                            editor and ConceptsProvider.isEditableConcept
     decorations.ts          -- ConceptDecorations: status, stale and drift badges, and the attention count (stale plus drifted)
     wire.ts                 -- the okfit wire types, mirroring @okfit/lsp's
                             without importing it; __test__/wire.test.ts holds

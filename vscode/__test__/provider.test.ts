@@ -4,6 +4,8 @@ import type { BundlesResult, ConceptsResult } from "../src/tree/wire.js";
 import { BUNDLES_REQUEST, CONCEPTS_REQUEST } from "../src/tree/wire.js";
 
 const contexts = vi.hoisted(() => new Map<string, unknown>());
+/** The document of the active editor; `undefined` for no editor. */
+const editor = vi.hoisted(() => ({ uri: undefined as string | undefined }));
 
 vi.mock("vscode", () => ({
 	EventEmitter: class {
@@ -22,12 +24,19 @@ vi.mock("vscode", () => ({
 		constructor(readonly id: string) {}
 	},
 	Uri: { parse: (value: string) => ({ toString: () => value.replaceAll("@", "%40") }) },
+	window: {
+		get activeTextEditor() {
+			const { uri } = editor;
+			return uri === undefined ? undefined : { document: { uri: { toString: () => uri } } };
+		},
+	},
 	commands: {
 		executeCommand: async (_command: string, key: string, value: unknown) => void contexts.set(key, value),
 	},
 }));
 
 const { ConceptsProvider } = await import("../src/tree/provider.js");
+const { updateIsConcept } = await import("../src/tree/is-concept.js");
 
 const REASON = 'Bundle "infra" is read-only here.';
 
@@ -173,5 +182,25 @@ describe("ConceptsProvider", () => {
 		expect(provider.readOnlyReason("file:///w/m%40k/infra/modules/a.md")).toBe(REASON);
 		expect(provider.isEditableConcept("file:///w/okf/index.md")).toBe(false);
 		expect(provider.isEditableConcept("file:///elsewhere.md")).toBe(false);
+	});
+
+	it("sets okfit.isConcept from the document of the active editor", async () => {
+		const { provider } = await refreshed();
+		const keyFor = async (uri: string | undefined) => {
+			editor.uri = uri;
+			await updateIsConcept(provider);
+			return contexts.get("okfit.isConcept");
+		};
+		expect(await keyFor("file:///w/okf/modules/a.md")).toBe(true);
+		expect(await keyFor("file:///w/m%40k/infra/modules/a.md")).toBe(false);
+		expect(await keyFor("file:///w/okf/index.md")).toBe(false);
+		expect(await keyFor("file:///w/okf/modules/a.md")).toBe(true);
+		expect(await keyFor(undefined)).toBe(false);
+	});
+
+	it("clears okfit.isConcept while no server is running", async () => {
+		editor.uri = "file:///w/okf/modules/a.md";
+		await updateIsConcept(undefined);
+		expect(contexts.get("okfit.isConcept")).toBe(false);
 	});
 });

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import * as vscode from "vscode";
 import type { LanguageClientOptions, ServerOptions } from "vscode-languageclient/node";
-import { LanguageClient, TransportKind } from "vscode-languageclient/node";
+import { ErrorCodes, LanguageClient, ResponseError, TransportKind } from "vscode-languageclient/node";
 import { CONFIG_GLOB, DOCUMENT_SELECTOR, LOCAL_CONFIG_GLOB } from "./config-glob.js";
 import { nextCandidate } from "./next-candidate.js";
 import { notify } from "./notify.js";
@@ -58,6 +58,11 @@ const disposeAll = (disposables: ReadonlyArray<vscode.Disposable>): void => {
 	for (const disposable of disposables) disposable.dispose();
 };
 
+/** Whether a request failed because the client stopped or its connection closed, which the library says nothing about. */
+const isClientGone = (error: unknown): boolean =>
+	error instanceof ResponseError &&
+	(error.code === ErrorCodes.PendingResponseRejected || error.code === ErrorCodes.ConnectionInactive);
+
 const clientOptions = (
 	fileEvents: ReadonlyArray<vscode.FileSystemWatcher>,
 	trusted: boolean,
@@ -75,7 +80,7 @@ const clientOptions = (
 			try {
 				return await send(command, args);
 			} catch (error) {
-				void notify.error(error);
+				if (!isClientGone(error)) void notify.error(error);
 				return undefined;
 			}
 		},
