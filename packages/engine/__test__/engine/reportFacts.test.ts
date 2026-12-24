@@ -3,9 +3,17 @@ import type { SnapshotNode } from "@effected/facts";
 import { FactGraph } from "@effected/facts";
 import { Effect, Graph, Option } from "effect";
 import type { EngineShape } from "../../src/engine/Engine.js";
-import { make as makePinned } from "../../src/engine/Engine.js";
+import { makeGivenEngine } from "../../src/engine/Engine.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
-import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, inputsAt, pinned } from "../utils/engine.js";
+import {
+	NO_GIT_CHECKS,
+	bundleDropped,
+	committing,
+	enginePlatform,
+	eventOf,
+	givenBundle,
+	inputsAt,
+} from "../utils/engine.js";
 import { macrotask } from "../utils/factGraph.js";
 import { softwareProject } from "../utils/profiles.js";
 
@@ -30,8 +38,10 @@ const nodeOf = (engine: EngineShape, name: string) =>
 const started = () =>
 	Effect.gen(function* () {
 		const software = yield* softwareProject;
-		const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
-		yield* committing(engine, [pinned(inputsAt(ROOT, { config: sessionConfig(), profile: Option.some(software) }))]);
+		const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS });
+		yield* committing(engine, [
+			givenBundle(inputsAt(ROOT, { config: sessionConfig(), profile: Option.some(software) })),
+		]);
 		yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
 		return engine;
 	});
@@ -81,10 +91,10 @@ describe("the facts a step's report is assembled from", () => {
 	it.effect("a root's migration report is released with the root, and another root's is kept", () =>
 		Effect.gen(function* () {
 			const OTHER = "/repo/okf2";
-			const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
+			const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS });
 			yield* committing(engine, [
-				pinned(inputsAt(ROOT, { config: sessionConfig() })),
-				pinned(inputsAt(OTHER, { config: sessionConfig() })),
+				givenBundle(inputsAt(ROOT, { config: sessionConfig() })),
+				givenBundle(inputsAt(OTHER, { config: sessionConfig() })),
 			]);
 			// `validate --target`: the report is stored under the root and the target the event asked for.
 			yield* engine.dispatch(eventOf([], { validate: [ROOT, OTHER], tier: "full", target: "0.3" }));
@@ -99,7 +109,7 @@ describe("the facts a step's report is assembled from", () => {
 				`migration[${ROOT}\0${"0.3"}]`,
 				`migration[${OTHER}\0${"0.3"}]`,
 			]);
-			yield* engine.dispatch(eventOf([{ _tag: "BundleUnpinned", root: ROOT }], { validate: "none", tier: "full" }));
+			yield* engine.dispatch(eventOf([bundleDropped()], { validate: "none", tier: "full" }));
 			yield* Effect.promise(macrotask);
 			assert.deepStrictEqual(yield* held(), [`migration[${OTHER}\0${"0.3"}]`]);
 		}).pipe(

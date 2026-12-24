@@ -1,9 +1,17 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Option } from "effect";
-import { make as makePinned } from "../../src/engine/Engine.js";
+import { makeGivenEngine } from "../../src/engine/Engine.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
 import { probe } from "../utils/checks.js";
-import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, inputsAt, pinned } from "../utils/engine.js";
+import {
+	NO_GIT_CHECKS,
+	bundleDropped,
+	committing,
+	enginePlatform,
+	eventOf,
+	givenBundle,
+	inputsAt,
+} from "../utils/engine.js";
 import { softwareProject } from "../utils/profiles.js";
 
 // A profile whose module is edited gives the runner a new list of checks each time. What the runner keeps for the codes of a
@@ -19,11 +27,11 @@ describe("the check runner over a profile that is reloaded", () => {
 	it.effect("holds the severity facts of the profile it runs now, not of every version it has run", () =>
 		Effect.gen(function* () {
 			const base = yield* softwareProject;
-			const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
-			const repin = (n: number) =>
+			const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS });
+			const regive = (n: number) =>
 				Effect.gen(function* () {
 					yield* committing(engine, [
-						pinned(
+						givenBundle(
 							inputsAt(ROOT, {
 								config: sessionConfig({ reload: { [`code_${n}`]: "warn" } }),
 								profile: Option.some({ ...base, checks: [versionOf(n)] }),
@@ -32,14 +40,14 @@ describe("the check runner over a profile that is reloaded", () => {
 					]);
 					yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
 				});
-			yield* repin(0);
+			yield* regive(0);
 			const first = (yield* engine.runnerStats()).held.severities;
 			assert.isAbove(first, 0, "control: the runner holds severity facts at all");
-			for (let n = 1; n <= RELOADS; n++) yield* repin(n);
+			for (let n = 1; n <= RELOADS; n++) yield* regive(n);
 			const last = (yield* engine.runnerStats()).held.severities;
 			assert.strictEqual(last, first);
 			// Releasing the root takes the rest with it.
-			yield* engine.dispatch(eventOf([{ _tag: "BundleUnpinned", root: ROOT }], { tier: "full" }));
+			yield* engine.dispatch(eventOf([bundleDropped()], { tier: "full" }));
 			assert.strictEqual((yield* engine.runnerStats()).held.severities, 0);
 		}).pipe(Effect.provide(enginePlatform({ [`${ROOT}/a.md`]: moduleConcept("A", "Some prose.") }))),
 	);

@@ -4,7 +4,7 @@ import type { RefreshAnswer, RefreshPolicy } from "@okfit/core";
 import { Check, Facts } from "@okfit/core";
 import { DateTime, Duration, Effect, Option } from "effect";
 import type { EngineExtra, EngineShape } from "../../src/engine/Engine.js";
-import { make as makePinned } from "../../src/engine/Engine.js";
+import { makeGivenEngine } from "../../src/engine/Engine.js";
 import type { EventOutcome } from "../../src/engine/events.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
 import { finding, probe } from "../utils/checks.js";
@@ -14,8 +14,8 @@ import {
 	committing,
 	enginePlatform,
 	eventOf,
+	givenBundle,
 	inputsAt,
-	pinned,
 	validatedOf,
 } from "../utils/engine.js";
 
@@ -33,7 +33,7 @@ const SEED = {
 /** `NOW` moved on by `minutes`. */
 const after = (minutes: number) => DateTime.add(NOW, { minutes });
 
-/** One event on the pinned root, `minutes` after the engine started. */
+/** One event on the shared root, `minutes` after the engine started. */
 const validateRoot = (
 	engine: EngineShape,
 	tier: "edit" | "full",
@@ -47,11 +47,11 @@ const validateRoot = (
 		...(refresh === undefined ? {} : { refresh }),
 	});
 
-/** An engine over `extra` with the shared root pinned and validated once, on the `full` tier, at `NOW`. */
+/** An engine over `extra` with the shared root added and validated once, on the `full` tier, at `NOW`. */
 const started = (extra: EngineExtra) =>
 	Effect.gen(function* () {
-		const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS }, extra);
-		yield* committing(engine, [pinned(inputsAt(ROOT, { config: sessionConfig() }))]);
+		const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS }, extra);
+		yield* committing(engine, [givenBundle(inputsAt(ROOT, { config: sessionConfig() }))]);
 		yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
 		return engine;
 	});
@@ -324,11 +324,11 @@ describe("the Check.run span", () => {
 				reads: { document: Facts.Document },
 			});
 			const opaque = opaqueAt("opaque", "footnote-source-unknown", { maxAge: Duration.hours(6) });
-			const engine = yield* makePinned(
+			const engine = yield* makeGivenEngine(
 				{ disabledChecks: NO_GIT_CHECKS },
 				{ checks: [perDocument.check, opaque.check] },
 			);
-			yield* committing(engine, [pinned(inputsAt(ROOT, { config: sessionConfig() }))]);
+			yield* committing(engine, [givenBundle(inputsAt(ROOT, { config: sessionConfig() }))]);
 			const first = yield* SpanCapture.run(engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" })));
 			const runs = first.spans.filter((span) => span.name === "Check.run");
 			// Two documents and the bundle: three runs, three spans.

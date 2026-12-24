@@ -5,20 +5,21 @@ import { Facts } from "@okfit/core";
 import { RepositoryConfigRefusedError } from "@okfit/profiles";
 import { Effect, Exit, Fiber } from "effect";
 import type { EngineShape } from "../../src/engine/Engine.js";
-import { make as makePinned } from "../../src/engine/Engine.js";
+import { makeGivenEngine } from "../../src/engine/Engine.js";
 import type { EngineChange } from "../../src/engine/events.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
 import { finding, probe } from "../utils/checks.js";
 import {
 	NO_GIT_CHECKS,
+	bundleDropped,
 	closed,
 	committing,
 	edited,
 	enginePlatform,
 	eventOf,
+	givenBundle,
 	inputsAt,
 	opened,
-	pinned,
 } from "../utils/engine.js";
 import { macrotask, snapshotNodes } from "../utils/factGraph.js";
 
@@ -36,14 +37,14 @@ const configOf = (overrides: OkfitConfig["overrides"], lint: OkfitConfig["lint"]
 	...(overrides === undefined ? {} : { overrides }),
 });
 
-const repinned = (overrides: OkfitConfig["overrides"], lint: OkfitConfig["lint"] = {}) =>
-	pinned(inputsAt(ROOT, { config: configOf(overrides, lint) }));
+const regiven = (overrides: OkfitConfig["overrides"], lint: OkfitConfig["lint"] = {}) =>
+	givenBundle(inputsAt(ROOT, { config: configOf(overrides, lint) }));
 
-/** An engine over `checks` with the root pinned and validated once, on the `full` tier. */
+/** An engine over `checks` with the root added and validated once, on the `full` tier. */
 const started = (checks: ReadonlyArray<AnyCheck>, overrides: OkfitConfig["overrides"], lint?: OkfitConfig["lint"]) =>
 	Effect.gen(function* () {
-		const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS }, { checks });
-		yield* committing(engine, [repinned(overrides, lint)]);
+		const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS }, { checks });
+		yield* committing(engine, [regiven(overrides, lint)]);
 		yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
 		return engine;
 	});
@@ -88,15 +89,15 @@ describe("a document run depends on the levels at its document", () => {
 			Effect.gen(function* () {
 				const engine = yield* started([levelsOnly().check], undefined);
 				assert.deepStrictEqual(yield* found(engine), reported({}));
-				assert.deepStrictEqual(yield* ranFor(engine, [repinned({ gen })], tier), GEN);
+				assert.deepStrictEqual(yield* ranFor(engine, [regiven({ gen })], tier), GEN);
 				assert.deepStrictEqual(yield* found(engine), reported({ "gen/c.md": "error", "gen/d.md": "error" }));
 				const off = { ...gen, lint: { broken_links: "off", actor_email: "off" } } as const;
-				assert.deepStrictEqual(yield* ranFor(engine, [repinned({ gen: off })], tier), GEN);
+				assert.deepStrictEqual(yield* ranFor(engine, [regiven({ gen: off })], tier), GEN);
 				assert.deepStrictEqual(yield* found(engine), reported({ "gen/c.md": "off", "gen/d.md": "off" }));
 				const moved = { ...gen, files: ["okf/web/**", "okf/gen/c.md"] };
-				assert.deepStrictEqual(yield* ranFor(engine, [repinned({ gen: moved })], tier), [...GEN, "web/e.md"]);
+				assert.deepStrictEqual(yield* ranFor(engine, [regiven({ gen: moved })], tier), [...GEN, "web/e.md"]);
 				assert.deepStrictEqual(yield* found(engine), reported({ "gen/c.md": "error", "web/e.md": "error" }));
-				assert.deepStrictEqual(yield* ranFor(engine, [repinned(undefined)], tier), ["gen/c.md", "web/e.md"]);
+				assert.deepStrictEqual(yield* ranFor(engine, [regiven(undefined)], tier), ["gen/c.md", "web/e.md"]);
 				assert.deepStrictEqual(yield* found(engine), reported({}));
 			}).pipe(Effect.provide(enginePlatform(SEED))),
 		);
@@ -105,7 +106,7 @@ describe("a document run depends on the levels at its document", () => {
 			Effect.gen(function* () {
 				const both = levelsOnly();
 				const engine = yield* started([both.check], undefined);
-				const change = repinned({ gen: { files: ["okf/gen/c.md"], lint: { actor_email: "off" } } });
+				const change = regiven({ gen: { files: ["okf/gen/c.md"], lint: { actor_email: "off" } } });
 				assert.deepStrictEqual(yield* ranFor(engine, [change], tier), ["gen/c.md"]);
 				assert.deepStrictEqual(both.offs.at(-1), ["actor-email"]);
 			}).pipe(Effect.provide(enginePlatform(SEED))),
@@ -122,9 +123,9 @@ describe("a document run depends on the levels at its document", () => {
 					["a code that is not the check's", { gen, z: { files: ["**"], lint: { stale: "off" } } }],
 				];
 				for (const [what, overrides, lint] of same)
-					assert.deepStrictEqual(yield* ranFor(engine, [repinned(overrides, lint)], tier), [], what);
+					assert.deepStrictEqual(yield* ranFor(engine, [regiven(overrides, lint)], tier), [], what);
 				// Control: a base level that does move reruns the documents that take it, and not the overridden ones.
-				assert.deepStrictEqual(yield* ranFor(engine, [repinned({ gen }, { broken_links: "info" })], tier), [
+				assert.deepStrictEqual(yield* ranFor(engine, [regiven({ gen }, { broken_links: "info" })], tier), [
 					"a.md",
 					"b.md",
 					"web/e.md",
@@ -153,7 +154,7 @@ describe("a document run depends on the levels at its document", () => {
 				const engine = yield* started([levelsOnly().check], undefined);
 				yield* ranFor(engine, [edited(`${ROOT}/b.md`, "# Plain\n")], tier);
 				const plain = { p: { kinds: ["bundle-file"], lint: { broken_links: "error" } } } as const;
-				assert.deepStrictEqual(yield* ranFor(engine, [repinned(plain)], tier), ["b.md"]);
+				assert.deepStrictEqual(yield* ranFor(engine, [regiven(plain)], tier), ["b.md"]);
 				assert.deepStrictEqual(yield* ranFor(engine, [edited(`${ROOT}/a.md`, "# Plain\n")], tier), ["a.md"]);
 				assert.deepStrictEqual(yield* found(engine), reported({ "a.md": "error", "b.md": "error" }));
 			}).pipe(Effect.provide(enginePlatform(SEED))),
@@ -181,13 +182,13 @@ describe("a document run depends on the levels at its document", () => {
 					["off", []],
 					["error", ["web/e.md broken-links error"]],
 				] as const) {
-					assert.deepStrictEqual(yield* ranFor(engine, [repinned(web(level))], tier), ["a.md", "web/e.md"], level);
+					assert.deepStrictEqual(yield* ranFor(engine, [regiven(web(level))], tier), ["a.md", "web/e.md"], level);
 					assert.deepStrictEqual(yield* found(engine), [" broken-links warning", ...left], level);
 				}
 				// Every document is overridden and the base moves: only the run whose finding is about no file is owed.
 				const all = { w: { files: ["**"], lint: { broken_links: "error" } } } as const;
-				yield* ranFor(engine, [repinned(all)], tier);
-				assert.deepStrictEqual(yield* ranFor(engine, [repinned(all, { broken_links: "info" })], tier), ["b.md"]);
+				yield* ranFor(engine, [regiven(all)], tier);
+				assert.deepStrictEqual(yield* ranFor(engine, [regiven(all, { broken_links: "info" })], tier), ["b.md"]);
 				assert.deepStrictEqual(yield* found(engine), [" broken-links info", "web/e.md broken-links error"]);
 			}).pipe(Effect.provide(enginePlatform(SEED))),
 		);
@@ -253,7 +254,7 @@ describe("a level is released with what it was made for", () => {
 			assert.deepStrictEqual([named.fileFacts, named.readers], [before.fileFacts + 1, before.readers + 1]);
 			yield* ranFor(engine, [edited(`${ROOT}/a.md`, moduleConcept("A", "Names none."))], "edit");
 			assert.deepStrictEqual(yield* held(engine), before);
-			const gone = repinned({ g: { files: ["okf/gone.md"], lint: { broken_links: "error" } } });
+			const gone = regiven({ g: { files: ["okf/gone.md"], lint: { broken_links: "error" } } });
 			assert.deepStrictEqual(yield* ranFor(engine, [gone], "edit"), []);
 		}).pipe(Effect.provide(enginePlatform(SEED))),
 	);
@@ -328,21 +329,19 @@ describe("a level is released with what it was made for", () => {
 		}).pipe(Effect.provide(enginePlatform(SEED))),
 	);
 
-	it.effect("a root that is unpinned leaves none, whatever its levels read, and starts again when it is pinned", () =>
+	it.effect("a root no folder reaches leaves none, whatever its levels read, and starts again when one does", () =>
 		Effect.gen(function* () {
 			const engine = yield* started([levelsOnly().check], kinds);
-			yield* committing(engine, [{ _tag: "BundleUnpinned", root: ROOT }]);
+			yield* committing(engine, [bundleDropped()]);
 			assert.strictEqual((yield* held(engine)).fileFacts, 0);
-			// Nor does one keep what it read alive: only the root's own sources and the engine's are left.
+			// Nor does one keep what it read alive: only the engine's own sources are left.
 			yield* Effect.promise(macrotask);
 			assert.deepStrictEqual(snapshotNodes(yield* engine.snapshot()).map(FactGraph.label), [
 				"diskRevision",
 				"documents",
-				`inputs:${ROOT}`,
 				"now",
-				`result:${ROOT}`,
 			]);
-			yield* committing(engine, [repinned(kinds)]);
+			yield* committing(engine, [regiven(kinds)]);
 			assert.deepStrictEqual(yield* ranFor(engine, [], "full"), FILES);
 		}).pipe(Effect.provide(enginePlatform(SEED))),
 	);

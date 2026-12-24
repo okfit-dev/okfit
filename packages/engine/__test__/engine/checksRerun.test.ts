@@ -4,11 +4,11 @@ import { ActorPattern } from "@okfit/core";
 import { DateTime, Effect, Option, Schema } from "effect";
 import { BUILTIN_CHECKS } from "../../src/checks/registry.js";
 import type { EngineShape } from "../../src/engine/Engine.js";
-import { make as makePinned } from "../../src/engine/Engine.js";
+import { makeGivenEngine } from "../../src/engine/Engine.js";
 import type { EventOutcome } from "../../src/engine/events.js";
 import { PUBLISHED_TREE } from "../fixtures/profileChecks.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
-import { NOW, NO_GIT_CHECKS, committing, enginePlatform, eventOf, inputsAt, pinned } from "../utils/engine.js";
+import { NOW, NO_GIT_CHECKS, committing, enginePlatform, eventOf, givenBundle, inputsAt } from "../utils/engine.js";
 import { occurrences } from "../utils/occurrences.js";
 import { softwareProject } from "../utils/profiles.js";
 
@@ -58,7 +58,7 @@ const ENGINE_ON_DISK = ["resources", "surfaces", "references"];
 /**
  * The engine's own lints that run for every document: `untracked` is left out (these engines switch it off, as the language
  * server does). `resources` and `surfaces` read the document and ask the disk, which a `full` event reads again; `references`
- * reads the set's context, which no pinned bundle here has, so it runs and finds nothing. `secrets`
+ * reads the set's context, which no bundle here has, so it runs and finds nothing. `secrets`
  * reads the text, and no scanner is provided here.
  */
 const ENGINE_PER_DOCUMENT = [...ENGINE_ON_DISK, "secrets"];
@@ -95,13 +95,13 @@ const at = (
 
 const started = () =>
 	Effect.gen(function* () {
-		const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
-		yield* committing(engine, [pinned(inputsAt(ROOT, { config: config() }))]);
+		const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS });
+		yield* committing(engine, [givenBundle(inputsAt(ROOT, { config: config() }))]);
 		const first = yield* at(engine, "full");
 		return { engine, first };
 	});
 
-const withConfig = (over: Partial<OkfitConfig>) => pinned(inputsAt(ROOT, { config: config(over) }));
+const withConfig = (over: Partial<OkfitConfig>) => givenBundle(inputsAt(ROOT, { config: config(over) }));
 
 describe("the per-document core checks, as the engine runs them", () => {
 	it("registers every port of this task, each once, as a memoized document-scope check", () => {
@@ -245,10 +245,10 @@ describe("the per-document core checks, as the engine runs them", () => {
 		"an event that validates nothing leaves the clock to the first event that does (the language server's first event)",
 		() =>
 			Effect.gen(function* () {
-				const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
+				const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS });
 				// The window engine's first event: an `edit`-tier commit that validates nothing, at the epoch it has no time for.
 				yield* engine.dispatch({
-					...eventOf([pinned(inputsAt(ROOT, { config: config() }))], { validate: "none", tier: "edit" }),
+					...eventOf([givenBundle(inputsAt(ROOT, { config: config() }))], { validate: "none", tier: "edit" }),
 					now: DateTime.makeUnsafe(0),
 				});
 				// The first validation is an edit, before any full event: it runs at the real time.
@@ -274,8 +274,8 @@ describe("the per-document core checks, as the engine runs them", () => {
 				// The session as the language server builds it: `disabledChecks` leaves `untracked` and the tracked-local finding to a
 				// save-time validate, and a keystroke is the `edit` tier. software-project adds the bundle-scope `project` and `publications`, both of which read the bundle.
 				const software = yield* softwareProject;
-				const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
-				yield* committing(engine, [pinned(inputsAt(ROOT, { config: config(), profile: Option.some(software) }))]);
+				const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS });
+				yield* committing(engine, [givenBundle(inputsAt(ROOT, { config: config(), profile: Option.some(software) }))]);
 				yield* at(engine, "full");
 				const outcome = yield* at(engine, "edit", [
 					{ _tag: "DocumentOpened", path: A, text: moduleConcept("A", "More prose.") },

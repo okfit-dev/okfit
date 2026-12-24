@@ -10,6 +10,8 @@ import { DateTime, Effect, Layer, Option, Path } from "effect";
 import type { Digest } from "effect/crypto";
 import type { EngineShape } from "../../src/engine/Engine.js";
 import type { BundleInputs, BundleOutcome, EngineChange, EngineEvent } from "../../src/engine/events.js";
+import type { GivenBundle } from "../../src/engine/given.js";
+import { singleBundleFolder } from "../../src/engine/given.js";
 import { collect, sort } from "../../src/render/sort.js";
 import type { DiagnosticsByFile } from "../../src/session/diff.js";
 import { groupByFile } from "../../src/session/diff.js";
@@ -19,7 +21,7 @@ import { run } from "../../src/validate/run.js";
 import type { ProjectSeed } from "../fixtures/bundles.js";
 import { ROOT, moduleConcept, mountProject, sessionConfig, sessionPlatform } from "./bundle.js";
 
-/** The clock every engine test reads: pinned, so no lint depends on the wall clock. */
+/** The clock every engine test reads: fixed, so no lint depends on the wall clock. */
 export const NOW = DateTime.makeUnsafe("2026-10-01T00:00:00Z");
 
 /**
@@ -35,8 +37,8 @@ export const NO_GIT_CHECKS: ReadonlySet<string> = new Set(["untracked", "config-
  */
 export const ENGINE_LINT_CHECKS: ReadonlySet<string> = new Set(["resources", "untracked", "surfaces", "references"]);
 
-/** One bundle's fixed inputs; `root` defaults to the shared test bundle. */
-export const inputsAt = (root = ROOT, overrides: Partial<BundleInputs> = {}): BundleInputs => ({
+/** One bundle and the config and profile it is validated by; `root` defaults to the shared test bundle. */
+export const inputsAt = (root = ROOT, overrides: Partial<GivenBundle> = {}): GivenBundle => ({
 	root,
 	projectRoot: "/repo",
 	config: sessionConfig(),
@@ -44,10 +46,22 @@ export const inputsAt = (root = ROOT, overrides: Partial<BundleInputs> = {}): Bu
 	...overrides,
 });
 
-/** A `BundlePinned` change. */
-export const pinned = (inputs: BundleInputs): EngineChange => ({ _tag: "BundlePinned", inputs });
+/** {@link inputsAt} as the engine holds it for a step: for a test that builds a runner of its own. */
+export const stepInputs = (root = ROOT, overrides: Partial<Omit<GivenBundle, "references">> = {}): BundleInputs => ({
+	...inputsAt(root, overrides),
+	entryIssues: 0,
+});
 
-/** An event at the pinned clock; the tier defaults to `full`, `validate` to the engine's own default. */
+/** A `FolderAdded` change for a folder that holds one bundle and nothing else, its config held in memory. */
+export const givenBundle = (inputs: GivenBundle): EngineChange => ({
+	_tag: "FolderAdded",
+	folder: singleBundleFolder(inputs),
+});
+
+/** A `FolderRemoved` change for the folder {@link givenBundle} added for the bundle at `root`. */
+export const bundleDropped = (root = ROOT): EngineChange => ({ _tag: "FolderRemoved", folder: root });
+
+/** An event at the fixed clock; the tier defaults to `full`, `validate` to the engine's own default. */
 export const eventOf = (
 	changes: ReadonlyArray<EngineChange>,
 	overrides: Partial<Omit<EngineEvent, "changes" | "now">> = {},
@@ -97,9 +111,9 @@ export const TWO_BROKEN_SEED: MemoryFileSystemSeed = {
 
 /**
  * What `run` gives for `inputs`, rendered the way the session renders it, written out by hand: the expectation a
- * pinned bundle's diagnostics are compared with.
+ * bundle's diagnostics are compared with.
  */
-export const directDiagnostics = (inputs: BundleInputs, tier: RevalidateTier) =>
+export const directDiagnostics = (inputs: GivenBundle, tier: RevalidateTier) =>
 	run({
 		root: inputs.root,
 		projectRoot: inputs.projectRoot,

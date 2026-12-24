@@ -8,7 +8,7 @@ import { BUILTIN_CHECKS } from "../../src/checks/registry.js";
 import { makeRunner } from "../../src/checks/runner.js";
 import { makeDocuments } from "../../src/engine/documents.js";
 import type { EngineExtra, EngineShape } from "../../src/engine/Engine.js";
-import { make as makePinned } from "../../src/engine/Engine.js";
+import { makeGivenEngine } from "../../src/engine/Engine.js";
 import type { EngineChange, EventOutcome } from "../../src/engine/events.js";
 import type { LoadedProfile } from "../../src/profiles/load.js";
 import type { ReferenceContext } from "../../src/validate/references.js";
@@ -22,9 +22,10 @@ import {
 	edited,
 	enginePlatform,
 	eventOf,
+	givenBundle,
 	inputsAt,
 	opened,
-	pinned,
+	stepInputs,
 	validatedOf,
 } from "../utils/engine.js";
 import { gatedProfile } from "../utils/profiles.js";
@@ -202,7 +203,7 @@ const CONFIGS = [
 ] as const;
 
 /**
- * What an engine is pinned with: the lint tables a `config` step cycles through (and the `[overrides]` beside each, index
+ * What an engine is given: the lint tables a `config` step cycles through (and the `[overrides]` beside each, index
  * for index), the profile, the types when they are not `sessionConfig()`'s, and the text an `edit` step writes when it is
  * not `textOf`'s.
  */
@@ -215,7 +216,7 @@ interface Setup {
 	readonly text?: typeof textOf;
 }
 
-/** The config `setup` pins at the place `index` of its cycle; the empty lint table with no override when there is none. */
+/** The config `setup` gives at the place `index` of its cycle; the empty lint table with no override when there is none. */
 const configOf = (setup: Setup, index?: number): OkfitConfig => {
 	const overrides = index === undefined ? undefined : setup.overrides?.[index];
 	return {
@@ -269,8 +270,8 @@ const disk = Object.fromEntries(DISK.map((file) => [at(file), textOf(file, 0, DI
 
 const build = (extra: EngineExtra, setup: Setup) =>
 	Effect.gen(function* () {
-		const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS }, { checks: checksOf(), ...extra });
-		yield* committing(engine, [pinned(inputsAt(ROOT, { config: configOf(setup), profile: setup.profile }))]);
+		const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS }, { checks: checksOf(), ...extra });
+		yield* committing(engine, [givenBundle(inputsAt(ROOT, { config: configOf(setup), profile: setup.profile }))]);
 		yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
 		return engine;
 	}).pipe(Effect.provide(enginePlatform(disk)));
@@ -307,7 +308,7 @@ const apply = (engine: EngineShape, setup: Setup, step: Step, minutes: number) =
 				return seenOf(yield* dispatch([closed(at(step.file))], "edit"));
 			case "config":
 				yield* committing(engine, [
-					pinned(inputsAt(ROOT, { config: configOf(setup, step.at), profile: setup.profile })),
+					givenBundle(inputsAt(ROOT, { config: configOf(setup, step.at), profile: setup.profile })),
 				]);
 				return seenOf(yield* dispatch([], "edit"));
 			case "later":
@@ -542,7 +543,7 @@ describe("what the oracle's fuzz does not reach", () => {
 					scope: "document",
 					reads: { cited: EngineFacts.CitedReferences },
 				});
-				const inputs = facts.source("inputs", Option.some(inputsAt(ROOT, { config: sessionConfig() })));
+				const inputs = facts.source("inputs", Option.some(stepInputs(ROOT, { config: sessionConfig() })));
 				const runner = make({
 					facts,
 					documents,
@@ -594,7 +595,7 @@ describe("what the oracle's fuzz does not reach", () => {
 				scope: "document",
 				reads: { document: Facts.Document },
 			});
-			const inputs = facts.source("inputs", Option.some(inputsAt(ROOT, { config: sessionConfig() })));
+			const inputs = facts.source("inputs", Option.some(stepInputs(ROOT, { config: sessionConfig() })));
 			const runner = makeRunner({
 				facts,
 				documents,
@@ -657,7 +658,7 @@ describe("what the oracle's fuzz does not reach", () => {
 						return [];
 					}),
 				});
-				const inputs = facts.source("inputs", Option.some(inputsAt(ROOT, { config: sessionConfig() })));
+				const inputs = facts.source("inputs", Option.some(stepInputs(ROOT, { config: sessionConfig() })));
 				const runner = make({
 					facts,
 					documents,
@@ -702,7 +703,7 @@ describe("what the oracle's fuzz does not reach", () => {
 						reads: { document: Facts.Document },
 						give: ({ file }) => [finding(file ?? "", "field-value-unknown", "from the second")],
 					});
-					const inputs = facts.source("inputs", Option.some(inputsAt(ROOT, { config: sessionConfig() })));
+					const inputs = facts.source("inputs", Option.some(stepInputs(ROOT, { config: sessionConfig() })));
 					const runner = make({
 						facts,
 						documents,

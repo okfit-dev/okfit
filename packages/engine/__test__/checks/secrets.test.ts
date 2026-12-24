@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import type { OkfitConfig } from "@okfit/core";
 import { Effect, FileSystem } from "effect";
-import { make as makePinned } from "../../src/engine/Engine.js";
+import { makeGivenEngine } from "../../src/engine/Engine.js";
 import type { EngineChange } from "../../src/engine/events.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
 import {
@@ -10,9 +10,9 @@ import {
 	edited,
 	enginePlatform,
 	eventOf,
+	givenBundle,
 	inputsAt,
 	opened,
-	pinned,
 	validatedOf,
 } from "../utils/engine.js";
 import { fakeScanner, ruleOf } from "../utils/secrets.js";
@@ -29,13 +29,13 @@ const SEED = {
 	[`${ROOT}/plain.md`]: "# Not a concept\n\nPLANT\n",
 };
 
-const repinned = (tables: Tables = {}) =>
-	pinned(inputsAt(ROOT, { config: { ...sessionConfig(), ...tables }, projectRoot: "/repo" }));
+const regiven = (tables: Tables = {}) =>
+	givenBundle(inputsAt(ROOT, { config: { ...sessionConfig(), ...tables }, projectRoot: "/repo" }));
 
 const started = (tables: Tables = {}) =>
 	Effect.gen(function* () {
-		const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
-		yield* committing(engine, [repinned(tables)]);
+		const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS });
+		yield* committing(engine, [regiven(tables)]);
 		const after = (changes: ReadonlyArray<EngineChange> = [], tier: "edit" | "full" = "full") =>
 			Effect.map(engine.dispatch(eventOf(changes, { validate: [ROOT], tier })), (outcome) => {
 				const found = [...validatedOf(outcome.bundles.get(ROOT)).current.values()]
@@ -113,7 +113,7 @@ describe("the secrets check, through the engine", () => {
 			assert.deepStrictEqual((yield* after()).said, []);
 			assert.lengthOf(fake.made, 0);
 			const lowered = yield* after([
-				repinned({ overrides: { plain: { files: ["**/plain.md"], lint: { secret_detected: "warn" } } } }),
+				regiven({ overrides: { plain: { files: ["**/plain.md"], lint: { secret_detected: "warn" } } } }),
 			]);
 			assert.deepStrictEqual(lowered.said, [secret("a.md", "built-in"), secret("plain.md", "built-in", "warning")]);
 		}).pipe(Effect.provide([enginePlatform(SEED), fake.layer]));

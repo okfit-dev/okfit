@@ -2,10 +2,10 @@ import { assert, describe, it } from "@effect/vitest";
 import { OkfitConfig } from "@okfit/core";
 import { Effect, Layer, Option } from "effect";
 import { describeChecks } from "../../src/checks/status.js";
-import { make as makePinned } from "../../src/engine/Engine.js";
+import { makeGivenEngine } from "../../src/engine/Engine.js";
 import { ProfileResolver } from "../../src/profiles/resolver.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
-import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, inputsAt, pinned } from "../utils/engine.js";
+import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, givenBundle, inputsAt } from "../utils/engine.js";
 import { fixtureBuiltin, gated, probe, resolverOver } from "../utils/profiles.js";
 
 describe("a profile manifest's default severity", { timeout: 60_000 }, () => {
@@ -14,8 +14,8 @@ describe("a profile manifest's default severity", { timeout: 60_000 }, () => {
 	const severityOfLate = (lint: Parameters<typeof sessionConfig>[0]) =>
 		Effect.gen(function* () {
 			const profile = yield* ProfileResolver.use((resolver) => resolver.resolve("probe"));
-			const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
-			yield* committing(engine, [pinned(inputsAt(ROOT, { config: sessionConfig(lint), profile }))]);
+			const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS });
+			yield* committing(engine, [givenBundle(inputsAt(ROOT, { config: sessionConfig(lint), profile }))]);
 			yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
 			const found = (yield* engine.bundleDiagnostics(ROOT)).get("a.md") ?? [];
 			return found.filter((diagnostic) => diagnostic.code === "probe/late").map((diagnostic) => diagnostic.severity);
@@ -49,8 +49,8 @@ describe("a code whose manifest default is off", { timeout: 60_000 }, () => {
 	const eventUnder = (lint: Parameters<typeof sessionConfig>[0]) =>
 		Effect.gen(function* () {
 			const profile = yield* ProfileResolver.use((resolver) => resolver.resolve("fz"));
-			const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
-			yield* committing(engine, [pinned(inputsAt(ROOT, { config: sessionConfig(lint), profile }))]);
+			const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS });
+			yield* committing(engine, [givenBundle(inputsAt(ROOT, { config: sessionConfig(lint), profile }))]);
 			const outcome = yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
 			const found = (yield* engine.bundleDiagnostics(ROOT)).get("a.md") ?? [];
 			return {

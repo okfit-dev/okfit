@@ -3,7 +3,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { Deferred, Effect, Exit, Fiber, FileSystem, Layer, Scope } from "effect";
 import { TestClock } from "effect/testing";
 import type { EngineFolderServices } from "../../src/engine/Engine.js";
-import { makeForFolders } from "../../src/engine/Engine.js";
+import { makeEngineWith } from "../../src/engine/Engine.js";
 import { PROJECT, PROJECT_TREE } from "../fixtures/folders.js";
 import { NO_GIT_CHECKS } from "../utils/engine.js";
 import { macrotask } from "../utils/factGraph.js";
@@ -92,7 +92,7 @@ const makeStall = (...paths: ReadonlyArray<string>) => {
 };
 
 const build = (onLateReadEnd?: () => void) =>
-	makeForFolders({
+	makeEngineWith({
 		disabledChecks: NO_GIT_CHECKS,
 		configReadLimit: LIMIT,
 		...(onLateReadEnd === undefined ? {} : { onLateReadEnd }),
@@ -253,7 +253,7 @@ describe("a folder whose config read does not answer", () => {
 	it.effect("without a limit is waited for as long as it takes", () =>
 		twoProjects(({ a, stall }) =>
 			Effect.gen(function* () {
-				const engine = yield* makeForFolders({ disabledChecks: NO_GIT_CHECKS });
+				const engine = yield* makeEngineWith({ disabledChecks: NO_GIT_CHECKS });
 				stall.armed = true;
 				const sending = yield* Effect.forkChild(send(engine, [added(folderAt(a))]));
 				yield* Deferred.await(stall.arrived);

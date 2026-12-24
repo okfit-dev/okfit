@@ -14,7 +14,16 @@ import type { StepResult } from "./bundleStep.js";
 import type { ConfigAction, ConfigDelta, Rejection, SourceState } from "./configFiles.js";
 import { makeConfigFiles } from "./configFiles.js";
 import type { BundleSources, EngineFolderServices } from "./Engine.js";
-import type { BundleInputs, EngineBundle, EngineChange, FailureSite, FolderInput, FolderState } from "./events.js";
+import type {
+	BundleInputs,
+	EngineBundle,
+	EngineChange,
+	FailureSite,
+	FolderInput,
+	FolderState,
+	GivenFolder,
+	HeldFolder,
+} from "./events.js";
 import { rejectionDiagnostics } from "./render.js";
 import type { FolderRecord, SettledFolder } from "./resolveFolder.js";
 import { pathsOf, resolveFolder } from "./resolveFolder.js";
@@ -27,16 +36,16 @@ import { sameOption } from "./same.js";
  */
 export interface FoldersEnv {
 	readonly facts: FactGraph;
-	/** The services a resolution runs over: the real filesystem, never the overlay. */
-	readonly context: Context.Context<EngineFolderServices>;
+	/** The real filesystem, never the overlay: what a resolution reads. */
+	readonly fs: FileSystem.FileSystem;
+	/** The services a folder's config is found with; `None` for an engine that takes only given folders. */
+	readonly discovery: Option.Option<Context.Context<EngineFolderServices>>;
 	readonly path: Path.Path;
 	readonly migrationTarget: string | undefined;
 	/** What every read of a resolution is waited for through. */
 	readonly reads: BoundedReads;
 	/** The two sources a bundle root owns, created on first use. */
 	readonly sourcesOf: (root: string) => BundleSources;
-	/** Whether a pin owns the root's inputs. */
-	readonly isPinned: (root: string) => boolean;
 	readonly resultOf: (root: string) => Option.Option<StepResult>;
 }
 
@@ -77,7 +86,9 @@ export interface FolderCommit {
 	readonly changes: ReadonlyArray<Change>;
 	/** Roots whose result this commit clears: their derived facts are dropped once the batch has landed. */
 	readonly retired: ReadonlyArray<string>;
-	readonly folders: ReadonlyMap<string, FolderState>;
+	/** Roots this commit gave inputs with an empty project root ({@link BundleInputs.projectRoot}). */
+	readonly withoutProject: ReadonlyArray<string>;
+	readonly folders: ReadonlyMap<string, HeldFolder>;
 	readonly delta: ConfigDelta;
 	/**
 	 * Releases the sources of the folders this event removed and of the config files that left the record (the
@@ -130,16 +141,14 @@ export interface FolderCommit {
 export interface FoldersShape {
 	readonly resolve: (changes: ReadonlyArray<EngineChange>) => Effect.Effect<FolderPlan>;
 	readonly commit: (plan: FolderPlan) => FolderCommit;
-	readonly folder: (key: string) => Option.Option<FolderState>;
+	readonly folder: (key: string) => Option.Option<HeldFolder>;
 	/** Every root a folder reaches, in the order first reached. */
 	readonly reached: () => ReadonlyArray<EngineBundle>;
 	/**
 	 * The folder and entry each folder bundle's inputs are built from, by root: the one that decides (`decidingView`) of the
-	 * folders that hold it `present`. A root only a pin names, or that no folder holds present, is absent.
+	 * folders that hold it `present`. A root that no folder holds present is absent.
 	 */
 	readonly owners: () => ReadonlyMap<string, FolderOwner>;
-	/** A pin on `root` ended: takes the root back for the folders that reach it. `true` when one does. */
-	readonly adopt: (root: string) => boolean;
 	/** Every config file on record as the last commit left it. */
 	readonly configStates: () => ReadonlyArray<SourceState>;
 	/**
@@ -159,6 +168,8 @@ export interface FoldersShape {
 export interface FolderOwner {
 	readonly folder: string;
 	readonly entry: BundleEntry;
+	/** What the folder was given with, when the caller resolved it. */
+	readonly given: GivenFolder | undefined;
 }
 
 /**
@@ -192,12 +203,22 @@ const sameSite = (a: FailureSite, b: FailureSite): boolean => {
  * the path of a config file) and the same site. A folder that fails the same way again keeps its state object, so it is
  * not a change.
  */
-const sameFailure = (a: FolderState, b: FolderState): boolean =>
+const sameFailure = (a: HeldFolder, b: HeldFolder): boolean =>
 	a._tag === "Failed" &&
 	b._tag === "Failed" &&
 	a.error._tag === b.error._tag &&
 	a.error.message === b.error.message &&
 	sameSite(a.site, b.site);
+
+/**
+ * Whether a folder that was resolved again came to what it already was: the same failure, or the very set it was given
+ * before. Either keeps its state object, so it is not a change.
+ */
+const sameFolder = (a: HeldFolder, b: HeldFolder): boolean =>
+	a._tag === "Given" ? b._tag === "Given" && a.set === b.set : sameFailure(a, b);
+
+/** Whether the folder's config was resolved here, and not given. */
+export const isFolderState = (held: HeldFolder): held is FolderState => held._tag !== "Given";
 
 /** What {@link FoldersEnv.reads} knows the look at one config file by. */
 const fileRead = (file: string): string => `file:${file}`;
@@ -221,6 +242,13 @@ const unreadInTime = (folder: string): SettledFolder => ({
 		}),
 		site: { phase: "project-config", path: Option.none(), projectConfig: Option.none(), range: Option.none() },
 	},
+	record: { project: Option.none(), local: Option.none(), reads: new Set(), profiles: [] },
+	lastProject: Option.none(),
+});
+
+/** What a folder given with its set comes to: that set, read from no file, so no config change concerns it. */
+const settledGiven = ({ set }: GivenFolder): SettledFolder => ({
+	state: { _tag: "Given", set },
 	record: { project: Option.none(), local: Option.none(), reads: new Set(), profiles: [] },
 	lastProject: Option.none(),
 });
@@ -254,10 +282,10 @@ export const makeFolders = (env: FoldersEnv): FoldersShape => {
 
 	/** The folders by key, in the order they were added. */
 	const inputs = new Map<string, FolderInput>();
-	const states = new Map<string, FolderState>();
+	const states = new Map<string, HeldFolder>();
 	const records = new Map<string, FolderRecord>();
 	const lastProjects = new Map<string, ProjectConfigFile>();
-	/** The roots whose inputs the folders set: a root a pin owns is never in it. */
+	/** The roots whose inputs the folders set. */
 	const owned = new Set<string>();
 	/** The config record as the last commit left it: what `configStates` answers, whatever a resolution has read since. */
 	let committedStates: ReadonlyArray<SourceState> = [];
@@ -267,7 +295,7 @@ export const makeFolders = (env: FoldersEnv): FoldersShape => {
 	 */
 	const profileRevisions = new Map<string, { readonly digest: string; readonly revision: number }>();
 
-	const folderSources = new Map<string, Source<Option.Option<FolderState>>>();
+	const folderSources = new Map<string, Source<Option.Option<HeldFolder>>>();
 	const configSources = new Map<string, Source<Option.Option<OkfitConfig>>>();
 	const rejectionSources = new Map<string, Source<Option.Option<Rejection>>>();
 	const sourceIn = <A>(held: Map<string, Source<Option.Option<A>>>, name: string, key: string) => {
@@ -303,7 +331,7 @@ export const makeFolders = (env: FoldersEnv): FoldersShape => {
 		const present = new Map<string, [PresentView, ...Array<PresentView>]>();
 		for (const [key] of [...inputs].sort(([, a], [, b]) => (a.order ?? 0) - (b.order ?? 0))) {
 			const state = states.get(key);
-			if (state === undefined || state._tag !== "Resolved") continue;
+			if (state === undefined || state._tag === "Failed") continue;
 			const own = Option.map(state.set.own, (entry) => path.resolve(entry.root));
 			for (const entry of state.set.bundles) {
 				const root = path.resolve(entry.root);
@@ -318,7 +346,7 @@ export const makeFolders = (env: FoldersEnv): FoldersShape => {
 				if (!held.folders.includes(key)) held.folders.push(key);
 				if (entry.access === "read") held.access = "read";
 				if (entry.state !== "present") continue;
-				const view = { folder: key, entry, own: Option.contains(own, root) };
+				const view = { folder: key, entry, own: Option.contains(own, root), given: inputs.get(key)?.given };
 				const views = present.get(root);
 				if (views === undefined) present.set(root, [view]);
 				else views.push(view);
@@ -328,20 +356,22 @@ export const makeFolders = (env: FoldersEnv): FoldersShape => {
 			const held = reached.get(root);
 			if (held === undefined) continue;
 			const decides = decidingView(views);
-			held.present = Option.some({ folder: decides.folder, entry: decides.entry });
+			held.present = Option.some({ folder: decides.folder, entry: decides.entry, given: decides.given });
 			held.entry = decides.entry;
 		}
 		return reached;
 	};
 
-	const inputsFrom = (root: string, entry: BundleEntry): BundleInputs => ({
+	const inputsFrom = (root: string, { entry, given }: FolderOwner): BundleInputs => ({
 		root,
 		projectRoot: entry.projectRoot,
 		config: entry.config,
 		profile: entry.profile,
 		configPath: entry.configPath,
+		// The name a given set has for the bundle is the one its run is recorded under.
+		name: given === undefined || entry.name === "" ? undefined : entry.name,
 		migrationTarget: env.migrationTarget,
-		checkout: entry.checkout,
+		checkout: given?.trust === "caller" ? undefined : entry.checkout,
 		secretsPolicy: entry.secretsPolicy,
 		entryIssues: entry.issues.length,
 	});
@@ -349,7 +379,7 @@ export const makeFolders = (env: FoldersEnv): FoldersShape => {
 	const resolve: FoldersShape["resolve"] = (changes) => {
 		if (!changes.some(isFolderChange)) return Effect.succeed(NO_PLAN);
 		return Effect.gen(function* () {
-			const fs = yield* FileSystem.FileSystem;
+			const { fs } = env;
 			const reads = yield* env.reads.begin;
 			const working = new Map(inputs);
 			const added = new Map<string, FolderInput>();
@@ -411,7 +441,7 @@ export const makeFolders = (env: FoldersEnv): FoldersShape => {
 				actions.push({ _tag: "remove", path: file });
 			};
 			const settledPaths = new Map<string, "same" | "moved" | "stalled">();
-			const worth = (file: string): Effect.Effect<"same" | "moved" | "stalled", never, FileSystem.FileSystem> => {
+			const worth = (file: string): Effect.Effect<"same" | "moved" | "stalled"> => {
 				const known = settledPaths.get(file);
 				if (known !== undefined) return Effect.succeed(known);
 				const onRecord = view.states().some((state) => state.path === file);
@@ -420,7 +450,10 @@ export const makeFolders = (env: FoldersEnv): FoldersShape => {
 					if (onRecord && !(yield* view.differs(file))) return "same" as const;
 					return (yield* fs.exists(file)) ? ("moved" as const) : ("gone" as const);
 					// A file that cannot be read is a file to resolve again: the resolution says why.
-				}).pipe(Effect.catch(() => Effect.succeed("moved" as const)));
+				}).pipe(
+					Effect.catch(() => Effect.succeed("moved" as const)),
+					Effect.provideService(FileSystem.FileSystem, fs),
+				);
 				// The looks get half of the limit, so one that stalls leaves the folders it does not concern time to be read. A
 				// file there was no time or room to look at is resolved again, as one that moved is.
 				return Effect.map(reads.run(fileRead(file), look, 0.5), (found) => {
@@ -460,6 +493,10 @@ export const makeFolders = (env: FoldersEnv): FoldersShape => {
 			const answers = new Map<string, Effect.Success<ReturnType<typeof resolveFolder>>>();
 			yield* reads.each(asked, ([key, folder]) =>
 				Effect.gen(function* () {
+					if (folder.given !== undefined) return;
+					if (Option.isNone(env.discovery)) {
+						return yield* Effect.die(new Error("a folder with no given set needs an engine built by makeEngine"));
+					}
 					const record = records.get(key);
 					if (record !== undefined && [...pathsOf(record)].some((file) => env.reads.isLate(fileRead(file)))) return;
 					// Folders of one project share its file: when it does not answer, one read of it stands for them all.
@@ -472,15 +509,19 @@ export const makeFolders = (env: FoldersEnv): FoldersShape => {
 					const answer = yield* reads.run(
 						folderRead(key),
 						resolveFolder(view, folder, {
-							state: Option.fromNullishOr(states.get(key)),
+							state: Option.filter(Option.fromNullishOr(states.get(key)), isFolderState),
 							lastProject: Option.fromNullishOr(lastProjects.get(key)),
-						}),
+						}).pipe(Effect.provideContext(env.discovery.value)),
 					);
 					if (Option.isSome(answer)) answers.set(key, answer.value);
 				}),
 			);
 			const results = new Map<string, SettledFolder>();
-			for (const [key] of asked) {
+			for (const [key, folder] of asked) {
+				if (folder.given !== undefined) {
+					results.set(key, settledGiven(folder.given));
+					continue;
+				}
 				const answer = answers.get(key);
 				if (answer === undefined) {
 					stalled.add(key);
@@ -507,7 +548,7 @@ export const makeFolders = (env: FoldersEnv): FoldersShape => {
 				stalled: [...stalled],
 				overran: [...stalled].filter((key) => !lateBefore.has(key) && isLate(key)),
 			} satisfies FolderPlan;
-		}).pipe(Effect.provideContext(env.context));
+		});
 	};
 
 	/**
@@ -571,7 +612,7 @@ export const makeFolders = (env: FoldersEnv): FoldersShape => {
 
 	const commit: FoldersShape["commit"] = (plan) => {
 		const changes: Array<Change> = [];
-		const resolvedNow = new Map<string, FolderState>();
+		const resolvedNow = new Map<string, HeldFolder>();
 
 		configFiles.applyAll(plan.actions);
 		const drained = configFiles.drain();
@@ -600,7 +641,7 @@ export const makeFolders = (env: FoldersEnv): FoldersShape => {
 			else lastProjects.delete(key);
 			// A resolution that came to the state already in force keeps its object and publishes nothing.
 			const prior = states.get(key);
-			if (prior === settled.state || (prior !== undefined && sameFailure(prior, settled.state))) continue;
+			if (prior === settled.state || (prior !== undefined && sameFolder(prior, settled.state))) continue;
 			states.set(key, settled.state);
 			resolvedNow.set(key, settled.state);
 			changes.push(FactGraph.set(folderSource(key), Option.some(settled.state)));
@@ -630,16 +671,16 @@ export const makeFolders = (env: FoldersEnv): FoldersShape => {
 			if (!sameOption(facts.current(source), next)) changes.push(FactGraph.set(source, next));
 		}
 
-		// The roots: a root a pin owns keeps its pin; any other root a folder reaches takes the inputs of its entry, and a
-		// root no folder reaches any more loses its inputs and its result (`retired`: the engine releases their sources once
-		// the batch has landed).
-		for (const root of owned) if (env.isPinned(root)) owned.delete(root);
+		// The roots: a root a folder reaches takes the inputs of its entry, and a root no folder reaches any more loses its
+		// inputs and its result (`retired`: the engine releases their sources once the batch has landed).
 		const reached = reach();
 		const retired: Array<string> = [];
+		const withoutProject: Array<string> = [];
 		for (const [root, held] of reached) {
-			if (env.isPinned(root) || Option.isNone(held.present)) continue;
+			if (Option.isNone(held.present)) continue;
 			const sources = env.sourcesOf(root);
-			const next = inputsFrom(root, held.present.value.entry);
+			const next = inputsFrom(root, held.present.value);
+			if (next.projectRoot === "") withoutProject.push(root);
 			const current = facts.current(sources.inputs);
 			owned.add(root);
 			if (Option.isSome(current) && Equal.equals(current.value, next)) continue;
@@ -661,6 +702,7 @@ export const makeFolders = (env: FoldersEnv): FoldersShape => {
 		return {
 			changes,
 			retired,
+			withoutProject,
 			folders: resolvedNow,
 			delta,
 			afterCommit: () => {
@@ -684,7 +726,7 @@ export const makeFolders = (env: FoldersEnv): FoldersShape => {
 				root: held.root,
 				folders: held.folders,
 				access: held.access,
-				entry: Option.some(held.entry),
+				entry: held.entry,
 				loaded: Option.isSome(env.resultOf(held.root)),
 			})),
 		owners: () => {
@@ -693,12 +735,6 @@ export const makeFolders = (env: FoldersEnv): FoldersShape => {
 				if (Option.isSome(held.present)) owners.set(root, held.present.value);
 			}
 			return owners;
-		},
-		adopt: (root) => {
-			const held = reach().get(root);
-			if (held === undefined || Option.isNone(held.present)) return false;
-			owned.add(root);
-			return true;
 		},
 		configStates: () => committedStates,
 		rejectionDiagnostics: (file) => (rejectionSources.has(file) ? facts.getOrThrow(diagnostics.get(file)) : []),

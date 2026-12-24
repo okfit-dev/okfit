@@ -83,7 +83,6 @@ export type { ConfigLocation, ConfigRole, Rejection, SourceState } from "./engin
 export type { Engine, EngineFolderServices, EngineOptions, EngineServices } from "./engine/Engine.js";
 export { makeEngine } from "./engine/Engine.js";
 export type {
-	BundleInputs,
 	BundleOutcome,
 	EngineBundle,
 	EngineChange,

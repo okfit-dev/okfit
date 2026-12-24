@@ -5,7 +5,7 @@ import { RepositoryConfigRefusedError } from "@okfit/profiles";
 import { Effect, Exit, Fiber } from "effect";
 import { BUILTIN_CHECKS } from "../../src/checks/registry.js";
 import type { EngineShape } from "../../src/engine/Engine.js";
-import { make as makePinned } from "../../src/engine/Engine.js";
+import { makeGivenEngine } from "../../src/engine/Engine.js";
 import type { EngineChange } from "../../src/engine/events.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
 import { finding, probe } from "../utils/checks.js";
@@ -15,9 +15,9 @@ import {
 	edited,
 	enginePlatform,
 	eventOf,
+	givenBundle,
 	inputsAt,
 	opened,
-	pinned,
 	validatedOf,
 } from "../utils/engine.js";
 import { testDepth } from "../utils/testDepth.js";
@@ -105,7 +105,7 @@ const checksOf = (stop: Stop): ReadonlyArray<AnyCheck> => {
 	];
 };
 
-const start = (stop: Stop) => makePinned({ disabledChecks: NO_GIT_CHECKS }, { checks: checksOf(stop) });
+const start = (stop: Stop) => makeGivenEngine({ disabledChecks: NO_GIT_CHECKS }, { checks: checksOf(stop) });
 
 const reportOf = (engine: EngineShape, changes: ReadonlyArray<EngineChange>, tier: "edit" | "full") =>
 	Effect.map(engine.dispatch(eventOf(changes, { validate: [ROOT], tier })), (outcome) => {
@@ -135,8 +135,8 @@ describe("the runner against an engine with no history", () => {
 					const engine = yield* start(stop);
 					const open = new Map<string, string>();
 					let config: OkfitConfig = sessionConfig();
-					const pin = () => pinned(inputsAt(ROOT, { config }));
-					yield* reportOf(engine, [pin()], "full");
+					const give = () => givenBundle(inputsAt(ROOT, { config }));
+					yield* reportOf(engine, [give()], "full");
 					for (let step = 0; step < STEPS; step++) {
 						const file = `${ROOT}/${pick([...DISK, ...EXTRA])}`;
 						const text = open.get(file);
@@ -144,7 +144,7 @@ describe("the runner against an engine with no history", () => {
 						let change: EngineChange;
 						if (roll < 0.35) {
 							config = { ...sessionConfig(lint()), overrides: { a: override(), b: override() } };
-							change = pin();
+							change = give();
 						} else if (roll < 0.5 && text !== undefined) {
 							open.delete(file);
 							change = closed(file);
@@ -174,7 +174,7 @@ describe("the runner against an engine with no history", () => {
 								{ validate: "none" },
 							),
 						);
-						const theirs = yield* reportOf(fresh, [pin()], "full");
+						const theirs = yield* reportOf(fresh, [give()], "full");
 						const where = `seed ${seed} step ${step} ${tier} ${change._tag} ${JSON.stringify(config.overrides)}`;
 						assert.deepStrictEqual(ours, theirs, `report, ${where}`);
 						assert.deepStrictEqual(yield* heldBy(engine), yield* heldBy(fresh), `held, ${where}`);

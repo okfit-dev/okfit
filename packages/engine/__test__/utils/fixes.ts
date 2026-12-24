@@ -4,7 +4,7 @@ import { Effect, FileSystem } from "effect";
 import type { LoadedProfile } from "../../src/profiles/load.js";
 import type { BuiltinProfile } from "../../src/profiles/resolver.js";
 import { ROOT, sessionConfig } from "./bundle.js";
-import { inputsAt, pinned } from "./engine.js";
+import { givenBundle, inputsAt } from "./engine.js";
 
 /** What the profile check of {@link fixing} gives: a finding as data, its `fix` whatever a profile may write there. */
 type Given = Readonly<Record<string, unknown>>;
@@ -61,9 +61,9 @@ export const fixing = (
 	};
 };
 
-/** The shared test bundle pinned with `lint` on top of the quiet config, and the rest of `config`. */
-export const pinnedWith = (config: Partial<OkfitConfig>, profile?: Option.Option<LoadedProfile>) =>
-	pinned(
+/** The shared test bundle given with `lint` on top of the quiet config, and the rest of `config`. */
+export const givenWith = (config: Partial<OkfitConfig>, profile?: Option.Option<LoadedProfile>) =>
+	givenBundle(
 		inputsAt(ROOT, {
 			config: { ...sessionConfig(config.lint), ...config, lint: { ...sessionConfig(config.lint).lint } },
 			...(profile === undefined ? {} : { profile }),

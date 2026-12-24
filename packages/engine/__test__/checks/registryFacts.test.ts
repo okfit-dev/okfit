@@ -4,12 +4,12 @@ import { CoreChecks, Facts } from "@okfit/core";
 import { Effect, Option } from "effect";
 import { describeChecksOver } from "../../src/checks/status.js";
 import type { EngineShape } from "../../src/engine/Engine.js";
-import { make as makePinned } from "../../src/engine/Engine.js";
+import { makeGivenEngine } from "../../src/engine/Engine.js";
 import type { EventOutcome } from "../../src/engine/events.js";
 import type { LoadedProfile } from "../../src/profiles/load.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
 import { finding, probe } from "../utils/checks.js";
-import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, inputsAt, pinned } from "../utils/engine.js";
+import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, givenBundle, inputsAt } from "../utils/engine.js";
 
 // The registry's projections of the config: `TypeRules` holds only what today's checks read, and a tag, a scaffold and one
 // namespace's severities each move only what read them. Proved with the engine's own run log (`checkRuns`) over probe
@@ -85,19 +85,19 @@ const base = (over: Partial<OkfitConfig> = {}): OkfitConfig => ({
 	...over,
 });
 
-/** Pins `config`, runs one event of `tier` and answers what it reran. */
+/** Gives the root `config`, runs one event of `tier` and answers what it reran. */
 const started = () =>
 	Effect.gen(function* () {
 		for (const each of [seen.types, seen.tags, seen.scaffolds]) each.length = 0;
-		const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS }, { checks: registry });
-		yield* committing(engine, [pinned(inputsAt(ROOT, { config: base() }))]);
+		const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS }, { checks: registry });
+		yield* committing(engine, [givenBundle(inputsAt(ROOT, { config: base() }))]);
 		const first = yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "edit" }));
 		return { engine, first };
 	});
 
-const repin = (engine: EngineShape, config: OkfitConfig) =>
+const regive = (engine: EngineShape, config: OkfitConfig) =>
 	Effect.gen(function* () {
-		yield* committing(engine, [pinned(inputsAt(ROOT, { config }))]);
+		yield* committing(engine, [givenBundle(inputsAt(ROOT, { config }))]);
 		return ran(yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "edit" })));
 	});
 
@@ -122,11 +122,11 @@ describe("the registry facts", () => {
 		Effect.gen(function* () {
 			const { engine } = yield* started();
 			const config = base({ tags: { alpha: { description: "First, reworded." }, beta: { description: "Second." } } });
-			assert.deepStrictEqual(yield* repin(engine, config), ["tags-watch"]);
+			assert.deepStrictEqual(yield* regive(engine, config), ["tags-watch"]);
 			assert.deepStrictEqual((seen.tags.at(-1) as { tags: unknown }).tags, config.tags);
 			// A tag added is a tag definition too, and still no type rule.
 			assert.deepStrictEqual(
-				yield* repin(engine, base({ tags: { ...config.tags, gamma: { description: "Third." } } })),
+				yield* regive(engine, base({ tags: { ...config.tags, gamma: { description: "Third." } } })),
 				["tags-watch"],
 			);
 		}).pipe(Effect.provide(enginePlatform(SEED))),
@@ -136,7 +136,7 @@ describe("the registry facts", () => {
 		Effect.gen(function* () {
 			const { engine } = yield* started();
 			const required = base({ concepts: { required: [], tags: { required: ["alpha"] } } });
-			assert.deepStrictEqual(yield* repin(engine, required), ["scaffolds-watch", "tags-watch", "types-watch"]);
+			assert.deepStrictEqual(yield* regive(engine, required), ["scaffolds-watch", "tags-watch", "types-watch"]);
 			assert.deepStrictEqual((seen.tags.at(-1) as { required: unknown }).required, ["alpha"]);
 		}).pipe(Effect.provide(enginePlatform(SEED))),
 	);
@@ -150,7 +150,7 @@ describe("the registry facts", () => {
 					Note: { description: "A note." },
 				},
 			});
-			assert.deepStrictEqual(yield* repin(engine, edited), ["scaffolds-watch"]);
+			assert.deepStrictEqual(yield* regive(engine, edited), ["scaffolds-watch"]);
 			const held = seen.scaffolds.at(-1) as Record<string, { _tag: string; success?: { body: string } }>;
 			assert.strictEqual(held.Module?._tag, "Success");
 			assert.strictEqual(held.Module?.success?.body, "# {title}\n\nTwo.\n");
@@ -175,14 +175,14 @@ describe("the registry facts", () => {
 					Note: { description: "A note." },
 				},
 			});
-			assert.deepStrictEqual(yield* repin(engine, described), []);
+			assert.deepStrictEqual(yield* regive(engine, described), []);
 			const requiring = base({
 				types: {
 					Module: { ...described.types?.Module, required: ["resource", "owner"] },
 					Note: { description: "A note." },
 				},
 			});
-			assert.deepStrictEqual(yield* repin(engine, requiring), ["scaffolds-watch", "types-watch"]);
+			assert.deepStrictEqual(yield* regive(engine, requiring), ["scaffolds-watch", "types-watch"]);
 		}).pipe(Effect.provide(enginePlatform(SEED))),
 	);
 
@@ -190,12 +190,12 @@ describe("the registry facts", () => {
 		Effect.gen(function* () {
 			const { engine } = yield* started();
 			const rebuilt = JSON.parse(JSON.stringify(base())) as OkfitConfig;
-			assert.deepStrictEqual(yield* repin(engine, rebuilt), []);
+			assert.deepStrictEqual(yield* regive(engine, rebuilt), []);
 			assert.deepStrictEqual(
-				yield* repin(engine, { ...rebuilt, actors: { agent: "agent:claude" as Actor, humans: [] } }),
+				yield* regive(engine, { ...rebuilt, actors: { agent: "agent:claude" as Actor, humans: [] } }),
 				[],
 			);
-			assert.deepStrictEqual(yield* repin(engine, { ...rebuilt, bundle: { path: "elsewhere" } }), []);
+			assert.deepStrictEqual(yield* regive(engine, { ...rebuilt, bundle: { path: "elsewhere" } }), []);
 		}).pipe(Effect.provide(enginePlatform(SEED))),
 	);
 
@@ -209,7 +209,7 @@ describe("the registry facts", () => {
 					Note: { description: "A note." },
 				},
 			});
-			assert.deepStrictEqual(yield* repin(engine, broken), ["scaffolds-watch", "types-watch"]);
+			assert.deepStrictEqual(yield* regive(engine, broken), ["scaffolds-watch", "types-watch"]);
 			const held = seen.scaffolds.at(-1) as Record<
 				string,
 				{ _tag: string; failure?: { _tag: string; option: string } }
@@ -218,7 +218,7 @@ describe("the registry facts", () => {
 			assert.strictEqual(held.Module?.failure?._tag, "ScaffoldOptionUnknown");
 			assert.strictEqual(held.Module?.failure?.option, "description");
 			assert.strictEqual(held.Note?._tag, "Success");
-			assert.deepStrictEqual(yield* repin(engine, JSON.parse(JSON.stringify(broken)) as OkfitConfig), []);
+			assert.deepStrictEqual(yield* regive(engine, JSON.parse(JSON.stringify(broken)) as OkfitConfig), []);
 		}).pipe(Effect.provide(enginePlatform(SEED))),
 	);
 });
@@ -228,11 +228,11 @@ describe("a profile code's severity is a fact per code, so one namespace's edit 
 		Effect.gen(function* () {
 			const { engine } = yield* started();
 			assert.deepStrictEqual(
-				yield* repin(engine, base({ lint: { ...base().lint, recipes: { missing_photo: "info" } } })),
+				yield* regive(engine, base({ lint: { ...base().lint, recipes: { missing_photo: "info" } } })),
 				["recipes/photos"],
 			);
 			assert.deepStrictEqual(
-				yield* repin(
+				yield* regive(
 					engine,
 					base({ lint: { ...base().lint, recipes: { missing_photo: "info" }, cooking: { burnt: "info" } } }),
 				),
@@ -240,7 +240,7 @@ describe("a profile code's severity is a fact per code, so one namespace's edit 
 			);
 			// A core key moves only the checks that emit it.
 			assert.deepStrictEqual(
-				yield* repin(
+				yield* regive(
 					engine,
 					base({
 						lint: {
@@ -262,13 +262,13 @@ describe("a profile code's severity is a fact per code, so one namespace's edit 
 			const lint = (recipes: Record<string, "off" | "warn">) =>
 				base({ lint: { ...base().lint, recipes, cooking: { burnt: "warn" } } });
 			// One of two codes off: the check still runs, and is told which is off.
-			assert.deepStrictEqual(yield* repin(engine, lint({ missing_photo: "warn", slow_render: "off" })), [
+			assert.deepStrictEqual(yield* regive(engine, lint({ missing_photo: "warn", slow_render: "off" })), [
 				"recipes/photos",
 			]);
 			assert.deepStrictEqual(recipesWatch.offs.at(-1), ["recipes/slow-render"]);
 			// Both off: it is switched off and does not run.
-			assert.deepStrictEqual(yield* repin(engine, lint({ missing_photo: "off", slow_render: "off" })), []);
-			assert.deepStrictEqual(yield* repin(engine, lint({ missing_photo: "warn", slow_render: "off" })), [
+			assert.deepStrictEqual(yield* regive(engine, lint({ missing_photo: "off", slow_render: "off" })), []);
+			assert.deepStrictEqual(yield* regive(engine, lint({ missing_photo: "warn", slow_render: "off" })), [
 				"recipes/photos",
 			]);
 		}).pipe(Effect.provide(enginePlatform(SEED))),
@@ -282,12 +282,12 @@ describe("a profile code's severity is a fact per code, so one namespace's edit 
 				(byFile) => byFile.get("a.md")?.find(({ code }) => code === "recipes/missing-photo")?.severity,
 			);
 			assert.strictEqual(yield* severityOf, "warning");
-			yield* repin(engine, base({ lint: { ...base().lint, recipes: { missing_photo: "info" } } }));
+			yield* regive(engine, base({ lint: { ...base().lint, recipes: { missing_photo: "info" } } }));
 			assert.strictEqual(yield* severityOf, "info");
 			// No setting and no declared default reads as error, as `OkfitConfig.severityFor` says.
-			yield* repin(engine, base({ lint: { ...base().lint, recipes: {} } }));
+			yield* regive(engine, base({ lint: { ...base().lint, recipes: {} } }));
 			assert.strictEqual(yield* severityOf, "error");
-			yield* repin(engine, base({ lint: { ...base().lint, recipes: { missing_photo: "off" } } }));
+			yield* regive(engine, base({ lint: { ...base().lint, recipes: { missing_photo: "off" } } }));
 			assert.isUndefined(yield* severityOf);
 		}).pipe(Effect.provide(enginePlatform(SEED))),
 	);
@@ -332,11 +332,14 @@ describe("the lint keys that set nothing are a fact over the config and the prof
 
 	it.effect("a change of profile alone reruns config-unknown-key, and an edit of a core level does not", () =>
 		Effect.gen(function* () {
-			const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS }, { checks: [CoreChecks.configUnknownKey] });
+			const engine = yield* makeGivenEngine(
+				{ disabledChecks: NO_GIT_CHECKS },
+				{ checks: [CoreChecks.configUnknownKey] },
+			);
 			const config = sessionConfig({ recipes: { missing_photo: "warn" } });
 			const event = (profile: LoadedProfile, held: OkfitConfig) =>
 				Effect.gen(function* () {
-					yield* committing(engine, [pinned(inputsAt(ROOT, { config: held, profile: Option.some(profile) }))]);
+					yield* committing(engine, [givenBundle(inputsAt(ROOT, { config: held, profile: Option.some(profile) }))]);
 					const outcome = yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "edit" }));
 					const messages = ((yield* engine.bundleDiagnostics(ROOT)).get("") ?? []).map(({ message }) => message);
 					return { ran: ran(outcome), messages };

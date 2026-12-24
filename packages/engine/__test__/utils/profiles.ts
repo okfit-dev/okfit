@@ -28,7 +28,7 @@ export const resolverOver = (builtins: ReadonlyArray<BuiltinProfile>): Layer.Lay
 export const testProfiles: Layer.Layer<ProfileResolver> = ProfileResolver.layer({ builtins: BUILTIN_PROFILES });
 
 /**
- * `software-project` as the resolver loads it, for a test that pins a bundle with a profile. Each run builds a resolver of
+ * `software-project` as the resolver loads it, for a test that gives a bundle a profile. Each run builds a resolver of
  * its own, so call it once per test and reuse the value: two calls are two loaded profiles, which an engine reads as a change.
  */
 export const softwareProject: Effect.Effect<LoadedProfile> = Effect.gen(function* () {
@@ -133,7 +133,7 @@ export const gated = () => {
 	};
 };
 
-/** `fz` as the resolver loads it, once per call: pin the one value in every engine of a comparison. */
+/** `fz` as the resolver loads it, once per call: give the one value in every engine of a comparison. */
 export const gatedProfile: Effect.Effect<LoadedProfile> = Effect.gen(function* () {
 	const resolver = yield* ProfileResolver;
 	return Option.getOrThrow(yield* resolver.resolve("fz"));

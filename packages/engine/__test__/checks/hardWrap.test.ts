@@ -2,7 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import type { OkfitConfig } from "@okfit/core";
 import { Effect, Option } from "effect";
 import { describeChecks } from "../../src/checks/status.js";
-import { make as makePinned } from "../../src/engine/Engine.js";
+import { makeGivenEngine } from "../../src/engine/Engine.js";
 import { applyFixes } from "../../src/fixes/apply.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
 import {
@@ -11,8 +11,8 @@ import {
 	committing,
 	enginePlatform,
 	eventOf,
+	givenBundle,
 	inputsAt,
-	pinned,
 	validatedOf,
 } from "../utils/engine.js";
 import { entryOf } from "../utils/entry.js";
@@ -33,9 +33,9 @@ const FILES = ["a.md", "gen/b.md", "index.md", "plain.md"];
 
 const validated = (tables: Partial<OkfitConfig>) =>
 	Effect.gen(function* () {
-		const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
+		const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS });
 		const config = { ...sessionConfig(), ...tables };
-		yield* committing(engine, [pinned(inputsAt(ROOT, { config, projectRoot: "/repo" }))]);
+		yield* committing(engine, [givenBundle(inputsAt(ROOT, { config, projectRoot: "/repo" }))]);
 		const outcome = yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
 		return {
 			engine,

@@ -10,11 +10,11 @@ import {
 	describeConfigStates,
 } from "../../src/checks/status.js";
 import type { Rejection, SourceState } from "../../src/engine/configFiles.js";
-import { make as makePinned } from "../../src/engine/Engine.js";
+import { makeGivenEngine } from "../../src/engine/Engine.js";
 import type { LoadedProfile } from "../../src/profiles/load.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
 import { probe } from "../utils/checks.js";
-import { NOW, NO_GIT_CHECKS, committing, enginePlatform, eventOf, inputsAt, pinned } from "../utils/engine.js";
+import { NOW, NO_GIT_CHECKS, committing, enginePlatform, eventOf, givenBundle, inputsAt } from "../utils/engine.js";
 import { softwareProject } from "../utils/profiles.js";
 
 const DEFAULTS: OkfitConfig = OkfitConfig.DEFAULTS;
@@ -404,8 +404,8 @@ describe("Engine.checkStatus", () => {
 
 	it.effect("describes the registry over the root's config and profile, with no last run before one", () =>
 		Effect.gen(function* () {
-			const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
-			// A root nobody pinned: the defaults, no profile, and nothing has run.
+			const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS });
+			// A root no folder reaches: the defaults, no profile, and nothing has run.
 			const unknown = yield* engine.checkStatus("/nowhere");
 			assert.deepStrictEqual(
 				unknown.map((entry) => entry.id),
@@ -413,7 +413,7 @@ describe("Engine.checkStatus", () => {
 					(entry) => entry.id,
 				),
 			);
-			yield* committing(engine, [pinned(inputsAt(ROOT, { config: sessionConfig() }))]);
+			yield* committing(engine, [givenBundle(inputsAt(ROOT, { config: sessionConfig() }))]);
 			const before = yield* engine.checkStatus(ROOT);
 			assert.isTrue(before.every((entry) => entry.last_run === undefined));
 			assert.strictEqual(entryOf(before, "untracked").status, "disabled-by-front-end");
@@ -431,8 +431,8 @@ describe("Engine.checkStatus", () => {
 				refresh: { maxAge: Duration.minutes(10) },
 			});
 			const later = probe({ id: "later", code: "footnote-undefined", scope: "bundle", reads: {}, status: "planned" });
-			const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS }, { checks: [aged.check, later.check] });
-			yield* committing(engine, [pinned(inputsAt(ROOT, { config: sessionConfig() }))]);
+			const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS }, { checks: [aged.check, later.check] });
+			yield* committing(engine, [givenBundle(inputsAt(ROOT, { config: sessionConfig() }))]);
 			yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
 
 			const first = yield* engine.checkStatus(ROOT);

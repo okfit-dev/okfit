@@ -3,7 +3,7 @@ import type { MemoryFileSystemFaults } from "@effected/memfs";
 import { MemoryFileSystem } from "@effected/memfs";
 import { Bundle, OkfitConfig } from "@okfit/core";
 import { Deferred, Effect, Fiber, FileSystem, Option } from "effect";
-import { make as makePinned } from "../../src/engine/Engine.js";
+import { makeGivenEngine } from "../../src/engine/Engine.js";
 import type { RenderedDiagnostic } from "../../src/render/sort.js";
 import { UNDECLARED_PROJECT, V02_PROJECT, V03_PROJECT } from "../fixtures/bundles.js";
 import {
@@ -22,35 +22,36 @@ import {
 	committing,
 	edited,
 	enginePlatform,
+	givenBundle,
 	inputsAt,
 	opened,
-	pinned,
 	validating,
 } from "../utils/engine.js";
 import { armableGate } from "../utils/folders.js";
 
-// What a document session over one pinned bundle (the engine's pin and buffer events, a step per revalidation) pins
+// What a document session over one given bundle (folder and buffer events, a step per revalidation) shows
 // beyond bundleLayer.test.ts, run through `dispatch`: buffers, disk changes, supersession, interruption, `configPath`
 // and the migration report.
 
-const make = () => makePinned({ disabledChecks: NO_GIT_CHECKS });
+const make = (migrationTarget?: string) =>
+	makeGivenEngine({ disabledChecks: NO_GIT_CHECKS, ...(migrationTarget === undefined ? {} : { migrationTarget }) });
 const A = `${ROOT}/a.md`;
 const B = `${ROOT}/b.md`;
 const codesOf = (changed: ReadonlyMap<string, ReadonlyArray<{ readonly code: string }>>, file: string) =>
 	changed.get(file)?.map((d) => d.code);
 
-/** An engine with the shared test bundle pinned and nothing validated yet. */
-const pinnedEngine = (overrides: Parameters<typeof inputsAt>[1] = {}) =>
+/** An engine with the shared test bundle in its folder and nothing validated yet. */
+const bundleEngine = (overrides: Parameters<typeof inputsAt>[1] = {}, migrationTarget?: string) =>
 	Effect.gen(function* () {
-		const engine = yield* make();
-		yield* committing(engine, [pinned(inputsAt(ROOT, overrides))]);
+		const engine = yield* make(migrationTarget);
+		yield* committing(engine, [givenBundle(inputsAt(ROOT, overrides))]);
 		return engine;
 	});
 
-describe("a pinned bundle driven as a document session", () => {
+describe("a bundle driven as a document session", () => {
 	it.effect("bundle, graph and signals are None before the first step and fill after it", () =>
 		Effect.gen(function* () {
-			const engine = yield* pinnedEngine();
+			const engine = yield* bundleEngine();
 			assert.isTrue(Option.isNone(yield* engine.bundle(ROOT)));
 			assert.isTrue(Option.isNone(yield* engine.graph(ROOT)));
 			assert.isTrue(Option.isNone(yield* engine.signals(ROOT)));
@@ -67,7 +68,7 @@ describe("a pinned bundle driven as a document session", () => {
 
 	it.effect("a harmless change to B reports nothing, while a breaking change to B reports B (positive control)", () =>
 		Effect.gen(function* () {
-			const engine = yield* pinnedEngine();
+			const engine = yield* bundleEngine();
 			yield* validating(engine);
 			const harmless = yield* validating(engine, [opened(B, moduleConcept("B", "Reworded body, no links."))]);
 			assert.strictEqual(harmless.changed.size, 0);
@@ -78,7 +79,7 @@ describe("a pinned bundle driven as a document session", () => {
 
 	it.effect("closing an unsaved broken document reverts to disk: A -> []", () =>
 		Effect.gen(function* () {
-			const engine = yield* pinnedEngine();
+			const engine = yield* bundleEngine();
 			yield* validating(engine);
 			const broken = yield* validating(engine, [opened(A, moduleConcept("A", "See [C](c.md)."))]);
 			assert.deepStrictEqual(codesOf(broken.changed, "a.md"), ["broken-links"]);
@@ -89,7 +90,7 @@ describe("a pinned bundle driven as a document session", () => {
 
 	it.effect("a file that is not open, whose link target is deleted on disk, is reported", () =>
 		Effect.gen(function* () {
-			const engine = yield* pinnedEngine();
+			const engine = yield* bundleEngine();
 			yield* validating(engine);
 			const fs = yield* FileSystem.FileSystem;
 			yield* fs.remove(B);
@@ -106,7 +107,7 @@ describe("a pinned bundle driven as a document session", () => {
 		const gate = MemoryFileSystem.gate({ path: B, times: 1 });
 		const faults: MemoryFileSystemFaults = { realPath: gate };
 		return Effect.gen(function* () {
-			const engine = yield* pinnedEngine();
+			const engine = yield* bundleEngine();
 			yield* committing(engine, [opened(A, moduleConcept("A", "See [B](b.md)."))]);
 			const older = yield* Effect.forkChild(validating(engine));
 			yield* Deferred.await(gate.arrived);
@@ -129,7 +130,7 @@ describe("a pinned bundle driven as a document session", () => {
 		const { gate, arm, disarm } = armableGate();
 		const faults: MemoryFileSystemFaults = { realPath: gate };
 		return Effect.gen(function* () {
-			const engine = yield* pinnedEngine();
+			const engine = yield* bundleEngine();
 			yield* validating(engine);
 			yield* committing(engine, [opened(A, moduleConcept("A", "See [C](c.md)."))]);
 			arm(B);
@@ -148,19 +149,19 @@ describe("a pinned bundle driven as a document session", () => {
 	});
 });
 
-describe("a pinned bundle's configPath", () => {
+describe("a bundle's configPath", () => {
 	const staleSeed = {
 		...SEED,
 		[`${ROOT}/index.md`]: '---\nokf_version: "0.3"\n---\n\n# Index\n\n- [A](a.md)\n- [B](b.md)\n',
 	};
 	const staleMessage = (overrides: Parameters<typeof inputsAt>[1]) =>
 		Effect.gen(function* () {
-			const engine = yield* pinnedEngine({ config: { ...sessionConfig(), okf_version: "0.2" }, ...overrides });
+			const engine = yield* bundleEngine({ config: { ...sessionConfig(), okf_version: "0.2" }, ...overrides });
 			const { current } = yield* validating(engine);
 			return current.get("")?.find((d) => d.code === "config-okf-version-stale")?.message;
 		}).pipe(Effect.provide(enginePlatform(staleSeed)));
 
-	it.effect("names the config file the pin was given", () =>
+	it.effect("names the config file the bundle was given", () =>
 		Effect.gen(function* () {
 			assert.include(
 				yield* staleMessage({ configPath: "/repo/okfit.toml" }),
@@ -176,9 +177,9 @@ describe("a pinned bundle's configPath", () => {
 	);
 });
 
-describe("a pinned bundle's migration report (#489)", () => {
+describe("a bundle's migration report (#489)", () => {
 	const migrating = (overrides: Parameters<typeof inputsAt>[1] = {}) =>
-		pinnedEngine({ config: OkfitConfig.DEFAULTS, migrationTarget: "0.3", ...overrides });
+		bundleEngine({ config: OkfitConfig.DEFAULTS, ...overrides }, "0.3");
 	type Entries = ReadonlyMap<string, ReadonlyArray<RenderedDiagnostic>>;
 	const migrateOf = (current: Entries, file: string) => (current.get(file) ?? []).filter((d) => d.source === "migrate");
 	const anyMigrate = (current: Entries) => [...current.keys()].filter((file) => migrateOf(current, file).length > 0);
@@ -324,23 +325,23 @@ describe("a pinned bundle's migration report (#489)", () => {
 			Effect.map((value) => ({ value, count: reads.count })),
 		);
 	};
-	const stepped = (overrides: Parameters<typeof inputsAt>[1]) =>
+	const stepped = (migrationTarget?: string) =>
 		Effect.gen(function* () {
-			const engine = yield* pinnedEngine({ config: OkfitConfig.DEFAULTS, ...overrides });
+			const engine = yield* bundleEngine({ config: OkfitConfig.DEFAULTS }, migrationTarget);
 			return anyMigrate((yield* validating(engine)).current);
 		});
 
 	it.effect("without a migrationTarget, or for a current bundle, a step reads no extra Markdown", () =>
 		Effect.gen(function* () {
 			const load = yield* readmeReads(V02_PROJECT, Bundle.load({ root: ROOT }).pipe(Effect.flatMap(() => Effect.void)));
-			const plain = yield* readmeReads(V02_PROJECT, stepped({}));
+			const plain = yield* readmeReads(V02_PROJECT, stepped());
 			assert.deepStrictEqual(plain.value, []);
 			assert.strictEqual(plain.count, load.count);
-			const current = yield* readmeReads(V03_PROJECT, stepped({ migrationTarget: "0.3" }));
+			const current = yield* readmeReads(V03_PROJECT, stepped("0.3"));
 			assert.deepStrictEqual(current.value, []);
 			assert.strictEqual(current.count, load.count);
 			// Control: an older bundle with a target does read it again.
-			const older = yield* readmeReads(V02_PROJECT, stepped({ migrationTarget: "0.3" }));
+			const older = yield* readmeReads(V02_PROJECT, stepped("0.3"));
 			assert.isAbove(older.count, load.count);
 		}),
 	);
@@ -348,7 +349,7 @@ describe("a pinned bundle's migration report (#489)", () => {
 	it.effect("a root index that appears or goes changes the version finding's fix, and the diff republishes it", () =>
 		Effect.gen(function* () {
 			// missing-index off, so the version finding is the only entry on index.md and only its fix differs.
-			const engine = yield* pinnedEngine({ migrationTarget: "0.3" });
+			const engine = yield* bundleEngine({}, "0.3");
 			const first = yield* validating(engine);
 			assert.strictEqual(migrateOf(first.current, "index.md")[0]?.fix, undefined);
 			const withIndex = yield* validating(engine, [opened(INDEX, "# Acme\n")]);
@@ -434,17 +435,19 @@ describe("a pinned bundle's migration report (#489)", () => {
 		}).pipe(Effect.provide(enginePlatform(FIXTURE))),
 	);
 
-	it.effect("a step that follows a buffer declaring 0.3 leaves planMigration None, and a pin needs no step first", () =>
-		Effect.gen(function* () {
-			const without = yield* pinnedEngine({ config: OkfitConfig.DEFAULTS });
-			yield* validating(without);
-			assert.isTrue(Option.isNone(yield* without.planMigration(ROOT, { now: NOW })));
-			const fresh = yield* migrating();
-			assert.isTrue(Option.isSome(yield* fresh.planMigration(ROOT, { now: NOW })));
-			yield* validating(fresh);
-			assert.isTrue(Option.isSome(yield* fresh.planMigration(ROOT, { now: NOW })));
-			yield* validating(fresh, [opened(INDEX, V03_INDEX)]);
-			assert.isTrue(Option.isNone(yield* fresh.planMigration(ROOT, { now: NOW })));
-		}).pipe(Effect.provide(enginePlatform(FIXTURE))),
+	it.effect(
+		"a step that follows a buffer declaring 0.3 leaves planMigration None, and a given bundle needs no step first",
+		() =>
+			Effect.gen(function* () {
+				const without = yield* bundleEngine({ config: OkfitConfig.DEFAULTS });
+				yield* validating(without);
+				assert.isTrue(Option.isNone(yield* without.planMigration(ROOT, { now: NOW })));
+				const fresh = yield* migrating();
+				assert.isTrue(Option.isSome(yield* fresh.planMigration(ROOT, { now: NOW })));
+				yield* validating(fresh);
+				assert.isTrue(Option.isSome(yield* fresh.planMigration(ROOT, { now: NOW })));
+				yield* validating(fresh, [opened(INDEX, V03_INDEX)]);
+				assert.isTrue(Option.isNone(yield* fresh.planMigration(ROOT, { now: NOW })));
+			}).pipe(Effect.provide(enginePlatform(FIXTURE))),
 	);
 });

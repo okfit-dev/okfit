@@ -2,12 +2,12 @@ import { assert, describe, it } from "@effect/vitest";
 import { MarkdownEdit } from "@effected/markdown";
 import type { Diagnostic, OkfitConfig } from "@okfit/core";
 import { Effect, FileSystem, Layer } from "effect";
-import { make as makePinned } from "../../src/engine/Engine.js";
+import { makeGivenEngine } from "../../src/engine/Engine.js";
 import { ProfileResolver } from "../../src/profiles/resolver.js";
 import { SHAPE_CONFIG_TYPES, SHAPE_DOCUMENTS } from "../fixtures/shapes.js";
 import { ROOT, moduleConcept } from "../utils/bundle.js";
 import { NO_GIT_CHECKS, committing, edited, enginePlatform, eventOf, validating } from "../utils/engine.js";
-import { fixing, pinnedWith } from "../utils/fixes.js";
+import { fixing, givenWith } from "../utils/fixes.js";
 
 // `Engine.fixesIn`: the findings of one document that carry a fix, over the text the caller holds. `Engine.fixes`: those of
 // the last validation. A profile's fix is third-party data, cleaned and checked where its finding is admitted.
@@ -18,8 +18,8 @@ const SEED = { [`${ROOT}/a.md`]: A, [`${ROOT}/b.md`]: moduleConcept("B") };
 
 const engineWith = (config: Partial<OkfitConfig>, tier: "edit" | "full" = "full") =>
 	Effect.gen(function* () {
-		const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
-		yield* committing(engine, [pinnedWith(config)]);
+		const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS });
+		yield* committing(engine, [givenWith(config)]);
 		yield* engine.dispatch(eventOf([], { validate: [ROOT], tier }));
 		return engine;
 	});
@@ -73,7 +73,7 @@ describe("Engine.fixesIn", () => {
 			);
 			assert.deepStrictEqual(applied(TEXT, found), [TEXT.replace("## End state", "## Steps\n\n## End state")]);
 			assert.deepStrictEqual(yield* engine.fixesIn(ROOT, FILE, "# No concept\n"), []);
-			yield* committing(engine, [pinnedWith({ ...config, types: { Runbook: { shape: false } } })]);
+			yield* committing(engine, [givenWith({ ...config, types: { Runbook: { shape: false } } })]);
 			assert.deepStrictEqual(yield* engine.fixesIn(ROOT, FILE, TEXT), []);
 		}).pipe(Effect.provide(enginePlatform({ [`${ROOT}/${FILE}`]: TEXT })));
 	});
@@ -88,8 +88,8 @@ describe("Engine.fixesIn", () => {
 
 	it.effect("is empty for a bundle that was never validated", () =>
 		Effect.gen(function* () {
-			const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
-			yield* committing(engine, [pinnedWith({ lint: SPACES })]);
+			const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS });
+			yield* committing(engine, [givenWith({ lint: SPACES })]);
 			assert.deepStrictEqual(yield* engine.fixesIn(ROOT, "a.md", A), []);
 		}).pipe(Effect.provide(enginePlatform(SEED))),
 	);
@@ -147,12 +147,12 @@ describe("Engine.fixes", () => {
 const profileFixes = (
 	run: Parameters<typeof fixing>[0],
 	options?: Parameters<typeof fixing>[1],
-	then: (engine: Effect.Success<ReturnType<typeof makePinned>>) => Effect.Effect<unknown> = () => Effect.void,
+	then: (engine: Effect.Success<ReturnType<typeof makeGivenEngine>>) => Effect.Effect<unknown> = () => Effect.void,
 ) =>
 	Effect.gen(function* () {
 		const profile = yield* ProfileResolver.use((resolver) => resolver.resolve("fx"));
-		const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
-		yield* committing(engine, [pinnedWith({}, profile)]);
+		const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS });
+		yield* committing(engine, [givenWith({}, profile)]);
 		yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
 		const reported = ((yield* engine.bundleDiagnostics(ROOT)).get("a.md") ?? []).length;
 		yield* then(engine);

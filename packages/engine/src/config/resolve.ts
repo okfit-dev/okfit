@@ -79,8 +79,8 @@ export interface ResolvedProjectConfig {
 	readonly profileSources: ReadonlyArray<ProfileSourceNote>;
 	readonly discovered: Option.Option<DiscoveredConfig>;
 	/**
-	 * `discovered`'s path, or `undefined` when no config file was found; what `RunOptions.configPath` and
-	 * `BundleInputs.configPath` take.
+	 * `discovered`'s path, or `undefined` when no config file was found; what `RunOptions.configPath`
+	 * takes.
 	 */
 	readonly configPath: string | undefined;
 	/** Every config file that was loaded, in load order (later overrides earlier). */

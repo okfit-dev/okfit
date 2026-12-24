@@ -3,7 +3,7 @@ import { LINT_CODE_ORDER, OkfitConfig } from "@okfit/core";
 import { Effect, Option, Schema } from "effect";
 import { BUILTIN_CHECKS } from "../../src/checks/registry.js";
 import type { EngineShape } from "../../src/engine/Engine.js";
-import { make as makePinned } from "../../src/engine/Engine.js";
+import { makeGivenEngine } from "../../src/engine/Engine.js";
 import type { EventOutcome } from "../../src/engine/events.js";
 import { loadProfile } from "../../src/profiles/load.js";
 import { UNTRUSTED_LINE_CAP, untrustedLine } from "../../src/render/plainLine.js";
@@ -11,7 +11,7 @@ import type { RenderedDiagnostic } from "../../src/render/sort.js";
 import type { DiagnosticsByFile } from "../../src/session/diff.js";
 import { SHAPE_CONFIG_TYPES, SHAPE_DOCUMENTS, SHAPE_OTHER_DOCUMENTS, SHAPE_OTHER_TYPES } from "../fixtures/shapes.js";
 import { ROOT, sessionConfig } from "../utils/bundle.js";
-import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, inputsAt, opened, pinned } from "../utils/engine.js";
+import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, givenBundle, inputsAt, opened } from "../utils/engine.js";
 import { probe } from "../utils/profiles.js";
 
 // The `shape` check as the engine runs it: each code at its range with its message, a severity, `shape = false`, a
@@ -57,8 +57,8 @@ const shapeFindings = (files: DiagnosticsByFile, root = ROOT) =>
 
 const started = (types = SHAPE_CONFIG_TYPES(), lint: OkfitConfig["lint"] = {}) =>
 	Effect.gen(function* () {
-		const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
-		yield* committing(engine, [pinned(inputsAt(ROOT, { config: configOf(types, lint) }))]);
+		const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS });
+		yield* committing(engine, [givenBundle(inputsAt(ROOT, { config: configOf(types, lint) }))]);
 		const first = yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
 		return { engine, first, files: yield* engine.bundleDiagnostics(ROOT) };
 	});
@@ -78,8 +78,8 @@ const ALL_FILES = Object.keys(SHAPE_DOCUMENTS).sort();
 const unknownKeysOf = (raw: Record<string, unknown>) =>
 	Effect.gen(function* () {
 		const config = OkfitConfig.merge(sessionConfig(), Schema.decodeUnknownSync(OkfitConfig)(raw));
-		const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
-		yield* committing(engine, [pinned(inputsAt(ROOT, { config }))]);
+		const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS });
+		yield* committing(engine, [givenBundle(inputsAt(ROOT, { config }))]);
 		yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
 		const files = yield* engine.bundleDiagnostics(ROOT);
 		return [...files.values()].flat().filter((entry) => entry.code === "config-unknown-key");
@@ -142,8 +142,8 @@ describe("ranges over the file's own text", () => {
 	] as const) {
 		it.effect(`a finding is at the heading's line and character of a file with a BOM and frontmatter: ${name}`, () =>
 			Effect.gen(function* () {
-				const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
-				yield* committing(engine, [pinned(inputsAt(ROOT, { config: configOf(SHAPE_CONFIG_TYPES()) }))]);
+				const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS });
+				yield* committing(engine, [givenBundle(inputsAt(ROOT, { config: configOf(SHAPE_CONFIG_TYPES()) }))]);
 				yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
 				const files = yield* engine.bundleDiagnostics(ROOT);
 				const found = (files.get("bom.md") ?? []).filter((entry) => entry.code.startsWith("shape-"));
@@ -170,8 +170,8 @@ describe("a hostile heading in a message", () => {
 
 	it.effect("passes through the check raw, and the edge's plain line cleans it", () =>
 		Effect.gen(function* () {
-			const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
-			yield* committing(engine, [pinned(inputsAt(ROOT, { config: configOf(SHAPE_CONFIG_TYPES()) }))]);
+			const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS });
+			yield* committing(engine, [givenBundle(inputsAt(ROOT, { config: configOf(SHAPE_CONFIG_TYPES()) }))]);
 			yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
 			const [found] = ((yield* engine.bundleDiagnostics(ROOT)).get("hostile.md") ?? []).filter(
 				(entry) => entry.code === "shape-section-unexpected",
@@ -200,8 +200,8 @@ describe("a type named like a member of Object", () => {
 
 	it.effect("a shape is found for the types that declare one and for no other, whatever the name", () =>
 		Effect.gen(function* () {
-			const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
-			yield* committing(engine, [pinned(inputsAt(ROOT, { config: configOf(types) }))]);
+			const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS });
+			yield* committing(engine, [givenBundle(inputsAt(ROOT, { config: configOf(types) }))]);
 			yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
 			const files = yield* engine.bundleDiagnostics(ROOT);
 			const shaped = (file: string) =>
@@ -347,8 +347,8 @@ describe("the shape check is core's", () => {
 				});
 				assert.strictEqual(profile.code, code);
 				const config = OkfitConfig.merge(sessionConfig(), profile.config);
-				const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
-				yield* committing(engine, [pinned(inputsAt(ROOT, { config, profile: Option.some(profile) }))]);
+				const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS });
+				yield* committing(engine, [givenBundle(inputsAt(ROOT, { config, profile: Option.some(profile) }))]);
 				yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
 				const found = (yield* engine.bundleDiagnostics(ROOT)).get("runbook-ok.md") ?? [];
 				assert.deepStrictEqual(
@@ -367,10 +367,10 @@ describe("the shape check is core's", () => {
 describe("a mounted bundle uses its own shapes", () => {
 	it.effect("two bundles of one engine, each against its own config", () =>
 		Effect.gen(function* () {
-			const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
+			const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS });
 			yield* committing(engine, [
-				pinned(inputsAt(ROOT, { config: configOf(SHAPE_CONFIG_TYPES()) })),
-				pinned(inputsAt(OTHER, { config: configOf(SHAPE_OTHER_TYPES()) })),
+				givenBundle(inputsAt(ROOT, { config: configOf(SHAPE_CONFIG_TYPES()) })),
+				givenBundle(inputsAt(OTHER, { config: configOf(SHAPE_OTHER_TYPES()) })),
 			]);
 			yield* engine.dispatch(eventOf([], { validate: [ROOT, OTHER], tier: "full" }));
 			const own = shapeFindings(yield* engine.bundleDiagnostics(ROOT));
@@ -476,7 +476,7 @@ describe("what a change reruns the shape check for", () => {
 			if (typeof runbook !== "object") return assert.fail("the fixture's Runbook has a shape table");
 			const edited = { ...runbook, extra_sections: "forbid" as const };
 			const outcome = yield* engine.dispatch(
-				eventOf([pinned(inputsAt(ROOT, { config: configOf({ ...types, Runbook: { shape: edited } }) }))], {
+				eventOf([givenBundle(inputsAt(ROOT, { config: configOf({ ...types, Runbook: { shape: edited } }) }))], {
 					validate: [ROOT],
 					tier: "edit",
 				}),
@@ -490,7 +490,7 @@ describe("what a change reruns the shape check for", () => {
 			const { engine } = yield* started();
 			const types = SHAPE_CONFIG_TYPES();
 			const unrelated = yield* engine.dispatch(
-				eventOf([pinned(inputsAt(ROOT, { config: { ...configOf(types), bundle: { path: "elsewhere" } } }))], {
+				eventOf([givenBundle(inputsAt(ROOT, { config: { ...configOf(types), bundle: { path: "elsewhere" } } }))], {
 					validate: [ROOT],
 					tier: "edit",
 				}),
@@ -498,7 +498,11 @@ describe("what a change reruns the shape check for", () => {
 			assert.deepStrictEqual(runs(unrelated), []);
 			const rebuilt = yield* engine.dispatch(
 				eventOf(
-					[pinned(inputsAt(ROOT, { config: { ...configOf(structuredClone(types)), bundle: { path: "elsewhere" } } }))],
+					[
+						givenBundle(
+							inputsAt(ROOT, { config: { ...configOf(structuredClone(types)), bundle: { path: "elsewhere" } } }),
+						),
+					],
 					{
 						validate: [ROOT],
 						tier: "edit",
@@ -510,7 +514,7 @@ describe("what a change reruns the shape check for", () => {
 			const required = yield* engine.dispatch(
 				eventOf(
 					[
-						pinned(
+						givenBundle(
 							inputsAt(ROOT, {
 								config: {
 									...configOf({ ...types, Runbook: { ...types.Runbook, required: ["title"] } }),
@@ -530,10 +534,13 @@ describe("what a change reruns the shape check for", () => {
 		Effect.gen(function* () {
 			const { engine } = yield* started();
 			const outcome = yield* engine.dispatch(
-				eventOf([pinned(inputsAt(ROOT, { config: configOf(SHAPE_CONFIG_TYPES(), { shape_section_order: "warn" }) }))], {
-					validate: [ROOT],
-					tier: "edit",
-				}),
+				eventOf(
+					[givenBundle(inputsAt(ROOT, { config: configOf(SHAPE_CONFIG_TYPES(), { shape_section_order: "warn" }) }))],
+					{
+						validate: [ROOT],
+						tier: "edit",
+					},
+				),
 			);
 			assert.deepStrictEqual(runs(outcome), ALL_FILES);
 		}).pipe(Effect.provide(enginePlatform(SEED))),

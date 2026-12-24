@@ -177,7 +177,7 @@ export const makeSecrets = (env: SecretsEnv): Secrets => {
 	const slotFor = (root: string, rules: SecretsRules, before: Slot | undefined): Effect.Effect<Slot> =>
 		Effect.gen(function* () {
 			const kept = before?.key;
-			// A bundle pinned with no project has no config to look for.
+			// A bundle with no project root has no config to look for.
 			const config: SecretsConfig =
 				rules.projectRoot === ""
 					? { _tag: "BuiltIn" }

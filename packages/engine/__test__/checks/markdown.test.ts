@@ -3,7 +3,7 @@ import type { OkfitConfig } from "@okfit/core";
 
 import { Effect, Option } from "effect";
 import { describeChecks } from "../../src/checks/status.js";
-import { make as makePinned } from "../../src/engine/Engine.js";
+import { makeGivenEngine } from "../../src/engine/Engine.js";
 import type { EngineChange } from "../../src/engine/events.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
 import {
@@ -12,9 +12,9 @@ import {
 	edited,
 	enginePlatform,
 	eventOf,
+	givenBundle,
 	inputsAt,
 	opened,
-	pinned,
 	validatedOf,
 } from "../utils/engine.js";
 
@@ -33,13 +33,13 @@ const SEED = {
 const TIERS = ["edit", "full"] as const;
 const ON = { markdown: { no_bare_urls: "warn", line_length: "warn" } } as const;
 
-const repinned = (tables: Tables) =>
-	pinned(inputsAt(ROOT, { config: { ...sessionConfig(), ...tables }, projectRoot: "/repo" }));
+const regiven = (tables: Tables) =>
+	givenBundle(inputsAt(ROOT, { config: { ...sessionConfig(), ...tables }, projectRoot: "/repo" }));
 
 const started = (tables: Tables) =>
 	Effect.gen(function* () {
-		const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
-		yield* committing(engine, [repinned(tables)]);
+		const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS });
+		yield* committing(engine, [regiven(tables)]);
 		/** The files the check ran for, and what it reports now, as `file code severity`. */
 		const after = (changes: ReadonlyArray<EngineChange>, tier: "edit" | "full" = "full") =>
 			Effect.map(engine.dispatch(eventOf(changes, { validate: [ROOT], tier })), (outcome) => ({
@@ -120,7 +120,7 @@ describe("the markdown check, through the engine", () => {
 					["the base again", { lint: ON }, ["gen/b.md"]],
 				];
 				for (const [what, tables, expected] of steps)
-					assert.deepStrictEqual((yield* after([repinned(tables)], tier)).ran, expected, what);
+					assert.deepStrictEqual((yield* after([regiven(tables)], tier)).ran, expected, what);
 			}).pipe(Effect.provide(enginePlatform(SEED))),
 		);
 	}

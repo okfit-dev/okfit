@@ -6,7 +6,7 @@ import { GitFixture } from "@effected/git/testing";
 import { SpanCapture } from "@effected/plugin/testing";
 import { Bundle, Diagnostic } from "@okfit/core";
 import { Deferred, Effect, Exit, Fiber, Option } from "effect";
-import { makeForFolders } from "../../src/engine/Engine.js";
+import { makeEngineWith } from "../../src/engine/Engine.js";
 import { runSet } from "../../src/validate/runSet.js";
 import { V02_PROJECT } from "../fixtures/bundles.js";
 import { BROKEN, PROJECT, PROJECT_TREE } from "../fixtures/folders.js";
@@ -22,7 +22,7 @@ import {
 	note,
 } from "../fixtures/folderValidate.js";
 import { sessionConfig } from "../utils/bundle.js";
-import { NOW, NO_GIT_CHECKS, eventOf, inputsAt, pinned } from "../utils/engine.js";
+import { NOW, NO_GIT_CHECKS, eventOf, givenBundle, inputsAt } from "../utils/engine.js";
 import { macrotask } from "../utils/factGraph.js";
 import { added, armableGate, changed, failedOf, folderAt } from "../utils/folders.js";
 import {
@@ -44,7 +44,7 @@ import {
 import { commit, git, initRepo, lsFilesPathspecs, withDir } from "../utils/git.js";
 import { writeTree } from "../utils/set.js";
 
-const build = () => makeForFolders({ disabledChecks: NO_GIT_CHECKS });
+const build = () => makeEngineWith({ disabledChecks: NO_GIT_CHECKS });
 
 /** The run of every entry of the folder's set, as the engine last published it. */
 const setRunOf = (engine: Effect.Success<ReturnType<typeof build>>, dir: string) =>
@@ -350,7 +350,7 @@ describe("the engine validates a folder's bundles", () => {
 	);
 
 	it.effect(
-		"a root that the last folder stops reaching loses its inputs, result, findings and refusal; a root a pin holds keeps them",
+		"a root that the last folder stops reaching loses its inputs, result, findings and refusal; a root another folder holds keeps them",
 		() =>
 			withDir("okfit-fv-refused-", (dir) =>
 				Effect.gen(function* () {
@@ -364,9 +364,9 @@ describe("the engine validates a folder's bundles", () => {
 						git(checkout, ["config", "core.fsmonitor", "/bin/false"]);
 					});
 					const engine = yield* build();
-					// The own bundle is pinned; the checkout's `infra` is the folder's alone, and its step is refused.
+					// The own bundle has a folder of its own as well; the checkout's `infra` is the folder's alone, and its step is refused.
 					yield* engine.dispatch(
-						eventOf([pinned(inputsAt(okf, { projectRoot: dir, config: sessionConfig() }))], { validate: "none" }),
+						eventOf([givenBundle(inputsAt(okf, { projectRoot: dir, config: sessionConfig() }))], { validate: "none" }),
 					);
 					const { outcome } = yield* addAndValidateAll(engine, dir);
 					assert.strictEqual(outcome.bundles.get(infra)?._tag, "Refused");
@@ -390,10 +390,11 @@ describe("the engine validates a folder's bundles", () => {
 					const after = yield* heldNodes(engine);
 					// Nothing the engine holds names the root the folder reached alone, the folder, or a config file it read.
 					assert.deepStrictEqual(
-						after.filter((node) => node.includes(infra) || /^(folder|setFindings|config:|rejection)/.test(node)),
-						[],
+						after.filter((node) => node.includes(infra) || /^(folder|setFindings|config:|rejection)/.test(node)).sort(),
+						// The other folder's own, which stays.
+						[`folder:${okf}`, `setFindings:${okf}`],
 					);
-					// The pinned root keeps its inputs, its result and what derives from it.
+					// The root the other folder reaches keeps its inputs, its result and what derives from it.
 					for (const node of [`inputs:${okf}`, `result:${okf}`, `rendered[${okf}]`, `byFile[${okf}]`]) {
 						assert.include(after, node);
 					}
@@ -559,7 +560,7 @@ describe("the engine validates a folder's bundles", () => {
 				const scenario = (untracked: boolean, tier: "edit" | "full") => {
 					const probe = askingGit(true);
 					return Effect.gen(function* () {
-						const engine = yield* makeForFolders(untracked ? {} : { disabledChecks: NO_GIT_CHECKS });
+						const engine = yield* makeEngineWith(untracked ? {} : { disabledChecks: NO_GIT_CHECKS });
 						yield* committing(engine, [added(folderAt(dir))]);
 						const roots = (yield* engine.bundles()).map((bundle) => bundle.root);
 						yield* validating(engine, roots, tier);
@@ -583,7 +584,7 @@ describe("the engine validates a folder's bundles", () => {
 		return withDir("okfit-fv-", (dir) =>
 			Effect.gen(function* () {
 				yield* writeTree(dir, PROJECT_TREE);
-				const engine = yield* makeForFolders({});
+				const engine = yield* makeEngineWith({});
 				const kit = join(dir, "bundles/shared/kit");
 				const asked = () => probe.asked.length;
 
@@ -622,7 +623,7 @@ describe("the engine validates a folder's bundles", () => {
 		return withDir("okfit-fv-", (dir) =>
 			Effect.gen(function* () {
 				yield* writeTree(dir, PROJECT_TREE);
-				const engine = yield* makeForFolders({});
+				const engine = yield* makeEngineWith({});
 				const { roots } = yield* addAndValidateAll(engine, dir);
 				const findings = `setFindings:${dir}`;
 				assert.deepStrictEqual(
@@ -807,74 +808,19 @@ describe("the engine validates a folder's bundles", () => {
 		).pipe(Effect.provide(platformOver())),
 	);
 
-	it.effect("a root a pin owns keeps the pin's result in the folder's run", () =>
-		withDir("okfit-fv-", (dir) =>
-			Effect.gen(function* () {
-				const broken = note("", "See [gone](missing.md).");
-				yield* writeTree(dir, {
-					...PROJECT_TREE,
-					"bundles/shared/kit/idea.md": broken,
-					"bundles/shared/patterns/idea.md": broken,
-				});
-				const engine = yield* build();
-				const kit = join(dir, "bundles/shared/kit");
-				const patterns = join(dir, "bundles/shared/patterns");
-				yield* committing(engine, [added(folderAt(dir))]);
-				const config = sessionConfig({ broken_links: "off" });
-				yield* engine.dispatch(
-					eventOf([pinned(inputsAt(kit, { projectRoot: dir, config }))], { validate: [kit, patterns], tier: "full" }),
-				);
-
-				const run = yield* setRunOf(engine, dir);
-				const pin = Option.getOrThrow(yield* engine.result(kit));
-				const mine = Option.getOrThrow(runNamed(run, "kit").result);
-				assert.strictEqual(mine.bundle, pin.bundle);
-				assert.deepStrictEqual(mine.report.lint, pin.report.lint);
-				assert.notInclude(lintCodesOf(run, "kit"), "broken-links");
-				// Control: the folder's own config reports the same broken link in the bundle it owns.
-				assert.include(lintCodesOf(run, "patterns"), "broken-links");
-			}),
-		).pipe(Effect.provide(platformOver())),
-	);
-
-	it.effect("validating only a pinned bundle that declares a reference loads no folder set", () => {
-		const calls: Array<string> = [];
-		const reads = (root: string) => calls.filter((call) => call === `open ${join(root, "index.md")}`).length;
-		return withDir("okfit-fv-", (dir) =>
-			Effect.gen(function* () {
-				yield* writeTree(dir, SET_TREE);
-				const engine = yield* build();
-				const aa = join(dir, "cc/aa");
-				const bb = join(dir, "cc/bb");
-				yield* committing(engine, [added(folderAt(dir))]);
-
-				// Control: not pinned, `aa` declares a reference, so `bb` is loaded: it is read though not validated.
-				calls.length = 0;
-				yield* validating(engine, [aa], "full");
-				assert.strictEqual(reads(bb), 1);
-
-				yield* engine.dispatch(eventOf([pinned(inputsAt(aa, { projectRoot: dir }))], { validate: "none" }));
-				calls.length = 0;
-				const outcome = yield* validating(engine, [aa], "full");
-				assert.strictEqual(outcome.bundles.get(aa)?._tag, "Validated");
-				assert.deepStrictEqual([reads(aa), reads(bb), reads(join(dir, "okf"))], [1, 0, 0]);
-			}),
-		).pipe(Effect.provide(recordingPlatform(calls)));
-	});
-
-	it.effect("a pinned bundle whose first step failed runs again after a folder change", () =>
+	it.effect("a bundle whose first step failed runs again after a folder change", () =>
 		withDir("okfit-fv-", (dir) =>
 			Effect.gen(function* () {
 				yield* writeTree(dir, PROJECT_TREE);
 				const engine = yield* build();
-				const root = join(dir, "pinned");
+				const root = join(dir, "apart");
 				const first = yield* engine.dispatch(
-					eventOf([pinned(inputsAt(root, { projectRoot: dir }))], { validate: [root], tier: "full" }),
+					eventOf([givenBundle(inputsAt(root, { projectRoot: dir }))], { validate: [root], tier: "full" }),
 				);
 				assert.strictEqual(first.bundles.get(root)?._tag, "Failed");
 				assert.isTrue(Option.isNone(yield* engine.result(root)));
 
-				yield* writeTree(dir, { "pinned/index.md": "# Pinned\n" });
+				yield* writeTree(dir, { "apart/index.md": "# Apart\n" });
 				const outcome = yield* engine.dispatch(eventOf([added(folderAt(dir))], { tier: "full" }));
 				assert.strictEqual(outcome.bundles.get(root)?._tag, "Validated");
 			}),
@@ -967,7 +913,7 @@ describe("the engine validates a folder's bundles", () => {
 		return withDir("okfit-fv-", (dir) =>
 			Effect.gen(function* () {
 				yield* writeTree(dir, LOCAL_REFERENCE_TREE);
-				const engine = yield* makeForFolders({});
+				const engine = yield* makeEngineWith({});
 				const aa = join(dir, "aa");
 				yield* committing(engine, [added(folderAt(dir))]);
 				yield* validating(engine, [aa], "edit");
@@ -1124,7 +1070,7 @@ describe("planMigration of a folder bundle", () => {
 			Effect.gen(function* () {
 				yield* writeTree(dir, OLDER_TREE);
 				const okf = join(dir, "okf");
-				const targeted = yield* makeForFolders({ disabledChecks: NO_GIT_CHECKS, migrationTarget: "0.3" });
+				const targeted = yield* makeEngineWith({ disabledChecks: NO_GIT_CHECKS, migrationTarget: "0.3" });
 				yield* addAndValidateAll(targeted, dir);
 				const plan = Option.getOrThrow(yield* targeted.planMigration(okf, { now: NOW }));
 				assert.deepStrictEqual(
@@ -1135,7 +1081,7 @@ describe("planMigration of a folder bundle", () => {
 				const untargeted = yield* build();
 				yield* addAndValidateAll(untargeted, dir);
 				assert.isTrue(Option.isNone(yield* untargeted.planMigration(okf, { now: NOW })));
-				// A root no folder reaches and no pin names has no inputs, so nothing to plan either.
+				// A root no folder reaches has no inputs, so nothing to plan either.
 				assert.isTrue(Option.isNone(yield* targeted.planMigration(join(dir, "elsewhere"), { now: NOW })));
 			}),
 		).pipe(Effect.provide(platformOver())),
