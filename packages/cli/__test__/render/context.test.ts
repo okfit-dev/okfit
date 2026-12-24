@@ -378,6 +378,8 @@ describe("humanContext check block", () => {
 				"check disabled-by-front-end: disabled-by-front-end",
 				"check profile-code-disallowed: profile-code-disallowed",
 				"check checkout-untrusted: checkout-untrusted",
+				"check rule-code-disallowed: rule-code-disallowed",
+				"check rule-code-untrusted: rule-code-untrusted",
 			],
 		);
 		assert.include(lines, "checks: 1 implemented");

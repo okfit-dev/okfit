@@ -3,10 +3,11 @@ import { OWN, note } from "../folderValidate.js";
 /**
  * The project file of {@link PARITY_SET_FILES}: an own bundle `okf` and a `kind = "path"` checkout `cc` that declares
  * four bundles: `aa` and `bb` are good, `bad` has a config that is not TOML (it is `invalid`), and `ghost` has no
- * directory (it is `not-mounted`).
+ * directory (it is `not-mounted`). Of its two modules of markdown rules `gone` is not there (`markdown-rules-unloadable`)
+ * and `held` may not run (`markdown-rules-skipped`).
  */
 const PARITY_SET_PROJECT =
-	'[bundle]\npath = "okf"\nprofile = "none"\n\n[profiles]\nallow_code = false\n\n[checkouts.cc]\nrepo = "o/n"\npath = "cc"\nkind = "path"\nbundles = ["aa", "bb", "bad", "ghost"]\n';
+	'[lint.markdown]\nno_todo = "warn"\n\n[markdown.custom_rules.gone]\nmodule = "rules/gone.js"\nfiles = ["**/*.md"]\n\n[markdown.custom_rules.held]\nmodule = "rules/held.js"\nfiles = ["**/*.md"]\n\n[bundle]\npath = "okf"\nprofile = "none"\n\n[profiles]\nallow_code = false\n\n[checkouts.cc]\nrepo = "o/n"\npath = "cc"\nkind = "path"\nbundles = ["aa", "bb", "bad", "ghost"]\n';
 
 /** The git-ignored local file of {@link PARITY_SET_FILES}: it declares a bundle, `extra`, the project file does not. */
 const PARITY_SET_LOCAL = '[bundles.extra]\npath = "extra"\n';
@@ -19,6 +20,7 @@ const PARITY_SET_LOCAL = '[bundles.extra]\npath = "extra"\n';
  */
 export const PARITY_SET_FILES: Readonly<Record<string, string>> = {
 	"okfit.toml": PARITY_SET_PROJECT,
+	"rules/held.js": "throw new Error(\"never imported\");\n",
 	"okf/index.md": '---\nokf_version: "0.3"\n---\n\n# Index\n',
 	"okf/idea.md": note("", "See [gone](missing.md)."),
 	// `aa` names a profile of a contract this okfit does not support: `profile-contract-unsupported` on its config.

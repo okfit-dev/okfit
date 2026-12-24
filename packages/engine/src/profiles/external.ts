@@ -278,7 +278,14 @@ const readText = (base: string, real: string, max: number, what: string) =>
 				: Effect.succeed(new TextDecoder("utf-8").decode(read.bytes)),
 		),
 		Effect.mapError((error) =>
-			error instanceof Stop ? error : new Stop({ message: `${what} could not be read (${errorReason(error)})` }),
+			error instanceof Stop
+				? error
+				: new Stop({
+						message:
+							error._tag === "PlatformError" && error.reason._tag === "NotFound"
+								? `${what} does not exist`
+								: `${what} could not be read (${errorReason(error)})`,
+					}),
 		),
 	);
 
