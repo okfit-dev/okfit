@@ -41,39 +41,61 @@ const opened = (root: string) =>
 		return { answer, read };
 	});
 
-describe("the root an answer was read from (#686)", () => {
-	it.effect("is named by every tool and resource, so work in a second worktree is seen not to be what was read", () =>
-		Effect.gen(function* () {
-			const main = yield* copyFixtureProject("project");
-			git(main, "init", "-q");
-			git(main, "add", "-A");
-			git(main, "commit", "-qm", "start");
-			// The agent works here, on a concept that only this worktree has; the server was started in `main`.
-			const linked = join(main, ".worktrees", "lane");
-			git(main, "worktree", "add", "-q", linked);
-			writeFileSync(join(linked, "bundle", "metrics", "draft.md"), "---\ntype: Metric\ntitle: Draft\n---\n\n# Draft\n");
-			const { answer, read } = yield* opened(main);
-			const own = { project_root: main, bundle_root: join(main, "bundle") };
+/** A server started in `main`, and the worktree `linked` of the same repository, where the agent wrote `metrics/draft`. */
+const twoWorktrees = Effect.gen(function* () {
+	const main = yield* copyFixtureProject("project");
+	git(main, "init", "-q");
+	git(main, "add", "-A");
+	git(main, "commit", "-qm", "start");
+	const linked = join(main, ".worktrees", "lane");
+	git(main, "worktree", "add", "-q", linked);
+	writeFileSync(join(linked, "bundle", "metrics", "draft.md"), "---\ntype: Metric\ntitle: Draft\n---\n\n# Draft\n");
+	return { linked, main, own: { project_root: main, bundle_root: join(main, "bundle") }, ...(yield* opened(main)) };
+});
 
-			for (const [tool, args] of [
-				["describe_vocabulary", {}],
-				["list_concepts", {}],
-				["get_concept", { id: "metrics/revenue" }],
-				["concept_neighbors", { id: "metrics/revenue" }],
-				["stale_report", { now: NOW }],
-				["apply_migration_fixes", { target: "0.3", dry_run: true }],
-				["lint_text", { text: "# T\n", path: "bundle/metrics/draft.md" }],
-			] as const) {
-				assert.deepStrictEqual(rootsOf(yield* answer(tool, args)), own, tool);
-			}
+describe("the root an answer was read from (#686)", () => {
+	for (const [tool, args] of [
+		["describe_vocabulary", {}],
+		["list_concepts", {}],
+		["get_concept", { id: "metrics/revenue" }],
+		["concept_neighbors", { id: "metrics/revenue" }],
+		["stale_report", { now: NOW }],
+		["apply_migration_fixes", { target: "0.3", dry_run: true }],
+		["lint_text", { text: "# T\n", path: "bundle/metrics/draft.md" }],
+	] as const) {
+		it.effect(`${tool} names the server's worktree, not the one the agent works in`, () =>
+			Effect.gen(function* () {
+				const { answer, own } = yield* twoWorktrees;
+				assert.deepStrictEqual(rootsOf(yield* answer(tool, args)), own);
+			}).pipe(Effect.scoped),
+		);
+	}
+
+	it.effect("the reports and list_bundles name it as the CLI does", () =>
+		Effect.gen(function* () {
+			const { answer, main, own } = yield* twoWorktrees;
 			assert.strictEqual((yield* answer("list_bundles", {})).project_root, main);
+			for (const tool of ["validate_bundle", "stale_report"]) {
+				const report = (yield* answer(tool, { all: true, now: NOW })) as { readonly root?: unknown };
+				assert.strictEqual(report.root, own.bundle_root, tool);
+			}
+		}).pipe(Effect.scoped),
+	);
+
+	it.effect("the resources name it beside their text", () =>
+		Effect.gen(function* () {
+			const { main, own, read } = yield* twoWorktrees;
 			for (const uri of ["okf://index", "okf://concept/metrics/revenue"]) {
 				const { contents } = yield* read(uri);
 				assert.deepStrictEqual(rootsOf(contents[0]?._meta ?? {}), own, uri);
 			}
 			assert.strictEqual(JSON.parse((yield* read("okf://bundles")).contents[0]?.text ?? "").project_root, main);
+		}).pipe(Effect.scoped),
+	);
 
-			// The answer that would otherwise read as "you have not written it": it says where it looked.
+	it.effect("a concept that only the other worktree has is not found, and the answer says where it looked", () =>
+		Effect.gen(function* () {
+			const { answer, linked, own } = yield* twoWorktrees;
 			for (const tool of ["get_concept", "concept_neighbors"]) {
 				const missed = yield* answer(tool, { id: "metrics/draft" });
 				assert.strictEqual(missed.ok, false, tool);

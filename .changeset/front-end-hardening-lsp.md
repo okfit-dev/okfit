@@ -16,4 +16,4 @@
 * `shutdown` is answered within ten seconds whatever is still running.
 * A slow read of a config no longer replaces what a later change of it gave.
 * A workspace folder that is removed and added again at once stays served.
-* When two workspace folders share a config file, its diagnostic follows the folder that was added or removed last. It could stay on the file until the next save.
+* When two workspace folders share a config file, its diagnostic is up to date again as soon as one of them is added or removed. It could stay on the file until the next save.
