@@ -132,8 +132,13 @@ export interface WindowEngine {
 		readonly accepted: ReadonlyArray<string>;
 		readonly rejected: ReadonlyArray<string>;
 	}>;
-	/** Drops a workspace folder and, with it, the bundle roots no other folder reaches. Takes its turn after a running folder operation; never interrupted part-way. */
-	readonly remove: (folder: string) => Effect.Effect<void>;
+	/**
+	 * Drops a workspace folder and, with it, the bundle roots no other folder reaches. Takes its turn after a running
+	 * folder operation; never interrupted part-way. `unless` is asked in that turn, as one step with the removal: when it
+	 * answers `true` the folder stays. A folder that came back while its removal waited is kept this way, and one that comes
+	 * back later is put back by the `resolve` that follows, which takes its turn after this.
+	 */
+	readonly remove: (folder: string, unless?: Effect.Effect<boolean>) => Effect.Effect<void>;
 	/** What a workspace folder resolves to now; `None` for a folder the engine does not know. */
 	readonly folder: (folder: string) => Effect.Effect<Option.Option<FolderState>>;
 	/**
@@ -316,8 +321,14 @@ export const makeWindowEngine = (): Effect.Effect<WindowEngine, never, EngineFol
 		return {
 			resolve,
 			profileFiles,
-			remove: (folder) =>
-				exclusive(Effect.asVoid(Effect.andThen(commit([{ _tag: "FolderRemoved", folder }]), forgetLeft))),
+			remove: (folder, unless = Effect.succeed(false)) =>
+				exclusive(
+					Effect.gen(function* () {
+						if (yield* unless) return;
+						yield* commit([{ _tag: "FolderRemoved", folder }]);
+						yield* forgetLeft;
+					}),
+				),
 			folder: (folder) => engine.folder(folder),
 			configChanged: (changed, removed, asked = []) =>
 				exclusive(

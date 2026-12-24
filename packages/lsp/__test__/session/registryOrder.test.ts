@@ -130,3 +130,72 @@ describe("a resolution older than a config change (#634)", () => {
 		}).pipe(Effect.scoped, Effect.provide(platform)),
 	);
 });
+
+describe("a folder removed and added again while it is resolved (#635)", () => {
+	/** Whether the window and the registry agree on `root`. */
+	const agreed = (root: string, registry: { readonly folders: Effect.Effect<ReadonlyArray<string>> }) =>
+		Effect.gen(function* () {
+			const inWindow = Option.isSome(yield* (rig.window as WindowEngine).folder(root));
+			return [(yield* registry.folders).includes(root), inWindow];
+		});
+
+	it.effect("stays in the window when the removal the first resolution asks for comes last", () =>
+		Effect.gen(function* () {
+			const { root, registry, alpha } = yield* setup;
+			const resolved = gateAt("resolved");
+			const first = yield* Effect.forkChild(registry.refreshFolder(root), { startImmediately: true });
+			yield* Deferred.await(resolved.arrived);
+			yield* registry.removeFolders([root]);
+			assert.deepStrictEqual(yield* agreed(root, registry), [false, false], "control: the folder is gone from both");
+			// The first resolution finds its folder gone, and is held on its way to take it out of the window.
+			const removal = gateAt("remove");
+			yield* Deferred.succeed(resolved.release, undefined);
+			yield* Deferred.await(removal.arrived);
+			yield* registry.addFolders([root]);
+			assert.isTrue(Option.isSome(yield* registry.sessionFor(alpha)));
+			yield* Deferred.succeed(removal.release, undefined);
+			yield* Fiber.join(first);
+			assert.deepStrictEqual(yield* agreed(root, registry), [true, true]);
+		}).pipe(Effect.scoped, Effect.provide(platform)),
+	);
+
+	it.effect("is resolved again when only the first resolution ends after it came back", () =>
+		Effect.gen(function* () {
+			const { root, registry, reports } = yield* setup;
+			const resolved = gateAt("resolved");
+			const first = yield* Effect.forkChild(registry.refreshFolder(root), { startImmediately: true });
+			yield* Deferred.await(resolved.arrived);
+			yield* registry.removeFolders([root]);
+			yield* registry.addFolders([root]);
+			reports.length = 0;
+			yield* Deferred.succeed(resolved.release, undefined);
+			yield* Fiber.join(first);
+			// The window forgot the folder after the first resolution put it there: what is recorded is a resolution it holds.
+			assert.strictEqual(reports.length, 1, "control: the folder was recorded");
+			assert.deepStrictEqual(yield* agreed(root, registry), [true, true]);
+		}).pipe(Effect.scoped, Effect.provide(platform)),
+	);
+
+	it.effect("a config event installs nothing for a folder that is removed while the event is recorded", () =>
+		Effect.gen(function* () {
+			const { root, config, registry, reports, good, write } = yield* setup;
+			yield* write("[lint\nbroken = ");
+			yield* registry.removeFolders([root]);
+			yield* registry.addFolders([root]);
+			yield* registry.refreshFolder(root);
+			assert.deepStrictEqual(
+				yield* registry.failed,
+				[root],
+				"control: the folder failed, so a fixed config recovers it",
+			);
+			yield* write(good);
+			reports.length = 0;
+			// The folder recovers, and is removed after its set is recorded and before its bundles are served again.
+			rig.onSetChanged = registry.removeFolders([root]);
+			yield* registry.configChanged([config]);
+			assert.strictEqual(reports.length, 1, "control: the event recorded the folder");
+			assert.deepStrictEqual(yield* registry.sessions, []);
+			assert.deepStrictEqual(yield* agreed(root, registry), [false, false]);
+		}).pipe(Effect.scoped, Effect.provide(platform)),
+	);
+});
