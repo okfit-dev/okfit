@@ -619,6 +619,9 @@ importers:
       effect:
         specifier: catalog:effected
         version: 4.2.2
+      markdown-it:
+        specifier: ^15.0.3
+        version: 15.0.3
       typescript:
         specifier: catalog:effected
         version: 7.1.2

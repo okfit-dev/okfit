@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T06:06:34Z
+  at: 2026-12-24T06:27:53Z
 x-okfit-integrity:
   generated:
-    body: 22d178ff69bebc84
+    body: b0d418ab882bf98b
 ---
 
 # LSP
@@ -454,7 +454,7 @@ seam](../decisions/lsp-reference-transport.md).
   `okf_version: "0.3"`.
 - A revalidate that fails logs one warning naming the bundle root and
   publishes nothing.
-- An open document of [the repository scope](../decisions/repository-scope.md) publishes the `markdown/*` findings of its buffer
+- An open document of [the repository scope](../decisions/repository-scope.md) publishes the `markdown/*` and `hard-wrapped-paragraph` findings of its buffer
   (`session/repository.ts`) and `[]` when it is closed or leaves the scope; it has the fix and suppress actions too. The scope is asked for on open,
   on save, on a watched change and when a folder resolves, never on a keystroke. Every workspace folder over the path is asked, the nearest first. A change of a folder or its set places the open documents again, and a buffer past `isRepositoryFileTooLarge` gets nothing.
 - A non-`file:` URI, and any other document outside every discovered bundle

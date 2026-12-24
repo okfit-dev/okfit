@@ -33,7 +33,7 @@ Where a step says `okfit <command>`, the SessionStart context's `Run okfit as:` 
    worth quoting, cite its `engine_version` and `okf_version`; a
    different `okfit_version` between the tool and the CLI is each front
    end's own version, not a different engine.
-   For findings a rule can fix (`markdown/*`), `okfit lint --fix --dry-run <file>`
+   For findings a rule can fix (`markdown/*`, `hard-wrapped-paragraph`), `okfit lint --fix --dry-run <file>`
    shows the change and `okfit lint --fix <file>` makes it. A fix in a verified
    concept ends its verification: name each concept it lists as drifting.
 4. Run `okfit sync` (or `okfit sync --dry-run` first to inspect) to

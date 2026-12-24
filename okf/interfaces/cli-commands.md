@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T06:20:27Z
+  at: 2026-12-24T06:27:53Z
 tags:
   - architecture
 verified:
@@ -81,7 +81,7 @@ verified:
     at: 2026-12-24T02:21:58Z
 x-okfit-integrity:
   generated:
-    body: 7ce2ece32bc02903
+    body: 1933e71edc8a5d42
   verified:
     by: human:spencer
     at: 2026-12-24T02:21:58Z
@@ -858,7 +858,7 @@ validate` would exit `2` against it.
 ### Markdown outside the bundles
 
 When the project's config sets [`[markdown] files`](okfit-config-schema.md#markdown-files-and-exclude), `okfit lint` also judges those
-files, by the `markdown/*` rules ([the repository scope](../decisions/repository-scope.md)). `validate` does not.
+files, by the `markdown/*` rules and `hard-wrapped-paragraph` ([the repository scope](../decisions/repository-scope.md)). `validate` does not.
 
 - Their findings follow the bundles', under `files outside the bundles (<project root>)`, with paths relative to the project root.
   They count toward the exit code. stderr says how many files were linted.
@@ -874,7 +874,7 @@ files, by the `markdown/*` rules ([the repository scope](../decisions/repository
 
 `okfit lint --fix [--dry-run] [--code <code>]...` applies the [fixes the findings carry](../decisions/fixes-on-diagnostics.md),
 then reports what remains and exits with the code of what remains. Only safe fixes are applied. Today those are the ones
-[most `markdown/<alias>` rules](../decisions/fixes-on-diagnostics.md) know, and any a profile's check marks safe. A suppressed finding and a code that is `off` are left alone.
+[most `markdown/<alias>` rules](../decisions/fixes-on-diagnostics.md) know, that of `hard-wrapped-paragraph`, and any a profile's check marks safe. A suppressed finding and a code that is `off` are left alone.
 
 - `--dry-run` prints the plan and writes nothing; the report and the exit code are of the bundle as it is. After any other run
   that wrote or refused something the bundle is read again for the report.

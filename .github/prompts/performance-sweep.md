@@ -150,7 +150,7 @@ pnpm lint:md
 Notes that will otherwise cost a cycle:
 
 - Coverage is off unless a run passes `--coverage`, and a missed coverage target never fails a run.
-- Never invoke `biome` or `markdownlint-cli2` directly; use the `pnpm` scripts. Passing explicit paths to markdownlint widens the run instead of narrowing it.
+- Never invoke `biome` or `markdownlint-cli2` directly; use the `pnpm` scripts.
 - Never run `effected package build` by hand in a package. Build through `pnpm build --filter @okfit/<pkg>`.
 - Do not hand-format. The pre-commit hook runs Biome over staged files and re-stages the result. It also strips the executable bit from `.sh` files, which is deliberate.
 

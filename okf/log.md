@@ -38,6 +38,8 @@
 * Updated Profile code runs only where the consumer's own config lets it, and false wins
 * Updated The profile contract
 * Updated Agent plugin hooks contract
+* Updated An @okfit/lsp language server and a VS Code extension over the shared engine
+* Updated Workspace
 
 ## 2026-12-23
 

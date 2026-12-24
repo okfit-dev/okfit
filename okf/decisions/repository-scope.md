@@ -1,7 +1,7 @@
 ---
 type: Decision
 title: Markdown outside the bundles is linted only where the project's config asks
-description: "[markdown] files in the project's own config names Markdown files outside every bundle. okfit lint, its --fix and the language server judge them by the markdown rules only, as files of kind file; without the key nothing changes. lint_text judges a text in hand by the same rules."
+description: "[markdown] files in the project's own config names Markdown files outside every bundle. okfit lint, its --fix and the language server judge them by the rules that are true of any Markdown file, as files of kind file; without the key nothing changes. lint_text judges a text in hand by the same rules."
 status: stable
 tags:
   - architecture
@@ -25,10 +25,10 @@ sources:
     title: The ticket for the text.
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T01:35:58Z
+  at: 2026-12-24T03:56:07Z
 x-okfit-integrity:
   generated:
-    body: 7db2f419d1adeb69
+    body: 965276609d3759cc
   verified:
     by: human:spencer
     at: 2026-12-24T02:23:16Z
@@ -66,8 +66,7 @@ A bundle's root is known on disk by its own spelling as well as the config's, so
 **Every such file is of kind `file`,** an `index.md` included, so `[overrides.<id>] kinds = ["file"]` sets levels and rule
 settings for all of them. The levels are the project's config's.
 
-**Only the `markdown/*` rules run,** with the suppression comments and the findings about those. A file outside a bundle is no
-concept: no front matter, link or secret check runs on it.
+**Only the checks that are true of any Markdown file run:** the `markdown/*` rules and [`hard-wrapped-paragraph`](../interfaces/okfit-config-schema.md#hard_wrapped_paragraph), with the suppression comments and the findings about those. A check says so itself, with `documents: "all"`. A file outside a bundle is no concept: no front matter, link or secret check runs on it.
 
 **One evaluator, pure over the text.** The engine judges a text with the same checks the graph runs, with no disk and no git.
 The command line, the fixes, the editor's buffers and `lint_text` all ask it.

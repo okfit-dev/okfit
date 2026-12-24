@@ -67,6 +67,24 @@ describe("lintRepository", () => {
 			),
 	);
 
+	it.effect("finds a hard-wrapped paragraph there too, once a level asks", () =>
+		over(
+			{
+				"okfit.toml": config(ALL, '[lint]\nhard_wrapped_paragraph = "error"\n'),
+				"README.md": "# T\n\nOne\ntwo.\n",
+				"docs/a.md": "# T\n\n<!-- okfit-disable-next-line hard-wrapped-paragraph -->\nOne\ntwo.\n",
+			},
+			(run) =>
+				Effect.sync(() => {
+					assert.deepStrictEqual(
+						run.diagnostics.map(({ file, code, severity, range }) => [file, code, severity, range?.line]),
+						[["README.md", "hard-wrapped-paragraph", "error", 2]],
+					);
+					assert.isTrue(run.diagnostics[0]?.fix?.safe);
+				}),
+		),
+	);
+
 	it.effect("asks neither git nor the disk when the config names no files", () =>
 		withDir("okfit-repo-", (dir) =>
 			Effect.gen(function* () {
@@ -445,10 +463,10 @@ describe("lintRepository", () => {
 		),
 	);
 
-	it("runs the markdown check and no other", () => {
+	it("runs the markdown check, the one for hard-wrapped paragraphs, and no other", () => {
 		assert.deepStrictEqual(
 			BUILTIN_CHECKS.filter(({ documents }) => documents === "all").map(({ id }) => id),
-			["markdown"],
+			["hard-wrapped-paragraph", "markdown"],
 		);
 	});
 });

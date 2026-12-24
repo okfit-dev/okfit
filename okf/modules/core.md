@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T03:27:45Z
+  at: 2026-12-24T06:27:53Z
 x-okfit-integrity:
   generated:
-    body: e06f34f94774318f
+    body: 8f69fc855e13c80e
 ---
 
 # Core
@@ -339,6 +339,8 @@ that are not `off` at the file, each with its settings. So a comment in a file c
 level written among the settings is dropped.
 `internal/checks/invisibleCharacters.ts` adds the family's last code, okfit's own rule `markdown/no-invisible-characters`, over
 the kit's `UntrustedText.hazards`. It is the one code of the family with a default that is not `off`.
+
+`CoreChecks.hardWrappedParagraph` (id and code `hard-wrapped-paragraph`, source `core.lint`, default `off`) is the other check with `documents: "all"`. `internal/checks/hardWrap.ts` walks the parsed document (`Facts.Markdown`) and plans the joins of each paragraph; it leaves out the paragraphs [something is known to tell apart](../decisions/fixes-on-diagnostics.md), parses the joined text, and gives a paragraph its fix only when that parse says the same there. Where it does not, the paragraph is left out and the rest is parsed again. While its code is `off` in every file the check does not run, so nothing is parsed for it, and where it is `off` at one file no paragraph of that file is looked at.
 
 ## The check contract and the split loader
 

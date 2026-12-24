@@ -167,6 +167,7 @@ validation on the file without any further setup.
   | `shape_section_duplicate` | `warn` |
   | `shape_lead_missing` | `warn` |
   | `shape_section_words` | `warn` |
+  | `hard_wrapped_paragraph` | `off` |
   | `override_unmatched` | `warn` |
   | `path_hidden_character` | `warn` |
   | `suppression_unused` | `warn` |
@@ -178,6 +179,8 @@ validation on the file without any further setup.
   in an override's `files` that matches no file of the bundle, and an override
   with neither `files` nor `kinds`. `path_hidden_character` reports a file or
   directory name that holds a character a reader cannot see: rename it.
+
+  `hard_wrapped_paragraph` reports a paragraph broken over several source lines, in a bundle and in the files of `[markdown] files`; `okfit lint --fix` joins the lines where nothing is known to read them otherwise, and leaves the rest reported with no fix. A joined verified concept reads as changed.
 
   A comment in a file suppresses a lint finding there:
   `<!-- okfit-disable-next-line broken-links, markdown/line-length -- why -->`
@@ -219,7 +222,7 @@ validation on the file without any further setup.
   for a bundle at `.okf` write `.okf/**`.
 - `[markdown] files` and `exclude` -- globs from the project root of Markdown
   files outside every bundle that `okfit lint` also judges, by the markdown
-  rules only. Without `files` none is read. Only the project's own config may
+  rules and `hard_wrapped_paragraph` only. Without `files` none is read. Only the project's own config may
   set them; an override reaches the files with `kinds = ["file"]`.
 - `[markdown.rules.<id>]` -- the settings of one markdown rule, also allowed
   inside an override. The rules are markdownlint's, with its setting names

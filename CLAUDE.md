@@ -67,7 +67,7 @@ Each package has its own `CLAUDE.md` and `__test__/CLAUDE.md`.
 pnpm build        # effected package build per package via Turbo
 pnpm typecheck    # effect-tsgo tsc --noEmit per package via Turbo
 pnpm lint         # Biome
-pnpm lint:md      # markdownlint
+pnpm lint:md      # okfit over every Markdown file (.config/okfit.toml), markdownlint-cli2 over .changeset/ only
 pnpm test         # Vitest across the monorepo: every file, full depth, whole-workspace build first
 pnpm test:fast    # OKFIT_TEST_TIER=fast: all but e2e, release-only and okf files, sample depth (ci:test)
 pnpm test:e2e     # OKFIT_TEST_TIER=e2e: the *.e2e.test.ts files that spawn built bins (ci:test:e2e)

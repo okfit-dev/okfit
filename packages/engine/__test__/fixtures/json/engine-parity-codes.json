@@ -12,7 +12,7 @@
 				"access": "read-write",
 				"state": "present",
 				"declared_in": "project",
-				"concepts": 31,
+				"concepts": 32,
 				"okf_version": "0.3",
 				"profile": null,
 				"secrets": {
@@ -33,10 +33,10 @@
 			"conformance_errors": 0,
 			"lint_errors": 13,
 			"lint_warnings": 38,
-			"lint_info": 6,
+			"lint_info": 8,
 			"profile_errors": 0,
 			"migration_findings": 0,
-			"concepts": 31
+			"concepts": 32
 		},
 		"diagnostics": [
 			{
@@ -93,6 +93,20 @@
 				"code": "frontmatter-missing",
 				"severity": "warning",
 				"message": "no frontmatter, so this file is not a concept and is skipped",
+				"bundle": "okf"
+			},
+			{
+				"source": "core.lint",
+				"file": "README.md",
+				"code": "hard-wrapped-paragraph",
+				"severity": "info",
+				"message": "The paragraph is hard-wrapped: 1 line break in the source that its reader does not see",
+				"range": {
+					"offset": 10,
+					"length": 33,
+					"line": 2,
+					"character": 0
+				},
 				"bundle": "okf"
 			},
 			{
@@ -732,6 +746,20 @@
 					"length": 15,
 					"line": 5,
 					"character": 15
+				},
+				"bundle": "okf"
+			},
+			{
+				"source": "core.lint",
+				"file": "wrapped.md",
+				"code": "hard-wrapped-paragraph",
+				"severity": "info",
+				"message": "The paragraph is hard-wrapped: 1 line break in the source that its reader does not see",
+				"range": {
+					"offset": 77,
+					"length": 29,
+					"line": 9,
+					"character": 0
 				},
 				"bundle": "okf"
 			}
@@ -2686,6 +2714,24 @@
 			"severity": "warning",
 			"offset": null,
 			"message": "The file name \"zero<U+200B>width.md\" holds a character a reader cannot see, so it can look the same as another name; rename it"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "README.md",
+			"code": "hard-wrapped-paragraph",
+			"severity": "info",
+			"offset": 10,
+			"message": "The paragraph is hard-wrapped: 1 line break in the source that its reader does not see"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "wrapped.md",
+			"code": "hard-wrapped-paragraph",
+			"severity": "info",
+			"offset": 77,
+			"message": "The paragraph is hard-wrapped: 1 line break in the source that its reader does not see"
 		},
 		{
 			"bundle": "okf",

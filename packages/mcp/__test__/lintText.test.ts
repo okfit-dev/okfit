@@ -104,6 +104,20 @@ describe("lint_text", { timeout: 60_000 }, () => {
 		}).pipe(Effect.provide(PlatformLayer), Effect.scoped),
 	);
 
+	it.effect("finds a hard-wrapped paragraph where the config asks for it", () =>
+		Effect.gen(function* () {
+			const text = "# T\n\nOne\ntwo.\n";
+			assert.strictEqual((yield* (yield* opened()).lint({ text })).total, 0);
+			const { lint } = yield* opened(
+				'\n[overrides.docs]\nfiles = ["docs/**"]\nlint = { hard_wrapped_paragraph = "warn" }\n',
+			);
+			const found = yield* lint({ text, path: "docs/new.md" });
+			assert.deepStrictEqual(codesOf(found), [["hard-wrapped-paragraph", "warning"]]);
+			assert.strictEqual(found.fixable, 1);
+			assert.strictEqual((yield* lint({ text, path: "new.md" })).total, 0);
+		}).pipe(Effect.provide(PlatformLayer), Effect.scoped),
+	);
+
 	it.effect("reads no file path names and writes nothing", () =>
 		Effect.gen(function* () {
 			const { root, lint } = yield* opened();

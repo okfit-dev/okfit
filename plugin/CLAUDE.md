@@ -16,7 +16,7 @@ fails when `builds/` differs from a fresh build. Never write a
 written inline into `plugin.json`; never ship a root `.mcp.json` or
 `.lsp.json`, which the build rejects), and never
 create `hooks/lib/pluginfinity/` — the build writes all of them. Biome and
-markdownlint ignore `plugin/builds/**` so commit-time formatting never
+the Markdown lint (`exclude` in `.config/okfit.toml`) ignore `plugin/builds/**` so commit-time formatting never
 drifts the build.
 
 ## Layout

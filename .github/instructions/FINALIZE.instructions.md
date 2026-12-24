@@ -20,7 +20,7 @@ having seen it pass.
 
 ```bash
 pnpm lint          # Biome. Use pnpm lint:fix to auto-correct.
-pnpm lint:md       # markdownlint
+pnpm lint:md       # okfit over every Markdown file, markdownlint over the changesets. Use pnpm lint:md:fix to auto-correct.
 pnpm typecheck     # tsc --noEmit across the workspace
 pnpm test          # vitest
 ```
