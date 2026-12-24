@@ -57,3 +57,13 @@ export const hiddenPathFindings = (files: ReadonlyArray<string>): ReadonlyArray<
 		});
 	});
 };
+
+/**
+ * What `path-hidden-character` says of one bundle-relative path: a message for the file and for each directory above it whose
+ * own name holds such a character, empty when none does. The finding of a whole bundle names no file, so this is how a run
+ * over named files tells which of them are theirs.
+ *
+ * @public
+ */
+export const hiddenPathMessages = (file: string): ReadonlyArray<string> =>
+	hiddenPathFindings([file]).map(({ message }) => message);

@@ -1058,3 +1058,40 @@ describe("okfit validate --document over a bundle set", () => {
 		}),
 	);
 });
+
+describe("a file named on the command line whose own name holds a character a reader cannot see", () => {
+	const ZW = "a\u200bb.md";
+	const DIR = "x\u202ey";
+	const seed = {
+		...setProject(),
+		[`okf/${ZW}`]: note("", ""),
+		[`okf/${DIR}/c.md`]: note("", ""),
+		[`bundles/shared/patterns/${ZW}`]: note("", ""),
+	};
+	const hidden = (stdout: string) =>
+		(
+			JSON.parse(stdout) as { diagnostics: ReadonlyArray<{ code: string; bundle?: string; message: string }> }
+		).diagnostics
+			.filter(({ code }) => code === "path-hidden-character")
+			.map(({ bundle, message }) => `${bundle}: ${message.slice(0, message.indexOf(" holds"))}`);
+	const cases: ReadonlyArray<readonly [string, ReadonlyArray<string>, ReadonlyArray<string>]> = [
+		["the file itself", [`okf/${ZW}`], ['okf: The file name "a<U+200B>b.md"']],
+		["a file in a directory so named", [`okf/${DIR}/c.md`], ['okf: The directory name "x<U+202E>y"']],
+		["another file", ["okf/index.md"], []],
+		["another file, with its bundle named", ["--bundle", "okf", "okf/index.md"], []],
+		["the file, with its bundle named", ["--bundle", "okf", `okf/${ZW}`], ['okf: The file name "a<U+200B>b.md"']],
+		["a file of a mounted bundle", [`bundles/shared/patterns/${ZW}`], ['patterns: The file name "a<U+200B>b.md"']],
+	];
+	for (const [name, args, expected] of cases)
+		it.effect(`reports it for ${name}: ${expected.length}`, () =>
+			Effect.gen(function* () {
+				for (const command of ["validate", "lint"]) {
+					const { result } = yield* inSandbox(seed, [command, "--format", "json", ...args]);
+					assert.deepStrictEqual(hidden(result.stdout), expected, `${command} ${result.stderr}`);
+				}
+				const { result } = yield* inSandbox(seed, ["validate", ...args]);
+				assert.strictEqual((result.stdout.match(/<U\+/gu) ?? []).length, expected.length);
+				if (expected.length > 0) assert.notInclude(result.stdout + result.stderr, "\u202e");
+			}),
+		);
+});

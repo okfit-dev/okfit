@@ -112,6 +112,7 @@ export {
 	ResourceDigests,
 } from "./Integrity.js";
 export { unknownConfigKeys } from "./internal/checks/config.js";
+export { hiddenPathMessages } from "./internal/checks/hiddenPaths.js";
 export { unknownPathSource } from "./internal/unknownPaths.js";
 export type { LintKey } from "./LintTable.js";
 export {

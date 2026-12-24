@@ -157,7 +157,7 @@ unlisted_line() {
 # `okfit validate` found in the file at `error` (okfit #434), or nothing. It
 # gives okfit's own message and the line, never the file's text; the message is
 # made one bounded line. A finding with no place (a scan that did not finish)
-# names no line.
+# names no line. A third argument is the name to print, when it is not `rel`.
 secret_text() {
 	local lines
 	lines=$(printf '%s' "$1" | jq -r --arg f "$2" '
@@ -166,7 +166,7 @@ secret_text() {
 		| (if (.range.line | type) == "number" then "line \(.range.line + 1): " else "" end) as $at
 		| "  " + $at + (.message | tostring | gsub("[\\p{Cc}\\p{Cf}\\s\\x{2028}\\x{2029}]+"; " ") | .[:300])' 2>/dev/null) || return 0
 	[ -n "$lines" ] || return 0
-	printf '%s: holds what looks like a secret, or was not fully checked for one — fix before continuing:\n%s\n  Write where the secret is kept and its name instead (okf-security). Do not repeat the value anywhere. If it was there before your edit, or the finding is wrong, tell the user the file and line; do not allow it yourself.' "$2" "$lines"
+	printf '%s: holds what looks like a secret, or was not fully checked for one — fix before continuing:\n%s\n  Write where the secret is kept and its name instead (okf-security). Do not repeat the value anywhere. If it was there before your edit, or the finding is wrong, tell the user the file and line; do not allow it yourself.' "${3:-$2}" "$lines"
 }
 
 # shell_write_targets command cwd project_dir — prints the command's .md write
@@ -494,10 +494,12 @@ set +e
 # shellcheck disable=SC2086
 validate_json=$($cli_cmd validate --root "$project_root" "$file_path" --format json --skip-provenance 2>/dev/null)
 validate_rc=$?
+validate_scoped=1
 # Version skew: a CLI from before `--root` (and file targets) rejects the call above with
 # exit 64. Retry once with the pre-phase-4 form (the project root as the positional path,
 # whole bundle); the bundle_relative filter below still scopes the findings to this file.
 if [ "$validate_rc" -eq 64 ]; then
+	validate_scoped=0
 	validate_json=$($cli_cmd validate "$project_root" --format json --skip-provenance 2>/dev/null)
 	validate_rc=$?
 fi
@@ -533,7 +535,24 @@ if [ "$is_error_envelope" -eq 1 ] || [ "$validate_rc" -eq 3 ] || [ "$validate_rc
 	exit 0
 fi
 
-# Filter diagnostics[] to this one file's bundle-relative path. A
+# A name that holds a character a reader cannot see (okfit #711): the finding
+# names no file, and a run scoped to one file keeps only those of its own path.
+# It is a warning at the end of whatever this hook says, and never a block. The
+# message shows the character as a marker, so once there is one, nothing below
+# prints the path itself.
+shown="$bundle_relative"
+if [ "$validate_scoped" -eq 1 ]; then
+	hidden_text=$(printf '%s' "$validate_json" | jq -r '
+		.diagnostics[]
+		| select(.source == "core.lint" and .code == "path-hidden-character" and .file == "")
+		| "  " + (.message | tostring | gsub("[\\p{Cc}\\p{Cf}\\s\\x{2028}\\x{2029}]+"; " ") | .[:500])' 2>/dev/null) || hidden_text=""
+	if [ -n "$hidden_text" ]; then
+		shown="the file just written"
+		ro_suffix="${ro_suffix}"$'\n'"${hidden_text}"
+	fi
+fi
+
+# Filter diagnostics[] to this one file's bundle-relative path. Any other
 # bundle-level finding (.file == "") never matches a concrete file_path, so
 # it is silently excluded by construction — it is not a fact about the file
 # just written (contract section 6.2, "Edge cases").
@@ -548,11 +567,11 @@ unlisted_message=$(printf '%s' "$validate_json" | jq -r --arg f "$bundle_relativ
 	'[.diagnostics[] | select(.source == "core.lint" and .code == "non-concept-unlisted" and .file == $f)][0].message // ""')
 unlisted_text=""
 if [ -n "$unlisted_message" ]; then
-	unlisted_text=$(unlisted_line "$bundle_relative" "$unlisted_message")
+	unlisted_text=$(unlisted_line "$shown" "$unlisted_message")
 fi
 
 # The secrets okfit found in the file (okfit #434).
-secrets_text=$(secret_text "$validate_json" "$bundle_relative")
+secrets_text=$(secret_text "$validate_json" "$bundle_relative" "$shown")
 
 # The generated.by check (okfit #74). okf-authoring rule 3 asks the agent
 # to stamp `generated.by: <actors.agent>` on every concept it writes, and
@@ -592,7 +611,7 @@ fi
 # wrapped in hookSpecificOutput (C-8).
 if [ "$conformance_count" -gt 0 ]; then
 	lines=$(printf '%s' "$conformance_hits" | jq -r '.[] | "  " + .code + ": " + .message')
-	reason="${bundle_relative}: ${conformance_count} conformance error(s) — fix before continuing:
+	reason="${shown}: ${conformance_count} conformance error(s) — fix before continuing:
 ${lines}"
 	if [ "$missing_generated_by" -eq 1 ]; then
 		reason="${reason}
@@ -616,7 +635,7 @@ if [ -n "$secrets_text" ]; then
 	reason="$secrets_text"
 	if [ "$missing_generated_by" -eq 1 ]; then
 		reason="${reason}
-${bundle_relative}: ${generated_line}"
+${shown}: ${generated_line}"
 	fi
 	if [ -n "$unlisted_text" ]; then
 		reason="${reason}
@@ -640,7 +659,7 @@ fi
 # Branch 9b (okfit #74): a Write that authored a whole concept without
 # generated.by blocks on its own, with the exact line to add as the reason.
 if [ "$missing_generated_by" -eq 1 ] && [ "$tool_name" = "Write" ]; then
-	okfit_stop "${bundle_relative}: ${generated_line}${ro_suffix}"
+	okfit_stop "${shown}: ${generated_line}${ro_suffix}"
 	exit 0
 fi
 
@@ -649,13 +668,13 @@ fi
 # the registered language server already delivered them with a precise
 # range (LSP phase 4, decision 8).
 if [ "$missing_generated_by" -eq 1 ]; then
-	hook_context "${bundle_relative}: ${generated_line}${ro_suffix}"
+	hook_context "${shown}: ${generated_line}${ro_suffix}"
 	exit 0
 fi
 
-# Branch 11: clean. A file in a read-only bundle still says so: the edit itself is the finding.
+# Branch 11: clean, but for a read-only bundle (the edit itself is the finding) or a hidden character in the name.
 if [ -n "$ro_suffix" ]; then
-	hook_context "${bundle_relative}:${ro_suffix}"
+	hook_context "${shown}:${ro_suffix}"
 	exit 0
 fi
 hook_noop

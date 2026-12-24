@@ -5,6 +5,7 @@ import { Bundle } from "../src/Bundle.js";
 import { CoreChecks } from "../src/CoreChecks.js";
 import { Derive } from "../src/Derive.js";
 import type { Diagnostic } from "../src/Diagnostic.js";
+import { hiddenPathMessages } from "../src/index.js";
 import { OkfitConfig } from "../src/OkfitConfig.js";
 import { CHECK_NOW } from "./utils/checkRun.js";
 
@@ -133,6 +134,15 @@ describe("path-hidden-character", () => {
 				yield* found("caf\u00e9.md", "cafe\u0301s.md", "知識/概念.md", "دانش.md", "two words.md", "🚀.md", "index.md"),
 				[],
 			);
+		}),
+	);
+
+	it.effect("gives the messages of one path, each directory of it included, as the whole bundle gives them", () =>
+		Effect.gen(function* () {
+			const path = "a\u202eb/c/d\u200b.md";
+			assert.lengthOf(hiddenPathMessages(path), 2);
+			assert.deepStrictEqual(hiddenPathMessages(path), messages(yield* found("ab/e.md", path)));
+			assert.deepStrictEqual(hiddenPathMessages("ab/c/d.md"), []);
 		}),
 	);
 
