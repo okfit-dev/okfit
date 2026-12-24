@@ -4,7 +4,16 @@
 
 // A move that carries working edits sets them aside as a commit of okfit's own first. A run stopped at any step after
 // that is finished by the next foreground settle: every edit is in its file again, and one more settle changes nothing.
-import { chmodSync, lstatSync, readFileSync, readlinkSync, rmSync, symlinkSync } from "node:fs";
+import {
+	chmodSync,
+	lstatSync,
+	readFileSync,
+	readdirSync,
+	readlinkSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { assert, layer } from "@effect/vitest";
 import { Git } from "@effected/git";
@@ -129,9 +138,6 @@ const EVERY_KIND = [
 	"beta/kept.ignored",
 ];
 
-/** A move reapplies a link but does not count it as confirmed, so it says so and keeps its backup: not of this change. */
-const LINKS = ["beta/alias.md", "beta/new-alias.md"];
-
 /** fix-a merged, the next settle a Land, over a working edit of every kind of file. */
 const everyKind = (world: SettleWorld, github: SettleGitHub) =>
 	Effect.gen(function* () {
@@ -206,11 +212,7 @@ layer(submitPlatform)("settleCheckouts: a move stopped after it set the working 
 					);
 					for (const report of reports) {
 						const { conflicted, unapplied, leftover } = settledOf([report]);
-						assert.deepStrictEqual([conflicted, leftover], [[], []], JSON.stringify(report));
-						assert.isTrue(
-							unapplied.every((rel) => LINKS.includes(rel)),
-							JSON.stringify(report),
-						);
+						assert.deepStrictEqual([conflicted, unapplied, leftover], [[], [], []], JSON.stringify(report));
 					}
 					assert.deepStrictEqual((yield* readRecord(world)).entries, [], "fix-a landed");
 					assert.strictEqual((yield* world.branch).trim(), "main");
@@ -240,7 +242,8 @@ layer(submitPlatform)("settleCheckouts: a move stopped after it set the working 
 					},
 				})),
 			);
-			assert.deepStrictEqual(settledOf(reports).unapplied, LINKS, "control: a move never confirms a link");
+			const { unapplied, saved } = settledOf(reports);
+			assert.deepStrictEqual([unapplied, saved], [[], []], "every edit is back, the links too, so no backup stays");
 			assert.match(pinned, /^[0-9a-f]{40}$/, "control: they were set aside");
 			assert.deepStrictEqual(
 				EVERY_KIND.map((rel) => [rel, shown(world, rel)]),
@@ -362,6 +365,153 @@ layer(submitPlatform)("settleCheckouts: a move stopped after it set the working 
 			yield* settleIn(world, github, "foreground");
 			assert.strictEqual(readIn(world, "beta/long.md"), LONG({ 1: "Theirs.", 12: "Unsubmitted." }));
 			assert.strictEqual(readIn(world, "beta/idea.md"), NOTE("\n\nUnsubmitted."));
+		}).pipe(Effect.provide(github.layer));
+	});
+
+	/** A binary file edited, the switch made, and the file edited again: the first edit fits no file any more. */
+	const clashing = (world: SettleWorld, github: SettleGitHub) =>
+		Effect.gen(function* () {
+			yield* pushBytes(world, { "beta/pic.png": BYTES(1) }, { pull: true });
+			yield* landing(world, github);
+			yield* writeBytes(world, "beta/pic.png", BYTES(2));
+			yield* assertKilled(settleIn(world, github, "foreground").pipe(killAfterSwitch));
+			assert.deepStrictEqual(shown(world, "beta/pic.png"), `- ${Buffer.from(BYTES(1)).toString("base64")}`, "control");
+			yield* writeBytes(world, "beta/pic.png", BYTES(9));
+		});
+
+	const settleDir = (world: SettleWorld) => join(world.checkout, ".git/okfit-settle");
+	const backupsIn = (world: SettleWorld) => readdirSync(settleDir(world)).filter((name) => name.endsWith(".patch"));
+
+	/** The backup named, applied to the file as the last commit has it, gives the edit back byte for byte. */
+	const holdsTheEdit = (world: SettleWorld, saved: ReadonlyArray<string>) =>
+		Effect.gen(function* () {
+			assert.lengthOf(saved, 1);
+			assert.deepStrictEqual(backupsIn(world), [saved[0]?.replace("okfit-settle/", "")]);
+			yield* git(world, ["restore", "beta/pic.png"]);
+			yield* git(world, ["apply", "--include=beta/pic.png", join(world.checkout, ".git", saved[0] ?? "")]);
+			assert.strictEqual(shown(world, "beta/pic.png"), `- ${Buffer.from(BYTES(2)).toString("base64")}`);
+		});
+
+	for (const [what, spoil] of [
+		["is gone", (file: string) => rmSync(file)],
+		[
+			"was changed",
+			(file: string) => writeFileSync(file, readFileSync(file, "utf8").replace("beta/pic.png", "beta/x.png")),
+		],
+		["names no file", (file: string) => writeFileSync(file, `${readFileSync(file, "utf8").split("[")[0]}[]\n`)],
+		[
+			"lost that patch",
+			(file: string) => writeFileSync(file, readFileSync(file, "utf8").split(/^diff --git a\/beta\/pic/m)[0] ?? ""),
+		],
+	] as const) {
+		it.effect(
+			`an edit no file can take, and the stopped move's backup ${what}: a new backup is written and named`,
+			() => {
+				const github = fakeGitHub();
+				return Effect.gen(function* () {
+					const world = yield* makeWorld();
+					yield* clashing(world, github);
+					const [backup = ""] = backupsIn(world);
+					spoil(join(settleDir(world), backup));
+					const report = settledOf(yield* settleIn(world, github, "foreground"));
+					assert.deepStrictEqual([report.putBack, report.unapplied], [["beta/long.md"], ["beta/pic.png"]]);
+					const made = report.saved.filter((name) => name !== `okfit-settle/${backup}` || what === "is gone");
+					assert.strictEqual(
+						shown(world, "beta/pic.png"),
+						`- ${Buffer.from(BYTES(9)).toString("base64")}`,
+						"the later one",
+					);
+					yield* allForgotten(world);
+					if (what !== "is gone") rmSync(join(settleDir(world), backup));
+					const state = yield* repoState(world.checkout);
+					assert.deepStrictEqual(yield* settleIn(world, github, "foreground"), [], "said once");
+					assert.deepStrictEqual(yield* repoState(world.checkout), state);
+					yield* holdsTheEdit(world, made);
+				}).pipe(Effect.provide(github.layer));
+			},
+		);
+	}
+
+	it.effect("that new backup cannot be written: nothing is let go or changed, and the next settle writes it", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			yield* clashing(world, github);
+			rmSync(settleDir(world), { recursive: true });
+			writeFileSync(settleDir(world), "in the way");
+			const commit = yield* carriedRef(world);
+			const state = yield* repoState(world.checkout);
+			const report = JSON.stringify(yield* settleIn(world, github, "foreground"));
+			assert.include(report, "could not be saved");
+			assert.deepStrictEqual((yield* repoState(world.checkout)).files, state.files);
+			assert.strictEqual((yield* readRecord(world)).carried?.commit, commit);
+			assert.strictEqual(yield* carriedRef(world), commit);
+			rmSync(settleDir(world));
+			const { saved, unapplied } = settledOf(yield* settleIn(world, github, "foreground"));
+			assert.deepStrictEqual(unapplied, ["beta/pic.png"]);
+			yield* allForgotten(world);
+			yield* holdsTheEdit(world, saved);
+		}).pipe(Effect.provide(github.layer));
+	});
+
+	it.effect("stopped again once that new backup is written: the next settle names it and writes no other", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			yield* clashing(world, github);
+			rmSync(settleDir(world), { recursive: true });
+			yield* assertKilled(settleIn(world, github, "foreground").pipe(killBeforeForgetting));
+			const made = backupsIn(world);
+			assert.lengthOf(made, 1);
+			const { saved } = settledOf(yield* settleIn(world, github, "foreground"));
+			assert.deepStrictEqual(saved, [`okfit-settle/${made[0]}`]);
+			assert.deepStrictEqual(yield* settleIn(world, github, "foreground"), []);
+			yield* holdsTheEdit(world, saved);
+		}).pipe(Effect.provide(github.layer));
+	});
+
+	it.effect("put back by a submit: its settle step names the new backup", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			yield* clashing(world, github);
+			rmSync(settleDir(world), { recursive: true });
+			const outcome = only(yield* submitCheckouts(yield* world.set, optionsFor("fix-b")));
+			assert.strictEqual(outcome._tag, "Submitted", JSON.stringify(outcome));
+			const settled = outcome._tag === "Submitted" ? outcome.settled : undefined;
+			assert.deepStrictEqual(settled?.unapplied, ["beta/pic.png"]);
+			yield* allForgotten(world);
+			const { leftover } = settledOf(yield* settleIn(world, github, "foreground"));
+			assert.deepStrictEqual(leftover, [], "named once");
+			assert.lengthOf(backupsIn(world), 1);
+			assert.deepStrictEqual(settled?.saved, [`okfit-settle/${backupsIn(world)[0]}`]);
+		}).pipe(Effect.provide(github.layer));
+	});
+
+	it.effect("git killed between two files and one it had rewritten edited since: the edit it took out is named", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			yield* pushBytes(world, { "beta/pic.png": BYTES(1) }, { pull: true });
+			yield* landing(world, github);
+			yield* writeBytes(world, "beta/pic.png", BYTES(2));
+			const [, kill] = STEPS[2] as (typeof STEPS)[number];
+			yield* assertKilled(settleIn(world, github, "foreground").pipe(kill(world)));
+			yield* world.write("beta/long.md", LONG({ 1: "Theirs." }));
+			yield* writeBytes(world, "beta/pic.png", BYTES(9));
+			const { saved, unapplied } = settledOf(yield* settleIn(world, github, "foreground"));
+			assert.include(unapplied, "beta/pic.png");
+			yield* writeBytes(world, "outside.bin", BYTES(2));
+			const lost = yield* git(world, ["hash-object", "outside.bin"]);
+			rmSync(join(world.checkout, "outside.bin"));
+			const texts = saved.map((name) => readFileSync(join(world.checkout, ".git", name), "utf8"));
+			assert.lengthOf(
+				texts.filter((text) => text.includes(`..${lost}`)),
+				1,
+				"the backup that holds it is named",
+			);
+			yield* allForgotten(world);
+			assert.deepStrictEqual(yield* settleIn(world, github, "foreground"), []);
 		}).pipe(Effect.provide(github.layer));
 	});
 

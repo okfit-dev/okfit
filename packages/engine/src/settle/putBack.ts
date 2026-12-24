@@ -9,8 +9,9 @@ import type { Write } from "../submit/writeBack.js";
 import { listedAs, readForWrite, writeFiles } from "../submit/writeBack.js";
 import type { SetAside } from "./carried.js";
 import { readSetAside, unpin } from "./carried.js";
+import { pathsPatch } from "./change.js";
 import type { Held } from "./checkout.js";
-import { finishBackups, markerLines, stoppedFor } from "./checkout.js";
+import { finishBackups, markerLines, saveStopped, stoppedFor } from "./checkout.js";
 import type { Ledger } from "./ledger.js";
 import type { TrustJob } from "./trust.js";
 
@@ -76,6 +77,11 @@ const wasSwitched = (dir: string, aside: SetAside, head: string, recorded: boole
  * side, a link, binary content, a file that has markers of settle's already) stays in the backup. An untracked file the
  * switch left alone is the user's: edited since, it stays, and so does the backup. Last the index goes back to `HEAD`, the record lets go of the commit, and the ref.
  *
+ * The commit is let go only once every edit no file has whole is in a backup that is named: where the move's own is gone,
+ * or no longer holds the edit, a new one is written from the commit before any file is. When that fails nothing is
+ * written and nothing let go. Its name and first line are those of the move's own, so a run stopped after it leaves it
+ * for the next one to find and name.
+ *
  * A commit that cannot be read, or that is not the one the ref names, is let go too: the backup still says its move
  * stopped, so the same report names it. `keepUnreadable` leaves it recorded instead, for a run that names no backup.
  *
@@ -122,6 +128,7 @@ export const putBackCarried = (
 		const writes: Array<Write> = [];
 		const conflicts: Array<ConflictedPath> = [];
 		const unapplied: Array<string> = [];
+		const since: Array<string> = [];
 		let differs = false;
 		for (const rel of pathsBetween(start, edited)) {
 			const now = yield* readForWrite(dir, rel);
@@ -130,6 +137,7 @@ export const putBackCarried = (
 			differs = true;
 			if (!switched && !half) {
 				if (now !== undefined && sameAt(now.at, onto.get(rel))) writes.push({ rel, held: now.held, to: theirs });
+				else since.push(rel);
 				continue;
 			}
 			if (now === undefined) {
@@ -154,6 +162,33 @@ export const putBackCarried = (
 			if (merged.how === "conflict") conflicts.push(yield* listedAs(dir, rel, now.held, merged.at));
 			writes.push({ rel, held: now.held, to: merged.at });
 		}
+		// Git was killed between two files when one of them is as the switch writes it. A file edited since may then have
+		// been edited without the edit set aside; where it does not hold it, the backup is all that says so.
+		if (since.length > 0 && !switched && !half) {
+			const written = Effect.fnUntraced(function* (rel: string) {
+				const now = yield* readForWrite(dir, rel);
+				return now !== undefined && sameAt(now.at, onto.get(rel));
+			});
+			if (writes.length > 0 || (yield* Effect.filter(between, written)).length > 0) {
+				for (const rel of since) {
+					const now = yield* readForWrite(dir, rel);
+					const versions = { base: from.get(rel), ours: now?.at, theirs: edited.get(rel) };
+					if (now === undefined || (yield* mergeAt(dir, versions)).how !== "ours") unapplied.push(rel);
+				}
+			}
+		}
+
+		// The backup of the same move, and one more for each edit that is whole in no file and that it does not hold.
+		const backups = yield* stoppedFor(job, aside.onto, edited);
+		const unsaved = [...unapplied, ...conflicts.map(({ path }) => path)].filter(
+			(rel) => !backups.some(({ paths }) => paths.has(rel)),
+		);
+		const names = backups.map(({ name }) => name);
+		if (unsaved.length > 0) {
+			const patch = yield* pathsPatch(job, aside.commit, unsaved);
+			const edits = new Map(unsaved.map((rel) => [rel, edited.get(rel)]));
+			names.push(yield* saveStopped(job, aside.onto, edits, patch));
+		}
 		if (conflicts.length > 0) yield* ledger.addConflicted(conflicts);
 		yield* writeFiles(dir, head, writes);
 		// The stopped move listed every file it was about to write; the ones with no conflict in them leave again.
@@ -167,21 +202,21 @@ export const putBackCarried = (
 		// A stopped re-apply leaves its files staged, or unmerged; before a switch the index is the user's.
 		if (switched || half) yield* git.reset(dir, { mode: "mixed", ref: head });
 
-		// The backup of the same move: gone when every edit is in its file as it was, else kept and named.
-		const backups = yield* stoppedFor(job, aside.onto, edited);
+		// The backup is gone when every edit is in its file as it was, else kept and named.
 		const whole =
 			switched || half
 				? unapplied.length === 0 && writes.every(({ rel, to }) => sameAt(to, edited.get(rel)))
 				: !differs;
-		if (whole) for (const name of backups) yield* fs.remove(join(gitDir, name)).pipe(Effect.ignore);
 		// Where no switch began the edits never left the checkout, so there is no backup to name.
-		else if (!switched && !half) yield* finishBackups(gitDir, backups);
+		const stayed = !switched && !half && unapplied.length === 0;
 		yield* forget;
+		if (whole) for (const name of names) yield* fs.remove(join(gitDir, name)).pipe(Effect.ignore);
+		else if (stayed) yield* finishBackups(gitDir, names);
 		return {
 			putBack: writes.flatMap(({ rel }) => (sameAt(edited.get(rel), from.get(rel)) ? [] : [printable(rel)])),
 			conflicted: conflicts.map(({ path }) => printable(path)),
 			unapplied: unapplied.map(printable),
-			saved: whole || (!switched && !half) ? [] : backups.map(printable),
+			saved: whole || stayed ? [] : names.map(printable),
 		} satisfies PutBack;
 	}).pipe(
 		inCheckout,

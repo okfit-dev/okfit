@@ -2,7 +2,7 @@ import { join } from "node:path";
 import type { AtomicFileWriteError } from "@effected/files";
 import { AtomicFile } from "@effected/files";
 import type { CheckoutExpectation, WorktreeEntry } from "@effected/git";
-import { Git, GitRef } from "@effected/git";
+import { Git, GitPatch, GitRef } from "@effected/git";
 import { scanConflictMarkers } from "@effected/git/conflict-marker";
 import type { Effect as EffectType, Path, PlatformError } from "effect";
 import { Data, Effect, RegExp as EffectRegExp, FileSystem, Option, Schema } from "effect";
@@ -300,14 +300,8 @@ export const sameHeld = (a: Held, b: Held): boolean => {
 	return a._tag === b._tag;
 };
 
-/** Whether a path holds exactly `expected`: the same bytes and executable bit, or nothing where nothing was. */
-const holdsExactly = (now: Held, expected: Held): boolean =>
-	expected._tag === "Absent"
-		? now._tag === "Absent"
-		: expected._tag === "File" &&
-			now._tag === "File" &&
-			now.executable === expected.executable &&
-			sameBytes([now.bytes], [expected.bytes]);
+/** Whether a path holds exactly `expected`: {@link sameHeld}, but an `Other` reading shows nothing. */
+const holdsExactly = (now: Held, expected: Held): boolean => expected._tag !== "Other" && sameHeld(now, expected);
 
 /** Whether a save failed because the confinement refused it (a link, or a file where a directory goes). */
 const refusedByConfinement = (error: AtomicFileWriteError | PlatformError.PlatformError): boolean => {
@@ -357,7 +351,7 @@ const stop = (message: string) => Effect.fail(new CheckoutNotBuilt({ message }))
 const settleDirOf = (job: BackupJob): string => join(job.gitDir, SETTLE_DIR);
 
 /** `file` under the git directory's `okfit-settle/`, as `CheckoutResult.saved` names it. */
-const savedName = (job: SettleJob, file: string): string => `${SETTLE_DIR}/${file.slice(settleDirOf(job).length + 1)}`;
+const savedName = (job: BackupJob, file: string): string => `${SETTLE_DIR}/${file.slice(settleDirOf(job).length + 1)}`;
 
 const PATCH_SUFFIX = ".patch";
 
@@ -379,7 +373,7 @@ const FRESH_SUFFIX = `(?:-(?:[2-9]|[1-9][0-9]))?${EffectRegExp.escape(PATCH_SUFF
  * included (`lstat`). Answers the file written; `CheckoutNotBuilt` when all 99 are taken or the save fails. The kit has
  * no exclusive create, so the free name is checked and then written; the caller holds the checkout's lock.
  */
-const saveFresh = (job: SettleJob, stem: string, bytes: Uint8Array, what: string) =>
+const saveFresh = (job: BackupJob, stem: string, bytes: Uint8Array, what: string) =>
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
 		const taken = (candidate: string) =>
@@ -406,7 +400,7 @@ const saveFresh = (job: SettleJob, stem: string, bytes: Uint8Array, what: string
 	);
 
 /** Writes `bytes` to `file`, its parents made, both confined to the git directory: never through a link. */
-const save = (job: SettleJob, file: string, bytes: Uint8Array) =>
+const save = (job: BackupJob, file: string, bytes: Uint8Array) =>
 	AtomicFile.makeParents(file, { confineTo: job.gitDir }).pipe(
 		Effect.andThen(AtomicFile.write(file, bytes, { confineTo: job.gitDir })),
 	);
@@ -991,14 +985,13 @@ const partsOf = (
 		// Asked of the index, not of HEAD: the switch removes what the index holds that the new tree does not.
 		const leftInPlace = !snapshot.indexed.has(rel) && !target.has(rel);
 		const nothing = held._tag === "Absent" && !target.has(rel);
-		// Only a regular file or an absence can be confirmed; a link or anything else keeps its patch.
-		const confirmable = held._tag === "File" || held._tag === "Absent";
 		return {
 			patch,
 			paths: [rel],
 			apply: !(leftInPlace || nothing),
 			carried: rel,
-			expected: confirmable ? { rel, held } : undefined,
+			// What could not be read cannot be confirmed, so it keeps its patch.
+			expected: held._tag === "Other" ? undefined : { rel, held },
 		};
 	}),
 ];
@@ -1237,28 +1230,66 @@ export const stoppedBackups = (
 		);
 	}).pipe(inCheckout);
 
+/** A backup {@link stoppedFor} answers: its name under the git directory, and the paths whose edit it holds. */
+export interface StoppedBackup {
+	readonly name: string;
+	readonly paths: ReadonlySet<string>;
+}
+
 /**
- * The backups a stopped move onto `onto` wrote whose first line lists exactly `edited`'s content for every path it
- * names: the copies of the edits set aside for that move. One that cannot be read is not answered.
+ * The backups a stopped move onto `onto` wrote whose first line names some path and exactly `edited`'s content for
+ * every one: the copies of the edits set aside for that move. `paths` are the ones it still has the patch of, whatever its
+ * first line says: the user may have changed the file. One that cannot be read is not answered.
  *
  * @internal
  */
 export const stoppedFor = (job: BackupJob, onto: string, edited: ReadonlyMap<string, At>) =>
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
-		return yield* Effect.filter(
-			(yield* listLeftovers(job)).filter((name) => name.includes(`-${onto}`)),
-			(name) =>
-				Effect.gen(function* () {
-					const line = firstLine(yield* fs.readFile(join(job.gitDir, name)));
-					if (!line.startsWith(STOPPED)) return false;
-					const paths = yield* Schema.decodeUnknownEffect(CarriedPaths)(line.slice(STOPPED.length));
-					return paths.every(({ path, oid, mode }) => {
-						const at = edited.get(path);
-						return oid === null ? at === undefined : oid === at?.oid && mode === at?.mode;
-					});
-				}).pipe(Effect.orElseSucceed(() => false)),
+		const read = (name: string) =>
+			Effect.gen(function* () {
+				const bytes = yield* fs.readFile(join(job.gitDir, name));
+				const line = firstLine(bytes);
+				if (!line.startsWith(STOPPED)) return Option.none<StoppedBackup>();
+				const paths = yield* Schema.decodeUnknownEffect(CarriedPaths)(line.slice(STOPPED.length));
+				const same = paths.every(({ path, oid, mode }) => {
+					const at = edited.get(path);
+					return oid === null ? at === undefined : oid === at?.oid && mode === at?.mode;
+				});
+				if (paths.length === 0 || !same) return Option.none<StoppedBackup>();
+				const patches = GitPatch.entries(bytes);
+				const holds = ({ path }: CarriedPath) => {
+					const at = edited.get(path);
+					return patches.some((patch) =>
+						at === undefined
+							? patch.oldPath === path || (patch.path === path && patch.status === "deleted")
+							: patch.path === path && patch.status !== "deleted" && (patch.postimage ?? at.oid) === at.oid,
+					);
+				};
+				return Option.some<StoppedBackup>({
+					name,
+					paths: new Set(paths.filter(holds).map(({ path }) => path)),
+				});
+			}).pipe(Effect.orElseSucceed(() => Option.none<StoppedBackup>()));
+		const names = (yield* listLeftovers(job)).filter((name) => name.includes(`-${onto}`));
+		return (yield* Effect.forEach(names, read)).flatMap((found) => Option.toArray(found));
+	});
+
+/**
+ * Writes a backup of `edits`, the set-aside edits no other file holds, for a move onto `onto` that stopped: `patch` under
+ * the same name and first line as the move's own, so {@link stoppedFor} finds it and a run stopped after it writes no
+ * second one.
+ *
+ * @internal
+ */
+export const saveStopped = (job: BackupJob, onto: string, edits: ReadonlyMap<string, At>, patch: Uint8Array) =>
+	Effect.gen(function* () {
+		const paths = [...edits].map(
+			([path, at]): CarriedPath => (at === undefined ? { path, oid: null } : { path, oid: at.oid, mode: at.mode }),
 		);
+		const line = new TextEncoder().encode(`${STOPPED}${JSON.stringify(paths)}\n`);
+		const stem = join(settleDirOf(job), backupStem(onto, undefined));
+		return savedName(job, yield* saveFresh(job, stem, concat([line, patch]), "the unsubmitted edits"));
 	});
 
 /**
@@ -1369,7 +1400,7 @@ const switchTo = (job: SettleJob, snapshot: Snapshot, backup: string | undefined
 /**
  * Step 9, every part applied three-way after the switch (none fails the result), then one rule for what leaves the
  * backup: a carried path's patch does only when the path now holds exactly the snapshot's bytes and executable bit
- * (or nothing, where the snapshot had nothing). Everything else stays saved, whatever git reported, and the marked
+ * (or its link target, or nothing, where the snapshot had nothing). Everything else stays saved, whatever git reported, and the marked
  * entry's patch always does. git's report and the bytes are labels only: a path of a saved patch is `conflicted` when
  * git reported it conflicted, the apply changed its bytes and it holds a marker line, and `unapplied` otherwise.
  *
@@ -1552,8 +1583,8 @@ const resetIndex = (job: SettleJob, tip: string) =>
  * 9. The marked entry's patch (none for an entry with no local commit: its edits are working changes already), then
  *    each carried path's patch, applied three-way; a path neither the index nor the new tree holds was left in place
  *    by the switch and is not applied again. One rule decides what leaves the backup: a carried path's patch does only
- *    when the path then holds exactly the snapshot's bytes and executable bit, or nothing where the snapshot had
- *    nothing. Every other patch stays saved, whatever git reported, and the marked entry's always does (Resolve is a
+ *    when the path then holds exactly the snapshot's bytes and executable bit, its link target, or nothing where the
+ *    snapshot had nothing. Every other patch stays saved, whatever git reported, and the marked entry's always does (Resolve is a
  *    conflict). The backup is rewritten to exactly the patches that stay, or removed when none does; its first line, which says the move stopped, stays until
  *    the caller has recorded and reported the move (`finishBackups`). Labels only: a
  *    path of a saved patch is `conflicted` when git reported it conflicted, the apply changed its bytes (read just
@@ -1564,7 +1595,8 @@ const resetIndex = (job: SettleJob, tip: string) =>
  * `HEAD` as they were: `CheckoutNotBuilt`
  * (or `MountGitError` for a refusal); the git directory may keep the withdraw patch and the backup. Step 9 never
  * fails the result for a patch; only a failure to reset the index fails it (`MountGitError`), after the switch, with
- * every edit in the work tree or in the backup, whose first line then stays. An `okfit-settle/` the run leaves empty is removed. No network call is made.
+ * every edit in the work tree or in the backup, whose first line then stays. An `okfit-settle/` the run leaves empty is removed. No network call is made, but
+ * for the branch of a withdrawn or marked entry whose pushed commit git no longer has.
  *
  * @internal
  */
