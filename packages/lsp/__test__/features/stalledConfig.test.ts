@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { Deferred, Effect, Fiber } from "effect";
 import { TestClock } from "effect/testing";
+import type { ConceptsResult } from "../../src/features/concepts.js";
 import type { InitializeResult } from "../../src/protocol/types.js";
 import { serve } from "../../src/server.js";
 import { CONFIG_READ_LIMIT } from "../../src/session/window.js";
@@ -79,8 +80,8 @@ describe("a server whose client's folder does not answer (#623)", () => {
 
 			const [told, ...more] = messages();
 			assert.strictEqual(told?.type, 2);
-			assert.include(told?.message, `okfit could not read the config of ${a} within 10 seconds.`);
-			assert.include(told?.message, "the config it read last");
+			assert.include(told?.message, `okfit could not read the config of ${a} in time (it waits 10 seconds at most).`);
+			assert.include(told?.message, "It keeps the config it read last");
 			assert.deepStrictEqual(more, []);
 			assert.strictEqual(held.over, 0, "control: the read is still under way");
 
@@ -92,4 +93,175 @@ describe("a server whose client's folder does not answer (#623)", () => {
 			);
 		}).pipe(Effect.scoped),
 	);
+
+	/** A server over one project, which holds the reads of its config once `held` is armed. The clock is the test's. */
+	const serving = Effect.gen(function* () {
+		const { root } = yield* copyFixtureProject({ okfVersion: "0.3" });
+		const held = armedRead(join(root, ".okfit.toml"));
+		const h = yield* makeHarness;
+		const seen: Array<RecordedNotification> = [];
+		const server = yield* Effect.forkScoped(
+			serve(h.transport, { delay: "1 millis" }).pipe(
+				Effect.scoped,
+				Effect.provide(platformWithArmedRead(held)),
+				Effect.provide(captureLogs().layer),
+			),
+		);
+		yield* request<InitializeResult>(h.client, "initialize", {
+			processId: null,
+			rootUri: null,
+			capabilities: {},
+			workspaceFolders: [{ uri: `file://${root}`, name: "project" }],
+		});
+		yield* notify(h.client, "initialized", {});
+		/** Lets the server work, its debounces included, until `done`; the time that passes is far below the limit. */
+		const until = (done: () => boolean) =>
+			Effect.gen(function* () {
+				while (!done()) {
+					yield* macrotask;
+					yield* TestClock.adjust("1 millis");
+					seen.push(...(yield* h.pollNotifications));
+				}
+			});
+		/** Lets the server run for a while with the clock still. */
+		const turns = Effect.gen(function* () {
+			for (let turn = 0; turn < 50; turn++) yield* macrotask;
+		});
+		const uriOf = (name: string) => `file://${root}/okf/modules/${name}.md`;
+		const document = (name: string) => ({ uri: uriOf(name), languageId: "markdown", version: 1, text: `# ${name}\n` });
+		const open = (name: string) => notify(h.client, "textDocument/didOpen", { textDocument: document(name) });
+		const revalidated = () => seen.filter(({ method }) => method === "okfit/bundleChanged").length;
+		const published = (name: string) =>
+			seen.findLast(
+				({ method, params }) =>
+					method === "textDocument/publishDiagnostics" && (params as { readonly uri: string }).uri === uriOf(name),
+			)?.params as { readonly diagnostics: ReadonlyArray<unknown> } | undefined;
+		const ask = <A>(method: string) =>
+			Effect.gen(function* () {
+				const asking = yield* Effect.forkChild(request<A>(h.client, method, {}), { startImmediately: true });
+				yield* until(() => asking.pollUnsafe() !== undefined);
+				return yield* Fiber.join(asking);
+			});
+		const release = Effect.suspend(() => {
+			held.armed = false;
+			return Deferred.succeed(held.release, undefined);
+		});
+		return { h, root, held, server, seen, until, turns, open, uriOf, revalidated, published, ask, release };
+	});
+
+	it.effect(
+		"serves a project that was only slow, and a document edited meanwhile, with nothing more from the user",
+		() =>
+			Effect.gen(function* () {
+				const { h, held, seen, until, turns, open, uriOf, revalidated, published, release } = yield* serving;
+				held.armed = true;
+				yield* open("alpha");
+				yield* Deferred.await(held.arrived);
+				yield* TestClock.adjust(CONFIG_READ_LIMIT);
+				yield* until(() => seen.some(({ method }) => method === "window/showMessage"));
+				// Edited before any event that resolves its folder, so it is remembered as served by no bundle.
+				yield* notify(h.client, "textDocument/didChange", {
+					textDocument: { uri: uriOf("beta"), version: 2 },
+					contentChanges: [{ text: "# Beta\n" }],
+				});
+				yield* turns;
+				assert.deepStrictEqual([revalidated(), published("alpha")], [0, undefined], "control: nothing is served yet");
+
+				yield* release;
+				yield* until(
+					() => (published("alpha")?.diagnostics.length ?? 0) > 0 && (published("beta")?.diagnostics.length ?? 0) > 0,
+				);
+				assert.strictEqual(seen.filter(({ method }) => method === "window/showMessage").length, 1);
+			}).pipe(Effect.scoped),
+	);
+
+	it.effect("reads the config again once for each read that ran over, and never on a clock", () =>
+		Effect.gen(function* () {
+			const { h, root, held, until, turns, open, revalidated, release } = yield* serving;
+			yield* open("alpha");
+			yield* until(() => revalidated() > 0);
+			held.armed = true;
+			yield* notify(h.client, "workspace/didChangeWatchedFiles", {
+				changes: [{ uri: `file://${root}/.okfit.toml`, type: 2 }],
+			});
+			yield* Deferred.await(held.arrived);
+			yield* TestClock.adjust(CONFIG_READ_LIMIT);
+			yield* turns;
+			yield* TestClock.adjust("1 hour");
+			yield* turns;
+			assert.strictEqual(held.begun, 1, "nothing reads it again while the read is under way");
+
+			const before = revalidated();
+			yield* release;
+			yield* until(() => revalidated() > before);
+			yield* turns;
+			const settled = revalidated();
+			yield* TestClock.adjust("1 hour");
+			yield* turns;
+			assert.strictEqual(revalidated(), settled);
+		}).pipe(Effect.scoped),
+	);
+
+	it.effect(
+		"answers okfit/concepts with the bundle once the config could be read, though the first ask found none",
+		() =>
+			Effect.gen(function* () {
+				const { held, until, ask, revalidated, release } = yield* serving;
+				// The set is known, and no bundle of it is loaded.
+				yield* ask("okfit/bundles");
+				held.armed = true;
+				const first = yield* Effect.forkChild(ask<ConceptsResult>("okfit/concepts"), { startImmediately: true });
+				yield* Deferred.await(held.arrived);
+				yield* TestClock.adjust(CONFIG_READ_LIMIT);
+				assert.deepStrictEqual((yield* Fiber.join(first)).bundles, [], "control: nothing is loaded while it stalls");
+				const before = revalidated();
+				yield* release;
+				yield* until(() => revalidated() > before);
+				assert.lengthOf((yield* ask<ConceptsResult>("okfit/concepts")).bundles, 1);
+			}).pipe(Effect.scoped),
+	);
+
+	for (const [name, begin] of [
+		[
+			"an event waits behind a request that stalled",
+			({ h, held, open }: Effect.Success<typeof serving>) =>
+				Effect.gen(function* () {
+					held.armed = true;
+					yield* Effect.forkScoped(request(h.client, "okfit/bundles", {}));
+					yield* Deferred.await(held.arrived);
+					yield* open("alpha");
+				}),
+		],
+		[
+			"a revalidate waits behind an event that stalled",
+			({ h, root, held, turns }: Effect.Success<typeof serving>) =>
+				Effect.gen(function* () {
+					// The save schedules a revalidate, whose debounce only the test's clock ends.
+					yield* notify(h.client, "textDocument/didSave", {
+						textDocument: { uri: `file://${root}/okf/modules/alpha.md` },
+					});
+					yield* turns;
+					held.armed = true;
+					yield* notify(h.client, "workspace/didChangeWatchedFiles", {
+						changes: [{ uri: `file://${root}/.okfit.toml`, type: 2 }],
+					});
+					yield* Deferred.await(held.arrived);
+					yield* TestClock.adjust("1 millis");
+				}),
+		],
+	] as const) {
+		it.effect(`exits at once when ${name}`, () =>
+			Effect.gen(function* () {
+				const rig = yield* serving;
+				yield* rig.open("alpha");
+				yield* rig.until(() => rig.revalidated() > 0);
+				yield* begin(rig);
+				yield* rig.turns;
+				yield* notify(rig.h.client, "exit", null);
+				// The clock does not move any more, and nothing releases the read.
+				yield* Fiber.join(rig.server);
+				assert.strictEqual(rig.held.begun, 1);
+			}).pipe(Effect.scoped),
+		);
+	}
 });

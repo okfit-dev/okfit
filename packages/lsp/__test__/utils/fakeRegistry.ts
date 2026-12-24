@@ -70,6 +70,8 @@ export const makeFakeRegistry = (
 		sessions: Effect.succeed([handle]),
 		folders: unused("folders")(),
 		refreshFolder: unused("refreshFolder"),
+		refreshFolders: unused("refreshFolders"),
+		refreshStalled: unused("refreshStalled")(),
 		refreshRoot: unused("refreshRoot"),
 		configChanged: unused("configChanged"),
 		mountPaths: Effect.succeed([]),

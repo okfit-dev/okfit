@@ -124,14 +124,16 @@ src/
                        the window's engine, one `Engine` over every workspace
                        folder, built with `disabledChecks` of `untracked`,
                        `config-local-tracked` and `private-concept-named` (the three that ask git: a keystroke
-                       and a save leave them to `okfit validate`) (`resolve`, `remove`, `configChanged`, `folder`,
+                       and a save leave them to `okfit validate`) (`resolve`, `resolveAll`, `remove`, `configChanged`, `present`, `folder`,
                        `revalidate(root, tier, now)`, `session(root, config)`,
-                       `rejections()`). Folder operations (`resolve`, `remove`,
+                       `rejections()`). Folder operations (`resolve`, `resolveAll`, `remove`,
                        `configChanged`) run one at a time under a semaphore
-                       and apply uninterruptibly; the wait for a folder's
-                       files is interruptible and at most `CONFIG_READ_LIMIT`
-                       (ten seconds), after which the answer is `stalled` and
-                       nothing was applied. `remove(folder, unless)` asks
+                       and apply uninterruptibly; the wait for the turn and the
+                       wait for files are interruptible, and the files of all the
+                       folders of one operation get `CONFIG_READ_LIMIT` (ten
+                       seconds) together, after which a folder that was not read
+                       is `stalled` and nothing of it was applied: resolve several
+                       folders with one `resolveAll`, never in a loop. `remove(folder, unless)` asks
                        `unless` in the turn it removes in. A config
                        edit that does not load keeps the last good value in
                        force and is a rejection (`rejections()`); so is a project or
@@ -183,8 +185,11 @@ src/
                        each resolved folder in line like a fresh resolution and
                        reports each live root whose folder holds an accepted
                        config to `onConfigAccepted`. `refreshRoot(handle)`
-                       re-resolves one folder of a root (a full revalidate
-                       starts with it). After every resolution `onResolve`
+                       re-resolves the deciding folder of a root (a full revalidate
+                       starts with it), and the others that serve it when that one
+                       is stalled. `refreshStalled` resolves the stalled folders
+                       again and announces their roots; the server queues it
+                       (`feature.onReadAgain`) on `onLateReadEnd`. After every resolution `onResolve`
                        gets the folder's set and the window's `rejections()`
                        (the set report is published from them), and so does
                        every other folder that shows a rejection that moved;

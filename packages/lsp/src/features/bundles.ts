@@ -114,8 +114,7 @@ export const registerBundles = (
 		yield* transport.onRequest<Record<string, never>, BundlesResult>(BUNDLES_REQUEST, () =>
 			Effect.gen(function* () {
 				const roots = new Map<string, [Listed, ...Array<Listed>]>();
-				for (const folder of yield* registry.folders) {
-					const { resolution } = yield* registry.refreshFolder(folder);
+				for (const [folder, { resolution }] of yield* registry.refreshFolders(yield* registry.folders)) {
 					if (resolution._tag === "Failed") continue;
 					const { set } = resolution;
 					const sessions = new Map((yield* registry.sessions).map((handle) => [handle.bundleRoot, handle.session]));

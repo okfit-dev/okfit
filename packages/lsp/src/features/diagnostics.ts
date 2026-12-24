@@ -52,6 +52,11 @@ export interface DiagnosticsFeature {
 	 * given, as its buffer is, to the one that serves it now. The editor sends no event for it.
 	 */
 	readonly onSetsChanged: Effect.Effect<void>;
+	/**
+	 * A config read that took too long has ended: the folders that could not be read are resolved again, their bundles
+	 * validated, and each open document given to the one that serves it now, one edited meanwhile included.
+	 */
+	readonly onReadAgain: Effect.Effect<void>;
 	/** The open-document memory `onDocumentEvent` records into: each open buffer's current text and version, for the features that compute edits against it. */
 	readonly documents: OpenDocuments;
 }
@@ -509,7 +514,7 @@ export const makeDiagnosticsFeature = (
 					(folder) =>
 						moved.includes(folder) || (failed.includes(folder) && paths.some((changed) => isUnder(folder, changed))),
 				);
-				for (const folder of folders) yield* registry.refreshFolder(folder);
+				yield* registry.refreshFolders(folders);
 				const live = yield* registry.sessions;
 				yield* Effect.forEach(live, (handle) => handle.scheduler.schedule("full"), { discard: true });
 			});
@@ -520,10 +525,16 @@ export const makeDiagnosticsFeature = (
 		 */
 		const onGrantsChanged: Effect.Effect<void> = Effect.gen(function* () {
 			unserved.clear();
-			for (const folder of yield* registry.folders) yield* registry.refreshFolder(folder);
+			yield* registry.refreshFolders(yield* registry.folders);
 			const live = yield* registry.sessions;
 			yield* Effect.forEach(live, (handle) => handle.scheduler.schedule("full"), { discard: true });
 		});
 
-		return { onWatchedFiles, onGrantsChanged, onDocumentEvent, onSetsChanged, documents };
+		const onReadAgain: Effect.Effect<void> = Effect.gen(function* () {
+			unserved.clear();
+			yield* registry.refreshStalled;
+			yield* onSetsChanged;
+		});
+
+		return { onWatchedFiles, onGrantsChanged, onDocumentEvent, onSetsChanged, onReadAgain, documents };
 	});

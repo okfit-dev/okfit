@@ -79,14 +79,17 @@ const initialFolders = (params: InitializeParams): ReadonlyArray<string> => {
 /** `MessageType.Warning`; the enum lives in the library, which features never import. */
 const MESSAGE_WARNING = 2;
 
-/** What the user is told, once, of a folder whose files do not answer. */
+/**
+ * What the user is told, once, of a folder whose files do not answer. `kept` is whether it has a config to go on with; a
+ * folder without one was never read, or was last read with an error, which its config file shows.
+ */
 const stalledMessage = (folder: string, kept: boolean): string =>
 	logLine(
-		`okfit could not read the config of ${folder} within ${CONFIG_READ_LIMIT}. ${
+		`okfit could not read the config of ${folder} in time (it waits ${CONFIG_READ_LIMIT} at most). ${
 			kept
-				? "It goes on with the config it read last, and the findings of that folder may be out of date."
-				: "It shows no findings for that folder until it can."
-		} It tries again when you open or save a document there, or when a config file changes.`,
+				? "It keeps the config it read last, but does not check that folder in full until it can read it again, so what it shows there may be missing or out of date."
+				: "It has no config to use for that folder, so it checks nothing there until it can read one."
+		} It tries again by itself when the read that is taking so long ends, and when you open or save a document there or change a config file.`,
 	);
 
 const DID_CHANGE_WORKSPACE_FOLDERS = "workspace/didChangeWorkspaceFolders";
@@ -207,6 +210,7 @@ const serveUnder = (
 		// The profile watchers need the registry, built after the publisher whose callback asks them to sync.
 		const watchersBox: { sync: Effect.Effect<void> | undefined } = { sync: undefined };
 		// What moves an open document with its bundle is work like an event's, so it is queued with the events, once there is a queue.
+		const readAgainBox: { queue: Effect.Effect<void> } = { queue: Effect.void };
 		const setChangedBox: { queue: Effect.Effect<void> | undefined } = { queue: undefined };
 		const serveScope = yield* Scope.Scope;
 		const publisher = yield* makeRevalidatePublisher(
@@ -250,6 +254,7 @@ const serveUnder = (
 					traced.sendNotification("window/showMessage", { type: MESSAGE_WARNING, message }),
 				);
 			},
+			onLateReadEnd: Effect.suspend(() => readAgainBox.queue),
 			onFolderDropped: (folder) => Effect.andThen(publisher.clearSet(folder), outside.onFolderDropped(folder)),
 			// A root whose entry changed, or whose config an event accepted, is warmed up afresh by the next `okfit/concepts`.
 			onEntryChanged: (handle) => forgetWarmup(handle.bundleRoot),
@@ -280,6 +285,7 @@ const serveUnder = (
 		);
 		const enqueue = (effect: Effect.Effect<void>): Effect.Effect<void> => Effect.asVoid(Queue.offer(work, effect));
 		setChangedBox.queue = enqueue(feature.onSetsChanged);
+		readAgainBox.queue = enqueue(feature.onReadAgain);
 		// The one place a notification's work is queued: the span wraps the unit, so it opens when the worker runs the
 		// work (the unit's own spans are its children) and not when the handler enqueues it. `method` is always one of
 		// the server's own literals, so the attribute's values stay a bounded set.

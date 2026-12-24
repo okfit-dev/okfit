@@ -1,5 +1,5 @@
-import { readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { cp, readFile, rm, writeFile } from "node:fs/promises";
+import { basename, join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { Deferred, Effect, Fiber, Option } from "effect";
 import { TestClock } from "effect/testing";
@@ -101,6 +101,56 @@ describe("a folder whose config read does not answer (#623)", () => {
 				}
 				assert.deepStrictEqual(yield* registry.failed, []);
 				assert.deepStrictEqual(told, [[a, false]]);
+			}).pipe(Effect.provide(platformWithArmedRead(held)));
+		}).pipe(Effect.scoped),
+	);
+
+	it.effect("shared by nested folders is waited for once when a document of the innermost is opened", () =>
+		Effect.gen(function* () {
+			const { a, held } = yield* setup;
+			const inner = join(a, "okf");
+			const deepest = join(inner, "modules");
+			yield* Effect.gen(function* () {
+				const { told, registry } = yield* registryOver;
+				held.armed = true;
+				yield* registry.setFolders([a, inner, deepest]);
+				// One limit, whatever the number of folders over the document.
+				assert.isTrue(Option.isNone(yield* pastLimit(held, registry.sessionFor(doc(a)))));
+				assert.deepStrictEqual(told.map(([folder]) => folder).sort(), [a, inner, deepest].sort());
+				yield* Deferred.succeed(held.release, undefined);
+			}).pipe(Effect.provide(platformWithArmedRead(held)));
+		}).pipe(Effect.scoped),
+	);
+
+	it.effect("does not keep a bundle that another folder serves too from being validated", () =>
+		Effect.gen(function* () {
+			const { a, b, good, config, write, held } = yield* setup;
+			const shared = join(a, "..", `${basename(a)}-shared`);
+			yield* Effect.acquireRelease(
+				Effect.promise(async () => {
+					await cp(join(a, "okf"), join(shared, "kb"), { recursive: true });
+					await writeFile(join(shared, "kb", "okfit.toml"), '[bundle]\npath = "."\nprofile = "none"\n', "utf8");
+				}),
+				() => Effect.promise(() => rm(shared, { recursive: true, force: true })),
+			);
+			const mounting = `[bundle]\npath = "okf"\n\n${good}\n[checkouts.shared]\nrepo = "o/shared"\npath = "../${basename(shared)}"\nkind = "path"\nbundles = ["kb"]\n`;
+			yield* write(mounting);
+			yield* Effect.promise(() => writeFile(join(b, ".okfit.toml"), mounting, "utf8"));
+			yield* Effect.gen(function* () {
+				const { registry } = yield* registryOver;
+				yield* registry.setFolders([a, b]);
+				yield* registry.warm(a);
+				yield* registry.warm(b);
+				const handle = (yield* registry.sessions).find(({ bundleRoot }) => bundleRoot === join(shared, "kb"));
+				if (handle === undefined) return assert.fail("control: the shared bundle is served");
+				assert.strictEqual(handle.folder, a, "control: the folder that stalls decides it");
+				held.armed = true;
+				yield* pastLimit(held, registry.configChanged([config]));
+				assert.isTrue(Option.isSome(yield* registry.refreshRoot(handle)));
+				const alone = (yield* registry.sessions).find(({ bundleRoot }) => bundleRoot === join(a, "okf"));
+				if (alone === undefined) return assert.fail("control: the first folder's own bundle is served");
+				assert.isTrue(Option.isNone(yield* registry.refreshRoot(alone)), "control: no other folder serves this one");
+				yield* Deferred.succeed(held.release, undefined);
 			}).pipe(Effect.provide(platformWithArmedRead(held)));
 		}).pipe(Effect.scoped),
 	);

@@ -103,15 +103,30 @@ export type RootOutcome =
 	| { readonly _tag: "Unknown" };
 
 /**
+ * What one event came to for the folders asked about: `states` as they are after it, `folders` those it resolved to a new
+ * state, `stalled` those whose files could not be read in time, and the config files it accepted and rejected.
+ *
+ * @internal
+ */
+export interface FoldersOutcome {
+	readonly sequence: number;
+	readonly states: ReadonlyMap<string, FolderState>;
+	readonly stalled: ReadonlySet<string>;
+	readonly folders: ReadonlyMap<string, FolderState>;
+	readonly accepted: ReadonlyArray<string>;
+	readonly rejected: ReadonlyArray<string>;
+}
+
+/**
  * The engine of one editor window: every workspace folder, every bundle root they reach and every open buffer, over one
  * {@link Engine}. It adds no span of its own: `Engine.dispatch` covers a validation, and a buffer edit opens none.
  *
  * @remarks
  * `resolve`, `remove` and `configChanged` are the window's folder operations. They take one turn at a time, each for its
  * whole body (the event and the reads that answer it), so another operation of the window never commits between the two,
- * and none is interrupted part-way, the wait for its turn included. The one place an interrupt stops one is while it waits
- * for a folder's files, before anything is applied: the operation then did nothing. That wait is also bounded
- * ({@link CONFIG_READ_LIMIT}), so a read that never answers holds no other operation for longer, nor a shutdown.
+ * and none is interrupted part-way. An interrupt stops one while it waits for its turn or for its folders' files, before
+ * anything is applied: the operation then did nothing. The wait for files is also bounded ({@link CONFIG_READ_LIMIT},
+ * for all the folders of one operation together), so a read that never answers holds no other operation for longer.
  * `revalidate`, the session's members, `folder` and `rejections` take no turn.
  *
  * @internal
@@ -138,8 +153,13 @@ export interface WindowEngine {
 		readonly rejected: ReadonlyArray<string>;
 	}>;
 	/**
+	 * {@link WindowEngine.resolve} for several folders in one event, each with its place, so they wait for their files
+	 * together: at most one limit, however many they are. Answers as {@link WindowEngine.configChanged} does for them.
+	 */
+	readonly resolveAll: (folders: ReadonlyMap<string, number | undefined>) => Effect.Effect<FoldersOutcome>;
+	/**
 	 * Drops a workspace folder and, with it, the bundle roots no other folder reaches. Takes its turn after a running
-	 * folder operation; never interrupted part-way. `unless` is asked in that turn, as one step with the removal: when it
+	 * folder operation; an interrupt while it waits for that turn leaves the folder. `unless` is asked in that turn, as one step with the removal: when it
 	 * answers `true` the folder stays. A folder that came back while its removal waited is kept this way, and one that comes
 	 * back later is put back by the `resolve` that follows, which takes its turn after this.
 	 */
@@ -156,14 +176,12 @@ export interface WindowEngine {
 		changed: ReadonlyArray<string>,
 		removed: ReadonlyArray<string>,
 		asked?: ReadonlyArray<string>,
-	) => Effect.Effect<{
-		readonly sequence: number;
-		readonly states: ReadonlyMap<string, FolderState>;
-		readonly stalled: ReadonlySet<string>;
-		readonly folders: ReadonlyMap<string, FolderState>;
-		readonly accepted: ReadonlyArray<string>;
-		readonly rejected: ReadonlyArray<string>;
-	}>;
+	) => Effect.Effect<FoldersOutcome>;
+	/**
+	 * Whether something is on disk at each of `paths`, as the engine's `present` answers it: within one limit for all of
+	 * them, without those that cannot be asked about or did not answer. Takes no turn.
+	 */
+	readonly present: (paths: ReadonlyArray<string>) => Effect.Effect<ReadonlyMap<string, boolean>>;
 	/** Validates one bundle root on `tier`; `now` is read once by the caller. */
 	readonly revalidate: (root: string, tier: RevalidateTier, now: DateTime.Utc) => Effect.Effect<RootOutcome>;
 	/** The view of one root; `config` is the entry's config the caller holds. */
@@ -187,11 +205,12 @@ export interface WindowEngine {
 }
 
 /**
- * How long one folder operation waits for a folder's config files (and what else its resolution reads) before the window
- * goes on without them. A local project resolves in milliseconds, and a cold network mount, a disk that has to spin up or
- * a large profile module in a few seconds, so ten seconds is past every read that is only slow. It is also the longest the
- * other folders ever wait for one that does not answer: they wait once, since the folder is not waited for again while
- * that read is under way.
+ * How long one folder operation waits, in all, for its folders' config files (and what else their resolution reads) before
+ * the window goes on without those that did not answer. A local project resolves in milliseconds, and a disk that has to
+ * spin up or a large profile module in a few seconds. A cold network mount can take longer: its folders are resolved again
+ * once the read has ended. An operation that comes after waits its turn behind the stalled one for this long at most, and
+ * then waits for nothing that is still under way, but a folder that stalls on a file nothing has read yet costs its own
+ * operation the limit again, until as many reads are late as the engine allows.
  */
 export const CONFIG_READ_LIMIT = "10 seconds";
 
@@ -223,13 +242,19 @@ const inputOf = (folder: string, order: number | undefined): FolderInput => ({
  *
  * @internal
  */
-export const makeWindowEngine = (): Effect.Effect<WindowEngine, never, EngineFolderServices | Scope.Scope> =>
+export const makeWindowEngine = (
+	options: {
+		/** The engine's `onLateReadEnd`: a read that outlasted {@link CONFIG_READ_LIMIT} has ended. */
+		readonly onLateReadEnd?: () => void;
+	} = {},
+): Effect.Effect<WindowEngine, never, EngineFolderServices | Scope.Scope> =>
 	Effect.gen(function* () {
 		const path = yield* Path.Path;
 		const engine: Engine = yield* makeEngine({
 			disabledChecks: LOCAL_CHECKS,
 			migrationTarget: OKF_SPEC_VERSION,
 			configReadLimit: CONFIG_READ_LIMIT,
+			...options,
 		});
 
 		/** One event that validates nothing, on the `edit` tier, so no step runs and no diagnostics move. */
@@ -250,11 +275,12 @@ export const makeWindowEngine = (): Effect.Effect<WindowEngine, never, EngineFol
 		 */
 		const folderTurn = yield* Semaphore.make(1);
 		/**
-		 * One folder operation: one turn at a time, and never interrupted part-way, the wait for the turn included. The
-		 * engine's wait for a folder's files is the exception it makes itself: an interrupt ends that wait, and the event.
+		 * One folder operation: one turn at a time, and never interrupted once it has its turn, but where the engine waits for
+		 * files. The wait for the turn can be interrupted even in a fiber that cannot be: nothing has been done by then. The
+		 * permit is held by a scope, so one that was taken as the interrupt came is given back.
 		 */
 		const exclusive = <A>(body: Effect.Effect<A>): Effect.Effect<A> =>
-			Effect.uninterruptible(folderTurn.withPermit(body));
+			Effect.uninterruptible(Effect.scoped(Effect.andThen(Effect.interruptible(folderTurn.takeScoped(1)), body)));
 
 		/** The roots that asked for a refresh, until the `full` revalidate that carries it. */
 		const refreshing = new Set<string>();
@@ -293,6 +319,28 @@ export const makeWindowEngine = (): Effect.Effect<WindowEngine, never, EngineFol
 					yield* forgetLeft;
 					const { sequence, accepted, rejected } = outcome;
 					return { sequence, stalled: outcome.stalled.includes(key), state, accepted, rejected };
+				}),
+			);
+
+		/** One event over several folders, and what each of `asked` is after it. */
+		const folderEvent = (
+			changes: ReadonlyArray<EngineChange>,
+			asked: Iterable<string>,
+		): Effect.Effect<FoldersOutcome> =>
+			exclusive(
+				Effect.gen(function* () {
+					const outcome = yield* commit(changes);
+					yield* forgetLeft;
+					// Read under the turn, so each state is of this event and no later one.
+					const states = new Map<string, FolderState>();
+					const stalled = new Set<string>();
+					for (const folder of asked) {
+						const held = yield* engine.folder(folder);
+						if (Option.isSome(held)) states.set(folder, held.value);
+						if (outcome.stalled.includes(path.resolve(folder))) stalled.add(folder);
+					}
+					const { sequence, folders, accepted, rejected } = outcome;
+					return { sequence, states, stalled, folders, accepted, rejected };
 				}),
 			);
 
@@ -353,25 +401,20 @@ export const makeWindowEngine = (): Effect.Effect<WindowEngine, never, EngineFol
 					}),
 				),
 			folder: (folder) => engine.folder(folder),
-			configChanged: (changed, removed, asked = []) =>
-				exclusive(
-					Effect.gen(function* () {
-						const outcome = yield* commit([
-							...changed.map((file) => ({ _tag: "ConfigChanged", path: file }) as const),
-							...removed.map((file) => ({ _tag: "ConfigRemoved", path: file }) as const),
-						]);
-						yield* forgetLeft;
-						// Read under the turn, so each state is of this event and no later one.
-						const states = new Map<string, FolderState>();
-						for (const folder of asked) {
-							const held = yield* engine.folder(folder);
-							if (Option.isSome(held)) states.set(folder, held.value);
-						}
-						const { sequence, folders, accepted, rejected } = outcome;
-						const stalled = new Set(asked.filter((folder) => outcome.stalled.includes(path.resolve(folder))));
-						return { sequence, states, stalled, folders, accepted, rejected };
-					}),
+			resolveAll: (folders) =>
+				folderEvent(
+					[...folders].map(([folder, order]) => ({ _tag: "FolderAdded", folder: inputOf(folder, order) }) as const),
+					folders.keys(),
 				),
+			configChanged: (changed, removed, asked = []) =>
+				folderEvent(
+					[
+						...changed.map((file) => ({ _tag: "ConfigChanged", path: file }) as const),
+						...removed.map((file) => ({ _tag: "ConfigRemoved", path: file }) as const),
+					],
+					asked,
+				),
+			present: engine.present,
 			revalidate,
 			session: (root, config, profileProse = new Set<string>()): RootSession => {
 				const key = path.resolve(root);
