@@ -93,7 +93,7 @@ export const repositoryCandidate = (
 const listed = (root: string) =>
 	Effect.gen(function* () {
 		const git = yield* Git;
-		const [tracked, untracked] = yield* Effect.all([git.lsFiles(root), git.untrackedFiles(root)]);
+		const [tracked, untracked] = yield* Effect.all([git.lsFiles(root), git.untrackedFiles(root, { relative: true })]);
 		return [...tracked.filter(({ mode }) => mode.startsWith("100")).map(({ path }) => path), ...untracked];
 	});
 

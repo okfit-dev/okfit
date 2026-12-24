@@ -107,7 +107,7 @@ const candidatesIn = (root: string) =>
 			);
 			return yield* descend(pattern, { cwd: root, match: "file", onUnreadable: "record" });
 		}).pipe(Effect.map(({ matches }) => ({ files: matches, listed: undefined })));
-		return yield* Effect.all([git.lsFiles(root), git.untrackedFiles(root)]).pipe(
+		return yield* Effect.all([git.lsFiles(root), git.untrackedFiles(root, { relative: true })]).pipe(
 			Effect.map(([tracked, untracked]) => {
 				const listed = new Set([...tracked.map((entry) => entry.path), ...untracked]);
 				return { files: [...listed].filter((file) => FILE_NAMES.includes(path.basename(file))), listed };

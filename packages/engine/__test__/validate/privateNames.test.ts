@@ -197,11 +197,13 @@ describe("privateNameFindings", () => {
 				yield* writeTree(project, { ...PROJECT, "docs/README.md": `\`decisions/${SECRET}\`\n` });
 				yield* writeTree(dir, { "README.md": `\`decisions/${SECRET}\`\n` });
 				initRepo(dir);
+				yield* writeTree(project, { "CLAUDE.md": `\`decisions/${SECRET}\`\n` });
 				git(dir, ["add", "sub/docs/README.md"]);
-				assert.deepStrictEqual(
-					(yield* findings(project)).map((d) => d.file),
-					["docs/README.md"],
-				);
+				// One is tracked and one is not: git lists the two by different questions.
+				assert.deepStrictEqual((yield* findings(project)).map((d) => d.file).toSorted(), [
+					"CLAUDE.md",
+					"docs/README.md",
+				]);
 			}),
 		),
 	);

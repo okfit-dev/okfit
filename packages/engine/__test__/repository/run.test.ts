@@ -100,6 +100,19 @@ describe("lintRepository", () => {
 		),
 	);
 
+	it.effect("takes the untracked files of a project that is a directory of its repository, and none beside it", () =>
+		withDir("okfit-repo-", (dir) =>
+			Effect.gen(function* () {
+				const project = join(dir, "sub");
+				yield* writeTree(project, { ...BASE, "okfit.toml": config(ALL), "docs/a.md": DIRTY, "docs/b.md": DIRTY });
+				yield* writeTree(dir, { "beside.md": DIRTY });
+				initRepo(dir);
+				git(dir, ["add", "sub/docs/a.md"]);
+				yield* sameFiles(["README.md", "docs/a.md", "docs/b.md"])(yield* lint(project));
+			}),
+		),
+	);
+
 	it.effect("leaves out a link, a file behind one, and a tracked file that is gone", () =>
 		over(
 			{ "okfit.toml": config(ALL), "gone.md": DIRTY, "docs/a.md": DIRTY },
