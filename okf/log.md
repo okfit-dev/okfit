@@ -4,6 +4,7 @@
 
 * Updated Code that changed since a concept was verified is its own quiet signal, apart from drift
 * Updated integrity frontmatter family
+* Added Every paragraph and list item is one source line
 
 ## 2026-12-23
 
