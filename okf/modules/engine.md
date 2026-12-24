@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T23:51:30Z
+  at: 2026-12-24T00:22:20Z
 x-okfit-integrity:
   generated:
-    body: f09a6899bc6848a7
+    body: 64c7479f718ccc63
   verified:
     by: human:spencer
     at: 2026-12-23T22:36:54Z
@@ -452,6 +452,15 @@ bundle root. `validate/resources.ts` reports `resource-outside-project`
 for a glob whose literal prefix is outside the project; `validate/untracked.ts`
 only ever judges a located file, and not one behind a named reference. See [Repository resources are classified by
 where they resolve](../decisions/repository-resources.md).
+
+## Markdown outside the bundles
+
+`repository/files.ts` lists the files of [the repository scope](../decisions/repository-scope.md): `repositoryFiles` asks git, or
+walks a project that has no repository, and answers nothing without asking when the config names no files. `repository/lint.ts` holds
+the evaluator: `repositoryLinter` judges a text as a file outside the bundles, and `textLinter` can also judge it as a file of a
+bundle. Both run core's `documents: "all"` checks over the text with no graph, disk or git. `repository/run.ts` (`lintRepository`)
+reads the files, each confined to the project root, and `repository/fix.ts` (`fixRepository`) plans with `planFixes` and writes with
+the bundles' writer.
 
 ## Unknown status and `superseded_by` in the engine
 

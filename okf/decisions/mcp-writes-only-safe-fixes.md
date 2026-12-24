@@ -1,14 +1,14 @@
 ---
 type: Decision
 title: The MCP server writes through one tool, and only the two safe migration fixes
-description: "okfit-mcp keeps six read-only tools and adds apply_migration_fixes, a separate write tool for the two safe OKF 0.3 fixes; it never writes generated.at, verified, x-okfit-integrity.verified or the config, and a link swapped in between its last check and the rename can still race."
+description: "okfit-mcp keeps its other tools read-only and adds apply_migration_fixes, a separate write tool for the two safe OKF 0.3 fixes; it never writes generated.at, verified, x-okfit-integrity.verified or the config, and a link swapped in between its last check and the rename can still race."
 tags:
   - architecture
   - security
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T19:41:21Z
+  at: 2026-12-23T23:37:37Z
 sources:
   - resource: ../../packages/mcp/src/tools/applyMigrationFixes.ts
     title: The tool, its annotations, the semaphore and the refusals.
@@ -20,7 +20,7 @@ sources:
     title: The kit gap that leaves the check-to-rename window open.
 x-okfit-integrity:
   generated:
-    body: 9178359fb6d5bec6
+    body: 78c36266d803c613
   verified:
     by: human:spencer
     at: 2026-12-23T03:55:33Z
@@ -133,7 +133,7 @@ migration the report starts.
 ## Consequences
 
 - The server instructions say every tool but `apply_migration_fixes` is
-  read-only, and the interface concept lists seven tools.
+  read-only, and the interface concept lists every tool.
 - The server still has no state to corrupt: every tool reloads the bundle per
   call, and the write tool writes each file atomically.
 - Only the `okf-upgrade` skill names the write tool; the `okf-docs` and

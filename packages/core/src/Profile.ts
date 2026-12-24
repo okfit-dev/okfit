@@ -12,7 +12,7 @@ import type { FileSelector } from "./FileScope.js";
 import { shown, unsafeBodyProblem, unsafePathProblem, unsafeTextProblem } from "./internal/unsafeText.js";
 import type { LintKey } from "./LintTable.js";
 import { LintLevel, PROFILE_MAY_DEFAULT } from "./LintTable.js";
-import { okfitConfigFields } from "./OkfitConfig.js";
+import { MarkdownTable, okfitConfigFields } from "./OkfitConfig.js";
 import type { NamespacedName, ProfileCode } from "./ProfileCode.js";
 import {
 	LOCAL_NAME_PATTERN,
@@ -332,7 +332,7 @@ export const ProfileManifest = Schema.Struct({
 	types: okfitConfigFields.fields.types,
 	tags: okfitConfigFields.fields.tags,
 	lint: okfitConfigFields.fields.lint,
-	markdown: okfitConfigFields.fields.markdown,
+	markdown: Schema.optionalKey(MarkdownTable),
 	overrides: okfitConfigFields.fields.overrides,
 	codes: Schema.optionalKey(
 		Schema.Record(Schema.String, ProfileCodeDeclaration)

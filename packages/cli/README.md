@@ -122,6 +122,11 @@ indented `<file>: <fix kinds>` line per changed file (a kind that repeats reads 
 verification was current; then the diagnostics that remain, from a reload.
 The exit code is the exit code of what remains.
 
+#### Markdown outside the bundle
+
+Set `files` under `[markdown]` in your config, for example `files = ["*.md", "docs/**"]`, and `okfit lint` also judges those files
+by the `markdown/*` rules, and `--fix` fixes them. Without it okfit reads no Markdown outside the bundle.
+
 #### Secrets
 
 With `@betterleaks/sdk` installed in your project, `okfit validate` and `okfit lint` also check the bundle for secrets with

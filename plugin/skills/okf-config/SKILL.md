@@ -210,11 +210,15 @@ validation on the file without any further setup.
   they draw `config_unknown_key`, which names the table they moved to.
 - `[overrides.<id>]` -- severities for some of the files: `files` (globs from the
   project root; a `!` entry leaves files out), `kinds` (`concept`, `index`,
-  `log`, `bundle-file`) or both, and a `lint` table like `[lint]`. It beats
+  `log`, `bundle-file`, `file`) or both, and a `lint` table like `[lint]`. It beats
   `[lint]` for the files it selects; overrides apply in the order of their ids
   and the last one that sets a code wins. Write a path with no leading `./` and
   no trailing `/`. A wildcard never matches a segment that starts with a dot, so
   for a bundle at `.okf` write `.okf/**`.
+- `[markdown] files` and `exclude` -- globs from the project root of Markdown
+  files outside every bundle that `okfit lint` also judges, by the markdown
+  rules only. Without `files` none is read. Only the project's own config may
+  set them; an override reaches the files with `kinds = ["file"]`.
 - `[markdown.rules.<id>]` -- the settings of one markdown rule, also allowed
   inside an override. The rules are markdownlint's, with its setting names
   (`[markdown.rules.line-length] line_length = 100`), and all start `off`:

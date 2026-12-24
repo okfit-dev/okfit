@@ -2092,11 +2092,42 @@
 					},
 					"title": "Markdown rule settings",
 					"description": "One table per rule, keyed by the rule's name as its code spells it: [markdown.rules.line-length]. Whether a rule reports, and how, is set in [lint.markdown]."
+				},
+				"files": {
+					"type": "array",
+					"title": "Repository files",
+					"description": "Globs of the Markdown files outside every bundle that the markdown rules judge too, relative to the project root. Absent: none, and only the files of a bundle are linted. Of the files git lists (those it ignores are left out; in a project with no git repository, every file), a file in a bundle or in a declared checkout is never one of these. An entry that starts with `!` leaves files out, whatever its place in the list. No glob may leave the project root. A wildcard never matches a segment that starts with a dot. Only the project's own config sets it: the key is ignored in the config of a mounted bundle.",
+					"examples": [
+						[
+							"**/*.md"
+						],
+						[
+							"README.md",
+							"docs/**/*.md"
+						]
+					],
+					"minItems": 1,
+					"items": {
+						"type": "string"
+					}
+				},
+				"exclude": {
+					"type": "array",
+					"title": "Excluded repository files",
+					"description": "Globs of the files that `files` selects and the markdown rules leave alone, relative to the project root. It does nothing without `files`, and never leaves out a file of a bundle.",
+					"examples": [
+						[
+							"**/CHANGELOG.md"
+						]
+					],
+					"items": {
+						"type": "string"
+					}
 				}
 			},
 			"additionalProperties": false,
 			"title": "Markdown rules",
-			"description": "How the markdown rules judge a file. Their severities are in [lint.markdown]."
+			"description": "How the markdown rules judge a file, and which files outside every bundle they judge. Their severities are in [lint.markdown]."
 		},
 		"overrides": {
 			"type": "object",
@@ -2135,10 +2166,11 @@
 								"concept",
 								"index",
 								"log",
-								"bundle-file"
+								"bundle-file",
+								"file"
 							],
 							"title": "File kind",
-							"description": "concept — a file that loads as a concept; index — an index.md; log — a log.md; bundle-file — a file of the bundle that is none of the others."
+							"description": "concept — a file that loads as a concept; index — an index.md; log — a log.md; bundle-file — a file of the bundle that is none of the others; file — a file outside every bundle that [markdown] files selects."
 						}
 					},
 					"lint": {

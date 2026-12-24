@@ -14,7 +14,7 @@ import { readUntilErrorCode } from "./utils/wire.js";
 const MISSING_BUNDLE_FIXTURE = resolve(import.meta.dirname, "..", "fixtures", "missing-bundle");
 
 describe("server lifecycle", () => {
-	it.effect("completes the initialize handshake and lists eight tools over real stdio", () =>
+	it.effect("completes the initialize handshake and lists nine tools over real stdio", () =>
 		Effect.gen(function* () {
 			const server = yield* spawnMcp(ENV);
 			yield* server.send(INITIALIZE);
@@ -28,7 +28,7 @@ describe("server lifecycle", () => {
 			const listed = (yield* readResponse(server, 2)) as {
 				readonly result: { readonly tools: ReadonlyArray<{ readonly name: string }> };
 			};
-			assert.strictEqual(listed.result.tools.length, 8);
+			assert.strictEqual(listed.result.tools.length, 9);
 			yield* server.closeStdin;
 		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 	);

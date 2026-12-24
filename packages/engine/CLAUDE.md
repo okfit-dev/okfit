@@ -172,7 +172,7 @@ src/
                                out of context/ so run.ts stays bundle-free)
   edits/
     confinedWrite.ts        -- makeConfinedWriter, readKeepingBom, linkedReason (all internal): the one writer of planned texts, shared by
-                                `fixes/apply.ts` and `migrate/fix.ts`: atomic, confined, never through a link, refused when the file moved on
+                                `fixes/write.ts` and `migrate/fix.ts`: atomic, confined to a bundle's or the project's root (`WritePlace`), never through a link, refused when the file moved on
     FrontmatterEdits.ts     -- FrontmatterEdits (Context-free facade), UnsupportedFrontmatterError:
                                MarkdownEdits for a concept's top-level `status` scalar and its
                                `verified` list, whole-file offsets into the source as passed (BOM
@@ -394,6 +394,14 @@ src/
     apply.ts                -- ApplyFixesOptions, AppliedFixes, applyFixes: one bundle's safe fixes planned on an engine (`Engine.fixes`) and written;
                                 touches no stamp or digest and names the verified concepts that drift; an unsettled, unreadable
                                 or not UTF-8 file is `refused`; a failed write is `FixWriteError`
+    write.ts                -- writeFixes, selects, RefusedFix (internal): what `applyFixes` and `fixRepository` do with a plan: refuse, write, report
+  repository/               -- the Markdown files outside every bundle that `[markdown] files` names (`okf/decisions/repository-scope.md`)
+    files.ts                -- lintsRepositoryFiles, repositoryFiles (git's list, or a pruned walk where there is no repository; asks nothing when the
+                                config names no files), repositoryCandidate (one path, git not asked), RepositoryFilesError (exit 3)
+    lint.ts                 -- repositoryLinter, textLinter: judge a text by core's `documents: "all"` checks, pure (no graph, disk or git); textLinter also as
+                                a file of a bundle, and says how many rules are on
+    run.ts                  -- lintRepository: read confined, bounded at 1 MiB, and judged; what was not read is named
+    fix.ts                  -- fixRepository: the safe fixes, confined to the project root
   migrate/
     findings.ts             -- MigrationCode, MigrationFixKind, MigrationFinding, migrationFindings: what reads
                                 differently under a target OKF version (pure); `validate --target` tags them

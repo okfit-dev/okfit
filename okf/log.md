@@ -6,6 +6,22 @@
 * Updated integrity frontmatter family
 * Added Every paragraph and list item is one source line
 * Updated okfit bundles settle follows submitted pull requests until they land, repairing by lease-guarded rebuild or handing the conflict to the agent
+* Updated A bundle's own config governs validation and the consumer's governs presence, location, access and context
+* Updated A check is declared in core as data with an Effect run, and the engine reruns it by what it read
+* Updated A fix travels on its diagnostic, and one planner and one writer apply it
+* Updated AI Plugins
+* Updated CLI
+* Updated Core
+* Updated Engine
+* Updated LSP
+* Updated MCP
+* Added Markdown outside the bundles is linted only where the project's config asks
+* Added Repository scope
+* Updated The MCP server writes through one tool, and only the two safe migration fixes
+* Updated The language server serves every present bundle, one bundle per document, chosen by path
+* Updated okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale
+* Updated okfit config file schema
+* Updated okfit-mcp — MCP tool and resource contract
 
 ## 2026-12-23
 
@@ -101,6 +117,8 @@
 * Updated A verification is bound to the content it covered
 * Updated An unknown status is not current knowledge
 * Updated stale --verify rolls stale_after forward, and plain verify never does
+* Added Markdown outside the bundles is linted only where the project's config asks
+* Added Repository scope
 
 ## 2026-12-22
 

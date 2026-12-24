@@ -3,6 +3,7 @@ import type { DiagnosticSeverity, LoadedBundle, LoadedConcept } from "@okfit/cor
 import { Diagnostic, DiagnosticRange, OkfVersion } from "@okfit/core";
 import type { PlatformError } from "effect";
 import { Effect, FileSystem, Option, Path } from "effect";
+import type { BundleSet } from "../config/set.js";
 
 /**
  * Where a resource candidate lies: inside the bundle (OKF's own resolution) or
@@ -56,6 +57,22 @@ export const stripSuffix = (value: string): string => {
 export const withinRoot = (root: string, absolute: string, path: PathOps): boolean => {
 	const rel = path.relative(root, absolute);
 	return rel === "" || (rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
+};
+
+/**
+ * Whether an absolute path lies under the root of any bundle of `set`, mounted or not, or in a declared checkout, by the
+ * paths the config states and by the real ones.
+ *
+ * @internal
+ */
+export const heldBy = (
+	set: Pick<BundleSet, "bundles" | "checkouts">,
+	path: PathOps,
+): ((absolute: string) => boolean) => {
+	const roots = [...set.bundles.map((b) => [b.root, b.realRoot]), ...set.checkouts.map((c) => [c.path, c.real])]
+		.flat()
+		.filter((root) => root !== undefined);
+	return (absolute) => roots.some((root) => withinRoot(root, absolute, path));
 };
 
 /**

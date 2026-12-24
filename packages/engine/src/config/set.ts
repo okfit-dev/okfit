@@ -307,6 +307,20 @@ const MISPLACED_KEYS = [
 	["profiles", "consumer's config (the project's okfit.toml or its okfit.local.toml)"],
 ] as const;
 
+/** The keys of `[markdown]` that say which files outside every bundle the project lints: only a project's own config has them. */
+const REPOSITORY_KEYS = ["files", "exclude"] as const;
+
+/** `config` without {@link REPOSITORY_KEYS}, and those it held. */
+const withoutRepositoryKeys = (
+	config: OkfitConfig,
+): { readonly config: OkfitConfig; readonly dropped: ReadonlyArray<(typeof REPOSITORY_KEYS)[number]> } => {
+	const { markdown } = config;
+	const dropped = REPOSITORY_KEYS.filter((key) => markdown?.[key] !== undefined);
+	return dropped.length === 0 || markdown === undefined
+		? { config, dropped: [] }
+		: { config: { ...config, markdown: Struct.omit(markdown, REPOSITORY_KEYS) }, dropped };
+};
+
 const narrower = (a: Access, b: Access): Access => (a === "read" || b === "read" ? "read" : "read-write");
 
 /** A repository's normalised identity (the raw text when it does not normalise). */
@@ -670,8 +684,9 @@ const readGoverning = (
 			};
 		}
 		const parsed = answer.config;
+		const { config: scoped, dropped } = withoutRepositoryKeys(parsed);
 		const own = Struct.omit(
-			parsed,
+			scoped,
 			MISPLACED_KEYS.map(([key]) => key),
 		);
 		// The bundle's own config names the profile: another user's file is not trusted to name code.
@@ -703,6 +718,14 @@ const readGoverning = (
 					"config-misplaced-key",
 					file,
 					`"${key}" in ${file} is ignored; it belongs in the ${where}`,
+				),
+			),
+			...dropped.flatMap((key) =>
+				severityIssue(
+					merged.config,
+					"config-misplaced-key",
+					file,
+					`"markdown.${key}" in ${file} is ignored; it belongs in the consumer's config (the project's okfit.toml), which alone says which files outside its bundles are linted`,
 				),
 			),
 			// The consumer decides how loudly a mounted bundle's profile problems are told: a checkout's own `[lint]` must not
@@ -1251,7 +1274,7 @@ export const resolveBundleSet = (
  * @internal
  */
 export const resolveBundleSetWith = (
-	resolved: ResolvedProjectConfig,
+	given: ResolvedProjectConfig,
 	read: ConfigReader,
 ): Effect.Effect<
 	BundleSet,
@@ -1261,6 +1284,10 @@ export const resolveBundleSetWith = (
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
+		// A user-level or system config governs every project it is read for, so it does not say which of their files to lint.
+		const projectTier = given.codeHold?.reason !== "not-project";
+		const held = projectTier ? undefined : withoutRepositoryKeys(given.config);
+		const resolved = held === undefined ? given : { ...given, config: held.config };
 		const { projectRoot } = resolved;
 		const declared = effectiveFileOf(resolved);
 		const origin = (key: "bundles" | "checkouts" | "bundle_set", name?: string): "project" | "local" =>
@@ -1275,7 +1302,16 @@ export const resolveBundleSetWith = (
 		// Every finding of the set itself takes its severity from the consumer's effective config, never a default table.
 		const consumerConfig = resolved.config;
 		const issues: Array<Diagnostic> = [];
-		const projectTier = resolved.codeHold?.reason !== "not-project";
+		for (const key of held?.dropped ?? []) {
+			issues.push(
+				...severityIssue(
+					consumerConfig,
+					"config-misplaced-key",
+					resolved.configPath ?? "",
+					`"markdown.${key}" in ${resolved.configPath} is ignored; it belongs in the project's config (okfit.toml or okfit.local.toml), which alone says which of its files are linted`,
+				),
+			);
+		}
 		// `[profiles]` in a user-level or system config can only withhold: `allow_code = false` there holds profile code on this
 		// machine, and anything else is ignored and named, in the config that governs and, for `allow_code = true`, in those
 		// below it.

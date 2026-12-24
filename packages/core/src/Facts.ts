@@ -115,6 +115,11 @@ export interface OverrideSelectors {
 	 * not write the globs and cannot fix them.
 	 */
 	readonly entries: ReadonlyArray<FileSelector & { readonly id: string }>;
+	/**
+	 * Set when the project also lints files outside every bundle (`[markdown] files`): a glob may then be written for one of
+	 * those, which a bundle's check does not see.
+	 */
+	readonly outside?: boolean;
 }
 
 /**

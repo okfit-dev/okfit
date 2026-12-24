@@ -70,6 +70,7 @@ import type { CodeAction, CodeActionParams, Position, Range, TextEdit } from "..
 import { CODE_ACTION_KIND_QUICKFIX } from "../protocol/types.js";
 import type { OpenDocuments } from "../session/documents.js";
 import type { SessionHandle, SessionRegistryShape } from "../session/registry.js";
+import type { RepositoryDocuments } from "../session/repository.js";
 import type { EditFailure, EditTarget } from "./edits.js";
 import {
 	derivedStatusOf,
@@ -136,6 +137,8 @@ export interface CodeActionOptions {
 	 * feature is registered). Absent means `false`: no disabled action is sent.
 	 */
 	readonly disabledSupport?: () => boolean;
+	/** The open documents outside every bundle, whose fix and suppress actions are offered for those the project lints. */
+	readonly outside?: RepositoryDocuments;
 }
 
 /**
@@ -275,7 +278,8 @@ export const registerCodeActions = (
 		): Effect.Effect<ReadonlyArray<CodeAction>> =>
 			Effect.gen(function* () {
 				const only = params.context.only;
-				if (!path.endsWith(".md") || (only !== undefined && !named(only, CODE_ACTION_KIND_QUICKFIX))) return [];
+				if (!/\.(?:md|markdown)$/i.test(path) || (only !== undefined && !named(only, CODE_ACTION_KIND_QUICKFIX)))
+					return [];
 				const reported = params.context.diagnostics.flatMap((diagnostic) =>
 					typeof diagnostic.code === "string" &&
 					isSuppressible(diagnostic.code) &&
@@ -284,17 +288,19 @@ export const registerCodeActions = (
 						: [],
 				);
 				if (reported.length === 0) return [];
-				const owner = yield* registry.sessionAt(path);
-				const open = yield* documents.get(path);
-				if (Option.isNone(owner) || Option.isNone(open)) return [];
-				if (Option.isNone(yield* owner.value.session.bundle())) return [];
-				const readOnly = owner.value.access === "read";
-				if (readOnly && !disabledSupport) return [];
+				const owner = Option.getOrUndefined(yield* registry.sessionAt(path));
+				if (owner !== undefined && (!path.endsWith(".md") || Option.isNone(yield* owner.session.bundle()))) return [];
+				const open = yield* owner === undefined
+					? (options?.outside?.at(path) ?? Effect.succeedNone)
+					: documents.get(path);
+				if (Option.isNone(open)) return [];
+				const refusal = owner?.access === "read" ? readOnlyReason(owner) : undefined;
+				if (refusal !== undefined && !disabledSupport) return [];
 
 				const { text } = open.value;
 				const bom = hasBom(text);
 				const source = withoutBom(text);
-				const reserved = /(?:^|[\\/])(?:index|log)\.md$/.test(path);
+				const reserved = owner !== undefined && /(?:^|[\\/])(?:index|log)\.md$/.test(path);
 				const wanted = new Map<
 					string,
 					{
@@ -330,8 +336,8 @@ export const registerCodeActions = (
 							title,
 							kind: CODE_ACTION_KIND_QUICKFIX,
 							diagnostics,
-							...(readOnly
-								? { disabled: { reason: readOnlyReason(owner.value) } }
+							...(refusal !== undefined
+								? { disabled: { reason: refusal } }
 								: { edit: versionedEdit(uri, open.value, toBufferEdits(source, [edit.value], bom)) }),
 						},
 					];
@@ -348,7 +354,15 @@ export const registerCodeActions = (
 			Effect.gen(function* () {
 				const migration = yield* migrationActions(params, uri, path, disabledSupport);
 				const found = yield* editTarget(registry, documents, path);
-				const fixes = yield* fixActions({ registry, documents, params, uri, path, disabledSupport });
+				const fixes = yield* fixActions({
+					registry,
+					documents,
+					outside: options?.outside,
+					params,
+					uri,
+					path,
+					disabledSupport,
+				});
 				if (Option.isNone(found)) return [...migration, ...fixes];
 				const target = found.value;
 				// The derived status: an unknown one offers every Set status (choosing one fixes it) and no enabled verify action

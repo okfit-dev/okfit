@@ -17,6 +17,7 @@ describe("the ok discriminator on the encoded success", () => {
 			const calls: ReadonlyArray<readonly [string, Record<string, unknown>]> = [
 				["describe_vocabulary", {}],
 				["list_concepts", {}],
+				["lint_text", { text: "# T\n" }],
 				["stale_report", { now: NOW }],
 				["apply_migration_fixes", { target: "0.3", dry_run: true }],
 				["get_concept", { id: "metrics/rooted" }],

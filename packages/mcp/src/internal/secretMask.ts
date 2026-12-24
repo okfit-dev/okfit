@@ -1,6 +1,6 @@
-import type { LoadedConcept } from "@okfit/core";
+import type { LoadedConcept, SecretScan } from "@okfit/core";
 import { Bundle } from "@okfit/core";
-import type { SecretsBundle, SecretsReader } from "@okfit/engine";
+import type { BundleSecrets, SecretsBundle, SecretsReader } from "@okfit/engine";
 import { SECRET_MASK, makeSecretsReader, maskSecrets, secretsReason } from "@okfit/engine";
 import type { FileSystem, Path } from "effect";
 import { Context, Effect, Layer, Option } from "effect";
@@ -42,19 +42,18 @@ const decodedOnly = (concept: LoadedConcept | undefined, text: string): string =
 
 const UNFINISHED = "the scan did not finish: the text may be too large, or hold too many secrets";
 
-/**
- * `text`, the bundle-relative `file` of `bundle`, with every secret the bundle's rules find masked. They are the rules of
- * the `secrets` check, so a mounted bundle's own config or allow markers unmask nothing.
- *
- * @internal
- */
-export const maskText = (
+/** What was done about a text, and the text as it may be shown: `hide` gets what was found, `undefined` when it shows none. */
+const withSecrets = <T>(
 	bundle: SecretsBundle,
 	file: string,
 	text: string,
 	isConcept: boolean,
+	hide: (
+		found: SecretScan["found"],
+		scan: BundleSecrets["scan"],
+	) => Effect.Effect<{ readonly text: T; readonly masked: number }>,
 ): Effect.Effect<
-	{ readonly text: string; readonly secrets: MaskedSecrets },
+	{ readonly text: T | string; readonly secrets: MaskedSecrets },
 	never,
 	FileSystem.FileSystem | Path.Path
 > =>
@@ -62,29 +61,63 @@ export const maskText = (
 		const reader = (yield* SecretScanners) ?? (yield* makeSecretsReader);
 		return yield* reader.use(bundle, ({ status, levelOf, scan }) =>
 			Effect.gen(function* () {
-				const unchecked = (reason: string) => ({ text, secrets: { checked: false, masked: 0, reason } });
-				if (Option.isNone(status) || levelOf(file, isConcept) === "off") return unchecked("secret-detected is off");
+				if (Option.isNone(status) || levelOf(file, isConcept) === "off")
+					return { text, secrets: { checked: false, masked: 0, reason: "secret-detected is off" } };
 				const state = status.value;
-				const first = yield* scan(file, text);
-				const masked = maskSecrets(text, first.found);
-				// A value the file spells with escapes, or folds over lines, is another text once it is decoded.
-				const decoded = isConcept ? decodedOnly(Bundle.parseFile(file, masked ?? "").concept, masked ?? "") : "";
-				const hidden = decoded === "" ? [] : (yield* scan(file, decoded)).found;
-				// What is left is scanned again: a mask that missed part of a secret must not pass for one that worked.
-				const isWhole =
-					hidden.length === 0 &&
-					(first.found.length === 0 || (masked !== undefined && (yield* scan(file, masked)).found.length === 0));
+				const { _tag, found } = yield* scan(file, text);
+				const hidden = yield* hide(found, scan);
 				return {
-					text: masked === undefined || !isWhole ? SECRET_MASK : masked,
+					text: hidden.text,
 					secrets: {
-						checked: state._tag !== "NotChecked" && first._tag === "Scanned",
-						masked: first.found.length + hidden.length,
-						reason: state._tag === "Checked" ? (first._tag === "Scanned" ? null : UNFINISHED) : secretsReason(state),
+						checked: state._tag !== "NotChecked" && _tag === "Scanned",
+						masked: hidden.masked,
+						reason: state._tag === "Checked" ? (_tag === "Scanned" ? null : UNFINISHED) : secretsReason(state),
 					},
 				};
 			}),
 		);
 	}).pipe(Effect.scoped);
+
+/**
+ * `text`, the bundle-relative `file` of `bundle`, with every secret the bundle's rules find masked. They are the rules of
+ * the `secrets` check, so a mounted bundle's own config or allow markers unmask nothing.
+ *
+ * @internal
+ */
+export const maskText = (bundle: SecretsBundle, file: string, text: string, isConcept: boolean) =>
+	withSecrets<string>(bundle, file, text, isConcept, (found, scan) =>
+		Effect.gen(function* () {
+			const masked = maskSecrets(text, found);
+			// A value the file spells with escapes, or folds over lines, is another text once it is decoded.
+			const decoded = isConcept ? decodedOnly(Bundle.parseFile(file, masked ?? "").concept, masked ?? "") : "";
+			const hidden = decoded === "" ? [] : (yield* scan(file, decoded)).found;
+			// What is left is scanned again: a mask that missed part of a secret must not pass for one that worked.
+			const isWhole =
+				hidden.length === 0 &&
+				(found.length === 0 || (masked !== undefined && (yield* scan(file, masked)).found.length === 0));
+			return { text: masked === undefined || !isWhole ? SECRET_MASK : masked, masked: found.length + hidden.length };
+		}),
+	);
+
+/**
+ * `text` with an `x` for each character of every secret the bundle's rules find, line breaks kept, so each place in it is the
+ * same place in `text`; `undefined` when a secret names no place, or one is still found, and so none of the text can be quoted.
+ *
+ * @internal
+ */
+export const redactText = (bundle: SecretsBundle, file: string, text: string, isConcept: boolean) =>
+	withSecrets<string | undefined>(bundle, file, text, isConcept, (found, scan) =>
+		Effect.gen(function* () {
+			let redacted: string | undefined = text;
+			for (const { range } of found) {
+				if (range === undefined) return { text: undefined, masked: found.length };
+				const end = range.offset + range.length;
+				redacted = `${redacted.slice(0, range.offset)}${redacted.slice(range.offset, end).replace(/[^\r\n]/g, "x")}${redacted.slice(end)}`;
+			}
+			if (found.length > 0 && (yield* scan(file, redacted)).found.length > 0) redacted = undefined;
+			return { text: redacted, masked: found.length };
+		}),
+	);
 
 /** What a resource read says beside the text, or nothing when it was checked and holds no secret. @internal */
 export const secretsNoteOf = ({ checked, masked, reason }: MaskedSecrets): string | undefined => {

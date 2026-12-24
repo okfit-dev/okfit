@@ -403,6 +403,7 @@ export const CoreChecks = {
 		codes: MARKDOWN_CODES,
 		source: "markdown",
 		scope: "document",
+		documents: "all",
 		status: "implemented",
 		kind: "memoized",
 		reads: { markdown: Facts.Markdown, settings: Facts.MarkdownSettings },

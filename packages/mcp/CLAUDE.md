@@ -2,7 +2,7 @@
 
 The `okfit-mcp` bin: an MCP server over stdio, built on `@effected/mcp-kit`'s
 `McpStdio`/`McpToolkit` (themselves built on `effect/ai`'s
-`McpServer`), exposing eight tools (`list_bundles` and six more read-only, plus `apply_migration_fixes`) over the
+`McpServer`), exposing nine tools (`list_bundles` and seven more read-only, plus `apply_migration_fixes`) over the
 bundles of the project's bundle set, one bundle per call, and the own bundle's index and concepts
 as resources, with `okf://bundles` beside them. Only
 `apply_migration_fixes` writes: the two safe OKF 0.3 migration fixes, inside the
@@ -38,7 +38,7 @@ src/
                                    distribution (okf/decisions/comparable-version.md)
   server.ts                    -- ServerLayer: McpToolkit.layer + resource layers passed as
                                    McpStdio.layer's `registrations` (both @effected/mcp-kit)
-  toolkit.ts                   -- OkfitToolkit = Toolkit.make(...eight tools); ToolsLayer captures
+  toolkit.ts                   -- OkfitToolkit = Toolkit.make(...nine tools); ToolsLayer captures
                                    ToolServices and the write tool's Semaphore once at build
   errors.ts                    -- McpToolError = @effected/mcp-kit's ToolRefusal, plus
                                    @effected/kit's Remediation
@@ -59,6 +59,8 @@ src/
     conceptNeighbors.ts
     staleReport.ts
     validateBundle.ts
+    lintText.ts                -- lint_text: judges a text by the markdown rules (the engine's textLinter); reads only config, never the file `path` names;
+                                  messages over a text with a secret come from a run over the redacted text
   resources/
     conceptResource.ts         -- okf://concept/<id> for the own bundle: registered at boot through the ConceptRegistry; each read resolves the own bundle then and is confined (core readConfinedString)
     indexResource.ts           -- okf://index, re-read from disk on every call, confined
@@ -215,7 +217,7 @@ the agent branches on.
 `uncaughtException` and `unhandledRejection`: exit `1` until the server is
 serving, then log to stderr and keep serving (every tool reloads from disk per call and the one write tool writes each file
 atomically, so there is nothing to corrupt, and a dead
-server deregisters all eight tools). `OKFIT_MCP_TEST_INJECT_CRASH=<load|connected|signal>:<kind>`
+server deregisters all nine tools). `OKFIT_MCP_TEST_INJECT_CRASH=<load|connected|signal>:<kind>`
 feeds the guard's `injectCrash` (`signal` raises the crash on `SIGUSR2`, so a test picks the moment; POSIX only);
 only `__test__/e2e/crash-guards.e2e.test.ts` and `__test__/e2e/telemetry.e2e.test.ts` set it.
 

@@ -20,6 +20,7 @@ import type { LspDiagnostic } from "../protocol/types.js";
 import type { OpenDocuments } from "../session/documents.js";
 import { makeDocumentMemory } from "../session/documents.js";
 import type { SessionHandle, SessionRegistryShape, SetResolution } from "../session/registry.js";
+import type { RepositoryDocuments } from "../session/repository.js";
 import type { DocumentEvent } from "./documentSync.js";
 import { UNPLACED, setReportFor } from "./setReport.js";
 
@@ -381,11 +382,15 @@ export const makeRevalidatePublisher = (
  * schedule the `full` tier, change and close the `edit` tier. Open and save
  * also retry a folder whose config failed to load. Open-document memory
  * (`session/documents.ts`) is registry-wide, not per-folder: ownership of a
- * path shifts with the workspace folder set.
+ * path shifts with the workspace folder set. A document no bundle holds is
+ * given to `outside`, which publishes for one the project lints.
  *
  * @public
  */
-export const makeDiagnosticsFeature = (registry: SessionRegistryShape): Effect.Effect<DiagnosticsFeature> =>
+export const makeDiagnosticsFeature = (
+	registry: SessionRegistryShape,
+	outside?: RepositoryDocuments,
+): Effect.Effect<DiagnosticsFeature> =>
 	Effect.gen(function* () {
 		const documents = yield* makeDocumentMemory();
 		/** Paths under a workspace folder that no served bundle contains, as of the last resolve; cleared by a watched change. */
@@ -397,7 +402,11 @@ export const makeDiagnosticsFeature = (registry: SessionRegistryShape): Effect.E
 					// The full-tier triggers resolve the folder's bundle set afresh, so a fixed config recovers on the next one.
 					unserved.delete(event.path);
 					const found = yield* registry.sessionFor(event.path, { resolve: true });
-					if (Option.isNone(found.handle)) return;
+					if (Option.isNone(found.handle)) {
+						if (event.kind === "save") return yield* outside?.refresh ?? Effect.void;
+						return yield* outside?.record(event.path, event.text, event.version) ?? Effect.void;
+					}
+					yield* outside?.forget(event.path) ?? Effect.void;
 					const { session, scheduler } = found.handle.value;
 					// One file, one key: a document reached through a link is kept under the bundle root's spelling.
 					const path = found.choice?._tag === "Chosen" ? found.choice.path : event.path;
@@ -414,7 +423,12 @@ export const makeDiagnosticsFeature = (registry: SessionRegistryShape): Effect.E
 					owner = found.handle;
 					if (Option.isNone(owner) && found.resolution !== undefined) unserved.add(event.path);
 				}
-				if (Option.isNone(owner)) return;
+				if (Option.isNone(owner)) {
+					return yield* (event.kind === "change"
+						? outside?.record(event.path, event.text, event.version)
+						: outside?.forget(event.path)) ?? Effect.void;
+				}
+				yield* outside?.forget(event.path) ?? Effect.void;
 				const { session, scheduler } = owner.value;
 				const path = respellUnder(owner.value.bundleRoot, owner.value.entry.realRoot, event.path);
 				if (event.kind === "change") {
@@ -433,6 +447,7 @@ export const makeDiagnosticsFeature = (registry: SessionRegistryShape): Effect.E
 				// A config file that changed or vanished is one window event: a config that fails to load keeps its last good
 				// value and is published on the file, one that loads installs fresh handles for the roots it changed.
 				yield* registry.configChanged(paths);
+				yield* outside?.refresh ?? Effect.void;
 				// A set can also change without any config file being touched: a bundle or checkout that came or went, or a
 				// folder whose set failed to resolve (fixing its config, or anything under it, retries it).
 				const failed = yield* registry.failed;

@@ -15,6 +15,7 @@ tools:
   - mcp/concept_neighbors
   - mcp/stale_report
   - mcp/validate_bundle
+  - mcp/lint_text
 skills:
   - okf-spec
   - okf-authoring

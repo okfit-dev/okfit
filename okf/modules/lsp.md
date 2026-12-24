@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T21:28:30Z
+  at: 2026-12-23T23:37:37Z
 x-okfit-integrity:
   generated:
-    body: b36d6b306a33e4ae
+    body: 1ca8355c03fc8467
 ---
 
 # LSP
@@ -449,7 +449,10 @@ seam](../decisions/lsp-reference-transport.md).
   `okf_version: "0.3"`.
 - A revalidate that fails logs one warning naming the bundle root and
   publishes nothing.
-- A non-`file:` URI, and any document outside every discovered bundle
+- An open document of [the repository scope](../decisions/repository-scope.md) publishes the `markdown/*` findings of its buffer
+  (`session/repository.ts`) and `[]` when it is closed or leaves the scope; it has the fix and suppress actions too. The scope is asked for on open,
+  on save, on a watched change and when a folder resolves, never on a keystroke.
+- A non-`file:` URI, and any other document outside every discovered bundle
   root, is ignored; a folder added later serves the next event for it.
 - Notification work runs on one queue drained by a single fiber, in
   arrival order, so a `didChange` can never overtake an earlier

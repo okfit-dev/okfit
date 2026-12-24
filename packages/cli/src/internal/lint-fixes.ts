@@ -5,10 +5,11 @@ import type {
 	BundleSet,
 	Engine,
 	JsonLintFixes,
+	RepositoryFiles,
 	RevalidateTier,
 	SetRunResult,
 } from "@okfit/engine";
-import { FixWriteError, applyFixes, failureExitCode } from "@okfit/engine";
+import { FixWriteError, applyFixes, failureExitCode, fixRepository } from "@okfit/engine";
 import type { DateTime } from "effect";
 import { Console, Effect, Option, Result } from "effect";
 import { oneLine } from "../render/text.js";
@@ -19,6 +20,9 @@ import { usageError } from "./validate-usage.js";
 
 /** One entry of the envelope's `lint_fixes.bundles`. */
 type BundleFixes = JsonLintFixes["bundles"][number];
+
+/** The envelope's `lint_fixes.outside`: the files outside every bundle. */
+type RepositoryFixes = NonNullable<JsonLintFixes["outside"]>;
 
 const namespaceOf = (code: string): string | undefined => (code.includes("/") ? code.split("/", 1)[0] : undefined);
 
@@ -49,8 +53,8 @@ export const checkCodes = (codes: ReadonlyArray<string>, entries: ReadonlyArray<
 			);
 };
 
-/** The text `--fix` prints for one bundle, before the report. Every name in it may come from the bundle, so each is cleaned. */
-const printFixes = (fixes: BundleFixes, dryRun: boolean, heading?: string) =>
+/** The text `--fix` prints for one bundle, or for the files outside them, before the report. Every name in it may come from the bundle, so each is cleaned. */
+const printFixes = (fixes: Omit<BundleFixes, "bundle">, dryRun: boolean, heading?: string) =>
 	Effect.gen(function* () {
 		const files = fixes.applied.length;
 		const summary = `${dryRun ? "Would fix" : "Fixed"} ${files} file${files === 1 ? "" : "s"}`;
@@ -178,4 +182,36 @@ export const fixLint = (input: {
 					: [];
 			}),
 		);
+	});
+
+/**
+ * `okfit lint --fix` over the files outside every bundle that the run covers: applies the safe fixes of what is found in
+ * them and answers what it did for the envelope.
+ *
+ * @internal
+ */
+export const fixOutside = (input: {
+	readonly set: BundleSet;
+	readonly listed: RepositoryFiles;
+	readonly codes: ReadonlyArray<string>;
+	readonly dryRun: boolean;
+	/** Print what was done as text; `false` for JSON, whose envelope carries it. */
+	readonly text: boolean;
+}) =>
+	Effect.gen(function* () {
+		const { set, listed, codes, dryRun } = input;
+		const { edits, refused, settled } = yield* fixRepository({
+			set,
+			listed,
+			dryRun,
+			// exactOptionalPropertyTypes: omit the key rather than set it to undefined.
+			...(codes.length === 0 ? {} : { codes }),
+		});
+		const done: RepositoryFixes = {
+			applied: edits.map(({ path, codes: fixed }) => ({ path, codes: fixed })),
+			refused,
+			settled,
+		};
+		if (input.text) yield* printFixes({ ...done, drifts: [] }, dryRun, "files outside the bundles");
+		return done;
 	});

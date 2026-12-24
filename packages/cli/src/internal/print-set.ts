@@ -4,6 +4,8 @@ import { Config, Console, Effect, Option } from "effect";
 import { annotationDir, displayRoot, humanDoc } from "../render/human.js";
 import { bundleHeading, notMountedLine } from "./bundle-set.js";
 import { printDiagnostics } from "./print-diagnostics.js";
+import type { RepositoryReport } from "./repository.js";
+import { printRepository } from "./repository.js";
 
 /**
  * The human half of `validate` and `lint` over a bundle set.
@@ -27,6 +29,8 @@ export const printSetText = Effect.fn("Cli.printSetText")(function* (options: {
 	readonly fix?: boolean;
 	/** The `no bundles: ...` line of a set that holds no bundle (see `noBundlesLine`), printed in place of the bundles. */
 	readonly noBundles?: string | undefined;
+	/** The findings of the files outside the bundles, printed last and not among `diagnostics`. */
+	readonly outside?: RepositoryReport | undefined;
 	/** The refusals an un-narrowed `--fix` would report, by bundle name. */
 	readonly refused?: ReadonlyMap<string, ReadonlyArray<{ readonly file: string; readonly code: string }>>;
 }) {
@@ -36,7 +40,12 @@ export const printSetText = Effect.fn("Cli.printSetText")(function* (options: {
 		(yield* Config.String("GITHUB_WORKSPACE").pipe(Config.option)).pipe(Option.filter((value) => value !== "")),
 	);
 	const setLevel = diagnostics.filter((d) => d.bundle === undefined);
-	const grouped = runs.length > 1 || (!options.named && setLevel.length > 0);
+	const { outside } = options;
+	const grouped =
+		runs.length > 1 ||
+		(!options.named && setLevel.length > 0) ||
+		// A file of the bundle and one outside it can have the same name.
+		(outside !== undefined && outside.diagnostics.length > 0);
 
 	const printRun = (entry: BundleEntry, run: BundleRun) =>
 		Effect.gen(function* () {
@@ -75,6 +84,7 @@ export const printSetText = Effect.fn("Cli.printSetText")(function* (options: {
 	}
 	for (const run of runs) yield* printRun(run.entry, run);
 	if (options.noBundles !== undefined) yield* Console.log(options.noBundles);
+	if (outside !== undefined) yield* printRepository({ set, report: outside, cwd, workspace });
 
 	// #493: a hint, once per run, on stderr; not a finding, so it never changes the exit code.
 	const legacy = runs.reduce((n, run) => n + (Option.isSome(run.result) ? run.result.value.legacyKeys.length : 0), 0);

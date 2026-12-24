@@ -3,15 +3,15 @@ import { Result, Schema } from "effect";
 import type { DiagnosticSeverity } from "./Diagnostic.js";
 
 /**
- * What a file of a bundle is, as an override's `kinds` names it: a concept, an `index.md`, a `log.md`, or
- * (`bundle-file`) a file of the bundle that is none of the three.
+ * What a file is, as an override's `kinds` names it: a concept, an `index.md`, a `log.md`, (`bundle-file`) a file of the
+ * bundle that is none of the three, or (`file`) a file of the repository that is in no bundle, whatever its name.
  *
  * @public
  */
-export const FileKind = Schema.Literals(["concept", "index", "log", "bundle-file"]).annotate({
+export const FileKind = Schema.Literals(["concept", "index", "log", "bundle-file", "file"]).annotate({
 	title: "File kind",
 	description:
-		"concept — a file that loads as a concept; index — an index.md; log — a log.md; bundle-file — a file of the bundle that is none of the others.",
+		"concept — a file that loads as a concept; index — an index.md; log — a log.md; bundle-file — a file of the bundle that is none of the others; file — a file outside every bundle that [markdown] files selects.",
 });
 
 /**

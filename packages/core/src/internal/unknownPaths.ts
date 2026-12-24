@@ -57,15 +57,15 @@ const lintStraysAt = (raw: RawTable, at: string): ReadonlyArray<string> =>
 
 const lintStrays: Walker = (raw) => lintStraysAt(raw, "");
 
-/** The keys of the `markdown` table of `raw` other than `rules`, each path under `at`. */
-const markdownStraysAt = (raw: RawTable, at: string): ReadonlyArray<string> =>
+/** The keys of the `markdown` table of `raw` that are none of `known`, each path under `at`. */
+const markdownStraysAt = (raw: RawTable, at: string, known: ReadonlyArray<string>): ReadonlyArray<string> =>
 	isTable(raw.markdown)
 		? Object.keys(raw.markdown as RawTable)
-				.filter((key) => key !== "rules")
+				.filter((key) => !known.includes(key))
 				.map((key) => `${at}markdown.${pathKey(key)}`)
 		: [];
 
-const markdownStrays: Walker = (raw) => markdownStraysAt(raw, "");
+const markdownStrays: Walker = (raw) => markdownStraysAt(raw, "", ["rules", "files", "exclude"]);
 
 /** The keys an `[overrides.<id>]` table reads. */
 const OVERRIDE_KEYS: ReadonlySet<string> = new Set(["files", "kinds", "lint", "markdown"]);
@@ -85,7 +85,7 @@ const overrideStrays: Walker = (raw) =>
 						.filter((key) => !OVERRIDE_KEYS.has(key))
 						.map((key) => `${at}${pathKey(key)}`),
 					...lintStraysAt(table, at),
-					...markdownStraysAt(table, at),
+					...markdownStraysAt(table, at, ["rules"]),
 				];
 			})
 		: [];
