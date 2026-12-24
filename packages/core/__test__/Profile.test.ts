@@ -716,7 +716,11 @@ const EXPOSED = [
 
 describe("Profile, the contract object", () => {
 	it("exposes exactly fourteen facts to a profile, each the handle core's own checks read", () => {
-		assert.deepStrictEqual(Object.keys(ProfileFacts).sort(), EXPOSED);
+		assert.deepStrictEqual(
+			Object.keys(ProfileFacts).sort(),
+			EXPOSED,
+			"the facts a profile reads are frozen (okf/decisions/profile-contract.md): keep a fact core adds for its own checks out of ProfileFacts",
+		);
 		assert.isTrue(Object.isFrozen(ProfileFacts));
 		for (const [name, key] of Object.entries(ProfileFacts)) {
 			assert.strictEqual<unknown>(key, Facts[name as keyof typeof Facts], name);
