@@ -27,7 +27,8 @@ afterEach(() => {
 	for (const root of made.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
-const project = (files: Readonly<Record<string, string>>) => {
+/** `annotate` is a run on GitHub Actions, where the script prints annotations; set either way, so a test never takes it from CI. */
+const project = (files: Readonly<Record<string, string>>, annotate = false) => {
 	const root = mkdtempSync(join(tmpdir(), "okfit-lint-md-"));
 	made.push(root);
 	const all = {
@@ -47,7 +48,11 @@ const project = (files: Readonly<Record<string, string>>) => {
 	return {
 		read: (file: string) => readFileSync(join(root, file), "utf8"),
 		lint: (...args: ReadonlyArray<string>) => {
-			const run = spawnSync(process.execPath, ["lib/lint-md.mjs", ...args], { cwd: root, encoding: "utf8" });
+			const run = spawnSync(process.execPath, ["lib/lint-md.mjs", ...args], {
+				cwd: root,
+				encoding: "utf8",
+				env: { ...process.env, GITHUB_ACTIONS: String(annotate) },
+			});
 			return { status: run.status, output: `${run.stdout}${run.stderr}` };
 		},
 	};
@@ -62,6 +67,12 @@ describe("lint:md over the whole project", { timeout: 60_000 }, () => {
 		const wrong = project({ "docs/b.md": WRONG }).lint();
 		assert.strictEqual(wrong.status, 1, wrong.output);
 		assert.include(wrong.output, "docs/b.md:3 error markdown/no-trailing-spaces");
+	});
+
+	it("prints an error as an annotation on GitHub Actions", () => {
+		const wrong = project({ "docs/b.md": WRONG }, true).lint();
+		assert.strictEqual(wrong.status, 1, wrong.output);
+		assert.include(wrong.output, "::error file=docs/b.md,line=3::markdown/no-trailing-spaces");
 	});
 
 	it("fails when it linted nothing in okf/ or nothing outside it", () => {
