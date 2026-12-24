@@ -149,7 +149,7 @@ describe("okfit bundles submit: a change that is not whole", () => {
 			assert.include(readFileSync(join(world.kb, "alpha/a.md"), "utf8"), "Fixed.");
 			const again = sh("okfit bundles submit kb --topic fix-a --title T --check");
 			assert.strictEqual(again.exitCode, 0, again.stdout + again.stderr);
-			assert.include(again.stdout, "alpha/a.md");
+			assert.include(again.stdout, "would submit 1 file");
 		}),
 	);
 

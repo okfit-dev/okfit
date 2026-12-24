@@ -244,6 +244,8 @@ export const checkoutMoves = (
 	const leftover = new Set<string>();
 	const overwritten = new Set<string>();
 	let stopped = false;
+	/** Whether the last move got its edits back, or into a backup, before the run failed to record it. */
+	let back = false;
 
 	const topicAt = (index: number) => {
 		const entry = ledger.at(index);
@@ -411,7 +413,7 @@ export const checkoutMoves = (
 				return;
 			}
 			// Only one move's edits can be set aside: another would take the place of ones that are not back yet.
-			if (ledger.file().carried !== undefined) {
+			if (ledger.file().carried !== undefined && !back) {
 				stopped = true;
 				failMove(move, "checkout", NOT_BACK);
 				return;
@@ -505,8 +507,10 @@ export const checkoutMoves = (
 				listConflicts: ledger.listConflicts,
 				recordCarried: ledger.setCarried,
 			};
+			back = false;
 			const attempt = yield* Effect.result(
 				rebuildCheckout(job, plan).pipe(
+					Effect.tap(() => Effect.sync(() => (back = true))),
 					Effect.tap((result) => record(move, keep, result, true, sources)),
 					// Last: the edits are back, or in a backup the report names, and the move is recorded.
 					Effect.tap(() => ledger.setCarried(undefined)),
