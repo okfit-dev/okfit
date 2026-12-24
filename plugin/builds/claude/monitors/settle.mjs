@@ -279,6 +279,7 @@ const MAX_ROWS = 200;
 const MAX_OUTCOMES = 1e3;
 const MAX_ENTRIES = 1e3;
 const isPr = (value) => typeof value === "number" && Number.isSafeInteger(value) && value > 0;
+const numberOf = (value) => value === 0 ? "" : isPr(value) ? ` (#${value})` : void 0;
 const settleCommand = (checkout) => `run okfit bundles settle ${checkout}`;
 const NEXT = /* @__PURE__ */ new Set([
 	"submit",
@@ -305,11 +306,11 @@ const resolutionStep = (next, subject, checkout) => {
 	return settleCommand(checkout);
 };
 const FOREGROUND = {
-	land: (topic, checkout, pr) => `okfit: the pull request for ${topic} in ${checkout} merged (#${pr}); ${settleCommand(checkout)}`,
-	withdraw: (topic, checkout, pr) => `okfit: the pull request for ${topic} in ${checkout} was closed (#${pr}); ${settleCommand(checkout)}`,
-	resolve: (topic, checkout, pr) => `okfit: the pull request for ${topic} in ${checkout} (#${pr}) conflicts with the followed branch; ${settleCommand(checkout)}`,
-	sign: (topic, checkout, pr) => `okfit: the repair for ${topic} in ${checkout} (#${pr}) needs a signature okfit cannot make in the background; ${settleCommand(checkout)}`,
-	finish: (topic, checkout, pr) => `okfit: an earlier update's checkout move for ${topic} in ${checkout} (#${pr}) is unfinished; ${settleCommand(checkout)}`
+	land: (topic, checkout, pr) => `okfit: the pull request for ${topic} in ${checkout} merged${pr}; ${settleCommand(checkout)}`,
+	withdraw: (topic, checkout, pr) => `okfit: the pull request for ${topic} in ${checkout} was closed${pr}; ${settleCommand(checkout)}`,
+	resolve: (topic, checkout, pr) => `okfit: the pull request for ${topic} in ${checkout}${pr} conflicts with the followed branch; ${settleCommand(checkout)}`,
+	sign: (topic, checkout, pr) => `okfit: the repair for ${topic} in ${checkout}${pr} needs a signature okfit cannot make in the background; ${settleCommand(checkout)}`,
+	finish: (topic, checkout, pr) => `okfit: an earlier update's checkout move for ${topic} in ${checkout}${pr} is unfinished; ${settleCommand(checkout)}`
 };
 const isForegroundAction = (value) => typeof value === "string" && Object.hasOwn(FOREGROUND, value);
 const verdictOf = (checkout, row, manyDrops) => {
@@ -325,13 +326,26 @@ const verdictOf = (checkout, row, manyDrops) => {
 		}
 	};
 	if (row.status === "needs-resolution" && subject.kind === "position") {
-		if (!isPr(row.pr)) return void 0;
+		const number = numberOf(row.pr);
+		if (number === void 0) return void 0;
 		const next = nextOf(row.next);
 		return {
 			key,
 			verdict: {
 				state: `needs-resolution:${next}:${row.pr}`,
-				line: `okfit: the pull request (#${row.pr}) for ${entryOf(subject)} in ${checkout} needs your resolution; ${resolutionStep(manyDrops && next === "drop" ? "settle" : next, subject, checkout)}`
+				line: `okfit: the pull request${number} for ${entryOf(subject)} in ${checkout} needs your resolution; ${resolutionStep(manyDrops && next === "drop" ? "settle" : next, subject, checkout)}`
+			}
+		};
+	}
+	if (row.status === "needs-foreground" && subject.kind !== "none") {
+		const number = numberOf(row.pr);
+		if (number === void 0 || subject.kind === "position" && row.action !== "finish") return void 0;
+		const known = isForegroundAction(row.action) ? row.action : void 0;
+		return {
+			key,
+			verdict: {
+				state: `needs-foreground${known === void 0 ? "" : `:${known}`}:${row.pr}`,
+				line: known === void 0 ? void 0 : FOREGROUND[known](entryOf(subject), checkout, number)
 			}
 		};
 	}
@@ -344,17 +358,22 @@ const verdictOf = (checkout, row, manyDrops) => {
 			line: void 0
 		}
 	});
+	if (row.status === "needs-resolution") {
+		const number = numberOf(row.pr);
+		if (number === void 0) return void 0;
+		const next = nextOf(row.next);
+		return {
+			key,
+			verdict: {
+				state: `needs-resolution:${next}:${row.pr}`,
+				line: `okfit: the pull request for ${topic} in ${checkout}${number} needs your resolution; ${resolutionStep(manyDrops && next === "drop" ? "settle" : next, subject, checkout)}`
+			}
+		};
+	}
 	if (!isPr(row.pr)) return void 0;
 	const pr = row.pr;
 	const state = (kind) => `${kind}:${pr}`;
 	switch (row.status) {
-		case "needs-foreground": return isForegroundAction(row.action) ? {
-			key,
-			verdict: {
-				state: state(`needs-foreground:${row.action}`),
-				line: FOREGROUND[row.action](topic, checkout, pr)
-			}
-		} : quiet(state("needs-foreground"));
 		case "repaired": return {
 			key,
 			verdict: {
@@ -362,16 +381,6 @@ const verdictOf = (checkout, row, manyDrops) => {
 				line: `okfit: okfit rebuilt the pull request for ${topic} in ${checkout} (#${pr}) on the followed branch and pushed it`
 			}
 		};
-		case "needs-resolution": {
-			const next = nextOf(row.next);
-			return {
-				key,
-				verdict: {
-					state: state(`needs-resolution:${next}`),
-					line: `okfit: the pull request for ${topic} in ${checkout} (#${pr}) needs your resolution; ${resolutionStep(manyDrops && next === "drop" ? "settle" : next, subject, checkout)}`
-				}
-			};
-		}
 		case "waiting": return row.on === "approval" ? {
 			key,
 			verdict: {
@@ -382,7 +391,8 @@ const verdictOf = (checkout, row, manyDrops) => {
 		case "requeued":
 		case "landed":
 		case "withdrawn":
-		case "dropped": return quiet(state(row.status));
+		case "dropped":
+		case "restored": return quiet(state(row.status));
 		default: return;
 	}
 };

@@ -333,10 +333,34 @@ describe("linesFor: hostile input", () => {
 	});
 
 	it("prints nothing for a pull request number that is not a positive safe integer", () => {
-		for (const pr of ["7", 7.5, -7, 0, 2 ** 53, Number.NaN, null, undefined, [7], { n: 7 }, ESC]) {
+		for (const pr of ["7", 7.5, -7, 2 ** 53, Number.NaN, null, undefined, [7], { n: 7 }, ESC]) {
 			const { lines } = run([row([outcome({ status: "needs-foreground", action: "land", pr })])]);
 			expect(lines).toEqual([]);
 		}
+	});
+
+	it("prints a row that needs the user without a number when settle knows none, and nothing else for that number", () => {
+		const says = (over: Record<string, unknown>) => run([row([outcome({ pr: 0, ...over })])]).lines;
+		expect(says({ status: "needs-foreground", action: "finish" })).toEqual([
+			`okfit: an earlier update's checkout move for fix-a in kb is unfinished; ${SETTLE}`,
+		]);
+		expect(says({ status: "needs-foreground", action: "finish", topic: "#2" })).toEqual([
+			`okfit: an earlier update's checkout move for entry 2 in kb is unfinished; ${SETTLE}`,
+		]);
+		expect(says({ status: "needs-foreground", action: "land" })).toEqual([
+			`okfit: the pull request for fix-a in kb merged; ${SETTLE}`,
+		]);
+		expect(says({ status: "needs-resolution", next: "drop" })).toEqual([
+			"okfit: the pull request for fix-a in kb needs your resolution; a submit cannot fix it; run okfit bundles settle kb to see why, or dropping it is the user's call: okfit bundles settle kb --drop fix-a",
+		]);
+		expect(says({ status: "needs-resolution", next: "drop", topic: "#2" })).toEqual([
+			"okfit: the pull request for entry 2 in kb needs your resolution; a submit cannot fix it; run okfit bundles settle kb to see why, or dropping it is the user's call: okfit bundles settle kb --drop '#2'",
+		]);
+		for (const status of ["repaired", "waiting"]) expect(says({ status, on: "approval" })).toEqual([]);
+		const first = run([row([outcome({ pr: 0, status: "needs-foreground", action: "finish" })])]);
+		expect(run([row([outcome({ pr: 0, status: "needs-foreground", action: "finish" })])], first.next).lines).toEqual(
+			[],
+		);
 	});
 
 	it("prints a failed entry only with a valid topic, a position or no topic at all", () => {
