@@ -20,10 +20,18 @@ export const LOCAL_CONFIG_GLOB = "**/{.okfit.local.toml,okfit.local.toml,.config
 export const SECRETS_CONFIG_GLOB = "**/{betterleaks.toml,.config/betterleaks.toml}";
 
 /**
+ * Every file name the language server lints when a project's config names files outside its bundles. By name, since an
+ * editor may give `.mdx` or `.markdown` another language, or none. A server asked about a file no config takes in says
+ * nothing of it.
+ */
+export const MARKDOWN_GLOB = "**/*.{md,markdown,mdx}";
+
+/**
  * The documents the language client serves and the profile-code grant action is offered on: markdown files and the okfit
  * config files, on disk. Shared so the two cannot disagree about where a diagnostic can appear.
  */
 export const DOCUMENT_SELECTOR = [
 	{ scheme: "file", language: "markdown" },
+	{ scheme: "file", pattern: MARKDOWN_GLOB },
 	{ scheme: "file", pattern: CONFIG_GLOB },
 ] as const;

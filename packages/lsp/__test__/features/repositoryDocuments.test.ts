@@ -142,6 +142,27 @@ describe("a Markdown document outside every bundle", () => {
 		}).pipe(Effect.scoped),
 	);
 
+	it.live("says nothing of an .mdx or .markdown file that no scope takes in, outside a bundle and in one", () =>
+		Effect.gen(function* () {
+			const { h } = yield* started("");
+			yield* h.open("README.md");
+			yield* h.drainPublished;
+			const files = ["docs/a.mdx", "docs/a.markdown", "okf/a.mdx", "okf/a.markdown"];
+			for (const file of files) {
+				yield* Effect.promise(() => writeFile(join(h.root, file), DIRTY));
+				yield* watched(h, file);
+				yield* h.open(file, `${DIRTY}[gone](gone.md) \n`);
+				yield* h.save(file);
+				assert.deepStrictEqual(yield* actionsAt(h, file, []), []);
+			}
+			yield* Effect.sleep("500 millis");
+			const told = (yield* h.drainPublished).filter(
+				({ uri, diagnostics }) => diagnostics.length > 0 && files.some((file) => uri === h.uriOf(file)),
+			);
+			assert.deepStrictEqual(told, []);
+		}).pipe(Effect.scoped),
+	);
+
 	it.live("offers no suppression in an .mdx file, whose comments are not HTML", () =>
 		Effect.gen(function* () {
 			const { h } = yield* started('\n[markdown]\nfiles = ["**/*.mdx"]\n');
