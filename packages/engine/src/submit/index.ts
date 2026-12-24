@@ -4,7 +4,14 @@ export type { CheckoutEdits } from "./edits.js";
 export { ReplayConflict, collectEdits, withReplayTree } from "./edits.js";
 export type { HeadChecks, PullRequestStanding, PullRequestState, SettleStanding } from "./github.js";
 export { SubmitGitHub, checkName, classify, classifyForSettle, resolveToken } from "./github.js";
-export type { ConflictedPath, InFlightEntry, InFlightFile, InFlightState, RetiredCommit } from "./inflight.js";
+export type {
+	CarriedEdits,
+	ConflictedPath,
+	InFlightEntry,
+	InFlightFile,
+	InFlightState,
+	RetiredCommit,
+} from "./inflight.js";
 export { InFlightRecord, InFlightRecordError } from "./inflight.js";
 export { CheckoutBusy, CheckoutLockProcess, withCheckoutLock } from "./lock.js";
 export type { SubmitPolicy } from "./policy.js";

@@ -399,6 +399,21 @@ export const settleIn = (
 		return yield* settleCheckouts(yield* world.set, settleOptions(mode, over));
 	}).pipe(Effect.provide(github.layer));
 
+/** The commit a stopped move set the working edits aside as, as the ref names it; `""` without one. */
+export const carriedRef = (world: SettleWorld) =>
+	GitFixture.git(world.checkout, ["for-each-ref", "--format=%(objectname)", "refs/worktree/okfit/"]).pipe(
+		Effect.map((out) => out.trim()),
+	);
+
+/** Makes the stop of a killed run read as an older okfit's: the record and the refs name no edits set aside. */
+export const stoppedByOlder = (world: SettleWorld) =>
+	Effect.gen(function* () {
+		const { carried, ...file } = yield* readRecord(world);
+		if (carried === undefined) return yield* Effect.die("the stopped run had set nothing aside");
+		yield* (yield* InFlightRecord).write(join(world.checkout, ".git"), file);
+		yield* GitFixture.git(world.checkout, ["update-ref", "-d", "refs/worktree/okfit/carried"]);
+	});
+
 /** Writes the checkout's in-flight record as `entries` (and `conflicted`), through the record service. */
 export const writeRecord = (
 	world: SettleWorld,

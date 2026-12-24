@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T19:59:20Z
+  at: 2026-12-24T19:23:53Z
 x-okfit-integrity:
   generated:
-    body: 2f208b9fe3eb244f
+    body: ca873b83c0504582
   verified:
     by: human:spencer
     at: 2026-12-24T16:11:06Z
@@ -646,6 +646,8 @@ read of a conflicted path against its baseline, `settleStep.ts` the foreground
 settle a submit runs first, `update.ts` the update of a `needs-resolution` entry's pull request and
 `leftoverTrees.ts` the removal of worktrees and a side branch a killed run left.
 
+`whole.ts` tells which files lack a part of what a pull request changes, `blobs.ts` holds the tree reads and three-way merges by blob id under it, and `writeBack.ts` writes files into the checkout after it has checked that each is still what was read.
+
 `settle/` follows each in-flight pull request until it lands:
 `run.ts` (`settleCheckouts`) preflights each writable checkout, takes its lock and
 reports one outcome per entry; `entry.ts` is the state table, the marks and the
@@ -663,6 +665,8 @@ reasoning is in [`okfit bundles settle` follows each submitted pull
 request](../decisions/bundles-settle-flow.md). The outcomes and exit codes are in `okf/interfaces/cli-commands.md`;
 the reasoning is in [`okfit bundles submit` carries a checkout's edits to its
 knowledge repository](../decisions/bundles-submit-flow.md).
+
+`carried.ts` keeps the working edits as a commit under a private ref while a move is made, `putBack.ts` puts back what a stopped move left out, and `restore.ts` is `--restore`.
 
 ## Editor seams
 

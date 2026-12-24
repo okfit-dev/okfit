@@ -53,6 +53,7 @@
 * Updated Telemetry export at the three entry points
 * Updated A missing mount is not mounted, never an error, and a set with no bundle of its own has no bundle to serve
 * Updated Migration to a newer OKF version is a report on validate, with two safe fixes
+* Updated okfit bundles submit carries a checkout's edits to its knowledge repository by the flow it declares, one pull request in flight per checkout
 
 ## 2026-12-23
 

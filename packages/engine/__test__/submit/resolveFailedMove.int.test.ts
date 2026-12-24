@@ -2,7 +2,7 @@
  * @module-tag int
  */
 
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 // Updates of a marked entry whose checkout move fails or is unfinished: what the next update and settle do with it, the
 // re-resolve that stops part way, and the drop that stays open.
@@ -31,6 +31,7 @@ import {
 	withSwitchFailing,
 	withSwitchFault,
 } from "../utils/resolveWorld.js";
+import type { SettleGitHub, SettleWorld } from "../utils/settleWorld.js";
 import {
 	assertChangesHeld,
 	closePull,
@@ -200,13 +201,12 @@ layer(switchFlakyPlatform)("submitCheckouts: updating a marked entry", (it) => {
 				yield* world.write("alpha/idea.md", resolution);
 				yield* upstreamAdds(world, { "alpha/idea.md": NOTE("\n\nOther again.") });
 				const outcome = only(yield* withSwitchFailing(submitCheckouts(yield* world.set, optionsFor("fix-a"))));
-				assert.deepStrictEqual(outcome, {
-					_tag: "Failed",
-					checkout: "kb",
-					operation: "checkout",
-					message:
-						"the change still conflicts with the followed branch, and okfit could not move the checkout onto it to show where; nothing was pushed and the checkout was left as it is: submit again",
-				});
+				const failed = outcome._tag === "Failed" ? outcome : undefined;
+				assert.strictEqual(failed?.operation, "checkout", JSON.stringify(outcome));
+				assert.match(
+					failed?.message ?? "",
+					/^the change still conflicts with the followed branch, and okfit could not move the checkout onto it to show where: switch: .+\. Nothing was pushed and the checkout was left as it is; put that right, then submit again$/s,
+				);
 				assert.strictEqual(yield* world.remote.head("okf/fix-a"), before, "nothing pushed");
 				assert.strictEqual(readIn(world, "alpha/idea.md"), resolution, "no markers written");
 				const file = yield* readRecord(world);
@@ -215,6 +215,55 @@ layer(switchFlakyPlatform)("submitCheckouts: updating a marked entry", (it) => {
 			}).pipe(Effect.provide(github.layer));
 		},
 	);
+
+	/** The change is resolved, and the followed branch has moved over it again: the next update has to show where. */
+	const clashingAgain = (world: SettleWorld, github: SettleGitHub) =>
+		Effect.gen(function* () {
+			yield* resolved(world, github);
+			yield* world.write("alpha/idea.md", NOTE("\n\nOther.\n\nMore."));
+			yield* upstreamAdds(world, { "alpha/idea.md": NOTE("\n\nOther again."), "beta/idea.md": NOTE("\n\nMoved.") });
+		});
+	const updateAgain = (world: SettleWorld) =>
+		Effect.gen(function* () {
+			return only(yield* submitCheckouts(yield* world.set, optionsFor("fix-a")));
+		});
+
+	it.effect("on a branch of the user's own the message prints the switch back, and it works as printed", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			yield* clashingAgain(world, github);
+			yield* git(world, ["switch", "-q", "-c", "mine"]);
+			const outcome = yield* updateAgain(world);
+			const message = outcome._tag === "Failed" ? outcome.message : JSON.stringify(outcome);
+			assert.include(message, "HEAD is on neither okf/local nor the followed branch");
+			const printed = /run git -C kb (switch \S+), then submit again$/.exec(message)?.[1] ?? "";
+			yield* git(world, printed.split(" "));
+			assert.strictEqual((yield* updateAgain(world))._tag, "Conflict");
+			assert.include(readIn(world, "alpha/idea.md") ?? "", "More.");
+		}).pipe(Effect.provide(github.layer));
+	});
+
+	it.effect("a directory in the place of a file the followed branch changed is named, and moving it away works", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			yield* clashingAgain(world, github);
+			const at = (path: string) => join(world.checkout, path);
+			rmSync(at("beta/idea.md"));
+			yield* world.write("beta/idea.md/inner.txt", "Mine.\n");
+			const outcome = yield* updateAgain(world);
+			assert.include(
+				outcome._tag === "Failed" ? outcome.message : JSON.stringify(outcome),
+				"moving the checkout would overwrite beta/idea.md, which settle cannot carry; move or remove it",
+			);
+			assert.strictEqual(readIn(world, "beta/idea.md/inner.txt"), "Mine.\n");
+			renameSync(at("beta/idea.md"), at("beta/mine"));
+			assert.strictEqual((yield* updateAgain(world))._tag, "Conflict");
+			assert.strictEqual(readIn(world, "beta/mine/inner.txt"), "Mine.\n");
+		}).pipe(Effect.provide(github.layer));
+	});
+
 	// R2-C1, probe F: another entry lands (or is withdrawn) after an update whose checkout move failed. The foreground
 	// settle finishes that move first, so the checkout and the next update keep the change PR #1 was opened for.
 	const otherMovesAfterFailedUpdate = (move: "land" | "withdraw") => {
@@ -259,7 +308,7 @@ layer(switchFlakyPlatform)("submitCheckouts: updating a marked entry", (it) => {
 
 	for (const [label, fault] of FAULTS) {
 		it.effect(
-			`the re-resolve stops after its switch (${label}): submit says so, and the settle names the backup`,
+			`the re-resolve stops after its switch (${label}): submit says so, and the settle puts the resolution back`,
 			() => {
 				const github = fakeGitHub();
 				return Effect.gen(function* () {
@@ -277,12 +326,15 @@ layer(switchFlakyPlatform)("submitCheckouts: updating a marked entry", (it) => {
 					});
 					assert.strictEqual(yield* world.remote.head("okf/fix-a"), before, "nothing pushed");
 					const reports = yield* settleIn(world, github, "foreground");
-					const leftover = reports[0]?._tag === "Settled" ? reports[0].leftover : [];
-					const texts = leftover.map((name) => readFileSync(join(world.checkout, ".git", name), "utf8"));
-					assert.isTrue(
-						texts.some((text) => text.includes("More, resolved.")),
-						JSON.stringify(leftover),
-					);
+					const report = reports[0]?._tag === "Settled" ? reports[0] : undefined;
+					// Written back, or already there when only the index was left: then the settle names the backup beside it.
+					const named = [...(report?.putBack ?? []), ...(report?.unapplied ?? [])];
+					assert.deepStrictEqual(named, ["alpha/idea.md"], JSON.stringify(reports));
+					// Both sides changed the same line since, so it comes back between listed markers.
+					assert.deepStrictEqual(report?.conflicted, ["alpha/idea.md"]);
+					const text = readIn(world, "alpha/idea.md") ?? "";
+					assert.include(text, "More, resolved.");
+					assert.include(text, "Other again.");
 				}).pipe(Effect.provide(github.layer));
 			},
 		);

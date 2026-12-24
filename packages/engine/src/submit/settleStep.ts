@@ -35,7 +35,8 @@ export const settleFirst = (set: BundleSet, checkout: CheckoutEntry, session: Gi
  * (with the withdrawn change's patch, relative to the git directory), the patch files it kept (`saved`), the paths whose
  * edit it could not confirm is in the working tree (`unapplied`: saved, check it), the backups earlier runs left
  * (`leftover`), the paths it wrote conflict markers into (`conflicted`) and the generated files whose working edits its
- * move replaced (`overwrittenGenerated`). The values are the settle report's own, as safe to print as it says
+ * move replaced (`overwrittenGenerated`). `putBack`, present only when it names something, is the files a stopped
+ * run's edits were put back into. The values are the settle report's own, as safe to print as it says
  * ({@link SettleReport}). `outside`, present only when it names something, is the submit's own:
  * the conflict paths it no longer waits for because a directory above them leads out of the checkout, as `printable` text.
  *
@@ -49,6 +50,7 @@ export interface SubmitSettled {
 	readonly leftover: ReadonlyArray<string>;
 	readonly conflicted: ReadonlyArray<string>;
 	readonly overwrittenGenerated: ReadonlyArray<string>;
+	readonly putBack?: ReadonlyArray<string>;
 	readonly outside?: ReadonlyArray<string>;
 }
 
@@ -92,10 +94,20 @@ export const settledBy = (
 		leftover: report.leftover,
 		conflicted: report.conflicted.filter((path) => !listed.has(path)),
 		overwrittenGenerated: report.overwrittenGenerated,
+		...(report.putBack === undefined ? {} : { putBack: report.putBack }),
 	};
 	const empty = Object.values(settled).every((list: ReadonlyArray<unknown>) => list.length === 0);
 	return empty ? Option.none() : Option.some(settled);
 };
+
+/**
+ * The `unsettled` refusal's message while the record still names working edits a stopped move took out of the checkout.
+ * What the checkout holds may be only a part of a change, so nothing goes out, whatever the topic.
+ *
+ * @internal
+ */
+export const stoppedMoveMessage = (checkout: string): string =>
+	`an earlier okfit run stopped while it moved this checkout, and the working edits it had set aside are not all back in the files, so nothing was pushed; run okfit bundles settle ${printable(checkout)}, which puts them back or says what keeps it from that, then submit again`;
 
 /** Why settle left an entry: its own fixed reason, or the step that failed. */
 const reasonOf = (report: SettleReport | undefined, outcome: SettleOutcome | undefined): string => {

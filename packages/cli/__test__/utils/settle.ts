@@ -38,6 +38,13 @@ export const EVERY_OUTCOME: ReadonlyArray<SettleOutcome> = [
 	{ _tag: "NeedsForeground", topic: "fix-g", pr: 18, action: "land" },
 	{ _tag: "Failed", topic: "fix-h", operation: "push", message: "boom" },
 	{ _tag: "Dropped", topic: "fix-i", patch: Option.some("okfit-settle/fix-i.patch") },
+	{
+		_tag: "Restored",
+		topic: "fix-j",
+		pr: 19,
+		paths: ["alpha/idea.md", "beta/idea.md"],
+		conflicted: ["beta/idea.md"],
+	},
 ];
 
 /** Whether a text holds a C0 control character (other than a tab), DEL, or a Unicode line or paragraph separator. */

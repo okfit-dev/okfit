@@ -386,10 +386,9 @@ layer(submitPlatform)("settleCheckouts: killed inside a move", (it) => {
 					(yield* readRecord(world)).conflicted.map((item) => item.path),
 					[ALIAS, BIG],
 				);
-				assert.deepStrictEqual(
-					(yield* submitOther(world, true)).map((outcome) => outcome._tag),
-					["Submitted"],
-				);
+				// The user's edits are still set aside, which only a run that may write puts back.
+				const checked = (yield* submitOther(world, true))[0];
+				assert.strictEqual(checked?._tag === "Refused" ? checked.code : checked?._tag, "unsettled");
 				assert.deepStrictEqual(
 					(yield* submitOther(world)).map((outcome) => outcome._tag),
 					["Submitted"],

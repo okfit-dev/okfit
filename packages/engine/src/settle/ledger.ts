@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import type {
+	CarriedEdits,
 	ConflictedPath,
 	InFlightEntry,
 	InFlightFile,
@@ -38,6 +39,8 @@ export interface Ledger {
 	 * {@link Ledger.addConflicted} narrows the list to what it was before, plus the real conflicts. Writes on a change.
 	 */
 	readonly listConflicts: (paths: ReadonlyArray<ConflictedPath>) => Effect.Effect<void, InFlightRecordError>;
+	/** Takes paths off `conflicted`: they hold no conflict. Writes on a change. */
+	readonly dropConflicted: (paths: ReadonlySet<string>) => Effect.Effect<void, InFlightRecordError>;
 	/** Removes the retired items naming `commits` (a finished move no longer needs them); writes on a change. */
 	readonly dropRetired: (commits: ReadonlyArray<string>) => Effect.Effect<void, InFlightRecordError>;
 	/**
@@ -54,6 +57,8 @@ export interface Ledger {
 	readonly removeBuilt: (commits: ReadonlyArray<string>) => Effect.Effect<void, InFlightRecordError>;
 	/** Empties `built` once a move's switch and record write are done; writes on a change. */
 	readonly clearBuilt: () => Effect.Effect<void, InFlightRecordError>;
+	/** Names the edits a move set aside, before its switch, or none once they are back; writes on a change. */
+	readonly setCarried: (carried: CarriedEdits | undefined) => Effect.Effect<void, InFlightRecordError>;
 }
 
 /** `list` and `paths` as one list sorted by path; a path in both keeps the lower of its baselines. */
@@ -78,11 +83,13 @@ export const makeLedger = (gitDir: string, initial: InFlightFile, write: boolean
 		let unlisted: ReadonlyArray<ConflictedPath> | undefined;
 		let retired: ReadonlyArray<RetiredCommit> = initial.retired;
 		let built: ReadonlyArray<string> = initial.built;
+		let carried: CarriedEdits | undefined = initial.carried;
 		const file = (): InFlightFile => ({
 			entries: slots.filter((entry): entry is InFlightEntry => entry !== undefined),
 			conflicted,
 			retired,
 			built,
+			...(carried === undefined ? {} : { carried }),
 		});
 		const persist = write ? Effect.suspend(() => record.write(gitDir, file())) : Effect.void;
 		const setConflicted = (next: ReadonlyArray<ConflictedPath>) => {
@@ -124,6 +131,7 @@ export const makeLedger = (gitDir: string, initial: InFlightFile, write: boolean
 					unlisted = conflicted;
 					return setConflicted(union(conflicted, paths));
 				}),
+			dropConflicted: (paths) => Effect.suspend(() => setConflicted(conflicted.filter(({ path }) => !paths.has(path)))),
 			dropRetired: (commits) =>
 				Effect.suspend(() => {
 					const kept = retired.filter((item) => !commits.includes(item.commit));
@@ -160,6 +168,12 @@ export const makeLedger = (gitDir: string, initial: InFlightFile, write: boolean
 				Effect.suspend(() => {
 					if (built.length === 0) return Effect.void;
 					built = [];
+					return persist;
+				}),
+			setCarried: (next) =>
+				Effect.suspend(() => {
+					if (next?.commit === carried?.commit && next?.switched === carried?.switched) return Effect.void;
+					carried = next;
 					return persist;
 				}),
 		};

@@ -39,7 +39,8 @@ describe("bundlesSettleCommand", () => {
 		);
 		const config = (bundlesSettleCommand as unknown as { config: { flags: ReadonlyArray<unknown> } }).config;
 		const flags = config.flags.map((flag) => nameOf(flag));
-		for (const name of ["check", "remote-only", "drop", "root", "config", "no-local"]) assert.include(flags, name);
+		for (const name of ["check", "remote-only", "drop", "restore", "root", "config", "no-local"])
+			assert.include(flags, name);
 		assert.notInclude(flags, "token");
 	});
 
@@ -83,6 +84,20 @@ describe("settleUsage", () => {
 			assert.include(error.message, "--drop");
 			assert.include(error.message, "'#12'");
 			assert.notInclude((yield* usage({ drop: ["#0"], names: ["kb"] })).message, "undefined");
+		}),
+	);
+
+	it.effect("refuses --restore on the terms of --drop, and any value but a topic", () =>
+		Effect.gen(function* () {
+			const restore = (value: string, over: Partial<Parameters<typeof settleUsage>[0]> = {}) =>
+				usage({ restore: Option.some(value), names: ["kb"], ...over });
+			assert.include((yield* restore("fix-a", { check: true })).message, "leave out --check and --remote-only");
+			assert.include((yield* restore("fix-a", { remoteOnly: true })).message, "leave out --check and --remote-only");
+			assert.include((yield* restore("fix-a", { names: [] })).message, "exactly one checkout");
+			assert.include((yield* restore("fix-a", { names: ["a", "b"] })).message, "exactly one checkout");
+			for (const bad of ["Fix A", "#2", ""]) assert.include((yield* restore(bad)).message, "is not a topic", bad);
+			const accepted = { check: false, remoteOnly: false, drop: [], names: ["kb"], restore: Option.some("fix-a") };
+			assert.strictEqual(yield* settleUsage(accepted), "foreground");
 		}),
 	);
 
@@ -144,6 +159,24 @@ describe("humanSettle", () => {
 		assert.deepStrictEqual(waiting("queue"), ["kb: waiting fix-a (#12): in the merge queue"]);
 		assert.deepStrictEqual(waiting("checks"), ["kb: waiting fix-a (#12): for its required checks"]);
 		assert.deepStrictEqual(waiting("approval"), ["kb: waiting fix-a (#12): for a review"]);
+	});
+
+	it("restored names the files and the submit that comes next; nothing to restore says so", () => {
+		const restored = (paths: ReadonlyArray<string>): SettleOutcome => ({
+			_tag: "Restored",
+			topic: "fix-a",
+			pr: 12,
+			paths,
+			conflicted: [],
+		});
+		assert.deepStrictEqual(out([settled([restored(["alpha/idea.md"])])]), [
+			"kb: restored fix-a (#12): what the pull request changes is back in alpha/idea.md; check it before you submit",
+			'  next: okfit bundles submit kb --topic fix-a --title "<text>"',
+		]);
+		assert.include(
+			out([settled([restored([])])])[0] ?? "",
+			"kb: nothing to restore fix-a (#12): the files hold the pull request's whole change",
+		);
 	});
 
 	it("needs-resolution: the reason, the paths and the exact next command", () => {
@@ -510,8 +543,18 @@ describe("settleEnvelope", () => {
 				"needs-foreground",
 				"failed",
 				"dropped",
+				"restored",
 			],
 		);
+	});
+
+	it("put_back is there only when a stopped run's edits came back, in the document and first in the text", () => {
+		const report = settled([], { putBack: ["alpha/idea.md", "beta/two words.md"] });
+		assert.deepStrictEqual(documentOf([report]).checkouts[0]?.put_back, ["alpha/idea.md", "beta/two words.md"]);
+		assert.notProperty(documentOf([settled([])]).checkouts[0], "put_back");
+		assert.deepStrictEqual(out([report]), [
+			"kb: edits an earlier run had set aside when it stopped are back in: alpha/idea.md, beta/two words.md",
+		]);
 	});
 
 	it("each outcome carries exactly its own keys, and never a free-form message", () => {
@@ -529,6 +572,7 @@ describe("settleEnvelope", () => {
 			["status", "topic", "pr", "action", "next"],
 			["status", "topic", "operation", "next"],
 			["status", "topic", "patch", "next"],
+			["status", "topic", "pr", "paths", "conflicted", "next"],
 		]);
 		assert.notInclude(JSON.stringify(rows), "boom");
 		assert.deepStrictEqual(rows[4], {

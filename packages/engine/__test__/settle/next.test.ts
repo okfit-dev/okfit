@@ -50,6 +50,11 @@ describe("settleNext", () => {
 		assert.strictEqual(settleNext({ _tag: "NeedsForeground", topic: "fix-a", pr: 1, action: "finish" }), "settle");
 		assert.strictEqual(settleNext({ _tag: "Failed", topic: "fix-a", operation: "push", message: "boom" }), "settle");
 		assert.strictEqual(settleNext({ _tag: "Failed", topic: "", operation: "drop", message: REASONS.dropMiss }), "none");
+		for (const message of [REASONS.restoreMiss, REASONS.restoreNothing]) {
+			assert.strictEqual(settleNext({ _tag: "Failed", topic: "fix-a", operation: "restore", message }), "none");
+		}
+		const restored = { _tag: "Restored", topic: "fix-a", pr: 1, paths: ["a.md"], conflicted: [] } as const;
+		assert.strictEqual(settleNext(restored), "submit");
 		for (const outcome of [
 			{ _tag: "Landed", topic: "fix-a", pr: 1 },
 			{ _tag: "Repaired", topic: "fix-a", pr: 1 },
@@ -64,7 +69,10 @@ describe("settleNext", () => {
 });
 
 describe("SettleDropRefusalCode", () => {
-	it("the drop refusals are one exported union", () => {
-		assert.deepStrictEqual([...SettleDropRefusalCode.literals], ["drop-needs-foreground", "drop-needs-one-checkout"]);
+	it("the drop and restore refusals are one exported union", () => {
+		assert.deepStrictEqual(
+			[...SettleDropRefusalCode.literals],
+			["drop-needs-foreground", "drop-needs-one-checkout", "restore-needs-foreground", "restore-needs-one-checkout"],
+		);
 	});
 });

@@ -34,6 +34,8 @@ export const SubmitRefusalCode = Schema.Literals([
 	"foreign-commit",
 	"in-merge-queue",
 	"pull-request-not-open",
+	// The update would take a part of the pull request's change out of it.
+	"change-incomplete",
 ]);
 
 /**

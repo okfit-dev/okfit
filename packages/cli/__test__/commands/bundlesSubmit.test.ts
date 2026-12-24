@@ -63,7 +63,8 @@ describe("bundlesSubmitCommand", () => {
 		);
 		const config = (bundlesSubmitCommand as unknown as { config: { flags: ReadonlyArray<unknown> } }).config;
 		const flags = config.flags.map((flag) => nameOf(flag));
-		for (const name of ["topic", "title", "body", "check", "root", "config", "no-local"]) assert.include(flags, name);
+		for (const name of ["topic", "title", "body", "check", "confirm-removed", "root", "config", "no-local"])
+			assert.include(flags, name);
 		// a token is never a flag: it comes from the environment
 		assert.notInclude(flags, "token");
 		assert.notInclude(flags, "allow-local-remote");
@@ -431,6 +432,15 @@ describe("what a submit says since settle", () => {
 		assert.strictEqual(rowOf(stay)?.remediation, text);
 	});
 
+	it("an update names every file whose change left the pull request, in text and in the document", () => {
+		const removed = updated({ removed: ["a/idea.md", "b/two words.md"] });
+		assert.deepStrictEqual(rowOf(removed)?.removed, ["a/idea.md", "b/two words.md"]);
+		assert.notProperty(rowOf(updated()), "removed");
+		assert.deepStrictEqual(humanSubmit([removed]), [
+			"alpha: updated #12 on okf/fix-a (2 files); the pull request no longer changes, or changes less of: a/idea.md, b/two words.md",
+		]);
+	});
+
 	it("an update's row carries the pull request, the branch, the paths and whether the checkout moved", () => {
 		assert.deepStrictEqual(rowOf(updated()), {
 			checkout: "alpha",
@@ -463,7 +473,7 @@ describe("what a submit says since settle", () => {
 	});
 
 	const WAY_ON =
-		"nothing was pushed, and the pull request of fix-a still needs its change resolved: edit the files and submit the topic again (okfit bundles settle alpha says why it waits); a patch an earlier run saved under okfit-settle/ in the checkout's git directory may hold edits the files lack, so look there first; giving it up is the user's call: okfit bundles settle alpha --drop fix-a, which leaves the pull request open";
+		"nothing was pushed, and the pull request of fix-a still needs its change resolved: edit the files and submit the topic again (okfit bundles settle alpha says why it waits); a patch an earlier run saved under okfit-settle/ in the checkout's git directory may hold edits the files lack, so look there first; okfit bundles settle alpha --restore fix-a puts back what the pull request changes and the files lack; giving it up is the user's call: okfit bundles settle alpha --drop fix-a, which leaves the pull request open";
 
 	it("a marked entry with nothing to push names the drop as the user's call, once", () => {
 		const open: SubmitOutcome = { _tag: "AlreadyOpen", checkout: "alpha", pr: 12, dropTopic: "fix-a" };

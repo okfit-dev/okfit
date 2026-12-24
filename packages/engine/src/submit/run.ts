@@ -46,7 +46,7 @@ import {
 } from "./publish.js";
 import { githubRepoRef, readRules } from "./rules.js";
 import type { SubmitSettled } from "./settleStep.js";
-import { NOTHING_SETTLED, settleFirst, settledBy, unsettledMessage } from "./settleStep.js";
+import { NOTHING_SETTLED, settleFirst, settledBy, stoppedMoveMessage, unsettledMessage } from "./settleStep.js";
 import { resolveSigning } from "./signing.js";
 import { unrecordedIn, updateMarked } from "./update.js";
 import type { TreeVerdict } from "./verifyTree.js";
@@ -66,6 +66,11 @@ export interface SubmitOptions {
 	readonly body: Option.Option<string>;
 	/** Run only the local checks and say what a submit would do: no network, no write. */
 	readonly check: boolean;
+	/**
+	 * The user has checked the files a `change-incomplete` refusal named, and their change may leave the pull request.
+	 * Only an update of an entry settle marked reads it. Default false.
+	 */
+	readonly confirmRemoved?: boolean;
 	/** A token to use before `GH_TOKEN`, `GITHUB_TOKEN` and `gh auth token`. */
 	readonly token: Option.Option<Redacted.Redacted<string>>;
 }
@@ -163,6 +168,10 @@ export type SubmitOutcomeOf =
 			 * it). The pushed commit has the title.
 			 */
 			readonly titleKept?: true;
+			/**
+			 * Present when `confirmRemoved` let a part of the pull request's change leave it: every file whose change did.
+			 */
+			readonly removed?: ReadonlyArray<string>;
 	  }
 	| {
 			readonly _tag: "NothingToSubmit";
@@ -634,7 +643,8 @@ export const submitCheckouts = Effect.fn("Submit.submitCheckouts")(function* (se
 							...Option.match(unrecorded, { onNone: () => ({}), onSome: (message) => ({ unrecorded: message }) }),
 						});
 					});
-				if (edits.paths.length === 0) return yield* nothingFor(edits, inflight);
+				// A stopped move may have taken every edit out of the checkout: then only the settle step can tell.
+				if (edits.paths.length === 0 && inflight.carried === undefined) return yield* nothingFor(edits, inflight);
 				if (Option.isSome(deferred)) return yield* refused(name, deferred.value.code, deferred.value.message);
 				const policy = Result.getOrThrow(decided) as SubmitPolicy;
 				if (!options.check && !isTopic(options.topic)) {
@@ -686,6 +696,7 @@ export const submitCheckouts = Effect.fn("Submit.submitCheckouts")(function* (se
 				};
 
 				if (options.check) {
+					if (inflight.carried !== undefined) return yield* refused(name, "unsettled", stoppedMoveMessage(name));
 					// An earlier update's checkout move is unfinished, or left a commit no entry names. A real submit first tries to
 					// finish the move in its settle step and is refused when that fails; a check moves nothing, so it always is.
 					const left = Option.getOrUndefined(yield* retiredLeft({ checkout, dir }, inflight));
@@ -769,11 +780,13 @@ export const submitCheckouts = Effect.fn("Submit.submitCheckouts")(function* (se
 					let file = yield* record.read(gitDir);
 					let current = edits;
 					let reports: ReadonlyArray<SettleReport> = [];
-					if (policy.flow === "pull-request" && file.entries.length + file.retired.length + file.built.length > 0) {
+					const inFlight = file.entries.length + file.retired.length + file.built.length > 0;
+					if (policy.flow === "pull-request" && (inFlight || file.carried !== undefined)) {
 						reports = yield* settleFirst(set, checkout, session);
 						settled = settledBy(reports, file.conflicted);
 						if (Option.isSome(settled)) reported.push({ gitDir, saved: settled.value.saved });
 						file = yield* record.read(gitDir);
+						if (file.carried !== undefined) return yield* refused(name, "unsettled", stoppedMoveMessage(name));
 						current = yield* collectEdits(checkout, set);
 						notCarried = current.notCarried;
 						if (current.paths.length === 0) return yield* nothingFor(current, file);
@@ -872,6 +885,7 @@ export const submitCheckouts = Effect.fn("Submit.submitCheckouts")(function* (se
 									index: marked,
 									edits: current,
 									title: options.title,
+									confirmRemoved: options.confirmRemoved === true,
 									shown,
 									scrub,
 								}),
