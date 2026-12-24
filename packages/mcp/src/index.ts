@@ -49,6 +49,5 @@ export { SERVER_INSTRUCTIONS, ServerLayer } from "./server.js";
 export type { ToolServices } from "./toolkit.js";
 export { OkfitToolkit, ToolsLayer } from "./toolkit.js";
 export { applyMigrationFixesTool, handleApplyMigrationFixes } from "./tools/applyMigrationFixes.js";
-export { handleLintText, lintText } from "./tools/lintText.js";
 export { handleListBundles, listBundles } from "./tools/listBundles.js";
 export { MCP_VERSION } from "./version.js";
