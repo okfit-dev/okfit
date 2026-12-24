@@ -92,7 +92,7 @@ src/
                                 A module that returns anything but `{ checks: [...] }` of checks with string ids and codes is `code-failed` (never a
                                 defect), a registered check is matched on status (`implemented`) and source (`profile`) too, codes and requires compare
                                 as sets. The thrown text is one plain line (`plainLine`), total over a value with no text form
-    external.ts             -- readProfile / loadTexts (internal), MAX_MANIFEST_BYTES, MAX_MODULE_BYTES, PROFILE_IMPORT_TIMEOUT, MANIFEST_FILE, ProfileSpec,
+    external.ts             -- readProfile / loadTexts (internal; reads the module again after its import, `changed-while-loading`), MAX_MANIFEST_BYTES, MAX_MODULE_BYTES, PROFILE_IMPORT_TIMEOUT, MANIFEST_FILE, ProfileSpec,
                                 ProfileScope, ProfileRefusal, ExternalOutcome: a profile a `[bundle.profile]` table names, by `path` or `package`. Locates it
                                 (a path relative to the project root; a package under `node_modules` from the project root up to, never past, the
                                 repository root, its `package.json` `okfit.profile` naming the manifest), reads manifest, `package.json` and entry module
@@ -111,7 +111,7 @@ src/
                                 `recordGrant`/`removeGrant`/`pruneGrants`/`removeAllGrants` under the kit's `AtomicFile.withLock` (a stale lock is taken over; the front end provides `CheckoutLockProcess`), `mergeGrant` (a pinned grant merges by manifest path with the root's earlier one; a mode or owner change replaces it whole), `GrantStoreError`, the strict schema and bounds),
                                 reference.ts (`ProfileGrants` and `GrantOverride` Context.References: the default grants nothing, a front end provides
                                 `profileGrantsLayer` and the override it parses from `OKFIT_TRUSTED_ROOTS` with `parseTrustedRoots`; `lookupGrant`, `grantsNothing`,
-                                `profileGrantsPath`), held.ts (`HeldReason`, `ProfileHeld`, the hold texts and remedies, `ProfileGrantView`, `standingOf`),
+                                `profileGrantsPath`), held.ts (`HeldReason`, `ProfileHeld`, `changedHold`, the hold texts and remedies, `ProfileGrantView`, `standingOf`),
                                 judge.ts (`judgeCover`/`pinKeyOf`: a pinned grant covers a profile only at the digest it recorded), trust.ts (`planTrust`,
                                 `applyTrust`, `TrustError`: what `okfit trust` plans over a resolution under no grants, and records; the plan's ownership check covers the same files the later run's does (`judgedConfigFiles`, each bundle's own `okfit.toml`, the profile files), and `applyTrust` judges the repository again under the written grant and takes the grant back, refusing, when the code would still be held). The grant decides inside
                                 `judgeWorkingRepository`, `resolveProjectConfigFrom` and `set.ts`'s `codeFor`, and again in `ProfileResolver.resolveExternal`

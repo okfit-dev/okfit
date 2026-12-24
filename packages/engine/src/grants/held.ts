@@ -11,8 +11,9 @@ import { FILE_FIX } from "./store.js";
  * `outside-repository` (the config lies outside the working repository), `grants-unreadable` (the grants file cannot be trusted),
  * `repository-marker` (the working repository's `.git` is a link or cannot be inspected, so it is not trusted as a repository
  * root, and no grant lifts that), `owner` (a file is owned by another user, or the owner could not be established), `checkout` and `nested-repository` (the code
- * is another repository's and no trusted checkout holds it), `ungranted` (the user has not granted this repository) and
- * `grant-stale` (the profile changed since it was granted).
+ * is another repository's and no trusted checkout holds it), `ungranted` (the user has not granted this repository),
+ * `grant-stale` (the profile changed since it was granted) and `changed-while-loading` (the code module changed between the
+ * read that was judged and the import, so code from it has already run; nothing more of it is used).
  *
  * @public
  */
@@ -29,6 +30,7 @@ export const HeldReason = Schema.Literals([
 	"nested-repository",
 	"ungranted",
 	"grant-stale",
+	"changed-while-loading",
 ]);
 /** @public */
 export type HeldReason = typeof HeldReason.Type;
@@ -83,6 +85,7 @@ export const withForeignOwnerHint = (because: string, foreignOwner: boolean | un
 	foreignOwner === true ? `${because}${FOREIGN_OWNER_HINT}` : because;
 
 const REMEDIES: Readonly<Record<HeldReason, string | null>> = {
+	"changed-while-loading": null,
 	host: null,
 	"config-false": "remove allow_code = false from the config that sets it",
 	"config-unset": "set [profiles] allow_code = true in the project's config",
@@ -127,6 +130,16 @@ export const ungrantedHold = (root: string): ProfileHeld =>
 	heldFor(
 		"ungranted",
 		`this repository has not been granted profile code on this machine; run \`okfit trust\` in ${untrustedLine(root)} to review and allow it`,
+	);
+
+/**
+ * The code module changed while it was loading. `ran` says the import finished; one that failed or timed out may have run a
+ * part. No grant lifts it: what ran is not what was read, and the import cannot be made again in this process.
+ */
+export const changedHold = (profile: string, ran: boolean): ProfileHeld =>
+	heldFor(
+		"changed-while-loading",
+		`the code module of profile "${profile}" changed while it was loading: code from it ${ran ? "has already run" : "may already have run"} and may not be the code that was read, and nothing more of it is used; review the file, then run okfit again (restart an editor or a server)`,
 	);
 
 /** The hold a grant alone makes (rows 6 and 9), or `undefined` when the grant lets the code reach the loader. */

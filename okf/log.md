@@ -33,6 +33,9 @@
 * Updated An unknown status is not current knowledge
 * Updated Exit codes are a fixed six-value total order
 * Updated stale --verify rolls stale_after forward, and plain verify never does
+* Updated Profile code also needs a grant the user made on this machine, and an agent cannot make one
+* Updated Profile code runs only where the consumer's own config lets it, and false wins
+* Updated The profile contract
 
 ## 2026-12-23
 
