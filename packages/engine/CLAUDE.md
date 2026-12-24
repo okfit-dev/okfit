@@ -111,6 +111,8 @@ src/
                                 project file and the local overlay; a user-level or system config can only withhold, through `refusedBy` (its `true` is reported from `allowCodeIgnoredIn`, never obeyed); a `HostRestriction` holds it too) into `ResolvedProjectConfig.codeHold` (the one hold that decided:
                                 switch, then place and owner, then grant, then the profile's own files; `covers: "profile"` for the last, which must never hold another bundle's profile),
                                 and `set.ts`'s `codeFor` adds the checkouts' `trusted` (`trustedCheckouts`, read from the two files only; every checkout containing the bundle must be trusted) and holds the code of a config that is held (outside the working repository, or a file owned by another user) and of a bundle in a nested repository no trusted checkout holds; `--no-local` reads the overlay for what it withholds only (`readWithheldLocalFile`); `disallowed`/`untrusted` load the manifest and never import the module
+    pnpmStore.ts            -- inGlobalVirtualStore (`@internal`): whether pnpm's own record (`node_modules/.modules.yaml`) puts a package that resolves
+                                outside the repository in the global virtual store, so the refusal names that and the setting that turns it off
   grants/                   -- the per-user profile-code grants (`okf/decisions/profile-code-grants.md`):
                                 store.ts (the grants file `<data dir>/profile-grants.json`: `readGrants` (never fails; an untrusted file is `Unusable`),
                                 `recordGrant`/`removeGrant`/`pruneGrants`/`removeAllGrants` (`@internal`, for the CLI alone: see below) under the kit's `AtomicFile.withLock` (a stale lock is taken over; the front end provides `CheckoutLockProcess`), `mergeGrant` (a pinned grant merges by manifest path with the root's earlier one; a mode or owner change replaces it whole), `GrantStoreError`, the strict schema and bounds),
@@ -121,7 +123,7 @@ src/
                                 `applyTrust`, `TrustError`: what `okfit trust` plans over a resolution under no grants, and records; the plan's ownership check covers the same files the later run's does (`judgedConfigFiles`, each bundle's own `okfit.toml`, the profile files), and `applyTrust` judges the repository again under the written grant and takes the grant back, refusing, when the code would still be held). The grant decides inside
                                 `judgeWorkingRepository`, `resolveProjectConfigFrom` and `set.ts`'s `codeFor`, and again in `ProfileResolver.resolveExternal`
                                 by the digest the loader read; `BundleEntry.held`/`grant` and `ContextProfileSource.held`/`grant` report it
-                                The four writers, `planTrust` and `applyTrust` are exported `@internal`, and `stripInternal` in `tsconfig.json` keeps every
+                                The four writers, `planTrust` and `applyTrust` leave through writers.ts, one `@internal` export in `index.ts`, and `stripInternal` in `tsconfig.json` keeps every
                                 `@internal` export and member out of the published declarations. A declaration that names an `@internal` type must be
                                 `@internal` too, or `effected package build` fails with `MISSING_EXPORT`
   mounts/

@@ -142,11 +142,6 @@ export {
 	profileGrantsPath,
 } from "./grants/reference.js";
 export type { GrantRead, MergedGrant, PinnedProfile, ProfileGrantsFile } from "./grants/store.js";
-/**
- * The grant writers, for the okfit CLI alone: they check nothing about who asks, so the build strips these exports from the published declarations.
- *
- * @internal
- */
 export {
 	GRANTS_FILE_NAME,
 	GrantStoreError,
@@ -154,19 +149,23 @@ export {
 	MAX_GRANTS_BYTES,
 	MAX_GRANT_PROFILES,
 	ProfileGrant,
-	pruneGrants,
 	readGrants,
-	recordGrant,
-	removeAllGrants,
-	removeGrant,
 } from "./grants/store.js";
 export type { TrustInput, TrustPlan, TrustProfile } from "./grants/trust.js";
+export { TrustError, trustErrorOf } from "./grants/trust.js";
 /**
- * The trust command's plan and its write, for the okfit CLI alone, as the grant writers are.
+ * The grant writers, for the okfit CLI alone: they check nothing about who asks, so the build strips these exports from the published declarations.
  *
  * @internal
  */
-export { TrustError, applyTrust, planTrust, trustErrorOf } from "./grants/trust.js";
+export {
+	applyTrust,
+	planTrust,
+	pruneGrants,
+	recordGrant,
+	removeAllGrants,
+	removeGrant,
+} from "./grants/writers.js";
 export type { ConceptRef, SetGraph, SetGraphEdge, SetGraphOptions, SetGraphResult } from "./graph/runSet.js";
 export { runSetGraph } from "./graph/runSet.js";
 export type { GitignoreStep } from "./init/gitignore.js";

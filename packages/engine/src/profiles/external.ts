@@ -15,6 +15,7 @@ import type { GrantLookup } from "../grants/reference.js";
 import { untrustedLine } from "../render/plainLine.js";
 import type { LoadedProfile, ProfileRejected } from "./load.js";
 import { judgeManifest, loadProfile, textOf } from "./load.js";
+import { GLOBAL_VIRTUAL_STORE_HINT, inGlobalVirtualStore } from "./pnpmStore.js";
 
 /**
  * The most bytes of a profile's manifest the loader reads: a manifest is data a repository or a dependency wrote, so its
@@ -247,6 +248,9 @@ const cleaned = (scope: ProfileScope, known: ReadonlyArray<string>, text: string
 	);
 };
 
+/** The refusal of a path that leaves the repository. */
+const outsideWords = (what: string): string => `${what} resolves outside the repository`;
+
 /** The real path of `candidate` when it stays inside `base`'s real path, else the reason it is refused, worded for a person. */
 const confined = (base: string, candidate: string, what: string) =>
 	confineReal(base, candidate, { allowBase: true }).pipe(
@@ -255,7 +259,7 @@ const confined = (base: string, candidate: string, what: string) =>
 				new Stop({
 					message:
 						error.reason === "outside"
-							? `${what} resolves outside the repository`
+							? outsideWords(what)
 							: error.reason === "empty" || error.reason === "absolute" || error.reason === "nulByte"
 								? `${what} is not a usable relative path`
 								: `${what} could not be resolved, so it cannot be shown to stay inside the repository`,
@@ -320,10 +324,18 @@ const locatePackage = (name: string, scope: ProfileScope) =>
 			return yield* new Stop({ message: "the package name is not an npm package name" });
 		}
 		const dirs = yield* Walker.ascend(scope.projectRoot, { stopAt: scope.confineRoot });
-		for (const dir of dirs) {
+		for (const [index, dir] of dirs.entries()) {
 			const candidate = path.join(dir, "node_modules", name);
 			if (!(yield* fs.exists(candidate).pipe(Effect.orElseSucceed(() => false)))) continue;
-			const pkg = yield* confined(scope.confineRoot, candidate, "the package");
+			const pkg = yield* confined(scope.confineRoot, candidate, "the package").pipe(
+				Effect.catch((stop) =>
+					Effect.flatMap(inGlobalVirtualStore(candidate, dirs.slice(index), scope.confineRoot), (global) =>
+						Effect.fail(
+							global ? new Stop({ message: `${outsideWords("the package")}${GLOBAL_VIRTUAL_STORE_HINT}` }) : stop,
+						),
+					),
+				),
+			);
 			const field = yield* PackageJsonFile.readField(
 				path.join(pkg, "package.json"),
 				["okfit", "profile"],
