@@ -74,7 +74,7 @@ export interface ServerOptions {
 export const SERVER_INSTRUCTIONS: string = [
 	"okfit-mcp serves the Open Knowledge Format (OKF) bundles of the project it was launched in: its own bundle (the okf/ directory by default) and any bundle its config mounts from other repositories, one bundle per call.",
 	"In a project with more than one bundle, call list_bundles first: it names each bundle, what it is for, its access (read or read-write) and whether it is present.",
-	"Every other tool takes an optional bundle and, when it is omitted, acts on the project's own bundle, or on the only present one when the project has no bundle of its own.",
+	"Every other tool takes an optional bundle and, when it is omitted, every one but lint_text acts on the project's own bundle, or on the only present one when the project has no bundle of its own.",
 	"A bundle that is unknown, not mounted, invalid or not chosen (several are present and none is the project's own) is not a failed call: the tool answers structuredContent { ok: false, error: { _tag, message, remediation } } with the names to choose from.",
 	"The tags are BundleRequired, UnknownBundle, BundleNotMounted, BundleInvalid, NoBundles and ConflictingInputs. The project's own bundle declared but missing on disk is an isError refusal with an okfit init hint instead.",
 	"validate_bundle and stale_report take all: true to report every bundle of the set (not together with bundle; validate_bundle not with documents either), and validate_bundle returns the report okfit validate --format json prints, whose bundles array names each bundle it covered.",
@@ -85,7 +85,7 @@ export const SERVER_INSTRUCTIONS: string = [
 	"then apply_migration_fixes with dry_run: true); it refuses to write a bundle that is read-only (a dry run is allowed), it never writes generated.at, verified or the config, and each file is",
 	"checked just before its atomic write (refused as data when it is a link, links out or changed since the plan; nothing is written through a link) and the write is confined to the bundle root, which refuses a link that appears before the write's last check, though a link swapped in between that last check and the rename call can still redirect the rename.",
 	"A failed write is isError and names the files already written; nothing is rolled back.",
-	"lint_text judges a Markdown text you give it by the project's markdown rules and reads or writes no file: pass path to say which file it is meant for. Its bundle is optional too, but with neither bundle nor path the text is judged as a file outside every bundle. It checks no front matter, link or secret, so use validate_bundle for a concept.",
+	"lint_text judges a Markdown text you give it by the project's markdown rules and reads or writes no file: pass path to say which file it is meant for. With no bundle it takes the rules of the bundle path lies in; with neither the text is judged as a file outside every bundle. It checks no front matter, link or secret, so use validate_bundle for a concept.",
 	"Start with describe_vocabulary to learn the concept types and tags the bundle's config declares, then",
 	"list_concepts to find ids; get_concept and concept_neighbors take those ids.",
 	"Concept ids are bundle-relative paths without the .md extension (for example decisions/cli-exit-codes), and there are no qualified ids: name the bundle with bundle. concept_neighbors lists a link into another bundle in cross_bundle and does not follow it; call again with that bundle.",

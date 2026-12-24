@@ -354,6 +354,9 @@ export type ValidateBundleSuccess = typeof ValidateBundleSuccess.Type;
 /** The longest `text` `lint_text` takes, in UTF-16 code units. @public */
 export const LINT_TEXT_LIMIT = 262_144;
 
+/** The longest `path` `lint_text` takes, in UTF-16 code units. @public */
+export const LINT_TEXT_PATH_LIMIT = 4096;
+
 /** The most findings `lint_text` answers; `total` counts all. @public */
 export const LINT_TEXT_FINDINGS = 200;
 
@@ -363,7 +366,7 @@ export const LintTextParams = Schema.Struct({
 	path: Schema.optionalKey(
 		Schema.String.annotate({
 			description:
-				"The file the text is meant for, relative to the project root, or to the bundle's root with bundle: it picks the rules and is never read. Default a file outside every bundle",
+				"The file the text is meant for, at most 4096 characters, relative to the project root, or to the bundle's root with bundle: it picks the rules and is never read. Default a file outside every bundle",
 		}),
 	),
 	bundle: Schema.optionalKey(

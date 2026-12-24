@@ -29,6 +29,7 @@ export {
 	GetConceptSuccess,
 	LINT_TEXT_FINDINGS,
 	LINT_TEXT_LIMIT,
+	LINT_TEXT_PATH_LIMIT,
 	LintTextFound,
 	LintTextParams,
 	LintTextSuccess,

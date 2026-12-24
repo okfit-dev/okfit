@@ -3,7 +3,7 @@ import { ToolRefusal } from "@effected/mcp-kit";
 import type { Diagnostic } from "@okfit/core";
 import { Bundle } from "@okfit/core";
 import type { BundleEntry, BundleSet } from "@okfit/engine";
-import { collect, setDiagnostics, textLinter } from "@okfit/engine";
+import { bundleForPath, collect, setDiagnostics, textLinter } from "@okfit/engine";
 import { Effect, Path, Result } from "effect";
 import { Tool } from "effect/ai";
 import { McpToolError } from "../errors.js";
@@ -15,6 +15,7 @@ import type { LintTextParams, LintTextSuccess } from "../schema/tools.js";
 import {
 	LINT_TEXT_FINDINGS,
 	LINT_TEXT_LIMIT,
+	LINT_TEXT_PATH_LIMIT,
 	LintTextParams as Params,
 	LintTextSuccess as Success,
 } from "../schema/tools.js";
@@ -37,21 +38,21 @@ export const lintText = Tool.make("lint_text", {
 /** The path as the rules know it, or `undefined` for one that names no place below its root. */
 const normalized = (path: string): string | undefined => {
 	const segments = path.split("/").filter((segment) => segment !== "" && segment !== ".");
-	return segments.length === 0 || /^(?:[/\\]|[A-Za-z]:)/.test(path) || segments.includes("..")
+	// A backslash is a separator on one system and part of a name on another: a `..` beside one leads out on the first.
+	return segments.length === 0 || /^(?:[/\\]|[A-Za-z]:)/.test(path) || path.split(/[/\\]/).includes("..")
 		? undefined
 		: segments.join("/");
 };
 
-/** The bundle whose root holds `file` of the project, the deepest one, by the paths the config states: no disk is asked. */
-const holderOf = (set: BundleSet, file: string, path: Path.Path) =>
-	set.bundles
-		.flatMap((entry) => {
-			const inside = path.relative(entry.root, path.join(set.projectRoot, file)).split(path.sep).join("/");
-			return inside === "" || inside === ".." || inside.startsWith("../") || path.isAbsolute(inside)
-				? []
-				: [{ entry, inside }];
-		})
-		.sort((a, b) => b.entry.root.length - a.entry.root.length)[0];
+/** The bundle whose root holds `file` of the project and the file's path in it, mounted or not: no disk is asked. */
+const holderOf = (set: BundleSet, file: string, path: Path.Path) => {
+	// The lookup passes over a bundle that is not there, and the rules of a file meant for one are still that bundle's.
+	const bundles = set.bundles.map((entry) => ({ ...entry, state: "present" as const }));
+	const choice = bundleForPath({ ...set, bundles }, path.join(set.projectRoot, file), path);
+	if (choice._tag !== "Chosen") return undefined;
+	const inside = path.relative(choice.entry.root, choice.path).split(path.sep).join("/");
+	return inside === "" ? undefined : { name: choice.entry.name, inside };
+};
 
 /** The name a text with no path is judged under: no override by path selects it. */
 const UNNAMED = "";
@@ -77,6 +78,11 @@ export const handleLintText = (projectRoot: string, params: LintTextParams) =>
 				hint: "Write the file and run `okfit lint` on it, or send a part of the text.",
 			});
 		}
+		if (params.path !== undefined && params.path.length > LINT_TEXT_PATH_LIMIT) {
+			return yield* ToolRefusal.refuse(`path has ${params.path.length} characters, more than ${LINT_TEXT_PATH_LIMIT}`, {
+				hint: "Give the path of a file, for example docs/guide.md, or leave it out.",
+			});
+		}
 		const given = params.path === undefined ? undefined : normalized(params.path);
 		if (params.path !== undefined && given === undefined) {
 			return yield* ToolRefusal.refuse("path is absolute, empty or leads out of its root", {
@@ -86,7 +92,7 @@ export const handleLintText = (projectRoot: string, params: LintTextParams) =>
 		const path = yield* Path.Path;
 		const set = yield* resolveSet(projectRoot);
 		const holder = params.bundle === undefined && given !== undefined ? holderOf(set, given, path) : undefined;
-		const name = params.bundle ?? holder?.entry.name;
+		const name = params.bundle ?? holder?.name;
 		// The bundle's config is all that is read of it, so it need not be there yet.
 		const chosen = name === undefined ? undefined : yield* selectEntry(set, name, { allowAbsentOwn: true });
 		if (chosen !== undefined && isBundleRefusal(chosen)) return chosen;
@@ -97,7 +103,7 @@ export const handleLintText = (projectRoot: string, params: LintTextParams) =>
 		const judged = yield* linter.lint(file, text);
 		if (Result.isFailure(judged)) {
 			return yield* ToolRefusal.refuse(`The text could not be judged: ${judged.failure.reason}`, {
-				hint: "Close the front matter and check its YAML, then call the tool again.",
+				hint: "For a text nested too deep, take levels of its lists or quotes out and call the tool again. Any other reason is a fault of okfit: report it.",
 			});
 		}
 		const found = judged.success;
