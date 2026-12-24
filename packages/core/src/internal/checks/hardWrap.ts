@@ -65,9 +65,6 @@ const LONE_BOX = /^\[[ \txX]\]$/;
 /** A tab after the mark of a container: readers do not agree on whether what follows is indented code. */
 const MARKED_WITH_TAB = /[-+*.)>:] *\t[ \t]*$/;
 
-/** A quote mark indented as far as code is, which some readers take for text. */
-const FAR_QUOTE = /^(?: {4}| {0,3}\t)[ \t]*>/;
-
 /** An element whose line breaks are shown. */
 const PRESERVES = /<(\/?)(pre|textarea|listing|xmp|plaintext)(?=[\s/>]|$)/gi;
 
@@ -234,6 +231,15 @@ const isContainersOwn = (prefix: string, { paragraph, quotes, leadsItem }: Place
 	return prefix.length === column && (column === 0 || (leadsItem && /^ *$/.test(prefix)));
 };
 
+/**
+ * Whether the quote mark of a line stands so much further in than that of the paragraph's first line, `lead`, that some
+ * readers take it for text.
+ */
+const isFarQuote = (lead: string, prefix: string): boolean => {
+	const mark = prefix.indexOf(">");
+	return mark >= 0 && (mark - lead.indexOf(">") >= 4 || prefix.slice(0, mark).includes("\t"));
+};
+
 const joinsOf = (source: string, placed: Placed): Joins => {
 	const { paragraph, quotes, leadsQuote, leadsItem, isNested, isDisputed } = placed;
 	const start = paragraph.position.start.offset;
@@ -256,8 +262,8 @@ const joinsOf = (source: string, placed: Placed): Joins => {
 	const below = /(?:\r\n?|\n)([^\r\n]*)/y;
 	below.lastIndex = pastBlanks(source, last);
 	if (isNested && DELIMITER_ROW.test(below.exec(source)?.[1] ?? "")) isClear = false;
-	if (isNested && MARKED_WITH_TAB.test(source.slice(start - paragraph.position.start.column + 1, start)))
-		isClear = false;
+	const lead = source.slice(start - paragraph.position.start.column + 1, start);
+	if (isNested && MARKED_WITH_TAB.test(lead)) isClear = false;
 	const endings = [...text.matchAll(LINE_ENDING)];
 	let line = start;
 	endings.forEach(({ 0: ending, index }, count) => {
@@ -282,7 +288,7 @@ const joinsOf = (source: string, placed: Placed): Joins => {
 			(within !== "break" && ODD_BEFORE.test(before)) ||
 			ODD_AFTER.test(following) ||
 			(isNested && INTERRUPTS.test(following)) ||
-			FAR_QUOTE.test(source.slice(after, next))
+			isFarQuote(lead, source.slice(after, next))
 		)
 			isClear = false;
 		if (isFirst && leadsItem && LONE_BOX.test(before)) isClear = false;
