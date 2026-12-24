@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T06:27:53Z
+  at: 2026-12-24T18:45:55Z
 x-okfit-integrity:
   generated:
-    body: 8f69fc855e13c80e
+    body: c993f640c20b63be
 ---
 
 # Core
@@ -52,7 +52,7 @@ on](../decisions/comparable-version.md)).
 `LintTable.ts` holds the `[lint]` table and `DEFAULT_LINT`, split out of
 `OkfitConfig.ts`. `FileScope.ts` holds what an override selects (`FileKind`, `selectsFile`) and a scoped severity with its
 reading at a file (`severityAt`, `severitiesOf`); `MarkdownSettings.ts` does the same for the settings of the markdown rules
-(`markdownSettingsAt`), over the same selectors in the same order; `FamilyConfig.ts` says which lint keys set nothing (`unknownLintKeys` for one
+(`markdownSettingsAt`), over the same selectors in the same order; `CustomMarkdownRules.ts` reads the rules a module of a project exports (`readCustomMarkdownRules`, which refuses a name that is taken) and makes the check that runs them (`customMarkdownCheck`), without loading any module; `FamilyConfig.ts` says which lint keys set nothing (`unknownLintKeys` for one
 table, `unknownFamilyKeys` for `[lint]` and every override's `lint`). It is a module of its own because `CoreCode.ts` reaches
 `LintTable.ts` through `ProfileCode.ts`, so `LintTable.ts` cannot ask which families core owns. `RepoIdentity.ts` normalises a repository to `host/owner/name`
 (idempotent, built on `GitRemote.parseIdentity` with `minSegments: 2` and `strict`); `Reference.ts` is the `name:path` parser

@@ -88,6 +88,7 @@ src/
                        while the config wire still drops it), lintKeyFor, lintNamespaceTable, lintLevelIn (an own-key read of a namespace table), FamilyLintTable (the schema of `[lint.markdown]`, a
                        family core owns: rule keys and `default`)
   MarkdownSettings.ts -- MarkdownSettings (a map by rule name), ScopedMarkdownSettings, `markdownSettingsAt` (the matching overrides merged in id order with `ConfigMerge.deep`)
+  CustomMarkdownRules.ts -- `readCustomMarkdownRules` (the kit `LintRule`s a project's own module exports, or why the module is refused; a taken name refuses it whole) and `customMarkdownCheck` (the check that runs one module's rules, each alone, so one that throws is one finding). It loads no module: the engine does
   FileScope.ts      -- FileKind (`concept`, `index`, `log`, `bundle-file`, and `file` for a Markdown file outside every bundle), FileSelector and `selectsFile` (its globs compiled once per array), ScopedSeverity, `severityAt` (the last override that selects the file
                        wins), `severitiesOf` (every severity a code can take). Paths are relative to the project root of the config; the caller makes them so
   FamilyConfig.ts   -- which lint keys set nothing: unknownLintKeys (one `[lint]`-shaped table) and unknownFamilyKeys (`[lint]`, then each override's `lint`); the caller passes the profile (LintProfile). A module of

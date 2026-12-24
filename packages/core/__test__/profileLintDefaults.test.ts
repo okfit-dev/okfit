@@ -58,6 +58,8 @@ describe("which core codes a profile may default", () => {
 			"suppression_unused",
 			"suppression_invalid",
 			"secret_detected",
+			"markdown_rules_unloadable",
+			"markdown_rules_skipped",
 		] as const) {
 			assert.isFalse(PROFILE_MAY_DEFAULT[key], key);
 		}

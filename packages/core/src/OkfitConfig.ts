@@ -566,6 +566,31 @@ const fileGlobs = (
 			),
 		);
 
+/** `[markdown.custom_rules]`: the project's own rules, a project's to supply for the same reason as `files`. */
+const CustomRulesTable = Schema.Record(
+	Schema.String,
+	Schema.Struct({
+		module: Schema.String.annotate({
+			title: "Rule module",
+			description:
+				"The ES module (.js, .mjs, .ts or .mts) that exports the rules: a path relative to the project root, which must resolve, through any link, inside the project. Each export that is a `LintRule` of @effected/markdown-lint, or an array of them, is a rule.",
+			examples: ["lint/changeset-rules.mjs"],
+		}).check(nameIsVisible("rule module", unsafePathProblem)),
+		files: fileGlobs(repositoryGlobProblem, {
+			title: "Files of the rules",
+			description:
+				"Globs of the Markdown files these rules judge, relative to the project root, among those okfit lints: the files of the project's own bundle and the ones `[markdown] files` selects. An entry that starts with `!` leaves files out, whatever its place in the list.",
+			examples: [[".changeset/*.md"]],
+		}),
+	}).annotate({ title: "Custom rule module", description: "One module of the project's own markdown rules." }),
+)
+	.check(Schema.isPropertyNames(localName("Rule module id", "The id of a rule module", "changesets")))
+	.annotate({
+		title: "The project's own markdown rules",
+		description:
+			"Modules of markdown rules the project supplies, one table each: [markdown.custom_rules.changesets]. A rule reports as `markdown/<name>` and is off until [lint.markdown] sets its level; it may not take a built-in rule's name. A module is code: it is imported only when `[profiles] allow_code = true` is set and the user has granted the repository with `okfit trust` (or `OKFIT_TRUSTED_ROOTS` in CI), and one in a declared checkout only when that checkout is `trusted` too. Only the project's own config sets it: the key is ignored in the config of a mounted bundle.",
+	});
+
 // `[markdown]` at the root, which also says which files outside every bundle the rules judge: a project's to say, so
 // neither an override nor a profile has these keys.
 const ProjectMarkdownTable = Schema.Struct({
@@ -588,10 +613,11 @@ const ProjectMarkdownTable = Schema.Struct({
 			},
 		),
 	),
+	custom_rules: Schema.optionalKey(CustomRulesTable),
 }).annotate({
 	title: "Markdown rules",
 	description:
-		"How the markdown rules judge a file, and which files outside every bundle they judge. Their severities are in [lint.markdown].",
+		"How the markdown rules judge a file, which files outside every bundle they judge, and the project's own rules. Their severities are in [lint.markdown].",
 });
 
 const OverrideTable = Schema.Struct({
@@ -1371,6 +1397,8 @@ const LINT_KEY: Record<LintCode, LintTableKey> = {
 	"suppression-unused": "suppression_unused",
 	"suppression-invalid": "suppression_invalid",
 	"secret-detected": "secret_detected",
+	"markdown-rules-unloadable": "markdown_rules_unloadable",
+	"markdown-rules-skipped": "markdown_rules_skipped",
 };
 
 // D-34 defaults, keyed by the [lint] table spelling.
@@ -1442,6 +1470,8 @@ const DEFAULT_LINT: Required<typeof LintTable.Type> = {
 	suppression_unused: "warn",
 	suppression_invalid: "warn",
 	secret_detected: "error",
+	markdown_rules_unloadable: "error",
+	markdown_rules_skipped: "info",
 };
 
 const toSeverity = (level: LintLevel): ResolvedSeverity => (level === "warn" ? "warning" : level);

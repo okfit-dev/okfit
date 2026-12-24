@@ -172,6 +172,8 @@ describe("Diagnostic", () => {
 				"suppression-unused",
 				"suppression-invalid",
 				"secret-detected",
+				"markdown-rules-unloadable",
+				"markdown-rules-skipped",
 			];
 			assert.deepStrictEqual([...codes].sort(), [...LintCode.literals].sort());
 			for (const code of codes) {

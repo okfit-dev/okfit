@@ -65,7 +65,24 @@ const markdownStraysAt = (raw: RawTable, at: string, known: ReadonlyArray<string
 				.map((key) => `${at}markdown.${pathKey(key)}`)
 		: [];
 
-const markdownStrays: Walker = (raw) => markdownStraysAt(raw, "", ["rules", "files", "exclude"]);
+/** The keys of each `[markdown.custom_rules.<id>]` table that are neither `module` nor `files`. */
+const customRuleStrays = (markdown: unknown): ReadonlyArray<string> => {
+	const modules = isTable(markdown) ? (markdown as RawTable).custom_rules : undefined;
+	return isTable(modules)
+		? Object.entries(modules as RawTable).flatMap(([id, table]) =>
+				isTable(table)
+					? Object.keys(table as RawTable)
+							.filter((key) => key !== "module" && key !== "files")
+							.map((key) => `markdown.custom_rules.${pathKey(id)}.${pathKey(key)}`)
+					: [],
+			)
+		: [];
+};
+
+const markdownStrays: Walker = (raw) => [
+	...markdownStraysAt(raw, "", ["rules", "files", "exclude", "custom_rules"]),
+	...customRuleStrays(raw.markdown),
+];
 
 /** The keys an `[overrides.<id>]` table reads. */
 const OVERRIDE_KEYS: ReadonlySet<string> = new Set(["files", "kinds", "lint", "markdown"]);

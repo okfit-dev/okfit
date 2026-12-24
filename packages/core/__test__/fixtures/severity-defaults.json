@@ -65,5 +65,7 @@
  "path-hidden-character": "warning",
 	"suppression-invalid": "warning",
 	"suppression-unused": "warning",
-	"secret-detected": "error"
+	"secret-detected": "error",
+	"markdown-rules-unloadable": "error",
+	"markdown-rules-skipped": "info"
 }
