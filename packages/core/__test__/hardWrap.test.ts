@@ -226,6 +226,7 @@ describe(CODE, () => {
 			"> > a\n    ```\n",
 			'>> - \t"\nb\n',
 			"> x\n|\n---\n",
+			"> a  \n    > b\nc\n",
 		]),
 	);
 
@@ -257,6 +258,7 @@ describe(CODE, () => {
 			"   o ``a\n   b `` c\n",
 			"  run `npm\n  install` now\n",
 			"- a\n\n   b `c\n   d`\n",
+			"- [x] a `b\n      c`\n",
 		]),
 	);
 

@@ -65,6 +65,9 @@ const LONE_BOX = /^\[[ \txX]\]$/;
 /** A tab after the mark of a container: readers do not agree on whether what follows is indented code. */
 const MARKED_WITH_TAB = /[-+*.)>:] *\t[ \t]*$/;
 
+/** A quote mark indented as far as code is, which some readers take for text. */
+const FAR_QUOTE = /^(?: {4}| {0,3}\t)[ \t]*>/;
+
 /** An element whose line breaks are shown. */
 const PRESERVES = /<(\/?)(pre|textarea|listing|xmp|plaintext)(?=[\s/>]|$)/gi;
 
@@ -101,7 +104,7 @@ interface Place {
 	readonly leadsQuote: boolean;
 	/** Whether it stands in a list item, a block quote or a footnote, or directly below one, where some readers go on with it. */
 	readonly isNested: boolean;
-	/** Whether a list item starts with it. */
+	/** Whether a list item that is no task starts with it. */
 	readonly leadsItem: boolean;
 	/** Whether it stands, with no blank line between, below a block that readers of Markdown end at different places. */
 	readonly isDisputed: boolean;
@@ -145,7 +148,7 @@ const paragraphsOver = (node: MarkdownNode, place: Place): ReadonlyArray<Placed>
 					quotes: place.quotes + (isQuote ? 1 : 0),
 					leadsQuote: isQuote && isFirst,
 					isNested: node.type !== "root" || isBelowContainer,
-					leadsItem: node.type === "listItem" && isFirst,
+					leadsItem: node.type === "listItem" && node.checked === undefined && isFirst,
 					isDisputed,
 				});
 			});
@@ -278,7 +281,8 @@ const joinsOf = (source: string, placed: Placed): Joins => {
 		if (
 			(within !== "break" && ODD_BEFORE.test(before)) ||
 			ODD_AFTER.test(following) ||
-			(isNested && INTERRUPTS.test(following))
+			(isNested && INTERRUPTS.test(following)) ||
+			FAR_QUOTE.test(source.slice(after, next))
 		)
 			isClear = false;
 		if (isFirst && leadsItem && LONE_BOX.test(before)) isClear = false;
