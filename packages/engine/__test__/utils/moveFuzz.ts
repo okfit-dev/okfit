@@ -517,6 +517,7 @@ export const walk = (steps: ReadonlyArray<Step>, logFile?: string) => {
 							// An edit on the same lines counts as a resolution: a limit the Decision names.
 							if (merged.code !== 0) {
 								stats.limits++;
+								for (const id of lost) superseded.add(id);
 								say(`    limit: ${ref} lost ${lost.join(", ")} of ${shown}, its lines edited again`);
 								continue;
 							}
@@ -1046,8 +1047,12 @@ export const walk = (steps: ReadonlyArray<Step>, logFile?: string) => {
 					else if (text === "switch to the followed branch") {
 						if ((yield* run(["switch", "main"])).code !== 0) yield* commitAside;
 					} else if (text === "delete okf/local") yield* run(["branch", "-D", "okf/local"]);
-					else if (/^put .* back to its origin/.test(text)) yield* run(["reset", "--keep", "origin/main"]);
-					else if (/^put /.test(text)) {
+					else if (/^put .* back to its origin/.test(text)) {
+						if ((yield* run(["reset", "--keep", "origin/main"])).code !== 0) {
+							yield* commitAside;
+							yield* run(["reset", "--keep", "origin/main"]);
+						}
+					} else if (/^put /.test(text)) {
 						const to = text.split(" ").at(-1) ?? "";
 						// Git would overwrite an edit: the files stay as they are then, and only the branch goes back.
 						if ((yield* run(["reset", "--keep", to])).code !== 0) yield* run(["reset", to]);
@@ -1077,8 +1082,11 @@ export const walk = (steps: ReadonlyArray<Step>, logFile?: string) => {
 		const unprinted = (message: string) =>
 			Effect.gen(function* () {
 				if (message.includes("HEAD is on neither okf/local nor")) {
-					if ((yield* told(["switch", "okf/local"])).code === 0) return;
-					if ((yield* told(["switch", "main"])).code !== 0) yield* commitAside;
+					// A commit made on no branch is kept on one first, as git tells whoever leaves it.
+					yield* told(["branch", `saved-${++saves}`]);
+					if ((yield* told(["switch", "okf/local"])).code !== 0 && (yield* told(["switch", "main"])).code !== 0) {
+						yield* commitAside;
+					}
 				} else if (message.includes("push them or drop them") || message.includes("settle will not reset it")) {
 					if ((yield* told(["switch", "main"])).code !== 0 && (yield* commitAside).code !== 0) return;
 					yield* told(["add", "-A"]);
@@ -1185,8 +1193,11 @@ export const walk = (steps: ReadonlyArray<Step>, logFile?: string) => {
 					if (outcome.code === "foreign-commit") {
 						say("    drops the entry, as told");
 						yield* settle("foreground", { drop: [topic] });
-					} else if (outcome.code === "change-incomplete" && round % 3 === 2) yield* submit(topic, { confirm: true });
-					else {
+					} else if (outcome.code === "change-incomplete" && round % 3 === 2) {
+						const confirmed = yield* submit(topic, { confirm: true });
+						// It was let through, and stopped by the text a resolution left: that is the user's to correct.
+						if (confirmed?._tag === "Invalid") return;
+					} else {
 						yield* follow(outcome.message);
 						yield* unprinted(outcome.message);
 					}
