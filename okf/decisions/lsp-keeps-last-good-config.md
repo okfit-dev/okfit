@@ -8,7 +8,7 @@ tags:
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T05:17:39Z
+  at: 2026-12-24T06:06:34Z
 sources:
   - resource: ../../packages/lsp/src/session/window.ts
     title: The window engine, one Engine over every workspace folder, and its rejections.
@@ -26,7 +26,7 @@ sources:
     title: validate_bundle builds one engine per call.
 x-okfit-integrity:
   generated:
-    body: 0843dd56c5ec019f
+    body: 524bbd09989fddad
   verified:
     by: human:spencer
     at: 2026-12-23T07:54:14Z
@@ -72,7 +72,7 @@ for a config change and `dropped` only for a root that stops being served.
 
 **A folder that was never good fails.** With no last good config there is nothing to serve from. The folder is `Failed`, serves no bundle and shows one `config-invalid` on its config file, at the file start when the failure is a set that cannot exist, such as a nested bundle or a name clash. When a file's folders disagree (one resolved, one failed), the rejection adds no diagnostic, and the failed folder's own `config-invalid` stands on the file that folder's failure names. A set that cannot exist names the project config file, so a local file that never loaded, and is held by such a folder, carries no diagnostic of its own while the project file carries `config-invalid`. A folder's set report is built when that folder resolves, and built again when another folder that shows the same rejection is added, fails or is removed, so a file never carries a rejection that is no longer in force.
 
-**A config read that does not answer counts the same way.** The files a folder's resolution reads can sit on a disk that does not answer. One folder operation waits ten seconds for them in all (`CONFIG_READ_LIMIT`), however many folders it resolves, then goes on without the folders that were not read. A folder with a last good config keeps it, and one that never had one is `Failed`, which has no file to show a diagnostic on. The user is told once per folder, in a `window/showMessage` warning and one log line, until its files can be read again. A read that ends late changes nothing itself, but when it ends the server resolves every folder it could not read again, once and in one operation, validates their bundles and gives each open document to the one that serves it now. An event that resolves the folder (a document opened or saved, a watched config change) tries again too; while the earlier read is still under way it is answered at once and starts no second read. There is no timer that tries again. Until the folder can be read, a full revalidate of its bundle does not run and what it published last stands, unless another folder that can be read serves the bundle too.
+**A config read that does not answer counts the same way.** The files a folder's resolution reads can sit on a disk that does not answer. One folder operation waits ten seconds for them in all (`CONFIG_READ_LIMIT`), however many folders it resolves, then goes on without the folders that were not read. A folder with a last good config keeps it, and one that never had one is `Failed`, which has no file to show a diagnostic on. The user is told once per folder, in a `window/showMessage` warning and one log line, until its files can be read again. A read that ends late changes nothing itself, but when it ends the server resolves the folders it could not read again, in one operation, validates the bundles of those it can read now and gives each open document to the one that serves it. It does this by itself at most three times in a row for a folder whose reads keep running over; then the folder waits for the next user or file event (a document opened or saved, a watched change, a change of the grants). Such an event starts the count again, and so does an answer that arrives in time. A folder that was answered at once, because its earlier read is still under way, has spent none of the three, and a request the client sends by itself, such as `okfit/bundles`, starts no new count. The user is not told again for each try. An event that resolves the folder (a document opened or saved, a watched config change) tries again too; while the earlier read is still under way it is answered at once and starts no second read. There is no timer that tries again. Until the folder can be read, a full revalidate of its bundle does not run and what it published last stands, unless another folder that can be read serves the bundle too.
 
 At most three late reads are under way at once, one fewer than the threads Node reads files with, so documents can still be read. Folders whose project file is the same are held up by one read of it. While three are late no folder is read again: each one an event asks for keeps its last good config, or stays `Failed`, whether or not its own disk answers, until one of the three ends.
 
@@ -120,7 +120,7 @@ the engine until an engine outlives a call.
   this Decision does not build it.
 - A shutdown waits for work under way no longer than those ten seconds, then answers. A read the operating system never ends still holds the exit of the process: Node waits for it in `process.exit`, so a server on a dead mount can outlive its `exit` until the mount answers or the client kills it.
 - Folders on separate dead disks that are asked for one after another each cost their own operation ten seconds, until three reads are late.
-- A folder whose config always takes longer than ten seconds to read is read again each time its late read ends, and holds the other folder operations for the limit each time.
+- A folder whose config always takes longer than ten seconds to read holds the other folder operations for the limit each time it is read: once for the event, and at most three times more until the next one.
 - Only the reads of a folder's resolution, and the look at whether a mounted directory came or went, are bounded. A bundle's documents are read without a limit, so a mount that stops answering between the two holds that bundle's revalidate.
 - When the project's config or its local override cannot be read at all (for example,
   permission denied), `validate_bundle` refuses with the phase that failed, the file, the

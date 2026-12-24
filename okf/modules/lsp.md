@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T05:17:39Z
+  at: 2026-12-24T06:06:34Z
 x-okfit-integrity:
   generated:
-    body: 318e0924fd68b11c
+    body: 22d178ff69bebc84
 ---
 
 # LSP
@@ -106,7 +106,7 @@ reports it. The CLI and the MCP server fail on the same edit instead, because a 
 good config to fall back on. See [The language server keeps serving from the
 last good config](../decisions/lsp-keeps-last-good-config.md).
 
-The files a folder's resolution reads can sit on a disk that does not answer. One folder operation waits ten seconds for them in all (`CONFIG_READ_LIMIT`), however many folders it resolves, then goes on without the folders that were not read. A folder with a last good config keeps it, one with none is `Failed`, and the user gets one `window/showMessage` warning per folder. When the late read ends the server resolves the folders it could not read again by itself, validates their bundles and places the open documents (`feature.onReadAgain`); an open, a save or a config change tries again too. At most three late reads are under way at once, and at three no folder is read until one of them ends. [The Decision](../decisions/lsp-keeps-last-good-config.md) has what that costs.
+The files a folder's resolution reads can sit on a disk that does not answer. One folder operation waits ten seconds for them in all (`CONFIG_READ_LIMIT`), however many folders it resolves, then goes on without the folders that were not read. A folder with a last good config keeps it, one with none is `Failed`, and the user gets one `window/showMessage` warning per folder. When the late read ends the server resolves the folders it could not read again by itself, at most three times in a row for each, validates the bundles of those it can read and places the open documents (`feature.onReadAgain`, `registry.refreshStalled`); an open, a save or a watched change tries again too and starts the count again (`registry.allowRetries`). At most three late reads are under way at once, and at three no folder is read until one of them ends. [The Decision](../decisions/lsp-keeps-last-good-config.md) has what that costs.
 
 A folder operation numbers its answers, and the registry never replaces an answer with an older one. A folder that is removed and added again while it is resolved is resolved for its new place. The window drops a folder only after it has asked the registry, in the same turn, that it is still gone.
 

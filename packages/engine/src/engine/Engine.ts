@@ -847,6 +847,7 @@ const build = (
 				decoded: applied.delta.decoded,
 				folders: applied.folders,
 				stalled: plan.stalled,
+				overran: plan.overran,
 				recomputed,
 				checkRuns,
 			};

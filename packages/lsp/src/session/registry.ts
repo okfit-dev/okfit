@@ -165,11 +165,18 @@ export interface SessionRegistryShape {
 	/** `refreshFolder` for each of `folders`, in one event: they wait for their files together. */
 	readonly refreshFolders: (folders: ReadonlyArray<string>) => Effect.Effect<ReadonlyMap<string, Refreshed>>;
 	/**
-	 * Resolves again, in one event, every folder whose files could not be read in time the last time it was asked for. The
-	 * roots of each that can be read now are scheduled for a full revalidate, changed or not: the ones asked for meanwhile
-	 * were passed over.
+	 * Resolves again, in one event, the folders whose files could not be read in time the last time they were asked for,
+	 * and answers every folder that still cannot be. The roots of each that can be now are scheduled for a full
+	 * revalidate, changed or not: the ones asked for meanwhile were passed over. A folder whose read ran over three times
+	 * more in a row is left alone, until `allowRetries` names it or something else reads it in time.
 	 */
-	readonly refreshStalled: Effect.Effect<void>;
+	readonly refreshStalled: Effect.Effect<ReadonlyArray<string>>;
+	/**
+	 * A user or file event asks for the workspace folders over `path`, or for every folder without one: `refreshStalled`
+	 * may read each three more times. Reads nothing itself. The event calls it before it resolves them; a request that a
+	 * client sends by itself is no such event.
+	 */
+	readonly allowRetries: (path?: string) => Effect.Effect<void>;
 	/**
 	 * `refreshFolder` for the folder that decides `handle`'s root now (the one the handle was installed for may be gone),
 	 * and, when its files could not be read in time, for the others that serve the root. `None` when the root is no longer
@@ -273,7 +280,8 @@ export interface SessionRegistryOptions {
 	readonly onStalled?: (folder: string, kept: boolean) => Effect.Effect<void>;
 	/**
 	 * Called when a read that ran over `CONFIG_READ_LIMIT` has ended, at least once after the last of several that end
-	 * together, so a folder that `onStalled` named can be read again: the caller runs `refreshStalled` in its turn.
+	 * together, so a folder that `onStalled` named can be read again: the caller runs `refreshStalled` in its turn, which
+	 * limits how often a folder that is always late is read.
 	 */
 	readonly onLateReadEnd?: Effect.Effect<void>;
 	/** Called when a workspace folder is dropped (its set report is cleared from it). */
@@ -295,6 +303,9 @@ export interface SessionRegistryOptions {
  */
 export type SessionRegistryServices =
 	FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git | GitHistory | Digest.Digest | ProfileResolver;
+
+/** How many times in a row a folder whose files are read too slowly is resolved again with no user or file event. */
+const MOST_RETRIES = 3;
 
 /** A live handle and the scope that owns its scheduler. */
 interface Built {
@@ -321,6 +332,8 @@ interface Settled {
 
 /** One answer of the window (or of a test's `resolveSet`) for a folder. */
 interface Answer extends Settled {
+	/** Whether a read of the folder's files ran over for this answer, and not for one before it. */
+	readonly overran: boolean;
 	/** How many late reads had ended when the answer was asked for. */
 	readonly ended: number;
 	/** The folder's place when the answer was asked for: `undefined` when the registry did not hold the folder. */
@@ -549,6 +562,11 @@ export const makeSessionRegistry = (
 		/** How many reads that ran over have ended, and the word that one did. */
 		let ended = 0;
 		const lateReads = yield* Queue.sliding<void>(1);
+		/**
+		 * How many reads of each stalled folder ran over in a row, since it was last read in time or an event asked for it.
+		 * The first is the one that a retry follows, whoever asked for it.
+		 */
+		const overruns = new Map<string, number>();
 		const window: WindowEngine = yield* makeWindowEngine({
 			onLateReadEnd: () => {
 				ended++;
@@ -665,14 +683,16 @@ export const makeSessionRegistry = (
 						sequence,
 						place,
 						stalled: false,
+						overran: false,
 						ended: before,
 						resolution,
 					}));
 				}
-				return Effect.map(window.resolve(folder, place), ({ sequence, stalled, state: resolved }) => ({
+				return Effect.map(window.resolve(folder, place), ({ sequence, stalled, overran, state: resolved }) => ({
 					sequence,
 					place,
 					stalled,
+					overran,
 					ended: before,
 					resolution: resolutionOf(resolved),
 				}));
@@ -786,7 +806,12 @@ export const makeSessionRegistry = (
 				} else {
 					yield* logOnce(folder, `okfit-lsp: bundle set for ${folder}: ${resolution.message}`);
 				}
-				if (answer.stalled) {
+				if (!answer.stalled) {
+					overruns.delete(folder);
+				} else {
+					// One answered at once waits for a read that is still to end, which counts even when an event came since.
+					const late = overruns.get(folder) ?? 0;
+					overruns.set(folder, answer.overran ? late + 1 : Math.max(late, 1));
 					// Said once, until the folder can be read again.
 					if (taken.before?.stalled !== true && options.onStalled !== undefined)
 						yield* options.onStalled(folder, resolution._tag === "Resolved");
@@ -827,11 +852,15 @@ export const makeSessionRegistry = (
 				}
 			});
 
-		/** Records what one event of the window came to for each of `places`, and publishes it together. */
+		/**
+		 * Records what one event of the window came to for each of `places`, and publishes it together. A folder that was
+		 * stalled and that the event passed over is stalled still.
+		 */
 		const recordAll = (
 			places: ReadonlyMap<string, number | undefined>,
 			before: number,
 			outcome: FoldersOutcome,
+			passedOver: (folder: string) => boolean = () => false,
 		): Effect.Effect<ReadonlyMap<string, Recording>> =>
 			Effect.gen(function* () {
 				const taken = new Map<string, Recording>();
@@ -841,7 +870,8 @@ export const makeSessionRegistry = (
 					const answer: Answer = {
 						sequence: outcome.sequence,
 						place,
-						stalled: outcome.stalled.has(folder),
+						stalled: outcome.stalled.has(folder) || passedOver(folder),
+						overran: outcome.overran.has(folder),
 						ended: before,
 						resolution: resolutionOf(now),
 					};
@@ -1128,8 +1158,9 @@ export const makeSessionRegistry = (
 			});
 
 		const refreshStalled: SessionRegistryShape["refreshStalled"] = Effect.gen(function* () {
-			const waiting = [...stalledNow(yield* Ref.get(state))];
-			if (waiting.length === 0) return;
+			const stalled = [...stalledNow(yield* Ref.get(state))];
+			const waiting = stalled.filter((folder) => (overruns.get(folder) ?? 0) <= MOST_RETRIES);
+			if (waiting.length === 0) return stalled;
 			const refreshed = yield* refreshFolders(waiting);
 			const current = yield* Ref.get(state);
 			const still = stalledNow(current);
@@ -1138,7 +1169,14 @@ export const makeSessionRegistry = (
 				if (announced.has(handle) || !waiting.some((folder) => folders.has(folder) && !still.has(folder))) continue;
 				yield* announce(handle);
 			}
+			return [...still];
 		});
+
+		const allowRetries: SessionRegistryShape["allowRetries"] = (path) =>
+			Effect.sync(() => {
+				if (path === undefined) overruns.clear();
+				else for (const folder of foldersOver(overruns.keys(), path)) overruns.delete(folder);
+			});
 
 		const refreshRoot: SessionRegistryShape["refreshRoot"] = (handle) =>
 			Effect.gen(function* () {
@@ -1176,15 +1214,19 @@ export const makeSessionRegistry = (
 				if (events.length === 0) return;
 				// The engine looks for each file itself, within its limit, and takes one that is gone off its record.
 				// The folders as they are before the event: one that comes back during it is resolved when something asks for it.
-				const { folders: watched } = yield* Ref.get(state);
+				const held = yield* Ref.get(state);
+				const { folders: watched } = held;
+				const waiting = stalledNow(held);
 				const before = ended;
 				const outcome = yield* window.configChanged(events, [], [...watched.keys()]);
+				// The event may concern another folder only, and then says nothing of one that is stalled.
+				const passedOver = (folder: string) => waiting.has(folder) && !outcome.folders.has(pathService.resolve(folder));
 				// Every folder the window has resolved is brought in line, not only those the event resolved to a new state:
 				// a rejection moves the set report of each folder whose set names the file, and a folder that kept its state
 				// has nothing to reconcile but still republishes.
 				let recorded: ReadonlyMap<string, Recorded>;
 				if (options.resolveSet === undefined) {
-					recorded = recordedOf(yield* recordAll(watched, before, outcome));
+					recorded = recordedOf(yield* recordAll(watched, before, outcome, passedOver));
 				} else {
 					const taken = new Map<string, Recording>();
 					for (const folder of watched.keys()) taken.set(folder, yield* record(folder, yield* resolveOnly(folder)));
@@ -1193,11 +1235,11 @@ export const makeSessionRegistry = (
 				}
 				for (const [folder, taken] of recorded) yield* follow(folder, taken);
 				if (options.onConfigAccepted === undefined || outcome.accepted.length === 0) return;
-				const held = yield* resolutions;
+				const resolved = yield* resolutions;
 				for (const entry of (yield* Ref.get(state)).roots.values()) {
 					const accepted = outcome.accepted.some((file) =>
 						[...entry.folders.keys()].some(
-							(folder) => isUnder(folder, file) || configFilesOf(held.get(folder)).includes(file),
+							(folder) => isUnder(folder, file) || configFilesOf(resolved.get(folder)).includes(file),
 						),
 					);
 					if (accepted) yield* options.onConfigAccepted(entry.handle);
@@ -1325,6 +1367,7 @@ export const makeSessionRegistry = (
 				yield* syncShared;
 				yield* Effect.forEach(disposed, disposeEntry, { discard: true });
 				yield* Effect.forEach(dropped, forgetLogged, { discard: true });
+				for (const folder of dropped) overruns.delete(folder);
 				if (forgetInWindow) yield* Effect.forEach(dropped, leaveWindow, { discard: true });
 				if (options.onFolderDropped !== undefined) {
 					yield* publishTurn.withPermit(Effect.forEach(dropped, options.onFolderDropped, { discard: true }));
@@ -1375,6 +1418,7 @@ export const makeSessionRegistry = (
 			refreshFolder,
 			refreshFolders,
 			refreshStalled,
+			allowRetries,
 			refreshRoot,
 			configChanged,
 			mountPaths,

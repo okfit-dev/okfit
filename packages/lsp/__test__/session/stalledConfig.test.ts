@@ -7,7 +7,7 @@ import { makeSessionRegistry } from "../../src/session/registry.js";
 import { CONFIG_READ_LIMIT } from "../../src/session/window.js";
 import { copyFixtureProject } from "../utils/fixture.js";
 import type { ArmedRead } from "../utils/windowEngine.js";
-import { armedRead, platformWithArmedRead } from "../utils/windowEngine.js";
+import { armedRead, letGoAndRearm, platformWithArmedRead } from "../utils/windowEngine.js";
 
 /** Two projects, `a` and `b`, over a platform that holds the reads of `a`'s config once `held` is armed. */
 const setup = Effect.gen(function* () {
@@ -119,6 +119,68 @@ describe("a folder whose config read does not answer (#623)", () => {
 				assert.deepStrictEqual(told.map(([folder]) => folder).sort(), [a, inner, deepest].sort());
 				yield* Deferred.succeed(held.release, undefined);
 			}).pipe(Effect.provide(platformWithArmedRead(held)));
+		}).pipe(Effect.scoped),
+	);
+
+	it.effect("is still read again when its read ends after an event that concerned another folder", () =>
+		Effect.gen(function* () {
+			const { a, b, config, held } = yield* setup;
+			yield* Effect.gen(function* () {
+				const { told, registry } = yield* registryOver;
+				yield* registry.setFolders([a, b]);
+				yield* registry.warm(a, b);
+				held.armed = true;
+				yield* pastLimit(held, registry.configChanged([config]));
+				const other = join(b, ".okfit.toml");
+				const text = yield* Effect.promise(() => readFile(other, "utf8"));
+				yield* Effect.promise(() => writeFile(other, `${text}\nbroken_links = "off"\n`, "utf8"));
+				yield* registry.configChanged([other]);
+				held.armed = false;
+				yield* Deferred.succeed(held.release, undefined);
+				while ((yield* registry.refreshStalled).length > 0) {
+					assert.deepStrictEqual(told, [[a, true]]);
+					yield* Effect.promise(() => new Promise<void>((resolve) => setImmediate(resolve)));
+				}
+			}).pipe(Effect.provide(platformWithArmedRead(held)));
+		}).pipe(Effect.scoped),
+	);
+
+	it.effect("spends none of its three retries while its own read is still under way", () =>
+		Effect.gen(function* () {
+			const { a, b, held } = yield* setup;
+			const other = armedRead(join(b, ".okfit.toml"));
+			yield* Effect.gen(function* () {
+				const { registry } = yield* registryOver;
+				yield* registry.setFolders([a, b]);
+				yield* registry.warm(a, b);
+				held.armed = true;
+				other.armed = true;
+				const first = yield* Effect.forkChild(registry.refreshFolders([a, b]), { startImmediately: true });
+				yield* Deferred.await(other.arrived);
+				yield* pastLimit(held, Fiber.join(first));
+				const turns = Effect.gen(function* () {
+					for (let turn = 0; turn < 50; turn++)
+						yield* Effect.promise(() => new Promise<void>((resolve) => setImmediate(resolve)));
+				});
+				for (let again = 0; again < 3; again++) {
+					yield* letGoAndRearm(held);
+					yield* turns;
+					assert.deepStrictEqual(yield* pastLimit(held, registry.refreshStalled), [a, b]);
+				}
+				yield* letGoAndRearm(held);
+				yield* turns;
+				assert.deepStrictEqual(yield* registry.refreshStalled, [a, b]);
+				assert.deepStrictEqual([held.begun, other.begun], [4, 1]);
+
+				other.armed = false;
+				yield* Deferred.succeed(other.release, undefined);
+				yield* turns;
+				assert.deepStrictEqual(yield* registry.refreshStalled, [a], "the other folder is read again");
+				assert.strictEqual(held.begun, 4, "the one that was always late is not");
+				held.armed = false;
+				yield* registry.allowRetries(doc(a));
+				assert.deepStrictEqual(yield* registry.refreshStalled, [], "an event for it starts it again");
+			}).pipe(Effect.provide(platformWithArmedRead(held, other)));
 		}).pipe(Effect.scoped),
 	);
 

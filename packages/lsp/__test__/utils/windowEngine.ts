@@ -28,9 +28,9 @@ export interface ArmedRead {
 	readonly path: string;
 	armed: boolean;
 	/** Resolves when an armed read of the file is held. */
-	readonly arrived: Deferred.Deferred<void>;
+	arrived: Deferred.Deferred<void>;
 	/** Lets every held read go on. */
-	readonly release: Deferred.Deferred<void>;
+	release: Deferred.Deferred<void>;
 	/** How many armed reads began, and how many of them are over (answered or interrupted). */
 	begun: number;
 	over: number;
@@ -46,18 +46,28 @@ export const armedRead = (path: string): ArmedRead => ({
 	over: 0,
 });
 
+/** Lets the reads held so far go on, and holds the ones that begin from now. */
+export const letGoAndRearm = (held: ArmedRead): Effect.Effect<void> =>
+	Effect.suspend(() => {
+		const { release } = held;
+		held.arrived = Deferred.makeUnsafe<void>();
+		held.release = Deferred.makeUnsafe<void>();
+		return Effect.asVoid(Deferred.succeed(release, undefined));
+	});
+
 /**
- * {@link testPlatformOutsideRepository} where the reads of one file are held from the moment the test arms `held`: a
- * test lets a server start and settle, then holds the reads of the work it asks for next.
+ * {@link testPlatformOutsideRepository} where the reads of a file are held from the moment the test arms its `reads`
+ * entry: a test lets a server start and settle, then holds the reads of the work it asks for next.
  */
-export const platformWithArmedRead = (held: ArmedRead): Layer.Layer<SessionRegistryServices> =>
+export const platformWithArmedRead = (...reads: ReadonlyArray<ArmedRead>): Layer.Layer<SessionRegistryServices> =>
 	Layer.provideMerge(
 		Layer.effect(
 			FileSystem.FileSystem,
 			Effect.map(FileSystem.FileSystem, (fs): FileSystem.FileSystem => {
 				const holding = <A, E, R>(path: string, read: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
 					Effect.suspend(() => {
-						if (!held.armed || path !== held.path) return read;
+						const held = reads.find((one) => one.armed && one.path === path);
+						if (held === undefined) return read;
 						held.begun++;
 						return Deferred.succeed(held.arrived, undefined).pipe(
 							Effect.andThen(Deferred.await(held.release)),

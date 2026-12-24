@@ -53,8 +53,9 @@ export interface DiagnosticsFeature {
 	 */
 	readonly onSetsChanged: Effect.Effect<void>;
 	/**
-	 * A config read that took too long has ended: the folders that could not be read are resolved again, their bundles
-	 * validated, and each open document given to the one that serves it now, one edited meanwhile included.
+	 * A config read that took too long has ended: the folders that could not be read are resolved again
+	 * (`registry.refreshStalled`, which gives up on one that is always late), and once one can be read its bundles are
+	 * validated and each open document given to the one that serves it now, one edited meanwhile included.
 	 */
 	readonly onReadAgain: Effect.Effect<void>;
 	/** The open-document memory `onDocumentEvent` records into: each open buffer's current text and version, for the features that compute edits against it. */
@@ -454,6 +455,7 @@ export const makeDiagnosticsFeature = (
 				if (event.kind === "open" || event.kind === "save") {
 					// The full-tier triggers resolve the folder's bundle set afresh, so a fixed config recovers on the next one.
 					unserved.delete(event.path);
+					yield* registry.allowRetries(event.path);
 					const found = yield* registry.sessionFor(event.path, { resolve: true });
 					if (event.kind === "open")
 						open.set(event.path, { text: event.text, version: event.version, home: undefined });
@@ -488,10 +490,12 @@ export const makeDiagnosticsFeature = (
 				if (Option.isSome(owner)) yield* owner.value.scheduler.schedule("edit");
 			});
 
-		const onSetsChanged: Effect.Effect<void> = Effect.gen(function* () {
+		/** Gives each open document that left its bundle or entered one to the bundle that serves it now, but those that wait. */
+		const placeMoved = Effect.fnUntraced(function* (waits: (at: string) => boolean) {
 			for (const [at, buffer] of [...open]) {
 				const live = yield* registry.sessionAt(at);
 				if (Option.isSome(live) && isWith(buffer, live)) continue;
+				if (Option.isNone(live) && waits(at)) continue;
 				const owner = Option.isSome(live) ? live : yield* registry.sessionFor(at);
 				if (isWith(buffer, owner)) continue;
 				yield* place(at, buffer, owner);
@@ -499,9 +503,12 @@ export const makeDiagnosticsFeature = (
 			}
 		});
 
+		const onSetsChanged: Effect.Effect<void> = placeMoved(() => false);
+
 		const onWatchedFiles = (paths: ReadonlyArray<string>): Effect.Effect<void> =>
 			Effect.gen(function* () {
 				unserved.clear();
+				yield* registry.allowRetries();
 				// A config file that changed or vanished is one window event: a config that fails to load keeps its last good
 				// value and is published on the file, one that loads installs fresh handles for the roots it changed.
 				yield* registry.configChanged(paths);
@@ -525,15 +532,18 @@ export const makeDiagnosticsFeature = (
 		 */
 		const onGrantsChanged: Effect.Effect<void> = Effect.gen(function* () {
 			unserved.clear();
+			yield* registry.allowRetries();
 			yield* registry.refreshFolders(yield* registry.folders);
 			const live = yield* registry.sessions;
 			yield* Effect.forEach(live, (handle) => handle.scheduler.schedule("full"), { discard: true });
 		});
 
 		const onReadAgain: Effect.Effect<void> = Effect.gen(function* () {
-			unserved.clear();
-			yield* registry.refreshStalled;
-			yield* onSetsChanged;
+			const still = yield* registry.refreshStalled;
+			// To look for the bundle of a document in a folder that cannot be read yet would read the folder once more.
+			const waits = (at: string) => still.some((folder) => isUnder(folder, at));
+			for (const at of [...unserved]) if (!waits(at)) unserved.delete(at);
+			yield* placeMoved(waits);
 		});
 
 		return { onWatchedFiles, onGrantsChanged, onDocumentEvent, onSetsChanged, onReadAgain, documents };

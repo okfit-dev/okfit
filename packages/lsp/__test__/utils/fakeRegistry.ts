@@ -72,6 +72,7 @@ export const makeFakeRegistry = (
 		refreshFolder: unused("refreshFolder"),
 		refreshFolders: unused("refreshFolders"),
 		refreshStalled: unused("refreshStalled")(),
+		allowRetries: () => Effect.void,
 		refreshRoot: unused("refreshRoot"),
 		configChanged: unused("configChanged"),
 		mountPaths: Effect.succeed([]),

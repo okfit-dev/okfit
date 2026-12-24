@@ -10,7 +10,7 @@ import { copyFixtureProject } from "../utils/fixture.js";
 import type { RecordedNotification } from "../utils/harness.js";
 import { makeHarness, notify, request } from "../utils/harness.js";
 import { captureLogs } from "../utils/logs.js";
-import { armedRead, platformWithArmedRead } from "../utils/windowEngine.js";
+import { armedRead, letGoAndRearm, platformWithArmedRead } from "../utils/windowEngine.js";
 
 const macrotask = Effect.promise(() => new Promise<void>((resolve) => setImmediate(resolve)));
 
@@ -199,6 +199,76 @@ describe("a server whose client's folder does not answer (#623)", () => {
 			yield* TestClock.adjust("1 hour");
 			yield* turns;
 			assert.strictEqual(revalidated(), settled);
+		}).pipe(Effect.scoped),
+	);
+
+	it.effect("reads a config that is always late three times by itself, then waits for an event", () =>
+		Effect.gen(function* () {
+			const { h, root, held, seen, until, turns, open, ask, revalidated, release } = yield* serving;
+			yield* open("alpha");
+			yield* until(() => revalidated() > 0);
+			const change = notify(h.client, "workspace/didChangeWatchedFiles", {
+				changes: [{ uri: `file://${root}/.okfit.toml`, type: 2 }],
+			});
+			/** Waits for a read to begin, and lets the clock pass the limit. */
+			const runsOver = Effect.gen(function* () {
+				yield* Deferred.await(held.arrived);
+				yield* TestClock.adjust(CONFIG_READ_LIMIT);
+				yield* turns;
+			});
+			/** The read under way ends, late. */
+			const endsLate = Effect.andThen(letGoAndRearm(held), turns);
+			const spent = (begun: number) =>
+				Effect.gen(function* () {
+					yield* runsOver;
+					for (let again = 0; again < 3; again++) {
+						yield* endsLate;
+						yield* runsOver;
+					}
+					yield* endsLate;
+					yield* TestClock.adjust("1 hour");
+					yield* turns;
+					assert.strictEqual(held.begun, begun, "the event's own read and three more");
+				});
+			held.armed = true;
+			yield* change;
+			yield* spent(4);
+			// A document that no bundle serves asks for no read of its own either.
+			yield* notify(h.client, "textDocument/didOpen", {
+				textDocument: { uri: `file://${root}/README.md`, languageId: "markdown", version: 1, text: "# Read me\n" },
+			});
+			yield* spent(8);
+
+			// What the client asks for by itself is no event: its read is one more, and its end starts none.
+			const asking = yield* Effect.forkChild(ask("okfit/bundles"), { startImmediately: true });
+			yield* runsOver;
+			yield* Fiber.join(asking);
+			yield* endsLate;
+			assert.strictEqual(held.begun, 9);
+
+			yield* change;
+			yield* spent(13);
+			// An event while the read is under way starts none, and counts from then.
+			yield* change;
+			yield* runsOver;
+			yield* endsLate;
+			yield* runsOver;
+			yield* change;
+			yield* turns;
+			assert.strictEqual(held.begun, 15);
+			for (let again = 0; again < 3; again++) {
+				yield* endsLate;
+				yield* runsOver;
+			}
+			yield* endsLate;
+			assert.strictEqual(held.begun, 18);
+			seen.push(...(yield* h.pollNotifications));
+			assert.strictEqual(seen.filter(({ method }) => method === "window/showMessage").length, 1);
+
+			const before = revalidated();
+			yield* release;
+			yield* open("beta");
+			yield* until(() => revalidated() > before);
 		}).pipe(Effect.scoped),
 	);
 

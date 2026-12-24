@@ -104,7 +104,8 @@ export type RootOutcome =
 
 /**
  * What one event came to for the folders asked about: `states` as they are after it, `folders` those it resolved to a new
- * state, `stalled` those whose files could not be read in time, and the config files it accepted and rejected.
+ * state, `stalled` those whose files could not be read in time, `overran` those of them whose read ran over during this
+ * event, and the config files it accepted and rejected.
  *
  * @internal
  */
@@ -112,6 +113,7 @@ export interface FoldersOutcome {
 	readonly sequence: number;
 	readonly states: ReadonlyMap<string, FolderState>;
 	readonly stalled: ReadonlySet<string>;
+	readonly overran: ReadonlySet<string>;
 	readonly folders: ReadonlyMap<string, FolderState>;
 	readonly accepted: ReadonlyArray<string>;
 	readonly rejected: ReadonlyArray<string>;
@@ -137,7 +139,7 @@ export interface WindowEngine {
 	 * resolved to with the config files that event accepted and rejected. `state` is the one this event resolved the folder
 	 * to, else the one it kept; a `remove` of the window waits its turn, so it cannot drop the folder in between.
 	 * `stalled` is whether the folder's files could not be read in time: `state` is then the one it had, or a failure for a
-	 * folder that had none. An interrupt that arrives while the files are read ends it with nothing applied, and one that
+	 * folder that had none. `overran` is whether a read of them ran over during this event, not before it. An interrupt that arrives while the files are read ends it with nothing applied, and one that
 	 * arrives later waits for it to finish. `order` is the folder's
 	 * place among the workspace folders, which decides whose entry a root several of them hold is validated with.
 	 * `sequence` numbers this answer among those of `resolve` and `configChanged`: a higher one is of a later event.
@@ -148,6 +150,7 @@ export interface WindowEngine {
 	) => Effect.Effect<{
 		readonly sequence: number;
 		readonly stalled: boolean;
+		readonly overran: boolean;
 		readonly state: FolderState;
 		readonly accepted: ReadonlyArray<string>;
 		readonly rejected: ReadonlyArray<string>;
@@ -208,7 +211,7 @@ export interface WindowEngine {
  * How long one folder operation waits, in all, for its folders' config files (and what else their resolution reads) before
  * the window goes on without those that did not answer. A local project resolves in milliseconds, and a disk that has to
  * spin up or a large profile module in a few seconds. A cold network mount can take longer: its folders are resolved again
- * once the read has ended. An operation that comes after waits its turn behind the stalled one for this long at most, and
+ * once the read has ended, a few times in a row at most. An operation that comes after waits its turn behind the stalled one for this long at most, and
  * then waits for nothing that is still under way, but a folder that stalls on a file nothing has read yet costs its own
  * operation the limit again, until as many reads are late as the engine allows.
  */
@@ -318,7 +321,8 @@ export const makeWindowEngine = (
 					}
 					yield* forgetLeft;
 					const { sequence, accepted, rejected } = outcome;
-					return { sequence, stalled: outcome.stalled.includes(key), state, accepted, rejected };
+					const stalled = outcome.stalled.includes(key);
+					return { sequence, stalled, overran: outcome.overran.includes(key), state, accepted, rejected };
 				}),
 			);
 
@@ -334,13 +338,15 @@ export const makeWindowEngine = (
 					// Read under the turn, so each state is of this event and no later one.
 					const states = new Map<string, FolderState>();
 					const stalled = new Set<string>();
+					const overran = new Set<string>();
 					for (const folder of asked) {
 						const held = yield* engine.folder(folder);
 						if (Option.isSome(held)) states.set(folder, held.value);
 						if (outcome.stalled.includes(path.resolve(folder))) stalled.add(folder);
+						if (outcome.overran.includes(path.resolve(folder))) overran.add(folder);
 					}
 					const { sequence, folders, accepted, rejected } = outcome;
-					return { sequence, states, stalled, folders, accepted, rejected };
+					return { sequence, states, stalled, overran, folders, accepted, rejected };
 				}),
 			);
 

@@ -176,8 +176,11 @@ describe("a folder whose config read does not answer", () => {
 				assert.deepStrictEqual([first.stalled, first.accepted, first.folders.size], [[a], [], 0]);
 				assert.strictEqual(resolvedOf(yield* engine.folder(a)), good);
 				// Whatever asks for the folder next is answered at once: the clock does not move here.
-				assert.deepStrictEqual((yield* send(engine, [changed(file)])).stalled, [a]);
-				assert.deepStrictEqual((yield* send(engine, [added(folderAt(a))])).stalled, [a]);
+				assert.deepStrictEqual(first.overran, [a], "this event's read ran over");
+				for (const next of [changed(file), added(folderAt(a))]) {
+					const { stalled, overran } = yield* send(engine, [next]);
+					assert.deepStrictEqual([stalled, overran], [[a], []], "that of an earlier event did");
+				}
 				assert.strictEqual(stall.begun, 1);
 				yield* Deferred.succeed(stall.release, undefined);
 			}).pipe(Effect.scoped),
@@ -282,6 +285,7 @@ describe("a folder whose config read does not answer", () => {
 				stall.armed = true;
 				const outcome = yield* sendPastLimit(engine, stall, [changed(file)]);
 				assert.deepStrictEqual([...outcome.stalled].sort(), [...folders].sort());
+				assert.deepStrictEqual([...outcome.overran].sort(), [...folders].sort());
 				assert.strictEqual(stall.begun, 1);
 				// Not one of them is waited for again: the clock does not move here.
 				for (const folder of folders) {

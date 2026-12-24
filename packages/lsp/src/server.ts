@@ -89,7 +89,7 @@ const stalledMessage = (folder: string, kept: boolean): string =>
 			kept
 				? "It keeps the config it read last, but does not check that folder in full until it can read it again, so what it shows there may be missing or out of date."
 				: "It has no config to use for that folder, so it checks nothing there until it can read one."
-		} It tries again by itself when the read that is taking so long ends, and when you open or save a document there or change a config file.`,
+		} It tries again by itself when the read that is taking so long ends, up to three times in a row, and whenever you open or save a document there or change a config file.`,
 	);
 
 const DID_CHANGE_WORKSPACE_FOLDERS = "workspace/didChangeWorkspaceFolders";

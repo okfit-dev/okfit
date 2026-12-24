@@ -188,8 +188,11 @@ src/
                        re-resolves the deciding folder of a root (a full revalidate
                        starts with it), and the others that serve it when that one
                        is stalled. `refreshStalled` resolves the stalled folders
-                       again and announces their roots; the server queues it
-                       (`feature.onReadAgain`) on `onLateReadEnd`. After every resolution `onResolve`
+                       again, at most three times in a row each, and announces
+                       the roots of those it can read; the server queues it
+                       (`feature.onReadAgain`) on `onLateReadEnd`. A user or
+                       file event calls `allowRetries(path?)` first, which
+                       starts the count again; a request never does. After every resolution `onResolve`
                        gets the folder's set and the window's `rejections()`
                        (the set report is published from them), and so does
                        every other folder that shows a rejection that moved;

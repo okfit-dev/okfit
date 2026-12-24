@@ -253,6 +253,11 @@ export interface EngineOutcome {
 	 * the next event that resolves the folder reads it again. Always empty without a limit.
 	 */
 	readonly stalled: ReadonlyArray<string>;
+	/**
+	 * Those of `stalled` whose read ran over during this event. The event waited for none of the others: a read of theirs
+	 * was still under way when it began, or it had no room or no time left to start one.
+	 */
+	readonly overran: ReadonlyArray<string>;
 }
 
 /**

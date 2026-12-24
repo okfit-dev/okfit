@@ -53,10 +53,19 @@ export interface FolderPlan {
 	readonly actions: ReadonlyArray<ConfigAction>;
 	/** The folders whose files could not be read in time ({@link EngineOutcome.stalled}). */
 	readonly stalled: ReadonlyArray<string>;
+	/** Those of `stalled` whose read ran over during the event ({@link EngineOutcome.overran}). */
+	readonly overran: ReadonlyArray<string>;
 }
 
 /** The plan of an event that holds no folder or config change. @internal */
-export const NO_PLAN: FolderPlan = { added: new Map(), removed: [], results: new Map(), actions: [], stalled: [] };
+export const NO_PLAN: FolderPlan = {
+	added: new Map(),
+	removed: [],
+	results: new Map(),
+	actions: [],
+	stalled: [],
+	overran: [],
+};
 
 /**
  * What applying a plan leaves for the event: the batch of changes, the roots whose facts must be forgotten, and what
@@ -192,6 +201,9 @@ const sameFailure = (a: FolderState, b: FolderState): boolean =>
 
 /** What {@link FoldersEnv.reads} knows the look at one config file by. */
 const fileRead = (file: string): string => `file:${file}`;
+
+/** What {@link FoldersEnv.reads} knows the resolution of one folder by. */
+const folderRead = (key: string): string => `folder:${key}`;
 
 /**
  * What a folder with no state yet comes to when its files cannot be read in time: a failure like any other read error,
@@ -374,6 +386,16 @@ export const makeFolders = (env: FoldersEnv): FoldersShape => {
 				}
 			}
 
+			/** Whether a read that `key` waits for, its own or one of a file it holds, ran over and is still under way. */
+			const isLate = (key: string): boolean => {
+				const record = records.get(key);
+				return (
+					env.reads.isLate(folderRead(key)) ||
+					(record !== undefined && [...pathsOf(record)].some((file) => env.reads.isLate(fileRead(file))))
+				);
+			};
+			const lateBefore = new Set([...working.keys()].filter(isLate));
+
 			// Which folders a config event resolves. A path no folder has on record may be a file that now outranks one: every
 			// folder resolves again, through discovery. A project or local file is the consumer's own, so its text is read to
 			// see whether it moved; a mounted bundle's file is never read here, only by the set resolver once it has placed it.
@@ -448,7 +470,7 @@ export const makeFolders = (env: FoldersEnv): FoldersShape => {
 					)
 						return;
 					const answer = yield* reads.run(
-						`folder:${key}`,
+						folderRead(key),
 						resolveFolder(view, folder, {
 							state: Option.fromNullishOr(states.get(key)),
 							lastProject: Option.fromNullishOr(lastProjects.get(key)),
@@ -477,7 +499,14 @@ export const makeFolders = (env: FoldersEnv): FoldersShape => {
 			const inUse = new Set([...left.values()].flatMap((record) => [...pathsOf(record)]));
 			for (const { path: file } of view.states()) if (!inUse.has(file)) actions.push({ _tag: "remove", path: file });
 
-			return { added, removed: [...removed], results, actions, stalled: [...stalled] } satisfies FolderPlan;
+			return {
+				added,
+				removed: [...removed],
+				results,
+				actions,
+				stalled: [...stalled],
+				overran: [...stalled].filter((key) => !lateBefore.has(key) && isLate(key)),
+			} satisfies FolderPlan;
 		}).pipe(Effect.provideContext(env.context));
 	};
 
