@@ -91,6 +91,7 @@ export type { ServeOptions, ServeServices } from "./server.js";
 export { serve } from "./server.js";
 export type { OpenDocument, OpenDocuments } from "./session/documents.js";
 export type {
+	Refreshed,
 	SessionForOptions,
 	SessionHandle,
 	SessionLookup,
