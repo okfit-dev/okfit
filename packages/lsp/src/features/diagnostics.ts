@@ -9,6 +9,7 @@
 import { LspUri } from "@effected/lsp";
 import type { RenderedDiagnostic, RevalidateTier } from "@okfit/engine";
 import { describeFailure, untrustedLine } from "@okfit/engine";
+import type { Scope } from "effect";
 import { DateTime, Effect, Fiber, Option, Path } from "effect";
 import { bomAt, toBufferRange } from "../convert/bom.js";
 import { sourceIndexOf, toLspDiagnostic } from "../convert/diagnostic.js";
@@ -119,15 +120,19 @@ export interface PublisherLinks {
  * each URI was last sent with and resends a URI whose state changed (a file opened with a BOM, or closed), even
  * when the engine's diagnostics for it did not.
  *
+ * Build it in the scope the registry is built in, before the registry: a full revalidate resolves its folder on a
+ * fiber of that scope, and the scope then ends that fiber before it disposes of what the registry holds.
+ *
  * @public
  */
 export const makeRevalidatePublisher = (
 	transport: LspTransportShape,
 	documents: OpenDocuments,
 	links?: PublisherLinks,
-): Effect.Effect<DiagnosticsPublisher, never, Path.Path> =>
+): Effect.Effect<DiagnosticsPublisher, never, Path.Path | Scope.Scope> =>
 	Effect.gen(function* () {
 		const path = yield* Path.Path;
+		const scope = yield* Effect.scope;
 		// Mutated only from synchronous, no-yield-point blocks (`remember`, `clear`'s read), so concurrent
 		// publishes for different bundle roots never interleave a read with a write.
 		const remembered = new Map<string, Set<string>>();
@@ -171,13 +176,14 @@ export const makeRevalidatePublisher = (
 		 * A full revalidate resolves its folder first, and a handle the resolution replaced is the one it publishes for. The
 		 * resolution runs on a fiber of its own, never interrupted: it may release this very root, and releasing closes the
 		 * scope of the chain that is running this revalidate, which must be free to end (the join is interruptible) rather
-		 * than wait on the release that waits on it. `undefined` stops the revalidate: the root is no longer served.
+		 * than wait on the release that waits on it. The fiber belongs to the publisher's scope, so closing that waits for a
+		 * resolution under way and none starts after it. `undefined` stops the revalidate: the root is no longer served.
 		 */
 		const resolvedHandle = (handle: SessionHandle): Effect.Effect<SessionHandle | undefined> =>
 			Effect.gen(function* () {
 				const registry = links?.registry();
 				if (registry === undefined) return handle;
-				const refreshing = yield* Effect.forkDetach(Effect.uninterruptible(registry.refreshRoot(handle)));
+				const refreshing = yield* Effect.forkIn(Effect.uninterruptible(registry.refreshRoot(handle)), scope);
 				const refreshed = yield* Fiber.join(refreshing);
 				if (Option.isNone(refreshed)) return undefined;
 				return (yield* registry.sessions).find((live) => live.bundleRoot === handle.bundleRoot);
