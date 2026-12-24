@@ -211,6 +211,9 @@ export const validateCommand = Command.make(
 				const folderSet = yield* resolveFolderSet(engine, folder, { now, tier });
 				const project = yield* selectSet(folderSet.resolved, folderSet.set, {
 					bundle: input.bundle,
+					// A run over a whole repository that has no bundle has nothing to report; one that asks about a bundle or a
+					// file of it still fails.
+					allowNone: input.targets.length === 0 && Option.isNone(input.document) && !input.fix,
 					cwd,
 					noLocal: input.noLocal,
 				});

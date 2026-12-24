@@ -20,11 +20,11 @@ sources:
     title: The validate hook over a set.
 generated:
   by: okfit/claude-code
-  at: 2026-12-05T04:19:47Z
+  at: 2026-12-24T18:43:18Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 2543a9f94fe5c850
+    body: 6f984b7bc2d41ddb
   verified:
     by: human:spencer
     at: 2026-12-05T23:44:28Z
@@ -55,7 +55,7 @@ state `not-mounted`. It is listed with that state (a `bundles` entry, a `bundle
 <name> (<path>): not mounted` line) and nothing else is reported about it. It
 never changes an exit code. A managed checkout that `okfit bundles mount` cannot reach because the remote refuses access is `unavailable`, exit `0`, and leaves its bundles not mounted (see [mount pins](mount-pins.md)). A project that declares only its own
 `[bundle]` and whose root is missing keeps today's failure naming the root,
-because nothing declared a set, so nothing is optional. A named reference whose
+because nothing declared a set, so nothing is optional. One that declares no bundle at all, with nothing at the default path, has nothing missing: `okfit validate` over it exits `0`. A named reference whose
 root is absent is `reference-not-mounted` (see [A reference to another bundle or
 to code is name:path](named-references.md)).
 

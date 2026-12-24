@@ -53,6 +53,8 @@ export interface ProjectSet {
 	readonly named: boolean;
 	/** The project's own `[bundle]` bundle, when it declares one. */
 	readonly own: Option.Option<BundleEntry>;
+	/** The default bundle directory that is not there, relative to the project root, when that is why the set is empty. */
+	readonly absent?: string;
 }
 
 /** The one bundle `--bundle` names, when it was given. */
@@ -77,12 +79,21 @@ export const printEnclosingNote = (projectRoot: string, input: { readonly cwd: s
 		);
 	});
 
+/** Whether there is nothing at `file`: a link that leads nowhere is something, and so is what cannot be asked about. */
+const isNothing = (file: string): Effect.Effect<boolean, never, FileSystem.FileSystem> =>
+	Effect.gen(function* () {
+		const fs = yield* FileSystem.FileSystem;
+		const there = yield* Effect.orElseSucceed(fs.exists(file), () => true);
+		return !there && Option.isNone(yield* Effect.option(fs.readLink(file)));
+	});
+
 /**
  * Selects from a resolved `set` what `--bundle` names, and builds the {@link ProjectSet} every command takes from there.
  *
  * @remarks
  * A project whose only bundle is its own `[bundle]` and whose root is missing keeps today's failure (the load error
- * naming the root) instead of becoming a "not mounted" note: nothing declared a set, so nothing is optional.
+ * naming the root) instead of becoming a "not mounted" note: nothing declared a set, so nothing is optional. With
+ * `allowNone` a project that declares no bundle, and has nothing at the default path, is a set with no bundle instead.
  * {@link resolveSet} is this after the CLI's own resolution; a command that gets its set from the engine's folder
  * recipe calls this with what the recipe resolved.
  *
@@ -95,6 +106,8 @@ export const selectSet = (
 		readonly bundle: Option.Option<string>;
 		/** Fail as a single-bundle project always did when its only bundle's root is missing (default). `context` reads no bundle and passes `false`. */
 		readonly requireRoot?: boolean;
+		/** Answer an empty set, not a failure, for a repository that has and declares no bundle. `validate` over a whole project passes `true`. */
+		readonly allowNone?: boolean;
 		readonly cwd: string;
 		readonly noLocal: boolean;
 		/** Print {@link printEnclosingNote} (default). A command that already printed it, and resolves again, passes `false`. */
@@ -114,6 +127,20 @@ export const selectSet = (
 			only.state === "not-mounted" &&
 			Option.isSome(own)
 		) {
+			const declared =
+				resolved.fileConfig.bundle !== undefined ||
+				Option.exists(resolved.localConfig, (local) => local.bundle !== undefined);
+			if (input.allowNone === true && !declared && Option.isNone(input.bundle) && (yield* isNothing(only.root))) {
+				const absent = relativeBundlePath(set, only);
+				return {
+					resolved,
+					set: { ...set, bundles: [], own: Option.none() },
+					selected: [],
+					named: false,
+					own: Option.none(),
+					absent,
+				} satisfies ProjectSet;
+			}
 			yield* Bundle.load({ root: only.root });
 		}
 		return { resolved, set, selected, named: Option.isSome(input.bundle), own } satisfies ProjectSet;
@@ -181,7 +208,7 @@ export const unavailableLines = (set: BundleSet, entry: BundleEntry): ReadonlyAr
  *
  * @remarks
  * The cause is named, never guessed: no discovery pattern at all, patterns that match nothing, or checkouts that hold
- * none. A set whose every bundle is merely not mounted is not this case (each has its own `not mounted` line).
+ * none, or no bundle at the default path of a project that declares nothing. A set whose every bundle is merely not mounted is not this case (each has its own `not mounted` line).
  */
 export const describeNoBundles = (input: {
 	/** The config file as it is to be shown, or `undefined` when no file was found. */
@@ -189,7 +216,13 @@ export const describeNoBundles = (input: {
 	readonly patterns: ReadonlyArray<string>;
 	/** How many checkouts the config declares. */
 	readonly checkouts: number;
+	/** The default bundle directory that is not there, when the project declares neither a bundle nor a set. */
+	readonly absent?: string | undefined;
 }): string => {
+	if (input.absent !== undefined) {
+		const where = input.config === undefined ? "" : "the project ";
+		return `no bundles: ${input.config ?? "this project"} declares none and ${where}has no ${oneLine(input.absent)} directory`;
+	}
 	const reason =
 		input.patterns.length > 0
 			? `its discovery patterns ${input.patterns.map((pattern) => `"${pattern}"`).join(", ")} match nothing`
@@ -212,6 +245,7 @@ export const noBundlesLine = (
 		readonly set: Pick<BundleSet, "bundles" | "checkouts" | "config">;
 		readonly resolved: Pick<ResolvedProjectConfig, "configPath">;
 		readonly named: boolean;
+		readonly absent?: string;
 	},
 	cwd: string,
 ): string | undefined =>
@@ -221,6 +255,7 @@ export const noBundlesLine = (
 				config: project.resolved.configPath === undefined ? undefined : displayRoot(cwd, project.resolved.configPath),
 				patterns: project.set.config.bundle_set?.discover ?? [],
 				checkouts: project.set.checkouts.length,
+				absent: project.absent,
 			});
 
 /**

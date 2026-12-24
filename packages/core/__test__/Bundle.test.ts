@@ -104,7 +104,7 @@ describe("Bundle.load", () => {
 		() =>
 			Effect.gen(function* () {
 				const bundle = yield* load("c-frontmatter-missing");
-				assert.deepStrictEqual(codes(bundle.diagnostics), [["no-front.md", "frontmatter-missing", undefined]]);
+				assert.deepStrictEqual(codes(bundle.diagnostics), [["no-front.md", "frontmatter-missing", 0]]);
 				assert.strictEqual(bundle.diagnostics[0]?.severity, "warning");
 				assert.strictEqual(bundle.concepts.size, 0);
 				assert.strictEqual(bundle.indexes.get("")?.sections[0]?.entries[0]?.target, "no-front.md");

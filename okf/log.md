@@ -43,6 +43,7 @@
 * Updated A PreToolUse guard denies agent writes into a read-only checkout, from a bundled Node script that caches the CLI's answer
 * Updated Access is read or read-write, and okfit's own writers refuse a read-only bundle
 * Updated Agent plugin hooks contract
+* Updated A missing mount is not mounted, never an error, and a set with no bundle of its own has no bundle to serve
 
 ## 2026-12-23
 

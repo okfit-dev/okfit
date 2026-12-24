@@ -80,7 +80,7 @@ const EXPECTED_BY_FILE: ReadonlyMap<string, ReadonlyArray<string>> = new Map([
 
 /** What the rule gave over `ONE_DOCUMENT`, the whole raw list: `file|code|severity|offset|message`. */
 const EXPECTED_ONE_DOCUMENT: ReadonlyArray<string> = [
-	"plain.md|frontmatter-missing|warning|-|no frontmatter, so this file is not a concept and is skipped",
+	"plain.md|frontmatter-missing|warning|0|no frontmatter, so this file is not a concept and is skipped",
 	'a.md|broken-links|warning|56|Link target "gone.md" does not exist in the bundle',
 	'a.md|broken-links|warning|72|Link target "b.md#nope" exists but has no heading "#nope"; its headings: #b, #intro',
 	'a.md|broken-links|warning|96|Link target "#nowhere" exists but has no heading "#nowhere"; its headings: #a',
