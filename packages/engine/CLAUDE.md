@@ -113,7 +113,7 @@ src/
                                 and `set.ts`'s `codeFor` adds the checkouts' `trusted` (`trustedCheckouts`, read from the two files only; every checkout containing the bundle must be trusted) and holds the code of a config that is held (outside the working repository, or a file owned by another user) and of a bundle in a nested repository no trusted checkout holds; `--no-local` reads the overlay for what it withholds only (`readWithheldLocalFile`); `disallowed`/`untrusted` load the manifest and never import the module
   grants/                   -- the per-user profile-code grants (`okf/decisions/profile-code-grants.md`):
                                 store.ts (the grants file `<data dir>/profile-grants.json`: `readGrants` (never fails; an untrusted file is `Unusable`),
-                                `recordGrant`/`removeGrant`/`pruneGrants`/`removeAllGrants` under the kit's `AtomicFile.withLock` (a stale lock is taken over; the front end provides `CheckoutLockProcess`), `mergeGrant` (a pinned grant merges by manifest path with the root's earlier one; a mode or owner change replaces it whole), `GrantStoreError`, the strict schema and bounds),
+                                `recordGrant`/`removeGrant`/`pruneGrants`/`removeAllGrants` (`@internal`, for the CLI alone: see below) under the kit's `AtomicFile.withLock` (a stale lock is taken over; the front end provides `CheckoutLockProcess`), `mergeGrant` (a pinned grant merges by manifest path with the root's earlier one; a mode or owner change replaces it whole), `GrantStoreError`, the strict schema and bounds),
                                 reference.ts (`ProfileGrants` and `GrantOverride` Context.References: the default grants nothing, a front end provides
                                 `profileGrantsLayer` and the override it parses from `OKFIT_TRUSTED_ROOTS` with `parseTrustedRoots`; `lookupGrant`, `grantsNothing`,
                                 `profileGrantsPath`), held.ts (`HeldReason`, `ProfileHeld`, `changedHold`, the hold texts and remedies, `ProfileGrantView`, `standingOf`),
@@ -121,6 +121,9 @@ src/
                                 `applyTrust`, `TrustError`: what `okfit trust` plans over a resolution under no grants, and records; the plan's ownership check covers the same files the later run's does (`judgedConfigFiles`, each bundle's own `okfit.toml`, the profile files), and `applyTrust` judges the repository again under the written grant and takes the grant back, refusing, when the code would still be held). The grant decides inside
                                 `judgeWorkingRepository`, `resolveProjectConfigFrom` and `set.ts`'s `codeFor`, and again in `ProfileResolver.resolveExternal`
                                 by the digest the loader read; `BundleEntry.held`/`grant` and `ContextProfileSource.held`/`grant` report it
+                                The four writers, `planTrust` and `applyTrust` are exported `@internal`, and `stripInternal` in `tsconfig.json` keeps every
+                                `@internal` export and member out of the published declarations. A declaration that names an `@internal` type must be
+                                `@internal` too, or `effected package build` fails with `MISSING_EXPORT`
   mounts/
     plumbing.ts             -- MountPlumbing (Context.Service: inspect/mount/update), MountSpec, MountState, MountOutcome, MountGitError:
                                 the only code that runs git commands which change a checkout (clone, submodule add/update --init,

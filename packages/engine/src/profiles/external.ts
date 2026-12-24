@@ -663,7 +663,11 @@ export const foreignOwned = (
 		return undefined;
 	});
 
-/** The profile's own name as its manifest gives it, cleaned; the label the config wrote when the manifest has none. */
+/**
+ * The profile's own name as its manifest gives it, cleaned; the label the config wrote when the manifest has none.
+ *
+ * @internal
+ */
 export const profileNameOf = (texts: ProfileTexts): string => {
 	const header = Schema.decodeUnknownResult(Profile.Header)(texts.manifest);
 	return untrustedLine(Result.isSuccess(header) ? header.success.profile.name : texts.display);
@@ -676,7 +680,11 @@ const digestOf = (text: string) =>
 /** The revision of a profile read from `manifestText` and `moduleText`: their digest, the one a load is cached under. */
 const revisionOf = (manifestText: string, moduleText: string) => digestOf(`${manifestText}\0${moduleText}`);
 
-/** The files `texts` were read from, and the revision they make. */
+/**
+ * The files `texts` were read from, and the revision they make.
+ *
+ * @internal
+ */
 export const sourcesOf = (texts: ProfileTexts, digest: string): ProfileSources => ({
 	manifest: texts.manifestReal,
 	...(texts.entry === undefined ? {} : { module: texts.entry.real }),

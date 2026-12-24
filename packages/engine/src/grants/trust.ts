@@ -75,7 +75,7 @@ export interface TrustPlan {
 	/** Set when the root's earlier grant is replaced whole, because its mode or owner differs: why, and the two values in words. */
 	readonly replaces: MergedGrant["replaces"];
 	/**
-	 * The files the plan judged, which {@link applyTrust} judges again once the grant is written, as a later run will: the config
+	 * The files the plan judged, which `applyTrust` judges again once the grant is written, as a later run will: the config
 	 * files the working-repository judgement covers, and every file ownership is checked on (those, each bundle's own config and
 	 * each planned profile's manifest and module).
 	 */
@@ -116,10 +116,10 @@ const unloadedBecause = (entry: BundleEntry): string | undefined =>
  * place already: this never turns it on. Imports nothing and writes nothing.
  *
  * @remarks
- * Reads for the okfit CLI's trust flow, which refuses an agent's audience before it plans or records a grant (only the user grants
- * profile code); the grant writers it feeds ({@link applyTrust}, `recordGrant`) check nothing about who asks.
+ * Reads for the okfit CLI's trust flow alone, which refuses an agent's audience before it plans or records a grant (only the
+ * user grants profile code). `@internal` with the writers it feeds, `applyTrust` and `recordGrant`.
  *
- * @public
+ * @internal
  */
 export const planTrust = Effect.fn("ProfileGrants.plan")(function* (input: TrustInput) {
 	const { resolved, set } = input;
@@ -265,11 +265,11 @@ const grantOf = (
  * cannot be pinned and is left out of a pinned grant.
  *
  * @remarks
- * Writes what lets profile code run on this machine, for the okfit CLI: its `okfit trust` and `okfit untrust` refuse an agent's
- * audience before they call this (only the user grants profile code), and nothing here checks who asks. An embedder that calls it
- * takes that decision on itself.
+ * Writes what lets profile code run on this machine, for the okfit CLI alone: its trust command refuses an agent's audience
+ * before it calls this (only the user grants profile code), and nothing here checks who asks. It is `@internal`, and the
+ * package's build strips it from the published declarations, so no embedder is offered a grant without that refusal.
  *
- * @public
+ * @internal
  */
 export const applyTrust = Effect.fn("ProfileGrants.apply")(function* (
 	file: string,

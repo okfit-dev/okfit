@@ -14,15 +14,14 @@ import type { ReferenceContext } from "./references.js";
  * exactly once and provides it with `Effect.provideService(Now, value)`
  * around the whole command tree; `commands/validate.ts` and
  * `commands/init.ts` each read it with `const now = yield* Now;` before
- * building {@link RunOptions} or a scaffold's `today`. Not re-exported from
- * `index.ts`: like `internal/exit.ts` and `internal/tty.ts`, it means
- * nothing outside a spawned process (K-49). `Context.Tag` does not exist on
+ * building {@link RunOptions} or a scaffold's `today`. Public, because the
+ * CLI's published signatures name it. `Context.Tag` does not exist on
  * the Effect v4 line; the v4 shape is
  * `Context.Service<Self, Shape>()(id)`, the same form core and profiles use
  * for their own services (`PROFILES/GitHistory.ts:140`) — source wins over
  * the contract's literal snippet here (K-62).
  *
- * @internal
+ * @public
  */
 export class Now extends Context.Service<Now, DateTime.Utc>()("@okfit/engine/Now") {}
 
