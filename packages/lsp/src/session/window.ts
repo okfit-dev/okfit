@@ -103,14 +103,33 @@ export type RootOutcome =
 	| { readonly _tag: "Unknown" };
 
 /**
+ * What one event came to for the folders asked about: `states` as they are after it, `folders` those it resolved to a new
+ * state, `stalled` those whose files could not be read in time, `overran` those of them whose read ran over during this
+ * event, and the config files it accepted and rejected.
+ *
+ * @internal
+ */
+export interface FoldersOutcome {
+	readonly sequence: number;
+	readonly states: ReadonlyMap<string, FolderState>;
+	readonly stalled: ReadonlySet<string>;
+	readonly overran: ReadonlySet<string>;
+	readonly folders: ReadonlyMap<string, FolderState>;
+	readonly accepted: ReadonlyArray<string>;
+	readonly rejected: ReadonlyArray<string>;
+}
+
+/**
  * The engine of one editor window: every workspace folder, every bundle root they reach and every open buffer, over one
  * {@link Engine}. It adds no span of its own: `Engine.dispatch` covers a validation, and a buffer edit opens none.
  *
  * @remarks
  * `resolve`, `remove` and `configChanged` are the window's folder operations. They take one turn at a time, each for its
  * whole body (the event and the reads that answer it), so another operation of the window never commits between the two,
- * and none is interrupted part-way, the wait for its turn included. `revalidate`, the session's members, `folder` and
- * `rejections` take no turn.
+ * and none is interrupted part-way. An interrupt stops one while it waits for its turn or for its folders' files, before
+ * anything is applied: the operation then did nothing. The wait for files is also bounded ({@link CONFIG_READ_LIMIT},
+ * for all the folders of one operation together), so a read that never answers holds no other operation for longer.
+ * `revalidate`, the session's members, `folder` and `rejections` take no turn.
  *
  * @internal
  */
@@ -118,35 +137,54 @@ export interface WindowEngine {
 	/**
 	 * Adds or re-resolves a workspace folder from disk in one event that validates nothing, and answers what the folder
 	 * resolved to with the config files that event accepted and rejected. `state` is the one this event resolved the folder
-	 * to, else the one it kept; a `remove` of the window waits its turn, so it cannot drop the folder in between. Never
-	 * interrupted part-way: an interrupt that arrives while it waits or runs waits for it to finish. `order` is the folder's
+	 * to, else the one it kept; a `remove` of the window waits its turn, so it cannot drop the folder in between.
+	 * `stalled` is whether the folder's files could not be read in time: `state` is then the one it had, or a failure for a
+	 * folder that had none. `overran` is whether a read of them ran over during this event, not before it. An interrupt that arrives while the files are read ends it with nothing applied, and one that
+	 * arrives later waits for it to finish. `order` is the folder's
 	 * place among the workspace folders, which decides whose entry a root several of them hold is validated with.
+	 * `sequence` numbers this answer among those of `resolve` and `configChanged`: a higher one is of a later event.
 	 */
 	readonly resolve: (
 		folder: string,
 		order?: number,
 	) => Effect.Effect<{
+		readonly sequence: number;
+		readonly stalled: boolean;
+		readonly overran: boolean;
 		readonly state: FolderState;
 		readonly accepted: ReadonlyArray<string>;
 		readonly rejected: ReadonlyArray<string>;
 	}>;
-	/** Drops a workspace folder and, with it, the bundle roots no other folder reaches. Takes its turn after a running folder operation; never interrupted part-way. */
-	readonly remove: (folder: string) => Effect.Effect<void>;
+	/**
+	 * {@link WindowEngine.resolve} for several folders in one event, each with its place, so they wait for their files
+	 * together: at most one limit, however many they are. Answers as {@link WindowEngine.configChanged} does for them.
+	 */
+	readonly resolveAll: (folders: ReadonlyMap<string, number | undefined>) => Effect.Effect<FoldersOutcome>;
+	/**
+	 * Drops a workspace folder and, with it, the bundle roots no other folder reaches. Takes its turn after a running
+	 * folder operation; an interrupt while it waits for that turn leaves the folder. `unless` is asked in that turn, as one step with the removal: when it
+	 * answers `true` the folder stays. A folder that came back while its removal waited is kept this way, and one that comes
+	 * back later is put back by the `resolve` that follows, which takes its turn after this.
+	 */
+	readonly remove: (folder: string, unless?: Effect.Effect<boolean>) => Effect.Effect<void>;
 	/** What a workspace folder resolves to now; `None` for a folder the engine does not know. */
 	readonly folder: (folder: string) => Effect.Effect<Option.Option<FolderState>>;
 	/**
 	 * Config files changed or vanished on disk: one event, validating nothing; answers the folders that resolved to a new
-	 * state and the config files it accepted and rejected. Takes its turn after a running folder operation; never
-	 * interrupted part-way.
+	 * state, what each of `asked` that the engine knows resolves to after the event, and the config files it accepted and
+	 * rejected. `stalled` is those of `asked` whose files could not be read in time; `sequence` and an interrupt are as
+	 * {@link WindowEngine.resolve} has them. Takes its turn after a running folder operation.
 	 */
 	readonly configChanged: (
 		changed: ReadonlyArray<string>,
 		removed: ReadonlyArray<string>,
-	) => Effect.Effect<{
-		readonly folders: ReadonlyMap<string, FolderState>;
-		readonly accepted: ReadonlyArray<string>;
-		readonly rejected: ReadonlyArray<string>;
-	}>;
+		asked?: ReadonlyArray<string>,
+	) => Effect.Effect<FoldersOutcome>;
+	/**
+	 * Whether something is on disk at each of `paths`, as the engine's `present` answers it: within one limit for all of
+	 * them, without those that cannot be asked about or did not answer. Takes no turn.
+	 */
+	readonly present: (paths: ReadonlyArray<string>) => Effect.Effect<ReadonlyMap<string, boolean>>;
 	/** Validates one bundle root on `tier`; `now` is read once by the caller. */
 	readonly revalidate: (root: string, tier: RevalidateTier, now: DateTime.Utc) => Effect.Effect<RootOutcome>;
 	/** The view of one root; `config` is the entry's config the caller holds. */
@@ -168,6 +206,16 @@ export interface WindowEngine {
 	 */
 	readonly profileFiles: () => Effect.Effect<ReadonlyArray<string>>;
 }
+
+/**
+ * How long one folder operation waits, in all, for its folders' config files (and what else their resolution reads) before
+ * the window goes on without those that did not answer. A local project resolves in milliseconds, and a disk that has to
+ * spin up or a large profile module in a few seconds. A cold network mount can take longer: its folders are resolved again
+ * once the read has ended, a few times in a row at most. An operation that comes after waits its turn behind the stalled one for this long at most, and
+ * then waits for nothing that is still under way, but a folder that stalls on a file nothing has read yet costs its own
+ * operation the limit again, until as many reads are late as the engine allows.
+ */
+export const CONFIG_READ_LIMIT = "10 seconds";
 
 /**
  * The clock of an event that validates nothing: a folder or buffer change reads no time, and the engine never reads a
@@ -197,10 +245,20 @@ const inputOf = (folder: string, order: number | undefined): FolderInput => ({
  *
  * @internal
  */
-export const makeWindowEngine = (): Effect.Effect<WindowEngine, never, EngineFolderServices | Scope.Scope> =>
+export const makeWindowEngine = (
+	options: {
+		/** The engine's `onLateReadEnd`: a read that outlasted {@link CONFIG_READ_LIMIT} has ended. */
+		readonly onLateReadEnd?: () => void;
+	} = {},
+): Effect.Effect<WindowEngine, never, EngineFolderServices | Scope.Scope> =>
 	Effect.gen(function* () {
 		const path = yield* Path.Path;
-		const engine: Engine = yield* makeEngine({ disabledChecks: LOCAL_CHECKS, migrationTarget: OKF_SPEC_VERSION });
+		const engine: Engine = yield* makeEngine({
+			disabledChecks: LOCAL_CHECKS,
+			migrationTarget: OKF_SPEC_VERSION,
+			configReadLimit: CONFIG_READ_LIMIT,
+			...options,
+		});
 
 		/** One event that validates nothing, on the `edit` tier, so no step runs and no diagnostics move. */
 		const commit = (changes: ReadonlyArray<EngineChange>) =>
@@ -219,9 +277,13 @@ export const makeWindowEngine = (): Effect.Effect<WindowEngine, never, EngineFol
 		 * and `rejections` never take it.
 		 */
 		const folderTurn = yield* Semaphore.make(1);
-		/** One folder operation: one turn at a time, and never interrupted part-way, the wait for the turn included. */
+		/**
+		 * One folder operation: one turn at a time, and never interrupted once it has its turn, but where the engine waits for
+		 * files. The wait for the turn can be interrupted even in a fiber that cannot be: nothing has been done by then. The
+		 * permit is held by a scope, so one that was taken as the interrupt came is given back.
+		 */
 		const exclusive = <A>(body: Effect.Effect<A>): Effect.Effect<A> =>
-			Effect.uninterruptible(folderTurn.withPermit(body));
+			Effect.uninterruptible(Effect.scoped(Effect.andThen(Effect.interruptible(folderTurn.takeScoped(1)), body)));
 
 		/** The roots that asked for a refresh, until the `full` revalidate that carries it. */
 		const refreshing = new Set<string>();
@@ -258,7 +320,33 @@ export const makeWindowEngine = (): Effect.Effect<WindowEngine, never, EngineFol
 						return yield* Effect.die(new Error("the engine holds no state for a folder this window just resolved"));
 					}
 					yield* forgetLeft;
-					return { state, accepted: outcome.accepted, rejected: outcome.rejected };
+					const { sequence, accepted, rejected } = outcome;
+					const stalled = outcome.stalled.includes(key);
+					return { sequence, stalled, overran: outcome.overran.includes(key), state, accepted, rejected };
+				}),
+			);
+
+		/** One event over several folders, and what each of `asked` is after it. */
+		const folderEvent = (
+			changes: ReadonlyArray<EngineChange>,
+			asked: Iterable<string>,
+		): Effect.Effect<FoldersOutcome> =>
+			exclusive(
+				Effect.gen(function* () {
+					const outcome = yield* commit(changes);
+					yield* forgetLeft;
+					// Read under the turn, so each state is of this event and no later one.
+					const states = new Map<string, FolderState>();
+					const stalled = new Set<string>();
+					const overran = new Set<string>();
+					for (const folder of asked) {
+						const held = yield* engine.folder(folder);
+						if (Option.isSome(held)) states.set(folder, held.value);
+						if (outcome.stalled.includes(path.resolve(folder))) stalled.add(folder);
+						if (outcome.overran.includes(path.resolve(folder))) overran.add(folder);
+					}
+					const { sequence, folders, accepted, rejected } = outcome;
+					return { sequence, states, stalled, overran, folders, accepted, rejected };
 				}),
 			);
 
@@ -310,20 +398,29 @@ export const makeWindowEngine = (): Effect.Effect<WindowEngine, never, EngineFol
 		return {
 			resolve,
 			profileFiles,
-			remove: (folder) =>
-				exclusive(Effect.asVoid(Effect.andThen(commit([{ _tag: "FolderRemoved", folder }]), forgetLeft))),
-			folder: (folder) => engine.folder(folder),
-			configChanged: (changed, removed) =>
+			remove: (folder, unless = Effect.succeed(false)) =>
 				exclusive(
 					Effect.gen(function* () {
-						const outcome = yield* commit([
-							...changed.map((file) => ({ _tag: "ConfigChanged", path: file }) as const),
-							...removed.map((file) => ({ _tag: "ConfigRemoved", path: file }) as const),
-						]);
+						if (yield* unless) return;
+						yield* commit([{ _tag: "FolderRemoved", folder }]);
 						yield* forgetLeft;
-						return { folders: outcome.folders, accepted: outcome.accepted, rejected: outcome.rejected };
 					}),
 				),
+			folder: (folder) => engine.folder(folder),
+			resolveAll: (folders) =>
+				folderEvent(
+					[...folders].map(([folder, order]) => ({ _tag: "FolderAdded", folder: inputOf(folder, order) }) as const),
+					folders.keys(),
+				),
+			configChanged: (changed, removed, asked = []) =>
+				folderEvent(
+					[
+						...changed.map((file) => ({ _tag: "ConfigChanged", path: file }) as const),
+						...removed.map((file) => ({ _tag: "ConfigRemoved", path: file }) as const),
+					],
+					asked,
+				),
+			present: engine.present,
 			revalidate,
 			session: (root, config, profileProse = new Set<string>()): RootSession => {
 				const key = path.resolve(root);

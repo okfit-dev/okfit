@@ -33,7 +33,7 @@ sources:
     resource: https://github.com/redhat-developer/yaml-language-server
 generated:
   by: okfit/claude-code
-  at: 2026-12-08T07:42:29Z
+  at: 2026-12-24T04:07:50Z
 verified:
   - by: human:spencer
     at: 2026-09-22T20:19:51Z
@@ -45,13 +45,15 @@ verified:
     at: 2026-11-24T22:21:07Z
   - by: human:spencer
     at: 2026-12-08T19:45:52Z
+  - by: human:spencer
+    at: 2026-12-24T16:11:06Z
 x-okfit-integrity:
   generated:
-    body: 09de63fc1937b3a8
+    body: 21a7648633400dde
   verified:
     by: human:spencer
-    at: 2026-12-08T19:45:52Z
-    content: 179f069aa7884b47
+    at: 2026-12-24T16:11:06Z
+    content: 1a135303e119d4f3
 ---
 
 # An @okfit/lsp language server and a VS Code extension over the shared engine
@@ -281,7 +283,7 @@ markdown linting through okfit. That last one needs a lint-rule engine in
 `@effected/markdown` first, which has the parser, visitor, diagnostic and
 edit surfaces but no rule engine yet, unlike `@effected/yaml`; until
 then markdownlint-cli2 keeps its job unchanged, since it is a command
-rather than a language server and never competes for the `.md` slot.
+rather than a language server and never competes for the `.md` slot. The kit has since shipped the engine, okfit has the rules, and this repository lints its Markdown with them; markdownlint-cli2 keeps only the changesets.
 
 [^owner-brainstorm]: conversation with the repository owner
 [^owner-sequencing]: conversation with the repository owner

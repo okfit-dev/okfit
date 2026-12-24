@@ -66,13 +66,18 @@ src/
                               the repository a bundle lies in when it is not the working one, which `set.ts` holds as `untrusted`
     enclosing.ts           -- enclosingCheckout, EnclosingCheckout: the declared checkout a project root lies inside, looked for in the
                               config of each directory above it, nearest first; never fails (the CLI prints it)
+    ceiling.ts             -- ceilingWalk (`@internal`), BundleCeiling, CeilingScope, CeilingHeld: which `okfit.toml` at or above a
+                              directory makes it read-only for a project (up to the repository or checkout boundary, by real path);
+                              `set.ts` asks it of each bundle, `access.ts`'s `heldFiles`/`guardFiles`/`assertFilesWritable` of the files a writer is about to write
+    identity.ts            -- diskIdentity (`@internal`): a path's device and inode, so two spellings of one directory compare equal
+    readConfigFile.ts      -- readConfigFile, ConfigReader, ConfigRead (`@internal`): one governing `okfit.toml`, read and decoded
     set.ts                 -- resolveBundleSet (`resolveBundleSetWith(resolved, readConfigFile)`; `@internal` `ConfigReader`/`ConfigRead`
                               answer for every config file of the set), selectBundles, describesOwnBundle (pure: does the config, local overlay
                               included, describe a `[bundle]` bundle of its own; the language server gates on it), ownNameFromDirectory (public: the own
                               bundle's name when `[bundle] name` is unset, its directory's base name cleaned; `okfit init` names its refusals by it), BundleSet/BundleEntry/CheckoutEntry/ReferenceRoot,
                               BundleSetConfigError, UnknownBundleError: one resolved config as the bundles and checkouts it
                               describes, each bundle with its own governing okfit.toml (profile, lint, references), project
-                              root, access and state; asks `Git` for the origin remote (never an error). A config with no bundle of its own has no
+                              root, access and state (`ceiling` when its own okfit.toml makes it read-only for a consumer; `ceilingOver` asks that of a directory `okfit init` writes); asks `Git` for the origin remote (never an error). A config with no bundle of its own has no
                               bundle run, so `unknownKeyIssues` puts its `config-unknown-key` findings in `BundleSet.issues`, on the project or the local file
   profiles/
     load.ts                 -- loadProfile (the one loader, `okf/interfaces/profile-contract.md`: the manifest's `[profile] contract` is read first, then `Profile.decodeManifest`,
@@ -92,7 +97,7 @@ src/
                                 A module that returns anything but `{ checks: [...] }` of checks with string ids and codes is `code-failed` (never a
                                 defect), a registered check is matched on status (`implemented`) and source (`profile`) too, codes and requires compare
                                 as sets. The thrown text is one plain line (`plainLine`), total over a value with no text form
-    external.ts             -- readProfile / loadTexts (internal), MAX_MANIFEST_BYTES, MAX_MODULE_BYTES, PROFILE_IMPORT_TIMEOUT, MANIFEST_FILE, ProfileSpec,
+    external.ts             -- readProfile / loadTexts (internal; reads the module again after its import, `changed-while-loading`), MAX_MANIFEST_BYTES, MAX_MODULE_BYTES, PROFILE_IMPORT_TIMEOUT, MANIFEST_FILE, ProfileSpec,
                                 ProfileScope, ProfileRefusal, ExternalOutcome: a profile a `[bundle.profile]` table names, by `path` or `package`. Locates it
                                 (a path relative to the project root; a package under `node_modules` from the project root up to, never past, the
                                 repository root, its `package.json` `okfit.profile` naming the manifest), reads manifest, `package.json` and entry module
@@ -111,7 +116,7 @@ src/
                                 `recordGrant`/`removeGrant`/`pruneGrants`/`removeAllGrants` under the kit's `AtomicFile.withLock` (a stale lock is taken over; the front end provides `CheckoutLockProcess`), `mergeGrant` (a pinned grant merges by manifest path with the root's earlier one; a mode or owner change replaces it whole), `GrantStoreError`, the strict schema and bounds),
                                 reference.ts (`ProfileGrants` and `GrantOverride` Context.References: the default grants nothing, a front end provides
                                 `profileGrantsLayer` and the override it parses from `OKFIT_TRUSTED_ROOTS` with `parseTrustedRoots`; `lookupGrant`, `grantsNothing`,
-                                `profileGrantsPath`), held.ts (`HeldReason`, `ProfileHeld`, the hold texts and remedies, `ProfileGrantView`, `standingOf`),
+                                `profileGrantsPath`), held.ts (`HeldReason`, `ProfileHeld`, `changedHold`, the hold texts and remedies, `ProfileGrantView`, `standingOf`),
                                 judge.ts (`judgeCover`/`pinKeyOf`: a pinned grant covers a profile only at the digest it recorded), trust.ts (`planTrust`,
                                 `applyTrust`, `TrustError`: what `okfit trust` plans over a resolution under no grants, and records; the plan's ownership check covers the same files the later run's does (`judgedConfigFiles`, each bundle's own `okfit.toml`, the profile files), and `applyTrust` judges the repository again under the written grant and takes the grant back, refusing, when the code would still be held). The grant decides inside
                                 `judgeWorkingRepository`, `resolveProjectConfigFrom` and `set.ts`'s `codeFor`, and again in `ProfileResolver.resolveExternal`
@@ -228,6 +233,10 @@ src/
                                 reads the whole bundle (`Bundle.read`); an `edit` step re-reads only the files touched since the
                                 root was last read (`Bundle.readFile`) and reads the whole bundle when it has nothing to go on.
                                 Reads go through the overlay file system
+    boundedReads.ts         -- makeBoundedReads: the wait for the folders' reads under `EngineOptions.configReadLimit`, one limit for a
+                                whole event (`begin`), three reads out at most. A read that runs
+                                over is left on its own fiber, answers nothing and starts no second one while it is out (its end is `onLateReadEnd`); so
+                                `folders.resolve` must write nothing but the plan it answers
     configFiles.ts          -- makeConfigFiles, stagedActions: the commit rule over config files (accepted or rejected whole).
                                 `stage` reads a file and records nothing; the ConfigActions its Fate yields are applied in the
                                 apply turn. Staged, Fate, ConfigAction, Rejection, SourceState, ConfigDelta
@@ -278,7 +287,7 @@ src/
                                 runner sweeps the ones no result is made from, of those made or left by a pair since the last sweep; `Runner.stats().held.fileFacts` counts them),
                                 registry.ts (BUILTIN_CHECKS: the two load-time checks (`load-walk`, `load-document`), then core's checks in `LINT_CODE_ORDER` (`broken-links`, the
                                 per-document lints, the bundle-level ones: `config-unknown-key`, `config-okf-version-stale`, `override-unmatched`, `scaffold-invalid` (reads `Facts.Scaffolds`), both halves of `actor-email`,
-                                `missing-index`; last `stale`, `shape`, the planned `shape-words` and `suppressions`, whose codes the runner gives) and profiles' two `generated-at-drift` checks, `Provenance.bodyCheck` and `Provenance.gitCheck`, then profiles' `Trust.check` (`verified-drift`), then engineChecks.ts's four (see below), last core's `markdown`; a root's checks are these plus its loaded profile's `checks` (`profileChecksOf`; software-project's `publications`), validated when first seen (an id in both lists is a defect), pruned and released with the root's other results when the profile changes;
+                                `missing-index`, `path-hidden-character`; last `stale`, `shape`, the planned `shape-words`, `hard-wrapped-paragraph` and `suppressions`, whose codes the runner gives) and profiles' two `generated-at-drift` checks, `Provenance.bodyCheck` and `Provenance.gitCheck`, then profiles' `Trust.check` (`verified-drift`), then engineChecks.ts's four (see below), last core's `markdown`; a root's checks are these plus its loaded profile's `checks` (`profileChecksOf`; software-project's `publications`), validated when first seen (an id in both lists is a defect), pruned and released with the root's other results when the profile changes;
                                 PRODUCER_ORDER: core's LINT_CODE_ORDER then `generated-at-drift`, the order of a file's findings in a report;
                                 rankOf(code, checkId): the load-time codes all rank -1, ahead of every producer, so a file's load findings lead
                                 it in the load's order; core's codes (and `generated-at-drift`) rank by code; the trailing checks (`verified-drift`,
@@ -336,7 +345,7 @@ src/
   secrets/                  -- the `secrets` check's scanner (`okf/modules/engine.md#secrets`): engine.ts (SecretEngine, the seam a test fakes),
                                 betterleaks.ts (betterleaksLayer: the only file that names the SDK), config.ts, policy.ts (whose rules scan a mounted
                                 bundle), scanner.ts (makeSecrets), position.ts, findings.ts, mask.ts,
-                                reader.ts (makeSecretsReader: scans a text in hand, with no check run), describe.ts (every word a front end says when it was not checked)
+                                reader.ts (makeSecretsReader: scans a text in hand, with no check run), describe.ts (every word a front end says when it was not checked; openSecrets, the asker that shares its scanners)
   facts/
     keys.ts                 -- `memberKey`/`rootOfKey`/`fileOfKey`/`inRoot`, the one format of a `root\0file` member key (pure strings); the
                                 graph itself is `@effected/facts` (its `FactGraph.watch` and `FactGraph.nodeId` tell the runner what
@@ -533,6 +542,7 @@ src/
     context.ts                     -- ContextEnvelope/ContextType/ContextTag/ContextCheckoutEnvelope, contextEnvelope (envelope half;
                                     `checkouts` is omitted when none are declared; `checks` and `config_states` are always present and
                                     required inputs of `contextEnvelope`)
+    security.ts                      -- SecurityStatus, securityStatus: what is checked in a project and what is not (`okfit context` and `list_bundles`; no bundle loaded, nothing scanned), secrets asked per present bundle as a run asks (`securityRun.test.ts` compares the two); PluginHooks, what `OKFIT_HOOKS` says, from the front end
     verify.ts                       -- VerifyEnvelope, verifyEnvelope (envelope half)
     query.ts                         -- ConceptSummary, toConceptSummary, Query{List,Get,Neighbors}Envelope + builders
     set.ts                           -- collectSet, describeBundle (the `bundles` entry of one bundle), setEnvelope (the JSON envelope of a run

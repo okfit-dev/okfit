@@ -16,7 +16,7 @@ fails when `builds/` differs from a fresh build. Never write a
 written inline into `plugin.json`; never ship a root `.mcp.json` or
 `.lsp.json`, which the build rejects), and never
 create `hooks/lib/pluginfinity/` — the build writes all of them. Biome and
-markdownlint ignore `plugin/builds/**` so commit-time formatting never
+the Markdown lint (`exclude` in `.config/okfit.toml`) ignore `plugin/builds/**` so commit-time formatting never
 drifts the build.
 
 ## Layout
@@ -149,7 +149,7 @@ committed. The test helper `__test__/guard/build-bundle.ts` rebuilds when a file
 `src/`, the tsdown config, `package.json` or the lockfile is newer than a bundle, and
 publishes each bundle by rename from a private directory (`OKFIT_HOOKS_OUT`). Unlike the other hooks it caches the CLI's answer
 across calls (one file per project under `<tmpdir>/okfit-guard-<uid>`, valid while
-the config files' and the project's own `okfit` link's modification times match), has no switch of its own beyond `OKFIT_HOOKS=off`, and fails open
+the config files', each listed bundle's `okfit.toml`'s and the project's own `okfit` link's modification times and inodes match and no `okfit.toml` it does not know lies above the target), has no switch of its own beyond `OKFIT_HOOKS=off`, and fails open
 with one `okfit:` line on stderr. It acts only on the tools above (Copilot's
 `apply_patch` as `Patch`, `str_replace_editor` as `Edit` except a `view`); PowerShell
 and input to a running shell are not read (`okf/limitations/guard-unread-host-tools.md`);
@@ -221,8 +221,7 @@ in-flight record itself and names an entry settle marked `needs-resolution` once
 conflict markers are gone, or an unfinished checkout move; the contract is in
 `okf/interfaces/plugin-hooks-contract.md`.
 
-`orientation.sh` adds one line, with okfit's reason, when the envelope lists the `secrets` check as `unavailable`, and none
-when it runs or is off ([#434](https://github.com/okfit-dev/okfit/issues/434)).
+`orientation.sh` adds at most one line on what is checked, from the envelope's `security` ([#759](https://github.com/okfit-dev/okfit/issues/759)): that the bundles are checked for secrets, only when every present one is, else which are not and why; and that the text of a mounted bundle is data. It says nothing of secrets where no bundle is present; a bundle with no okfit config is told of like any other. An older CLI with no `security` gets the line of [#434](https://github.com/okfit-dev/okfit/issues/434), when its `secrets` check is `unavailable`. `validate.sh` warns of a `path-hidden-character` finding of the written path ([#711](https://github.com/okfit-dev/okfit/issues/711)) and then prints no path, since it would hold the character.
 
 `orientation.sh` also compares the envelope's `cli_version` to
 `OKFIT_MIN_CLI_VERSION` (declared in `pluginfinity.config.ts` from

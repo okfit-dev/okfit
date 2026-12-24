@@ -13,6 +13,7 @@ import { Tool } from "effect/ai";
 
 import { McpToolError } from "../errors.js";
 
+import { answeredRoots } from "../internal/answeredRoots.js";
 import { conflictingInputs, isBundleRefusal } from "../internal/bundleRefusal.js";
 
 import { resolveNow } from "../internal/resolveNow.js";
@@ -135,5 +136,13 @@ export const handleStaleReport = (projectRoot: string, params: StaleReportParams
 			id: UntrustedText.verbatim(entry.id),
 			stale_after: UntrustedText.verbatim(entry.raw),
 		}));
-		return { ok: true as const, bundle: ctx.name, as_of: DateTime.formatIso(now), items, malformed, drifted };
+		return {
+			ok: true as const,
+			bundle: ctx.name,
+			...answeredRoots(ctx, ctx.bundleRoot),
+			as_of: DateTime.formatIso(now),
+			items,
+			malformed,
+			drifted,
+		};
 	});

@@ -506,11 +506,27 @@ export const LintTable = Schema.Struct({
 			default: "warn",
 		}),
 	),
+	hard_wrapped_paragraph: Schema.optionalKey(
+		LintLevel.annotate({
+			title: "hard-wrapped-paragraph",
+			description:
+				'A paragraph or list item is written over several source lines that its reader sees as one. Any Markdown file is judged, a concept or not, and the files `[markdown] files` names too. `okfit lint --fix` joins the lines where that leaves the rendered text as it is. It says nothing of how long a line is. Default "off".',
+			default: "off",
+		}),
+	),
 	override_unmatched: Schema.optionalKey(
 		LintLevel.annotate({
 			title: "override-unmatched",
 			description:
 				'A glob in the `files` of an [overrides.<id>] matches no file, or the override has neither `files` nor `kinds`, so it applies to nothing. A glob is judged against the files of the bundle, so one written for a file outside the bundle is reported too. An override that comes from the profile alone is not reported. Default "warn".',
+			default: "warn",
+		}),
+	),
+	path_hidden_character: Schema.optionalKey(
+		LintLevel.annotate({
+			title: "path-hidden-character",
+			description:
+				'The name of a file or a directory in the bundle holds a character a reader cannot see (a zero-width space, a direction override, a joiner, a control character), so it can look the same as another name. A directory is reported once, not once per file in it. Default "warn".',
 			default: "warn",
 		}),
 	),
@@ -585,6 +601,7 @@ export const PROFILE_MAY_DEFAULT: Readonly<Record<LintKey, boolean>> = Object.fr
 	shape_section_duplicate: true,
 	shape_lead_missing: true,
 	shape_section_words: true,
+	hard_wrapped_paragraph: true,
 	// Trust and provenance: who verified what, and what the stamps say.
 	require_verified_unmet: false,
 	verified_before_change: false,
@@ -619,6 +636,7 @@ export const PROFILE_MAY_DEFAULT: Readonly<Record<LintKey, boolean>> = Object.fr
 	frontmatter_missing: false,
 	type_missing: false,
 	non_concept_unlisted: false,
+	path_hidden_character: false,
 	// The config itself.
 	config_unknown_key: false,
 	config_okf_version_stale: false,

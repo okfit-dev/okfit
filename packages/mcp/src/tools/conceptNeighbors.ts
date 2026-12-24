@@ -12,6 +12,7 @@ import { Tool } from "effect/ai";
 
 import { McpToolError } from "../errors.js";
 
+import { answeredRoots } from "../internal/answeredRoots.js";
 import { isBundleRefusal } from "../internal/bundleRefusal.js";
 
 import { conceptNotFound } from "../internal/conceptNotFound.js";
@@ -64,7 +65,7 @@ export const handleConceptNeighbors = (projectRoot: string, params: Params) =>
 		const ctx = yield* loadContextWithReferences(projectRoot, params.bundle);
 		if (isBundleRefusal(ctx)) return ctx;
 		const result = yield* ConceptQuery.neighbors(ctx.bundle, params.id).pipe(
-			ToolOutcome.catchAsEnvelope({ QueryConceptNotFoundError: (e) => conceptNotFound(params.id, e) }),
+			ToolOutcome.catchAsEnvelope({ QueryConceptNotFoundError: (e) => conceptNotFound(params.id, e, ctx) }),
 		);
 		if (ToolOutcome.isFailure(result)) return result;
 
@@ -113,6 +114,7 @@ export const handleConceptNeighbors = (projectRoot: string, params: Params) =>
 		return {
 			ok: true as const,
 			bundle: ctx.name,
+			...answeredRoots(ctx, ctx.bundleRoot),
 			cross_bundle: crossBundle,
 			outgoing: result.outgoing.map(project),
 			incoming: result.incoming.map(project),

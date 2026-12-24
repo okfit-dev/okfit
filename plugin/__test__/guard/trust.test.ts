@@ -418,6 +418,13 @@ describe("trustFinding: spellings the first version did not read", () => {
 			"env FOO=1 -S 'okfit trust --yes'",
 			"sudo env -S 'pnpm exec okfit trust --yes'",
 			"xargs env -S 'okfit trust --yes'",
+			// `\_` is a blank to env, and part of a name to the shell.
+			"xargs env -S 'okfit\\_trust\\_--yes'",
+			"xargs env -S 'pnpm\\_exec\\_okfit\\_trust'",
+			"find . -exec env -S 'okfit\\_trust' \\;",
+			"env -S 'okfit\\_trust\\_--yes'",
+			// A string env refuses, or that its versions read in two ways, is still read as the shell would.
+			"xargs env -S 'okfit trust \"--yes'",
 			"eval sh <<< 'okfit trust --yes'",
 			"eval bash <<'EOF'\nokfit trust --yes\nEOF",
 			"bash -c 'eval \"okfit trust --yes\"'",
@@ -450,6 +457,15 @@ describe("trustFinding: spellings the first version did not read", () => {
 			"su -c 'export OKFIT_TRUSTED_ROOTS=*'",
 			"ssh host 'OKFIT_TRUSTED_ROOTS=* okfit validate'",
 			"trap 'export OKFIT_TRUSTED_ROOTS=*' EXIT",
+		]);
+	});
+
+	describe("denies a command after a redirection that names its descriptor", () => {
+		denied("trust", [
+			"{fd}</dev/null okfit trust --yes",
+			"{fd}< f pnpm exec okfit trust",
+			"env -u {fd}<f okfit trust",
+			"{a[$i]}<f okfit trust --yes",
 		]);
 	});
 
@@ -545,6 +561,10 @@ describe("trustFinding: spellings the first version did not read", () => {
 			"env -u S okfit validate",
 			"env -i PATH=/bin ls",
 			"env --split-string='ls -l'",
+			"xargs env -S 'okfit\\_validate'",
+			"xargs env -S 'okfit\\_trust\\_--list'",
+			"{fd}</dev/null okfit validate",
+			"{fd}</dev/null okfit trust --list",
 			"fish -c 'okfit validate'",
 			"su -c 'okfit untrust'",
 			"ssh host 'okfit trust --dry-run'",

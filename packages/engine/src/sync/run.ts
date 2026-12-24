@@ -7,7 +7,7 @@ import { ConceptOutsideRepositoryError, Derivation, inBundleRepository } from "@
 import { DateTime, Effect, FileSystem, Option, Path, Schema } from "effect";
 import type { Digest } from "effect/crypto";
 import { changedConceptIds, changedDirectories, changedFiles } from "../changedDuringLoad.js";
-import { guardWrite } from "../config/access.js";
+import { guardFiles, guardWrite } from "../config/access.js";
 import { repositoryTrustFor } from "../config/repositoryTrust.js";
 import type { BundleEntry } from "../config/set.js";
 import type { BundleReadOnlyError } from "../errors.js";
@@ -451,6 +451,11 @@ export const planSync: (
  */
 export const applySyncPlan = Effect.fn("Sync.applySyncPlan")(function* (plan: SyncPlan) {
 	yield* guardWrite(plan.entry, false);
+	yield* guardFiles(
+		plan.entry,
+		plan.pending.map((write) => write.target),
+		false,
+	);
 	const fs = yield* FileSystem.FileSystem;
 	const changed: Array<string> = [];
 	for (const write of plan.pending) {

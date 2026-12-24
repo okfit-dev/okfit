@@ -1,7 +1,7 @@
 ---
 type: Decision
 title: Access is read or read-write, and okfit's own writers refuse a read-only bundle
-description: A bundle's access is read or read-write; a checkout's access narrows what its bundles may do and never widens it; sync, verify, the migration fixes and mv refuse a read-only bundle before any write, skipping it with a note in a run over every bundle and refusing it with exit 64 when it is named. A PreToolUse hook stops an agent's own edits into a read-only checkout, and a hook is a guard, not a control.
+description: A bundle's access is read or read-write; the narrowest of its checkouts' access, its own table and the ceiling in its own config wins, so a bundle that says read is read-only wherever it is mounted; sync, verify, the migration fixes and mv refuse a read-only bundle before any write, skipping it with a note in a run over every bundle and refusing it with exit 64 when it is named. A PreToolUse hook stops an agent's own edits into a read-only checkout, and a hook is a guard, not a control.
 tags:
   - architecture
   - security
@@ -9,7 +9,7 @@ sources:
   - resource: ../../packages/engine/src/config/access.ts
     title: assertWritable, writableOf and the guardWrite each writer runs.
   - resource: ../../packages/engine/src/config/set.ts
-    title: How a bundle's access is derived from its checkout and its own table.
+    title: How a bundle's access is derived from its checkouts, its own table and its own config.
   - resource: ../../packages/engine/src/errors.ts
     title: BundleReadOnlyError, a refused request with exit 64.
   - resource: ../../packages/cli/src/internal/bundle-set.ts
@@ -17,21 +17,23 @@ sources:
   - resource: https://github.com/okfit-dev/okfit/issues/444
     title: The design questions this Decision answers.
   - resource: https://github.com/okfit-dev/okfit/issues/721
-    title: The access ceiling a bundle sets in its own config, decided and not built.
+    title: The access ceiling a bundle sets in its own config.
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T11:51:58Z
+  at: 2026-12-24T06:31:11Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: ff86ffc3b98d150c
+    body: a51e54a586772efd
   verified:
     by: human:spencer
-    at: 2026-12-23T07:54:14Z
-    content: 85c928b56c989455
+    at: 2026-12-24T16:11:06Z
+    content: 550be1128af97a13
 verified:
   - by: human:spencer
     at: 2026-12-23T07:54:14Z
+  - by: human:spencer
+    at: 2026-12-24T16:11:06Z
 ---
 
 # Access is read or read-write, and okfit's own writers refuse a read-only bundle
@@ -64,7 +66,7 @@ Access is `read` or `read-write`.
   checkout, and a symbolic link that lives anywhere else belongs to the consumer
   and is followed. The design says the knowledge repository's `[contribute]`
   combines too; `[contribute]` is not consulted for access, so only
-  the checkouts and the bundle's own table decide.
+  the checkouts, the bundle's own table and the bundle's own config decide.
 - The MCP server's write tool (`apply_migration_fixes`) refuses a `[bundle]`
   bundle a `read` checkout contains, unless it is a dry run. `okfit init`
   refuses a bundle directory a `read` checkout contains (exit 64) before it
@@ -82,10 +84,10 @@ Access is `read` or `read-write`.
   naming why) and refuses a command into it. See [The language server serves every
   present bundle](lsp-one-bundle-per-document.md).
 - **okfit's own writers refuse a read-only bundle before any write.** `sync`,
-  `verify` (and `--revoke`), the migration fixes (`validate --fix`) and `mv` call
+  `verify` (and `--revoke`), the migration fixes (`validate --fix`), `lint --fix`, `new` and `mv` call
   one guard on the bundle's entry. A run over every bundle **skips** a
   read-only bundle with a note on stderr (`note: skipped bundle "<name>":
-  read-only (checkout "<checkout>")`) and does not fail; a run that **names**
+  read-only (<what made it so>)`) and does not fail; a run that **names**
   the bundle, or a file in it, is refused with `BundleReadOnlyError`, exit `64`.
   A dry run writes nothing and is not refused.
 - **Bundles may not be nested.** A bundle whose real path lies inside another
@@ -100,24 +102,27 @@ Access is `read` or `read-write`.
   only its bundle directories: a checkout with `access = "read"` is another
   repository, so its config, README and workflows are as off-limits as its
   concepts. That is stricter than the writers above, which judge per bundle.
-  A read-only bundle is its own root unless it lies inside a read-only checkout. The guard is for
+  A read-only bundle is its own root unless it lies inside a read-only checkout; one its own config makes read-only always is. The guard is for
   agents that run the plugin, not a control: it under-reports shell writes, it
   does not guard every host tool, and an agent that wants to get round it can.
   The real control is the permissions of the repository that holds the bundle.
   The `PostToolUse` hook still notes an edit that landed in a read-only bundle
   ([the hook's scope](posttooluse-hook-scope.md)).
 
-## Decided, not built yet
+## A bundle's own ceiling
 
-**A bundle's own config may make it read-only wherever it is mounted, and the
-narrowest access wins.** The maintainer ruled this on 2026-12-21 (`issue 721`).
-The bundle's own ceiling joins the checkout's access and the entry's access in
-the rule above, so a repository that mounts the bundle cannot raise it. The
-ticket proposes the key `[bundle] access = "read"`, where `read` is the only
-value and absence means no ceiling.
+**A bundle's own config may make it read-only wherever it is mounted, and the narrowest access wins.** The maintainer ruled this on 2026-12-21 (`issue 721`). The `okfit.toml` at the bundle's root says `[bundle] access = "read"`. `read` is the only value (any other is a decode error, as for every key with fixed values) and absence means no ceiling, so the key can only narrow. It joins the checkouts' access and the entry's access in the rule above, and a repository that mounts the bundle cannot raise it.
 
-None of this exists today: `[bundle]` has no `access` key, and a bundle's own
-config is not consulted for its access.
+- **It binds the consumer, not the repository that holds the bundle.** It holds a bundle that a `[bundles.<name>]` table or a checkout mounts. It does not hold a project's own `[bundle]`, nor a bundle its `[bundle_set]` discovers, in the project's own repository: those are the maintainers, whose work the key must not stop. When such a bundle lies in a declared checkout or in another git repository than the project root, it is somebody else's and the ceiling holds; okfit compares the nearest `.git` above each, and holds the bundle when it cannot tell. Running okfit with a root inside the checkout makes the bundle the project's own, as for every other access rule here.
+- **A `[bundles.<name>]` table is a mount even in the same repository.** The table is what a consumer writes, and nothing in it says who the reader is. A maintainer who declares a bundle that way works on it with `--root`, or discovers it instead.
+- **Naming another directory does not get round it.** A bundle a project declares inside a read-only one is held too: okfit looks up from its root, by real path, to the root of the git repository or of the checkout that holds it, and never at the project's own root or above. A bundle a project declares around a read-only one may be written, except for the files that lie in the inner bundle: one guard, which every writer of okfit runs on the files it is about to write, refuses the whole write, `bundles submit` leaves such a change in place, and the editor withholds the edit. Directories are compared by their identity on disk, so a link or another letter case is the same directory. `okfit init` asks from the nearest directory that exists.
+- **A config speaks for the directory it is in.** One whose `[bundle] path` names another directory holds nothing. With no `path` it holds its own directory, unless the default bundle directory (`okf`) lies beside it. The config at the root of a mounted bundle always counts.
+- **It fails closed, for that bundle alone.** A mounted bundle whose `okfit.toml` does not decode, cannot be read, is a link that leaves the checkout, or (for a `[bundles.<name>]` table) is a directory or a FIFO is `invalid`, and its access is `read`, since whether the project may write it is not known. Every other bundle of the set stays as it was. The message says so, and that the user or a session in the repository that holds the file has to repair it; it never says that no setting can lift it. A directory with no `okfit.toml` is not mounted and has no ceiling. A checkout's bundles are found by their `okfit.toml` files, so one that a directory or a FIFO replaced there is no longer listed, as if the file were deleted.
+- **It is read from the mounted copy's working tree**, not from a commit. Whoever deletes the key there, or the file, lifts the ceiling in that copy, and `bundles submit` then carries changes to the bundle, the deleted key among them. Each writer reads the configs again just before it writes, so a key added after okfit resolved the set still holds; one added between that read and the write does not.
+- **Only `okfit.toml` files are asked, never a profile.** The key in a user-level config, in a local file, or in a config whose bundle is at another path does nothing and is reported as `config-misplaced-key`. A `[bundles.<name>]` table has its own `access`, which is a separate key.
+- **Every explanation names it.** The refusal, the skipped note, the editor's disabled action, the guard's denial and the session-start text say that the bundle's own `okfit.toml` made it read-only, beside the checkout or table when those did too. `read_only_by` in `list_bundles` and `okfit context` lists the checkouts by name, `[bundles.<name>]` for the project's table and `okfit.toml` for the bundle's own config; no checkout name can hold a dot or a bracket. None of them quotes the file, which is another repository's text.
+
+The knowledge repository's permissions and branch rules stay the real control: a consumer who edits the mounted file itself lifts the ceiling in its own copy, and the guard stops only an agent from doing that.
 
 ## Alternatives rejected
 
@@ -126,11 +131,15 @@ a repository that mounts a shared bundle. Silently skipping a named bundle would
 let a user believe a write happened. Letting a consumer widen a checkout's access
 would let one repository grant itself rights the knowledge repository withheld.
 
+Letting the ceiling hold everyone, the repository that holds the bundle included, would stop its maintainers from running `sync` on their own bundle. A value that raises access (`read-write`) would say nothing, since the narrowest wins.
+
 Having no ceiling, and leaving the matter to the knowledge repository's own
 permissions and branch rules, would mean a bundle's owner could not make it
 read-only for consumers by config alone.
 
 ## Consequences
+
+A mounted bundle's `okfit.toml` is read once and answers both its validation and its access. The project's own `[bundle]` in another repository costs one extra read, since nothing else reads the file at its root.
 
 The engine's `entry` option is required on every writer (for the migration fixes
 it is in `ApplyMigrationFixesOptions`), and a caller that omits it writes nothing;

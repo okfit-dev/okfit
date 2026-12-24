@@ -9,6 +9,7 @@ import { Tool } from "effect/ai";
 
 import { McpToolError } from "../errors.js";
 
+import { answeredRoots } from "../internal/answeredRoots.js";
 import { isBundleRefusal } from "../internal/bundleRefusal.js";
 
 import { resolveNow } from "../internal/resolveNow.js";
@@ -152,6 +153,7 @@ export const handleListConcepts = (projectRoot: string, params: ListConceptsPara
 		return {
 			ok: true as const,
 			bundle: ctx.name,
+			...answeredRoots(ctx, ctx.bundleRoot),
 			items: filtered.slice(offset, offset + limit).map((c) => toConceptSummary(c, signalFor(signals, c.id))),
 			total: filtered.length,
 		};

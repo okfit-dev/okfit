@@ -55,6 +55,7 @@ validation on the file without any further setup.
   `**/CONTRIBUTING.md` and `**/SKILL.md`. A value in the config replaces
   that list; `[]` allows none; an invalid glob, or one with a `[` or `{` that never closes (to match the character write '\[' in single quotes or "\\[" in double quotes), fails config load. With no
   key at all the lint `non_concept_unlisted` is silent.
+- `[bundle] access` -- `"read"`, the only value, in a bundle's own `okfit.toml`: every other project that mounts the bundle gets it read-only and cannot raise that, nor by declaring a directory inside or around it; the repository that holds it is not affected. Anywhere else (a user-level or local config, or a config whose `[bundle] path` is another directory) it does nothing and is `config-misplaced-key`.
 - `[profiles]` -- `allow_code` (boolean, default `false`): whether okfit may import
   the code of a profile named by `[bundle.profile]` `path` or `package`. It runs
   only when the project file or `okfit.local.toml` says `true`; `false` in either
@@ -162,7 +163,9 @@ validation on the file without any further setup.
   | `shape_section_duplicate` | `warn` |
   | `shape_lead_missing` | `warn` |
   | `shape_section_words` | `warn` |
+  | `hard_wrapped_paragraph` | `off` |
   | `override_unmatched` | `warn` |
+  | `path_hidden_character` | `warn` |
   | `suppression_unused` | `warn` |
   | `suppression_invalid` | `warn` |
 
@@ -170,7 +173,10 @@ validation on the file without any further setup.
   `shape_section_words` is not checked yet. The software-project profile
   sets the other six to `off`. `override_unmatched` reports a glob
   in an override's `files` that matches no file of the bundle, and an override
-  with neither `files` nor `kinds`.
+  with neither `files` nor `kinds`. `path_hidden_character` reports a file or
+  directory name that holds a character a reader cannot see: rename it.
+
+  `hard_wrapped_paragraph` reports a paragraph broken over several source lines, in a bundle and in the files of `[markdown] files`; `okfit lint --fix` joins the lines where nothing is known to read them otherwise, and leaves the rest reported with no fix. A joined verified concept reads as changed.
 
   A comment in a file suppresses a lint finding there:
   `<!-- okfit-disable-next-line broken-links, markdown/line-length -- why -->`
@@ -212,7 +218,7 @@ validation on the file without any further setup.
   for a bundle at `.okf` write `.okf/**`.
 - `[markdown] files` and `exclude` -- globs from the project root of Markdown
   files outside every bundle that `okfit lint` also judges, by the markdown
-  rules only. Without `files` none is read. Only the project's own config may
+  rules and `hard_wrapped_paragraph` only. Without `files` none is read. Only the project's own config may
   set them; an override reaches the files with `kinds = ["file"]`.
 - `[markdown.rules.<id>]` -- the settings of one markdown rule, also allowed
   inside an override. The rules are markdownlint's, with its setting names

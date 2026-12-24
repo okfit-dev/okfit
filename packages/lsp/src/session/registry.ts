@@ -14,8 +14,8 @@ import type {
 } from "@okfit/engine";
 import { bundleForPath, describeFolderError, referenceContextFor, untrustedLine } from "@okfit/engine";
 import type { GitHistory } from "@okfit/profiles";
-import type { Duration } from "effect";
-import { Context, Effect, Equal, Exit, FileSystem, Option, Path, Ref, Scope } from "effect";
+import type { Duration, FileSystem } from "effect";
+import { Context, Effect, Equal, Exit, Fiber, Option, Path, Queue, Ref, Scope, Semaphore } from "effect";
 import type { Digest } from "effect/crypto";
 import { logLine } from "../internal/logLine.js";
 import { holdingRoot, isConfigFileName, isUnder } from "../internal/paths.js";
@@ -23,7 +23,7 @@ import type { Scheduler } from "./scheduler.js";
 import { makeScheduler } from "./scheduler.js";
 import type { Seen, Serving } from "./serving.js";
 import { isOwn, seenIn, servingOf } from "./serving.js";
-import type { RootSession, WindowEngine } from "./window.js";
+import type { FoldersOutcome, RootSession, WindowEngine } from "./window.js";
 import { makeWindowEngine } from "./window.js";
 
 /**
@@ -115,6 +115,16 @@ export interface SessionLookup {
 }
 
 /**
+ * What resolving a folder again came to: what it resolves to now, and the fresh handles that installed.
+ *
+ * @public
+ */
+export interface Refreshed {
+	readonly resolution: SetResolution;
+	readonly changed: ReadonlyArray<SessionHandle>;
+}
+
+/**
  * The registry a protocol handler drives: workspace folders in, one session
  * per served bundle root out. Folder set changes never install a session
  * eagerly; a session is installed the first time `sessionFor` (or `warm`) meets
@@ -151,18 +161,29 @@ export interface SessionRegistryShape {
 	 * folder no longer serves is released (the last folder releasing one disposes it), and nothing new is installed, but
 	 * for a folder that recovers from a failed resolution, whose bundles are served again.
 	 */
-	readonly refreshFolder: (
-		folder: string,
-	) => Effect.Effect<{ readonly resolution: SetResolution; readonly changed: ReadonlyArray<SessionHandle> }>;
+	readonly refreshFolder: (folder: string) => Effect.Effect<Refreshed>;
+	/** `refreshFolder` for each of `folders`, in one event: they wait for their files together. */
+	readonly refreshFolders: (folders: ReadonlyArray<string>) => Effect.Effect<ReadonlyMap<string, Refreshed>>;
 	/**
-	 * `refreshFolder` for one of the folders still serving `handle`'s root (the one the handle was installed for may be
-	 * gone). `None` when the handle's root is no longer live or no folder holds it. A full revalidate calls it first.
+	 * Resolves again, in one event, the folders whose files could not be read in time the last time they were asked for,
+	 * and answers every folder that still cannot be. The roots of each that can be now are scheduled for a full
+	 * revalidate, changed or not: the ones asked for meanwhile were passed over. A folder whose read ran over three times
+	 * more in a row is left alone, until `allowRetries` names it or something else reads it in time.
 	 */
-	readonly refreshRoot: (
-		handle: SessionHandle,
-	) => Effect.Effect<
-		Option.Option<{ readonly resolution: SetResolution; readonly changed: ReadonlyArray<SessionHandle> }>
-	>;
+	readonly refreshStalled: Effect.Effect<ReadonlyArray<string>>;
+	/**
+	 * A user or file event asks for the workspace folders over `path`, or for every folder without one: `refreshStalled`
+	 * may read each three more times. Reads nothing itself. The event calls it before it resolves them; a request that a
+	 * client sends by itself is no such event.
+	 */
+	readonly allowRetries: (path?: string) => Effect.Effect<void>;
+	/**
+	 * `refreshFolder` for the folder that decides `handle`'s root now (the one the handle was installed for may be gone),
+	 * and, when its files could not be read in time, for the others that serve the root. `None` when the root is no longer
+	 * live or no folder holds it, and when none of them could be read: the bundle is most likely behind the same stalled
+	 * disk, and what it last published stands. A full revalidate calls it first.
+	 */
+	readonly refreshRoot: (handle: SessionHandle) => Effect.Effect<Option.Option<Refreshed>>;
 	/**
 	 * Config files changed or vanished on disk: every path in `paths` that is named like a config file or is on the
 	 * window's record of config files goes to the window as one event, and every folder the window has resolved is
@@ -189,8 +210,11 @@ export interface SessionRegistryShape {
 	 * is gone from disk, or one it holds as not mounted is there, and a changed path is at, under or above it.
 	 */
 	readonly moved: (paths: ReadonlyArray<string>) => Effect.Effect<ReadonlyArray<string>>;
-	/** Resolves `folder`'s set and installs a session for every present bundle that has none; answers every live session of the set. */
-	readonly warm: (folder: string) => Effect.Effect<ReadonlyArray<SessionHandle>>;
+	/**
+	 * Resolves the sets of `folders`, in one event, and installs a session for every present bundle that has none; answers
+	 * every live session of the sets.
+	 */
+	readonly warm: (...folders: ReadonlyArray<string>) => Effect.Effect<ReadonlyArray<SessionHandle>>;
 	/**
 	 * What the named references of `handle`'s bundle resolve against: its own declared roots and the bundles of its
 	 * folder's set, as each was last loaded (a bundle no session has loaded yet is read from disk). `None` when the
@@ -233,7 +257,9 @@ export interface SessionRegistryOptions {
 	readonly resolveSet?: (folder: string) => Effect.Effect<SetResolution>;
 	/**
 	 * Called after every resolution of a folder's set, resolved or failed, with the config files the window holds a
-	 * rejection of (the set report is published from it).
+	 * rejection of (the set report is published from it). Called too for a folder that was not resolved again, with the
+	 * resolution it already had, when a rejection it shows appeared, changed or went because another folder was resolved
+	 * or removed. One call at a time, and none for a folder after `onFolderDropped`.
 	 */
 	readonly onResolve?: (
 		folder: string,
@@ -246,11 +272,23 @@ export interface SessionRegistryOptions {
 	 * folder's first resolution, nor for its removal.
 	 */
 	readonly onSetChanged?: (folder: string) => Effect.Effect<void>;
+	/**
+	 * Called when the files a folder's set is resolved from could not be read in time (`CONFIG_READ_LIMIT`), once until they
+	 * can be read again. `kept` is whether the folder is still served from what it last resolved to; one that never
+	 * resolved serves nothing.
+	 */
+	readonly onStalled?: (folder: string, kept: boolean) => Effect.Effect<void>;
+	/**
+	 * Called when a read that ran over `CONFIG_READ_LIMIT` has ended, at least once after the last of several that end
+	 * together, so a folder that `onStalled` named can be read again: the caller runs `refreshStalled` in its turn, which
+	 * limits how often a folder that is always late is read.
+	 */
+	readonly onLateReadEnd?: Effect.Effect<void>;
 	/** Called when a workspace folder is dropped (its set report is cleared from it). */
 	readonly onFolderDropped?: (folder: string) => Effect.Effect<void>;
 	/**
 	 * Called with the fresh handle a root gets when a resolution changes its entry (and with the handles of a folder
-	 * that recovers from a failed resolution), after it is installed and before its full revalidate is scheduled. The
+	 * that recovers from a failed resolution, or that can be read again after `onStalled`), after it is installed and before its full revalidate is scheduled. The
 	 * old handle is never disposed; nothing is cleared.
 	 */
 	readonly onEntryChanged?: (handle: SessionHandle) => Effect.Effect<void>;
@@ -265,6 +303,9 @@ export interface SessionRegistryOptions {
  */
 export type SessionRegistryServices =
 	FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git | GitHistory | Digest.Digest | ProfileResolver;
+
+/** How many times in a row a folder whose files are read too slowly is resolved again with no user or file event. */
+const MOST_RETRIES = 3;
 
 /** A live handle and the scope that owns its scheduler. */
 interface Built {
@@ -281,9 +322,58 @@ interface RootEntry extends Built {
 	readonly serving: Serving;
 }
 
-/** The registry's whole state: the workspace folders, each with its place in their order, and the live roots. */
+/** What a folder last resolved to, and the number of the answer it is from: a higher one is of a later event. */
+interface Settled {
+	readonly sequence: number;
+	/** Whether the folder's files could not be read in time, so `resolution` is what it had, or a failure that says so. */
+	readonly stalled: boolean;
+	readonly resolution: SetResolution;
+}
+
+/** One answer of the window (or of a test's `resolveSet`) for a folder. */
+interface Answer extends Settled {
+	/** Whether a read of the folder's files ran over for this answer, and not for one before it. */
+	readonly overran: boolean;
+	/** How many late reads had ended when the answer was asked for. */
+	readonly ended: number;
+	/** The folder's place when the answer was asked for: `undefined` when the registry did not hold the folder. */
+	readonly place: number | undefined;
+}
+
+/** An answer the registry took, or found overtaken by a later event's. */
+interface Recorded {
+	readonly _tag: "Recorded";
+	/** What is in force for the folder now. */
+	readonly resolution: SetResolution;
+	/** Whether the folder had failed until this answer. */
+	readonly wasFailed: boolean;
+	/** Whether the answer changed which bundles the folder holds, or their state. */
+	readonly setChanged: boolean;
+}
+
+/** What recording an answer came to: see `record`. */
+type Recording = { readonly _tag: "Gone" | "Returned" } | Recorded;
+
+/** What a folder was resolved to; `held` is whether the registry still holds it. */
+interface ResolvedFolder {
+	readonly held: boolean;
+	readonly resolution: SetResolution;
+	readonly wasFailed: boolean;
+}
+
+/** The answers of `taken` that were recorded. */
+const recordedOf = (taken: ReadonlyMap<string, Recording>): ReadonlyMap<string, Recorded> =>
+	new Map([...taken].flatMap(([folder, recording]) => (recording._tag === "Recorded" ? [[folder, recording]] : [])));
+
+/**
+ * The registry's whole state: the workspace folders, each with its place in their order, what each last resolved to, and
+ * the live roots.
+ */
 interface State {
 	readonly folders: ReadonlyMap<string, number>;
+	/** The place the next folder takes. None is taken twice, so a folder that was removed and added again has a new one. */
+	readonly nextPlace: number;
+	readonly settled: ReadonlyMap<string, Settled>;
 	readonly roots: ReadonlyMap<string, RootEntry>;
 }
 
@@ -292,6 +382,15 @@ const servingIn = (order: State["folders"], seen: Iterable<Seen>): Serving | und
 	const place = ({ folder }: Seen): number => order.get(folder) ?? Number.POSITIVE_INFINITY;
 	const [first, ...rest] = [...seen].sort((a, b) => (place(a) < place(b) ? -1 : place(a) > place(b) ? 1 : 0));
 	return first === undefined ? undefined : servingOf([first, ...rest]);
+};
+
+/** What `folder` sees of `root` as it last resolved; `undefined` when it does not serve the root. */
+const seesNow = (current: State, folder: string, root: string): Seen | undefined => {
+	const resolution = current.settled.get(folder)?.resolution;
+	if (resolution?._tag !== "Resolved") return undefined;
+	const { set } = resolution;
+	const entry = set.bundles.find((candidate) => servable(set, candidate) && candidate.root === root);
+	return entry === undefined ? undefined : seenIn(folder, set, entry);
 };
 
 /** What a change of entry compares: every entry field the handle is installed from or the editor enforces. */
@@ -305,6 +404,9 @@ const fingerprint = ({ entry, own }: Seen): string =>
 		entry.configPath ?? null,
 		entry.access,
 		entry.readOnlyBy ?? [],
+		entry.readOnlyTable ?? false,
+		entry.ceiling ?? null,
+		entry.ceilingRoot ?? null,
 		Option.getOrNull(entry.checkout),
 		entry.profileName,
 		entry.state,
@@ -425,6 +527,10 @@ const configFilesOf = (resolution: SetResolution | undefined): ReadonlyArray<str
 	];
 };
 
+/** Whether a folder's set report shows the rejection of `file`: it is under the folder, or its set or failure names it. */
+const showsRejectionOf = (folder: string, resolution: SetResolution, file: string): boolean =>
+	isUnder(folder, file) || configFilesOf(resolution).includes(file);
+
 /**
  * Builds a {@link SessionRegistryShape}: bookkeeping over one window engine. Workspace folders map onto one handle per
  * served bundle root, lazily. Each folder's whole bundle set is resolved by the window (own bundle, mounted bundles, a
@@ -455,34 +561,45 @@ export const makeSessionRegistry = (
 		// signatures; only the window and reading a bundle need these services.
 		const context = yield* Effect.context<SessionRegistryServices>();
 		const pathService = yield* Path.Path;
-		const fs = yield* FileSystem.FileSystem;
-		const window: WindowEngine = yield* makeWindowEngine();
-		const state = yield* Ref.make<State>({ folders: new Map(), roots: new Map() });
+		const registryScope = yield* Scope.Scope;
+		/** How many reads that ran over have ended, and the word that one did. */
+		let ended = 0;
+		const lateReads = yield* Queue.sliding<void>(1);
+		/**
+		 * How many reads of each stalled folder ran over in a row, since it was last read in time or an event asked for it.
+		 * The first is the one that a retry follows, whoever asked for it.
+		 */
+		const overruns = new Map<string, number>();
+		const window: WindowEngine = yield* makeWindowEngine({
+			onLateReadEnd: () => {
+				ended++;
+				Queue.offerUnsafe(lateReads, undefined);
+			},
+		});
+		yield* Effect.forkScoped(
+			Effect.forever(Effect.andThen(Queue.take(lateReads), options.onLateReadEnd ?? Effect.void)),
+		);
+		const state = yield* Ref.make<State>({ folders: new Map(), nextPlace: 0, settled: new Map(), roots: new Map() });
 		/** The last failure logged per folder; cleared when the folder resolves or is removed. */
 		const lastLogged = yield* Ref.make<ReadonlyMap<string, string>>(new Map());
 		/** What each folder last resolved to: the sets that references and the set report are read from. */
-		const resolutions = yield* Ref.make<ReadonlyMap<string, SetResolution>>(new Map());
+		const resolutions: Effect.Effect<ReadonlyMap<string, SetResolution>> = Effect.map(
+			Ref.get(state),
+			({ settled }) => new Map([...settled].map(([folder, { resolution }]) => [folder, resolution] as const)),
+		);
 
-		/** The folders whose last set resolution failed. */
-		const failedFolders = yield* Ref.make<ReadonlySet<string>>(new Set());
-		const withoutMember = (set: ReadonlySet<string>, member: string): ReadonlySet<string> => {
-			if (!set.has(member)) return set;
-			const next = new Set(set);
-			next.delete(member);
-			return next;
-		};
+		/** The folders whose files could not be read in time when they were last asked for. */
+		const stalledNow = ({ settled }: State): ReadonlySet<string> =>
+			new Set([...settled].flatMap(([folder, last]) => (last.stalled ? [folder] : [])));
 
-		/** Forgets the last failure logged for `folder` and its failed mark (the folder resolved, or was removed). */
+		/** Forgets the last failure logged for `folder` (the folder resolved, or was removed). */
 		const forgetLogged = (folder: string): Effect.Effect<void> =>
-			Effect.andThen(
-				Ref.update(lastLogged, (map) => {
-					if (!map.has(folder)) return map;
-					const next = new Map(map);
-					next.delete(folder);
-					return next;
-				}),
-				Ref.update(failedFolders, (set) => withoutMember(set, folder)),
-			);
+			Ref.update(lastLogged, (map) => {
+				if (!map.has(folder)) return map;
+				const next = new Map(map);
+				next.delete(folder);
+				return next;
+			});
 
 		/** Logs `message` as a warning unless it is the last one logged for `folder`. */
 		const logOnce = (folder: string, message: string): Effect.Effect<void> =>
@@ -556,53 +673,236 @@ export const makeSessionRegistry = (
 			return { entry: { ...old, handle, folders, serving }, changed: [handle] };
 		};
 
+		/** Numbers the answers of a test's `resolveSet`, each from when it was asked for. */
+		let asked = 0;
 		/** Resolves `folder` through the window (or the test's `resolveSet`); records nothing. */
-		const resolveOnly = (folder: string): Effect.Effect<SetResolution> =>
-			options.resolveSet !== undefined
-				? options.resolveSet(folder)
-				: Effect.flatMap(Ref.get(state), ({ folders }) =>
-						Effect.map(window.resolve(folder, folders.get(folder)), ({ state: resolved }) => resolutionOf(resolved)),
-					);
-
-		/** Whether the registry still holds `folder`: one removed while its resolution ran leaves and installs nothing. */
-		const stillHeld = (folder: string): Effect.Effect<boolean> =>
-			Effect.map(Ref.get(state), (current) => current.folders.has(folder));
+		const resolveOnly = (folder: string): Effect.Effect<Answer> =>
+			Effect.flatMap(Ref.get(state), ({ folders }) => {
+				const place = folders.get(folder);
+				const before = ended;
+				if (options.resolveSet !== undefined) {
+					const sequence = ++asked;
+					return Effect.map(options.resolveSet(folder), (resolution) => ({
+						sequence,
+						place,
+						stalled: false,
+						overran: false,
+						ended: before,
+						resolution,
+					}));
+				}
+				return Effect.map(window.resolve(folder, place), ({ sequence, stalled, overran, state: resolved }) => ({
+					sequence,
+					place,
+					stalled,
+					overran,
+					ended: before,
+					resolution: resolutionOf(resolved),
+				}));
+			});
 
 		/**
-		 * What a resolution leaves behind: the log line of a failure, the failed mark, the set and the set report. A folder the
-		 * registry no longer holds (removed while its resolution ran) leaves nothing behind, and is taken out of the window
-		 * again, since that resolution may have put it back after the removal.
+		 * Takes a folder the registry dropped out of the window, unless the registry holds it again by then. On a fiber of the
+		 * registry's own: a request that is cancelled while the removal waits its turn does not leave the folder in the window.
 		 */
-		const record = (folder: string, resolution: SetResolution): Effect.Effect<void> =>
+		const leaveWindow = (folder: string): Effect.Effect<void> =>
+			Effect.flatMap(
+				Effect.forkIn(
+					window.remove(
+						folder,
+						Effect.map(Ref.get(state), ({ folders }) => folders.has(folder)),
+					),
+					registryScope,
+					{ startImmediately: true },
+				),
+				Fiber.join,
+			);
+
+		/** Held while set reports are published or cleared, so of two of one folder the later is the newer. */
+		const publishTurn = yield* Semaphore.make(1);
+		/** The rejection of each config file, as text, that the published set reports were made from. */
+		let reported: ReadonlyMap<string, string> = new Map();
+		/**
+		 * Publishes the set report of each of `named`, and first that of every other folder which shows a rejection that
+		 * appeared, changed or went since the last call: what one folder comes to decides whether the file it shares with
+		 * another has a rejection to show. The rejections are read once for all of them. An event that commits meanwhile
+		 * publishes what it moved when its own turn comes.
+		 */
+		const publishSets = (named: ReadonlyArray<string>): Effect.Effect<void> => {
+			const { onResolve } = options;
+			if (onResolve === undefined) return Effect.void;
+			return Effect.uninterruptible(
+				publishTurn.withPermit(
+					Effect.gen(function* () {
+						const rejections = yield* window.rejections();
+						const now = new Map(
+							[...Map.groupBy(rejections, ({ file }) => file)].map(
+								([file, held]) => [file, JSON.stringify(held)] as const,
+							),
+						);
+						const moved = [...new Set([...reported.keys(), ...now.keys()])].filter(
+							(file) => reported.get(file) !== now.get(file),
+						);
+						reported = now;
+						const others = [...(yield* resolutions)].flatMap(([folder, resolution]) =>
+							!named.includes(folder) && moved.some((file) => showsRejectionOf(folder, resolution, file))
+								? [folder]
+								: [],
+						);
+						for (const folder of [...others, ...named]) {
+							const resolution = (yield* resolutions).get(folder);
+							// The folder was dropped meanwhile: its report is cleared in the next turn, or was in the last.
+							if (resolution !== undefined) yield* onResolve(folder, resolution, rejections);
+						}
+					}),
+				),
+			);
+		};
+
+		/**
+		 * Records an answer: the set the folder is served from, and the log line of a failure. It is taken in one step, so an
+		 * answer that a later event's overtook changes nothing. `report` says what was recorded.
+		 *
+		 * `Gone`: the registry no longer holds the folder (removed while its resolution ran). It leaves nothing behind, and
+		 * is taken out of the window again, since that resolution may have put it back after the removal. `Returned`: the
+		 * folder was removed and added again meanwhile, so the answer is about a folder the window may have dropped since:
+		 * nothing is recorded, and the folder is to be resolved for its new place.
+		 */
+		const record = (folder: string, answer: Answer): Effect.Effect<Recording> =>
 			Effect.gen(function* () {
-				if (!(yield* stillHeld(folder))) {
-					yield* window.remove(folder);
-					return;
+				const { resolution } = answer;
+				const taken = yield* Ref.modify(
+					state,
+					(
+						current,
+					): readonly [
+						(
+							| { readonly _tag: "Gone" | "Returned" }
+							| { readonly _tag: "Overtaken"; readonly by: SetResolution }
+							| { readonly _tag: "Taken"; readonly before: Settled | undefined }
+						),
+						State,
+					] => {
+						if (!current.folders.has(folder)) return [{ _tag: "Gone" }, current];
+						if (current.folders.get(folder) !== answer.place) return [{ _tag: "Returned" }, current];
+						const before = current.settled.get(folder);
+						if (before !== undefined && before.sequence > answer.sequence) {
+							return [{ _tag: "Overtaken", by: before.resolution }, current];
+						}
+						const { sequence, stalled } = answer;
+						const settled = new Map(current.settled).set(folder, { sequence, stalled, resolution });
+						return [
+							{ _tag: "Taken", before },
+							{ ...current, settled },
+						];
+					},
+				);
+				if (taken._tag === "Overtaken") {
+					return { _tag: "Recorded", resolution: taken.by, wasFailed: false, setChanged: false };
+				}
+				if (taken._tag !== "Taken") {
+					if (taken._tag === "Gone") yield* leaveWindow(folder);
+					return { _tag: taken._tag };
 				}
 				if (resolution._tag === "Resolved") {
 					yield* forgetLogged(folder);
 				} else {
 					yield* logOnce(folder, `okfit-lsp: bundle set for ${folder}: ${resolution.message}`);
-					yield* Ref.update(failedFolders, (set) => new Set(set).add(folder));
 				}
-				// One step, so of two resolutions that found the same change only the first reports it.
-				const setChanged = yield* Ref.modify(
-					resolutions,
-					(map): readonly [boolean, ReadonlyMap<string, SetResolution>] => {
-						const before = map.get(folder);
-						return [
-							before !== undefined && outlineOf(before) !== outlineOf(resolution),
-							new Map(map).set(folder, resolution),
-						];
-					},
-				);
-				if (options.onResolve !== undefined) yield* options.onResolve(folder, resolution, yield* window.rejections());
-				if (setChanged && options.onSetChanged !== undefined) yield* options.onSetChanged(folder);
+				if (!answer.stalled) {
+					overruns.delete(folder);
+				} else {
+					// One answered at once waits for a read that is still to end, which counts even when an event came since.
+					const late = overruns.get(folder) ?? 0;
+					overruns.set(folder, answer.overran ? late + 1 : Math.max(late, 1));
+					// Said once, until the folder can be read again.
+					if (taken.before?.stalled !== true && options.onStalled !== undefined)
+						yield* options.onStalled(folder, resolution._tag === "Resolved");
+					// A late read that ended before this was on record found no such folder to resolve again.
+					if (answer.ended !== ended) yield* Queue.offer(lateReads, undefined);
+				}
+				const before = taken.before?.resolution;
+				return {
+					_tag: "Recorded",
+					resolution,
+					wasFailed: before?._tag === "Failed",
+					setChanged: before !== undefined && outlineOf(before) !== outlineOf(resolution),
+				};
 			});
 
-		/** Resolves `folder`'s set and records it; a failure is logged (once per distinct message). */
-		const resolveFolder = (folder: string): Effect.Effect<SetResolution> =>
-			Effect.tap(resolveOnly(folder), (resolution) => record(folder, resolution));
+		/** Publishes the set reports of what one event recorded, together, then says which sets it changed. */
+		const report = (recorded: ReadonlyMap<string, Recorded>): Effect.Effect<void> =>
+			Effect.gen(function* () {
+				yield* publishSets([...recorded.keys()]);
+				if (options.onSetChanged === undefined) return;
+				for (const [folder, { setChanged }] of recorded) if (setChanged) yield* options.onSetChanged(folder);
+			});
+
+		/**
+		 * Resolves `folder`'s set and records it; a failure is logged (once per distinct message). `held` is whether the
+		 * registry still holds the folder; one that was removed and added again meanwhile is resolved again.
+		 */
+		const resolveFolder = (folder: string): Effect.Effect<ResolvedFolder> =>
+			Effect.gen(function* () {
+				for (;;) {
+					const answer = yield* resolveOnly(folder);
+					const recorded = yield* record(folder, answer);
+					if (recorded._tag === "Recorded") {
+						yield* report(new Map([[folder, recorded]]));
+						return { held: true, ...recorded };
+					}
+					if (recorded._tag === "Gone") return { held: false, resolution: answer.resolution, wasFailed: false };
+				}
+			});
+
+		/**
+		 * Records what one event of the window came to for each of `places`, and publishes it together. A folder that was
+		 * stalled and that the event passed over is stalled still.
+		 */
+		const recordAll = (
+			places: ReadonlyMap<string, number | undefined>,
+			before: number,
+			outcome: FoldersOutcome,
+			passedOver: (folder: string) => boolean = () => false,
+		): Effect.Effect<ReadonlyMap<string, Recording>> =>
+			Effect.gen(function* () {
+				const taken = new Map<string, Recording>();
+				for (const [folder, place] of places) {
+					const now = outcome.states.get(folder);
+					if (now === undefined) continue;
+					const answer: Answer = {
+						sequence: outcome.sequence,
+						place,
+						stalled: outcome.stalled.has(folder) || passedOver(folder),
+						overran: outcome.overran.has(folder),
+						ended: before,
+						resolution: resolutionOf(now),
+					};
+					taken.set(folder, yield* record(folder, answer));
+				}
+				yield* report(recordedOf(taken));
+				return taken;
+			});
+
+		/** {@link resolveFolder} for several folders, in one event of the window, so they share one wait for their files. */
+		const resolveFolders = (folders: ReadonlyArray<string>): Effect.Effect<ReadonlyMap<string, ResolvedFolder>> =>
+			Effect.gen(function* () {
+				const resolved = new Map<string, ResolvedFolder>();
+				const current = yield* Ref.get(state);
+				const places = new Map(folders.map((folder) => [folder, current.folders.get(folder)] as const));
+				const together = places.size > 1 && options.resolveSet === undefined;
+				const before = ended;
+				const taken = together ? yield* recordAll(places, before, yield* window.resolveAll(places)) : undefined;
+				for (const folder of places.keys()) {
+					const recorded = taken?.get(folder);
+					// One on its own, or one that was removed and added again meanwhile, is resolved by itself.
+					resolved.set(
+						folder,
+						recorded?._tag === "Recorded" ? { held: true, ...recorded } : yield* resolveFolder(folder),
+					);
+				}
+				return resolved;
+			});
 
 		/** A handle and its scheduler from what the one folder that serves the root saw. */
 		const buildSession = (seen: Seen): Effect.Effect<Built> =>
@@ -642,7 +942,7 @@ export const makeSessionRegistry = (
 		 */
 		const moveRoot = (
 			root: string,
-			update: (folders: ReadonlyMap<string, Seen>, order: State["folders"]) => ReadonlyMap<string, Seen>,
+			update: (folders: ReadonlyMap<string, Seen>, current: State) => ReadonlyMap<string, Seen>,
 		): Effect.Effect<ReadonlyArray<SessionHandle>> =>
 			Effect.gen(function* () {
 				const { disposed, changed } = yield* Ref.modify(
@@ -655,7 +955,7 @@ export const makeSessionRegistry = (
 					] => {
 						const old = current.roots.get(root);
 						if (old === undefined) return [{ disposed: undefined, changed: [] }, current];
-						const next = served(old, current.folders, update(old.folders, current.folders));
+						const next = served(old, current.folders, update(old.folders, current));
 						const roots = new Map(current.roots);
 						if (next === undefined) roots.delete(root);
 						else roots.set(root, next.entry);
@@ -672,22 +972,21 @@ export const makeSessionRegistry = (
 			});
 
 		/**
-		 * Brings every live root in line with `resolution`: one the set no longer serves is released for `folder`, and any it
-		 * serves has what the folder sees of it now, whether or not the folder served it before (the engine counts a folder from
-		 * the resolution that reaches the root, and the two must follow the same one). Installs nothing new.
+		 * Brings every live root in line with what `folder` last resolved to: one its set no longer serves is released for the
+		 * folder, and any it serves has what the folder sees of it now, whether or not the folder served it before (the engine
+		 * counts a folder from the resolution that reaches the root, and the two must follow the same one). Each root is moved
+		 * by the resolution in force when it is, so two that run at once leave what the later one does. Installs nothing new.
 		 */
-		const reconcile = (folder: string, resolution: SetResolution): Effect.Effect<ReadonlyArray<SessionHandle>> =>
+		const reconcile = (folder: string): Effect.Effect<ReadonlyArray<SessionHandle>> =>
 			Effect.gen(function* () {
-				const set = resolution._tag === "Resolved" ? resolution.set : undefined;
 				const changed: Array<SessionHandle> = [];
-				for (const [root, { folders: serving }] of (yield* Ref.get(state)).roots) {
-					const next = set?.bundles.find((entry) => servable(set, entry) && entry.root === root);
-					const seen = set === undefined || next === undefined ? undefined : seenIn(folder, set, next);
+				for (const root of (yield* Ref.get(state)).roots.keys()) {
 					changed.push(
-						...(yield* moveRoot(root, (current, order) => {
-							// The folder was removed, or released the root, meanwhile: it is not put back.
-							if (!order.has(folder) || (serving.has(folder) && !current.has(folder))) return current;
-							const folders = new Map(current);
+						...(yield* moveRoot(root, (serving, current) => {
+							// Removed, or added again and not resolved yet: the folder has nothing to say of the root.
+							if (!current.settled.has(folder)) return serving;
+							const seen = seesNow(current, folder, root);
+							const folders = new Map(serving);
 							if (seen === undefined) folders.delete(folder);
 							else folders.set(folder, seen);
 							return folders;
@@ -698,33 +997,37 @@ export const makeSessionRegistry = (
 			});
 
 		/**
-		 * The live handle for `entry`'s root with `folder` attached, installing one when the root has none. `changed` holds
-		 * it when attaching the folder replaced the one before.
+		 * The live handle for `root` with `folder` attached, installing one when the root has none. `changed` holds it when
+		 * attaching the folder replaced the one before. The folder serves the root as it last resolved: a set that no longer
+		 * serves it, or a folder that is gone, attaches and installs nothing, and the handle is `undefined` when no other
+		 * folder serves the root.
 		 */
 		const ensure = (
 			folder: string,
-			set: BundleSet,
-			entry: BundleEntry,
-		): Effect.Effect<{ readonly handle: SessionHandle; readonly changed: ReadonlyArray<SessionHandle> }> =>
+			root: string,
+		): Effect.Effect<{
+			readonly handle: SessionHandle | undefined;
+			readonly changed: ReadonlyArray<SessionHandle>;
+		}> =>
 			Effect.gen(function* () {
-				const { root } = entry;
-				const seen = seenIn(folder, set, entry);
-				const attach = Effect.gen(function* () {
-					const changed = yield* moveRoot(root, (folders) => new Map(folders).set(folder, seen));
-					const live = (yield* Ref.get(state)).roots.get(root);
-					return live === undefined ? undefined : { handle: live.handle, changed };
-				});
 				for (;;) {
-					const attached = yield* attach;
-					if (attached !== undefined) return attached;
+					const changed = yield* moveRoot(root, (folders, current) => {
+						const seen = seesNow(current, folder, root);
+						return seen === undefined ? folders : new Map(folders).set(folder, seen);
+					});
+					const current = yield* Ref.get(state);
+					const live = current.roots.get(root);
+					if (live !== undefined) return { handle: live.handle, changed };
+					const seen = seesNow(current, folder, root);
+					if (seen === undefined) return { handle: undefined, changed };
 					const built = yield* buildSession(seen);
-					const installed = yield* Ref.modify(state, (current): readonly [boolean, State] => {
-						if (current.roots.has(root)) return [false, current];
+					const installed = yield* Ref.modify(state, (now): readonly [boolean, State] => {
+						// Another caller installed one, or the folder moved on, while this one was built.
+						if (now.roots.has(root) || now.settled.get(folder) !== current.settled.get(folder)) return [false, now];
 						const next = { ...built, folders: new Map([[folder, seen]]), serving: servingOf([seen]) };
-						return [true, { ...current, roots: new Map(current.roots).set(root, next) }];
+						return [true, { ...now, roots: new Map(now.roots).set(root, next) }];
 					});
 					if (installed) return { handle: built.handle, changed: [] };
-					// Another caller installed one meanwhile: join it.
 					yield* discard(built);
 				}
 			});
@@ -746,20 +1049,19 @@ export const makeSessionRegistry = (
 				let nearest: { readonly resolution: SetResolution; readonly choice: BundlePathChoice | undefined } | undefined;
 				let chosen: Extract<BundlePathChoice, { readonly _tag: "Chosen" }> | undefined;
 				const changed: Array<SessionHandle> = [];
-				for (const folder of foldersOver((yield* Ref.get(state)).folders.keys(), path)) {
-					const resolution = yield* resolveFolder(folder);
-					const isHeld = yield* stillHeld(folder);
+				const over = yield* resolveFolders([...foldersOver((yield* Ref.get(state)).folders.keys(), path)]);
+				for (const [folder, { resolution, held: isHeld }] of over) {
 					const choice =
 						isHeld && resolution._tag === "Resolved" ? bundleForPath(resolution.set, path, pathService) : undefined;
 					nearest ??= { resolution, choice };
 					if (!isHeld) continue;
-					changed.push(...(yield* reconcile(folder, resolution)));
+					changed.push(...(yield* reconcile(folder)));
 					if (resolution._tag === "Failed" || choice === undefined) continue;
 					if (choice._tag === "NotPresent" && chosen === undefined) yield* logNotPresent(folder, choice.entry);
 					if (choice._tag !== "Chosen") continue;
 					chosen ??= choice;
 					if (choice.entry.root === chosen.entry.root)
-						changed.push(...(yield* ensure(folder, resolution.set, choice.entry)).changed);
+						changed.push(...(yield* ensure(folder, choice.entry.root)).changed);
 				}
 				const live = chosen === undefined ? undefined : (yield* Ref.get(state)).roots.get(chosen.entry.root);
 				return {
@@ -801,10 +1103,10 @@ export const makeSessionRegistry = (
 			Effect.map(
 				Effect.forEach(
 					set.bundles.filter((entry) => servable(set, entry)),
-					(entry) => ensure(folder, set, entry),
+					(entry) => ensure(folder, entry.root),
 				),
 				(ensured) => ({
-					handles: ensured.map(({ handle }) => handle),
+					handles: ensured.flatMap(({ handle }) => (handle === undefined ? [] : [handle])),
 					changed: ensured.flatMap(({ changed }) => changed),
 				}),
 			);
@@ -832,14 +1134,51 @@ export const makeSessionRegistry = (
 				return recovered;
 			});
 
+		/** What follows once an answer for `folder` is recorded: its roots follow it, and a folder that had failed is served again. */
+		const follow = (
+			folder: string,
+			{ resolution, wasFailed }: Pick<Recorded, "resolution" | "wasFailed">,
+		): Effect.Effect<ReadonlyArray<SessionHandle>> =>
+			Effect.gen(function* () {
+				const changed = yield* reconcile(folder);
+				return [...changed, ...(yield* recover(folder, resolution, wasFailed, changed))];
+			});
+
+		const refreshFolders: SessionRegistryShape["refreshFolders"] = (folders) =>
+			Effect.gen(function* () {
+				const refreshed = new Map<string, Refreshed>();
+				for (const [folder, resolved] of yield* resolveFolders(folders)) {
+					const changed = resolved.held ? yield* follow(folder, resolved) : [];
+					refreshed.set(folder, { resolution: resolved.resolution, changed });
+				}
+				return refreshed;
+			});
+
 		const refreshFolder: SessionRegistryShape["refreshFolder"] = (folder) =>
 			Effect.gen(function* () {
-				const wasFailed = (yield* Ref.get(failedFolders)).has(folder);
-				const resolution = yield* resolveFolder(folder);
-				if (!(yield* stillHeld(folder))) return { resolution, changed: [] };
-				const changed = [...(yield* reconcile(folder, resolution))];
-				changed.push(...(yield* recover(folder, resolution, wasFailed, changed)));
-				return { resolution, changed };
+				const resolved = yield* resolveFolder(folder);
+				return { resolution: resolved.resolution, changed: resolved.held ? yield* follow(folder, resolved) : [] };
+			});
+
+		const refreshStalled: SessionRegistryShape["refreshStalled"] = Effect.gen(function* () {
+			const stalled = [...stalledNow(yield* Ref.get(state))];
+			const waiting = stalled.filter((folder) => (overruns.get(folder) ?? 0) <= MOST_RETRIES);
+			if (waiting.length === 0) return stalled;
+			const refreshed = yield* refreshFolders(waiting);
+			const current = yield* Ref.get(state);
+			const still = stalledNow(current);
+			const announced = new Set([...refreshed.values()].flatMap(({ changed }) => changed));
+			for (const { handle, folders } of current.roots.values()) {
+				if (announced.has(handle) || !waiting.some((folder) => folders.has(folder) && !still.has(folder))) continue;
+				yield* announce(handle);
+			}
+			return [...still];
+		});
+
+		const allowRetries: SessionRegistryShape["allowRetries"] = (path) =>
+			Effect.sync(() => {
+				if (path === undefined) overruns.clear();
+				else for (const folder of foldersOver(overruns.keys(), path)) overruns.delete(folder);
 			});
 
 		const refreshRoot: SessionRegistryShape["refreshRoot"] = (handle) =>
@@ -850,7 +1189,14 @@ export const makeSessionRegistry = (
 				// The folder that decides now, which may not be the one the handle was installed for.
 				const { folder } = live.serving.decides;
 				if (!current.folders.has(folder)) return Option.none();
-				return Option.some(yield* refreshFolder(folder));
+				const refreshed = yield* refreshFolder(folder);
+				if (!stalledNow(yield* Ref.get(state)).has(folder)) return Option.some(refreshed);
+				// The bundle can be read all the same: another folder that serves it may be on a disk that answers.
+				const others = [...live.folders.keys()].filter((other) => other !== folder);
+				if (others.length === 0) return Option.none();
+				const answers = yield* refreshFolders(others);
+				const still = stalledNow(yield* Ref.get(state));
+				return Option.fromNullishOr([...answers].find(([other]) => !still.has(other))?.[1]);
 			});
 
 		/** Every config file the window has on record: the rejected ones, the files of its loaded profiles, and those the folders' sets and failures name. */
@@ -858,7 +1204,7 @@ export const makeSessionRegistry = (
 			const known = new Set<string>();
 			for (const rejection of yield* window.rejections()) known.add(rejection.file);
 			for (const file of yield* window.profileFiles()) known.add(file);
-			for (const resolution of (yield* Ref.get(resolutions)).values()) {
+			for (const resolution of (yield* resolutions).values()) {
 				for (const file of configFilesOf(resolution)) known.add(file);
 			}
 			return known;
@@ -869,45 +1215,41 @@ export const makeSessionRegistry = (
 				const known = yield* configFilesOnRecord;
 				const events = [...new Set(paths)].filter((file) => isConfigFileName(file) || known.has(file));
 				if (events.length === 0) return;
-				const present: Array<string> = [];
-				const gone: Array<string> = [];
-				for (const file of events) {
-					// A file that cannot be told apart from a present one is read: the resolution says why it cannot be.
-					if (yield* Effect.orElseSucceed(fs.exists(file), () => true)) present.push(file);
-					else gone.push(file);
-				}
-				const outcome = yield* window.configChanged(present, gone);
+				// The engine looks for each file itself, within its limit, and takes one that is gone off its record.
+				// The folders as they are before the event: one that comes back during it is resolved when something asks for it.
+				const held = yield* Ref.get(state);
+				const { folders: watched } = held;
+				const waiting = stalledNow(held);
+				const before = ended;
+				const outcome = yield* window.configChanged(events, [], [...watched.keys()]);
+				// The event may concern another folder only, and then says nothing of one that is stalled.
+				const passedOver = (folder: string) => waiting.has(folder) && !outcome.folders.has(pathService.resolve(folder));
 				// Every folder the window has resolved is brought in line, not only those the event resolved to a new state:
 				// a rejection moves the set report of each folder whose set names the file, and a folder that kept its state
 				// has nothing to reconcile but still republishes.
-				for (const folder of (yield* Ref.get(state)).folders.keys()) {
-					let resolution: SetResolution | undefined;
-					if (options.resolveSet !== undefined) {
-						resolution = yield* options.resolveSet(folder);
-					} else {
-						const now =
-							outcome.folders.get(pathService.resolve(folder)) ?? Option.getOrUndefined(yield* window.folder(folder));
-						resolution = now === undefined ? undefined : resolutionOf(now);
-					}
-					if (resolution === undefined) continue;
-					const wasFailed = (yield* Ref.get(failedFolders)).has(folder);
-					yield* record(folder, resolution);
-					const changed = yield* reconcile(folder, resolution);
-					yield* recover(folder, resolution, wasFailed, changed);
+				let recorded: ReadonlyMap<string, Recorded>;
+				if (options.resolveSet === undefined) {
+					recorded = recordedOf(yield* recordAll(watched, before, outcome, passedOver));
+				} else {
+					const taken = new Map<string, Recording>();
+					for (const folder of watched.keys()) taken.set(folder, yield* record(folder, yield* resolveOnly(folder)));
+					recorded = recordedOf(taken);
+					yield* report(recorded);
 				}
+				for (const [folder, taken] of recorded) yield* follow(folder, taken);
 				if (options.onConfigAccepted === undefined || outcome.accepted.length === 0) return;
-				const held = yield* Ref.get(resolutions);
+				const resolved = yield* resolutions;
 				for (const entry of (yield* Ref.get(state)).roots.values()) {
 					const accepted = outcome.accepted.some((file) =>
 						[...entry.folders.keys()].some(
-							(folder) => isUnder(folder, file) || configFilesOf(held.get(folder)).includes(file),
+							(folder) => isUnder(folder, file) || configFilesOf(resolved.get(folder)).includes(file),
 						),
 					);
 					if (accepted) yield* options.onConfigAccepted(entry.handle);
 				}
 			});
 
-		const mountPaths: SessionRegistryShape["mountPaths"] = Effect.map(Ref.get(resolutions), (map) => [
+		const mountPaths: SessionRegistryShape["mountPaths"] = Effect.map(resolutions, (map) => [
 			...new Set(
 				[...map.values()]
 					.flatMap((resolution) => (resolution._tag === "Failed" ? [] : mountTurnsOf(pathService, resolution.set)))
@@ -918,33 +1260,46 @@ export const makeSessionRegistry = (
 
 		const moved: SessionRegistryShape["moved"] = (paths) =>
 			Effect.gen(function* () {
-				const found: Array<string> = [];
-				for (const [folder, resolution] of yield* Ref.get(resolutions)) {
-					for (const { path, state } of placesOf(resolution)) {
-						if (state === "invalid" || !paths.some((changed) => isUnder(path, changed) || isUnder(changed, path)))
-							continue;
-						// A path that cannot be asked about is taken as unchanged: the next full revalidate resolves the folder anyway.
-						const present = state === "present";
-						if ((yield* Effect.orElseSucceed(fs.exists(path), () => present)) === present) continue;
-						found.push(folder);
-						break;
-					}
+				const current = yield* Ref.get(state);
+				/** What each folder holds where something changed. */
+				const held = new Map<string, ReadonlyArray<{ readonly path: string; readonly present: boolean }>>();
+				for (const [folder, { stalled, resolution }] of current.settled) {
+					// What it holds may be on the disk that did not answer: the next event that resolves it says what is there.
+					if (stalled) continue;
+					const places = placesOf(resolution).filter(
+						({ path, state }) =>
+							state !== "invalid" && paths.some((changed) => isUnder(path, changed) || isUnder(changed, path)),
+					);
+					held.set(
+						folder,
+						places.map(({ path, state }) => ({ path, present: state === "present" })),
+					);
 				}
-				return found;
+				const asked = new Set([...held.values()].flatMap((places) => places.map(({ path }) => path)));
+				if (asked.size === 0) return [];
+				// A path that cannot be asked about, or not in time, is taken as unchanged: the next full revalidate resolves the
+				// folder anyway.
+				const there = yield* window.present([...asked]);
+				return [...held].flatMap(([folder, places]) =>
+					places.some(({ path, present }) => (there.get(path) ?? present) !== present) ? [folder] : [],
+				);
 			});
 
-		const warm = (folder: string): Effect.Effect<ReadonlyArray<SessionHandle>> =>
+		const warm: SessionRegistryShape["warm"] = (...folders) =>
 			Effect.gen(function* () {
-				const resolution = yield* resolveFolder(folder);
-				if (!(yield* stillHeld(folder))) return [];
-				yield* reconcile(folder, resolution);
-				return resolution._tag === "Failed" ? [] : (yield* warmSet(folder, resolution.set)).handles;
+				const warmed: Array<SessionHandle> = [];
+				for (const [folder, { resolution, held }] of yield* resolveFolders(folders)) {
+					if (!held) continue;
+					yield* reconcile(folder);
+					if (resolution._tag === "Resolved") warmed.push(...(yield* warmSet(folder, resolution.set)).handles);
+				}
+				return warmed;
 			});
 
 		const referenceContext: SessionRegistryShape["referenceContext"] = (handle) =>
 			Effect.gen(function* () {
 				const live = (yield* Ref.get(state)).roots;
-				const held = yield* Ref.get(resolutions);
+				const held = yield* resolutions;
 				// The set of the folder that decides the root now, which may not be the one the handle was installed for.
 				const resolution = [live.get(handle.bundleRoot)?.serving.decides.folder ?? handle.folder]
 					.map((folder) => held.get(folder))
@@ -985,7 +1340,11 @@ export const makeSessionRegistry = (
 					] => {
 						const dropped = [...removed(current)].filter((folder) => current.folders.has(folder));
 						const folders = new Map(current.folders);
-						for (const folder of dropped) folders.delete(folder);
+						const settled = new Map(current.settled);
+						for (const folder of dropped) {
+							folders.delete(folder);
+							settled.delete(folder);
+						}
 						const roots = new Map(current.roots);
 						const disposed: Array<RootEntry> = [];
 						const changed: Array<SessionHandle> = [];
@@ -1004,22 +1363,20 @@ export const makeSessionRegistry = (
 						}
 						return [
 							{ dropped, disposed, changed },
-							{ folders, roots },
+							{ ...current, folders, settled, roots },
 						];
 					},
 				);
 				yield* syncShared;
 				yield* Effect.forEach(disposed, disposeEntry, { discard: true });
 				yield* Effect.forEach(dropped, forgetLogged, { discard: true });
-				yield* Ref.update(resolutions, (map) => {
-					const next = new Map(map);
-					for (const folder of dropped) next.delete(folder);
-					return next;
-				});
-				if (forgetInWindow) yield* Effect.forEach(dropped, (folder) => window.remove(folder), { discard: true });
+				for (const folder of dropped) overruns.delete(folder);
+				if (forgetInWindow) yield* Effect.forEach(dropped, leaveWindow, { discard: true });
 				if (options.onFolderDropped !== undefined) {
-					yield* Effect.forEach(dropped, options.onFolderDropped, { discard: true });
+					yield* publishTurn.withPermit(Effect.forEach(dropped, options.onFolderDropped, { discard: true }));
 				}
+				// A folder that failed on a config file kept the others that hold it from showing its rejection.
+				if (forgetInWindow) yield* publishSets([]);
 				// Last: the window has forgotten the folders, so a revalidate reads each root as the folder that decides now does.
 				yield* Effect.forEach(changed, announce, { discard: true });
 			});
@@ -1027,10 +1384,9 @@ export const makeSessionRegistry = (
 		const addFolders = (added: ReadonlyArray<string>): Effect.Effect<void> =>
 			Ref.update(state, (current) => {
 				const folders = new Map(current.folders);
-				// A place is never taken again, so the folders keep their order whichever of them go.
-				let place = Math.max(-1, ...folders.values());
-				for (const folder of added) if (!folders.has(folder)) folders.set(folder, ++place);
-				return { ...current, folders };
+				let { nextPlace } = current;
+				for (const folder of added) if (!folders.has(folder)) folders.set(folder, nextPlace++);
+				return { ...current, folders, nextPlace };
 			});
 
 		const setFolders = (next: ReadonlyArray<string>): Effect.Effect<void> => {
@@ -1051,8 +1407,7 @@ export const makeSessionRegistry = (
 			...current.folders.keys(),
 		]);
 
-		// The window is disposed with this scope: its folders need not be taken out of it one by one, and a folder
-		// operation stuck on a hung read must not hold the shutdown.
+		// The window is disposed with this scope: its folders need not be taken out of it one by one.
 		yield* Effect.addFinalizer(() => dropFolders((current) => current.folders.keys(), false));
 
 		return {
@@ -1064,13 +1419,18 @@ export const makeSessionRegistry = (
 			sessions,
 			folders,
 			refreshFolder,
+			refreshFolders,
+			refreshStalled,
+			allowRetries,
 			refreshRoot,
 			configChanged,
 			mountPaths,
 			moved,
 			warm,
 			referenceContext,
-			failed: Effect.map(Ref.get(failedFolders), (set) => [...set]),
+			failed: Effect.map(resolutions, (held) =>
+				[...held].flatMap(([folder, { _tag }]) => (_tag === "Failed" ? [folder] : [])),
+			),
 			profileFiles: window.profileFiles(),
 		};
 	});

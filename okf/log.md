@@ -33,6 +33,16 @@
 * Updated An unknown status is not current knowledge
 * Updated Exit codes are a fixed six-value total order
 * Updated stale --verify rolls stale_after forward, and plain verify never does
+* Updated The language server keeps serving from the last good config, and the CLI and the MCP server fail on a config that does not load
+* Updated Profile code also needs a grant the user made on this machine, and an agent cannot make one
+* Updated Profile code runs only where the consumer's own config lets it, and false wins
+* Updated The profile contract
+* Updated Agent plugin hooks contract
+* Updated An @okfit/lsp language server and a VS Code extension over the shared engine
+* Updated Workspace
+* Updated A PreToolUse guard denies agent writes into a read-only checkout, from a bundled Node script that caches the CLI's answer
+* Updated Access is read or read-write, and okfit's own writers refuse a read-only bundle
+* Updated Agent plugin hooks contract
 
 ## 2026-12-23
 

@@ -247,6 +247,17 @@ export interface EngineOutcome {
 	readonly decoded: ReadonlyArray<string>;
 	/** The folders this event resolved to a new state, by folder key. A folder that kept its state is absent. */
 	readonly folders: ReadonlyMap<string, FolderState>;
+	/**
+	 * The folders, by key, whose files this event could not read within `EngineOptions.configReadLimit`. Such a folder
+	 * keeps the state it had, and one that had none is `Failed`. Nothing of that read is recorded, however late it ends;
+	 * the next event that resolves the folder reads it again. Always empty without a limit.
+	 */
+	readonly stalled: ReadonlyArray<string>;
+	/**
+	 * Those of `stalled` whose read ran over during this event. The event waited for none of the others: a read of theirs
+	 * was still under way when it began, or it had no room or no time left to start one.
+	 */
+	readonly overran: ReadonlyArray<string>;
 }
 
 /**

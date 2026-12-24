@@ -25,6 +25,8 @@ import {
 import { computationMissingFindings } from "./internal/checks/computation.js";
 import { configOkfVersionStaleFindings, configUnknownKeyFindings } from "./internal/checks/config.js";
 import { footnoteSourceUnknownFindings, footnoteUndefinedFindings } from "./internal/checks/footnotes.js";
+import { HARD_WRAPPED_CODE, hardWrapFindings } from "./internal/checks/hardWrap.js";
+import { hiddenPathFindings } from "./internal/checks/hiddenPaths.js";
 import { LOAD_DOCUMENT_CODES, LOAD_WALK_CODES, loadFindings } from "./internal/checks/load.js";
 import type { Located } from "./internal/checks/located.js";
 import { MARKDOWN_CODES, markdownFindings } from "./internal/checks/markdown.js";
@@ -248,6 +250,13 @@ export const CoreChecks = {
 	/** `missing-index`: a directory that owes an `index.md` and has none. Reads `Facts.Layout`. */
 	missingIndex: bundleCheck("missing-index", { layout: Facts.Layout }, ({ layout }) => missingIndexFindings(layout)),
 	/**
+	 * `path-hidden-character`: a file or directory name that holds a character a reader cannot see. Reads `Facts.Layout`; its
+	 * findings name no file, and the message shows the character as a marker.
+	 */
+	pathHiddenCharacter: bundleCheck("path-hidden-character", { layout: Facts.Layout }, ({ layout }) =>
+		hiddenPathFindings(layout.files),
+	),
+	/**
 	 * The walk's own findings and the refused reads (`walk-unreadable`, `symlink-escape`, `read-changed`), as the load
 	 * gave them. Reads `Facts.Walk`. Conformance-coded entries are not this check's (R4).
 	 */
@@ -374,6 +383,26 @@ export const CoreChecks = {
 		kind: "memoized",
 		reads: { shapes: Facts.Shapes },
 		run: () => Effect.succeed([]),
+	}),
+	/**
+	 * `hard-wrapped-paragraph` for one Markdown file, concept or not, in a bundle or outside every one: each paragraph
+	 * written over several source lines that its reader sees as one, with the fix that joins them. Off by default.
+	 */
+	hardWrappedParagraph: Check.make({
+		id: HARD_WRAPPED_CODE,
+		codes: [HARD_WRAPPED_CODE],
+		source: "core.lint",
+		scope: "document",
+		documents: "all",
+		status: "implemented",
+		kind: "memoized",
+		reads: { markdown: Facts.Markdown },
+		run: ({ file = "", values: { markdown } }) =>
+			Effect.sync(() =>
+				hardWrapFindings(file, markdown?.document).map((entry) =>
+					found(file, HARD_WRAPPED_CODE, entry.message, entry.range, entry.fix),
+				),
+			),
 	}),
 	/**
 	 * `suppression-unused` and `suppression-invalid`, the findings about a file's `okfit-disable` comments. What the

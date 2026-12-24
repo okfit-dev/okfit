@@ -5,11 +5,12 @@ import { Toml } from "@effected/toml";
 import { Walker, confineReal } from "@effected/walker";
 import type { ProfileRegister } from "@okfit/core";
 import { Profile, readConfinedPrefix } from "@okfit/core";
-import { Duration, Effect, FileSystem, Option, Path, PlatformError, Redacted, Result, Schema } from "effect";
+import { Duration, Effect, FileSystem, Option, Path, Redacted, Result, Schema } from "effect";
 import { Digest } from "effect/crypto";
 import { countsAsUsers, ownerOf } from "../config/owner.js";
 import { scrubText } from "../failureText.js";
-import type { HeldReason } from "../grants/held.js";
+import type { HeldReason, ProfileHeld } from "../grants/held.js";
+import { changedHold } from "../grants/held.js";
 import type { GrantLookup } from "../grants/reference.js";
 import { untrustedLine } from "../render/plainLine.js";
 import type { LoadedProfile, ProfileRejected } from "./load.js";
@@ -133,11 +134,11 @@ export type ExternalOutcome =
 			readonly retained?: ProfileRefusal | undefined;
 			/**
 			 * Set when the scope said `run` and the profile's code was held anyway, because a file it is made of is not owned by the
-			 * current user or the user's grant does not cover it as it is now: the words that say so. The profile's code state is
-			 * then `untrusted`.
+			 * current user, the user's grant does not cover it as it is now, or its code module changed while it was loading: the
+			 * words that say so. The profile's code state is then `untrusted`.
 			 */
 			readonly heldBecause?: string | undefined;
-			/** Which it was: `owner`, or what the grant decided (`grant-stale`, and `ungranted` or `grants-unreadable` for a scope built without a covering grant); set with `heldBecause`. */
+			/** Which it was: `owner`, or what the grant decided (`grant-stale`, and `ungranted` or `grants-unreadable` for a scope built without a covering grant), or `changed-while-loading`; set with `heldBecause`. */
 			readonly heldReason?: HeldReason | undefined;
 			/** Whether the profile's digest is the one the grant recorded for it; `null` when the grant records none to compare. */
 			readonly digestMatches?: boolean | null | undefined;
@@ -155,7 +156,12 @@ export type ExternalOutcome =
  * @internal
  */
 export type TextsOutcome =
-	| { readonly _tag: "Loaded"; readonly profile: LoadedProfile }
+	| {
+			readonly _tag: "Loaded";
+			readonly profile: LoadedProfile;
+			/** Set when the code module changed while it was loading: the profile was then loaded without its code. */
+			readonly changed?: ProfileHeld | undefined;
+	  }
 	| { readonly _tag: "Refused"; readonly refusal: ProfileRefusal };
 
 /**
@@ -332,7 +338,7 @@ const locatePackage = (name: string, scope: ProfileScope) =>
 					PackageJsonReadError: (error) =>
 						new Stop({
 							message:
-								error.cause instanceof PlatformError.PlatformError && error.cause.reason._tag === "BadResource"
+								error.maxBytes !== undefined
 									? `its package.json is larger than ${MAX_MODULE_BYTES} bytes`
 									: "its package.json could not be read",
 						}),
@@ -445,7 +451,9 @@ const importRegister = (
 	real: string,
 	moduleDigest: string,
 ): Effect.Effect<
-	{ readonly register: ProfileRegister } | { readonly problem: string },
+	| { readonly register: ProfileRegister }
+	/** `ran` says how much of the module may have run: all of it, some of it, or none because no import was started. */
+	| { readonly problem: string; readonly ran: "all" | "some" | "none" },
 	never,
 	FileSystem.FileSystem | Path.Path
 > =>
@@ -459,29 +467,70 @@ const importRegister = (
 			// A module namespace's binding can throw when read (a binding read before it is set).
 			Effect.try({
 				try: () => (module as { readonly default?: unknown }).default,
-				catch: (cause) => `importing the code module threw: ${textOf(cause)}`,
+				catch: (cause) => ({ threw: `importing the code module threw: ${textOf(cause)}` }),
 			}),
 		),
 		Effect.map((exported) =>
 			typeof exported === "function"
 				? { register: exported as ProfileRegister }
-				: { problem: "the code module has no default export that is a function" },
+				: { problem: "the code module has no default export that is a function", ran: "all" as const },
 		),
 		Effect.catch((error) =>
-			Effect.succeed({
-				problem:
-					typeof error === "string"
-						? error
-						: error._tag === "ModuleImportBudgetError"
-							? importBudgetText(error.limit)
-							: importFailureText(error),
-			}),
+			Effect.succeed(
+				"threw" in error
+					? { problem: error.threw, ran: "all" as const }
+					: error._tag === "ModuleImportBudgetError"
+						? { problem: importBudgetText(error.limit), ran: "none" as const }
+						: {
+								problem: importFailureText(error),
+								ran:
+									error.reason === "loadFailed" || error.reason === "timedOut" ? ("some" as const) : ("none" as const),
+							},
+			),
 		),
 	);
 
 /**
+ * What this process knows of each version of a code module it imported, by real path and digest: `same` when the file still
+ * held the text that was read once the import finished, `changed` when it did not. Kept for the life of the process, as the
+ * imports themselves are (Node answers a version it imported before from memory, whatever the file says now), so putting the
+ * read text back does not make the module that was imported under its digest usable. The import budget bounds it.
+ */
+const imported = new Map<string, "same" | "changed">();
+
+/** Whether the code module still holds the text that was read. A file that cannot be read again, by the same confined read, does not. */
+const stillHolds = (dir: string, entry: { readonly real: string; readonly text: string }) =>
+	readText(dir, entry.real, MAX_MODULE_BYTES, "the code module").pipe(
+		Effect.map((text) => text === entry.text),
+		Effect.orElseSucceed(() => false),
+	);
+
+/**
+ * Imports the code module and then reads the file again: the import reads it by itself, so a file that was swapped after the
+ * read that was judged runs text nobody judged. That cannot be undone, only told, and nothing more of the module is used. What
+ * the file held in between is not known: a swap that is taken back before the second read is not seen.
+ */
+const importChecked = (dir: string, entry: { readonly real: string; readonly text: string }, moduleDigest: string) =>
+	Effect.gen(function* () {
+		const version = `${entry.real}\0${moduleDigest}`;
+		if (imported.get(version) === "changed") return { changed: "all" } as const;
+		const answer = yield* importRegister(entry.real, moduleDigest);
+		// No import was started, or this version was imported before and is answered from memory.
+		if (("ran" in answer && answer.ran === "none") || imported.get(version) === "same") return answer;
+		if (!(yield* stillHolds(dir, entry))) {
+			imported.set(version, "changed");
+			return { changed: "ran" in answer ? answer.ran : "all" } as const;
+		}
+		// Another caller of the same import may have seen the change. A failed import can be started again, so it is not settled.
+		if (imported.get(version) === "changed") return { changed: "all" } as const;
+		if (!("ran" in answer && answer.ran === "some")) imported.set(version, "same");
+		return answer;
+	});
+
+/**
  * Loads the profile `texts` hold: judges the manifest first (a manifest that is refused never has its module imported),
- * imports the code module when the scope lets it run, and gives the loader both. Total: every refusal is the outcome, and a
+ * imports the code module when the scope lets it run, and gives the loader both. A module that changed while it was loading is
+ * given to nobody: the profile is loaded without its code. Total: every refusal is the outcome, and a
  * defect anywhere in the load (a module's own objects can throw when read) is one too, never a failure.
  *
  * @internal
@@ -491,11 +540,12 @@ export const loadTexts = (
 	texts: ProfileTexts,
 	moduleDigest: string,
 ): Effect.Effect<TextsOutcome, never, FileSystem.FileSystem | Path.Path> => {
+	let changed: ProfileHeld | undefined;
 	const refuse = (code: ProfileRefusal["code"], detail: string): TextsOutcome => ({
 		_tag: "Refused",
 		refusal: {
 			code,
-			message: `[bundle.profile] ${texts.origin} "${texts.display}": ${cleaned(scope, texts.known, detail)}`,
+			message: `[bundle.profile] ${texts.origin} "${texts.display}": ${changed === undefined ? "" : `${changed.because}; `}${cleaned(scope, texts.known, detail)}`,
 		},
 	});
 	const rejected = (failure: ProfileRejected): TextsOutcome =>
@@ -512,11 +562,14 @@ export const loadTexts = (
 		if (Result.isFailure(judged)) return rejected(judged.failure);
 		let register: ProfileRegister | undefined;
 		if (texts.entry !== undefined && scope.code === "run") {
-			const imported = yield* importRegister(texts.entry.real, moduleDigest);
-			if ("problem" in imported) return refuse("profile-unloadable", imported.problem);
-			register = imported.register;
+			const path = yield* Path.Path;
+			const answer = yield* importChecked(path.dirname(texts.manifestReal), texts.entry, moduleDigest);
+			if ("changed" in answer) changed = changedHold(profileNameOf(texts), answer.changed === "all");
+			else if ("problem" in answer) return refuse("profile-unloadable", answer.problem);
+			else register = answer.register;
 		}
-		const withheld = texts.entry !== undefined && scope.code !== "run" ? scope.code : undefined;
+		const withheld =
+			changed !== undefined ? "untrusted" : texts.entry !== undefined && scope.code !== "run" ? scope.code : undefined;
 		const loaded = yield* Effect.result(
 			loadProfile({
 				origin: texts.origin,
@@ -527,7 +580,9 @@ export const loadTexts = (
 				freeze: true,
 			}),
 		);
-		return Result.isSuccess(loaded) ? ({ _tag: "Loaded", profile: loaded.success } as const) : rejected(loaded.failure);
+		return Result.isSuccess(loaded)
+			? ({ _tag: "Loaded", profile: loaded.success, ...(changed === undefined ? {} : { changed }) } as const)
+			: rejected(loaded.failure);
 	}).pipe(
 		Effect.catchDefect((defect) =>
 			Effect.succeed(refuse("profile-unloadable", `the profile could not be loaded: ${textOf(defect)}`)),

@@ -1302,3 +1302,52 @@ SECRET_ADVICE="Do not repeat the value anywhere."
 		assert_stop "$target" "  line 4: Secret detected by rule github-pat"
 	done
 }
+
+# --- a name that holds a character a reader cannot see (okfit #711) ---
+
+HIDDEN_MESSAGE='The file name \"a<U+200B>b.md\" in \"notes\" holds a character a reader cannot see, so it can look the same as another name; rename it'
+HIDDEN="{\"schema\":1,\"exit_code\":0,\"diagnostics\":[{\"source\":\"core.lint\",\"code\":\"path-hidden-character\",\"severity\":\"warning\",\"file\":\"\",\"message\":\"$HIDDEN_MESSAGE\"}]}"
+HIDDEN_TEXT='a<U+200B>b.md" in "notes" holds a character a reader cannot see'
+ZERO_WIDTH=$'\xe2\x80\x8b'
+
+@test "a written file whose name hides a character is warned about, never with the character raw" {
+	local proj="$BATS_TEST_TMPDIR/hidden" file tool
+	mkdir -p "$proj/okf/notes"
+	file="$proj/okf/notes/a${ZERO_WIDTH}b.md"
+	printf -- '---\ntype: Note\ngenerated:\n  by: okfit/claude-code\n---\n' >"$file"
+	_stub_cli "$(_ctx "$proj/okf" "$proj")" "$HIDDEN"
+	for target in $TARGETS; do
+		for tool in Write Edit; do
+			_run "$target" "$(_input "$tool" "$file" "$proj")" "$proj"
+			assert_hook_exit 0
+			one_object
+			[[ "$(context_text)" == *"$HIDDEN_TEXT"* ]]
+			[[ "$output" != *"$ZERO_WIDTH"* ]]
+			[[ "$output" != *'"block"'* ]]
+		done
+	done
+	# With another finding, it goes in the same message.
+	printf -- '---\ntype: Note\n---\n' >"$file"
+	for target in $TARGETS; do
+		_run "$target" "$(_input Write "$file" "$proj")" "$proj"
+		assert_stop "$target" "generated.by is missing"
+		[[ "$output" == *"U+200B"* ]]
+		[[ "$output" != *"$ZERO_WIDTH"* ]]
+	done
+}
+
+@test "a hidden name is not told of the written file when the whole bundle had to be validated" {
+	local proj="$BATS_TEST_TMPDIR/hidden2"
+	mkdir -p "$proj/okf"
+	printf -- '---\ntype: Note\ngenerated:\n  by: okfit/claude-code\n---\n' >"$proj/okf/a.md"
+	cat >"$STUB_DIR/okfit" <<STUB
+#!/bin/bash
+if [ "\$1" = context ]; then printf '%s\n' '$(_ctx "$proj/okf" "$proj")'; exit 0; fi
+if [ "\$2" = "--root" ]; then exit 64; fi
+printf '%s\n' '$HIDDEN'
+STUB
+	chmod +x "$STUB_DIR/okfit"
+	OKFIT_CLI_CMD="$STUB_DIR/okfit"
+	_run claude "$(_input Write "$proj/okf/a.md" "$proj")" "$proj"
+	assert_hook_noop
+}

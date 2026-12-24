@@ -4,14 +4,14 @@ import type { ToolRefusal } from "@effected/mcp-kit";
 import type { AppDirs, Xdg } from "@effected/xdg";
 
 import type { ProfileResolver } from "@okfit/engine";
-import { bundleRows } from "@okfit/engine";
+import { bundleRows, openSecrets, securityStatus } from "@okfit/engine";
 
 import type { FileSystem, Path } from "effect";
 import { Effect } from "effect";
 import type { Digest } from "effect/crypto";
 
 import type { ListBundlesSuccess } from "../schema/tools.js";
-import { ownNameOf, resolveSet } from "./servedSet.js";
+import { ownNameOf, resolveProject } from "./servedSet.js";
 
 import { untrustedLine } from "./untrustedText.js";
 
@@ -29,7 +29,7 @@ export const bundleList = (
 	FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git | ProfileResolver | Digest.Digest
 > =>
 	Effect.gen(function* () {
-		const set = yield* resolveSet(projectRoot);
+		const { resolved, set } = yield* resolveProject(projectRoot);
 		const rows = yield* bundleRows(set);
 		return {
 			project_root: UntrustedText.verbatim(set.projectRoot),
@@ -40,5 +40,6 @@ export const bundleList = (
 				purpose: row.purpose === null ? null : untrustedLine(row.purpose),
 				description: row.description === null ? null : untrustedLine(row.description),
 			})),
+			security: yield* securityStatus({ set, resolved, secrets: yield* openSecrets }),
 		};
-	});
+	}).pipe(Effect.scoped);

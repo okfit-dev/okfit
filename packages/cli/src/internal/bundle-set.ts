@@ -35,7 +35,7 @@ import type { PlatformError } from "effect";
 import { Console, Effect, FileSystem, Option, Path, Result } from "effect";
 import { displayRoot, line } from "../render/human.js";
 import { oneLine } from "../render/text.js";
-import { scopeTo } from "./scope.js";
+import { aboutFiles, scopeTo } from "./scope.js";
 import { usageError } from "./validate-usage.js";
 
 /**
@@ -289,12 +289,20 @@ export const printSkipped = (skipped: ReadonlyArray<BundleEntry>) =>
 		skipped,
 		(entry) => {
 			const source = readOnlySource(entry);
-			const where =
-				source.checkouts !== undefined
-					? ` (checkouts ${source.checkouts.map((name) => `"${oneLine(name)}"`).join(", ")})`
+			const reasons = [
+				...(source.checkouts !== undefined
+					? [`checkouts ${source.checkouts.map((name) => `"${oneLine(name)}"`).join(", ")}`]
 					: source.checkout !== undefined
-						? ` (checkout "${oneLine(source.checkout)}")`
-						: "";
+						? [`checkout "${oneLine(source.checkout)}"`]
+						: []),
+				...(source.table === true ? [`[bundles.${oneLine(entry.name)}]`] : []),
+				...(source.ceiling === undefined
+					? []
+					: [
+							`${source.ceilingRoot === undefined ? "its own okfit.toml" : `the okfit.toml in ${oneLine(source.ceilingRoot)}`}${source.ceiling === "declared" ? "" : ", which could not be read"}`,
+						]),
+			];
+			const where = reasons.length === 0 ? "" : ` (${reasons.join(" and ")})`;
 			return Console.error(`note: skipped bundle "${oneLine(entry.name)}": read-only${where}`);
 		},
 		{ discard: true },
@@ -704,8 +712,8 @@ export const targetScopes = (
  * Narrows `diagnostics` to the named targets, each resolved in the bundles that ran.
  *
  * @remarks
- * With one bundle this is the single-bundle narrowing over that bundle's findings. With several, a finding survives when its bundle
- * resolved a target to its file (see {@link targetScopes}).
+ * With one bundle this is the single-bundle narrowing over that bundle's findings. With several, a finding survives when it is
+ * about a file its bundle resolved a target to (see {@link targetScopes} and `aboutFiles`).
  */
 export const scopeSet = (
 	diagnostics: ReadonlyArray<RenderedDiagnostic>,
@@ -722,8 +730,9 @@ export const scopeSet = (
 			return yield* scopeTo(inBundle, targets, only.bundle, cwd);
 		}
 		const scopes = yield* targetScopes(targets, ran, cwd);
+		const about = new Map([...scopes].map(([name, files]) => [name, aboutFiles(files)]));
 		return diagnostics.filter(
-			(diagnostic) => diagnostic.bundle !== undefined && scopes.get(diagnostic.bundle)?.has(diagnostic.file) === true,
+			(diagnostic) => diagnostic.bundle !== undefined && about.get(diagnostic.bundle)?.(diagnostic) === true,
 		);
 	});
 

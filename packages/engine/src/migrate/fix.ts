@@ -2,11 +2,11 @@ import { FrontmatterSource, MarkdownEdit } from "@effected/markdown";
 import type { LoadedBundle, LoadedConcept, OkfitConfig } from "@okfit/core";
 import { OkfVersion } from "@okfit/core";
 import { Trust } from "@okfit/profiles";
-import type { DateTime, FileSystem, Path, PlatformError } from "effect";
-import { Effect, Option } from "effect";
+import type { DateTime, FileSystem, PlatformError } from "effect";
+import { Effect, Option, Path } from "effect";
 import type { Digest } from "effect/crypto";
 import { changedFiles } from "../changedDuringLoad.js";
-import { guardWrite } from "../config/access.js";
+import { guardFiles, guardWrite } from "../config/access.js";
 import type { BundleEntry } from "../config/set.js";
 import { rerecordBodyDigest } from "../edits/bodyDigest.js";
 import { linkedReason, linksOut, makeConfinedWriter, readKeepingBom } from "../edits/confinedWrite.js";
@@ -434,5 +434,11 @@ export const applyMigrationFixes = Effect.fn("Migrate.apply")(function* (
 > {
 	yield* guardWrite(options.entry, options.dryRun);
 	const plan = yield* planMigrationFixes(options);
+	const path = yield* Path.Path;
+	yield* guardFiles(
+		options.entry,
+		plan.edits.map((edit) => path.join(options.bundle.root, edit.path)),
+		options.dryRun,
+	);
 	return yield* writeMigrationPlan(options.bundle, plan, options.dryRun);
 });

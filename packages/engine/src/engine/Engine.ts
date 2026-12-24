@@ -5,7 +5,7 @@ import type { AppDirs, Xdg } from "@effected/xdg";
 import type { AnyCheck, BundleLoadError, Diagnostic, LinkGraph, LoadedBundle } from "@okfit/core";
 import { Bundle, Graph, OkfitConfig, Profile } from "@okfit/core";
 import type { ConceptSignal, GitHistory } from "@okfit/profiles";
-import type { Graph as EffectGraph, PlatformError, Scope } from "effect";
+import type { Duration, Graph as EffectGraph, PlatformError, Scope } from "effect";
 import { Context, DateTime, Effect, Exit, FileSystem, Option, Path, Result, Semaphore, Tracer } from "effect";
 import type { Digest } from "effect/crypto";
 import { BUILTIN_CHECKS, unknownDisabled, withoutDisabled } from "../checks/registry.js";
@@ -32,6 +32,7 @@ import { relativeInside } from "../targets/inside.js";
 import type { ReferenceContext } from "../validate/references.js";
 import type { RunResult } from "../validate/run.js";
 import type { SetRunResult } from "../validate/runSet.js";
+import { makeBoundedReads } from "./boundedReads.js";
 import type { StepResult } from "./bundleStep.js";
 import { entryIssueCount, makeValidateSpan, reportedCount } from "./bundleStep.js";
 import type { ConfigDelta, SourceState } from "./configFiles.js";
@@ -71,6 +72,23 @@ export interface EngineOptions {
 	readonly disabledChecks?: ReadonlySet<string>;
 	/** The migration target of every folder bundle; a pinned bundle carries its own. */
 	readonly migrationTarget?: string;
+	/**
+	 * How long one event waits, in all, for the files its folders are resolved from (their config files, a profile, what
+	 * git says of a checkout), however many folders it resolves. A folder that was not read by then is on the outcome's
+	 * `stalled`, and the event goes on without it, so a mount that does not answer never holds the step queue for good.
+	 * While the read of a folder is still under way the folder is `stalled` at once in every later event, and at most
+	 * three such reads are under way at a time, one fewer than the threads Node reads files with: at three, every folder
+	 * an event asks for is `stalled` at once. The wait can be interrupted even in a fiber that is not interruptible;
+	 * nothing has been applied then. Absent, an event waits as long as the reads take, which is what a run that ends with
+	 * its one event wants.
+	 */
+	readonly configReadLimit?: Duration.Input;
+	/**
+	 * Called when a read that outlasted `configReadLimit` has ended, once for each: a folder an outcome left `stalled` can
+	 * be asked for again. It runs inside the engine, outside any event, so it must return at once, throw nothing and
+	 * leave the asking to a fiber of the caller's. Never called after the engine is closed.
+	 */
+	readonly onLateReadEnd?: () => void;
 }
 
 /**
@@ -204,6 +222,12 @@ export interface Engine {
 	 * message and text where it places it.
 	 */
 	readonly sources: () => Effect.Effect<ReadonlyArray<SourceState>>;
+	/**
+	 * Whether something is on disk at each of `paths`, asked within `EngineOptions.configReadLimit` for all of them and
+	 * counted among the reads under way there. A path that cannot be asked about, or did not answer in time, is not in the
+	 * answer. Waits for no event.
+	 */
+	readonly present: (paths: ReadonlyArray<string>) => Effect.Effect<ReadonlyMap<string, boolean>>;
 	/**
 	 * The folder's last run in `runSet`'s shape, for the entries asked for, in order: each bundle's last result with the
 	 * entry's own issues appended to `report.lint`, `None` for an entry that is not `present`, was refused, or has not
@@ -412,6 +436,9 @@ const build = (
 			const held = bundles.get(path.resolve(root));
 			return held === undefined ? Option.none() : facts.current(held.result);
 		};
+		const configReads = makeBoundedReads(options.configReadLimit, options.onLateReadEnd);
+		// A read that does not answer is left behind: closing the engine waits for none.
+		yield* Effect.addFinalizer(() => Effect.sync(configReads.abandon));
 		const folders: FoldersShape | undefined = Option.match(folderContext, {
 			onNone: () => undefined,
 			onSome: (captured) =>
@@ -420,6 +447,7 @@ const build = (
 					context: captured,
 					path,
 					migrationTarget: options.migrationTarget,
+					reads: configReads,
 					sourcesOf,
 					isPinned: (root) => pinSet.has(root),
 					resultOf,
@@ -818,6 +846,8 @@ const build = (
 				rejected: applied.delta.rejected,
 				decoded: applied.delta.decoded,
 				folders: applied.folders,
+				stalled: plan.stalled,
+				overran: plan.overran,
 				recomputed,
 				checkRuns,
 			};
@@ -973,6 +1003,18 @@ const build = (
 						{ kind: "documents", path: "", revision: facts.revision(documents), rejection: Option.none() },
 					],
 				),
+			present: (paths) =>
+				Effect.gen(function* () {
+					const reads = yield* configReads.begin;
+					const answers = new Map<string, boolean>();
+					yield* reads.each(new Set(paths), (file) =>
+						Effect.gen(function* () {
+							const there = yield* reads.run(`present:${file}`, Effect.option(underlying.exists(file)));
+							if (Option.isSome(there) && Option.isSome(there.value)) answers.set(file, there.value.value);
+						}),
+					);
+					return answers;
+				}),
 			setRun: (folder, entries) => queue.withPermit(Effect.sync(() => steps.setRun(folder, entries))),
 			diagnosticsFor: (file) =>
 				Effect.sync((): ReadonlyArray<RenderedDiagnostic> => {

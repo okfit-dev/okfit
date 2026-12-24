@@ -9,14 +9,14 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T01:35:58Z
+  at: 2026-12-24T06:27:53Z
 x-okfit-integrity:
   generated:
-    body: 028b55eb7bbd166a
+    body: e4316a36cbcb9ea0
   verified:
     by: human:spencer
-    at: 2026-12-24T02:21:58Z
-    content: 78cdaca4eb4051e4
+    at: 2026-12-24T16:11:06Z
+    content: eabd8f0104c8e8d8
 verified:
   - by: human:spencer
     at: 2026-12-05T23:43:49Z
@@ -36,6 +36,8 @@ verified:
     at: 2026-12-23T07:54:14Z
   - by: human:spencer
     at: 2026-12-24T02:21:58Z
+  - by: human:spencer
+    at: 2026-12-24T16:11:06Z
 ---
 
 # CLI
@@ -58,7 +60,7 @@ equivalents](../decisions/effected-kit-adoption.md). `okfit context` prints the 
 orientation data (project root, bundle root, config path, profile,
 vocabulary, and the `checks` it would run with each one's status) without loading the bundle (`--trust` is the one opt-in load, adding drift,
 stale and unverified counts) -- cheap enough for a Claude Code
-hook to call on every session and every in-bundle write. `validate` also
+hook to call on every session and every in-bundle write. It also prints [what is checked in the project and what is not](../interfaces/cli-commands.md#what-is-checked-and-what-is-not). `validate` also
 takes `--target 0.3`, `--fix`, `--only` and `--dry-run` (engine's
 `applyMigrationFixes`; only `0.3` is accepted, and a refused combination is a
 `ValidateUsageError`, exit `64`; under `--format json` a usage error the argument parser raises also prints one error envelope on stdout), documented in
@@ -243,6 +245,8 @@ defaults) and system defaults at `/etc/okfit/config.toml`. A
 into `ConfigMalformedError` naming the failing path. Exit codes: `0`
 clean, `1` lint/profile errors, `2` conformance errors, `3` infrastructure
 failure, `64` usage error, `130` interrupt (`packages/cli/CLAUDE.md`).
+
+The exit code is handed on only when stdout and stderr have drained (`internal/drained-teardown.ts`, the `runMain` teardown): a write to a pipe is asynchronous on macOS and Windows, and `process.exit` before it is through cuts a report over 64 KB. A reader that closes the pipe early ends the wait, with the same code.
 
 ## Process and dependency boundaries
 

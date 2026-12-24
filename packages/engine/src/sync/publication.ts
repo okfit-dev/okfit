@@ -7,7 +7,7 @@ import type { FileSystem, PlatformError } from "effect";
 import { Effect, Option, Path, Result, Runtime, Schema } from "effect";
 import type { Digest } from "effect/crypto";
 import { changedConceptIds, escapedConceptIds } from "../changedDuringLoad.js";
-import { guardWrite } from "../config/access.js";
+import { guardFiles, guardWrite } from "../config/access.js";
 import type { BundleEntry, BundleSet } from "../config/set.js";
 import { FrontmatterEdits, UnsupportedFrontmatterError } from "../edits/FrontmatterEdits.js";
 import type { BundleReadOnlyError } from "../errors.js";
@@ -283,6 +283,7 @@ export const stampPublication = (options: {
 		if (!options.dryRun) {
 			const path = yield* Path.Path;
 			const target = path.join(bundle.root, concept.path);
+			yield* guardFiles(options.entry, [target], false);
 			// The loader's source has no BOM (`readFileString` drops it); give back the one the file had.
 			const read = yield* readConfined(bundle.root, target);
 			if ("refused" in read) {

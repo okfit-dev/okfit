@@ -1,6 +1,6 @@
-import { mkdirSync, mkdtempSync, realpathSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import type { Snapshot } from "../../src/guard/cache.js";
 import {
@@ -53,6 +53,77 @@ describe("decide", () => {
 			snapshot: () => snapshotWith([bundle]),
 		});
 		expect(verdict).toEqual({ decision: "deny", reason: message(path, "bundle") });
+	});
+	it("names a bundle's own config as the reason, what else makes it read-only, and no setting here as the way out", () => {
+		const path = join(rootPath, "a.md");
+		const reason = (ceiling: NonNullable<ReadOnlyRoot["ceiling"]>) =>
+			decide(request({ tool: "Write", file_path: path }), {
+				...deps,
+				snapshot: () => snapshotWith([{ ...checkout, kind: "bundle", ceiling }, checkout]),
+			});
+		const last = "Make the change in the repository that holds the bundle: no setting of this project can lift this.";
+		const own = 'which its own okfit.toml makes read-only wherever it is mounted (access = "read" under [bundle])';
+		expect(reason({ state: "read", also: [] })).toEqual({
+			decision: "deny",
+			reason: [`okfit: refusing to write ${path}.`, `It is inside bundle "shared", ${own}.`, last].join("\n"),
+		});
+		expect(reason({ state: "read", also: ['checkout "kb"'] })).toEqual({
+			decision: "deny",
+			reason: [
+				`okfit: refusing to write ${path}.`,
+				`It is inside bundle "shared", ${own}; this project mounts it read-only too (checkout "kb", in ${where}).`,
+				last,
+			].join("\n"),
+		});
+		// One that could not be read may be repaired: nothing says that no setting lifts it.
+		expect(reason({ state: "unread", also: [] })).toEqual({
+			decision: "deny",
+			reason: [
+				`okfit: refusing to write ${path}.`,
+				'It is inside bundle "shared", whose own okfit.toml could not be read, so whether this project may write it is not known.',
+				"Ask the user, or a session in the repository that holds the bundle, to repair that file; then try again.",
+			].join("\n"),
+		});
+	});
+	describe("a bundle that appeared since the CLI was asked", () => {
+		const kb = join(base, "kb");
+		const file = join(kb, "fresh", "okfit.toml");
+		const listed: ReadOnlyRoot = { ...checkout, kind: "bundle", name: "fresh", path: dirname(file) };
+		const holding = (mounts: ReadonlyArray<string>): Snapshot => {
+			const plain = snapshotWith([]);
+			return { ...plain, envelope: { ...plain.envelope, mounts } };
+		};
+		mkdirSync(dirname(file), { recursive: true });
+		writeFileSync(file, "x = 1\n");
+		symlinkSync(dirname(file), join(base, "alias"));
+
+		it.each([
+			["a Write", { tool: "Write", file_path: join(kb, "fresh", "sub", "a.md") }],
+			["a Bash command", { tool: "Bash", command: "touch kb/fresh/a.md" }],
+			["a Write through a link", { tool: "Write", file_path: join(base, "alias", "a.md") }],
+		])("has %s into it ask the CLI again", (_, tool) => {
+			const snapshot = vi.fn((_dir: string, _ms: number, unseen?: ReadonlyArray<string>) =>
+				unseen === undefined ? holding([kb]) : snapshotWith([listed]),
+			);
+			expect(decide(request(tool), { ...deps, snapshot }).decision).toBe("deny");
+			expect(snapshot.mock.calls.map(([, , unseen]) => unseen)).toEqual([undefined, [file]]);
+		});
+		it("does not have a write elsewhere ask again, nor one in a project that mounts nothing", () => {
+			const snapshot = vi.fn(() => holding([kb]));
+			expect(decide(request({ tool: "Write", file_path: join(kb, "open", "a.md") }), { ...deps, snapshot })).toEqual({
+				decision: "allow",
+			});
+			const alone = vi.fn(() => holding([]));
+			decide(request({ tool: "Write", file_path: join(kb, "fresh", "a.md") }), { ...deps, snapshot: alone });
+			expect([snapshot.mock.calls.length, alone.mock.calls.length]).toEqual([1, 1]);
+		});
+		it("keeps what it knew when the CLI does not answer the second time", () => {
+			const known: Snapshot = { ...holding([base]), envelope: { ...holding([base]).envelope, roots: [listed] } };
+			const snapshot = (_dir: string, _ms: number, unseen?: ReadonlyArray<string>) =>
+				unseen === undefined ? known : undefined;
+			const path = join(kb, "fresh", "a.md");
+			expect(decide(request({ tool: "Write", file_path: path }), { ...deps, snapshot }).decision).toBe("deny");
+		});
 	});
 	it("resolves a relative file_path against cwd", () => {
 		const verdict = decide(request({ tool: "Write", file_path: "shared/a.md" }), deps);

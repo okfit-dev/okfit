@@ -44,15 +44,15 @@ sources:
     title: The engine foundation epic.
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T23:37:37Z
+  at: 2026-12-24T03:27:45Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: ced433dccd573c0e
+    body: 9e8191f23a857629
   verified:
     by: human:spencer
-    at: 2026-12-24T02:21:58Z
-    content: cb7fa39f0a183d29
+    at: 2026-12-24T16:11:06Z
+    content: 327297490204ecaa
 verified:
   - by: human:spencer
     at: 2026-12-13T19:27:29Z
@@ -68,6 +68,8 @@ verified:
     at: 2026-12-23T22:36:54Z
   - by: human:spencer
     at: 2026-12-24T02:21:58Z
+  - by: human:spencer
+    at: 2026-12-24T16:11:06Z
 ---
 
 # A check is declared in core as data with an Effect run, and the engine reruns it by what it read
@@ -289,7 +291,7 @@ the walk) and facts over them.
   the language server publish in.
 - **Every lint is a check (Spencer).** Core's per-document, bundle-level and
   load-time lints (`load-walk`, `load-document`, `config-unknown-key`,
-  `config-okf-version-stale`, `override-unmatched`, `scaffold-invalid`, `actor-email` in two halves, `missing-index`, the
+  `config-okf-version-stale`, `override-unmatched`, `scaffold-invalid`, `actor-email` in two halves, `missing-index`, `path-hidden-character`, the
   rest per document, each reading only the narrow facts it needs: `TypeRules`,
   `Actors`, `ConfigFile`, `NonConcepts`, `Layout`, `DeclaredVersion`, `Walk`);
   profiles' provenance pair and `Trust.check` (`verified-drift`); and the

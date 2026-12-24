@@ -7,19 +7,21 @@ resource: ../../packages/mcp
 x-okfit-kind: package
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T01:35:58Z
+  at: 2026-12-24T06:21:06Z
 x-okfit-integrity:
   generated:
-    body: 3ba317473f9c6f08
+    body: e258640676432eb3
   verified:
     by: human:spencer
-    at: 2026-12-24T02:21:58Z
-    content: 6fd82781e1a49380
+    at: 2026-12-24T16:11:06Z
+    content: 85655fffb0b3d861
 verified:
   - by: human:spencer
     at: 2026-12-23T20:32:26Z
   - by: human:spencer
     at: 2026-12-24T02:21:58Z
+  - by: human:spencer
+    at: 2026-12-24T16:11:06Z
 ---
 
 # MCP
@@ -111,13 +113,15 @@ named bundle, else the project's own, else the only present one) and loads that 
 alone. A selection it cannot answer is data (`BundleRequired`, `UnknownBundle`,
 `BundleNotMounted`, `BundleInvalid`, `NoBundles`, `ConflictingInputs`), and a config
 that describes a set with no `[bundle]` table is served, not refused. `list_bundles`
-and `okf://bundles` say what exists; `validate_bundle` and `stale_report` take
+and `okf://bundles` say what exists and [what is checked](../interfaces/cli-commands.md#what-is-checked-and-what-is-not); `validate_bundle` and `stale_report` take
 `all: true` for the whole set; `apply_migration_fixes` refuses to write a read-only
 bundle. Resources are the own bundle's and follow it without a restart. The language
 server serves the set too ([decision](../decisions/lsp-one-bundle-per-document.md)); the
 [VS Code extension](vscode-extension.md) shows every declared bundle. A write that reads a file
 that is not valid UTF-8 fails naming it, and `ToolFailure` now ends a migration
 refusal's reason with its own period.
+
+The project is fixed when the server starts, so every answer names the root it was read from (`internal/answeredRoots.ts`). An agent that works in another git worktree of the repository sees by it that the answer is not about its own files.
 
 Layout, `packages/mcp/src`: `bin.ts` (shebang entry point), `main.ts`
 (`McpGuard.run` crash guards with an `exitBeforeConnect` policy, `OkfitPlatform`, `McpStdio.launch`/`.teardown`), `index.ts`

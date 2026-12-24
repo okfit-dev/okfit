@@ -24,6 +24,7 @@ import type { LoadedProfile } from "../profiles/load.js";
 import { ProfileCodeState } from "../profiles/load.js";
 import { JsonConfigSource, SetDiagnosticsField, copyConfigSources } from "./json.js";
 import { untrustedLine } from "./plainLine.js";
+import { SecurityStatus } from "./security.js";
 import { ReportSource } from "./source.js";
 
 /** One enumerated value of a `fields[]` entry. @public */
@@ -278,6 +279,8 @@ export const ContextBundleEnvelope = Schema.Struct({
 	name: Schema.String,
 	path: Schema.String,
 	access: Schema.Literals(["read", "read-write"] satisfies ReadonlyArray<Access>),
+	/** What made it read-only: checkout names, `[bundles.<name>]`, and `okfit.toml` for the bundle's own config. Omitted when read-write. */
+	read_only_by: Schema.optionalKey(Schema.Array(Schema.String)),
 	state: Schema.Literals(["present", "not-mounted", "invalid"] satisfies ReadonlyArray<BundleState>),
 	declared_in: Schema.Literals(["project", "local"]),
 	/** Present and `true` when the config marks it private: a public file must not name its concepts. */
@@ -439,6 +442,8 @@ export const ContextEnvelope = Schema.Struct({
 	checks: Schema.Array(CheckStatusEntry),
 	/** The state of every config source the command read; a source is `rejected` only where the caller tolerates a rejected file. */
 	config_states: Schema.Array(ConfigSourceState),
+	/** What okfit checks in the project and what it does not. Present only when the caller read a bundle set. */
+	security: Schema.optionalKey(SecurityStatus),
 });
 /** @public */
 export type ContextEnvelope = typeof ContextEnvelope.Type;
@@ -724,6 +729,8 @@ export const contextEnvelope = (input: {
 	 * and every type and tag the project's own.
 	 */
 	readonly profileDescription?: ProfileDescription;
+	/** `securityStatus` for the set; the key is omitted when absent. */
+	readonly security?: SecurityStatus;
 }): ContextEnvelope => {
 	const described =
 		input.profileDescription ??
@@ -787,6 +794,7 @@ export const contextEnvelope = (input: {
 						name: bundle.name,
 						path: bundle.path,
 						access: bundle.access,
+						...(bundle.readOnlyBy === undefined ? {} : { read_only_by: [...bundle.readOnlyBy] }),
 						state: bundle.state,
 						declared_in: bundle.declaredIn,
 						...(bundle.private === true ? { private: true as const } : {}),
@@ -843,5 +851,6 @@ export const contextEnvelope = (input: {
 		config_states: input.configStates.map((state) =>
 			state.tier === "profile" ? { ...state, path: UntrustedText.verbatim(state.path) } : { ...state },
 		),
+		...(input.security === undefined ? {} : { security: input.security }),
 	};
 };

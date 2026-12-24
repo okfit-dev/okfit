@@ -1,6 +1,6 @@
 Licences of the third-party packages bundled into settle.mjs. okfit's own code is under okfit's licence.
 
-@effected/commands@0.30.0 (MIT)
+@effected/commands@0.30.1 (MIT)
 
 MIT License
 

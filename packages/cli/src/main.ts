@@ -11,16 +11,19 @@ import type { Distribution } from "@effected/kit";
 import {
 	GrantOverride,
 	Now,
+	PluginHooks,
 	ProcessOwner,
 	betterleaksLayer,
 	ignoredRootsNote,
 	parseTrustedRoots,
+	pluginHooksOf,
 	processOwnerOf,
 	telemetryRequested,
 } from "@okfit/engine";
 import { DateTime, Effect, Option } from "effect";
 import { rootCommand } from "./commands/root.js";
 import { renderFailure } from "./errors.js";
+import { drainedTeardown } from "./internal/drained-teardown.js";
 import { Format } from "./internal/format.js";
 import { cliPlatform } from "./internal/platform.js";
 import { isGraphPath, usageEnvelope, wantsJson } from "./internal/usageEnvelope.js";
@@ -79,6 +82,7 @@ export const main = (options: MainOptions = {}): void => {
 		return yield* CliAudience.run(rootCommand, { version: CLI_VERSION }).pipe(
 			Effect.provideService(Now, now),
 			Effect.provideService(GrantOverride, override),
+			Effect.provideService(PluginHooks, pluginHooksOf(process.env.OKFIT_HOOKS)),
 			Effect.provide(betterleaksLayer),
 			// Who the user is, for the check that profile code comes from files they own (the engine reads no `process`). A
 			// platform with no user id asks, explicitly, for the owner of the working directory instead.
@@ -160,5 +164,7 @@ export const main = (options: MainOptions = {}): void => {
 				trace: { envVar: "OKFIT_TRACE_LEVEL" },
 			},
 		}),
+		// Exits with the same code as the default, once stdout and stderr have drained.
+		{ teardown: drainedTeardown(process) },
 	);
 };

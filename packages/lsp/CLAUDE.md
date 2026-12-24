@@ -124,13 +124,17 @@ src/
                        the window's engine, one `Engine` over every workspace
                        folder, built with `disabledChecks` of `untracked`,
                        `config-local-tracked` and `private-concept-named` (the three that ask git: a keystroke
-                       and a save leave them to `okfit validate`) (`resolve`, `remove`, `configChanged`, `folder`,
+                       and a save leave them to `okfit validate`) (`resolve`, `resolveAll`, `remove`, `configChanged`, `present`, `folder`,
                        `revalidate(root, tier, now)`, `session(root, config)`,
-                       `rejections()`). Folder operations (`resolve`, `remove`,
+                       `rejections()`). Folder operations (`resolve`, `resolveAll`, `remove`,
                        `configChanged`) run one at a time under a semaphore
-                       and uninterruptibly: they are the window's writes, so
-                       they run only where a folder is resolved or dropped
-                       (never in a fiber that must cancel promptly). A config
+                       and apply uninterruptibly; the wait for the turn and the
+                       wait for files are interruptible, and the files of all the
+                       folders of one operation get `CONFIG_READ_LIMIT` (ten
+                       seconds) together, after which a folder that was not read
+                       is `stalled` and nothing of it was applied: resolve several
+                       folders with one `resolveAll`, never in a loop. `remove(folder, unless)` asks
+                       `unless` in the turn it removes in. A config
                        edit that does not load keeps the last good value in
                        force and is a rejection (`rejections()`); so is a project or
                        local file that never was good, while every folder that
@@ -155,7 +159,9 @@ src/
                        registry builds and disposes no session, only a
                        `SessionHandle` per served bundle root (its entry, the
                        window's `RootSession` for the root, a scheduler). State
-                       is one Ref of { folders, roots: bundleRoot -> entry }; a
+                       is one Ref of { folders, nextPlace, settled, roots: bundleRoot -> entry };
+                       `settled` is each folder's newest answer with the number
+                       of its event, and an older answer never replaces it. A
                        root entry holds the handle, its scope, the entry
                        each folder resolving to it saw (the refcount) and what
                        those come to (serving.ts, below). sessionFor
@@ -175,14 +181,23 @@ src/
                        diagnostics feature's watched-files handler) passes every
                        changed path named like a config file, and every config
                        path the window has on record, to `window.configChanged`
-                       (a path that no longer exists is `removed`), then brings
+                       (the engine finds out which are gone), then brings
                        each resolved folder in line like a fresh resolution and
                        reports each live root whose folder holds an accepted
                        config to `onConfigAccepted`. `refreshRoot(handle)`
-                       re-resolves one folder of a root (a full revalidate
-                       starts with it). After every resolution `onResolve`
+                       re-resolves the deciding folder of a root (a full revalidate
+                       starts with it), and the others that serve it when that one
+                       is stalled. `refreshStalled` resolves the stalled folders
+                       again, at most three times in a row each, and announces
+                       the roots of those it can read; the server queues it
+                       (`feature.onReadAgain`) on `onLateReadEnd`. A user or
+                       file event calls `allowRetries(path?)` first, which
+                       starts the count again; a request never does. After every resolution `onResolve`
                        gets the folder's set and the window's `rejections()`
-                       (the set report is published from them),
+                       (the set report is published from them), and so does
+                       every other folder that shows a rejection that moved;
+                       `onStalled` is told once of a folder whose files did not
+                       answer,
                        `onFolderDropped` clears it. `referenceContext(handle)`
                        answers what a handle's named references resolve against
                        (the set's bundles as each was last loaded). Every
@@ -192,9 +207,9 @@ src/
                        disposed. A resolution that ends for a folder the
                        registry no longer holds records nothing, installs
                        nothing and takes the folder out of the window again.
-                       The window's scope waits on no fiber; the server's queue
-                       fiber and a concept or command request each finish one
-                       in-flight folder resolution before they stop
+                       A folder removed and added again meanwhile is resolved
+                       again. Closing the server interrupts a resolution that
+                       waits for its files; one that is applying finishes
   features/
     profileWatchers.ts -- makeProfileWatchers(transport, registry, supported, extraFiles?): { sync }; the user's grants file
                        (`profileGrantsPath`) is watched with the profile files, and an event for it re-resolves every folder and
@@ -218,7 +233,8 @@ src/
                        RevalidatePublisher a SessionRegistry's onRevalidate
                        calls back into (a full revalidate first re-resolves its
                        folder through `links.registry().refreshRoot`, on a
-                       detached uninterruptible fiber it joins, so a release
+                       uninterruptible fiber of the publisher's own scope (the
+                       server's), which it joins, so a release
                        that closes the running chain's own scope never waits on
                        that chain; then `handle.session.revalidate`, then the
                        publishDiagnostics fan-out of the outcome, see
@@ -249,7 +265,7 @@ src/
                        window's rejections of config files under (or named by) the folder's
                        set, grouped by the file each is published on (the config file when
                        none is named)
-    refusals.ts     -- writeRefusal, readOnlyReason (@internal): the typed `LspError`
+    refusals.ts     -- writeRefusal, fileRefusal, heldReason, readOnlyReason (@internal; the two file ones also hold a file of a read-only bundle inside a writable one): the typed `LspError`
                        (code -32803, data `{ _tag, bundle?, bundles }`) a command answers for a file
                        in no bundle, in an invalid or not-mounted bundle, or in a read-only one
     crossBundle.ts  -- following a named reference into another bundle for hover and definition
@@ -407,7 +423,7 @@ Tests live in `__test__/`, never in `src/`; see `__test__/CLAUDE.md`.
   bundle root and publishes nothing; a root the window holds no inputs for
   (`Unknown`) publishes nothing.
 - A document outside every bundle root that the project's `[markdown] files` names publishes its
-  `markdown/*` findings while it is open, and `[]` once closed. A listing that fails logs a warning and publishes nothing.
+  `markdown/*` and `hard-wrapped-paragraph` findings while it is open, and `[]` once closed. A listing that fails logs a warning and publishes nothing.
 - A non-`file:` URI (`untitled:`, ...) is ignored. So is any other document outside
   every bundle root (a `README.md` the config does not name, or any file while no
   folder is open); a folder added later serves the next event for it.
@@ -416,7 +432,7 @@ Tests live in `__test__/`, never in `src/`; see `__test__/CLAUDE.md`.
   own fiber, so without the queue a `didChange` could overtake the
   `didOpen` before it. `shutdown` drains that queue up to its own arrival,
   then waits for every scheduler to settle, so work sent before it is
-  published before the response.
+  published before the response. It waits `CONFIG_READ_LIMIT` at most.
 
 ## Navigation
 

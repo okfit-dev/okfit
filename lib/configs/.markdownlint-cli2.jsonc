@@ -1,84 +1,22 @@
 {
 	"$schema": "https://raw.githubusercontent.com/DavidAnson/markdownlint-cli2/v0.22.0/schema/markdownlint-cli2-config-schema.json",
+	// The changesets only: okfit lints every other Markdown file (lib/lint-md.mjs, .config/okfit.toml). The rules come
+	// from the changeset package, are declared off here as `savvy changeset` expects, and are turned on by
+	// .changeset/.markdownlint.json. `savvy` and the editor look for this file at this path.
 	"config": {
 		"changeset-content-structure": false,
 		"changeset-dependency-table-format": false,
 		"changeset-heading-hierarchy": false,
 		"changeset-required-sections": false,
 		"changeset-uncategorized-content": false,
-		"default": true,
-		"MD001": true,
-		"MD002": true,
-		"MD003": true,
-		"MD004": true,
-		"MD005": true,
-		"MD006": true,
-		"MD007": true,
-		"MD008": true,
-		"MD009": true,
-		"MD010": true,
-		"MD011": true,
-		"MD012": true,
-		"MD013": false,
-		"MD014": true,
-		"MD015": true,
-		"MD016": true,
-		"MD017": true,
-		"MD018": true,
-		"MD019": true,
-		"MD020": true,
-		"MD021": true,
-		"MD022": true,
-		"MD023": true,
-		"MD024": {
-			"siblings_only": true
-		},
-		"MD025": true,
-		"MD026": true,
-		"MD027": true,
-		"MD028": true,
-		"MD029": true,
-		"MD030": true,
-		"MD031": true,
-		"MD032": true,
-		"MD033": {
-			"allowed_elements": ["br", "details", "summary", "img", "sup", "sub"]
-		},
-		"MD034": true,
-		"MD035": true,
-		"MD036": true,
-		"MD037": true,
-		"MD038": true,
-		"MD039": true,
-		"MD040": true,
-		"MD041": true,
-		"MD042": true,
-		"MD043": false,
-		"MD044": false,
-		"MD045": true,
-		"MD046": true,
-		"MD047": true,
-		"MD048": true,
-		"MD049": true,
-		"MD050": true,
-		"MD051": true,
-		"MD052": true,
-		"MD053": true,
-		"MD054": true,
-		"MD055": true,
-		"MD056": true,
-		"MD057": true,
-		"MD058": true,
-		"MD059": true,
-		"MD060": {
-			"style": "compact"
-		}
+		"default": false
 	},
 	"customRules": ["@savvy-web/silk/changesets/markdownlint"],
-	"fix": true,
 	"gitignore": true,
-	"globs": ["**/*.{md,mdx}"],
+	"globs": [".changeset/*.md"],
+	// No glob above reaches these: `savvy init`, which the Silk update workflow runs, puts them back when they are gone.
 	"ignores": [
+		"**/.git",
 		"**/node_modules",
 		"**/.cache",
 		"**/coverage",
@@ -86,31 +24,10 @@
 		"**/dist",
 		"**/CHANGELOG.md",
 		"**/.claude/plans",
-		"**/.claude/worktrees",
-		"**/.worktrees",
 		"**/docs/superpowers",
-		"**/.git",
 		"**/__test__/**/fixtures/**",
 		"**/__fixtures__/**",
-		"**/.repos",
-		"plugin/builds/**",
-		"bundles/**"
+		"**/.repos"
 	],
-	"noBanner": true,
-	"overrides": [
-		{
-			"combine": "merge",
-			"config": {
-				"MD025": { "front_matter_title": "" }
-			},
-			"filter": ["okf/**/*.md", "!okf/**/index.md"]
-		},
-		{
-			"combine": "merge",
-			"config": {
-				"MD025": false
-			},
-			"filter": ["okf/**/index.md"]
-		}
-	]
+	"noBanner": true
 }

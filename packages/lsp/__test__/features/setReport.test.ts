@@ -119,11 +119,11 @@ describe("setReportFor", () => {
 				});
 				yield* registry.setFolders([root]);
 				const { resolution } = yield* registry.refreshFolder(root);
-				assert.strictEqual(resolution._tag, "Failed");
+				assert.strictEqual(resolution._tag, "Resolved");
 				const report = setReportFor(root, resolution, path);
 				assert.deepStrictEqual([...report.keys()], [config]);
 				const [only] = report.get(config) ?? [];
-				assert.strictEqual(only?.code, "config-invalid");
+				assert.strictEqual(only?.code, "bundle-config-invalid");
 				assert.include(only?.message ?? "", refused);
 			}).pipe(Effect.scoped, Effect.provide(refusing));
 		},

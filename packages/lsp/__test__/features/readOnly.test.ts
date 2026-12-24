@@ -1,4 +1,4 @@
-import { symlink } from "node:fs/promises";
+import { readFile, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { GitFixture } from "@effected/git/testing";
@@ -109,6 +109,75 @@ describe("a read-only bundle", () => {
 			30_000,
 		);
 	}
+
+	it.live(
+		"is one whose own config says so, in a read-write checkout: named as the reason, refused, and followed when it changes",
+		() =>
+			Effect.gen(function* () {
+				const file = `${API_ROOT}/okfit.toml`;
+				const setAccess = (root: string, on: boolean) =>
+					Effect.promise(async () => {
+						const text = await readFile(join(root, file), "utf8");
+						const without = text.replace('access = "read"\n', "");
+						await writeFile(
+							join(root, file),
+							on ? without.replace("[bundle]\n", '[bundle]\naccess = "read"\n') : without,
+						);
+					});
+				const h = yield* makeSetHarnessWith({
+					clientCapabilities: DISABLED,
+					prepare: (root) => setAccess(root, true),
+				});
+				yield* h.open(API);
+				yield* h.loaded(API_ROOT);
+				const actions = yield* actionsOf(h, API);
+				assert.isTrue(actions.length > 0);
+				for (const action of actions) {
+					assert.isUndefined(action.edit);
+					assert.include(action.disabled?.reason, 'Its own okfit.toml sets access = "read"');
+					assert.notInclude(action.disabled?.reason, "checkout");
+				}
+				for (const [command, args] of COMMANDS) {
+					const failure = yield* failureOf(h, command, args(h.uriOf(API)));
+					assert.strictEqual((failure.data as { _tag: string })._tag, "BundleReadOnly", command);
+				}
+				assert.strictEqual(h.serverRequests.filter((r) => r.method === "workspace/applyEdit").length, 0);
+
+				yield* setAccess(h.root, false);
+				yield* h.watch(file);
+				yield* Effect.sleep("500 millis");
+				yield* h.open(API);
+				yield* h.loaded(API_ROOT);
+				assert.isTrue((yield* actionsOf(h, API)).some((action) => action.edit !== undefined));
+			}).pipe(Effect.scoped),
+		30_000,
+	);
+
+	it.live(
+		"inside a writable one holds its own files: every action disabled, every command refused",
+		() =>
+			Effect.gen(function* () {
+				const inner = `${API_ROOT}/decisions/okfit.toml`;
+				const h = yield* makeSetHarnessWith({
+					clientCapabilities: DISABLED,
+					prepare: (root) => Effect.promise(() => writeFile(join(root, inner), '[bundle]\naccess = "read"\n')),
+				});
+				yield* h.open(API);
+				yield* h.loaded(API_ROOT);
+				const actions = yield* actionsOf(h, API);
+				assert.isTrue(actions.length > 0);
+				for (const action of actions) {
+					assert.isUndefined(action.edit);
+					assert.include(action.disabled?.reason, "holds files of another bundle, which is read-only");
+				}
+				for (const [command, args] of COMMANDS) {
+					const failure = yield* failureOf(h, command, args(h.uriOf(API)));
+					assert.strictEqual((failure.data as { _tag: string })._tag, "BundleReadOnly", command);
+				}
+				assert.strictEqual(h.serverRequests.filter((r) => r.method === "workspace/applyEdit").length, 0);
+			}).pipe(Effect.scoped),
+		30_000,
+	);
 
 	it.live(
 		"refuses a file of an invalid bundle, and one that is in no bundle",

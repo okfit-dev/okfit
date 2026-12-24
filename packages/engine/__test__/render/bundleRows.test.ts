@@ -56,7 +56,9 @@ const EXPECTED = [
 		name: "broken",
 		path: "mounts/notes/broken",
 		own: false,
-		access: "read-write",
+		// Its own config cannot be read and may say so, so it is held read-only.
+		access: "read",
+		read_only_by: ["okfit.toml"],
 		state: "invalid",
 		concepts: null,
 	},

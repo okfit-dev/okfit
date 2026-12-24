@@ -111,6 +111,31 @@ describe("readEnvelope", () => {
 		]);
 	});
 
+	it("puts a bundle its own config makes read-only first, with what else does, inside a read checkout too", () => {
+		const env = readEnvelope({
+			...base,
+			checkouts: [checkout("shared", "bundles/shared", "read"), checkout("mine", "bundles/mine", "read-write")],
+			bundles: [
+				bundle("docs", "docs/kb", "read", { read_only_by: ["[bundles.docs]"] }),
+				bundle("alpha", "bundles/shared/alpha", "read", { read_only_by: ["shared", "okfit.toml"] }),
+				bundle("beta", "bundles/mine/beta", "read", { read_only_by: ["okfit.toml"], state: "invalid" }),
+				bundle("open", "bundles/mine/open", "read-write"),
+			],
+		});
+		expect(env?.roots.map((root) => [root.name, root.ceiling])).toEqual([
+			["alpha", { state: "read", also: ['checkout "shared"'] }],
+			["beta", { state: "unread", also: [] }],
+			["shared", undefined],
+			["docs", undefined],
+		]);
+		expect(env?.bundleConfigs).toEqual([
+			"/p/docs/kb/okfit.toml",
+			"/p/bundles/shared/alpha/okfit.toml",
+			"/p/bundles/mine/beta/okfit.toml",
+			"/p/bundles/mine/open/okfit.toml",
+		]);
+	});
+
 	it("treats a read bundle inside a read-write checkout as its own root", () => {
 		const env = readEnvelope({
 			...base,

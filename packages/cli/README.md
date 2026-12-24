@@ -127,6 +127,8 @@ The exit code is the exit code of what remains.
 Set `files` under `[markdown]` in your config, for example `files = ["*.md", "docs/**"]`, and `okfit lint` also judges those files
 by the `markdown/*` rules, and `--fix` fixes them. Without it okfit reads no Markdown outside the bundle.
 
+`hard_wrapped_paragraph = "warn"` under `[lint]` reports paragraphs broken over several source lines, in the bundle and in those files, and `--fix` joins the lines of each paragraph where nothing it knows of would read them otherwise; the rest are only reported. It is off by default. A verified concept whose lines are joined reads as changed until you verify it again.
+
 #### Secrets
 
 With `@betterleaks/sdk` installed in your project, `okfit validate` and `okfit lint` also check the bundle for secrets with
@@ -243,6 +245,9 @@ path if `bundle.path` is not `okf`:
 A repository whose lint config cannot express overrides can drop a nested
 `okf/.markdownlint-cli2.jsonc` carrying `{ "config": { "MD025": false } }`
 instead; the bundle loader ignores non-markdown files.
+
+Or let okfit lint the bundle's markdown: `okfit lint` has markdownlint's rules under `[lint.markdown]`, and rules of its own such as
+`hard_wrapped_paragraph`, which markdownlint does not have. In okfit the two exemptions are settings of `single_title`.
 
 `--profile <name>` picks the profile `init` scaffolds for (default: the
 config's `bundle.profile`, itself defaulting to `software-project`); an

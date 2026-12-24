@@ -83,11 +83,11 @@ describe("a check that reads any Markdown document", () => {
 		run: () => Effect.succeed([]),
 	} as const;
 
-	it("is the markdown check, and no other of core's", () => {
+	it("is the markdown check or the one for hard-wrapped paragraphs, and no other of core's", () => {
 		const any = Object.values(CoreChecks).filter((check) => check.documents === "all");
 		assert.deepStrictEqual(
 			any.map(({ id }) => id),
-			["markdown"],
+			["hard-wrapped-paragraph", "markdown"],
 		);
 	});
 

@@ -9,6 +9,7 @@
 import { LspUri } from "@effected/lsp";
 import type { RenderedDiagnostic, RevalidateTier } from "@okfit/engine";
 import { describeFailure, untrustedLine } from "@okfit/engine";
+import type { Scope } from "effect";
 import { DateTime, Effect, Fiber, Option, Path } from "effect";
 import { bomAt, toBufferRange } from "../convert/bom.js";
 import { sourceIndexOf, toLspDiagnostic } from "../convert/diagnostic.js";
@@ -51,6 +52,12 @@ export interface DiagnosticsFeature {
 	 * given, as its buffer is, to the one that serves it now. The editor sends no event for it.
 	 */
 	readonly onSetsChanged: Effect.Effect<void>;
+	/**
+	 * A config read that took too long has ended: the folders that could not be read are resolved again
+	 * (`registry.refreshStalled`, which gives up on one that is always late), and once one can be read its bundles are
+	 * validated and each open document given to the one that serves it now, one edited meanwhile included.
+	 */
+	readonly onReadAgain: Effect.Effect<void>;
 	/** The open-document memory `onDocumentEvent` records into: each open buffer's current text and version, for the features that compute edits against it. */
 	readonly documents: OpenDocuments;
 }
@@ -119,15 +126,19 @@ export interface PublisherLinks {
  * each URI was last sent with and resends a URI whose state changed (a file opened with a BOM, or closed), even
  * when the engine's diagnostics for it did not.
  *
+ * Build it in the scope the registry is built in, before the registry: a full revalidate resolves its folder on a
+ * fiber of that scope, and the scope then ends that fiber before it disposes of what the registry holds.
+ *
  * @public
  */
 export const makeRevalidatePublisher = (
 	transport: LspTransportShape,
 	documents: OpenDocuments,
 	links?: PublisherLinks,
-): Effect.Effect<DiagnosticsPublisher, never, Path.Path> =>
+): Effect.Effect<DiagnosticsPublisher, never, Path.Path | Scope.Scope> =>
 	Effect.gen(function* () {
 		const path = yield* Path.Path;
+		const scope = yield* Effect.scope;
 		// Mutated only from synchronous, no-yield-point blocks (`remember`, `clear`'s read), so concurrent
 		// publishes for different bundle roots never interleave a read with a write.
 		const remembered = new Map<string, Set<string>>();
@@ -171,13 +182,14 @@ export const makeRevalidatePublisher = (
 		 * A full revalidate resolves its folder first, and a handle the resolution replaced is the one it publishes for. The
 		 * resolution runs on a fiber of its own, never interrupted: it may release this very root, and releasing closes the
 		 * scope of the chain that is running this revalidate, which must be free to end (the join is interruptible) rather
-		 * than wait on the release that waits on it. `undefined` stops the revalidate: the root is no longer served.
+		 * than wait on the release that waits on it. The fiber belongs to the publisher's scope, so closing that waits for a
+		 * resolution under way and none starts after it. `undefined` stops the revalidate: the root is no longer served.
 		 */
 		const resolvedHandle = (handle: SessionHandle): Effect.Effect<SessionHandle | undefined> =>
 			Effect.gen(function* () {
 				const registry = links?.registry();
 				if (registry === undefined) return handle;
-				const refreshing = yield* Effect.forkDetach(Effect.uninterruptible(registry.refreshRoot(handle)));
+				const refreshing = yield* Effect.forkIn(Effect.uninterruptible(registry.refreshRoot(handle)), scope);
 				const refreshed = yield* Fiber.join(refreshing);
 				if (Option.isNone(refreshed)) return undefined;
 				return (yield* registry.sessions).find((live) => live.bundleRoot === handle.bundleRoot);
@@ -443,6 +455,7 @@ export const makeDiagnosticsFeature = (
 				if (event.kind === "open" || event.kind === "save") {
 					// The full-tier triggers resolve the folder's bundle set afresh, so a fixed config recovers on the next one.
 					unserved.delete(event.path);
+					yield* registry.allowRetries(event.path);
 					const found = yield* registry.sessionFor(event.path, { resolve: true });
 					if (event.kind === "open")
 						open.set(event.path, { text: event.text, version: event.version, home: undefined });
@@ -477,10 +490,12 @@ export const makeDiagnosticsFeature = (
 				if (Option.isSome(owner)) yield* owner.value.scheduler.schedule("edit");
 			});
 
-		const onSetsChanged: Effect.Effect<void> = Effect.gen(function* () {
+		/** Gives each open document that left its bundle or entered one to the bundle that serves it now, but those that wait. */
+		const placeMoved = Effect.fnUntraced(function* (waits: (at: string) => boolean) {
 			for (const [at, buffer] of [...open]) {
 				const live = yield* registry.sessionAt(at);
 				if (Option.isSome(live) && isWith(buffer, live)) continue;
+				if (Option.isNone(live) && waits(at)) continue;
 				const owner = Option.isSome(live) ? live : yield* registry.sessionFor(at);
 				if (isWith(buffer, owner)) continue;
 				yield* place(at, buffer, owner);
@@ -488,9 +503,12 @@ export const makeDiagnosticsFeature = (
 			}
 		});
 
+		const onSetsChanged: Effect.Effect<void> = placeMoved(() => false);
+
 		const onWatchedFiles = (paths: ReadonlyArray<string>): Effect.Effect<void> =>
 			Effect.gen(function* () {
 				unserved.clear();
+				yield* registry.allowRetries();
 				// A config file that changed or vanished is one window event: a config that fails to load keeps its last good
 				// value and is published on the file, one that loads installs fresh handles for the roots it changed.
 				yield* registry.configChanged(paths);
@@ -503,7 +521,7 @@ export const makeDiagnosticsFeature = (
 					(folder) =>
 						moved.includes(folder) || (failed.includes(folder) && paths.some((changed) => isUnder(folder, changed))),
 				);
-				for (const folder of folders) yield* registry.refreshFolder(folder);
+				yield* registry.refreshFolders(folders);
 				const live = yield* registry.sessions;
 				yield* Effect.forEach(live, (handle) => handle.scheduler.schedule("full"), { discard: true });
 			});
@@ -514,10 +532,19 @@ export const makeDiagnosticsFeature = (
 		 */
 		const onGrantsChanged: Effect.Effect<void> = Effect.gen(function* () {
 			unserved.clear();
-			for (const folder of yield* registry.folders) yield* registry.refreshFolder(folder);
+			yield* registry.allowRetries();
+			yield* registry.refreshFolders(yield* registry.folders);
 			const live = yield* registry.sessions;
 			yield* Effect.forEach(live, (handle) => handle.scheduler.schedule("full"), { discard: true });
 		});
 
-		return { onWatchedFiles, onGrantsChanged, onDocumentEvent, onSetsChanged, documents };
+		const onReadAgain: Effect.Effect<void> = Effect.gen(function* () {
+			const still = yield* registry.refreshStalled;
+			// To look for the bundle of a document in a folder that cannot be read yet would read the folder once more.
+			const waits = (at: string) => still.some((folder) => isUnder(folder, at));
+			for (const at of [...unserved]) if (!waits(at)) unserved.delete(at);
+			yield* placeMoved(waits);
+		});
+
+		return { onWatchedFiles, onGrantsChanged, onDocumentEvent, onSetsChanged, onReadAgain, documents };
 	});

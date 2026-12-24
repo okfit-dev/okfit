@@ -90,27 +90,29 @@ const withoutKeys = (list: unknown, names: ReadonlyArray<string>): unknown =>
 
 /**
  * `context`'s additions since the snapshot, taken out. The check status: the JSON keys `checks` and `config_states` and the
- * text's count line and the lines of four checks, `secrets` (where the scanner has no build), `shape` (the profile sets its codes `off`), `shape-words` (planned) and
- * `markdown` (off until a config sets it); any other check's line still fails. What the profile says of itself (profile contract, task 6): `profile_source`, `codes`, a type's `origin`,
+ * text's count line and the lines of five checks, `secrets` (where the scanner has no build), `shape` (the profile sets its codes `off`), `shape-words` (planned),
+ * `hard-wrapped-paragraph` and `markdown` (off until a config sets them); any other check's line still fails. What the profile says of itself (profile contract, task 6): `profile_source`, `codes`, a type's `origin`,
  * `scaffold`, `scaffold_error` and `shape`, a tag's `origin`, and in the text the `profile source:` and
- * `profile description:` lines, the `codes:` block and each type's `scaffold:` and `shape:` lines.
+ * `profile description:` lines, the `codes:` block and each type's `scaffold:` and `shape:` lines. What is checked here and what
+ * is not: the JSON key `security` and the text's `security:` block.
  */
 const withoutCheckStatus = (isJson: boolean, stdout: string): unknown => {
 	if (!isJson) {
 		return stdout
 			.replace(/^check shape: disabled-by-config\n/mu, "")
 			.replace(/^check shape-words: planned\n/mu, "")
+			.replace(/^check hard-wrapped-paragraph: disabled-by-config\n/mu, "")
 			.replace(/^check markdown: disabled-by-config\n/mu, "")
 			.replace(/^check secrets: unavailable \(Betterleaks has no build for this platform\)\n/mu, "")
 			.replace(/^checks: \d+ implemented\n/mu, "")
 			.replace(/^profile (?:source|description): .*\n/gmu, "")
-			.replace(/^codes:\n(?: {2}.*\n)+/mu, "")
+			.replace(/^(?:codes|security):\n(?: {2}.*\n)+/gmu, "")
 			.replace(/^ {4}(?:scaffold|shape): .*\n/gmu, "");
 	}
 	const parsed = JSON.parse(stdout) as Record<string, unknown>;
 	return Object.fromEntries(
 		Object.entries(parsed)
-			.filter(([key]) => !["checks", "config_states", "profile_source", "codes"].includes(key))
+			.filter(([key]) => !["checks", "config_states", "profile_source", "codes", "security"].includes(key))
 			.map(([key, value]) =>
 				key === "types"
 					? [key, withoutKeys(value, ["origin", "scaffold", "scaffold_error", "shape"])]

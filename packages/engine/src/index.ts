@@ -16,7 +16,15 @@ export {
 	describeChecks,
 	describeConfigStates,
 } from "./checks/status.js";
-export { assertWritable, readOnlySource, writableOf } from "./config/access.js";
+export type { ReadOnlySource } from "./config/access.js";
+export {
+	READ_ONLY_BY_CONFIG,
+	assertFilesWritable,
+	assertWritable,
+	readOnlyNames,
+	readOnlySource,
+	writableOf,
+} from "./config/access.js";
 export type { DiscoveredConfig } from "./config/anchor.js";
 export { resolveBundleRoot, resolveProjectRoot } from "./config/anchor.js";
 export { escapeText } from "./config/boundary.js";
@@ -45,10 +53,21 @@ export { isProfileProse } from "./config/prose.js";
 export { repositoryTrustFor } from "./config/repositoryTrust.js";
 export type { ResolveProjectConfigInput, ResolvedProjectConfig } from "./config/resolve.js";
 export { profileLabel, resolveProjectConfig } from "./config/resolve.js";
-export type { BundleEntry, BundleSet, BundleState, CheckoutEntry, PathPlacement, ReferenceRoot } from "./config/set.js";
+export type {
+	BundleCeiling,
+	BundleEntry,
+	BundleSet,
+	BundleState,
+	CeilingHeld,
+	CeilingScope,
+	CheckoutEntry,
+	PathPlacement,
+	ReferenceRoot,
+} from "./config/set.js";
 export {
 	BundleSetConfigError,
 	UnknownBundleError,
+	ceilingOver,
 	describesOwnBundle,
 	ownNameFromDirectory,
 	placePaths,
@@ -272,6 +291,17 @@ export {
 	toConceptSummary,
 	toTrustDrift,
 } from "./render/query.js";
+export type { SecurityStatusInput } from "./render/security.js";
+export {
+	PluginHooks,
+	SecurityBundle,
+	SecurityBundleSecrets,
+	SecurityProfileCode,
+	SecuritySecrets,
+	SecurityStatus,
+	pluginHooksOf,
+	securityStatus,
+} from "./render/security.js";
 export type { CollectedSet } from "./render/set.js";
 export { collectSet, describeBundle, setEnvelope, setLevelFindings } from "./render/set.js";
 export type { RenderedDiagnostic } from "./render/sort.js";
@@ -305,8 +335,8 @@ export type { RepositoryRun } from "./repository/run.js";
 export { isRepositoryFileTooLarge, lintRepository } from "./repository/run.js";
 export { betterleaksLayer } from "./secrets/betterleaks.js";
 export type { SecretsConfigProblem } from "./secrets/config.js";
-export type { DescribeSecretsInput } from "./secrets/describe.js";
-export { describeSecrets, secretsNote, secretsReason } from "./secrets/describe.js";
+export type { AskSecrets, DescribeSecretsInput } from "./secrets/describe.js";
+export { describeSecrets, openSecrets, secretsNote, secretsReason } from "./secrets/describe.js";
 export type {
 	EngineFinding,
 	EngineScan,

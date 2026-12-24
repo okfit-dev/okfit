@@ -20,3 +20,50 @@ shape_section_content = "warn"
 shape_section_unexpected = "warn"
 shape_section_duplicate = "warn"
 shape_lead_missing = "warn"
+
+[lint.markdown]
+# markdownlint's rules, all of them: a finding fails `pnpm lint:md` and the commit that brings it.
+default = "error"
+# okfit's own rule, at its own default.
+no_invisible_characters = "warn"
+# Paragraphs are one source line, however long.
+line_length = "off"
+required_headings = "off"
+proper_names = "off"
+
+# The Markdown outside the bundle. `**` enters no directory that starts with a dot, so `.changeset/` is not in it:
+# its rules come from the changeset package, and markdownlint-cli2 runs them (lib/configs/.markdownlint-cli2.jsonc).
+[markdown]
+files = ["**/*.md", "**/*.mdx", ".github/**/*.md"]
+exclude = ["**/CHANGELOG.md", "**/__test__/**/fixtures/**", "plugin/builds/**"]
+
+[markdown.rules.no-duplicate-heading]
+siblings_only = true
+
+[markdown.rules.no-inline-html]
+allowed_elements = ["br", "details", "summary", "img", "sup", "sub"]
+
+[markdown.rules.table-column-style]
+style = "compact"
+
+# A concept has a `title` in its frontmatter and a depth-one heading, so the title does not count as one.
+[overrides.concepts]
+files = ["okf/**", "!okf/**/index.md"]
+
+[overrides.concepts.markdown.rules.single-title]
+front_matter_title = ""
+
+# An index has one depth-one heading for each of its sections.
+[overrides.indexes]
+kinds = ["index"]
+
+[overrides.indexes.lint.markdown]
+single_title = "off"
+
+# Copilot's instruction files open with frontmatter and any heading.
+[overrides.instructions]
+files = [".github/instructions/**"]
+
+[overrides.instructions.lint.markdown]
+heading_style = "off"
+first_line_heading = "off"

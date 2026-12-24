@@ -79,10 +79,12 @@ src/
                                    the per-call observer the toolkit uses to reconcile the concept resources. The
                                    own bundle declared but absent stays a `ToolRefusal`; every other selection
                                    problem is a `BundleRefusalEnvelope`
+    answeredRoots.ts           -- answeredRoots: the `project_root` and `bundle_root` every answer carries (a tool's result, a concept that is
+                                   not found, the `_meta` of a resource's contents, the end of a failed resource read's message by `servedSet.ts`'s namingRoots), so an agent in another worktree sees what was read
     bundleRefusal.ts           -- the selection refusals as data (BundleRequired, UnknownBundle, BundleNotMounted,
                                    BundleInvalid, NoBundles, ConflictingInputs): an `ok: false` envelope member
                                    of a tool's `success`, never `isError`
-    bundleList.ts              -- bundleList: the engine's `bundleRows`, with another repository's words cleaned here
+    bundleList.ts              -- bundleList: the engine's `bundleRows`, with another repository's words cleaned here, and its `securityStatus` as `security`
     conceptRegistry.ts         -- ConceptRegistry and conceptRegistryLayer (@public: the toolkit and ConceptResources must share one
                                    instance, which ServerLayer wires): the concept resources registered so far and `reconcile`, the one way
                                    to change them (a `McpResourceSet` that follows the own bundle in both directions)

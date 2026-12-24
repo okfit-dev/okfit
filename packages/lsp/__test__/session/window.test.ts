@@ -386,7 +386,7 @@ describe("WindowEngine", () => {
 			}).pipe(Effect.scoped),
 	);
 
-	it.effect("a resolve interrupted while it runs still leaves the folder resolved", () =>
+	it.effect("a resolve interrupted while it reads the config ends at once and applies nothing", () =>
 		Effect.gen(function* () {
 			const { root } = yield* copyMountedSet();
 			const gate = MemoryFileSystem.gate({ path: join(root, CONFIG), times: 1 });
@@ -396,16 +396,44 @@ describe("WindowEngine", () => {
 				// The resolution is part-way once its config read is held at the gate.
 				yield* Deferred.await(gate.arrived);
 				assert.isTrue(Option.isNone(yield* window.folder(root)));
-				const interrupting = yield* Effect.forkChild(Fiber.interrupt(resolving), { startImmediately: true });
-				yield* Effect.yieldNow;
-				// Non-vacuity: the interrupt is waiting on the resolution, which has not ended.
-				assert.isUndefined(interrupting.pollUnsafe());
-				assert.isUndefined(resolving.pollUnsafe());
+				// The read is still held at the gate: the interrupt does not wait for it.
+				yield* Fiber.interrupt(resolving);
+				assert.isTrue(Option.isNone(yield* window.folder(root)));
 
 				yield* Deferred.succeed(gate.release, undefined);
-				yield* Fiber.join(interrupting);
-				resolvedOf(Option.getOrThrow(yield* window.folder(root)));
+				resolvedOf((yield* window.resolve(root)).state);
 			}).pipe(Effect.provide(platformWithHeldRead(gate)));
 		}).pipe(Effect.scoped),
 	);
+
+	for (const [name, wrap] of [
+		["", <A>(effect: Effect.Effect<A>) => effect],
+		[" by a fiber that cannot be interrupted", <A>(effect: Effect.Effect<A>) => Effect.uninterruptible(effect)],
+	] as const) {
+		it.effect(
+			`an operation that waits for its turn${name} ends at once when it is interrupted, having done nothing`,
+			() =>
+				Effect.gen(function* () {
+					const { root } = yield* copyMountedSet();
+					const { root: other } = yield* copyMountedSet();
+					const gate = MemoryFileSystem.gate({ path: join(root, CONFIG), times: 1 });
+					yield* Effect.gen(function* () {
+						const window = yield* makeWindowEngine();
+						const holding = yield* Effect.forkChild(window.resolve(root), { startImmediately: true });
+						yield* Deferred.await(gate.arrived);
+						const waiting = yield* Effect.forkChild(wrap(window.resolve(other)), { startImmediately: true });
+						yield* Effect.yieldNow;
+						assert.isUndefined(waiting.pollUnsafe(), "control: it waits behind the first");
+						// The first one's read is still held, and the clock does not move.
+						yield* Fiber.interrupt(waiting);
+						assert.isTrue(Option.isNone(yield* window.folder(other)));
+
+						yield* Deferred.succeed(gate.release, undefined);
+						resolvedOf((yield* Fiber.join(holding)).state);
+						// The turn was not lost with it.
+						resolvedOf((yield* window.resolve(other)).state);
+					}).pipe(Effect.provide(platformWithHeldRead(gate)), Effect.provideService(Scheduler.MaxOpsBeforeYield, 1));
+				}).pipe(Effect.scoped),
+		);
+	}
 });

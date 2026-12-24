@@ -7,7 +7,7 @@ resource: ../../packages/core/src/OkfitConfig.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T00:22:20Z
+  at: 2026-12-24T06:39:47Z
 tags:
   - architecture
 verified:
@@ -55,13 +55,15 @@ verified:
     at: 2026-12-23T22:36:54Z
   - by: human:spencer
     at: 2026-12-24T02:21:58Z
+  - by: human:spencer
+    at: 2026-12-24T16:11:06Z
 x-okfit-integrity:
   generated:
-    body: c85b778a2761ba06
+    body: 944a185bee55daa7
   verified:
     by: human:spencer
-    at: 2026-12-24T02:21:58Z
-    content: 556cb68e5f01caec
+    at: 2026-12-24T16:11:06Z
+    content: 3dcb1d46dd66847c
 ---
 
 # okfit config file schema
@@ -141,6 +143,7 @@ resolves against that config's project root.
 | --- | --- |
 | `repo` | The consumer's own repository; falls back to the `origin` remote of the project root. A reference to it resolves to the project root. |
 | `[bundle] name` | The `[bundle]` bundle's name; default the base name of its directory, cleaned of line breaks, control characters, bidi controls and TAG characters (`okf` when nothing is left). |
+| `[bundle] access` | `"read"`, the only value: the bundle whose root holds this `okfit.toml` is read-only wherever another project mounts it, whatever that project says, and so is any directory inside it that such a project declares as a bundle. Absent means no ceiling. It does not hold the repository the bundle lives in ([the rule](../decisions/bundle-access.md#a-bundles-own-ceiling)). It is read from the mounted copy's working tree. In a user-level config, a local file or a config whose bundle is at another path it does nothing and is `config-misplaced-key`. |
 | `[bundle_set] discover` | Globs, relative to the project root (for a config at `.config/okfit.toml`, the directory that holds `.config`, not `.config` itself), naming the `okfit.toml` of each bundle the repository holds. |
 | `[bundles.<name>]` | A bundle declared directly: `path`, optional `access`, optional `private` (default `false`; see [below](#private-bundles)). Every bundle other than `[bundle]` carries its own `okfit.toml`. |
 | `[checkouts.<name>]` | A repository present here: `repo`, `path`, optional `kind` (`submodule`, `clone` or `path`; default `path`), `url` (where to fetch from), `bundles` (which of its bundles to take; default every one its root config discovers), `access` (default `read`), `trusted` (default `false`: whether the code of a profile a bundle in it names may run), `private` (default `false`: `true` makes every bundle in it [private](#private-bundles)), `purpose`, `layout`, `start_here`. |
@@ -164,7 +167,7 @@ Which file each belongs in:
 | --- | --- |
 | The consumer's config (committed) | `repo`, `[bundle]`, `[bundles]`, `[checkouts]` (`trusted` included), `[bundle_set]` (a knowledge repository also keeps it in its root config), `[submit]`, `[settle]`, `[profiles]` |
 | The local file (ignored) | any key, `[submit]` and `[settle]` included; typically a checkout or bundle private to one machine |
-| A mounted bundle's own `okfit.toml` | `[bundle]` (`path = "."`, `profile`, `non_concepts`), `[lint]`, `[markdown]`, `[overrides]`, `[types]`, `[tags]`, `[actors]`, `[lifecycle]`, `[concepts]`, `[references]` |
+| A mounted bundle's own `okfit.toml` | `[bundle]` (`path = "."`, `profile`, `non_concepts`, `access`), `[lint]`, `[markdown]`, `[overrides]`, `[types]`, `[tags]`, `[actors]`, `[lifecycle]`, `[concepts]`, `[references]` |
 | A knowledge repository's root `okfit.toml` | `[bundle_set]`, `[contribute]` |
 
 `bundles`, `checkouts`, `repo`, `submit`, `settle` and `profiles` in a mounted bundle's own config, and
@@ -175,7 +178,7 @@ applies only when the config declares no `[bundles]`, no `[checkouts]` and no
 `[bundle_set]`, so a knowledge repository's root config has no bundle of its own.
 A bundle's access is the narrowest of its `[bundles.<name>]` `access` (default
 `read-write`) and the `access` of every `[checkouts.<name>]` (default `read`)
-whose real directory contains the bundle, however its path is spelled; the own
+whose real directory contains the bundle, however its path is spelled, and `read` when the bundle's own config says so under `[bundle]`; the own
 `[bundle]` is read-write only when no checkout contains it ([Access is read or
 read-write](../decisions/bundle-access.md)).
 
@@ -300,7 +303,7 @@ severity to set.
 ## `[markdown] files` and `exclude`
 
 `files` is a list of globs, relative to the project root, of Markdown files outside every bundle that `okfit lint` also judges, by
-the `markdown/*` rules and nothing else ([the repository scope](../decisions/repository-scope.md)). Without it no such file is
+the `markdown/*` rules, [`hard_wrapped_paragraph`](#hard_wrapped_paragraph) and nothing else ([the repository scope](../decisions/repository-scope.md)). Without it no such file is
 read. `exclude` is a list of globs that take files out again.
 
 ```toml
@@ -363,7 +366,7 @@ A config that fails decode is reported as `malformed config <path>: <key>:
 
 ## Lint severities
 
-The sixty-five default lint codes (the twenty-eight below, the ten that OKF v0.3 support added, listed after them, `non_concept_unlisted`, the three described after it, `scaffold_invalid`, `override_unmatched`, the three about a profile, the seven `shape_*` codes, the two about suppression comments, `secret_detected` and the eight bundle-set codes, all in this section): `broken_links`, `missing_index`,
+The sixty-seven default lint codes (the twenty-eight below, the ten that OKF v0.3 support added, listed after them, `non_concept_unlisted`, the three described after it, `scaffold_invalid`, `override_unmatched`, `path_hidden_character`, the three about a profile, the seven `shape_*` codes, `hard_wrapped_paragraph`, the two about suppression comments, `secret_detected` and the eight bundle-set codes, all in this section): `broken_links`, `missing_index`,
 `footnote_source_unknown`, `footnote_undefined`, `log_frontmatter`, `config_unknown_key`,
 `walk_unreadable` (a directory could not be read while walking, or a `.md` path is not a regular file: a FIFO, a socket or a device, itself or through a link that stays inside the bundle, which okfit never opens), `read_changed` (a file was replaced while it was being read, so it is left out of that load: try again; output derived from the changed file is held back), `generated_at_drift`, `source_resource_missing`, `generated_missing`,
 `surface_unmatched`, `verified_before_change` and `verified_drift` default `warn`;
@@ -377,8 +380,9 @@ The ten codes added for OKF v0.3 default `warn`, except `resource_outside_projec
 `computation_missing` (default `warn`) reports an Attested Computation concept with no computation: no `computation` value (an empty or null `computation:` counts as absent) and no computation in the body under the bundle's declared reading (under 0.3 a fenced block in the `Computation` section at any heading level; under 0.2 a non-empty depth-one `Computation` section). `config_okf_version_stale` (default `warn`, bundle-level) fires when the config sets `okf_version` and the root index declares a different one, compared as versions when both parse and as strings otherwise; its message names the config file that sets `okf_version`, or says "the config" when no file is known, and when the root index's version does not parse it asks to correct `index.md` instead of offering that value (#499), and `--fix` never edits the config. `generated_at_future` (default `warn`) fires on a concept whose `generated.at` is more than five minutes later than now, because no verification can count against it (OKF 0.3 §5.3) and a single `okfit verify <id>` refuses it (a selection skips it); the message says `okfit sync` re-stamps it, or, when a verification dated between now and the stamp would then count, that sync will not and a human must correct `generated.at` or that verification.
 `scaffold_invalid` (default `warn`, bundle-level) reports a type whose scaffold cannot be built, so `okfit new` cannot make that type: a template or a derived piece (a required key, `title`, `description`) names an option the scaffold declares none for. It reads the same scaffolds `okfit context` lists, one finding per type, its message the failure `okfit new` would give (one plain line, hidden characters written as markers), no file and no range. A profile's manifest may not set its default (it is a code about the config, not about a bundle's content); the project's `[lint]` can.
 `override_unmatched` (default `warn`, bundle-level, never a profile's to default) reports each glob of an [override's](#overridesid) `files` that matches no file of the bundle, and an override with neither `files` nor `kinds`; the finding is about no file. Each glob is judged alone, a `!` entry is not judged, and an `index.md` that a directory owes counts as a file, since `missing_index` reports at its path. An override whose `files` are the profile's is not judged, since the project did not write those globs: it stays so when the project adds `kinds` or `lint` to that id, or repeats the profile's `files` exactly.
+`path_hidden_character` (default `warn`, bundle-level, never a profile's to default) reports a file or a directory of the bundle whose name holds a character a reader cannot see, so it can look the same as another name. What counts is the rule `okfit new` holds a file name to: control characters, zero-width characters, direction marks and overrides, joiners, variation selectors, tag characters and private-use characters. It is stricter than `markdown/no-invisible-characters`, so an emoji joined from several is reported in a name and not in a text. An accent is no hidden character, composed or decomposed, and neither is any other script. A directory is reported once, not again for each file in it. The message shows the character as a marker (`<U+200B>`), and the finding is about no file, because a finding's `file` would carry the character raw; so an override by `files` does not reach it. A run over named files reports it when the path of one of them holds the name. The names are those of the files okfit walks: a directory with no file in it is not reported.
 `profile_code_skipped` (default `info`, never a profile's to default) is the finding on the config file that names a profile whose manifest loaded and whose code did not run, because `[profiles] allow_code` is not `true` in the project's config, the user has not granted the repository (or the profile changed since they did), the bundle's checkout is not `trusted` (or the bundle lies in a repository of its own that no trusted checkout holds), a file the code comes from is owned by another user, or the host is in restricted mode: it says why and how many declared checks do not run, and `okfit context` lists each of them as `profile-code-disallowed` or `checkout-untrusted`. See [who may run profile code](../decisions/profile-code-trust.md) and [the grant](../decisions/profile-code-grants.md).
-`profile_unloadable` and `profile_contract_unsupported` (both default `error`, never a profile's to default) are findings on the config file that names a profile by table: `[bundle.profile]` with exactly one of `path` (a directory holding `okfit-profile.toml`, or the manifest itself, relative to the project root, resolving inside the project) or `package` (an npm package among the project's own dependencies whose `package.json` names the manifest in `okfit.profile`). Only a project's config (the project file, its local overlay, or `--config`) can name a profile this way; the same table in a user-level config is `profile_unloadable`. `path` names a directory that holds `okfit-profile.toml`, or a file with exactly that name, and a manifest or `package.json` that does not parse is reported by position, never by content. A profile that is not found, resolves or links outside the repository, is over its size bound, does not decode, or whose code module fails to load or returns something unreadable is `profile_unloadable`; one written for a contract this okfit does not support is `profile_contract_unsupported`, naming both. Either way the bundle validates against the defaults. The string form (`profile = "software-project"`, `"none"`) is unchanged, and an unknown name still only warns on stderr. A key of `[bundle.profile]` other than `path` and `package` is `config-unknown-key` naming `bundle.profile.<key>`. The schema label stays `1.0`; the published schema changed under the contract rule (`bundle.profile` became a union of a name and a table), allowed with `--allow=contract`. See [A profile resolves from a path or a package](../decisions/profile-resolution.md).
+`profile_unloadable` and `profile_contract_unsupported` (both default `error`, never a profile's to default) are findings on the config file that names a profile by table: `[bundle.profile]` with exactly one of `path` (a directory holding `okfit-profile.toml`, or the manifest itself, relative to the project root, resolving inside the project) or `package` (an npm package among the project's own dependencies whose `package.json` names the manifest in `okfit.profile`). Only a project's config (the project file, its local overlay, or `--config`) can name a profile this way; the same table in a user-level config is `profile_unloadable`. `path` names a directory that holds `okfit-profile.toml`, or a file with exactly that name, and a manifest or `package.json` that does not parse is reported by position, never by content. A profile that is not found, resolves or links outside the repository, is over its size bound, does not decode, or whose code module fails to load or returns something unreadable is `profile_unloadable`, and so is one whose code module changed while it was loading (its manifest stays in force, code from the module has already run, and none of its checks does); one written for a contract this okfit does not support is `profile_contract_unsupported`, naming both. Either way the bundle validates against the defaults. The string form (`profile = "software-project"`, `"none"`) is unchanged, and an unknown name still only warns on stderr. A key of `[bundle.profile]` other than `path` and `package` is `config-unknown-key` naming `bundle.profile.<key>`. The schema label stays `1.0`; the published schema changed under the contract rule (`bundle.profile` became a union of a name and a table), allowed with `--allow=contract`. See [A profile resolves from a path or a package](../decisions/profile-resolution.md).
 
 A code of the `markdown` family (`markdown/<alias>`) is set in `[lint.markdown]`, by its name with each hyphen written as
 an underscore. `default` in that table sets every code of the family that has no key of its own there; a code that nothing
@@ -410,6 +414,14 @@ Some writing needs what the rule does report: zero-width spaces between Thai or 
 right-to-left text, blank Braille cells, and some characters of Mongolian, old Hangul and hieroglyphs. Switch the rule off for
 those files with an override. markdownlint's comments do not reach this rule, since markdownlint has no such rule; okfit's
 `<!-- okfit-disable-file markdown/no-invisible-characters -->` does.
+
+### `hard_wrapped_paragraph`
+
+okfit's own rule (code `hard-wrapped-paragraph`, default `off`, a profile may set it) reports a paragraph whose source is broken over several lines where its reader sees no break. The paragraph of a list item, a block quote or a footnote counts too. Each paragraph gets one finding, which says how many line breaks it has. The key stands in `[lint]`, not in `[lint.markdown]`, since markdownlint has no such rule and `default` of that table must not turn it on.
+
+It judges every Markdown file of the bundle, and those of [`[markdown] files`](#markdown-files-and-exclude), except `.mdx` files. A break the reader is meant to see is not reported: a hard line break, a line after `<br>`, the first line of a callout such as `> [!NOTE]`, a line that is another tool's syntax (`:::`, `!!! note`, `??? note`, `=== "Tab"`, `{: .class}`, `{% tag %}`, `: Definition`, `*[HTML]: ...`), and a paragraph with a line that is only `$$`. Tables, code and front matter are no paragraphs.
+
+`okfit lint --fix` joins the lines with one space. The finding has no fix [where something is known to tell the lines apart](../decisions/fixes-on-diagnostics.md): another renderer, a comment to a linter, or a script without spaces between words. It changes the body, so a verified concept reads as changed until a human verifies it again. Turn the rule on for one directory with an [override](#overridesid) before you turn it on for a bundle that has verified pages.
 
 ### markdownlint's defaults and an OKF bundle
 

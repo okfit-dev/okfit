@@ -574,7 +574,7 @@ const ProjectMarkdownTable = Schema.Struct({
 		fileGlobs(repositoryGlobProblem, {
 			title: "Repository files",
 			description:
-				"Globs of the Markdown files outside every bundle that the markdown rules judge too, relative to the project root. Absent: none, and only the files of a bundle are linted. Of the files git lists (those it ignores are left out; in a project with no git repository, every file), a file in a bundle or in a declared checkout is never one of these. An entry that starts with `!` leaves files out, whatever its place in the list. No glob may leave the project root. A wildcard never matches a segment that starts with a dot. Only the project's own config sets it: the key is ignored in the config of a mounted bundle.",
+				"Globs of the Markdown files outside every bundle that the markdown rules and `hard_wrapped_paragraph` judge too, relative to the project root. Absent: none, and only the files of a bundle are linted. Of the files git lists (those it ignores are left out; in a project with no git repository, every file), a file in a bundle or in a declared checkout is never one of these. An entry that starts with `!` leaves files out, whatever its place in the list. No glob may leave the project root. A wildcard never matches a segment that starts with a dot. Only the project's own config sets it: the key is ignored in the config of a mounted bundle.",
 			examples: [["**/*.md"], ["README.md", "docs/**/*.md"]],
 		}),
 	),
@@ -583,7 +583,7 @@ const ProjectMarkdownTable = Schema.Struct({
 			{
 				title: "Excluded repository files",
 				description:
-					"Globs of the files that `files` selects and the markdown rules leave alone, relative to the project root. It does nothing without `files`, and never leaves out a file of a bundle.",
+					"Globs of the files that `files` selects and those checks leave alone, relative to the project root. It does nothing without `files`, and never leaves out a file of a bundle.",
 				examples: [["**/CHANGELOG.md"]],
 			},
 		),
@@ -725,6 +725,14 @@ export const okfitConfigFields = Schema.Struct({
 					default: "okf",
 					examples: ["okf"],
 				}).check(noControlCharacters),
+			),
+			access: Schema.optionalKey(
+				Schema.Literal("read").annotate({
+					title: "Access ceiling",
+					description:
+						"\"read\", the only value, makes this bundle read-only wherever another project mounts it, whatever that project's own `access` says. Absent means no ceiling. It is read from the okfit.toml at the bundle's root, and it does not stop the project whose own bundle this is from writing to it.",
+					examples: ["read"],
+				}),
 			),
 			profile: Schema.optionalKey(
 				Schema.Union([
@@ -1357,7 +1365,9 @@ const LINT_KEY: Record<LintCode, LintTableKey> = {
 	"shape-section-duplicate": "shape_section_duplicate",
 	"shape-lead-missing": "shape_lead_missing",
 	"shape-section-words": "shape_section_words",
+	"hard-wrapped-paragraph": "hard_wrapped_paragraph",
 	"override-unmatched": "override_unmatched",
+	"path-hidden-character": "path_hidden_character",
 	"suppression-unused": "suppression_unused",
 	"suppression-invalid": "suppression_invalid",
 	"secret-detected": "secret_detected",
@@ -1426,7 +1436,9 @@ const DEFAULT_LINT: Required<typeof LintTable.Type> = {
 	shape_section_duplicate: "warn",
 	shape_lead_missing: "warn",
 	shape_section_words: "warn",
+	hard_wrapped_paragraph: "off",
 	override_unmatched: "warn",
+	path_hidden_character: "warn",
 	suppression_unused: "warn",
 	suppression_invalid: "warn",
 	secret_detected: "error",

@@ -123,7 +123,7 @@ export interface OverrideSelectors {
 }
 
 /**
- * What `missing-index` and `override-unmatched` read of a bundle's layout.
+ * What `missing-index`, `override-unmatched` and `path-hidden-character` read of a bundle's layout.
  *
  * @public
  */
@@ -237,7 +237,7 @@ export const Facts = {
 	OverrideSelectors: key<OverrideSelectors>("OverrideSelectors", "bundle"),
 	/** The globs of `[bundle] non_concepts`, or `undefined` when the key is absent. */
 	NonConcepts: key<ReadonlyArray<string> | undefined>("NonConcepts", "bundle"),
-	/** The bundle's layout, enough for `missing-index` and `override-unmatched`. */
+	/** The bundle's layout, enough for `missing-index`, `override-unmatched` and `path-hidden-character`. */
 	Layout: key<BundleLayout>("Layout", "bundle"),
 	/** The `okf_version` the bundle-root `index.md` declares, as written (`OkfVersion.declared`). */
 	DeclaredVersion: key<Option.Option<string>>("DeclaredVersion", "bundle"),

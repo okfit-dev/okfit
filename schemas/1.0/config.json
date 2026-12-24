@@ -41,6 +41,17 @@
 						"okf"
 					]
 				},
+				"access": {
+					"type": "string",
+					"enum": [
+						"read"
+					],
+					"title": "Access ceiling",
+					"description": "\"read\", the only value, makes this bundle read-only wherever another project mounts it, whatever that project's own `access` says. Absent means no ceiling. It is read from the okfit.toml at the bundle's root, and it does not stop the project whose own bundle this is from writing to it.",
+					"examples": [
+						"read"
+					]
+				},
 				"profile": {
 					"anyOf": [
 						{
@@ -1904,6 +1915,28 @@
 						}
 					}
 				},
+				"hard_wrapped_paragraph": {
+					"type": "string",
+					"enum": [
+						"off",
+						"info",
+						"warn",
+						"error"
+					],
+					"title": "hard-wrapped-paragraph",
+					"description": "A paragraph or list item is written over several source lines that its reader sees as one. Any Markdown file is judged, a concept or not, and the files `[markdown] files` names too. `okfit lint --fix` joins the lines where that leaves the rendered text as it is. It says nothing of how long a line is. Default \"off\".",
+					"default": "off",
+					"x-taplo": {
+						"docs": {
+							"enumValues": [
+								"Never reported.",
+								"Reported as information.",
+								"Reported as a warning.",
+								"Reported as an error."
+							]
+						}
+					}
+				},
 				"override_unmatched": {
 					"type": "string",
 					"enum": [
@@ -1914,6 +1947,28 @@
 					],
 					"title": "override-unmatched",
 					"description": "A glob in the `files` of an [overrides.<id>] matches no file, or the override has neither `files` nor `kinds`, so it applies to nothing. A glob is judged against the files of the bundle, so one written for a file outside the bundle is reported too. An override that comes from the profile alone is not reported. Default \"warn\".",
+					"default": "warn",
+					"x-taplo": {
+						"docs": {
+							"enumValues": [
+								"Never reported.",
+								"Reported as information.",
+								"Reported as a warning.",
+								"Reported as an error."
+							]
+						}
+					}
+				},
+				"path_hidden_character": {
+					"type": "string",
+					"enum": [
+						"off",
+						"info",
+						"warn",
+						"error"
+					],
+					"title": "path-hidden-character",
+					"description": "The name of a file or a directory in the bundle holds a character a reader cannot see (a zero-width space, a direction override, a joiner, a control character), so it can look the same as another name. A directory is reported once, not once per file in it. Default \"warn\".",
 					"default": "warn",
 					"x-taplo": {
 						"docs": {
@@ -2096,7 +2151,7 @@
 				"files": {
 					"type": "array",
 					"title": "Repository files",
-					"description": "Globs of the Markdown files outside every bundle that the markdown rules judge too, relative to the project root. Absent: none, and only the files of a bundle are linted. Of the files git lists (those it ignores are left out; in a project with no git repository, every file), a file in a bundle or in a declared checkout is never one of these. An entry that starts with `!` leaves files out, whatever its place in the list. No glob may leave the project root. A wildcard never matches a segment that starts with a dot. Only the project's own config sets it: the key is ignored in the config of a mounted bundle.",
+					"description": "Globs of the Markdown files outside every bundle that the markdown rules and `hard_wrapped_paragraph` judge too, relative to the project root. Absent: none, and only the files of a bundle are linted. Of the files git lists (those it ignores are left out; in a project with no git repository, every file), a file in a bundle or in a declared checkout is never one of these. An entry that starts with `!` leaves files out, whatever its place in the list. No glob may leave the project root. A wildcard never matches a segment that starts with a dot. Only the project's own config sets it: the key is ignored in the config of a mounted bundle.",
 					"examples": [
 						[
 							"**/*.md"
@@ -2114,7 +2169,7 @@
 				"exclude": {
 					"type": "array",
 					"title": "Excluded repository files",
-					"description": "Globs of the files that `files` selects and the markdown rules leave alone, relative to the project root. It does nothing without `files`, and never leaves out a file of a bundle.",
+					"description": "Globs of the files that `files` selects and those checks leave alone, relative to the project root. It does nothing without `files`, and never leaves out a file of a bundle.",
 					"examples": [
 						[
 							"**/CHANGELOG.md"
@@ -3518,6 +3573,28 @@
 									}
 								}
 							},
+							"hard_wrapped_paragraph": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "hard-wrapped-paragraph",
+								"description": "A paragraph or list item is written over several source lines that its reader sees as one. Any Markdown file is judged, a concept or not, and the files `[markdown] files` names too. `okfit lint --fix` joins the lines where that leaves the rendered text as it is. It says nothing of how long a line is. Default \"off\".",
+								"default": "off",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
 							"override_unmatched": {
 								"type": "string",
 								"enum": [
@@ -3528,6 +3605,28 @@
 								],
 								"title": "override-unmatched",
 								"description": "A glob in the `files` of an [overrides.<id>] matches no file, or the override has neither `files` nor `kinds`, so it applies to nothing. A glob is judged against the files of the bundle, so one written for a file outside the bundle is reported too. An override that comes from the profile alone is not reported. Default \"warn\".",
+								"default": "warn",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"path_hidden_character": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "path-hidden-character",
+								"description": "The name of a file or a directory in the bundle holds a character a reader cannot see (a zero-width space, a direction override, a joiner, a control character), so it can look the same as another name. A directory is reported once, not once per file in it. Default \"warn\".",
 								"default": "warn",
 								"x-taplo": {
 									"docs": {

@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T01:35:58Z
+  at: 2026-12-24T06:27:53Z
 x-okfit-integrity:
   generated:
-    body: a783a300c42540e4
+    body: b0d418ab882bf98b
 ---
 
 # LSP
@@ -105,6 +105,10 @@ config that never loaded is reported at the configured severity, as `okfit valid
 reports it. The CLI and the MCP server fail on the same edit instead, because a run has no last
 good config to fall back on. See [The language server keeps serving from the
 last good config](../decisions/lsp-keeps-last-good-config.md).
+
+The files a folder's resolution reads can sit on a disk that does not answer. One folder operation waits ten seconds for them in all (`CONFIG_READ_LIMIT`), however many folders it resolves, then goes on without the folders that were not read. A folder with a last good config keeps it, one with none is `Failed`, and the user gets one `window/showMessage` warning per folder. When the late read ends the server resolves the folders it could not read again by itself, at most three times in a row for each, validates the bundles of those it can read and places the open documents (`feature.onReadAgain`, `registry.refreshStalled`); an open, a save or a watched change tries again too and starts the count again (`registry.allowRetries`). At most three late reads are under way at once, and at three no folder is read until one of them ends. [The Decision](../decisions/lsp-keeps-last-good-config.md) has what that costs.
+
+A folder operation numbers its answers, and the registry never replaces an answer with an older one. A folder that is removed and added again while it is resolved is resolved for its new place. The window drops a folder only after it has asked the registry, in the same turn, that it is still gone.
 
 ## Profile files
 
@@ -282,7 +286,8 @@ bundle still fails to load after that attempt is not re-scheduled by a
 later request. Only a change gives a root another attempt -- `server.ts`
 wires `registerConcepts`'s `forgetWarmup` into the session registry's
 `onDispose` (a root stops being served), `onEntryChanged` (a resolution
-changed the root's entry) and `onConfigAccepted` (a config file of the root's
+changed the root's entry, or a folder that serves it could be read again after
+its config stalled) and `onConfigAccepted` (a config file of the root's
 folder was accepted) callbacks, so a fixed config or a re-added folder is
 retried on its next warm-up. It then answers from every live
 session's last-loaded bundle. Each bundle carries its `root`, `rootUri` and
@@ -449,18 +454,12 @@ seam](../decisions/lsp-reference-transport.md).
   `okf_version: "0.3"`.
 - A revalidate that fails logs one warning naming the bundle root and
   publishes nothing.
-- An open document of [the repository scope](../decisions/repository-scope.md) publishes the `markdown/*` findings of its buffer
+- An open document of [the repository scope](../decisions/repository-scope.md) publishes the `markdown/*` and `hard-wrapped-paragraph` findings of its buffer
   (`session/repository.ts`) and `[]` when it is closed or leaves the scope; it has the fix and suppress actions too. The scope is asked for on open,
   on save, on a watched change and when a folder resolves, never on a keystroke. Every workspace folder over the path is asked, the nearest first. A change of a folder or its set places the open documents again, and a buffer past `isRepositoryFileTooLarge` gets nothing.
 - A non-`file:` URI, and any other document outside every discovered bundle
   root, is ignored; a folder added later serves the next event for it.
-- Notification work runs on one queue drained by a single fiber, in
-  arrival order, so a `didChange` can never overtake an earlier
-  `didOpen`; `shutdown` drains that queue up to its own arrival, then
-  waits for every scheduler to settle, so everything sent before it is
-  published before the response. The window's scope waits on no fiber: the
-  queue fiber, and a concept or command request, each finish one in-flight
-  folder resolution before they stop.
+- Notification work runs on one queue drained by a single fiber, in arrival order, so a `didChange` can never overtake an earlier `didOpen`; `shutdown` drains that queue up to its own arrival, then waits for every scheduler to settle, so everything sent before it is published before the response. It waits ten seconds at most, then answers. Closing the server ends a folder resolution that is waiting for its files, or for its turn behind another, at once, with nothing applied; the refresh of a full revalidate belongs to the server's scope, so none outlives the server.
 
 ## Crash policy
 

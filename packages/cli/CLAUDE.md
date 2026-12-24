@@ -200,7 +200,7 @@ src/
                                     @okfit/engine's ContextEnvelope/contextEnvelope; prints a `check <id>: <status>`
                                     line per check that is not implemented, a `config rejected` line per rejected
                                     source and `checks: <n> implemented`; `profile source:`/`profile description:`,
-                                    a `codes:` block and a `scaffold:` line per type, every string through `oneLine`)
+                                    a `security:` block, a `codes:` block and a `scaffold:` line per type, every string through `oneLine`)
     human.ts                     -- Counts, line, human, humanDoc (the Doc form, with
                                     GitHub annotations), annotationDir, summary
     sync.ts                       -- humanSync (human half of @okfit/engine's SyncEnvelope), humanClockWarning (the one stderr line for
@@ -230,6 +230,8 @@ src/
                                       bundle a --document path belongs to), scopeSet / targetScopes (positional targets over
                                       several bundles), targetsAgree (--bundle X vs a target in another bundle),
                                       destinationStays (mv), creatingBundle (new), jsonBundles, printSkipped / printSources. Commands never re-derive any of it
+    drained-teardown.ts           -- drainedTeardown: the `runMain` teardown of `main.ts`, which exits only when stdout and stderr have drained; `process.exit`
+                                      alone cuts a report over 64 KB in a pipe on macOS and Windows
     report-set.ts                 -- reportOf / reportEnvelope: the findings, exit code and JSON envelope validate and lint share (the findings are narrowed to the targets, then a check failure every document shares is folded to one by the engine's `foldCheckFailures`)
     printJson.ts                  -- printJson: the one way a command prints its JSON document (the kit's `CliFormat.printJson` on one
                                       line, `escape: "invisible"`): a bidi, zero-width or other invisible character in a path, title or

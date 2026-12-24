@@ -66,7 +66,7 @@ import {
 	versionedEdit,
 } from "./edits.js";
 import { MIGRATION_TITLES } from "./names.js";
-import { writeRefusal } from "./refusals.js";
+import { fileRefusal } from "./refusals.js";
 
 /** `[uri, status]` for `okfit.lsp.setStatus`. */
 const SetStatusArgs = Schema.Tuple([Schema.String, Status]);
@@ -121,11 +121,14 @@ const applyConceptEdit = (
  * read-only, invalid or absent bundle, a file in none, or a set that did not resolve. Runs before anything else a
  * write command does.
  */
-const guardWrite = (registry: SessionRegistryShape, uri: string): Effect.Effect<void, LspError> =>
+const guardWrite = (
+	registry: SessionRegistryShape,
+	uri: string,
+): Effect.Effect<void, LspError, FileSystem.FileSystem | Path.Path> =>
 	Effect.gen(function* () {
 		const path = LspUri.toPath(uri, URI_OPTIONS);
 		if (Option.isNone(path)) return yield* Effect.fail(notAConcept);
-		const refusal = writeRefusal(yield* registry.sessionFor(path.value, { resolve: true }));
+		const refusal = yield* fileRefusal(yield* registry.sessionFor(path.value, { resolve: true }), path.value);
 		if (refusal !== null) return yield* Effect.fail(refusal);
 	});
 
@@ -154,7 +157,7 @@ const handleSetStatus = (
 	documents: OpenDocuments,
 	transport: LspTransportShape,
 	args: ReadonlyArray<unknown> | undefined,
-): Effect.Effect<ApplyWorkspaceEditResult, LspError> =>
+): Effect.Effect<ApplyWorkspaceEditResult, LspError, FileSystem.FileSystem | Path.Path> =>
 	Effect.gen(function* () {
 		const [uri, status] = yield* decodeArgs(SetStatusArgs, args, "okfit.lsp.setStatus expects [uri, status]");
 		yield* guardWrite(registry, uri);
@@ -168,7 +171,7 @@ const handleMarkVerified = (
 	documents: OpenDocuments,
 	transport: LspTransportShape,
 	args: ReadonlyArray<unknown> | undefined,
-): Effect.Effect<ApplyWorkspaceEditResult, LspError, Git | Digest.Digest> =>
+): Effect.Effect<ApplyWorkspaceEditResult, LspError, Git | Digest.Digest | FileSystem.FileSystem | Path.Path> =>
 	Effect.gen(function* () {
 		const [uri] = yield* decodeArgs(MarkVerifiedArgs, args, "okfit.lsp.markVerified expects [uri]");
 		yield* guardWrite(registry, uri);
@@ -192,7 +195,7 @@ const handleVerifyAndMarkStable = (
 	documents: OpenDocuments,
 	transport: LspTransportShape,
 	args: ReadonlyArray<unknown> | undefined,
-): Effect.Effect<ApplyWorkspaceEditResult, LspError, Git | Digest.Digest> =>
+): Effect.Effect<ApplyWorkspaceEditResult, LspError, Git | Digest.Digest | FileSystem.FileSystem | Path.Path> =>
 	Effect.gen(function* () {
 		const [uri] = yield* decodeArgs(VerifyAndMarkStableArgs, args, "okfit.lsp.verifyAndMarkStable expects [uri]");
 		yield* guardWrite(registry, uri);

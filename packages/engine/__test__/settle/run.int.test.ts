@@ -511,6 +511,24 @@ layer(submitPlatform)("settleCheckouts", (it) => {
 		}).pipe(Effect.provide(github.layer));
 	});
 
+	it.effect("a bundle its own config makes read-only, beside the settled one: Landed, its working edits kept", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			yield* recordedEntry(world, github);
+			yield* world.write("beta/okfit.toml", '[bundle]\nprofile = "none"\naccess = "read"\n');
+			yield* world.write("beta/idea.md", NOTE("\n\nTheirs."));
+			yield* upstreamAdds(world, { "alpha/idea.md": NOTE("\n\nMore.") });
+			mergePull(github);
+			const reports = yield* settleIn(world, github, "foreground");
+			assertNoLeak(world, reports);
+			assert.deepStrictEqual(onlyOutcome(reports), { _tag: "Landed", topic: "fix-a", pr: 1 });
+			assert.include(readIn(world, "alpha/idea.md") ?? "", "More.");
+			assert.include(readIn(world, "beta/okfit.toml") ?? "", 'access = "read"');
+			assert.strictEqual(readIn(world, "beta/idea.md"), NOTE("\n\nTheirs."));
+		}).pipe(Effect.provide(github.layer));
+	});
+
 	it.effect("a checkout whose own git config is refused: Refused untrusted-config when named, nothing when not", () => {
 		const github = fakeGitHub();
 		return Effect.gen(function* () {
