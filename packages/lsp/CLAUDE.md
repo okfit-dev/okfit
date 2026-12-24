@@ -128,9 +128,11 @@ src/
                        `revalidate(root, tier, now)`, `session(root, config)`,
                        `rejections()`). Folder operations (`resolve`, `remove`,
                        `configChanged`) run one at a time under a semaphore
-                       and uninterruptibly: they are the window's writes, so
-                       they run only where a folder is resolved or dropped
-                       (never in a fiber that must cancel promptly). A config
+                       and apply uninterruptibly; the wait for a folder's
+                       files is interruptible and at most `CONFIG_READ_LIMIT`
+                       (ten seconds), after which the answer is `stalled` and
+                       nothing was applied. `remove(folder, unless)` asks
+                       `unless` in the turn it removes in. A config
                        edit that does not load keeps the last good value in
                        force and is a rejection (`rejections()`); so is a project or
                        local file that never was good, while every folder that
@@ -155,7 +157,9 @@ src/
                        registry builds and disposes no session, only a
                        `SessionHandle` per served bundle root (its entry, the
                        window's `RootSession` for the root, a scheduler). State
-                       is one Ref of { folders, roots: bundleRoot -> entry }; a
+                       is one Ref of { folders, nextPlace, settled, roots: bundleRoot -> entry };
+                       `settled` is each folder's newest answer with the number
+                       of its event, and an older answer never replaces it. A
                        root entry holds the handle, its scope, the entry
                        each folder resolving to it saw (the refcount) and what
                        those come to (serving.ts, below). sessionFor
@@ -175,14 +179,17 @@ src/
                        diagnostics feature's watched-files handler) passes every
                        changed path named like a config file, and every config
                        path the window has on record, to `window.configChanged`
-                       (a path that no longer exists is `removed`), then brings
+                       (the engine finds out which are gone), then brings
                        each resolved folder in line like a fresh resolution and
                        reports each live root whose folder holds an accepted
                        config to `onConfigAccepted`. `refreshRoot(handle)`
                        re-resolves one folder of a root (a full revalidate
                        starts with it). After every resolution `onResolve`
                        gets the folder's set and the window's `rejections()`
-                       (the set report is published from them),
+                       (the set report is published from them), and so does
+                       every other folder that shows a rejection that moved;
+                       `onStalled` is told once of a folder whose files did not
+                       answer,
                        `onFolderDropped` clears it. `referenceContext(handle)`
                        answers what a handle's named references resolve against
                        (the set's bundles as each was last loaded). Every
@@ -192,9 +199,9 @@ src/
                        disposed. A resolution that ends for a folder the
                        registry no longer holds records nothing, installs
                        nothing and takes the folder out of the window again.
-                       The window's scope waits on no fiber; the server's queue
-                       fiber and a concept or command request each finish one
-                       in-flight folder resolution before they stop
+                       A folder removed and added again meanwhile is resolved
+                       again. Closing the server interrupts a resolution that
+                       waits for its files; one that is applying finishes
   features/
     profileWatchers.ts -- makeProfileWatchers(transport, registry, supported, extraFiles?): { sync }; the user's grants file
                        (`profileGrantsPath`) is watched with the profile files, and an event for it re-resolves every folder and
@@ -218,7 +225,8 @@ src/
                        RevalidatePublisher a SessionRegistry's onRevalidate
                        calls back into (a full revalidate first re-resolves its
                        folder through `links.registry().refreshRoot`, on a
-                       detached uninterruptible fiber it joins, so a release
+                       uninterruptible fiber of the publisher's own scope (the
+                       server's), which it joins, so a release
                        that closes the running chain's own scope never waits on
                        that chain; then `handle.session.revalidate`, then the
                        publishDiagnostics fan-out of the outcome, see
@@ -416,7 +424,7 @@ Tests live in `__test__/`, never in `src/`; see `__test__/CLAUDE.md`.
   own fiber, so without the queue a `didChange` could overtake the
   `didOpen` before it. `shutdown` drains that queue up to its own arrival,
   then waits for every scheduler to settle, so work sent before it is
-  published before the response.
+  published before the response. It waits `CONFIG_READ_LIMIT` at most.
 
 ## Navigation
 

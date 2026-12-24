@@ -33,6 +33,7 @@
 * Updated An unknown status is not current knowledge
 * Updated Exit codes are a fixed six-value total order
 * Updated stale --verify rolls stale_after forward, and plain verify never does
+* Updated The language server keeps serving from the last good config, and the CLI and the MCP server fail on a config that does not load
 
 ## 2026-12-23
 

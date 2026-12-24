@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T01:35:58Z
+  at: 2026-12-24T03:53:34Z
 x-okfit-integrity:
   generated:
-    body: a783a300c42540e4
+    body: b68f99f0b650b6a0
 ---
 
 # LSP
@@ -105,6 +105,10 @@ config that never loaded is reported at the configured severity, as `okfit valid
 reports it. The CLI and the MCP server fail on the same edit instead, because a run has no last
 good config to fall back on. See [The language server keeps serving from the
 last good config](../decisions/lsp-keeps-last-good-config.md).
+
+The files a folder's resolution reads can sit on a disk that does not answer. The window waits ten seconds for them (`CONFIG_READ_LIMIT`), then goes on without them. A folder with a last good config keeps it, one with none is `Failed`, and the user gets one `window/showMessage` warning per folder. The next event that resolves the folder reads the files again.
+
+A folder operation numbers its answers, and the registry never replaces an answer with an older one. A folder that is removed and added again while it is resolved is resolved for its new place. The window drops a folder only after it has asked the registry, in the same turn, that it is still gone.
 
 ## Profile files
 
@@ -454,13 +458,7 @@ seam](../decisions/lsp-reference-transport.md).
   on save, on a watched change and when a folder resolves, never on a keystroke. Every workspace folder over the path is asked, the nearest first. A change of a folder or its set places the open documents again, and a buffer past `isRepositoryFileTooLarge` gets nothing.
 - A non-`file:` URI, and any other document outside every discovered bundle
   root, is ignored; a folder added later serves the next event for it.
-- Notification work runs on one queue drained by a single fiber, in
-  arrival order, so a `didChange` can never overtake an earlier
-  `didOpen`; `shutdown` drains that queue up to its own arrival, then
-  waits for every scheduler to settle, so everything sent before it is
-  published before the response. The window's scope waits on no fiber: the
-  queue fiber, and a concept or command request, each finish one in-flight
-  folder resolution before they stop.
+- Notification work runs on one queue drained by a single fiber, in arrival order, so a `didChange` can never overtake an earlier `didOpen`; `shutdown` drains that queue up to its own arrival, then waits for every scheduler to settle, so everything sent before it is published before the response. It waits ten seconds at most, then answers. Closing the server ends a folder resolution that is waiting for its files at once, with nothing applied; the refresh of a full revalidate belongs to the server's scope, so none outlives the server.
 
 ## Crash policy
 

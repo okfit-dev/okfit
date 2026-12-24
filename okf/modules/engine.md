@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T01:44:47Z
+  at: 2026-12-24T03:53:34Z
 x-okfit-integrity:
   generated:
-    body: b4c4b574f3b9982f
+    body: c7544e4c9b7226df
   verified:
     by: human:spencer
     at: 2026-12-24T02:21:58Z
@@ -791,7 +791,7 @@ is therefore collectable.
 ## The engine
 
 `src/engine/` (`Engine.ts`, `events.ts`, `run.ts`, `bundleStep.ts`, `reportFacts.ts`, `setStep.ts`,
-`documents.ts`, `configFiles.ts`, `folders.ts`, `resolveFolder.ts`, `render.ts`,
+`documents.ts`, `boundedReads.ts`, `configFiles.ts`, `folders.ts`, `resolveFolder.ts`, `render.ts`,
 `failureSite.ts`, `same.ts`) is an in-memory service over the fact graph. It takes events, applies
 their changes to the graph, runs validation steps and the checks they owe, and
 answers queries from committed state. Every step runs outside the graph, and its
@@ -855,12 +855,14 @@ engine's own tests use; no front end pins a root. It takes pins but no
 folder or config change, and needs the same services without `AppDirs` and
 `Xdg`. A folder or config change dispatched to an engine built by `make` is a
 defect. The scope that builds an engine disposes its graph when it closes.
-`EngineOptions` has two fields: `disabledChecks` is a set of check ids that are
+`EngineOptions` has three fields: `disabledChecks` is a set of check ids that are
 `disabled-by-front-end` for this engine (not run, reporting nothing; the language server passes
 `untracked`, `config-local-tracked` and `private-concept-named`, the three that ask git), and `migrationTarget` is the
 target of every folder bundle (a pinned bundle carries its own). `Engine.checkStatus(root)`
 answers the engine's check list with each check's status and, for one with a stored result, the age and
 reason of its last run.
+
+The third field, `configReadLimit`, is how long an event waits for the files one folder's resolution reads. A folder that takes longer is on the outcome's `stalled`: it keeps its state, or is `Failed` when it had none, and the event goes on without it. The late read (`boundedReads.ts`) is left to end by itself and its answer is dropped. While it is under way each later event answers `stalled` for the folder at once and starts no second read, because each blocked read holds one thread of the process's small I/O pool. The wait can be interrupted even inside an uninterruptible fiber, with nothing applied, and closing the engine waits for no read. Only the language server sets the limit; without it an event waits as long as its reads take.
 
 An `EngineEvent` holds the changes, a `now` the caller read once (the engine
 never reads a clock), the tier, and optionally which bundles to validate

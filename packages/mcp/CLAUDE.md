@@ -79,6 +79,8 @@ src/
                                    the per-call observer the toolkit uses to reconcile the concept resources. The
                                    own bundle declared but absent stays a `ToolRefusal`; every other selection
                                    problem is a `BundleRefusalEnvelope`
+    answeredRoots.ts           -- answeredRoots: the `project_root` and `bundle_root` every answer carries (a tool's result, a concept that is
+                                   not found, the `_meta` of a resource's contents), so an agent in another worktree sees what was read
     bundleRefusal.ts           -- the selection refusals as data (BundleRequired, UnknownBundle, BundleNotMounted,
                                    BundleInvalid, NoBundles, ConflictingInputs): an `ok: false` envelope member
                                    of a tool's `success`, never `isError`

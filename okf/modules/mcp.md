@@ -7,10 +7,10 @@ resource: ../../packages/mcp
 x-okfit-kind: package
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T01:35:58Z
+  at: 2026-12-24T03:53:34Z
 x-okfit-integrity:
   generated:
-    body: 3ba317473f9c6f08
+    body: 261e5a211bb8c8cd
   verified:
     by: human:spencer
     at: 2026-12-24T02:21:58Z
@@ -118,6 +118,8 @@ server serves the set too ([decision](../decisions/lsp-one-bundle-per-document.m
 [VS Code extension](vscode-extension.md) shows every declared bundle. A write that reads a file
 that is not valid UTF-8 fails naming it, and `ToolFailure` now ends a migration
 refusal's reason with its own period.
+
+The project is fixed when the server starts, so every answer names the root it was read from (`internal/answeredRoots.ts`). An agent that works in another git worktree of the repository sees by it that the answer is not about its own files.
 
 Layout, `packages/mcp/src`: `bin.ts` (shebang entry point), `main.ts`
 (`McpGuard.run` crash guards with an `exitBeforeConnect` policy, `OkfitPlatform`, `McpStdio.launch`/`.teardown`), `index.ts`
