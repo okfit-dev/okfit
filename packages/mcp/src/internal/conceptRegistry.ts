@@ -10,6 +10,7 @@ import { Cause, Context, Effect, Layer, Option, Path } from "effect";
 import type { McpServer } from "effect/ai";
 import { McpSchema } from "effect/ai";
 import type { Digest } from "effect/crypto";
+import { answeredRoots } from "./answeredRoots.js";
 import { readResourceText } from "./confinedText.js";
 import { maskText, secretsNoteOf } from "./secretMask.js";
 import { loadOwnContext } from "./servedSet.js";
@@ -92,7 +93,12 @@ export const conceptRegistryLayer = (
 					const note = secretsNoteOf(masked.secrets);
 					return {
 						contents: [
-							{ uri, mimeType: "text/markdown", text: masked.text },
+							{
+								uri,
+								mimeType: "text/markdown",
+								text: masked.text,
+								_meta: answeredRoots(own.value, own.value.bundleRoot),
+							},
 							// Beside the file's text and not in it, so neither is taken for the other.
 							...(note === undefined ? [] : [{ uri: `${uri}#okfit-secrets`, mimeType: "text/plain", text: note }]),
 						],

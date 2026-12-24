@@ -55,6 +55,12 @@ describe("SERVER_INSTRUCTIONS", () => {
 		at("own bundle only");
 	});
 
+	it("says where an answer names the root it was read from, and what to do in another worktree", () => {
+		at("Every answer names the root it was read from");
+		at("project_root and bundle_root");
+		at("run okfit validate in your worktree instead");
+	});
+
 	it("no longer claims the server serves one bundle", () => {
 		assert.notInclude(SERVER_INSTRUCTIONS, "serves one Open Knowledge Format");
 		assert.notInclude(SERVER_INSTRUCTIONS, "static resource per concept");

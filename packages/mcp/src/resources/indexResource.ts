@@ -5,8 +5,9 @@ import type { Context, FileSystem } from "effect";
 import { Effect, Layer, Option, Path } from "effect";
 import { McpServer } from "effect/ai";
 import type { Digest } from "effect/crypto";
+import { answeredRoots } from "../internal/answeredRoots.js";
 import { readResourceText } from "../internal/confinedText.js";
-import { loadOwnContext } from "../internal/servedSet.js";
+import { loadOwnContext, resolveSet } from "../internal/servedSet.js";
 
 /**
  * `okf://index` — the project's own bundle's root `index.md`, read from disk. A project with no bundle of its own
@@ -78,7 +79,8 @@ const indexResource = (
 		content: Effect.gen(function* () {
 			const own = yield* loadOwnContext(projectRoot);
 			if (Option.isNone(own)) {
-				return { contents: [{ uri: "okf://index", mimeType: "text/markdown", text: NO_OWN_BUNDLE }] };
+				const _meta = answeredRoots(yield* resolveSet(projectRoot), null);
+				return { contents: [{ uri: "okf://index", mimeType: "text/markdown", text: NO_OWN_BUNDLE, _meta }] };
 			}
 			const ctx = own.value;
 			const path = yield* Path.Path;
@@ -86,6 +88,7 @@ const indexResource = (
 			// Opened, resolved and identity-compared in one step (OKF 0.3 section 3.2): an index.md that is, or becomes,
 			// a link out of the bundle (or dangles) is refused, never read.
 			const text = yield* readResourceText(ctx.bundleRoot, indexPath, "index.md", "no readable index.md");
-			return { contents: [{ uri: "okf://index", mimeType: "text/markdown", text }] };
+			const _meta = answeredRoots(ctx, ctx.bundleRoot);
+			return { contents: [{ uri: "okf://index", mimeType: "text/markdown", text, _meta }] };
 		}).pipe(Effect.provide(services)),
 	});

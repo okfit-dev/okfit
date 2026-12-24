@@ -11,6 +11,7 @@ import { Tool } from "effect/ai";
 
 import { McpToolError } from "../errors.js";
 
+import { answeredRoots } from "../internal/answeredRoots.js";
 import { isBundleRefusal } from "../internal/bundleRefusal.js";
 
 import { conceptNotFound } from "../internal/conceptNotFound.js";
@@ -62,7 +63,7 @@ export const handleGetConcept = (projectRoot: string, params: GetConceptParams) 
 		const ctx = yield* loadContext(projectRoot, params.bundle);
 		if (isBundleRefusal(ctx)) return ctx;
 		const asked = yield* ConceptQuery.get(ctx.bundle, params.id).pipe(
-			ToolOutcome.catchAsEnvelope({ QueryConceptNotFoundError: (e) => conceptNotFound(params.id, e) }),
+			ToolOutcome.catchAsEnvelope({ QueryConceptNotFoundError: (e) => conceptNotFound(params.id, e, ctx) }),
 		);
 		if (ToolOutcome.isFailure(asked)) return asked;
 		// Everything the answer quotes of the file is read again from the masked text, so no field can hold what `raw` hides.
@@ -82,6 +83,7 @@ export const handleGetConcept = (projectRoot: string, params: GetConceptParams) 
 		const shared = {
 			ok: true as const,
 			bundle: ctx.name,
+			...answeredRoots(ctx, ctx.bundleRoot),
 			tier: signal.tier,
 			integrity: signal.integrity,
 			stale: signal.stale,

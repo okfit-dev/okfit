@@ -13,6 +13,7 @@ import { Tool } from "effect/ai";
 import type { Digest } from "effect/crypto";
 import { McpToolError } from "../errors.js";
 
+import { answeredRoots } from "../internal/answeredRoots.js";
 import { isBundleRefusal } from "../internal/bundleRefusal.js";
 
 import { resolveNow } from "../internal/resolveNow.js";
@@ -117,6 +118,7 @@ export const handleApplyMigrationFixes = (
 			return {
 				ok: true as const,
 				bundle: ctx.name,
+				...answeredRoots(ctx, ctx.bundleRoot),
 				root: UntrustedText.verbatim(ctx.bundleRoot),
 				target: params.target,
 				applied: plan.edits.map((edit) => ({ path: UntrustedText.verbatim(edit.path), fixes: edit.fixes })),

@@ -7,6 +7,7 @@ import { bundleForPath, collect, setDiagnostics, textLinter } from "@okfit/engin
 import { Effect, Path, Result } from "effect";
 import { Tool } from "effect/ai";
 import { McpToolError } from "../errors.js";
+import { answeredRoots } from "../internal/answeredRoots.js";
 import { isBundleRefusal } from "../internal/bundleRefusal.js";
 import { redactText } from "../internal/secretMask.js";
 import { ownNameOf, resolveSet, selectEntry } from "../internal/servedSet.js";
@@ -137,6 +138,7 @@ export const handleLintText = (projectRoot: string, params: LintTextParams) =>
 		return {
 			ok: true as const,
 			bundle: entry?.name ?? null,
+			...answeredRoots(set, entry?.root ?? null),
 			path: given === undefined ? null : UntrustedText.verbatim(file),
 			rules_on: linter.rulesOn(file, text),
 			total: found.length,

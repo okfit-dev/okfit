@@ -49,6 +49,7 @@ const PLACEMENT_HINT =
  * @internal
  */
 export interface ToolContext {
+	/** `set.projectRoot`: where the project's config was found from, not the directory the server was given. */
 	readonly projectRoot: string;
 	/** The chosen bundle. */
 	readonly entry: BundleEntry;
@@ -168,7 +169,7 @@ export const selectEntry = (
 					),
 		);
 	}
-	return Effect.succeed(refusalFor(choice));
+	return Effect.succeed(refusalFor(choice, set.projectRoot));
 };
 
 const loadError = (entry: BundleEntry, isOwn: boolean) => (cause: { readonly message: string }) => {
@@ -181,7 +182,12 @@ const loadError = (entry: BundleEntry, isOwn: boolean) => (cause: { readonly mes
 	});
 };
 
-const contextOf = (projectRoot: string, entry: BundleEntry, bundle: LoadedBundle, own: boolean): ToolContext => ({
+const contextOf = (
+	{ projectRoot }: BundleSet,
+	entry: BundleEntry,
+	bundle: LoadedBundle,
+	own: boolean,
+): ToolContext => ({
 	projectRoot,
 	entry,
 	own,
@@ -251,7 +257,7 @@ export const loadContext = (
 		const own = isOwn(set, entry);
 		const loaded = yield* Bundle.load({ root: entry.root }).pipe(Effect.mapError(loadError(entry, own)));
 		if (own) yield* (yield* OwnBundleLoaded)(loaded);
-		return contextOf(projectRoot, entry, loaded, own);
+		return contextOf(set, entry, loaded, own);
 	});
 
 /**
@@ -283,7 +289,7 @@ export const loadContextWithReferences = (
 			});
 		}
 		return {
-			...contextOf(projectRoot, entry, chosen.bundle, own),
+			...contextOf(set, entry, chosen.bundle, own),
 			set,
 			loaded,
 			references: referenceContextFor(entry, loaded),
@@ -313,5 +319,5 @@ export const loadOwnContext = (
 		// The own bundle is chosen by its name, so it is never a refusal envelope.
 		if (isBundleRefusal(entry)) return yield* toToolRefusal(entry);
 		const loaded = yield* Bundle.load({ root: entry.root }).pipe(Effect.mapError(loadError(entry, true)));
-		return Option.some(contextOf(projectRoot, entry, loaded, true));
+		return Option.some(contextOf(set, entry, loaded, true));
 	});

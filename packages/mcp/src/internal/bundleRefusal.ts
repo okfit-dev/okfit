@@ -1,4 +1,5 @@
 import type { Remediation } from "@effected/kit";
+import { UntrustedText } from "@effected/kit";
 import { ToolFailure, ToolOutcome, ToolRefusal } from "@effected/mcp-kit";
 import type { BundleChoice, BundleEntry } from "@okfit/engine";
 import { Option, Schema } from "effect";
@@ -9,29 +10,38 @@ const LIST_BUNDLES_HINT = (bundles: ReadonlyArray<string>) => ({
 	suggestedTool: "list_bundles",
 });
 
+/** The project whose set the bundle was chosen from; a refusal read no bundle, so it names no bundle root. */
+const ProjectRoot = { project_root: Schema.String };
+
 /** More than one bundle is present and none is the project's own: the call must name one. @internal */
-export const BundleRequired = ToolOutcome.error("BundleRequired", { bundles: Schema.Array(Schema.String) });
+export const BundleRequired = ToolOutcome.error("BundleRequired", {
+	bundles: Schema.Array(Schema.String),
+	...ProjectRoot,
+});
 
 /** `bundle` names no bundle of the set; `bundles` are the declared names. @internal */
 export const UnknownBundle = ToolOutcome.error("UnknownBundle", {
 	bundle: Schema.String,
 	bundles: Schema.Array(Schema.String),
+	...ProjectRoot,
 });
 
 /** The named bundle is declared but its directory is not there (its checkout is not mounted). @internal */
 export const BundleNotMounted = ToolOutcome.error("BundleNotMounted", {
 	bundle: Schema.String,
 	checkout: Schema.NullOr(Schema.String),
+	...ProjectRoot,
 });
 
 /** The named bundle is there but cannot be read: its config does not parse, or a link leaves its checkout. @internal */
 export const BundleInvalid = ToolOutcome.error("BundleInvalid", {
 	bundle: Schema.String,
 	issues: Schema.Array(Schema.String),
+	...ProjectRoot,
 });
 
 /** No bundle of the set is present. @internal */
-export const NoBundles = ToolOutcome.error("NoBundles", { bundles: Schema.Array(Schema.String) });
+export const NoBundles = ToolOutcome.error("NoBundles", { bundles: Schema.Array(Schema.String), ...ProjectRoot });
 
 /** Two inputs of one call contradict each other; `inputs` names them. @internal */
 export const ConflictingInputs = ToolOutcome.error("ConflictingInputs", { inputs: Schema.Array(Schema.String) });
@@ -89,35 +99,39 @@ const failure = <const Tag extends BundleRefusal["_tag"], const Fields extends o
  *
  * @internal
  */
-export const refusalFor = (choice: Exclude<BundleChoice, { readonly _tag: "Chosen" }>): BundleRefusalEnvelope => {
+export const refusalFor = (
+	choice: Exclude<BundleChoice, { readonly _tag: "Chosen" }>,
+	projectRoot: string,
+): BundleRefusalEnvelope => {
+	const project_root = UntrustedText.verbatim(projectRoot);
 	switch (choice._tag) {
 		case "Ambiguous":
 			return failure(
 				"BundleRequired",
 				`more than one bundle is present and none is this project's own: ${choice.present.join(", ")}`,
 				LIST_BUNDLES_HINT(choice.present),
-				{ bundles: choice.present },
+				{ bundles: choice.present, project_root },
 			);
 		case "Unknown":
 			return failure(
 				"UnknownBundle",
 				`no bundle named "${ToolFailure.truncate(choice.name)}" in this project; declared: ${choice.declared.length === 0 ? "none" : choice.declared.join(", ")}`,
 				LIST_BUNDLES_HINT(choice.declared),
-				{ bundle: ToolFailure.truncate(choice.name), bundles: choice.declared },
+				{ bundle: ToolFailure.truncate(choice.name), bundles: choice.declared, project_root },
 			);
 		case "None":
 			return failure(
 				"NoBundles",
 				`no bundle is present in this project; declared: ${choice.declared.length === 0 ? "none" : choice.declared.join(", ")}`,
 				{ hint: "Run `okfit bundles mount`, or `okfit init` to create a bundle." },
-				{ bundles: choice.declared },
+				{ bundles: choice.declared, project_root },
 			);
 		case "NotPresent":
-			return notPresent(choice.entry);
+			return notPresent(choice.entry, project_root);
 	}
 };
 
-const notPresent = (entry: BundleEntry): BundleRefusalEnvelope => {
+const notPresent = (entry: BundleEntry, project_root: string): BundleRefusalEnvelope => {
 	if (entry.state === "invalid") {
 		// The issues quote keys and paths from another repository's files: plain, capped text only.
 		const issues = entry.issues.map((issue) => untrustedLine(issue.message));
@@ -125,7 +139,7 @@ const notPresent = (entry: BundleEntry): BundleRefusalEnvelope => {
 			"BundleInvalid",
 			`bundle "${entry.name}" cannot be read: ${issues.join("; ") || "its config or path is refused"}`,
 			{ hint: "Fix the bundle's okfit.toml or the checkout link the issue names." },
-			{ bundle: entry.name, issues },
+			{ bundle: entry.name, issues, project_root },
 		);
 	}
 	const checkout = Option.getOrNull(entry.checkout);
@@ -133,7 +147,7 @@ const notPresent = (entry: BundleEntry): BundleRefusalEnvelope => {
 		"BundleNotMounted",
 		`bundle "${entry.name}" is not mounted here${checkout === null ? "" : `: checkout "${checkout}" does not hold it`}`,
 		{ hint: checkout === null ? "Run `okfit bundles`." : `Run \`okfit bundles mount ${checkout}\`.` },
-		{ bundle: entry.name, checkout },
+		{ bundle: entry.name, checkout, project_root },
 	);
 };
 

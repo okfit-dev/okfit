@@ -39,6 +39,13 @@ export const DocsPreset = Schema.Struct({
 /** @public */
 export type DocsPreset = typeof DocsPreset.Type;
 
+/**
+ * Where an answer about one bundle was read from: the project the server resolved and the bundle's own directory, both
+ * absolute. An agent that works in another worktree than the one the server was started in tells by them that the answer
+ * is not about its files.
+ */
+const RootFields = { project_root: Schema.String, bundle_root: Schema.String };
+
 /** The `bundle` input of the four plain read tools: a bundle name from the set, default the project's own. */
 const BundleParam = Schema.optionalKey(
 	Schema.String.annotate({
@@ -63,8 +70,7 @@ export type DescribeVocabularyParams = typeof DescribeVocabularyParams.Type;
 export const DescribeVocabularyFound = Schema.Struct({
 	...ToolOutcome.ok,
 	bundle: Schema.String,
-	project_root: Schema.String,
-	bundle_root: Schema.String,
+	...RootFields,
 	config_path: Schema.NullOr(Schema.String),
 	profile: Schema.NullOr(Schema.String),
 	profile_requested: Schema.NullOr(Schema.String),
@@ -133,6 +139,7 @@ export type ListConceptsParams = typeof ListConceptsParams.Type;
 export const ListConceptsFound = Schema.Struct({
 	...ToolOutcome.ok,
 	bundle: Schema.String,
+	...RootFields,
 	items: Schema.Array(ConceptSummary),
 	total: Schema.Int,
 });
@@ -149,13 +156,14 @@ export type ListConceptsSuccess = typeof ListConceptsSuccess.Type;
 /**
  * The expected not-found outcome `get_concept` and `concept_neighbors` share,
  * an `ok: false` envelope member (`ToolOutcome`): the id was empty, or no
- * concept has it. `_tag` is the engine's error tag.
+ * concept has it. `_tag` is the engine's error tag, and the roots say where it was looked for.
  *
  * @public
  */
 export const ConceptNotFound = ToolOutcome.error("QueryConceptNotFoundError", {
 	id: Schema.String,
 	reason: Schema.Literals(["empty-id", "not-a-concept", "changed-during-read"]),
+	...RootFields,
 });
 /** @public */
 export type ConceptNotFound = typeof ConceptNotFound.Type;
@@ -169,6 +177,7 @@ export type GetConceptParams = typeof GetConceptParams.Type;
 export const GetConceptFound = Schema.Struct({
 	...ToolOutcome.ok,
 	bundle: Schema.String,
+	...RootFields,
 	id: Schema.String,
 	type: Schema.String,
 	title: Schema.String,
@@ -224,6 +233,7 @@ export type Neighbor = typeof Neighbor.Type;
 export const ConceptNeighborsFound = Schema.Struct({
 	...ToolOutcome.ok,
 	bundle: Schema.String,
+	...RootFields,
 	outgoing: Schema.Array(Neighbor),
 	incoming: Schema.Array(Neighbor),
 	/** The concept's own references into other bundles, one per named reference it writes. */
@@ -270,6 +280,7 @@ export type StaleReportParams = typeof StaleReportParams.Type;
 export const StaleReportFound = Schema.Struct({
 	...ToolOutcome.ok,
 	bundle: Schema.String,
+	...RootFields,
 	as_of: Schema.String,
 	items: Schema.Array(
 		Schema.Struct({
@@ -384,6 +395,9 @@ export const LintTextFound = Schema.Struct({
 	...ToolOutcome.ok,
 	/** The bundle whose rules judged the text; `null` for a file outside every bundle. */
 	bundle: Schema.NullOr(Schema.String),
+	...RootFields,
+	/** The root of `bundle`; `null` for a file outside every bundle. */
+	bundle_root: Schema.NullOr(Schema.String),
 	/** The path it was judged as, relative to the project root or to the bundle's root; `null` when none was given. */
 	path: Schema.NullOr(Schema.String),
 	/** How many rules are on there: with 0, no finding says nothing about the text. */
@@ -437,6 +451,8 @@ export type ApplyMigrationFixesParams = typeof ApplyMigrationFixesParams.Type;
 export const ApplyMigrationFixesFound = Schema.Struct({
 	...ToolOutcome.ok,
 	bundle: Schema.String,
+	...RootFields,
+	/** `bundle_root` under its earlier name. */
 	root: Schema.String,
 	target: Schema.String,
 	...JsonFixes.fields,
