@@ -290,14 +290,29 @@ const killAt = (random: Random, checkout: string, log: (line: string) => void, s
 									const lines = some.map((path) => Buffer.from(path, "latin1").toString("utf8"));
 									if (lines.length > 0) {
 										const head = yield* need(checkout, ["rev-parse", "HEAD"]);
-										yield* need(checkout, [
-											"restore",
-											`--source=${to}`,
-											"--worktree",
-											...(half === "index" ? ["--staged"] : []),
-											"--",
-											...lines.map((path) => `:(top,literal)${path}`),
-										]);
+										// `git restore` refuses a path the commit lacks, so those are taken out first, by hand.
+										const there = new Set(
+											(yield* need(checkout, ["ls-tree", "-r", "-z", "--name-only", to])).split("\0"),
+										);
+										const gone = lines.filter((path) => !there.has(Buffer.from(path, "utf8").toString("latin1")));
+										for (const path of gone) {
+											const file = join(checkout, path);
+											if (lstatSync(file, { throwIfNoEntry: false })?.isDirectory() === false) rmSync(file);
+										}
+										if (half === "index" && gone.length > 0) {
+											yield* need(checkout, ["update-index", "--force-remove", "--", ...gone]);
+										}
+										const written = lines.filter((path) => !gone.includes(path));
+										if (written.length > 0) {
+											yield* need(checkout, [
+												"restore",
+												`--source=${to}`,
+												"--worktree",
+												...(half === "index" ? ["--staged"] : []),
+												"--",
+												...written.map((path) => `:(top,literal)${path}`),
+											]);
+										}
 										log(
 											`    half a switch (${half}) from ${head.slice(0, 8)} to ${to.slice(0, 8)}: ${lines.join(", ")}`,
 										);
