@@ -3,8 +3,7 @@
 // fake spawner, so nothing reads the real environment or runs the real gh.
 import { assert, describe, it } from "@effect/vitest";
 import { GitHubClient, GitHubFixtures, PullRequest, Repo, RepoRef } from "@effected/github";
-import type { Layer } from "effect";
-import { Cause, ConfigProvider, Effect, Exit, Fiber, Option, Redacted } from "effect";
+import { Cause, ConfigProvider, Effect, Exit, Fiber, Layer, Option, Redacted } from "effect";
 import { TestClock } from "effect/testing";
 import { SubmitGitHub, isPublicRepository } from "../../src/submit/github.js";
 import type { PullRequestState } from "../../src/submit/index.js";
@@ -220,6 +219,37 @@ describe("SubmitGitHub.headChecks", () => {
 				{ [BRANCH]: GitHubFixtures.failure({ status: 403, body: { message: "Resource not accessible" } }) },
 			);
 			assert.deepStrictEqual(checks, { failedRequired: ["Validate"] });
+		}),
+	);
+
+	it.effect("a branch read that never answers leaves the checks the rulesets require", () =>
+		Effect.gen(function* () {
+			const pulls = fakePulls();
+			pulls.pulls.set(1, { info: pullRequest({ number: 1, base: "main" }), standing: {} });
+			// `request` is the branch read alone: the rulesets and the runs go through `paginate`.
+			const silentBranch = Layer.effect(
+				GitHubClient,
+				Effect.map(GitHubClient, (client) => ({ ...client, request: () => Effect.never })),
+			).pipe(
+				Layer.provide(
+					GitHubClient.layerFixture({
+						paginate: { [RULES]: [required("Validate")], [RUNS]: [run("Validate", "failure")] },
+						request: {},
+					}),
+				),
+			);
+			const fiber = yield* Effect.forkChild(
+				Effect.flatMap(SubmitGitHub, (access) => access.headChecks(1, "a".repeat(40))).pipe(
+					Effect.provide(SubmitGitHub.layer),
+					Effect.provide(pulls.layer),
+					Effect.provide(silentBranch),
+					Repo.provide(RepoRef.make({ owner: "o", repo: "kb" })),
+				),
+			);
+			yield* TestClock.adjust("3 seconds");
+			// Well inside the ten seconds the whole read has, so the runs still have time to answer.
+			assert.isDefined(fiber.pollUnsafe());
+			assert.deepStrictEqual(yield* Fiber.join(fiber), { failedRequired: ["Validate"] });
 		}),
 	);
 

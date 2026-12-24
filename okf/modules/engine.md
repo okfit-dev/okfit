@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T01:35:58Z
+  at: 2026-12-24T01:44:47Z
 x-okfit-integrity:
   generated:
-    body: c53022189e9a7321
+    body: b4c4b574f3b9982f
   verified:
     by: human:spencer
     at: 2026-12-23T22:36:54Z
@@ -72,14 +72,7 @@ user-level config directory structurally, because they provide the same
 layer, rather than by two independently maintained copies agreeing
 (`packages/engine/CLAUDE.md`).
 
-Its file system refuses to read a FIFO, a socket or a device
-(`regularFiles.ts`). Opening a FIFO nobody writes to blocks a thread of Node's
-pool, and the process then ends on nothing but `SIGKILL`. Core's
-`FileSystem.open` has no non-blocking flag and a `stat` before it can be raced,
-so each read first opens the file with `O_NONBLOCK`, looks at the type of the
-open file, and then reads that same open file through `/dev/fd`. The guard is in
-the platform layer rather than at each read, so it also covers the config file
-and the reads the kit does.
+Its file system refuses to read a FIFO, a socket or a device (`regularFiles.ts`). Opening a FIFO nobody writes to blocks a thread of Node's pool, and the process then ends on nothing but `SIGKILL`. Core's `FileSystem.open` has no non-blocking flag and a `stat` before it can be raced, so each read first opens the file with `O_NONBLOCK` and looks at the type of the open file. `readFile` then reads from that same handle, and `open` goes back to core's file system through `/dev/fd`. The handle is a `FileHandle`, because Node's `fs.readFile(<descriptor>)` answers a read that failed with an empty file. On Linux the non-blocking open of a file another process holds a lease on fails with `EAGAIN`; when a `stat` says it is a regular file it is opened the normal way, which waits for the lease. The guard is in the platform layer rather than at each read, so it also covers the config file and the reads the kit does.
 
 ## Config discovery and the five programs
 
