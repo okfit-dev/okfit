@@ -20,11 +20,11 @@ sources:
     title: Slice 3, piece 1 of the multi-bundle epic.
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T03:56:18Z
+  at: 2026-12-24T06:31:11Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 15492e1a8e8b2bd6
+    body: d0f75ead9ced1c18
   verified:
     by: human:spencer
     at: 2026-12-23T03:55:33Z
@@ -105,13 +105,14 @@ contract is in [Agent plugin hooks contract](../interfaces/plugin-hooks-contract
   group or other permission bits. While the directory keeps group or other bits it
   is skipped on every call, so each call starts the CLI, with no stderr line;
   remove or `chmod 700` the directory to restore the cache.
-  Each snapshot stamps the modification times of the project directory, the
+  Each snapshot stamps the modification time and the device and inode of the project directory, the
   envelope's project root, `<project>/.config`, each config file and its
-  directory, the `okfit.toml` at the root of each listed bundle (it can make the bundle read-only), and `<project>/node_modules/.bin/okfit` (by `lstat`, null when
+  directory, the `okfit.toml` at the root of each listed bundle (it can make the bundle read-only), the directory of each checkout, there or not, with its own `okfit.toml`, and `<project>/node_modules/.bin/okfit` (by `lstat`, null when
   absent), so a reinstall of the project's own CLI is noticed. A snapshot is valid while every stamp is equal, so a config edit, or
   a new sibling file such as `okfit.local.toml`, makes the next call ask the CLI
   again. A snapshot from a project with no config files, and a failed CLI answer,
   expire after 60 seconds.
+- **A bundle that appears later is looked for from the target.** No stamp covers a directory that did not matter when the CLI was asked: a new bundle deep in a checkout, or one that a branch switch brings back. So for each target the script looks for an `okfit.toml` in every directory above it, up to the project root or the checkout, by the path as written and by the real path. One that is not among the stamps makes it ask the CLI again and stamp that file, so each such file costs one question and not one per call. If the CLI fails then, the last answer still holds for 60 seconds. A project with its own bundle and nothing mounted skips this.
 - **The path rule** denies when the path as written lies under a root, or when
   its real path does (the real path of the deepest existing ancestor plus the
   rest). That catches a symbolic link inside a checkout and a link pointing into
@@ -167,7 +168,8 @@ that wants to get round the hook can, including by editing the cache file.
   heredoc, or an interpreter such as `awk` or `python` are not read, and pass.
 - **Path rule limits.** There is no case folding, so a differently-cased path that
   does not exist yet can pass on a case-insensitive filesystem.
-- **Staleness is by modification-time equality**, so two config edits within one
+- **A shell write that names a directory above a bundle** (`rm -rf kb`, `rm kb/*/a.md`) has no target inside a bundle that appeared later, so it is noticed only when the checkout's own directory changed. A read-only bundle inside a bundle the project declares around it is not in the CLI's list, so an agent's own edit there passes; okfit's writers refuse it.
+- **Staleness is by equality of modification time and file**, so two edits of one file in place within one
   timestamp tick can be missed until the next change. A CLI resolved from `PATH` or
   `OKFIT_CLI_CMD` that is upgraded is noticed only when a config file changes or the
   snapshot otherwise expires (a snapshot with config files does not).
@@ -198,7 +200,7 @@ that wants to get round the hook can, including by editing the cache file.
 
 Measured on the build machine, a call with nothing read-only in a git project
 takes about 112 ms warm (the bundled script about 40 ms, pluginfinity's hook
-library about 51 ms); the first call after a config edit adds one `okfit context`
+library about 51 ms). On 2026-12-24 the bundled script alone took 39.8 ms before it looked for new bundles and 39.5 ms after in a project that mounts nothing, and 40.6 and 41.0 ms for a write four directories deep in a writable checkout (medians of 60 warm calls each). The first call after a config edit adds one `okfit context`
 call. The bundle is 488 KB against a 512000-byte build check, so an import that
 drags in all of `effect` fails the build.
 

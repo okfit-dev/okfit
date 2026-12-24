@@ -3,7 +3,16 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	realpathSync,
+	renameSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -98,6 +107,50 @@ describe("the guard bundle with the real okfit CLI", () => {
 		expect(verdict(join(project, "vendor", "open", "a.md")).out).toEqual({ decision: "allow" });
 		writeFileSync(join(infra, "okfit.toml"), "[bundle\n");
 		expect(verdict(target).out.reason).toContain("whose own okfit.toml could not be read");
+		writeFileSync(join(project, "okfit.toml"), config);
+	}, 60_000);
+
+	it("notices a read-only bundle that appears later: in a mounted checkout, back in it, or with a checkout mounted deeper", () => {
+		const config = readFileSync(join(project, "okfit.toml"), "utf8");
+		const open = join(project, "vendor", "open");
+		writeFileSync(join(open, "okfit.toml"), '[bundle_set]\ndiscover = ["**/okfit.toml"]\n');
+		writeFileSync(
+			join(project, "okfit.toml"),
+			`${config}\n[checkouts.late]\nrepo = "acme/late"\npath = "vendor/deep/late"\nkind = "path"\naccess = "read-write"\n`,
+		);
+		const ceiling = '[bundle]\npath = "."\nprofile = "none"\naccess = "read"\n';
+		const put = (dir: string) => {
+			mkdirSync(dir, { recursive: true });
+			writeFileSync(join(dir, "okfit.toml"), ceiling);
+		};
+		const fresh = join(open, "area", "fresh");
+		mkdirSync(fresh, { recursive: true });
+		expect(verdict(join(fresh, "a.md")).out.decision).toBe("allow");
+		put(fresh);
+		expect(verdict(join(fresh, "a.md")).out.reason).toContain('inside bundle "fresh", which its own okfit.toml');
+		// It leaves, as on another branch, and comes back.
+		renameSync(join(fresh, "okfit.toml"), join(work, "kept.toml"));
+		expect(verdict(join(fresh, "a.md")).out.decision).toBe("allow");
+		renameSync(join(work, "kept.toml"), join(fresh, "okfit.toml"));
+		expect(verdict(join(fresh, "a.md")).out.decision).toBe("deny");
+		const late = join(project, "vendor", "deep", "late");
+		expect(verdict(join(late, "later", "a.md")).out.decision).toBe("allow");
+		mkdirSync(late, { recursive: true });
+		writeFileSync(join(late, "okfit.toml"), '[bundle_set]\ndiscover = ["*/okfit.toml"]\n');
+		put(join(late, "later"));
+		expect(verdict(join(late, "later", "a.md")).out.decision).toBe("deny");
+		rmSync(join(open, "area"), { recursive: true });
+		rmSync(join(open, "okfit.toml"));
+		writeFileSync(join(project, "okfit.toml"), config);
+	}, 60_000);
+
+	it("keeps protecting every other read-only root when one bundle's config cannot be read", () => {
+		const config = readFileSync(join(project, "okfit.toml"), "utf8");
+		const infra = join(project, "table", "infra");
+		mkdirSync(join(infra, "okfit.toml"), { recursive: true });
+		writeFileSync(join(project, "okfit.toml"), `${config}\n[bundles.table]\npath = "table/infra"\n`);
+		expect(verdict(join(infra, "a.md")).out.reason).toContain("to repair that file");
+		expect(verdict(join(project, "vendor", "closed", "a.md")).out.reason).toContain('inside checkout "closed"');
 		writeFileSync(join(project, "okfit.toml"), config);
 	}, 60_000);
 

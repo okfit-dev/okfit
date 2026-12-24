@@ -7,7 +7,7 @@ resource: ../../packages/core/src/OkfitConfig.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T03:56:18Z
+  at: 2026-12-24T06:31:11Z
 tags:
   - architecture
 verified:
@@ -57,7 +57,7 @@ verified:
     at: 2026-12-24T02:21:58Z
 x-okfit-integrity:
   generated:
-    body: bf6089904f13e6e3
+    body: 4d6bf83f7a706036
   verified:
     by: human:spencer
     at: 2026-12-24T02:21:58Z
@@ -141,7 +141,7 @@ resolves against that config's project root.
 | --- | --- |
 | `repo` | The consumer's own repository; falls back to the `origin` remote of the project root. A reference to it resolves to the project root. |
 | `[bundle] name` | The `[bundle]` bundle's name; default the base name of its directory, cleaned of line breaks, control characters, bidi controls and TAG characters (`okf` when nothing is left). |
-| `[bundle] access` | `"read"`, the only value: the bundle whose root holds this `okfit.toml` is read-only wherever another project mounts it, whatever that project says. Absent means no ceiling. It does not hold the repository the bundle lives in ([the rule](../decisions/bundle-access.md)). In a user-level config, a local file or a config whose bundle is at another path it does nothing and is `config-misplaced-key`. |
+| `[bundle] access` | `"read"`, the only value: the bundle whose root holds this `okfit.toml` is read-only wherever another project mounts it, whatever that project says, and so is any directory inside it that such a project declares as a bundle. Absent means no ceiling. It does not hold the repository the bundle lives in ([the rule](../decisions/bundle-access.md#a-bundles-own-ceiling)). It is read from the mounted copy's working tree. In a user-level config, a local file or a config whose bundle is at another path it does nothing and is `config-misplaced-key`. |
 | `[bundle_set] discover` | Globs, relative to the project root (for a config at `.config/okfit.toml`, the directory that holds `.config`, not `.config` itself), naming the `okfit.toml` of each bundle the repository holds. |
 | `[bundles.<name>]` | A bundle declared directly: `path`, optional `access`, optional `private` (default `false`; see [below](#private-bundles)). Every bundle other than `[bundle]` carries its own `okfit.toml`. |
 | `[checkouts.<name>]` | A repository present here: `repo`, `path`, optional `kind` (`submodule`, `clone` or `path`; default `path`), `url` (where to fetch from), `bundles` (which of its bundles to take; default every one its root config discovers), `access` (default `read`), `trusted` (default `false`: whether the code of a profile a bundle in it names may run), `private` (default `false`: `true` makes every bundle in it [private](#private-bundles)), `purpose`, `layout`, `start_here`. |

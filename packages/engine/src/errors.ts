@@ -2,6 +2,7 @@ import { UntrustedText } from "@effected/kit";
 import { GENERATED_AT_TOLERANCE_TEXT, INTEGRITY_KEY, changedWhileRead } from "@okfit/core";
 import { Runtime, Schema } from "effect";
 import { describeConfigCause } from "./config/issues.js";
+import { untrustedLine } from "./render/plainLine.js";
 import { LEGACY_INTEGRITY_KEY } from "./sync/legacyKeys.js";
 
 /**
@@ -712,20 +713,34 @@ export class BundleReadOnlyError extends Schema.TaggedError<BundleReadOnlyError>
 	 * (`unread`). Absent when it does neither.
 	 */
 	ceiling: Schema.optionalKey(Schema.Literals(["declared", "unread"])),
+	/**
+	 * The directory whose `okfit.toml` gives `ceiling`, by real path, when that is not the bundle's own root: the bundle around
+	 * it (`place` absent), or one that lies inside it and holds a file the refused write would have changed (`place` `inside`).
+	 */
+	ceilingRoot: Schema.optionalKey(Schema.String),
+	place: Schema.optionalKey(Schema.Literal("inside")),
 	/** The project's `[bundles.<name>]` table narrowed the bundle too; set only beside `ceiling`. */
 	table: Schema.optionalKey(Schema.Literal(true)),
 }) {
 	override readonly [Runtime.errorExitCode] = 64;
 	override get message(): string {
 		const several = this.checkouts !== undefined && this.checkouts.length > 1 ? this.checkouts : undefined;
+		const config =
+			this.ceilingRoot === undefined ? "Its own okfit.toml" : `The okfit.toml in ${untrustedLine(this.ceilingRoot)}`;
 		const own =
 			this.ceiling === undefined
 				? []
 				: [
 						this.ceiling === "declared"
-							? `Its own okfit.toml sets access = "read" under [bundle], which a project that mounts it cannot raise.`
-							: "Its own okfit.toml could not be read, so it is held read-only in case it says so.",
+							? `${config} sets access = "read" under [bundle], which a project that mounts it cannot raise.`
+							: `${config} could not be read, so whether this project may write it is not known. Ask the user, or a session in the repository that holds it, to repair that file.`,
 					];
+		if (this.place === "inside") {
+			return [
+				`Bundle "${this.bundle}" holds files of another bundle, which is read-only in this repository, so they were not written.`,
+				...own,
+			].join(" ");
+		}
 		const here =
 			several !== undefined
 				? [`Its access comes from checkouts ${several.map((name) => `"${name}"`).join(", ")}.`]

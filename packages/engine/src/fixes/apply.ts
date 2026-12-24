@@ -1,7 +1,7 @@
 import type { Diagnostic } from "@okfit/core";
 import type { DateTime, FileSystem, PlatformError } from "effect";
 import { Effect, Option, Path } from "effect";
-import { guardWrite } from "../config/access.js";
+import { guardFiles, guardWrite } from "../config/access.js";
 import type { BundleEntry } from "../config/set.js";
 import type { Engine } from "../engine/Engine.js";
 import type { BundleReadOnlyError, FixWriteError } from "../errors.js";
@@ -131,6 +131,11 @@ export const applyFixes = Effect.fn("Fixes.apply")(function* (
 		),
 	);
 
+	yield* guardFiles(
+		entry,
+		plan.edits.map((edit) => path.join(root, edit.path)),
+		dryRun,
+	);
 	const { edits, refused } = yield* writeFixes({ root, place: "bundle", plan, dryRun });
 	return {
 		edits,

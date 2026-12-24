@@ -8,6 +8,7 @@ import {
 	readFileSync,
 	readdirSync,
 	realpathSync,
+	renameSync,
 	rmSync,
 	statSync,
 	symlinkSync,
@@ -19,7 +20,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { defaultCacheDir, loadSnapshot, runContext } from "../../src/guard/cache.js";
+import { defaultCacheDir, loadSnapshot, runContext, unseenConfigs } from "../../src/guard/cache.js";
 import { DeadlineExceeded } from "../../src/guard/deadline.js";
 
 const run = promisify(execFile);
@@ -308,6 +309,99 @@ describe("loadSnapshot", () => {
 			// and the rewritten file carries the stamp, so the next call is a hit
 			loadSnapshot(project, { cacheDir, context });
 			expect(state.calls).toBe(2);
+		});
+	});
+
+	describe("bundles that come and go", () => {
+		const up = () => join(project, "vendor", "up");
+		const put = (dir: string, text = "x = 1\n") => {
+			mkdirSync(dir, { recursive: true });
+			writeFileSync(join(dir, "okfit.toml"), text);
+			return join(dir, "okfit.toml");
+		};
+
+		it("asks again when a checkout is mounted, and when a directory appears in it", () => {
+			const { state, context } = counting(project);
+			loadSnapshot(project, { cacheDir, context });
+			mkdirSync(up(), { recursive: true });
+			loadSnapshot(project, { cacheDir, context });
+			expect(state.calls).toBe(2);
+			mkdirSync(join(up(), "infra"));
+			utimesSync(up(), new Date(1_000_000), new Date(1_000_000));
+			loadSnapshot(project, { cacheDir, context });
+			expect(state.calls).toBe(3);
+		});
+
+		it("names a config it was not told of above a target, and not one it was", () => {
+			const { context } = counting(project);
+			const snapshot = loadSnapshot(project, { cacheDir, context });
+			if (snapshot === undefined) throw new Error("no snapshot");
+			const fresh = put(join(up(), "deep", "fresh"));
+			put(join(tmp, "elsewhere"));
+			expect(unseenConfigs(snapshot, [join(up(), "deep", "fresh", "sub", "a.md")])).toEqual([fresh]);
+			expect(unseenConfigs(snapshot, [join(up(), "a.md"), join(project, "a.md")])).toEqual([]);
+			expect(unseenConfigs(snapshot, [join(tmp, "elsewhere", "a.md")])).toEqual([]);
+		});
+
+		it("asks about one such config once, until it changes, a file moved into its place included", () => {
+			const { state, context } = counting(project);
+			const target = join(up(), "deep", "fresh", "a.md");
+			const fresh = put(dirname(target));
+			const ask = () => {
+				const snapshot = loadSnapshot(project, { cacheDir, context });
+				if (snapshot === undefined) throw new Error("no snapshot");
+				const unseen = unseenConfigs(snapshot, [target]);
+				if (unseen.length > 0) loadSnapshot(project, { cacheDir, context, unseen });
+			};
+			ask();
+			expect(state.calls).toBe(2);
+			ask();
+			expect(state.calls).toBe(2);
+			const other = join(tmp, "other.toml");
+			writeFileSync(other, "y = 1\n");
+			const { mtime } = statSync(fresh);
+			utimesSync(other, mtime, mtime);
+			utimesSync(fresh, mtime, mtime);
+			ask();
+			const before = state.calls;
+			renameSync(other, fresh);
+			ask();
+			expect(state.calls).toBeGreaterThan(before);
+		});
+
+		it("does not ask twice in one call, and stamps what the answer covers", () => {
+			const { state, context } = counting(project);
+			const unseen = [put(join(up(), "deep", "fresh"))];
+			const deps = { cacheDir, context, since: Date.now() };
+			loadSnapshot(project, deps);
+			const snapshot = loadSnapshot(project, { ...deps, unseen });
+			expect(state.calls).toBe(1);
+			if (snapshot === undefined) throw new Error("no snapshot");
+			expect(unseenConfigs(snapshot, [join(up(), "deep", "fresh", "a.md")])).toEqual([]);
+			loadSnapshot(project, { ...deps, since: Date.now() + 1000, unseen });
+			expect(state.calls).toBe(2);
+		});
+
+		it("knows the root config of a checkout", () => {
+			const { context } = counting(project);
+			put(up());
+			const snapshot = loadSnapshot(project, { cacheDir, context });
+			expect(snapshot && unseenConfigs(snapshot, [join(up(), "a.md")])).toEqual([]);
+		});
+
+		it("still answers from what it knew when the CLI fails the second time, for a minute", () => {
+			const { context } = counting(project);
+			loadSnapshot(project, { cacheDir, context });
+			const unseen = [put(join(up(), "fresh"))];
+			// The checkout's own directory appeared too, so the first answer is refreshed before the second question.
+			loadSnapshot(project, { cacheDir, context });
+			const failed = loadSnapshot(project, { cacheDir, context: () => undefined, unseen });
+			expect(failed?.envelope.roots.map(({ name }) => name)).toEqual(["up"]);
+			const { state, context: later } = counting(project);
+			loadSnapshot(project, { cacheDir, context: later });
+			expect(state.calls).toBe(0);
+			loadSnapshot(project, { cacheDir, context: later, now: () => Date.now() + 61_000 });
+			expect(state.calls).toBe(1);
 		});
 	});
 

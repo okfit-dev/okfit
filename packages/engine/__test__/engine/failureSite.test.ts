@@ -27,7 +27,7 @@ const denied = (method: string, path: string | number) =>
 	PlatformError.systemError({ _tag: "PermissionDenied", module: "FileSystem", method, pathOrDescriptor: path });
 
 /** `foldersPlatform` where the named call fails with a `PermissionDenied` for the path that ends with `suffix`. */
-const denying = (method: "exists" | "readFileString" | "realPath", suffix: () => string) =>
+const denying = (method: "exists" | "lstat" | "readFileString" | "realPath", suffix: () => string) =>
 	Layer.provideMerge(
 		MemoryFileSystem.layerFaulty({
 			[method]: (path: string) => (path.endsWith(suffix()) ? Effect.fail(denied(method, path)) : undefined),
@@ -46,7 +46,7 @@ interface Case {
 	readonly noProject?: true;
 	readonly explicit?: string;
 	/** The call that is refused, and the end of the path it is refused for. */
-	readonly deny?: { readonly method: "exists" | "readFileString" | "realPath"; readonly at: string };
+	readonly deny?: { readonly method: "exists" | "lstat" | "readFileString" | "realPath"; readonly at: string };
 }
 
 /** The project's own file is right alone: the local file's template names an option only the project could declare. */
@@ -137,12 +137,12 @@ const CASES: ReadonlyArray<Case> = [
 		deny: { method: "realPath", at: "" },
 	},
 	{
-		name: "the config of a bundle in no checkout that cannot be read",
+		name: "the directory of a bundle in no checkout that cannot be looked at",
 		phase: "bundle-set",
 		tag: "PlatformError",
 		tree: TWO_BUNDLES_TREE,
-		file: "alpha/okfit.toml",
-		deny: { method: "readFileString", at: "/alpha/okfit.toml" },
+		file: "alpha",
+		deny: { method: "lstat", at: "/alpha" },
 	},
 ];
 
@@ -187,6 +187,22 @@ describe("where a failed folder's error points", () => {
 					]);
 				}),
 			).pipe(Effect.provide(denying("readFileString", () => "/kit/okfit.toml"))),
+	);
+
+	it.effect("so is a bundle in no checkout whose own config cannot be read", () =>
+		withDir("okfit-site-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, TWO_BUNDLES_TREE);
+				const engine = yield* build();
+				yield* send(engine, [added(folderAt(dir))]);
+				const { set } = resolvedOf(yield* engine.folder(dir));
+				assert.deepStrictEqual(set.bundles.map(({ name, state, access }) => [name, state, access]).sort(), [
+					["alpha", "invalid", "read"],
+					["beta", "present", "read-write"],
+					["own", "present", "read-write"],
+				]);
+			}),
+		).pipe(Effect.provide(denying("readFileString", () => "/alpha/okfit.toml"))),
 	);
 
 	it.effect("the same error in another phase is another failure", () =>

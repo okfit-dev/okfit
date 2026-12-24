@@ -298,7 +298,9 @@ export const printSkipped = (skipped: ReadonlyArray<BundleEntry>) =>
 				...(source.table === true ? [`[bundles.${oneLine(entry.name)}]`] : []),
 				...(source.ceiling === undefined
 					? []
-					: [source.ceiling === "declared" ? "its own okfit.toml" : "its own okfit.toml, which could not be read"]),
+					: [
+							`${source.ceilingRoot === undefined ? "its own okfit.toml" : `the okfit.toml in ${oneLine(source.ceilingRoot)}`}${source.ceiling === "declared" ? "" : ", which could not be read"}`,
+						]),
 			];
 			const where = reasons.length === 0 ? "" : ` (${reasons.join(" and ")})`;
 			return Console.error(`note: skipped bundle "${oneLine(entry.name)}": read-only${where}`);

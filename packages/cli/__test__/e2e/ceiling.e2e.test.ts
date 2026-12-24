@@ -63,6 +63,22 @@ const WRITERS: ReadonlyArray<readonly [name: string, args: ReadonlyArray<string>
 	["new", ["new", "Note", "--set", "title=Fresh", "--set", "description=A fresh one.", "--bundle", "kit"]],
 ];
 
+/** A type whose files go into `kit`, seen from the bundle around it. */
+const INNER = '\n[types.Inner.scaffold]\nfile = "kit/{slug}.md"\nbody = "Text."\n';
+
+/** The same writers over a bundle the project declares around `kit`. */
+const WITHIN: ReadonlyArray<readonly [name: string, args: ReadonlyArray<string>]> = [
+	["sync", ["sync"]],
+	["verify", ["verify", "kit/y"]],
+	["verify --all", ["verify", "--all"]],
+	["verify --revoke", ["verify", "--revoke", "kit/x"]],
+	["validate --fix", ["validate", "--target", "0.3", "--fix"]],
+	["lint --fix", ["lint", "--fix", "bundles/shared/kit/y.md"]],
+	["mv", ["mv", "kit/x", "kit/moved"]],
+	["mv out of it", ["mv", "kit/x", "moved"]],
+	["new", ["new", "Inner", "--set", "title=Fresh", "--set", "description=A fresh one."]],
+];
+
 describe("a ceiling set only in the bundle's own config", () => {
 	for (const [name, args] of WRITERS) {
 		it.effect(`refuses ${name} and changes nothing`, () =>
@@ -75,6 +91,36 @@ describe("a ceiling set only in the bundle's own config", () => {
 				assert.deepStrictEqual(yield* closed.tree, before);
 
 				const open = yield* scenario("");
+				const original = yield* open.tree;
+				const allowed = yield* open.run(args);
+				assert.notStrictEqual(allowed.exitCode, 64, allowed.stderr);
+				assert.notDeepEqual(yield* open.tree, original);
+			}),
+		);
+	}
+
+	for (const [name, args] of WITHIN) {
+		it.effect(`refuses ${name} from a bundle the project declares around it, and changes nothing`, () =>
+			Effect.gen(function* () {
+				const around = (sandbox: { readonly cwd: string }) =>
+					Effect.promise(async () => {
+						// A link that resolves only from the root of the bundle around `kit`: a migration fix to apply.
+						await writeFile(join(sandbox.cwd, "bundles/shared/kit/z.md"), note("", "See [z](kit/z.md).\n"));
+						await writeFile(
+							join(sandbox.cwd, "okfit.toml"),
+							`[bundle]\npath = "bundles/shared"\nname = "whole"\nprofile = "none"\n${TYPES}${INNER}\n[checkouts.shared]\nrepo = "acme/shared"\npath = "bundles/shared"\nkind = "path"\naccess = "read-write"\nbundles = []\n`,
+						);
+					});
+				const closed = yield* scenario(CEILING);
+				yield* around(closed.sandbox);
+				const before = yield* closed.tree;
+				const refused = yield* closed.run(args);
+				assert.strictEqual(refused.exitCode, 64, refused.stdout + refused.stderr);
+				assert.include(refused.stderr, "holds files of another bundle, which is read-only");
+				assert.deepStrictEqual(yield* closed.tree, before);
+
+				const open = yield* scenario("");
+				yield* around(open.sandbox);
 				const original = yield* open.tree;
 				const allowed = yield* open.run(args);
 				assert.notStrictEqual(allowed.exitCode, 64, allowed.stderr);
@@ -133,7 +179,7 @@ describe("a ceiling set only in the bundle's own config", () => {
 			for (const bundle of ["bundles/shared/kit", "bundles/shared/kit/inner"]) {
 				const refused = yield* run(["init", "--root", ".", "--bundle", bundle, "--profile", "none"]);
 				assert.strictEqual(refused.exitCode, 64, refused.stderr);
-				assert.include(refused.stderr, OWN_REASON);
+				assert.include(refused.stderr, 'sets access = "read" under [bundle]');
 			}
 			assert.deepStrictEqual(yield* tree, before);
 			const own = yield* run(["init", "--root", "bundles/shared/kit", "--profile", "none"]);

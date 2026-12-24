@@ -1,4 +1,4 @@
-import { join, resolve, sep } from "node:path";
+import { dirname, join, resolve, sep } from "node:path";
 
 /** The config at a bundle's root, and the name `read_only_by` gives it (a checkout's name holds no dot). */
 const OWN_CONFIG = "okfit.toml";
@@ -21,6 +21,13 @@ export interface Envelope {
 	readonly configFiles: ReadonlyArray<string>;
 	/** The `okfit.toml` at the root of each listed bundle, whether or not it is there; absent in a snapshot written before they were kept. */
 	readonly bundleConfigs?: ReadonlyArray<string>;
+	/**
+	 * Where a bundle can appear that the answer does not list yet: the project root, and each checkout and bundle, there or
+	 * not. Empty for a project with its own bundle and nothing else, whose answer no other config can change.
+	 */
+	readonly mounts?: ReadonlyArray<string>;
+	/** The directory of each checkout, there or not. */
+	readonly checkoutDirs?: ReadonlyArray<string>;
 	/** Set when a config the stamps do not cover could change the answer, so the snapshot expires with time as well. */
 	readonly expires?: true;
 	/** How many checkouts are managed, present and read-write; absent in a snapshot written before this was counted. */
@@ -168,6 +175,12 @@ export const readEnvelope = (value: unknown): Envelope | undefined => {
 	const enclosing = ownConfig ? undefined : readEnclosing(value.enclosing_checkout);
 	roots.push(...(enclosing?.roots ?? []));
 
+	const checkoutDirs = asArray(value.checkouts)
+		.map(readEntry)
+		.filter(defined)
+		.map(({ path }) => resolve(projectRoot, path));
+	const alone = checkoutDirs.length === 0 && bundleConfigs.length <= 1 && typeof value.bundle_root === "string";
+
 	const writableCheckouts = asArray(value.checkouts).filter(
 		(entry) => isRecord(entry) && entry.access === "read-write" && entry.managed === true && entry.state === "present",
 	).length;
@@ -179,6 +192,8 @@ export const readEnvelope = (value: unknown): Envelope | undefined => {
 		roots,
 		configFiles: [...sources.map((source) => source.path), ...(enclosing?.sources ?? [])],
 		bundleConfigs,
+		checkoutDirs,
+		mounts: alone ? [] : [projectRoot, ...checkoutDirs, ...bundleConfigs.map((file) => dirname(file))],
 		// Without a config of its own, one that appears in any directory above can change the answer.
 		...(ownConfig ? {} : { expires: true }),
 	};

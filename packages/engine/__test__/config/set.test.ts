@@ -903,18 +903,23 @@ describe("resolveBundleSet: robustness", () => {
 	);
 
 	it.effect.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
-		"an unreadable bundle directory fails with a PlatformError instead of reading not-mounted",
+		"an unreadable bundle directory makes that bundle invalid and read-only instead of reading not-mounted",
 		() =>
 			withDir("okfit-set-", (dir) =>
 				Effect.gen(function* () {
 					yield* writeTree(dir, { "okfit.toml": '[bundles.mm]\npath = "mm"\n', "mm/okfit.toml": OWN });
 					yield* Effect.promise(() => chmod(join(dir, "mm"), 0o000));
 					const resolved = yield* resolvedAt(dir);
-					const error = yield* Effect.flip(resolveBundleSet(resolved)).pipe(
+					const set = yield* resolveBundleSet(resolved).pipe(
 						Effect.provide(Layer.merge(TestPlatform, gitAnswering(undefined))),
 						Effect.ensuring(Effect.promise(() => chmod(join(dir, "mm"), 0o755))),
 					);
-					assert.strictEqual(error._tag, "PlatformError");
+					const entry = entryNamed(set, "mm");
+					assert.deepStrictEqual([entry.state, entry.access, entry.ceiling], ["invalid", "read", "unread"]);
+					assert.deepStrictEqual(
+						entry.issues.map(({ code }) => code),
+						["bundle-config-invalid"],
+					);
 				}),
 			),
 	);

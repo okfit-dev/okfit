@@ -61,6 +61,7 @@
 import type { Git } from "@effected/git";
 import { LspUri } from "@effected/lsp";
 import { ConceptId, Profile, Status, Suppressions, coreNamespaceOf, isLintCode } from "@okfit/core";
+import type { FileSystem, Path } from "effect";
 import { DateTime, Effect, Option, Result } from "effect";
 import type { Digest } from "effect/crypto";
 import { fromBufferPosition, hasBom, withoutBom } from "../convert/bom.js";
@@ -85,7 +86,7 @@ import {
 } from "./edits.js";
 import { fixActions, named } from "./fixActions.js";
 import { MIGRATION_TITLES } from "./names.js";
-import { readOnlyReason } from "./refusals.js";
+import { heldReason, readOnlyReason } from "./refusals.js";
 import { suppressInFile, suppressOnLine } from "./suppressEdits.js";
 
 /** `Status`'s own literal order: `draft`, `stable`, `deprecated` (D-28's `Schema.Literals` declaration order). */
@@ -155,9 +156,9 @@ export const registerCodeActions = (
 	registry: SessionRegistryShape,
 	documents: OpenDocuments,
 	options?: CodeActionOptions,
-): Effect.Effect<void, never, Git | Digest.Digest> =>
+): Effect.Effect<void, never, Git | Digest.Digest | FileSystem.FileSystem | Path.Path> =>
 	Effect.gen(function* () {
-		const context = yield* Effect.context<Git | Digest.Digest>();
+		const context = yield* Effect.context<Git | Digest.Digest | FileSystem.FileSystem | Path.Path>();
 		// Keyed by handle identity: a changed entry installs a new handle, so its actor is looked up afresh,
 		// and a disposed handle's entry is collected with it.
 		const actors = new WeakMap<SessionHandle, string>();
@@ -476,7 +477,17 @@ export const registerCodeActions = (
 				if (Option.isNone(path)) return [];
 				const disabledSupport = options?.disabledSupport?.() === true;
 				const others = yield* otherActions(params, uri, path.value, disabledSupport);
-				return [...others, ...(yield* suppressActions(params, uri, path.value, disabledSupport))];
+				const all = [...others, ...(yield* suppressActions(params, uri, path.value, disabledSupport))];
+				const owner = Option.getOrUndefined(yield* registry.sessionAt(path.value));
+				if (all.length === 0 || owner === undefined || owner.access === "read") return all;
+				// The bundle may be written, but the file can lie in one inside it whose own config makes it read-only.
+				const reason = yield* heldReason(owner, path.value);
+				if (reason === undefined) return all;
+				if (!disabledSupport) return [];
+				return all.map(({ edit: _edit, command: _command, isPreferred: _isPreferred, ...action }) => ({
+					...action,
+					disabled: { reason },
+				}));
 			}).pipe(Effect.provideContext(context)),
 		);
 	});

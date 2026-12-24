@@ -19,6 +19,7 @@ export {
 export type { ReadOnlySource } from "./config/access.js";
 export {
 	READ_ONLY_BY_CONFIG,
+	assertFilesWritable,
 	assertWritable,
 	readOnlyNames,
 	readOnlySource,
@@ -57,6 +58,8 @@ export type {
 	BundleEntry,
 	BundleSet,
 	BundleState,
+	CeilingHeld,
+	CeilingScope,
 	CheckoutEntry,
 	PathPlacement,
 	ReferenceRoot,

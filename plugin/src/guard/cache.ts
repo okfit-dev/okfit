@@ -1,17 +1,39 @@
 import { execFileSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	lstatSync,
+	mkdirSync,
+	readFileSync,
+	realpathSync,
+	renameSync,
+	rmSync,
+	statSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir, userInfo } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { DeadlineExceeded } from "./deadline.js";
 import type { Envelope } from "./roots.js";
-import { isRecord, readEnvelope } from "./roots.js";
+import { isInside, isRecord, readEnvelope } from "./roots.js";
+
+interface Stamp {
+	readonly path: string;
+	readonly mtimeMs: number | null;
+	/** `device:inode`: a file moved into place keeps its mtime. */
+	readonly id: string | null;
+	readonly link?: true;
+}
 
 export interface Snapshot {
 	readonly version: 2;
 	readonly envelope: Envelope;
-	/** Each config file, each directory that holds one, the `okfit.toml` of each listed bundle, the project directory and its `.config`, and the project's own `okfit` link (by lstat), with mtime in ms, or null when absent. */
-	readonly stamps: ReadonlyArray<{ readonly path: string; readonly mtimeMs: number | null; readonly link?: true }>;
+	/**
+	 * Each config file, each directory that holds one, the `okfit.toml` of each listed bundle, each checkout's directory and its `okfit.toml`, every
+	 * other `okfit.toml` a write's target lay under when the CLI was asked, the project directory and its `.config`, and the
+	 * project's own `okfit` link (by lstat), with mtime in ms and device and inode, or null when absent.
+	 */
+	readonly stamps: ReadonlyArray<Stamp>;
 	/** When the snapshot was written, in ms since the epoch. */
 	readonly at?: number;
 }
@@ -22,6 +44,10 @@ export interface SnapshotDeps {
 	readonly context: () => unknown;
 	/** The clock in ms since the epoch; defaults to Date.now. */
 	readonly now?: () => number;
+	/** Configs the stored snapshot does not know ({@link unseenConfigs}): the CLI is asked again and they are stamped. */
+	readonly unseen?: ReadonlyArray<string>;
+	/** When this call started, in ms since the epoch: an answer newer than that knows every config that is there. */
+	readonly since?: number;
 }
 
 /** What is stored: a snapshot, or (envelope null) a remembered CLI failure. */
@@ -44,6 +70,8 @@ const isEnvelope = (value: unknown): value is Envelope =>
 	isStringArray(value.configFiles) &&
 	// A snapshot from before these were stamped would not notice a bundle's config changing: ask the CLI again.
 	isStringArray(value.bundleConfigs) &&
+	isStringArray(value.mounts) &&
+	isStringArray(value.checkoutDirs) &&
 	Array.isArray(value.roots) &&
 	value.roots.every(
 		(root) =>
@@ -64,22 +92,41 @@ const isStored = (value: unknown): value is Stored =>
 		(stamp) =>
 			isRecord(stamp) &&
 			typeof stamp.path === "string" &&
-			(stamp.mtimeMs === null || typeof stamp.mtimeMs === "number"),
+			(stamp.mtimeMs === null || typeof stamp.mtimeMs === "number") &&
+			(stamp.id === null || typeof stamp.id === "string"),
 	);
 
-const mtimeOf = (path: string, link = false): number | null => {
+/** The config whose presence makes a directory a bundle or a checkout's root. */
+const CONFIG = "okfit.toml";
+
+/** What is at `path` now: a link to nothing is there, as itself. */
+const stampOf = (path: string, link = false): Stamp => {
+	const by = (stat: typeof statSync): Stamp => {
+		const info = stat(path);
+		return { path, mtimeMs: info.mtimeMs, id: `${info.dev}:${info.ino}`, ...(link ? { link: true as const } : {}) };
+	};
 	try {
-		return (link ? lstatSync(path) : statSync(path)).mtimeMs;
+		return by(link ? lstatSync : statSync);
 	} catch {
-		return null;
+		try {
+			return by(lstatSync);
+		} catch {
+			return { path, mtimeMs: null, id: null, ...(link ? { link: true as const } : {}) };
+		}
 	}
 };
 
-const stampsFor = (projectDir: string, envelope: Envelope | null): Snapshot["stamps"] => {
-	const paths = new Set<string>([projectDir, join(projectDir, ".config")]);
+const stampsFor = (
+	projectDir: string,
+	envelope: Envelope | null,
+	seen: ReadonlyArray<string> = [],
+): Snapshot["stamps"] => {
+	const paths = new Set<string>([projectDir, join(projectDir, ".config"), ...seen]);
 	if (envelope !== null) {
 		paths.add(envelope.projectRoot);
 		for (const file of envelope.bundleConfigs ?? []) paths.add(file);
+		// A bundle that appears at the top of a checkout, or the checkout itself, changes its directory.
+		for (const dir of envelope.checkoutDirs ?? []) paths.add(dir).add(join(dir, CONFIG));
 		for (const file of envelope.configFiles) {
 			paths.add(file);
 			paths.add(dirname(file));
@@ -87,16 +134,55 @@ const stampsFor = (projectDir: string, envelope: Envelope | null): Snapshot["sta
 	}
 	// The project's own CLI, by the link's own mtime, so a reinstall or upgrade is noticed.
 	const bin = join(projectDir, "node_modules", ".bin", "okfit");
-	return [
-		...[...paths].map((path) => ({ path, mtimeMs: mtimeOf(path) })),
-		{ path: bin, mtimeMs: mtimeOf(bin, true), link: true },
-	];
+	return [...[...paths].map((path) => stampOf(path)), stampOf(bin, true)];
+};
+
+/**
+ * The `okfit.toml` files at or above each of `targets` (absolute, as written and by real path) that `snapshot` does not
+ * know: any of them may be that of a bundle that appeared since the CLI was asked, by a mount, a clone, a branch switch or a
+ * write. Only what lies where a bundle can appear is looked at. A target needs no more than one `stat` per directory
+ * above it, and `noted` keeps each directory's answer between targets.
+ */
+export const unseenConfigs = (
+	snapshot: Snapshot,
+	targets: Iterable<string>,
+	noted: Map<string, string | undefined> = new Map(),
+): ReadonlyArray<string> => {
+	const mounts = snapshot.envelope.mounts ?? [];
+	if (mounts.length === 0) return [];
+	const real = (path: string): string => {
+		try {
+			return realpathSync.native(path);
+		} catch {
+			return path;
+		}
+	};
+	const bases = [...new Set(mounts.flatMap((path) => [path, real(path)]))];
+	const known = new Set(snapshot.stamps.flatMap(({ path, id }) => (id === null ? [] : [path, id])));
+	const unseen = new Set<string>();
+	for (const target of targets) {
+		for (let at = target; bases.some((base) => isInside(at, base)); at = dirname(at)) {
+			if (!noted.has(at)) {
+				const file = join(at, CONFIG);
+				const { id } = stampOf(file);
+				noted.set(at, id === null || known.has(file) || known.has(id) ? undefined : file);
+			}
+			const file = noted.get(at);
+			if (file !== undefined) unseen.add(file);
+			if (dirname(at) === at) break;
+		}
+	}
+	return [...unseen];
 };
 
 const isFresh = (stored: Stored, now: number): boolean => {
 	// A file from before the CLI stamp existed has none, so a CLI upgrade would go unnoticed: treat it as stale.
 	if (!stored.stamps.some((stamp) => stamp.link === true)) return false;
-	if (!stored.stamps.every((stamp) => mtimeOf(stamp.path, stamp.link === true) === stamp.mtimeMs)) return false;
+	const same = (stamp: Stamp): boolean => {
+		const now = stampOf(stamp.path, stamp.link === true);
+		return now.mtimeMs === stamp.mtimeMs && now.id === stamp.id;
+	};
+	if (!stored.stamps.every(same)) return false;
 	const expires =
 		stored.envelope === null || stored.envelope.expires === true || stored.envelope.configFiles.length === 0;
 	return !expires || (now >= stored.at && now - stored.at < TTL_MS);
@@ -149,37 +235,52 @@ const prepareCacheDir = (cacheDir: string): boolean => {
 	return ownerOnly(cacheDir, true);
 };
 
-/** The current snapshot for a project, from the cache when it is still valid, else from the CLI (and stored). `undefined` when neither works. */
+/**
+ * The current snapshot for a project, from the cache when it is still valid, else from the CLI (and stored). `undefined` when
+ * neither works. With `unseen` the CLI is asked whatever the cache holds; when that fails, what it holds still answers, for a
+ * minute, so what was read-only stays so.
+ */
 export const loadSnapshot = (projectDir: string, deps: SnapshotDeps): Snapshot | undefined => {
 	const now = (deps.now ?? Date.now)();
 	const usable = prepareCacheDir(deps.cacheDir);
 	const file = fileFor(deps.cacheDir, projectDir);
-	if (usable) {
-		const cached = readCached(file);
-		if (cached !== undefined && isFresh(cached, now)) {
-			return cached.envelope === null
-				? undefined
-				: { version: 2, envelope: cached.envelope, stamps: cached.stamps, at: cached.at };
-		}
+	const read = usable ? readCached(file) : undefined;
+	const cached = read !== undefined && isFresh(read, now) ? read : undefined;
+	const { unseen = [] } = deps;
+	if (cached !== undefined && unseen.length === 0) {
+		return cached.envelope === null
+			? undefined
+			: { version: 2, envelope: cached.envelope, stamps: cached.stamps, at: cached.at };
 	}
 
+	const answered =
+		cached !== undefined && cached.envelope !== null && cached.at >= (deps.since ?? Number.POSITIVE_INFINITY);
 	let envelope: Envelope | undefined;
 	try {
-		envelope = readEnvelope(deps.context());
+		envelope = answered ? (cached.envelope ?? undefined) : readEnvelope(deps.context());
 	} catch (error) {
 		// Cut short by the guard's own deadline: not an answer, so nothing is cached.
 		if (error instanceof DeadlineExceeded) throw error;
 		envelope = undefined;
 	}
+	if (envelope === undefined && unseen.length > 0 && cached !== undefined && cached.envelope !== null) {
+		envelope = { ...cached.envelope, expires: true };
+	}
+	// What was asked about stays known while it is there, so it costs one question and not one per call.
+	const seen = unseen.length === 0 ? [] : [...unseen, ...(cached?.stamps ?? []).flatMap(configOf)];
 	const stored: Stored = {
 		version: 2,
 		envelope: envelope ?? null,
-		stamps: stampsFor(projectDir, envelope ?? null),
-		at: now,
+		stamps: stampsFor(projectDir, envelope ?? null, seen),
+		at: answered ? cached.at : now,
 	};
 	if (usable) store(file, stored);
 	return envelope === undefined ? undefined : { version: 2, envelope, stamps: stored.stamps, at: now };
 };
+
+/** A stamp's path when it is that of an `okfit.toml` that was there. */
+const configOf = ({ path, id }: Stamp): ReadonlyArray<string> =>
+	id !== null && basename(path) === CONFIG ? [path] : [];
 
 /** The stored snapshot for a project when it is present and still valid, else `undefined`. Never runs the CLI and never writes. */
 export const cachedSnapshot = (

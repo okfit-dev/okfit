@@ -10,18 +10,40 @@ const isRecord = (value) => typeof value === "object" && value !== null && !Arra
 // src/guard/cache.ts
 const TTL_MS = 6e4;
 const isStringArray = (value) => Array.isArray(value) && value.every((item) => typeof item === "string");
-const isEnvelope = (value) => isRecord(value) && typeof value.projectRoot === "string" && typeof value.cliVersion === "string" && isStringArray(value.configFiles) && isStringArray(value.bundleConfigs) && Array.isArray(value.roots) && value.roots.every((root) => isRecord(root) && typeof root.path === "string" && (root.kind === "checkout" || root.kind === "bundle") && typeof root.name === "string" && typeof root.where === "string");
-const isStored = (value) => isRecord(value) && value.version === 2 && typeof value.at === "number" && (value.envelope === null || isEnvelope(value.envelope)) && Array.isArray(value.stamps) && value.stamps.every((stamp) => isRecord(stamp) && typeof stamp.path === "string" && (stamp.mtimeMs === null || typeof stamp.mtimeMs === "number"));
-const mtimeOf = (path, link = false) => {
+const isEnvelope = (value) => isRecord(value) && typeof value.projectRoot === "string" && typeof value.cliVersion === "string" && isStringArray(value.configFiles) && isStringArray(value.bundleConfigs) && isStringArray(value.mounts) && isStringArray(value.checkoutDirs) && Array.isArray(value.roots) && value.roots.every((root) => isRecord(root) && typeof root.path === "string" && (root.kind === "checkout" || root.kind === "bundle") && typeof root.name === "string" && typeof root.where === "string");
+const isStored = (value) => isRecord(value) && value.version === 2 && typeof value.at === "number" && (value.envelope === null || isEnvelope(value.envelope)) && Array.isArray(value.stamps) && value.stamps.every((stamp) => isRecord(stamp) && typeof stamp.path === "string" && (stamp.mtimeMs === null || typeof stamp.mtimeMs === "number") && (stamp.id === null || typeof stamp.id === "string"));
+const stampOf = (path, link = false) => {
+	const by = (stat) => {
+		const info = stat(path);
+		return {
+			path,
+			mtimeMs: info.mtimeMs,
+			id: `${info.dev}:${info.ino}`,
+			...link ? { link: true } : {}
+		};
+	};
 	try {
-		return (link ? lstatSync(path) : statSync(path)).mtimeMs;
+		return by(link ? lstatSync : statSync);
 	} catch {
-		return null;
+		try {
+			return by(lstatSync);
+		} catch {
+			return {
+				path,
+				mtimeMs: null,
+				id: null,
+				...link ? { link: true } : {}
+			};
+		}
 	}
 };
 const isFresh = (stored, now) => {
 	if (!stored.stamps.some((stamp) => stamp.link === true)) return false;
-	if (!stored.stamps.every((stamp) => mtimeOf(stamp.path, stamp.link === true) === stamp.mtimeMs)) return false;
+	const same = (stamp) => {
+		const now = stampOf(stamp.path, stamp.link === true);
+		return now.mtimeMs === stamp.mtimeMs && now.id === stamp.id;
+	};
+	if (!stored.stamps.every(same)) return false;
 	return !(stored.envelope === null || stored.envelope.expires === true || stored.envelope.configFiles.length === 0) || now >= stored.at && now - stored.at < TTL_MS;
 };
 const fileFor = (cacheDir, projectDir) => join(cacheDir, `${createHash("sha256").update(projectDir).digest("hex").slice(0, 32)}.json`);

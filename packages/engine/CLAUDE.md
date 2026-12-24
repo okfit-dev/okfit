@@ -66,6 +66,11 @@ src/
                               the repository a bundle lies in when it is not the working one, which `set.ts` holds as `untrusted`
     enclosing.ts           -- enclosingCheckout, EnclosingCheckout: the declared checkout a project root lies inside, looked for in the
                               config of each directory above it, nearest first; never fails (the CLI prints it)
+    ceiling.ts             -- ceilingWalk (`@internal`), BundleCeiling, CeilingScope, CeilingHeld: which `okfit.toml` at or above a
+                              directory makes it read-only for a project (up to the repository or checkout boundary, by real path);
+                              `set.ts` asks it of each bundle, `access.ts`'s `heldFiles`/`guardFiles`/`assertFilesWritable` of the files a writer is about to write
+    identity.ts            -- diskIdentity (`@internal`): a path's device and inode, so two spellings of one directory compare equal
+    readConfigFile.ts      -- readConfigFile, ConfigReader, ConfigRead (`@internal`): one governing `okfit.toml`, read and decoded
     set.ts                 -- resolveBundleSet (`resolveBundleSetWith(resolved, readConfigFile)`; `@internal` `ConfigReader`/`ConfigRead`
                               answer for every config file of the set), selectBundles, describesOwnBundle (pure: does the config, local overlay
                               included, describe a `[bundle]` bundle of its own; the language server gates on it), ownNameFromDirectory (public: the own

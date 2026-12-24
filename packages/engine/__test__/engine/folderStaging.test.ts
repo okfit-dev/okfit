@@ -17,7 +17,6 @@ import {
 	SHARED_PROJECT_TREE,
 	SHARED_TREE,
 	STAGED_TREE,
-	TWO_BUNDLES_TREE,
 	stagedProject,
 } from "../fixtures/folders.js";
 import {
@@ -33,7 +32,7 @@ import {
 	resolvedOf,
 	send,
 	sourceAt,
-	unreadableFolders,
+	unseenFolders,
 } from "../utils/folders.js";
 import { withDir } from "../utils/git.js";
 import { writeTree } from "../utils/set.js";
@@ -378,16 +377,21 @@ describe("a resolution that does not finish leaves the record and the next event
 		const blocked = new Set<string>();
 		return withDir("okfit-staging-", (dir) =>
 			Effect.gen(function* () {
-				// Both bundles are the consumer's own, so a read that fails is the resolution's failure, not a bundle's finding.
-				const first = join(dir, "alpha/okfit.toml");
-				yield* writeTree(dir, TWO_BUNDLES_TREE);
+				// `mine` is the consumer's own, so a path to it that cannot be looked at is the resolution's failure, after the
+				// checkout's root config was read.
+				const first = join(dir, ROOT);
+				yield* writeTree(dir, {
+					...STAGED_TREE,
+					"okfit.toml": `${stagedProject("own")}\n[bundles.mine]\npath = "mine"\n`,
+					"mine/okfit.toml": STAGED_TREE["bundles/shared/kit/okfit.toml"] ?? "",
+				});
 				const engine = yield* build();
 				yield* send(engine, [added(folderAt(dir))]);
 				const before = Option.getOrThrow(yield* engine.folder(dir));
 				assert.strictEqual((yield* sourceAt(engine, first))?.revision, 1);
 
-				yield* writeTree(dir, { "alpha/okfit.toml": EDITED });
-				blocked.add(join(dir, "beta/okfit.toml"));
+				yield* writeTree(dir, { [ROOT]: `# edited\n${STAGED_TREE[ROOT]}` });
+				blocked.add(join(dir, "mine"));
 				const failed = yield* send(engine, [changed(first)]);
 				assert.strictEqual(failed.folders.size, 0);
 				assert.deepStrictEqual(failed.accepted, []);
@@ -404,7 +408,7 @@ describe("a resolution that does not finish leaves the record and the next event
 				assert.include(healed.decoded, first);
 				assert.strictEqual((yield* sourceAt(engine, first))?.revision, 2);
 			}),
-		).pipe(Effect.provide(unreadableFolders(blocked)));
+		).pipe(Effect.provide(unseenFolders(blocked)));
 	});
 });
 

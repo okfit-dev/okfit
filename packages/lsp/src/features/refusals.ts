@@ -8,8 +8,9 @@ import { UntrustedText } from "@effected/kit";
  */
 
 import type { BundleEntry } from "@okfit/engine";
-import { BundleReadOnlyError, readOnlySource, untrustedLine } from "@okfit/engine";
-import { Option } from "effect";
+import { BundleReadOnlyError, assertFilesWritable, readOnlySource, untrustedLine } from "@okfit/engine";
+import type { FileSystem, Path } from "effect";
+import { Effect, Option } from "effect";
 
 import { LspError } from "../errors.js";
 
@@ -36,6 +37,22 @@ export const readOnlyReasonOf = (entry: BundleEntry): string =>
 
 /** {@link readOnlyReasonOf} the entry that makes `handle`'s bundle read-only, which another folder than its own may hold. */
 export const readOnlyReason = (handle: SessionHandle): string => readOnlyReasonOf(handle.readOnlyEntry ?? handle.entry);
+
+/**
+ * Why the file at `path` in `handle`'s bundle cannot be written: the bundle is read-only, or the file lies in one inside it
+ * whose own config makes it so. `undefined` when it can.
+ *
+ * @internal
+ */
+export const heldReason = (
+	handle: SessionHandle,
+	path: string,
+): Effect.Effect<string | undefined, never, FileSystem.FileSystem | Path.Path> =>
+	handle.access === "read"
+		? Effect.succeed(readOnlyReason(handle))
+		: assertFilesWritable(handle.entry, [path]).pipe(
+				Effect.match({ onSuccess: () => undefined, onFailure: (error) => untrustedLine(error.message) }),
+			);
 
 const refusal = (message: string, data: RefusalData): LspError => new LspError({ code: REQUEST_FAILED, message, data });
 
@@ -81,3 +98,25 @@ export const writeRefusal = (lookup: SessionLookup): LspError | null => {
 		? refusal(readOnlyReason(handle), { _tag: "BundleReadOnly", bundle: handle.name, bundles: present })
 		: null;
 };
+
+/**
+ * {@link writeRefusal} for the file at `path`, and the same refusal when a bundle inside the file's own holds it read-only.
+ *
+ * @internal
+ */
+export const fileRefusal = (
+	lookup: SessionLookup,
+	path: string,
+): Effect.Effect<LspError | null, never, FileSystem.FileSystem | Path.Path> =>
+	Effect.gen(function* () {
+		const refused = writeRefusal(lookup);
+		const handle = Option.getOrUndefined(lookup.handle);
+		if (refused !== null || handle === undefined) return refused;
+		const reason = yield* heldReason(handle, path);
+		if (reason === undefined) return null;
+		const bundles =
+			lookup.resolution?._tag === "Resolved"
+				? lookup.resolution.set.bundles.filter(({ state }) => state === "present").map(({ name }) => name)
+				: [];
+		return refusal(reason, { _tag: "BundleReadOnly", bundle: handle.name, bundles });
+	});

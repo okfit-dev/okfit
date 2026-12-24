@@ -5,7 +5,7 @@ import type { DriftReason } from "@okfit/profiles";
 import { Derivation, Trust } from "@okfit/profiles";
 import { DateTime, Effect, Option, Path, Result, Schema } from "effect";
 import { changedConceptIds, escapedConceptIds } from "../changedDuringLoad.js";
-import { guardWrite } from "../config/access.js";
+import { guardFiles, guardWrite } from "../config/access.js";
 import type { BundleEntry } from "../config/set.js";
 import {
 	VerifyConceptNotFoundError,
@@ -335,10 +335,12 @@ const linkRefusal = (root: string, id: string, refused: LinkRefusal) =>
  * ({@link movedSince}), with the file as it was.
  */
 const writeVerified = Effect.fn("Verify.writeVerified")(function* (
+	entry: BundleEntry,
 	root: string,
 	id: string,
 	prepared: { readonly absolutePath: string; readonly finalText: string; readonly before: string },
 ) {
+	yield* guardFiles(entry, [prepared.absolutePath], false);
 	const refused =
 		(yield* movedSince(root, prepared.absolutePath, prepared.before)) ??
 		(yield* writeConfined(root, prepared.absolutePath, prepared.finalText));
@@ -358,7 +360,12 @@ const writePrepared = Effect.fn("Verify.writePrepared")(function* <
 		readonly finalText: string;
 		readonly before: string;
 	},
->(root: string, prepared: ReadonlyArray<A>) {
+>(bundle: BundleEntry, root: string, prepared: ReadonlyArray<A>) {
+	yield* guardFiles(
+		bundle,
+		prepared.map(({ absolutePath }) => absolutePath),
+		false,
+	);
 	const written: Array<A> = [];
 	const refused: Array<VerifySkip> = [];
 	for (const entry of prepared) {
@@ -486,7 +493,7 @@ export const runVerify = Effect.fn("Verify.runVerify")(function* (options: Verif
 	// Step 15 (I4/V-16): a temp file beside the real target, then a rename
 	// over it, mode preserved -- see `writeVerified`'s own comments.
 	if (!options.dryRun) {
-		yield* writeVerified(bundle.root, id, prepared).pipe(
+		yield* writeVerified(options.entry, bundle.root, id, prepared).pipe(
 			Effect.catchTag("VerifyConceptNotFoundError", (error) => Effect.fail(asShown(error))),
 		);
 	}
@@ -680,7 +687,7 @@ export const runRevoke = Effect.fn("Verify.runRevoke")(function* (options: Revok
 	const bundle = yield* Bundle.load({ root: options.bundleRoot });
 	const actor = yield* Derivation.verifier({ cwd: options.projectRoot, config: options.config });
 	const prepared = yield* prepareRevoke(bundle, options.id, actor);
-	if (!options.dryRun) yield* writeVerified(bundle.root, prepared.result.id, prepared);
+	if (!options.dryRun) yield* writeVerified(options.entry, bundle.root, prepared.result.id, prepared);
 	return { ...prepared.result, dryRun: options.dryRun } satisfies RevokeResult;
 });
 
@@ -729,7 +736,7 @@ export const runRevokeIds = Effect.fn("Verify.runRevokeIds")(function* (options:
 	}));
 	const { written, refused } = options.dryRun
 		? { written: planned, refused: [] }
-		: yield* writePrepared(bundle.root, planned);
+		: yield* writePrepared(options.entry, bundle.root, planned);
 	return {
 		revoked: written.map((entry) => ({ ...entry.result, dryRun: options.dryRun }) satisfies RevokeResult),
 		skipped: refused,
@@ -785,7 +792,7 @@ export const runVerifyBatch = Effect.fn("Verify.runVerifyBatch")(function* (opti
 
 	const { written, refused } = options.dryRun
 		? { written: prepared, refused: [] }
-		: yield* writePrepared(bundle.root, prepared);
+		: yield* writePrepared(options.entry, bundle.root, prepared);
 
 	return {
 		bundleRoot: bundle.root,
@@ -940,7 +947,7 @@ export const runVerifyIds = Effect.fn("Verify.runVerifyIds")(function* (options:
 
 	const { written, refused } = options.dryRun
 		? { written: prepared, refused: [] }
-		: yield* writePrepared(bundle.root, prepared);
+		: yield* writePrepared(options.entry, bundle.root, prepared);
 	for (const { id, reason } of refused) skipRefused(id, reason);
 
 	return {

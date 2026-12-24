@@ -154,6 +154,32 @@ describe("a read-only bundle", () => {
 	);
 
 	it.live(
+		"inside a writable one holds its own files: every action disabled, every command refused",
+		() =>
+			Effect.gen(function* () {
+				const inner = `${API_ROOT}/decisions/okfit.toml`;
+				const h = yield* makeSetHarnessWith({
+					clientCapabilities: DISABLED,
+					prepare: (root) => Effect.promise(() => writeFile(join(root, inner), '[bundle]\naccess = "read"\n')),
+				});
+				yield* h.open(API);
+				yield* h.loaded(API_ROOT);
+				const actions = yield* actionsOf(h, API);
+				assert.isTrue(actions.length > 0);
+				for (const action of actions) {
+					assert.isUndefined(action.edit);
+					assert.include(action.disabled?.reason, "holds files of another bundle, which is read-only");
+				}
+				for (const [command, args] of COMMANDS) {
+					const failure = yield* failureOf(h, command, args(h.uriOf(API)));
+					assert.strictEqual((failure.data as { _tag: string })._tag, "BundleReadOnly", command);
+				}
+				assert.strictEqual(h.serverRequests.filter((r) => r.method === "workspace/applyEdit").length, 0);
+			}).pipe(Effect.scoped),
+		30_000,
+	);
+
+	it.live(
 		"refuses a file of an invalid bundle, and one that is in no bundle",
 		() =>
 			Effect.gen(function* () {

@@ -104,6 +104,31 @@ layer(TestLayer)("collectEdits", (it) => {
 		}),
 	);
 
+	it.effect("does not carry an edit in a read-only bundle inside a directory the project declares around it", () =>
+		Effect.gen(function* () {
+			const { dir, write } = yield* makeCheckout;
+			const path = yield* Path.Path;
+			yield* write("teams/beta/okfit.toml", '[bundle]\nprofile = "none"\naccess = "read"\n');
+			yield* write("teams/c.md", "two\n");
+			yield* write("teams/beta/b.md", "two\n");
+			yield* write("teams/beta/index.md", "two\n");
+			const project = path.join(dir, "project");
+			yield* writeTree(project, {
+				"okfit.toml": `[checkouts.${NAME}]\nrepo = "acme/docs"\npath = "../checkout"\naccess = "read-write"\nbundles = ["teams"]\n`,
+			});
+			const set = yield* setAt(project);
+			const [checkout] = set.checkouts;
+			if (checkout === undefined) return assert.fail("no checkout");
+			assert.deepStrictEqual(
+				set.bundles.map((bundle) => [path.basename(bundle.root), bundle.access]),
+				[["teams", "read-write"]],
+			);
+			const edits = yield* collectEdits(checkout, set);
+			assert.deepStrictEqual(edits.paths, ["teams/c.md"]);
+			assert.deepStrictEqual(edits.notCarried, ["teams/beta/b.md", "teams/beta/index.md", "teams/beta/okfit.toml"]);
+		}),
+	);
+
 	it.effect("reports no edits as empty", () =>
 		Effect.gen(function* () {
 			const { set, checkout } = yield* makeCheckout;

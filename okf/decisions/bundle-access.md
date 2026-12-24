@@ -20,11 +20,11 @@ sources:
     title: The access ceiling a bundle sets in its own config.
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T03:56:18Z
+  at: 2026-12-24T06:31:11Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 5d00ed10a6a2dc0e
+    body: a51e54a586772efd
   verified:
     by: human:spencer
     at: 2026-12-23T07:54:14Z
@@ -82,7 +82,7 @@ Access is `read` or `read-write`.
   naming why) and refuses a command into it. See [The language server serves every
   present bundle](lsp-one-bundle-per-document.md).
 - **okfit's own writers refuse a read-only bundle before any write.** `sync`,
-  `verify` (and `--revoke`), the migration fixes (`validate --fix`) and `mv` call
+  `verify` (and `--revoke`), the migration fixes (`validate --fix`), `lint --fix`, `new` and `mv` call
   one guard on the bundle's entry. A run over every bundle **skips** a
   read-only bundle with a note on stderr (`note: skipped bundle "<name>":
   read-only (<what made it so>)`) and does not fail; a run that **names**
@@ -113,8 +113,11 @@ Access is `read` or `read-write`.
 
 - **It binds the consumer, not the repository that holds the bundle.** It holds a bundle that a `[bundles.<name>]` table or a checkout mounts. It does not hold a project's own `[bundle]`, nor a bundle its `[bundle_set]` discovers, in the project's own repository: those are the maintainers, whose work the key must not stop. When such a bundle lies in a declared checkout or in another git repository than the project root, it is somebody else's and the ceiling holds; okfit compares the nearest `.git` above each, and holds the bundle when it cannot tell. Running okfit with a root inside the checkout makes the bundle the project's own, as for every other access rule here.
 - **A `[bundles.<name>]` table is a mount even in the same repository.** The table is what a consumer writes, and nothing in it says who the reader is. A maintainer who declares a bundle that way works on it with `--root`, or discovers it instead.
-- **It fails closed.** A mounted bundle whose `okfit.toml` does not decode, cannot be read or is a link that leaves the checkout is `invalid`, and its access is `read`: the file may say so. A directory with no `okfit.toml` is not mounted and has no ceiling.
-- **Only the bundle's own file is asked, never its profile**, and only at the bundle's root. The key in a user-level config, in a local file, or in a config whose bundle is at another path does nothing and is reported as `config-misplaced-key`. A `[bundles.<name>]` table has its own `access`, which is a separate key.
+- **Naming another directory does not get round it.** A bundle a project declares inside a read-only one is held too: okfit looks up from its root, by real path, to the root of the git repository or of the checkout that holds it, and never at the project's own root or above. A bundle a project declares around a read-only one may be written, except for the files that lie in the inner bundle: one guard, which every writer of okfit runs on the files it is about to write, refuses the whole write, `bundles submit` leaves such a change in place, and the editor withholds the edit. Directories are compared by their identity on disk, so a link or another letter case is the same directory. `okfit init` asks from the nearest directory that exists.
+- **A config speaks for the directory it is in.** One whose `[bundle] path` names another directory holds nothing. With no `path` it holds its own directory, unless the default bundle directory (`okf`) lies beside it. The config at the root of a mounted bundle always counts.
+- **It fails closed, for that bundle alone.** A mounted bundle whose `okfit.toml` does not decode, cannot be read, is a link that leaves the checkout, or (for a `[bundles.<name>]` table) is a directory or a FIFO is `invalid`, and its access is `read`, since whether the project may write it is not known. Every other bundle of the set stays as it was. The message says so, and that the user or a session in the repository that holds the file has to repair it; it never says that no setting can lift it. A directory with no `okfit.toml` is not mounted and has no ceiling. A checkout's bundles are found by their `okfit.toml` files, so one that a directory or a FIFO replaced there is no longer listed, as if the file were deleted.
+- **It is read from the mounted copy's working tree**, not from a commit. Whoever deletes the key there, or the file, lifts the ceiling in that copy, and `bundles submit` then carries changes to the bundle, the deleted key among them. Each writer reads the configs again just before it writes, so a key added after okfit resolved the set still holds; one added between that read and the write does not.
+- **Only `okfit.toml` files are asked, never a profile.** The key in a user-level config, in a local file, or in a config whose bundle is at another path does nothing and is reported as `config-misplaced-key`. A `[bundles.<name>]` table has its own `access`, which is a separate key.
 - **Every explanation names it.** The refusal, the skipped note, the editor's disabled action, the guard's denial and the session-start text say that the bundle's own `okfit.toml` made it read-only, beside the checkout or table when those did too. `read_only_by` in `list_bundles` and `okfit context` lists the checkouts by name, `[bundles.<name>]` for the project's table and `okfit.toml` for the bundle's own config; no checkout name can hold a dot or a bracket. None of them quotes the file, which is another repository's text.
 
 The knowledge repository's permissions and branch rules stay the real control: a consumer who edits the mounted file itself lifts the ceiling in its own copy, and the guard stops only an agent from doing that.

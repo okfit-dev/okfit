@@ -1,3 +1,4 @@
+import { realpathSync } from "node:fs";
 import { chmod } from "node:fs/promises";
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
@@ -282,7 +283,7 @@ describe("ceilingOver, for a writer that builds no set", () => {
 			Effect.gen(function* () {
 				yield* writeTree(dir, { "kb/infra/okfit.toml": CEILING, "own/okfit.toml": CEILING, "own/index.md": INDEX });
 				const table: OkfitConfig = { extensions: {}, bundles: { infra: { path: "kb/infra" } } };
-				const root = join(dir, "kb/infra");
+				const root = realpathSync(join(dir, "kb/infra"));
 				assert.deepStrictEqual(
 					yield* over(dir, table, "kb/infra"),
 					Option.some({ root, ceiling: "declared" as const }),

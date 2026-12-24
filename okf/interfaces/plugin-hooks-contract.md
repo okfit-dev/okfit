@@ -7,7 +7,7 @@ resource: ../../plugin/pluginfinity.config.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T03:56:18Z
+  at: 2026-12-24T06:31:11Z
 tags:
   - architecture
 verified:
@@ -45,7 +45,7 @@ verified:
     at: 2026-12-23T20:32:26Z
 x-okfit-integrity:
   generated:
-    body: 604473cd11ccd27b
+    body: 9233a1c5b773df68
   verified:
     by: human:spencer
     at: 2026-12-23T20:32:26Z
@@ -446,7 +446,7 @@ It is inside bundle "<name>", which its own okfit.toml makes read-only wherever 
 Make the change in the repository that holds the bundle: no setting of this project can lift this.
 ```
 
-When a checkout or the project's table narrowed it too, the second line ends in `; this project mounts it read-only too (checkout "<name>", in <where>).`. When the bundle's config could not be read (`state` is `invalid`), it says `whose own okfit.toml could not be read, so it is held read-only in case that file says so`. The file's text is never quoted.
+When a checkout or the project's table narrowed it too, the second line ends in `; this project mounts it read-only too (checkout "<name>", in <where>).`. When the bundle's config could not be read (`state` is `invalid`), the second line says `whose own okfit.toml could not be read, so whether this project may write it is not known` and the third `Ask the user, or a session in the repository that holds the bundle, to repair that file; then try again.` The file's text is never quoted.
 
 **Roots.** From `okfit context --format json` the script takes every
 `checkouts[]` entry whose `access` is `read` and every `bundles[]` entry whose
@@ -518,12 +518,12 @@ or other permission bits. While the directory keeps group or other bits it is
 skipped on every call, so each call starts the CLI, with no stderr line; the remedy
 is to remove or `chmod` the directory. Stamped: the project directory, the
 envelope's project root and `<project>/.config`, each config file and its
-directory (the files that declare the enclosing checkout too), and `<project>/node_modules/.bin/okfit` by `lstat` modification time
-(null when absent). A CLI resolved from `PATH` or `OKFIT_CLI_CMD` that is upgraded
+directory (the files that declare the enclosing checkout too), each listed bundle's `okfit.toml`, each checkout's directory and its `okfit.toml`, and `<project>/node_modules/.bin/okfit` by `lstat`, each by modification time, device and inode
+(null when absent). An `okfit.toml` at or above a target, inside the project or a checkout, that is not among the stamps makes the script ask the CLI again (unless it asked in this same call) and stamp that file: it may be that of a bundle that appeared since. A CLI resolved from `PATH` or `OKFIT_CLI_CMD` that is upgraded
 is noticed only when a config file changes or the snapshot expires. The envelope also keeps the count of writable, managed, present checkouts, which only the Stop hook reads. A snapshot from a project with no config
 file of the `project` or `local` tier (one that appears in any directory above can change
-the answer), and a failed CLI answer, expire after 60 seconds. Staleness is by modification-time
-equality, so two edits within one timestamp tick can be missed. This departs from
+the answer), and a failed CLI answer, expire after 60 seconds. Staleness is by equality of those,
+so two edits of one file in place within one timestamp tick can be missed. This departs from
 the other hooks, which cache nothing across invocations.
 
 **The grant check.** Before it reads the CLI's answer, the guard denies one more thing, whatever the project says: a `Bash`

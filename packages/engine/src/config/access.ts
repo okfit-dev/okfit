@@ -1,5 +1,9 @@
-import { Effect, Option } from "effect";
+import type { FileSystem } from "effect";
+import { Effect, Option, Path } from "effect";
 import { BundleReadOnlyError } from "../errors.js";
+import { withinRoot } from "../validate/repository.js";
+import type { CeilingHeld } from "./ceiling.js";
+import { ceilingWalk } from "./ceiling.js";
 import type { BundleCeiling, BundleEntry } from "./set.js";
 
 /**
@@ -11,6 +15,7 @@ export interface ReadOnlySource {
 	readonly checkout?: string;
 	readonly checkouts?: ReadonlyArray<string>;
 	readonly ceiling?: BundleCeiling;
+	readonly ceilingRoot?: string;
 	readonly table?: true;
 }
 
@@ -23,7 +28,13 @@ export interface ReadOnlySource {
 export const readOnlySource = (entry: BundleEntry): ReadOnlySource => {
 	const { ceiling } = entry;
 	const own =
-		ceiling === undefined ? {} : { ceiling, ...(entry.readOnlyTable === true ? { table: true as const } : {}) };
+		ceiling === undefined
+			? {}
+			: {
+					ceiling,
+					...(entry.ceilingRoot === undefined ? {} : { ceilingRoot: entry.ceilingRoot }),
+					...(entry.readOnlyTable === true ? { table: true as const } : {}),
+				};
 	const [first] = entry.readOnlyBy ?? [];
 	if (first !== undefined) {
 		return entry.readOnlyBy !== undefined && entry.readOnlyBy.length > 1
@@ -42,7 +53,7 @@ export const READ_ONLY_BY_CONFIG = "okfit.toml";
 
 /**
  * The `read_only_by` of a listed bundle: the checkouts that narrowed it by name, `[bundles.<name>]` when that table did,
- * and `okfit.toml` when the bundle's own config did (or could not be read). Empty for a read-write bundle.
+ * and `okfit.toml` when the bundle's own config did, or that of a bundle around it (or could not be read). Empty for a read-write bundle.
  *
  * @public
  */
@@ -93,3 +104,77 @@ export const writableOf = (
  */
 export const guardWrite = (entry: BundleEntry, dryRun: boolean): Effect.Effect<void, BundleReadOnlyError> =>
 	dryRun ? Effect.void : assertWritable(entry);
+
+/**
+ * Which of `files` (absolute, whether or not they exist) lie in a bundle whose own config makes it read-only for the
+ * project that declares `entry`: `entry`'s own root, a bundle around it or one inside it.
+ *
+ * @remarks
+ * Each config on the way is read now, not when the set was resolved, so a key added since holds the write. A bundle
+ * the project declares over another repository's directory may contain one of that repository's bundles, whose files are
+ * then files of both. Nothing is asked of an entry that was not made by `resolveBundleSet`.
+ *
+ * @internal
+ */
+export const heldFiles = (
+	entry: BundleEntry,
+	files: ReadonlyArray<string>,
+): Effect.Effect<ReadonlyMap<string, CeilingHeld>, never, FileSystem.FileSystem | Path.Path> =>
+	Effect.gen(function* () {
+		const held = new Map<string, CeilingHeld>();
+		const { ceilingScope } = entry;
+		if (ceilingScope === undefined || files.length === 0) return held;
+		const path = yield* Path.Path;
+		const walk = yield* ceilingWalk(ceilingScope);
+		const answers = new Map<string, CeilingHeld | undefined>();
+		for (const file of files) {
+			const directory = path.dirname(file);
+			if (!answers.has(directory)) answers.set(directory, yield* walk.over(directory));
+			const holder = answers.get(directory);
+			if (holder !== undefined) held.set(file, holder);
+		}
+		return held;
+	});
+
+/**
+ * The guard each writer runs on the files it is about to write into `entry`, after {@link guardWrite} and before the first
+ * write: it fails {@link BundleReadOnlyError} when one lies in a bundle whose own config makes it read-only
+ * ({@link heldFiles}). A dry run writes nothing and is not held.
+ *
+ * @internal
+ */
+export const guardFiles = (
+	entry: BundleEntry,
+	files: ReadonlyArray<string>,
+	dryRun: boolean,
+): Effect.Effect<void, BundleReadOnlyError, FileSystem.FileSystem | Path.Path> =>
+	dryRun ? Effect.void : assertFilesWritable(entry, files);
+
+/**
+ * Lets a write of `files` (absolute, by real path or as the entry spells its root) into the read-write `entry` proceed only
+ * when none lies in a bundle whose own config makes it read-only for the project: the bundle itself, one around it or one
+ * inside it.
+ *
+ * @remarks
+ * The configs are read when it is called. A front end that writes through an editor calls it; the engine's own writers do.
+ *
+ * @public
+ */
+export const assertFilesWritable = (
+	entry: BundleEntry,
+	files: ReadonlyArray<string>,
+): Effect.Effect<void, BundleReadOnlyError, FileSystem.FileSystem | Path.Path> =>
+	Effect.gen(function* () {
+		const [holder] = (yield* heldFiles(entry, files)).values();
+		if (holder === undefined) return;
+		const path = yield* Path.Path;
+		const own = holder.root === (entry.realRoot ?? entry.root);
+		const inside = !own && withinRoot(entry.realRoot ?? entry.root, holder.root, path);
+		return yield* new BundleReadOnlyError({
+			bundle: entry.name,
+			root: entry.root,
+			ceiling: holder.ceiling,
+			...(own ? {} : { ceilingRoot: holder.root }),
+			...(inside ? { place: "inside" as const } : {}),
+		});
+	});

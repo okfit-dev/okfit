@@ -307,6 +307,7 @@ const fingerprint = ({ entry, own }: Seen): string =>
 		entry.readOnlyBy ?? [],
 		entry.readOnlyTable ?? false,
 		entry.ceiling ?? null,
+		entry.ceilingRoot ?? null,
 		Option.getOrNull(entry.checkout),
 		entry.profileName,
 		entry.state,

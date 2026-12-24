@@ -1,7 +1,7 @@
 import type { OkfitConfig } from "@okfit/core";
 import { OkfitConfig as OkfitConfigNS } from "@okfit/core";
 import { BundleReadOnlyError, ceilingOver, escapeText, placePaths, resolveProjectConfig } from "@okfit/engine";
-import { Effect, Option, Path, Runtime, Schema } from "effect";
+import { Effect, FileSystem, Option, Path, Runtime, Schema } from "effect";
 
 /**
  * `okfit init` was asked to create or stat a path the checkout boundary rule refuses: one that goes through a link
@@ -57,6 +57,7 @@ export const placeInitTargets = (input: {
 }) =>
 	Effect.gen(function* () {
 		const path = yield* Path.Path;
+		const fs = yield* FileSystem.FileSystem;
 		// The checkouts the config declares, the local overlay included. A config that cannot be read fails here exactly
 		// as `validate` fails on it, before anything is written: guessing at the checkouts would fail open.
 		const resolved = yield* resolveProjectConfig(input.resolve);
@@ -71,10 +72,12 @@ export const placeInitTargets = (input: {
 				bundleRoot: input.bundleRoot,
 			});
 			if (Option.isNone(over)) return;
+			const own = yield* fs.realPath(input.bundleRoot).pipe(Effect.orElseSucceed(() => input.bundleRoot));
 			return yield* new BundleReadOnlyError({
 				bundle: input.bundleName,
 				root: input.bundleRoot,
 				ceiling: over.value.ceiling,
+				...(over.value.root === own ? {} : { ceilingRoot: over.value.root }),
 			});
 		});
 		if (declared.checkouts === undefined) {
