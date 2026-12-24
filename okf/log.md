@@ -36,6 +36,7 @@
 * Updated Profile code also needs a grant the user made on this machine, and an agent cannot make one
 * Updated Profile code runs only where the consumer's own config lets it, and false wins
 * Updated The profile contract
+* Updated Agent plugin hooks contract
 
 ## 2026-12-23
 

@@ -1,7 +1,7 @@
 import { FactGraph } from "@effected/facts";
 import type { OkfitConfig } from "@okfit/core";
 import { OkfitConfig as Config } from "@okfit/core";
-import type { Path } from "effect";
+import type { Path, Scope } from "effect";
 import { Effect, FileSystem, Option, Path as PathService } from "effect";
 import { mountedSecretScope, offEverywhere } from "../checks/severity.js";
 import { untrustedLine } from "../render/plainLine.js";
@@ -71,29 +71,53 @@ export interface DescribeSecretsInput {
 	readonly secretsPolicy?: SecretsPolicy | undefined;
 }
 
+/** Whether the check is off in every file of the bundle, with the mounting project's say over it. @internal */
+export const secretsOff = (input: DescribeSecretsInput): boolean => {
+	const own = { ...Config.scopedSeverityFor(input.config, "secret-detected"), prefix: "" };
+	return offEverywhere(input.secretsPolicy === undefined ? own : mountedSecretScope(input.secretsPolicy, "", own));
+};
+
 /**
- * Whether a run over the bundle would check it for secrets, found by making its scanner and closing it: no bundle file is
- * read. `None` when its config turns the check off, and then no scanner is made. For a front end that describes the checks
- * without running them.
+ * Whether a run over a bundle would check it for secrets: `None` when its config turns the check off, and then no scanner
+ * is made.
  *
  * @public
  */
-export const describeSecrets = (
-	input: DescribeSecretsInput,
-): Effect.Effect<Option.Option<SecretsStatus>, never, FileSystem.FileSystem | Path.Path> =>
+export type AskSecrets = (input: DescribeSecretsInput) => Effect.Effect<Option.Option<SecretsStatus>>;
+
+/**
+ * Asks about any number of bundles, each answered by making its scanners: no bundle file is read. What two of them share is
+ * made once, and all of it is closed with the scope.
+ *
+ * @public
+ */
+export const openSecrets: Effect.Effect<AskSecrets, never, FileSystem.FileSystem | Path.Path | Scope.Scope> =
 	Effect.gen(function* () {
-		const own = { ...Config.scopedSeverityFor(input.config, "secret-detected"), prefix: "" };
-		const scope = input.secretsPolicy === undefined ? own : mountedSecretScope(input.secretsPolicy, "", own);
-		if (offEverywhere(scope)) return Option.none();
+		const asked: Array<DescribeSecretsInput> = [];
 		const secrets = makeSecrets({
 			facts: FactGraph.make(),
 			engine: yield* SecretEngine,
 			fileSystem: yield* FileSystem.FileSystem,
 			disk: yield* FileSystem.FileSystem,
 			path: yield* PathService.Path,
-			inputsOf: () => Option.some(input),
+			inputsOf: (key) => Option.fromUndefinedOr(asked[Number(key)]),
 			scope: yield* Effect.scope,
 		});
-		yield* secrets.refresh("", "full");
-		return Option.fromUndefinedOr(secrets.status(""));
-	}).pipe(Effect.scoped);
+		return (input) =>
+			Effect.gen(function* () {
+				if (secretsOff(input)) return Option.none();
+				const key = String(asked.push(input) - 1);
+				yield* secrets.refresh(key, "full");
+				return Option.fromUndefinedOr(secrets.status(key));
+			});
+	});
+
+/**
+ * {@link openSecrets} for one bundle, for a front end that describes the checks without running them.
+ *
+ * @public
+ */
+export const describeSecrets = (
+	input: DescribeSecretsInput,
+): Effect.Effect<Option.Option<SecretsStatus>, never, FileSystem.FileSystem | Path.Path> =>
+	Effect.scoped(Effect.flatMap(openSecrets, (ask) => ask(input)));

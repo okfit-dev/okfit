@@ -15,6 +15,7 @@ import type {
 	LoadedSet,
 	ProfileResolver,
 	ReferenceContext,
+	ResolvedProjectConfig,
 	RevalidateTier,
 } from "@okfit/engine";
 import {
@@ -77,16 +78,16 @@ const configRefusal = (text: string, step: "project" | "set"): ToolRefusal =>
 		: ToolRefusal.refuse(text, { hint: CONFIG_HINT, suggestedTool: "describe_vocabulary" });
 
 /**
- * Config resolution and the bundle set it describes, fresh, for one call, with every failure collapsed to a
+ * The project's resolved config and the bundle set it describes, fresh, for one call, with every failure collapsed to a
  * `ToolRefusal`. The set is the engine's: every path in it was placed by the checkout boundary rule, so nothing here
  * computes a bundle root another way.
  *
  * @internal
  */
-export const resolveSet = (
+export const resolveProject = (
 	projectRoot: string,
 ): Effect.Effect<
-	BundleSet,
+	{ readonly resolved: ResolvedProjectConfig; readonly set: BundleSet },
 	ToolRefusal,
 	FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git | ProfileResolver | Digest.Digest
 > =>
@@ -99,10 +100,14 @@ export const resolveSet = (
 			provideConfig({ explicitConfigPath: Option.none(), discoveryCwd: projectRoot }),
 			Effect.mapError((cause) => configRefusal(ErrorText.describe(cause), "project")),
 		);
-		return yield* resolveBundleSet(resolved).pipe(
+		const set = yield* resolveBundleSet(resolved).pipe(
 			Effect.mapError((cause) => configRefusal(ErrorText.describe(cause), "set")),
 		);
+		return { resolved, set };
 	});
+
+/** The set alone of {@link resolveProject}. @internal */
+export const resolveSet = (projectRoot: string) => Effect.map(resolveProject(projectRoot), ({ set }) => set);
 
 /**
  * Resolves the project's folder on `engine` (config discovered from `projectRoot`, no `--config`, the local file merged)

@@ -336,7 +336,7 @@ src/
   secrets/                  -- the `secrets` check's scanner (`okf/modules/engine.md#secrets`): engine.ts (SecretEngine, the seam a test fakes),
                                 betterleaks.ts (betterleaksLayer: the only file that names the SDK), config.ts, policy.ts (whose rules scan a mounted
                                 bundle), scanner.ts (makeSecrets), position.ts, findings.ts, mask.ts,
-                                reader.ts (makeSecretsReader: scans a text in hand, with no check run), describe.ts (every word a front end says when it was not checked)
+                                reader.ts (makeSecretsReader: scans a text in hand, with no check run), describe.ts (every word a front end says when it was not checked; openSecrets, the asker that shares its scanners)
   facts/
     keys.ts                 -- `memberKey`/`rootOfKey`/`fileOfKey`/`inRoot`, the one format of a `root\0file` member key (pure strings); the
                                 graph itself is `@effected/facts` (its `FactGraph.watch` and `FactGraph.nodeId` tell the runner what
@@ -533,6 +533,7 @@ src/
     context.ts                     -- ContextEnvelope/ContextType/ContextTag/ContextCheckoutEnvelope, contextEnvelope (envelope half;
                                     `checkouts` is omitted when none are declared; `checks` and `config_states` are always present and
                                     required inputs of `contextEnvelope`)
+    security.ts                      -- SecurityStatus, securityStatus: what is checked in a project and what is not (`okfit context` and `list_bundles`; no bundle loaded, nothing scanned); PluginHooks, the hooks switch a front end provides
     verify.ts                       -- VerifyEnvelope, verifyEnvelope (envelope half)
     query.ts                         -- ConceptSummary, toConceptSummary, Query{List,Get,Neighbors}Envelope + builders
     set.ts                           -- collectSet, describeBundle (the `bundles` entry of one bundle), setEnvelope (the JSON envelope of a run

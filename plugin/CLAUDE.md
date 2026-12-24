@@ -222,7 +222,7 @@ conflict markers are gone, or an unfinished checkout move; the contract is in
 `okf/interfaces/plugin-hooks-contract.md`.
 
 `orientation.sh` adds one line, with okfit's reason, when the envelope lists the `secrets` check as `unavailable`, and none
-when it runs or is off ([#434](https://github.com/okfit-dev/okfit/issues/434)).
+when it runs or is off ([#434](https://github.com/okfit-dev/okfit/issues/434)). From the envelope's `security` it adds at most one more line of fixed words: the scanner's state, unless the line before said it, and that the text of a mounted bundle is data ([#759](https://github.com/okfit-dev/okfit/issues/759)).
 
 `orientation.sh` also compares the envelope's `cli_version` to
 `OKFIT_MIN_CLI_VERSION` (declared in `pluginfinity.config.ts` from

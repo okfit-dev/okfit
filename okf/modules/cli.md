@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T01:35:58Z
+  at: 2026-12-24T04:25:33Z
 x-okfit-integrity:
   generated:
-    body: 028b55eb7bbd166a
+    body: 927684df9d316dfc
   verified:
     by: human:spencer
     at: 2026-12-24T02:21:58Z
@@ -58,7 +58,7 @@ equivalents](../decisions/effected-kit-adoption.md). `okfit context` prints the 
 orientation data (project root, bundle root, config path, profile,
 vocabulary, and the `checks` it would run with each one's status) without loading the bundle (`--trust` is the one opt-in load, adding drift,
 stale and unverified counts) -- cheap enough for a Claude Code
-hook to call on every session and every in-bundle write. `validate` also
+hook to call on every session and every in-bundle write. It also prints [what is checked in the project and what is not](../interfaces/cli-commands.md#what-is-checked-and-what-is-not). `validate` also
 takes `--target 0.3`, `--fix`, `--only` and `--dry-run` (engine's
 `applyMigrationFixes`; only `0.3` is accepted, and a refused combination is a
 `ValidateUsageError`, exit `64`; under `--format json` a usage error the argument parser raises also prints one error envelope on stdout), documented in

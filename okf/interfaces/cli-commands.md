@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T03:39:01Z
+  at: 2026-12-24T04:25:33Z
 tags:
   - architecture
 verified:
@@ -81,7 +81,7 @@ verified:
     at: 2026-12-24T02:21:58Z
 x-okfit-integrity:
   generated:
-    body: 0e46f309e70fab53
+    body: 7abadb596a4320c6
   verified:
     by: human:spencer
     at: 2026-12-24T02:21:58Z
@@ -488,6 +488,22 @@ type (`*` marks a required option, and every string is one plain line), then for
 `shape: <heading>*, <heading> (<what it must hold>)` line (`*` marks a required section) and a `shape note:` line for each note; a type or tag the project's files declare or
 change carries `(this project's)` or `(changed here)` when the bundle has a profile. The language server's `untracked`, `config-local-tracked` and `private-concept-named` checks are
 not shown here: `context` lists what the CLI runs.
+
+### What is checked and what is not
+
+The envelope's last key, `security` (schema 1), says in one place what okfit checks in the project and what it does not. Every key of it is always present, and the MCP server's `list_bundles` answers with the same object. Making it loads no bundle, scans no file and opens nothing of a bundle that is not trusted; it does make the scanner, which is how it knows whether one can run. It holds no secret, nothing a config or a profile says, and no name but the bundles', cleaned as every bundle name is.
+
+| Key | What it says |
+| :--- | :--- |
+| `secrets` | `state`: `running` (a scanner was made), `unavailable` (none could be, and `reason` says why in one line, such as a platform Betterleaks has no build for) or `off` (the project's config turns the check off everywhere). `reason` is `null` but for `unavailable`. `config` is the project's Betterleaks config, relative to its root: the one in use, or with `unavailable` the one that would be or was refused; `null` means the built-in rules, or a check that is off. |
+| `profile_code` | `may_run`, whether the code of a profile named by path or package may run in this project; `decided_by`, the grant that allows it (`granted`, `track` or `environment`) or the reason of the hold (the values of `profile_source.held.reason`); `covers`, what a hold is on: `project` for every profile, `profile` for the one the project's own config names, `null` when nothing is held. A checkout that is not trusted is held whatever this says: see its bundles' `trust`. |
+| `hooks` | `enabled`, `false` when `OKFIT_HOOKS` is `off` in the environment of the process that answers. |
+| `local_config` | `exists`, whether there is an `okfit.local.toml` beside the project's config, read or left out by `--no-local`; `tracked`, whether git tracks it, `null` with no file and when git could not say. |
+| `bundles` | One entry per declared bundle, in declaration order: `name`, `state`, `access`, `trust`, `own_secrets_config` and `unfiltered_text`, as below. |
+
+A bundle's `trust` is `own` when the project's own repository holds it, else `trusted` or `untrusted` as the project's config trusts every checkout it sits in or not. `own_secrets_config` says whether a Betterleaks config of the bundle's own runs beside the project's: `project` (the bundle is the project's, so the project's rules are the only ones), `runs`, `none`, `refused` (it has one that cannot be used), `not-run` (it has one and nothing is scanned) or `not-opened` (it was not looked for, because the bundle is not trusted or not present). `unfiltered_text` lists the text of it that reaches an agent as written, with only the secrets that were found masked: `concepts` (a concept's file), `index` (the root `index.md`), `vocabulary` (the words of its config) and `messages` (what a finding quotes). The project's own bundle lists all four, any other present bundle `concepts`, and one that is not present none.
+
+The human output prints it as a `security:` block after the bundles and checkouts: a line each for the secrets, the profile code, the plugin's hooks and the local config, then one per bundle.
 
 ## okfit verify
 
@@ -1646,7 +1662,7 @@ carries a `trust` field (`null` unless `--trust` was given: `concepts`,
 running `@okfit/cli` version (`null` only when the envelope is built outside
 the CLI); the agent plugin's SessionStart hook compares it to the minimum CLI
 the plugin declares and treats a missing value as an outdated CLI
-([the minimum-CLI Decision](../decisions/plugin-declares-minimum-cli.md)). `okfit verify
+([the minimum-CLI Decision](../decisions/plugin-declares-minimum-cli.md)). Its last key is `security` ([what is checked and what is not](#what-is-checked-and-what-is-not)). `okfit verify
 --format json` prints a distinct `VerifyEnvelope` with `schema`,
 `okfit_version`, `engine_version`, `distribution`, `id`, `path`,
 `verified`, `status` (`{ from, to }` or `null` without `--stable`/`--draft`),

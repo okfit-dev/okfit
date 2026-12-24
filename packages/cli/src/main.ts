@@ -11,10 +11,12 @@ import type { Distribution } from "@effected/kit";
 import {
 	GrantOverride,
 	Now,
+	PluginHooks,
 	ProcessOwner,
 	betterleaksLayer,
 	ignoredRootsNote,
 	parseTrustedRoots,
+	pluginHooksOf,
 	processOwnerOf,
 	telemetryRequested,
 } from "@okfit/engine";
@@ -79,6 +81,7 @@ export const main = (options: MainOptions = {}): void => {
 		return yield* CliAudience.run(rootCommand, { version: CLI_VERSION }).pipe(
 			Effect.provideService(Now, now),
 			Effect.provideService(GrantOverride, override),
+			Effect.provideService(PluginHooks, pluginHooksOf(process.env.OKFIT_HOOKS)),
 			Effect.provide(betterleaksLayer),
 			// Who the user is, for the check that profile code comes from files they own (the engine reads no `process`). A
 			// platform with no user id asks, explicitly, for the owner of the working directory instead.
