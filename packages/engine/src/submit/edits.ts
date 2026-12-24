@@ -200,6 +200,14 @@ export class ReplayConflict extends Schema.TaggedError<ReplayConflict>()("Replay
 export const printable = (text: string): string => [...text].map((char) => (CONTROL.test(char) ? "?" : char)).join("");
 
 /**
+ * `text` as one word of a command a person pastes into a POSIX shell: as it is when that is safe, else single-quoted.
+ *
+ * @internal
+ */
+export const shellWord = (text: string): string =>
+	/^[\w./:@%+-]+$/.test(text) && !text.startsWith("-") ? text : `'${text.replaceAll("'", "'\\''")}'`;
+
+/**
  * The `untrusted-config` refusal's message: the refused keys, printable, never their values.
  *
  * @internal

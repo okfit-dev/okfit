@@ -407,5 +407,8 @@ const repair = (run: SettleRun, it: EntryContext) =>
 				return it.waiting("checks");
 			case "SigningUnavailable":
 				return it.needsForeground("sign");
+			case "Incomplete":
+				// Only for a rebuild from working edits alone, which settle never asks for.
+				return yield* Effect.die("settle: a rebuild of an entry's own commit was compared with it");
 		}
 	});

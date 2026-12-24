@@ -526,7 +526,16 @@ src/
                                   left, only those it can tell are okfit's, and never one with a file not committed beside okfit's own
                                   commit; submit and settle call it under the lock before they push
                                   or move anything) (all `@internal`)
+    blobs.ts                   -- a file as mode and blob id (`At`), filesOf (a tree's), treeWith (a tree with edits, over a temporary
+                                  index), mergeAt (one file merged three-way), plumb (all `@internal`)
+    writeBack.ts               -- readForWrite, writeFiles (files written into the checkout, each checked to be what was read),
+                                  listedAs (a file's marker baseline) (all `@internal`)
+    whole.ts                   -- missingFrom: the files whose change by a pushed commit is not in what an update would push (`@internal`)
   settle/
+    carried.ts                 -- the working edits as a commit under `refs/worktree/okfit/carried` while a move is made: setAside, pin,
+                                  unpin, readSetAside (all `@internal`)
+    putBack.ts                 -- putBackCarried: a stopped move's edits back into the files (`@internal`)
+    restore.ts                 -- restoreEntry: `settle --restore` (`@internal`)
     trust.ts                   -- which commits of the in-flight record the checkout holds and which okfit made (all `@internal`): readHeld,
                                   heldBy, heldBeyondBase (a failed git read is a typed failure, never "not held"), okfitMade, namesEntry,
                                   hasTrailers, untrustedIndexes, awaitsMove, splitRetired, strandedBuilt, goneBuilt, retiredLeft,

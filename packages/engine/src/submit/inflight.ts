@@ -73,10 +73,23 @@ export interface RetiredCommit {
 }
 
 /**
+ * The checkout's working edits, set aside as a commit while a move switches the checkout: `commit` (a full object id,
+ * unsigned, on no branch, never pushed), and `switched`, whether a switch was made or failed half way as far as the run
+ * could tell. The next foreground settle puts back what of them the checkout lacks.
+ *
+ * @public
+ */
+export interface CarriedEdits {
+	readonly commit: string;
+	readonly switched: boolean;
+}
+
+/**
  * The whole in-flight record: its entries, the paths of the checkout that settle found conflicted, the local commits
  * okfit retired that the checkout may still hold, and `built`: the local commits a checkout rebuild made, written
  * before its switch (full object ids), so a run that stops after the switch leaves no commit okfit made unrecorded.
- * A successful move's record write empties `built`.
+ * A successful move's record write empties `built`. `carried` is there while a checkout move is being made, or after one
+ * that stopped.
  *
  * @public
  */
@@ -85,6 +98,7 @@ export interface InFlightFile {
 	readonly conflicted: ReadonlyArray<ConflictedPath>;
 	readonly retired: ReadonlyArray<RetiredCommit>;
 	readonly built: ReadonlyArray<string>;
+	readonly carried?: CarriedEdits;
 }
 
 /**
@@ -127,6 +141,7 @@ const Envelope = Schema.fromJsonString(
 		conflicted: Schema.optionalKey(Schema.Unknown),
 		retired: Schema.optionalKey(Schema.Unknown),
 		built: Schema.optionalKey(Schema.Unknown),
+		carried: Schema.optionalKey(Schema.Unknown),
 	}),
 );
 const EntriesV1 = Schema.Array(EntryV1);
@@ -140,6 +155,10 @@ const Retired = Schema.Array(
 const Built = Schema.Array(
 	Schema.String.check(Schema.makeFilter((text) => OBJECT_ID.test(text), { expected: "a full object id" })),
 );
+const Carried = Schema.Struct({
+	commit: Schema.String.check(Schema.makeFilter((text) => OBJECT_ID.test(text), { expected: "a full object id" })),
+	switched: Schema.Boolean,
+});
 // A record written before baselines lists plain paths: each reads with baseline 0.
 const Conflicted = Schema.Array(
 	Schema.Union([Schema.String, Schema.Struct({ path: Schema.String, baseline: Schema.Natural })]),
@@ -149,7 +168,7 @@ const VERSION = 2;
 const FILE = "okfit-submit.json";
 
 /**
- * The in-flight record kept in a repository's git directory (`okfit-submit.json`, `{ version: 2, entries, conflicted, retired, built }`; a version 1 file reads with the settle fields at their defaults, and a `conflicted` of plain paths with baseline 0). The
+ * The in-flight record kept in a repository's git directory (`okfit-submit.json`, `{ version: 2, entries, conflicted, retired, built }`, and `carried` while a move is being made; a version 1 file reads with the settle fields at their defaults, and a `conflicted` of plain paths with baseline 0). The
  * caller supplies the git directory; this service runs no git. The file is confined to it and never followed through
  * a link.
  *
@@ -237,11 +256,16 @@ export class InFlightRecord extends Context.Service<
 					Effect.mapError(malformed),
 				);
 				const built = yield* Schema.decodeUnknownEffect(Built)(envelope.built ?? []).pipe(Effect.mapError(malformed));
+				const carried =
+					envelope.carried === undefined
+						? undefined
+						: yield* Schema.decodeUnknownEffect(Carried)(envelope.carried).pipe(Effect.mapError(malformed));
 				return {
 					entries,
 					conflicted,
 					retired: retired.map(({ topic, commit }) => ({ topic, commit })),
 					built: [...built],
+					...(carried === undefined ? {} : { carried: { commit: carried.commit, switched: carried.switched } }),
 				};
 			});
 
@@ -253,7 +277,12 @@ export class InFlightRecord extends Context.Service<
 				const conflicted = value.conflicted.map(({ path, baseline }) => ({ path, baseline }));
 				const retired = value.retired.map(({ topic, commit }) => ({ topic, commit }));
 				const built = [...value.built];
-				const body = `${JSON.stringify({ version: VERSION, entries, conflicted, retired, built }, null, "\t")}\n`;
+				const carried =
+					value.carried === undefined
+						? {}
+						: { carried: { commit: value.carried.commit, switched: value.carried.switched } };
+				const envelope = { version: VERSION, entries, conflicted, retired, built, ...carried };
+				const body = `${JSON.stringify(envelope, null, "\t")}\n`;
 				yield* provide(AtomicFile.write(file, body, { confineTo: gitDir })).pipe(
 					Effect.mapError(({ cause }) => fail(file, `cannot write the in-flight record: ${cause.message}`)),
 				);

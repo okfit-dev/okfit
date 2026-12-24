@@ -8,12 +8,14 @@ import type { Effect as EffectType, Path, PlatformError } from "effect";
 import { Data, Effect, RegExp as EffectRegExp, FileSystem, Option, Schema } from "effect";
 import { isAbsence } from "../config/boundary.js";
 import { MountGitError } from "../mounts/plumbing.js";
+import type { At } from "../submit/blobs.js";
 import { OBJECT_ID, bundleRootsOf, failWith, inCheckout, isGenerated, printable, withTreeAt } from "../submit/edits.js";
-import type { ConflictedPath, InFlightEntry, InFlightRecordError } from "../submit/inflight.js";
+import type { CarriedEdits, ConflictedPath, InFlightEntry, InFlightRecordError } from "../submit/inflight.js";
 import { clearLeftoverTrees, holdsOnlyOkfits, isTempTree } from "../submit/leftoverTrees.js";
 import { withCheckoutLock } from "../submit/lock.js";
 import { isTopic } from "../submit/policy.js";
 import { LOCAL_BRANCH, sameBytes, wouldLose } from "../submit/publish.js";
+import { pin, setAside, unpin } from "./carried.js";
 import type { SettleJob } from "./change.js";
 import { REFUSAL, assertAllowed, commitPatch, detachedTree, entryPatch, refusal, validateEntry } from "./change.js";
 import { cleanTip, comesBack, inFlightCommits, isUnamended, shownCommits } from "./trust.js";
@@ -85,6 +87,12 @@ export interface CheckoutPlan {
 	 * failure stops the move before anything in the checkout changes.
 	 */
 	readonly listConflicts?: (paths: ReadonlyArray<ConflictedPath>) => EffectType.Effect<void, InFlightRecordError>;
+	/**
+	 * Records the commit the working edits were set aside as, before the switch, and again as `switched` when the
+	 * switch failed half way or cannot be told from the commits alone; none when nothing moved. When given, the edits are
+	 * set aside; the caller clears it once the move is recorded.
+	 */
+	readonly recordCarried?: (carried: CarriedEdits | undefined) => EffectType.Effect<void, InFlightRecordError>;
 }
 
 /**
@@ -250,8 +258,8 @@ export const markerLines = (text: string): number =>
 const markersIn = (held: Held | undefined): number =>
 	held?._tag === "File" ? markerLines(new TextDecoder().decode(held.bytes)) : 0;
 
-/** What the checkout holds at a path, never through a link. */
-type Held =
+/** What the checkout holds at a path, never through a link. @internal */
+export type Held =
 	| { readonly _tag: "File"; readonly bytes: Uint8Array; readonly executable: boolean }
 	| { readonly _tag: "Link"; readonly target: string }
 	| { readonly _tag: "Absent" }
@@ -265,7 +273,7 @@ const OTHER: Held = { _tag: "Other" };
  * `Absent` for nothing there, or `Other` (a directory, a read that failed). A file whose kind or mode changed between
  * its `lstat` and its read (a link swapped in, say) is `Other`: the bytes may be another file's.
  */
-const holding = (job: BackupJob, rel: string) =>
+export const holding = (job: Pick<BackupJob, "dir">, rel: string) =>
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
 		const file = join(job.dir, rel);
@@ -286,7 +294,7 @@ const holding = (job: BackupJob, rel: string) =>
  * Whether two readings are the same: the same bytes and executable bit, the same link target, or both absent. Two
  * `Other` readings count as the same, since nothing tells them apart.
  */
-const sameHeld = (a: Held, b: Held): boolean => {
+export const sameHeld = (a: Held, b: Held): boolean => {
 	if (a._tag === "File" && b._tag === "File") return a.executable === b.executable && sameBytes([a.bytes], [b.bytes]);
 	if (a._tag === "Link" && b._tag === "Link") return a.target === b.target;
 	return a._tag === b._tag;
@@ -577,6 +585,23 @@ const BACKUP_PREFIX = "unsubmitted-";
 const backupStem = (tip: string, topic: string | undefined): string =>
 	`${BACKUP_PREFIX}${topic !== undefined && isTopic(topic) ? `${topic}-` : ""}${tip}`;
 
+/**
+ * Saves the working edits in `paths` as a patch against `head`, named as a backup and saying nothing of a stop: what
+ * the caller names in its report. None for no path.
+ *
+ * @internal
+ */
+export const saveEdits = (job: SettleJob, head: string, topic: string, paths: ReadonlyArray<string>) =>
+	Effect.gen(function* () {
+		if (paths.length === 0) return [];
+		const git = yield* Git;
+		const patch = yield* git
+			.workTreePatch(job.dir, head, { include: [...paths] })
+			.pipe(inCheckout, Effect.mapError(notBuilt(job, "backup")));
+		const file = yield* saveFresh(job, join(settleDirOf(job), backupStem(head, topic)), patch, "the working edits");
+		return [savedName(job, file)];
+	});
+
 /** The names {@link freshName} makes from a {@link backupStem}, built from the same pieces; group 1 is the topic's text. */
 const BACKUP_NAME = new RegExp(
 	`^${EffectRegExp.escape(BACKUP_PREFIX)}(?:([a-z0-9-]+)-)?(?:${OBJECT_ID.source.replace(/^\^|\$$/g, "")})${FRESH_SUFFIX}$`,
@@ -642,17 +667,33 @@ export const readStateIn = (job: SettleJob) =>
 
 /**
  * What the kit's conditional checkout holds `rel` to: the blob id `git add` would record for what was read there and
- * its mode, or nothing for an absence. `undefined` for a directory or an unreadable path, which is not named.
+ * its mode, or nothing for an absence. `undefined` for a directory or an unreadable path, which is not named. With
+ * `write` the blob goes into the object store too.
  */
-const expectationFor = (job: BackupJob, rel: string, held: Held) =>
+const expectationFor = (job: Pick<BackupJob, "dir">, rel: string, held: Held, write = false) =>
 	Effect.gen(function* () {
 		if (held._tag === "Absent") return { path: rel, oid: Option.none<string>() } satisfies CheckoutExpectation;
 		if (held._tag === "Other") return undefined;
 		const git = yield* Git;
-		const oid = yield* git.hashFile(job.dir, rel).pipe(Effect.orElseSucceed(() => Option.none<string>()));
+		const oid = yield* git.hashFile(job.dir, rel, { write }).pipe(Effect.orElseSucceed(() => Option.none<string>()));
 		if (Option.isNone(oid)) return undefined;
 		const mode = held._tag === "Link" ? "120000" : held.executable ? "100755" : "100644";
 		return { path: rel, oid, mode } satisfies CheckoutExpectation;
+	});
+
+/**
+ * What the checkout holds at `rel` as git would record it, its blob written to the object store: `at` `undefined` for
+ * nothing there, and none for a directory or a path that cannot be read.
+ *
+ * @internal
+ */
+export const recordable = (job: Pick<BackupJob, "dir">, rel: string, held: Held) =>
+	Effect.gen(function* () {
+		if (held._tag === "Absent") return Option.some<{ readonly at: At }>({ at: undefined });
+		const found = yield* expectationFor(job, rel, held, true);
+		const oid = found === undefined ? undefined : Option.getOrUndefined(found.oid);
+		if (oid === undefined || found?.mode === undefined) return Option.none<{ readonly at: At }>();
+		return Option.some<{ readonly at: At }>({ at: { mode: found.mode, oid } });
 	});
 
 /** Whether every carried path still holds what the snapshot read there: its bytes, kind, executable bit or link target. */
@@ -1052,6 +1093,75 @@ const ownMarkers = (
 		);
 	});
 
+/**
+ * Sets the snapshot's edits aside as a commit, pins it and records it, before anything else of the move is written. Every carried path is in
+ * it as git would record it (its deletion, mode or link target included); one that is a directory now counts as deleted,
+ * its files being carried under their own names, and one that cannot be read is left out: the switch leaves such a path
+ * alone or refuses. Refuses (`CheckoutNotBuilt`) when a file no longer holds what the snapshot read.
+ */
+const setEditsAside = (
+	job: SettleJob,
+	snapshot: Snapshot,
+	tip: string,
+	record: NonNullable<CheckoutPlan["recordCarried"]>,
+) =>
+	Effect.gen(function* () {
+		const fs = yield* FileSystem.FileSystem;
+		const expected = new Map(snapshot.expected.map((entry) => [entry.path, entry]));
+		const edits = new Map<string, At>();
+		const commit = yield* Effect.gen(function* () {
+			for (const { rel, held } of snapshot.items) {
+				if (held._tag === "Other") {
+					const kind = yield* fs.lstat(join(job.dir, rel)).pipe(Effect.option);
+					if (Option.exists(kind, (info) => info.type === "Directory")) edits.set(rel, undefined);
+					continue;
+				}
+				const found = yield* recordable(job, rel, held);
+				const was = expected.get(rel);
+				if (was === undefined) continue;
+				if (Option.isNone(found) || found.value.at?.oid !== Option.getOrUndefined(was.oid)) {
+					return yield* stop(CHANGED_WHILE_BUILDING);
+				}
+				edits.set(rel, found.value.at);
+			}
+			const made = yield* setAside(job.dir, snapshot.head, tip, edits);
+			if (!OBJECT_ID.test(made)) return yield* stop("set-aside: git answered no commit for the working edits");
+			yield* pin(job.dir, made);
+			return made;
+		}).pipe(
+			inCheckout,
+			Effect.mapError((error) => (error instanceof CheckoutNotBuilt ? error : notBuilt(job, "set-aside")(error))),
+		);
+		yield* record({ commit, switched: false }).pipe(Effect.mapError(recordNotWritten));
+		return commit;
+	}).pipe(Effect.tapError(() => forgetEdits(job, record)));
+
+/** The set-aside edits forgotten, for a move that changed nothing in the checkout. Best effort: a later settle does it. */
+const forgetEdits = (job: SettleJob, record: CheckoutPlan["recordCarried"]) =>
+	record === undefined ? Effect.void : record(undefined).pipe(Effect.andThen(unpin(job.dir)), Effect.ignore);
+
+/**
+ * After a switch that failed: the set-aside edits are forgotten when the checkout is still what the snapshot read, and
+ * otherwise stay, marked `switched`, for the next settle to put back. Best effort: unmarked, they stay as well.
+ */
+const afterFailedSwitch = (
+	job: SettleJob,
+	snapshot: Snapshot,
+	commit: string,
+	record: NonNullable<CheckoutPlan["recordCarried"]>,
+) =>
+	Effect.gen(function* () {
+		const now = yield* readStateIn(job).pipe(inCheckout, Effect.option);
+		const same =
+			Option.exists(
+				now,
+				({ head, index, changed }) =>
+					head === snapshot.head && index === snapshot.index && changed.join("\n") === snapshot.changed.join("\n"),
+			) && (yield* holdsSnapshot(job, snapshot));
+		if (same) return yield* forgetEdits(job, record);
+		yield* record({ commit, switched: true }).pipe(Effect.ignore);
+	});
+
 /** A record write before the switch that failed: the move stops there. */
 const recordNotWritten = () =>
 	new CheckoutNotBuilt({ message: "the in-flight record could not be written before the switch, so nothing moved" });
@@ -1128,13 +1238,39 @@ export const stoppedBackups = (
 	}).pipe(inCheckout);
 
 /**
+ * The backups a stopped move onto `onto` wrote whose first line lists exactly `edited`'s content for every path it
+ * names: the copies of the edits set aside for that move. One that cannot be read is not answered.
+ *
+ * @internal
+ */
+export const stoppedFor = (job: BackupJob, onto: string, edited: ReadonlyMap<string, At>) =>
+	Effect.gen(function* () {
+		const fs = yield* FileSystem.FileSystem;
+		return yield* Effect.filter(
+			(yield* listLeftovers(job)).filter((name) => name.includes(`-${onto}`)),
+			(name) =>
+				Effect.gen(function* () {
+					const line = firstLine(yield* fs.readFile(join(job.gitDir, name)));
+					if (!line.startsWith(STOPPED)) return false;
+					const paths = yield* Schema.decodeUnknownEffect(CarriedPaths)(line.slice(STOPPED.length));
+					return paths.every(({ path, oid, mode }) => {
+						const at = edited.get(path);
+						return oid === null ? at === undefined : oid === at?.oid && mode === at?.mode;
+					});
+				}).pipe(Effect.orElseSucceed(() => false)),
+		);
+	});
+
+/**
  * Takes the first line that says a move stopped off each of `names` (as `CheckoutResult.saved`) that has one: its move
  * is recorded and the file is reported, so {@link stoppedBackups} no longer names it. Until then the line stays, or a run
  * killed in between would leave an edit only the backup holds named by no report. Best effort: a file it cannot rewrite
  * keeps its line, a needless notice. The caller holds the checkout's lock. An update's outcome names no file, so nothing
  * takes the line off its backups: the ones it kept stay named until the working tree shows their edits.
+ *
+ * @internal
  */
-const finishBackups = (
+export const finishBackups = (
 	gitDir: string,
 	names: ReadonlyArray<string>,
 ): EffectType.Effect<void, never, FileSystem.FileSystem | Path.Path> =>
@@ -1395,7 +1531,9 @@ const resetIndex = (job: SettleJob, tip: string) =>
  * 6. Before the switch: the move may destroy nothing the snapshot does not carry (`wouldLose`; generated files are
  *    named in `overwrittenGenerated`), and a move back to the followed branch must not reset a local followed branch
  *    holding a commit the base does not.
- * 7. The new local commits recorded (`plan.recordBuilt`, when given), then every path step 9 applies again listed as
+ * 7. The new local commits recorded (`plan.recordBuilt`, when given), then, when `plan.recordCarried` is given, every
+ *    working edit set aside as one commit beside the branches (`setEditsAside`), pinned by a ref and named in the
+ *    record: what a later settle puts back when this run stops after the switch. Then every path step 9 applies again listed as
  *    conflicted (`plan.listConflicts`, when given; the caller narrows the list to `baselines` once the move is made),
  *    then a backup of the marked patch and of every
  *    carried path's patch, `okfit-settle/unsubmitted-[<topic>-]<commit>.patch`, the topic the marked entry's
@@ -1467,11 +1605,23 @@ export const rebuildCheckout = (
 		const parts = partsOf(snapshot, target, markedPatch);
 		const listed = yield* conflictCandidates(job, built.tip, parts, snapshot, markedPatch?.entry.localCommit);
 		const own = yield* ownMarkers(job, listed, snapshot, markedPatch?.entry.localCommit);
-		if (plan.listConflicts !== undefined && listed.length > 0) {
-			yield* plan.listConflicts(listed).pipe(Effect.mapError(recordNotWritten));
+		const record = plan.recordCarried;
+		const aside = record === undefined ? undefined : yield* setEditsAside(job, snapshot, built.tip, record);
+		const backup = yield* Effect.gen(function* () {
+			if (plan.listConflicts !== undefined && listed.length > 0) {
+				yield* plan.listConflicts(listed).pipe(Effect.mapError(recordNotWritten));
+			}
+			return parts.length === 0 ? undefined : yield* writeBackup(job, built.tip, marked?.topic, snapshot, parts);
+		}).pipe(Effect.tapError(() => forgetEdits(job, record)));
+		yield* switchTo(job, snapshot, backup, built.tip, onFollowed).pipe(
+			Effect.tapError(() =>
+				aside === undefined || record === undefined ? Effect.void : afterFailedSwitch(job, snapshot, aside, record),
+			),
+		);
+		// The two commits tell a switch that was made, unless it was from a commit to that same one.
+		if (aside !== undefined && record !== undefined && built.tip === snapshot.head) {
+			yield* record({ commit: aside, switched: true }).pipe(Effect.ignore);
 		}
-		const backup = parts.length === 0 ? undefined : yield* writeBackup(job, built.tip, marked?.topic, snapshot, parts);
-		yield* switchTo(job, snapshot, backup, built.tip, onFollowed);
 		const applied = yield* reapplyAll(job, parts, own);
 		const kept = yield* settleBackup(job, snapshot, backup, applied.kept);
 		yield* resetIndex(job, built.tip);

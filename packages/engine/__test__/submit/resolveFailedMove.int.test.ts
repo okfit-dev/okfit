@@ -259,7 +259,7 @@ layer(switchFlakyPlatform)("submitCheckouts: updating a marked entry", (it) => {
 
 	for (const [label, fault] of FAULTS) {
 		it.effect(
-			`the re-resolve stops after its switch (${label}): submit says so, and the settle names the backup`,
+			`the re-resolve stops after its switch (${label}): submit says so, and the settle puts the resolution back`,
 			() => {
 				const github = fakeGitHub();
 				return Effect.gen(function* () {
@@ -277,12 +277,15 @@ layer(switchFlakyPlatform)("submitCheckouts: updating a marked entry", (it) => {
 					});
 					assert.strictEqual(yield* world.remote.head("okf/fix-a"), before, "nothing pushed");
 					const reports = yield* settleIn(world, github, "foreground");
-					const leftover = reports[0]?._tag === "Settled" ? reports[0].leftover : [];
-					const texts = leftover.map((name) => readFileSync(join(world.checkout, ".git", name), "utf8"));
-					assert.isTrue(
-						texts.some((text) => text.includes("More, resolved.")),
-						JSON.stringify(leftover),
-					);
+					const report = reports[0]?._tag === "Settled" ? reports[0] : undefined;
+					// Written back, or already there when only the index was left: then the settle names the backup beside it.
+					const named = [...(report?.putBack ?? []), ...(report?.unapplied ?? [])];
+					assert.deepStrictEqual(named, ["alpha/idea.md"], JSON.stringify(reports));
+					// Both sides changed the same line since, so it comes back between listed markers.
+					assert.deepStrictEqual(report?.conflicted, ["alpha/idea.md"]);
+					const text = readIn(world, "alpha/idea.md") ?? "";
+					assert.include(text, "More, resolved.");
+					assert.include(text, "Other again.");
 				}).pipe(Effect.provide(github.layer));
 			},
 		);

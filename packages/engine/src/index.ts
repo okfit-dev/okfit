@@ -374,6 +374,7 @@ export {
 export type { StaleRunOptions, StaleRunResult } from "./stale/run.js";
 export { runStale } from "./stale/run.js";
 export type {
+	CarriedEdits,
 	ConflictedPath,
 	ContributionRulesOptions,
 	HeadChecks,

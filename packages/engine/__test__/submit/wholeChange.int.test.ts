@@ -211,12 +211,16 @@ layer(switchFlakyPlatform)("submitCheckouts: an update holds the pull request's 
 			assert.include(patches(world), "Beta.", "control: the backup holds them");
 			assert.strictEqual(failed._tag === "Failed" ? failed.message : failed._tag, STOPPED_MOVE);
 
-			// The files read as edits against the commit HEAD stayed on, so the first submit resolves the checkout once more.
-			yield* world.write("alpha/idea.md", NOTE("\n\nOther again.\n\nMore."));
-			const again = yield* submitFixA(world);
-			assert.strictEqual(again._tag, "Conflict", JSON.stringify(again));
-			yield* world.write("alpha/idea.md", NOTE("\n\nOther again.\n\nMore."));
-			yield* stillHolds(world, yield* submitFixA(world), WHOLE);
+			// HEAD stayed where it was, so the files go back to what they were, the edit made since beside the one set aside;
+			// then the followed branch clashes as it did before.
+			const steps: Array<string> = [];
+			for (let n = 0; n < 4 && steps.at(-1) !== "Updated"; n++) {
+				yield* world.write("alpha/idea.md", NOTE("\n\nOther again.\n\nMore."));
+				const next = yield* submitFixA(world);
+				steps.push(next._tag === "Refused" ? next.code : next._tag);
+				yield* stillHolds(world, next, WHOLE);
+			}
+			assert.strictEqual(steps.at(-1), "Updated", JSON.stringify(steps));
 		}).pipe(Effect.provide(github.layer));
 	});
 

@@ -36,6 +36,13 @@ export interface SettleOptions {
 	 * that commit out of the checkout, its change saved; every such commit must be named in one run.
 	 */
 	readonly drop?: ReadonlyArray<string>;
+	/**
+	 * The topic of a marked entry whose lost edits to put back, foreground only and with exactly one named checkout (else
+	 * `Refused` `restore-needs-foreground` or `restore-needs-one-checkout`): what the pull request changes and the working
+	 * files lack is merged into them, and nothing of what they hold is overwritten. The other entries are settled as
+	 * always; this one's pull request is not touched.
+	 */
+	readonly restore?: string;
 }
 
 /**
@@ -90,21 +97,36 @@ export type SettleOutcome =
 			readonly unsaved?: true;
 			/** Present only when the patch was read from a commit nothing shows okfit made: that commit's object id. */
 			readonly from?: string;
+	  }
+	| {
+			/** What `restore` put back. */
+			readonly _tag: "Restored";
+			readonly topic: string;
+			readonly pr: number;
+			/** The files written; empty when the working files held the pull request's whole change. */
+			readonly paths: ReadonlyArray<string>;
+			/** The ones of them that now hold conflict markers to resolve. */
+			readonly conflicted: ReadonlyArray<string>;
 	  };
 
 /**
- * Why settle refused a `drop`: `drop-needs-foreground` (a `drop` outside a foreground run) and `drop-needs-one-checkout`
- * (a `drop` without exactly one named checkout).
+ * Why settle refused a `drop` or a `restore`: `drop-needs-foreground` and `restore-needs-foreground` (outside a
+ * foreground run), `drop-needs-one-checkout` and `restore-needs-one-checkout` (without exactly one named checkout).
  *
  * @public
  */
-export const SettleDropRefusalCode = Schema.Literals(["drop-needs-foreground", "drop-needs-one-checkout"]);
+export const SettleDropRefusalCode = Schema.Literals([
+	"drop-needs-foreground",
+	"drop-needs-one-checkout",
+	"restore-needs-foreground",
+	"restore-needs-one-checkout",
+]);
 /** @public */
 export type SettleDropRefusalCode = typeof SettleDropRefusalCode.Type;
 
 /**
- * Why settle refused a checkout: submit's preflight codes, `drop-needs-foreground` (a `drop` outside a foreground run)
- * and `drop-needs-one-checkout` (a `drop` without exactly one named checkout).
+ * Why settle refused a checkout: submit's preflight codes and the ones for a `drop` or a `restore`
+ * ({@link SettleDropRefusalCode}).
  *
  * @public
  */
@@ -126,8 +148,7 @@ export type SettleRefusalCode = SubmitRefusal["code"] | SettleDropRefusalCode;
  * or was an update's, which names none; never removed) and
  * `overwrittenGenerated` (generated files whose working edits the move replaced). `Busy`: another run holds the
  * checkout's lock, nothing changed. `Refused`: the checkout was refused, with submit's preflight code,
- * `drop-needs-foreground` (a `drop` outside a foreground run) or `drop-needs-one-checkout` (a `drop` without exactly one
- * named checkout).
+ * or the one for a `drop` or a `restore` ({@link SettleDropRefusalCode}).
  *
  * Safe to print where a model reads it: every field but `Refused.message` and each outcome's `Failed.message` (see
  * {@link SettleOutcome}): `checkout` (the consumer's own name for it), `behind`, `pinDrift`, `onFollowed`, `code` and
@@ -148,6 +169,11 @@ export type SettleReport =
 			readonly unapplied: ReadonlyArray<string>;
 			readonly leftover: ReadonlyArray<string>;
 			readonly overwrittenGenerated: ReadonlyArray<string>;
+			/**
+			 * Present when an earlier run stopped after it took working edits out of the checkout and this one put them back:
+			 * the files written.
+			 */
+			readonly putBack?: ReadonlyArray<string>;
 	  }
 	| { readonly _tag: "Busy"; readonly checkout: string }
 	| {
@@ -176,6 +202,10 @@ export const REASONS = {
 		"okfit could not finish moving this checkout after an earlier update, so nothing else was done; run okfit bundles settle <checkout> to see the failing step, or drop the entry with okfit bundles settle <checkout> --drop <topic>, naming in the same run every invalid or untrusted entry and every commit left behind (repeat --drop)",
 	dropMiss: "a --drop name matched no in-flight entry in this checkout; nothing was dropped for it",
 	dropNeedsOne: "--drop forgets entries of one checkout: name exactly one checkout with it",
+	restoreMiss: "the --restore topic matched no in-flight entry in this checkout; nothing was restored",
+	restoreNothing:
+		"--restore puts back edits only for a pull request okfit marked needs-resolution whose change is working edits here; this one is not, so nothing was restored",
+	restoreNeedsOne: "--restore puts back the edits of one checkout: name exactly one checkout with it",
 	blocked:
 		"another in-flight entry in this checkout is invalid, so settle will not move the checkout; drop every invalid entry in one run with okfit bundles settle <checkout> --drop <topic or '#n'> (repeat --drop for each), then run settle again",
 	foreign: "the branch holds a commit okfit did not push",
@@ -233,6 +263,9 @@ export const REASON_NEXT: { readonly [K in keyof typeof REASONS]: SettleNext } =
 	blocked: "settle",
 	dropMiss: "none",
 	dropNeedsOne: "none",
+	restoreMiss: "none",
+	restoreNothing: "none",
+	restoreNeedsOne: "none",
 	untrustedCommit: "drop",
 	orphanCommit: "drop",
 };
@@ -245,7 +278,8 @@ const NEXT_BY_REASON: ReadonlyMap<string, SettleNext> = new Map(
  * The {@link SettleNext} word for an outcome, decided here so every front end picks its line by it. A
  * `NeedsResolution` takes its reason's word ({@link REASON_NEXT}; a reason okfit does not know is `settle`), and a
  * `submit` under a topic that is not a topic (an `#<n>` entry) is `drop`; `NeedsForeground` is `settle`; a `Failed`
- * is `settle`, but `none` for a `--drop` name that matched nothing; every other outcome is `none`.
+ * is `settle`, but `none` for a `--drop` or `--restore` name there was nothing to do for; `Restored` is `submit`; every
+ * other outcome is `none`.
  *
  * @public
  */
@@ -258,7 +292,9 @@ export const settleNext = (outcome: SettleOutcome): SettleNext => {
 		case "NeedsForeground":
 			return "settle";
 		case "Failed":
-			return outcome.message === REASONS.dropMiss ? "none" : "settle";
+			return NEXT_BY_REASON.get(outcome.message) === "none" ? "none" : "settle";
+		case "Restored":
+			return "submit";
 		default:
 			return "none";
 	}

@@ -2,6 +2,7 @@ import { Effect, Option, Result } from "effect";
 import { failureText } from "../failureText.js";
 import { OBJECT_ID, printable } from "../submit/edits.js";
 import type { InFlightEntry, RetiredCommit } from "../submit/inflight.js";
+import { unpin } from "./carried.js";
 import type { CheckoutPlan, CheckoutResult, DropPlan, SavedDrop } from "./checkout.js";
 import { CheckoutNotBuilt, dropPatchPathFor, patchPathFor, rebuildCheckout, saveDropped } from "./checkout.js";
 import type { SettleRun, Step } from "./entry.js";
@@ -495,9 +496,15 @@ export const checkoutMoves = (
 					),
 				// Listed before the switch too: a stop after markers were written leaves no file holding them unlisted.
 				listConflicts: ledger.listConflicts,
+				recordCarried: ledger.setCarried,
 			};
 			const attempt = yield* Effect.result(
-				rebuildCheckout(job, plan).pipe(Effect.tap((result) => record(move, keep, result, true, sources))),
+				rebuildCheckout(job, plan).pipe(
+					Effect.tap((result) => record(move, keep, result, true, sources)),
+					// Last: the edits are back, or in a backup the report names, and the move is recorded.
+					Effect.tap(() => ledger.setCarried(undefined)),
+					Effect.tap(() => unpin(job.dir).pipe(Effect.ignore)),
+				),
 			);
 			if (Result.isFailure(attempt)) {
 				stopped = true;

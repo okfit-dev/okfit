@@ -81,4 +81,36 @@ layer(NoRecord)("Ledger", (it) => {
 			assert.deepStrictEqual(writes[0]?.built, [B]);
 		}),
 	);
+
+	it.effect("setCarried names the edits set aside until they are back, writing only on a change", () =>
+		Effect.gen(function* () {
+			const { ledger, writes } = yield* recording;
+			assert.notProperty(ledger.file(), "carried");
+			yield* ledger.setCarried(undefined);
+			assert.lengthOf(writes, 0);
+			yield* ledger.setCarried({ commit: A, switched: true });
+			yield* ledger.setCarried({ commit: A, switched: true });
+			yield* ledger.setCarried({ commit: A, switched: false });
+			assert.deepStrictEqual(
+				writes.map(({ carried }) => carried),
+				[
+					{ commit: A, switched: true },
+					{ commit: A, switched: false },
+				],
+			);
+			yield* ledger.setCarried(undefined);
+			assert.notProperty(writes.at(-1), "carried");
+			assert.lengthOf(writes, 3);
+		}),
+	);
+
+	it.effect("dropConflicted takes the named paths off the list, writing only on a change", () =>
+		Effect.gen(function* () {
+			const { ledger, writes } = yield* recording;
+			yield* ledger.dropConflicted(new Set(["other.md"]));
+			assert.lengthOf(writes, 0);
+			yield* ledger.dropConflicted(new Set(["old.md"]));
+			assert.deepStrictEqual(writes[0]?.conflicted, []);
+		}),
+	);
 });

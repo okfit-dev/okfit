@@ -148,7 +148,7 @@ export const withSwitchFault =
 		});
 
 export const STOPPED_MOVE =
-	"the change still conflicts with the followed branch, and okfit stopped while it moved the checkout onto it, so the files there may have changed; nothing was pushed; run okfit bundles settle kb, which names any backup holding edits the checkout lacks, and bring back what is missing before you submit again";
+	"the change still conflicts with the followed branch, and okfit stopped while it moved the checkout onto it, so the files there may have changed; nothing was pushed; run okfit bundles settle kb, which puts back the edits the files lack and names a backup of any it cannot, then submit again";
 
 /** What a way out adds when okfit has no local commit of the entry, `pushed` being what its pull request holds. */
 export const wholeChange = (pushed: string): string =>

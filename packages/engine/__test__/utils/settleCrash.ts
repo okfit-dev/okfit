@@ -4,7 +4,7 @@ import { Cause, Effect, Exit } from "effect";
 import type { InFlightFile } from "../../src/submit/inflight.js";
 import { InFlightRecord } from "../../src/submit/inflight.js";
 
-const KILLED = "okfit-test: the run was killed here";
+export const KILLED = "okfit-test: the run was killed here";
 
 /** Whether the record write that just happened (`before` to `now`) is the one to stop after. */
 export type Wrote = (now: InFlightFile, before: InFlightFile) => boolean;
