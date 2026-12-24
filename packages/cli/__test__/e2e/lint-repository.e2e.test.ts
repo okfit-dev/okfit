@@ -123,6 +123,7 @@ describe("okfit lint over the files outside the bundles", () => {
 			const places = (target: string) =>
 				Effect.map(run(target, "--format", "json"), (result) => placesOf(envelopeOf(result)));
 			assert.deepStrictEqual(yield* places("./docs/g*.md"), [[undefined, "docs/guide.md"]]);
+			assert.deepStrictEqual(yield* places("docs/{guide,none}.md"), [[undefined, "docs/guide.md"]]);
 			assert.deepStrictEqual(yield* places("./README.md"), [[undefined, "README.md"]]);
 			for (const [target, file] of [
 				["docs/cafe\u0301.md", composed],

@@ -72,10 +72,13 @@ export const askRepository = (project: ProjectSet, targets: ReadonlyArray<string
 			});
 		for (const target of targets) {
 			const file = slashed(path.relative(root, yield* real(path.resolve(cwd, target))));
-			const glob = GlobPattern.compileResult(target.replace(/^(?:\.\/+)+/, "").normalize("NFC"));
+			const glob = GlobPattern.compileResult(target.replace(/^(?:\.\/+)+/, "").normalize("NFC"), {
+				magicalBraces: true,
+			});
 			const spelled = files.has(file) ? [file] : yield* respelled(file);
 			const found =
-				spelled.length > 0 || Result.isFailure(glob)
+				// A target with no wildcard is a path, and the disk alone says which file a path names.
+				spelled.length > 0 || Result.isFailure(glob) || !glob.success.hasMagic
 					? spelled
 					: listed.files.filter((one) =>
 							glob.success.matches(slashed(path.relative(from, path.join(root, one))).normalize("NFC")),
