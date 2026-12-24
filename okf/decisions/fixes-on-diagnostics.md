@@ -23,10 +23,10 @@ sources:
     title: The ticket.
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T03:56:07Z
+  at: 2026-12-24T05:37:46Z
 x-okfit-integrity:
   generated:
-    body: 637052c116059cdf
+    body: a5c755c9b3119fd1
 ---
 
 # A fix travels on its diagnostic, and one planner and one writer apply it
@@ -65,7 +65,16 @@ kit adds later is a suggestion until someone has looked at it.
 | `no-hard-tabs`, in code, in HTML and before the text of a line | The tab is part of the code, or decides what the line belongs to. |
 | Any rule whose edit starts or ends inside code, HTML or a hard line break | White space counts there: `no-trailing-spaces` would take a line break out. |
 
-**`hard-wrapped-paragraph` has a safe fix or none.** It joins the lines of a paragraph with one space each. The finding comes without a fix wherever the joined paragraph is not known to render the same: where a line ends or starts in a script that writes no spaces between words (Chinese, Japanese, Thai and others), so a space would be one the author did not write; where white space beside the line break belongs to a code span; where the paragraph lies directly under a table, a definition or a heading underlined with `=` or `-`; and where the joined file no longer parses to the same document, as when an HTML tag or a link title spans the lines. The fix is all of a paragraph or nothing.
+**`hard-wrapped-paragraph` has a safe fix or none.** It joins the lines of a paragraph with one space each. A missing fix costs little and a changed meaning does not, so the finding comes without one wherever something known tells the lines apart. The fix is all of a paragraph or nothing, and one paragraph without a fix takes none from the others. No list of this kind is complete, so the fix is safe against what is named here, not against every renderer. There is no fix:
+
+- where the joined file no longer parses to the same document, as when an HTML tag or a link title spans the lines, or a `- [ ]` alone on its line would become a task;
+- where the paragraph holds an HTML comment, or a `disable-next-line` comment of okfit or markdownlint speaks of one of its lines, since a join would move text into or out of the comment's reach;
+- in a list item, a block quote or a footnote, where a line starts with what GitHub or markdown-it take for a new block and okfit's parser does not: an HTML tag, a list marker, a heading, a rule, a quote mark or a code fence;
+- directly under a table, a definition or a heading underlined with `=` or `-`, and where a line could be the second one of a table;
+- inside `<pre>`, `<textarea>` and the like, whose line breaks are shown;
+- where white space beside the line break belongs to a code span, or is not a space or a tab;
+- where a line starts with `$$`, or a line of the paragraph defines a term (`: What it is`);
+- beside a script that writes no spaces between words (Chinese, Japanese, Thai and others), where a space would be one the author did not write.
 
 **A fix from a profile's check is untrusted, as its message is.** The engine cleans its title and its text where it
 admits the finding. A fix that is ill formed (an offset outside the text, two edits that overlap, a wrong type) is

@@ -7,7 +7,7 @@ resource: ../../packages/core/src/OkfitConfig.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T03:56:07Z
+  at: 2026-12-24T05:37:46Z
 tags:
   - architecture
 verified:
@@ -57,7 +57,7 @@ verified:
     at: 2026-12-24T02:21:58Z
 x-okfit-integrity:
   generated:
-    body: 7ce9647ce8e2a5ef
+    body: 1d10fcd69e71f752
   verified:
     by: human:spencer
     at: 2026-12-24T02:21:58Z
@@ -415,9 +415,9 @@ those files with an override. markdownlint's comments do not reach this rule, si
 
 okfit's own rule (code `hard-wrapped-paragraph`, default `off`, a profile may set it) reports a paragraph whose source is broken over several lines where its reader sees no break. The paragraph of a list item, a block quote or a footnote counts too. Each paragraph gets one finding, which says how many line breaks it has. The key stands in `[lint]`, not in `[lint.markdown]`, since markdownlint has no such rule and `default` of that table must not turn it on.
 
-It judges every Markdown file of the bundle, and those of [`[markdown] files`](#markdown-files-and-exclude), except `.mdx` files. A break the reader is meant to see is not reported: a hard line break, a line after `<br>`, the first line of a callout such as `> [!NOTE]`, a `:::` line, and a paragraph with a line that is only `$$`. Tables, code and front matter are no paragraphs.
+It judges every Markdown file of the bundle, and those of [`[markdown] files`](#markdown-files-and-exclude), except `.mdx` files. A break the reader is meant to see is not reported: a hard line break, a line after `<br>`, the first line of a callout such as `> [!NOTE]`, a line that is another tool's syntax (`:::`, `!!! note`, `??? note`, `=== "Tab"`, `{: .class}`, `{% tag %}`, `: Definition`, `*[HTML]: ...`), and a paragraph with a line that is only `$$`. Tables, code and front matter are no paragraphs.
 
-`okfit lint --fix` joins the lines with one space, [where that is known to render the same](../decisions/fixes-on-diagnostics.md); elsewhere the finding has no fix. It changes the body, so a verified concept reads as changed until a human verifies it again. Turn the rule on for one directory with an [override](#overridesid) before you turn it on for a bundle that has verified pages.
+`okfit lint --fix` joins the lines with one space. The finding has no fix [where something is known to tell the lines apart](../decisions/fixes-on-diagnostics.md): another renderer, a comment to a linter, or a script without spaces between words. It changes the body, so a verified concept reads as changed until a human verifies it again. Turn the rule on for one directory with an [override](#overridesid) before you turn it on for a bundle that has verified pages.
 
 ### markdownlint's defaults and an OKF bundle
 

@@ -173,7 +173,7 @@ validation on the file without any further setup.
   in an override's `files` that matches no file of the bundle, and an override
   with neither `files` nor `kinds`.
 
-  `hard_wrapped_paragraph` reports a paragraph broken over several source lines, in a bundle and in the files of `[markdown] files`; `okfit lint --fix` joins the lines where the page renders the same. A joined verified concept reads as changed.
+  `hard_wrapped_paragraph` reports a paragraph broken over several source lines, in a bundle and in the files of `[markdown] files`; `okfit lint --fix` joins the lines where nothing is known to read them otherwise, and leaves the rest reported with no fix. A joined verified concept reads as changed.
 
   A comment in a file suppresses a lint finding there:
   `<!-- okfit-disable-next-line broken-links, markdown/line-length -- why -->`
