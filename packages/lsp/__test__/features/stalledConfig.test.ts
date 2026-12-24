@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { Deferred, Effect, Fiber } from "effect";
 import { TestClock } from "effect/testing";
+import { vi } from "vitest";
 import type { ConceptsResult } from "../../src/features/concepts.js";
 import type { InitializeResult } from "../../src/protocol/types.js";
 import { serve } from "../../src/server.js";
@@ -11,6 +12,25 @@ import type { RecordedNotification } from "../utils/harness.js";
 import { makeHarness, notify, request } from "../utils/harness.js";
 import { captureLogs } from "../utils/logs.js";
 import { armedRead, letGoAndRearm, platformWithArmedRead } from "../utils/windowEngine.js";
+
+/** How many reads that ran over the limit have ended, as the engine told the server under test. */
+const late = vi.hoisted(() => ({ ended: 0 }));
+
+// The window is the real one; the mock only counts what the engine says of a late read.
+vi.mock("../../src/session/window.js", async (importOriginal) => {
+	const original = await importOriginal<typeof import("../../src/session/window.js")>();
+	return {
+		...original,
+		makeWindowEngine: (options: Parameters<typeof original.makeWindowEngine>[0] = {}) =>
+			original.makeWindowEngine({
+				...options,
+				onLateReadEnd: () => {
+					late.ended++;
+					options.onLateReadEnd?.();
+				},
+			}),
+	};
+});
 
 const macrotask = Effect.promise(() => new Promise<void>((resolve) => setImmediate(resolve)));
 
@@ -216,8 +236,13 @@ describe("a server whose client's folder does not answer (#623)", () => {
 				yield* TestClock.adjust(CONFIG_READ_LIMIT);
 				yield* turns;
 			});
-			/** The read under way ends, late. */
-			const endsLate = Effect.andThen(letGoAndRearm(held), turns);
+			/** The read under way ends, late, and the server has the time to act on that, which waits for no file. */
+			const endsLate = Effect.gen(function* () {
+				const before = late.ended;
+				yield* letGoAndRearm(held);
+				while (late.ended === before) yield* macrotask;
+				yield* turns;
+			});
 			const spent = (begun: number) =>
 				Effect.gen(function* () {
 					yield* runsOver;
