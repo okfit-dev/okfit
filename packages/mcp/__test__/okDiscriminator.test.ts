@@ -20,6 +20,7 @@ describe("the ok discriminator on the encoded success", () => {
 				["lint_text", { text: "# T\n" }],
 				["stale_report", { now: NOW }],
 				["apply_migration_fixes", { target: "0.3", dry_run: true }],
+				["apply_lint_fixes", { dry_run: true }],
 				["get_concept", { id: "metrics/rooted" }],
 				["concept_neighbors", { id: "metrics/rooted" }],
 			];

@@ -5,7 +5,7 @@
 * [Core](core.md) - The no-internal-deps base package -- OKF frontmatter schemas, bundle loading, the link graph, derivation, and validation, with no opinions about bundle content.
 * [Engine](engine.md) - The shared okfit engine -- platform layer, config discovery, and the validate/verify/sync/init/context programs both the CLI and the MCP server depend on directly.
 * [LSP](lsp.md) - The okfit-lsp language server, publishing engine diagnostics for a discovered bundle over stdio to Claude Code and any LSP client.
-* [MCP](mcp.md) - The okfit-mcp Model Context Protocol server, exposing eight read-only tools and one that writes the safe OKF migration fixes over the bundles of the project's set, one bundle per call, with the own bundle's concept resources over stdio.
+* [MCP](mcp.md) - The okfit-mcp Model Context Protocol server, exposing eight read-only tools, one that writes the safe OKF migration fixes and one that writes the safe lint fixes over the bundles of the project's set, one bundle per call, with the own bundle's concept resources over stdio.
 * [Plugin](plugin.md) - The meta-package a consuming repository installs to get the okfit CLI, okfit-mcp, and okfit-lsp bins on PATH.
 * [Profiles](profiles.md) - The opinionated layer over core -- named okfit config profiles plus derivation rules for generated.at and generated.by.
 * [VS Code Extension](vscode-extension.md) - The okfit VS Code extension -- a language client for @okfit/lsp plus a concept explorer, Language Status item and commands, publishable to the Marketplace and Open VSX (first release pending).

@@ -289,6 +289,8 @@ describe("okfitConfigDocumentFields", () => {
 				["suppression_unused", "suppression-unused"],
 				["suppression_invalid", "suppression-invalid"],
 				["secret_detected", "secret-detected"],
+				["markdown_rules_unloadable", "markdown-rules-unloadable"],
+				["markdown_rules_skipped", "markdown-rules-skipped"],
 				["markdown", "Markdown rule severities"],
 			],
 		);

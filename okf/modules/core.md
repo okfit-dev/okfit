@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T18:16:01Z
+  at: 2026-12-24T19:37:33Z
 x-okfit-integrity:
   generated:
-    body: 657dbcbae6216767
+    body: fc1bc56d38e4ac4b
 ---
 
 # Core
@@ -52,7 +52,7 @@ on](../decisions/comparable-version.md)).
 `LintTable.ts` holds the `[lint]` table and `DEFAULT_LINT`, split out of
 `OkfitConfig.ts`. `FileScope.ts` holds what an override selects (`FileKind`, `selectsFile`) and a scoped severity with its
 reading at a file (`severityAt`, `severitiesOf`); `MarkdownSettings.ts` does the same for the settings of the markdown rules
-(`markdownSettingsAt`), over the same selectors in the same order; `FamilyConfig.ts` says which lint keys set nothing (`unknownLintKeys` for one
+(`markdownSettingsAt`), over the same selectors in the same order; `CustomMarkdownRules.ts` reads the rules a module of a project exports (`readCustomMarkdownRules`, which refuses a name that is taken) and makes the check that runs them (`customMarkdownCheck`), without loading any module; `FamilyConfig.ts` says which lint keys set nothing (`unknownLintKeys` for one
 table, `unknownFamilyKeys` for `[lint]` and every override's `lint`). It is a module of its own because `CoreCode.ts` reaches
 `LintTable.ts` through `ProfileCode.ts`, so `LintTable.ts` cannot ask which families core owns. `RepoIdentity.ts` normalises a repository to `host/owner/name`
 (idempotent, built on `GitRemote.parseIdentity` with `minSegments: 2` and `strict`); `Reference.ts` is the `name:path` parser
@@ -111,7 +111,7 @@ diagnostic, exactly like a URL (`packages/core/README.md:26`).
 by the caller (`packages/core/README.md:15-24`); in the engine that caller is one function, which can also put
 [severity layers](engine.md#severity-layers) between the profile and the file. A type's `shape` is the one
 key with a merge rule of its own ([below](#document-shapes)). The `[lint]` table's
-sixty-nine keys, including `generated_at_drift`, `generated_missing`,
+seventy-one keys, including `generated_at_drift`, `generated_missing`,
 `verified_before_change` (default `warn`) and the
 ten added for OKF v0.3 (`index_metadata_invalid`, `entry_ignored`,
 `value_malformed`, `value_unknown`, `frontmatter_missing`, `type_missing`,

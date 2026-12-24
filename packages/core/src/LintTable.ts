@@ -570,6 +570,22 @@ export const LintTable = Schema.Struct({
 			default: "error",
 		}),
 	),
+	markdown_rules_unloadable: Schema.optionalKey(
+		LintLevel.annotate({
+			title: "markdown-rules-unloadable",
+			description:
+				'A module named by [markdown.custom_rules.<id>] did not load, so none of its rules run: it is missing or outside the project, it threw or did not finish importing, it changed while it was loading, it exports no rule, or a rule has the name of a built-in rule or of another module\'s. Default "error".',
+			default: "error",
+		}),
+	),
+	markdown_rules_skipped: Schema.optionalKey(
+		LintLevel.annotate({
+			title: "markdown-rules-skipped",
+			description:
+				'A module named by [markdown.custom_rules.<id>] was not imported, because [profiles] allow_code is not true, the user has not granted the repository or the module changed since, the checkout that holds it is not trusted, or a file is owned by another user. Default "info".',
+			default: "info",
+		}),
+	),
 }).annotate({
 	title: "Lint severities",
 	description: "Per-code severity overrides. Any key omitted keeps its default.",
@@ -670,6 +686,8 @@ export const PROFILE_MAY_DEFAULT: Readonly<Record<LintKey, boolean>> = Object.fr
 	profile_contract_unsupported: false,
 	profile_code_skipped: false,
 	secret_detected: false,
+	markdown_rules_unloadable: false,
+	markdown_rules_skipped: false,
 });
 
 /**

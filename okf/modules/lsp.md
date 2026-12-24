@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T06:27:53Z
+  at: 2026-12-24T19:02:09Z
 x-okfit-integrity:
   generated:
-    body: b0d418ab882bf98b
+    body: c6dc9eadac30bf91
 ---
 
 # LSP
@@ -125,7 +125,7 @@ and watches no profile file the engine did not confine. A watched change reaches
 `ConfigChanged` for the file, which reloads the profile through the gate the first load went through
 (no module is imported when `allow_code` is now not true, the repository is not granted or the checkout is untrusted, and no restart
 is needed). The user's grants file (`profileGrantsPath`) is watched in the same registration, so `okfit trust` or `okfit untrust` in a terminal
-re-resolves every folder and revalidates the live bundles at once. The `profile-code-skipped` diagnostic carries `data.held { reason, remedy }`, which an editor may
+re-resolves every folder and revalidates the live bundles at once. The `profile-code-skipped` and `markdown-rules-skipped` diagnostics carry `data.held { reason, remedy }`, which an editor may
 offer as a quick fix; the server reads `OKFIT_TRUSTED_ROOTS` from the editor's environment like the CLI does. The change events for a profile's files are gathered until 200 ms pass with none (`session/coalesce.ts`, `makeCoalescer`) and read as one (a burst still gathering when the client asks the server to shut down is dropped, not read), and a client that
 sends `initializationOptions.workspaceTrusted` that is anything but `true` (VS Code's restricted mode sends `false`; an absent key is trusted) has all path and package profile code held, with a finding naming restricted mode. A profile that no longer loads keeps its last good checks and findings when the refusal
 is about content and puts `profile-unloadable` on the config file; see

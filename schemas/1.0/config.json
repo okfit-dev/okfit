@@ -2101,6 +2101,50 @@
 						}
 					}
 				},
+				"markdown_rules_unloadable": {
+					"type": "string",
+					"enum": [
+						"off",
+						"info",
+						"warn",
+						"error"
+					],
+					"title": "markdown-rules-unloadable",
+					"description": "A module named by [markdown.custom_rules.<id>] did not load, so none of its rules run: it is missing or outside the project, it threw or did not finish importing, it changed while it was loading, it exports no rule, or a rule has the name of a built-in rule or of another module's. Default \"error\".",
+					"default": "error",
+					"x-taplo": {
+						"docs": {
+							"enumValues": [
+								"Never reported.",
+								"Reported as information.",
+								"Reported as a warning.",
+								"Reported as an error."
+							]
+						}
+					}
+				},
+				"markdown_rules_skipped": {
+					"type": "string",
+					"enum": [
+						"off",
+						"info",
+						"warn",
+						"error"
+					],
+					"title": "markdown-rules-skipped",
+					"description": "A module named by [markdown.custom_rules.<id>] was not imported, because [profiles] allow_code is not true, the user has not granted the repository or the module changed since, the checkout that holds it is not trusted, or a file is owned by another user. Default \"info\".",
+					"default": "info",
+					"x-taplo": {
+						"docs": {
+							"enumValues": [
+								"Never reported.",
+								"Reported as information.",
+								"Reported as a warning.",
+								"Reported as an error."
+							]
+						}
+					}
+				},
 				"markdown": {
 					"type": "object",
 					"properties": {
@@ -2232,11 +2276,59 @@
 					"items": {
 						"type": "string"
 					}
+				},
+				"custom_rules": {
+					"type": "object",
+					"additionalProperties": {
+						"type": "object",
+						"properties": {
+							"module": {
+								"type": "string",
+								"title": "Rule module",
+								"description": "The ES module (.js, .mjs, .ts or .mts) that exports the rules: a path relative to the project root, which must resolve, through any link, inside the project. Each export that is a `LintRule` of @effected/markdown-lint, or an array of them, is a rule.",
+								"examples": [
+									"lint/changeset-rules.mjs"
+								]
+							},
+							"files": {
+								"type": "array",
+								"title": "Files of the rules",
+								"description": "Globs of the Markdown files these rules judge, relative to the project root, among those okfit lints: the files of the project's own bundle and the ones `[markdown] files` selects. An entry that starts with `!` leaves files out, whatever its place in the list.",
+								"examples": [
+									[
+										".changeset/*.md"
+									]
+								],
+								"minItems": 1,
+								"items": {
+									"type": "string"
+								}
+							}
+						},
+						"required": [
+							"module",
+							"files"
+						],
+						"additionalProperties": false,
+						"title": "Custom rule module",
+						"description": "One module of the project's own markdown rules."
+					},
+					"propertyNames": {
+						"type": "string",
+						"title": "Rule module id",
+						"description": "The id of a rule module: a lower-case letter, then lower-case letters, digits or hyphens, up to 64 characters in all.",
+						"examples": [
+							"changesets"
+						],
+						"pattern": "^[a-z][a-z0-9-]{0,63}$"
+					},
+					"title": "The project's own markdown rules",
+					"description": "Modules of markdown rules the project supplies, one table each: [markdown.custom_rules.changesets]. A rule reports as `markdown/<name>` and is off until [lint.markdown] sets its level; it may not take a built-in rule's name. A module is code: it is imported only when `[profiles] allow_code = true` is set and the user has granted the repository with `okfit trust` (or `OKFIT_TRUSTED_ROOTS` in CI), and one in a declared checkout only when that checkout is `trusted` too. Only the project's own config sets it: the key is ignored in the config of a mounted bundle."
 				}
 			},
 			"additionalProperties": false,
 			"title": "Markdown rules",
-			"description": "How the markdown rules judge a file, and which files outside every bundle they judge. Their severities are in [lint.markdown]."
+			"description": "How the markdown rules judge a file, which files outside every bundle they judge, and the project's own rules. Their severities are in [lint.markdown]."
 		},
 		"overrides": {
 			"type": "object",
@@ -3792,6 +3884,50 @@
 								"title": "secret-detected",
 								"description": "Betterleaks found a secret in a file, by the rules of the project's .config/betterleaks.toml or betterleaks.toml, else its built-in ones. The finding names the rule and the place, never the value. No okfit-disable comment can suppress it: use Betterleaks's own allow marker or config. Default \"error\".",
 								"default": "error",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"markdown_rules_unloadable": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "markdown-rules-unloadable",
+								"description": "A module named by [markdown.custom_rules.<id>] did not load, so none of its rules run: it is missing or outside the project, it threw or did not finish importing, it changed while it was loading, it exports no rule, or a rule has the name of a built-in rule or of another module's. Default \"error\".",
+								"default": "error",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"markdown_rules_skipped": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "markdown-rules-skipped",
+								"description": "A module named by [markdown.custom_rules.<id>] was not imported, because [profiles] allow_code is not true, the user has not granted the repository or the module changed since, the checkout that holds it is not trusted, or a file is owned by another user. Default \"info\".",
+								"default": "info",
 								"x-taplo": {
 									"docs": {
 										"enumValues": [

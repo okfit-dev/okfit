@@ -46,7 +46,7 @@ describe("contextCommand", () => {
 });
 
 describe("rootCommand", () => {
-	it("registers validate, init, context, verify, sync, lint, graph, stale, query, mv, bundles, new, trust, untrust, in that order (introduction order)", () => {
+	it("registers validate, init, context, verify, sync, lint, graph, stale, query, mv, bundles, new, trust, untrust, markdown, in that order (introduction order)", () => {
 		// `Command.subcommands` is grouped (`{ group, commands }[]`), not a flat
 		// array (same shape `__test__/commands/init.test.ts` already asserted
 		// against for the two-command tree; this is that same assertion, moved
@@ -70,6 +70,7 @@ describe("rootCommand", () => {
 				"new",
 				"trust",
 				"untrust",
+				"markdown",
 			],
 		);
 	});

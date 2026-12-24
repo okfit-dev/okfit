@@ -103,6 +103,7 @@ export const runSet = (options: SetRunOptions): Effect.Effect<SetRunResult, Reva
 						name: entry.name,
 						checkout: entry.checkout,
 						secretsPolicy: entry.secretsPolicy,
+						ruleModules: entry.ruleModules,
 						entryIssues: entry.issues.length,
 					},
 				})),

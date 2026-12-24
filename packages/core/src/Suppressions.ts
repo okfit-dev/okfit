@@ -1,6 +1,6 @@
 import type { MarkdownDocument } from "@effected/markdown";
 import { MarkdownVisitor } from "@effected/markdown";
-import { CORE_CODE_NAMESPACES } from "./CoreCode.js";
+import { CORE_CODE_NAMESPACES, coreNamespaceOf } from "./CoreCode.js";
 import { ConformanceCode, DiagnosticRange } from "./Diagnostic.js";
 import { shown } from "./internal/unsafeText.js";
 
@@ -54,6 +54,8 @@ export interface SuppressionRules {
 	readonly isSettled: (code: string) => boolean;
 	/** Whether the bundle names a profile that is not loaded, so which codes a profile's namespace holds is not known. */
 	readonly profileMissing: boolean;
+	/** Whether a module of the project's own markdown rules is not loaded, so which `markdown/` codes there are is not known. */
+	readonly rulesMissing?: boolean;
 }
 
 /**
@@ -196,6 +198,7 @@ const problemOf = (target: string, rules: SuppressionRules): string | undefined 
 	if (UNCOVERABLE.has(target)) return "which only the config can switch off";
 	if ([...rules.codes].some((code) => names(target, code))) return undefined;
 	if (rules.profileMissing && isForeign(target)) return undefined;
+	if (rules.rulesMissing === true && coreNamespaceOf(target)?.name === "markdown") return undefined;
 	const spelling = respelt(target, rules.codes);
 	return spelling === undefined ? "which is no lint code here" : `which is no lint code; write it "${spelling}"`;
 };

@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T06:27:53Z
+  at: 2026-12-24T17:57:31Z
 x-okfit-integrity:
   generated:
-    body: e4316a36cbcb9ea0
+    body: d989133b4bf31de0
   verified:
     by: human:spencer
     at: 2026-12-24T16:11:06Z
@@ -46,7 +46,7 @@ verified:
 
 `@okfit/cli` is the `okfit` bin: `okfit validate`, `okfit init`,
 `okfit context`, `okfit verify`, `okfit query`, `okfit sync`, `okfit lint`,
-`okfit graph`, `okfit stale`, `okfit mv`, `okfit new`, `okfit trust`, `okfit untrust` and `okfit bundles` (with `add`, `mount`, `update`, `settle` and `submit`); built on
+`okfit graph`, `okfit stale`, `okfit mv`, `okfit new`, `okfit trust`, `okfit untrust`, `okfit markdown import` and `okfit bundles` (with `add`, `mount`, `update`, `settle` and `submit`); built on
 `effect/cli` for the command tree, flags, and help, and
 `@effected/cli-kit`'s `CliRuntime.main`/`CliTheme`/`CliExit` for assembly,
 failure rendering, colour, and exit codes. It

@@ -10,10 +10,10 @@ tags:
   - release
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T01:35:58Z
+  at: 2026-12-24T18:46:28Z
 x-okfit-integrity:
   generated:
-    body: 94130e28d693f87a
+    body: 0c1b6ee782108a8b
 ---
 
 # VS Code Extension
@@ -305,7 +305,7 @@ free it.
   copies nothing otherwise. The command is hidden from the palette, which has no node.
 - **Allow profile code** (a quick fix, not a contributed command; its command id `okfit.openGrantTerminal` is not in
   `package.json`). A `profile-code-skipped` diagnostic whose `data.held.remedy` is exactly `okfit trust` or `okfit trust
-  --foreign-owner` gets the action "Review and allow this repository's okfit profile code in a terminal...". Running it
+  --foreign-owner` gets the action "Review and allow this repository's okfit code in a terminal...". Running it
   opens an integrated terminal in the workspace folder and types the command without pressing Enter, so the user reads
   what `okfit trust` shows and answers it themselves ([the grant](../decisions/profile-code-grants.md)). Where the folder
   installs okfit (`node_modules/.bin/okfit` exists) the typed text is the project's own invocation, picked from a fixed table by

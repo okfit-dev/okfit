@@ -232,6 +232,7 @@ validation on the file without any further setup.
   holds the severities. okfit reads no markdownlint config file. One rule is
   okfit's own and starts at `warn`: `markdown/no-invisible-characters`. Delete
   a stray one it reports; in a script that needs the character, use an override.
+- `[markdown.custom_rules.<id>]` -- a module of the project's own markdown rules: `module` (a path from the project root) and `files` (the globs its rules judge), both required. A finding is `markdown/<alias>`, and each rule is `off` until `[lint.markdown]` names it. The module is code, so it runs only as profile code does: `[profiles] allow_code = true` and the user's own grant. `markdown-rules-skipped` says it did not run and why; the grant is the user's to make, never yours.
 - Secrets: `secret_detected` (`error`) reports what Betterleaks finds. Its rules
   are not in okfit's config: they are `.config/betterleaks.toml`, else
   `betterleaks.toml`, at the project root, else built in. When it reports one,

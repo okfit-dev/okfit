@@ -230,6 +230,7 @@ export const contextCommand = Command.make(
 								config: merged,
 								profile,
 								secretsPolicy: primary?.secretsPolicy,
+								ruleModules: primary?.ruleModules,
 								secrets: Option.getOrUndefined(
 									yield* secrets({
 										projectRoot: primary?.projectRoot ?? projectRoot,

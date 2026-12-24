@@ -109,7 +109,7 @@ describe("the cost of a writing style", () => {
 			Effect.gen(function* () {
 				for (const bundle of [{}, { style: "own" }]) {
 					const config = yield* configOf({ styles: STYLES, bundle });
-					const outside = repositoryLinter({ config, own: Option.none() });
+					const outside = repositoryLinter({ config, own: Option.none(), projectRoot: "/p" });
 					const linted = yield* outside("README.md", "# T\n\nDo it in order to win this one.\n");
 					assert.deepStrictEqual(linted, Result.succeed([]));
 				}

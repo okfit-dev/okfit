@@ -23,10 +23,10 @@ sources:
     title: The ticket.
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T05:37:46Z
+  at: 2026-12-24T17:44:39Z
 x-okfit-integrity:
   generated:
-    body: a5c755c9b3119fd1
+    body: 71b85776e008e43e
 ---
 
 # A fix travels on its diagnostic, and one planner and one writer apply it
@@ -98,7 +98,7 @@ before the plan, except for a dry run.
 project root instead of a bundle's.
 
 **A lint fix is an ordinary edit.** It leaves `generated`, `verified` and every recorded digest as they are, and names the
-concepts whose verification it ended. Joining the lines of a verified concept is such an edit too: its rendered text is the same, its body is not, so it reads as changed until a human verifies it again. This is unlike the [migration fixes](migration-is-a-report.md), which record the body
+concepts whose verification it ended. A profile's check could give a fix for any part of a file, so one that would change `verified`, `generated` or a recorded digest is refused, whatever it calls itself. Joining the lines of a verified concept is such an edit too: its rendered text is the same, its body is not, so it reads as changed until a human verifies it again. This is unlike the [migration fixes](migration-is-a-report.md), which record the body
 digest again.
 
 **The front ends only choose.** `okfit lint --fix` applies the safe fixes and reports what remains. The language server
@@ -130,4 +130,4 @@ the text it was made from.
 - A fix that a comment, a level or a changed text took away is simply not there, in every front end, with no code for it.
 - The language server recomputes only checks that run on an edit. A fix from any other check is offered while the buffer
   is the text that check ran over.
-- The MCP server has no tool for these fixes; [its one write tool](mcp-writes-only-safe-fixes.md) stays the migration's.
+- The MCP server applies the safe ones with [a tool of their own](mcp-writes-only-safe-fixes.md), `apply_lint_fixes`, through the same planner and writer.

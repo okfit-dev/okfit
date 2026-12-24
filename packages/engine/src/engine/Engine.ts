@@ -915,6 +915,7 @@ const build = (
 						profile: Option.flatMap(inputs, (found) => found.profile),
 						disabledChecks: options.disabledChecks,
 						secretsPolicy: Option.getOrUndefined(inputs)?.secretsPolicy,
+						ruleModules: Option.getOrUndefined(inputs)?.ruleModules,
 						secrets: runner.secretsStatus(key),
 					});
 					const ran = runner.lastRuns(key);

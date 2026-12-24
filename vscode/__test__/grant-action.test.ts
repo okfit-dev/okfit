@@ -30,6 +30,10 @@ describe("grantCommandKeyOf", () => {
 		expect(grantCommandKeyOf(diagnostic("okfit trust"))).toBe("trust");
 	});
 
+	it("reads the remedy of a held module of markdown rules", () => {
+		expect(grantCommandKeyOf(diagnostic("okfit trust", { code: "markdown-rules-skipped" }))).toBe("trust");
+	});
+
 	it("reads the foreign-owner remedy", () => {
 		expect(grantCommandKeyOf(diagnostic("okfit trust --foreign-owner"))).toBe("trust-foreign-owner");
 	});
@@ -92,7 +96,7 @@ describe("grantActionFor", () => {
 	it("offers the action in a trusted workspace", () => {
 		expect(grantActionFor(diagnostic("okfit trust"), true)).toEqual({
 			key: "trust",
-			title: "Review and allow this repository's okfit profile code in a terminal...",
+			title: "Review and allow this repository's okfit code in a terminal...",
 		});
 		expect(grantActionFor(diagnostic("okfit trust --foreign-owner"), true)?.key).toBe("trust-foreign-owner");
 	});

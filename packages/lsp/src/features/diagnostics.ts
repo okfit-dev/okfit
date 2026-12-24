@@ -348,13 +348,15 @@ export const makeRevalidatePublisher = (
 		): Effect.Effect<void> =>
 			Effect.gen(function* () {
 				const report = setReportFor(folder, resolution, path, rejections);
-				// Why a profile's code did not run, for the finding that says so: each bundle's hold is the text its finding quotes.
+				// Why a profile's or a rule module's code did not run, for the finding that says so: each hold is the text its finding quotes.
 				const holds =
 					resolution._tag === "Resolved"
-						? resolution.set.bundles.flatMap((entry) => (entry.held === undefined ? [] : [entry.held]))
+						? [...resolution.set.bundles, ...(resolution.set.ruleModules ?? [])].flatMap(({ held }) =>
+								held === undefined ? [] : [held],
+							)
 						: [];
 				const heldFor = (finding: RenderedDiagnostic) =>
-					finding.code === "profile-code-skipped"
+					finding.code === "profile-code-skipped" || finding.code === "markdown-rules-skipped"
 						? holds.find((held) => finding.message.includes(held.because))
 						: undefined;
 				const unplaced = report.get(UNPLACED);

@@ -125,6 +125,7 @@ export {
 export { describeFailure } from "./failureText.js";
 export type { AppliedFixes, ApplyFixesOptions } from "./fixes/apply.js";
 export { applyFixes } from "./fixes/apply.js";
+export { unknownFixCodes } from "./fixes/codes.js";
 export type { FixRounds, FixableFile, PlannedFix } from "./fixes/plan.js";
 export { planFixes } from "./fixes/plan.js";
 export type { RefusedFix } from "./fixes/write.js";
@@ -223,6 +224,7 @@ export type {
 export { ProfileRejected, loadProfile } from "./profiles/load.js";
 export type { BuiltinProfile, ProfileResolverShape } from "./profiles/resolver.js";
 export { ProfileResolver } from "./profiles/resolver.js";
+export type { RuleModule } from "./profiles/ruleModule.js";
 export type {
 	BundleConcept,
 	ConceptFilter,
@@ -330,6 +332,7 @@ export {
 } from "./repository/files.js";
 export type { FixRepositoryOptions, RepositoryFixes } from "./repository/fix.js";
 export { fixRepository } from "./repository/fix.js";
+export { MarkdownImportError, importMarkdownlint, markdownlintToToml } from "./repository/importMarkdownlint.js";
 export type { RepositoryLinter, TextLinter, UnjudgedText } from "./repository/lint.js";
 export { repositoryLinter, textLinter } from "./repository/lint.js";
 export type { RepositoryRun } from "./repository/run.js";

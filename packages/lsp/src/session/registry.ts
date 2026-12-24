@@ -411,6 +411,7 @@ const fingerprint = ({ entry, own }: Seen): string =>
 		entry.profileName,
 		entry.state,
 		entry.held ?? null,
+		(entry.ruleModules ?? []).map(({ id, state, held, source }) => [id, state, held ?? null, source?.digest ?? null]),
 		own,
 	]);
 

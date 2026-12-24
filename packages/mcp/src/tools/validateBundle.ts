@@ -81,8 +81,8 @@ const loadHint = (cause: { readonly _tag?: string }, rawRoot: string | undefined
 	}
 };
 
-/** A failed run as the refusal that names the bundle it came from, when it names one. */
-const runRefusal = (set: BundleSet) => (cause: RevalidateError) => {
+/** A failed run as the refusal that names the bundle it came from, when it names one. @internal */
+export const runRefusal = (set: BundleSet) => (cause: RevalidateError) => {
 	// A bundle that fails to load names its root; say which bundle that is.
 	const root = "root" in cause && typeof cause.root === "string" ? cause.root : undefined;
 	const name = root === undefined ? undefined : set.bundles.find((entry) => entry.root === root)?.name;

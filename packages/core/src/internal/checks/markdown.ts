@@ -26,7 +26,11 @@ const CODED: ReadonlyArray<Coded> = rules.map((rule) => {
 	return { rule, code: MarkdownCode.make(`markdown/${alias}`), alias };
 });
 
-const BY_RULE: ReadonlyMap<string, Coded> = new Map(CODED.map((coded) => [coded.rule.name, coded] as const));
+/** Every name of a built-in rule: the kit's, aliases included, and okfit's own. A project's own rule may take none. */
+export const BUILTIN_RULE_NAMES: ReadonlyArray<string> = [
+	...rules.flatMap(({ names }) => names),
+	INVISIBLE_CHARACTERS_CODE.slice("markdown/".length),
+];
 
 /** The `group` of every fix a markdown rule offers. */
 export const MARKDOWN_FIX_GROUP = "markdown";
@@ -155,16 +159,18 @@ const settingsOf = (settings: Readonly<Record<string, unknown>> | undefined): Re
  * It quotes the document, so it is made one plain line: no escape sequence or hidden character of a file reaches a front end.
  * Its spaces are kept, since some rules are about them.
  */
-const messageOf = ({ rule, alias }: Coded, { detail, context }: LintDiagnostic): string =>
-	UntrustedText.line(
+const messageOf = ({ rule, alias }: Coded, { detail, context }: LintDiagnostic): string => {
+	const others = rule.names.filter((name) => name !== alias);
+	return UntrustedText.line(
 		[
 			rule.description,
 			...Option.match(detail, { onNone: () => [], onSome: (text) => [`[${text}]`] }),
 			...Option.match(context, { onNone: () => [], onSome: (text) => [`[Context: "${text}"]`] }),
-			`(${rule.names.filter((name) => name !== alias).join(", ")})`,
+			...(others.length === 0 ? [] : [`(${others.join(", ")})`]),
 		].join(" "),
 		{ limit: Number.POSITIVE_INFINITY, whitespace: "preserve" },
 	);
+};
 
 interface Finding {
 	readonly code: MarkdownCode;
@@ -188,14 +194,44 @@ export const markdownFindings = (
 	];
 };
 
+/** A finding of a project's own rule: one about the rule itself is about no place in the text. */
+type CustomFinding = Omit<Finding, "range"> & { readonly range?: DiagnosticRange };
+
+/**
+ * The findings of a project's own rules over one file. Each rule runs by itself, since the kit lets what a rule throws
+ * through: a rule that throws, or gives what cannot be placed in the text, is one finding under its code, and the others go on.
+ */
+export const customFindings = (
+	file: string,
+	markdown: MarkdownFile | undefined,
+	settings: MarkdownSettings,
+	off: ReadonlySet<string>,
+	custom: ReadonlyArray<Coded>,
+	describe: (error: unknown) => string,
+): ReadonlyArray<CustomFinding> => {
+	const document = markdown?.document;
+	if (document === undefined) return [];
+	return custom.flatMap((coded): ReadonlyArray<CustomFinding> => {
+		if (off.has(coded.code)) return [];
+		try {
+			return kitFindings(file, document, settings, off, [coded]);
+		} catch (error) {
+			return [
+				{ code: coded.code, message: `the rule failed on this file, so it did not judge it: ${describe(error)}` },
+			];
+		}
+	});
+};
+
 /** The findings of the kit's rules, in its order: rule by rule, then as each rule gave them. */
 const kitFindings = (
 	file: string,
 	document: MarkdownDocument,
 	settings: MarkdownSettings,
 	off: ReadonlySet<string>,
+	from: ReadonlyArray<Coded> = CODED,
 ): ReadonlyArray<Finding> => {
-	const on = CODED.filter(({ code }) => !off.has(code));
+	const on = from.filter(({ code }) => !off.has(code));
 	if (on.length === 0) return [];
 	const found = MarkdownLint.lintDocument(
 		document,
@@ -207,13 +243,14 @@ const kitFindings = (
 		},
 	);
 	if (found.length === 0) return [];
+	const byRule = new Map(on.map((coded) => [coded.rule.name, coded] as const));
 	const mapping = PositionMapping.fromDocument(document);
 	const editsOf = editsIn(document);
 	const isSafe = isSafeIn(document, mapping);
 	// The kit counts the columns of the first line from after a byte order mark; an offset is into the text with it.
 	const mark = document.source.charCodeAt(0) === 0xfeff ? 1 : 0;
 	return found.flatMap((finding) => {
-		const coded = BY_RULE.get(finding.ruleNames[0]);
+		const coded = byRule.get(finding.ruleNames[0]);
 		if (coded === undefined) return [];
 		const { lineNumber } = finding;
 		const start = mapping.lineStart(lineNumber) + (lineNumber === 1 ? mark : 0);

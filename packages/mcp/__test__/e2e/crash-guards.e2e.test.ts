@@ -70,7 +70,7 @@ describe("crash guards", () => {
 					yield* server.send({ jsonrpc: "2.0", id: 2, method: "tools/list" });
 					const { response } = yield* server.readUntilResponse(2);
 					const tools = (response as { readonly result: { readonly tools: ReadonlyArray<unknown> } }).result.tools;
-					assert.strictEqual(tools.length, 9);
+					assert.strictEqual(tools.length, 10);
 					yield* server.closeStdin;
 					const code = yield* server.exitCode.pipe(
 						Effect.timeoutOrElse({ duration: "5 seconds", orElse: () => Effect.fail("did not exit" as const) }),

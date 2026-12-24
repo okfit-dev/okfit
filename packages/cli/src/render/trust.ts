@@ -8,9 +8,26 @@ const fact = (text: string) => Doc.line(text, { wrap: false });
 /** The shortest digest prefix a person can compare. */
 const SHORT = 12;
 
-/** The line for a bundle whose profile a grant would leave out, with why. */
+/** The line for a bundle whose profile a grant would leave out, or for a rule module (of no bundle), with why. */
 const leftOutLine = (each: TrustPlan["skipped"][number]): string =>
-	`left out (bundle ${oneLine(each.bundle)}): ${oneLine(each.because)}`;
+	`left out${each.bundle === "" ? "" : ` (bundle ${oneLine(each.bundle)})`}: ${oneLine(each.because)}`;
+
+/** What a grant would cover: a profile with its two files, or a module of markdown rules with its one. */
+const coveredLines = (each: TrustPlan["profiles"][number]): ReadonlyArray<string> => {
+	const digest = `  digest: ${each.digest.slice(0, SHORT)}${each.pin === null ? " (outside the repository: cannot be pinned)" : ""}`;
+	return each.kind === "markdown-rules"
+		? [
+				`markdown rules "${oneLine(each.name)}" (the project's): ${oneLine(each.bytes.toString())} bytes of code`,
+				`  code module: ${oneLine(each.module)}`,
+				digest,
+			]
+		: [
+				`profile "${oneLine(each.name)}" (bundle ${oneLine(each.bundle)}): ${oneLine(each.bytes.toString())} bytes of code and manifest`,
+				`  manifest: ${oneLine(each.manifest)}`,
+				`  code module: ${oneLine(each.module)}`,
+				digest,
+			];
+};
 
 /**
  * The lines that say what a grant would cover: the repository's root, then each profile with its two files, their size and the
@@ -18,12 +35,7 @@ const leftOutLine = (each: TrustPlan["skipped"][number]): string =>
  */
 export const trustPlanLines = (plan: TrustPlan, mode: "pinned" | "track"): ReadonlyArray<string> => [
 	`repository: ${identifiedRoot(plan.root)}`,
-	...plan.profiles.flatMap((profile) => [
-		`profile "${oneLine(profile.name)}" (bundle ${oneLine(profile.bundle)}): ${oneLine(profile.bytes.toString())} bytes of code and manifest`,
-		`  manifest: ${oneLine(profile.manifest)}`,
-		`  code module: ${oneLine(profile.module)}`,
-		`  digest: ${profile.digest.slice(0, SHORT)}${profile.pin === null ? " (outside the repository: cannot be pinned)" : ""}`,
-	]),
+	...plan.profiles.flatMap(coveredLines),
 	...plan.skipped.map(leftOutLine),
 	...plan.kept.map(
 		(kept) =>
@@ -36,7 +48,7 @@ export const trustPlanLines = (plan: TrustPlan, mode: "pinned" | "track"): Reado
 			]),
 	...(plan.owner === null ? [] : [`files of another user (uid ${plan.owner}) are accepted for this repository`]),
 	mode === "track"
-		? `mode: track (covers every profile under ${oneLine(plan.root)} now and later, whatever its code becomes, and nothing is checked again; okfit context says when a profile changed)`
+		? `mode: track (covers every profile and rule module under ${oneLine(plan.root)} now and later, whatever its code becomes, and nothing is checked again; okfit context says when a profile changed)`
 		: "mode: pinned (the code runs only while the manifest and the entry module read as shown here, and a change to either holds it until you grant again; files the entry module imports are not checked, and a change to one runs without asking)",
 ];
 
@@ -51,8 +63,8 @@ export const humanTrustDoc = (input: {
 		input.action === "nothing"
 			? [
 					input.plan.skipped.length === 0
-						? `no profile of ${oneLine(input.plan.root)} needs a grant`
-						: `nothing can be granted in ${oneLine(input.plan.root)}: the profiles found there are left out, below`,
+						? `no profile or rule module of ${oneLine(input.plan.root)} needs a grant`
+						: `nothing can be granted in ${oneLine(input.plan.root)}: what was found there is left out, below`,
 					...input.plan.skipped.map(leftOutLine),
 				]
 			: [

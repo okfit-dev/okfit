@@ -111,6 +111,8 @@ src/
                                 project file and the local overlay; a user-level or system config can only withhold, through `refusedBy` (its `true` is reported from `allowCodeIgnoredIn`, never obeyed); a `HostRestriction` holds it too) into `ResolvedProjectConfig.codeHold` (the one hold that decided:
                                 switch, then place and owner, then grant, then the profile's own files; `covers: "profile"` for the last, which must never hold another bundle's profile),
                                 and `set.ts`'s `codeFor` adds the checkouts' `trusted` (`trustedCheckouts`, read from the two files only; every checkout containing the bundle must be trusted) and holds the code of a config that is held (outside the working repository, or a file owned by another user) and of a bundle in a nested repository no trusted checkout holds; `--no-local` reads the overlay for what it withholds only (`readWithheldLocalFile`); `disallowed`/`untrusted` load the manifest and never import the module
+    ruleModule.ts           -- RuleModule (`@public`), makeRuleModules (behind `ProfileResolver.resolveRules`): a `[markdown.custom_rules.<id>]` module through the gate of profile code (located and read as text, judged by path and digest, then imported by `external.ts`'s `importChecked`), with the last good rules kept while the grant covers their text;
+                                mayRunCustomRules (no level can switch one on: nothing is read), ruleChecksOf (the checks the runner and `repository/lint.ts` add), sameRules. `set.ts` resolves them into `BundleSet.ruleModules`
   grants/                   -- the per-user profile-code grants (`okf/decisions/profile-code-grants.md`):
                                 store.ts (the grants file `<data dir>/profile-grants.json`: `readGrants` (never fails; an untrusted file is `Unusable`),
                                 `recordGrant`/`removeGrant`/`pruneGrants`/`removeAllGrants` under the kit's `AtomicFile.withLock` (a stale lock is taken over; the front end provides `CheckoutLockProcess`), `mergeGrant` (a pinned grant merges by manifest path with the root's earlier one; a mode or owner change replaces it whole), `GrantStoreError`, the strict schema and bounds),
@@ -411,6 +413,8 @@ src/
                                 a file of a bundle, and says how many rules are on
     run.ts                  -- lintRepository: read confined, bounded at 1 MiB, and judged; what was not read is named. isRepositoryFileTooLarge: the bound, for a text in hand
     fix.ts                  -- fixRepository: the safe fixes, confined to the project root
+    importMarkdownlint.ts   -- markdownlintToToml (pure), importMarkdownlint, MarkdownImportError: a markdownlint options file as okfit's tables; the only
+                                place one is read, as data, and a config that is a program is refused unread
   migrate/
     findings.ts             -- MigrationCode, MigrationFixKind, MigrationFinding, migrationFindings: what reads
                                 differently under a target OKF version (pure); `validate --target` tags them

@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T18:16:01Z
+  at: 2026-12-24T19:37:33Z
 tags:
   - architecture
 verified:
@@ -83,19 +83,19 @@ verified:
     at: 2026-12-24T16:11:06Z
 x-okfit-integrity:
   generated:
-    body: 7dbd97af2cf87025
+    body: 6b8d7b244d88d8ca
   verified:
     by: human:spencer
     at: 2026-12-24T16:11:06Z
     content: 02a93bb5d459315d
 ---
 
-# okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale, mv, bundles, new, trust, untrust
+# okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale, mv, bundles, new, trust, untrust, markdown
 
 ## Subcommands and --root
 
-`okfit` has fourteen subcommands: `validate`, `init`, `context`, `verify`,
-`query`, `sync`, `lint`, `graph`, `stale`, `mv`, `bundles`, `new`, `trust`, `untrust`. `--root <dir>` (every command): the
+`okfit` has fifteen subcommands: `validate`, `init`, `context`, `verify`,
+`query`, `sync`, `lint`, `graph`, `stale`, `mv`, `bundles`, `new`, `trust`, `untrust`, `markdown`. `--root <dir>` (every command but `markdown`): the
 project root config discovery starts from. It replaced the `[path]` positional
 in phase 4 so positionals are concept targets everywhere. The **project
 root** is never the bundle root (`<project root>/<bundle.path>`, `okf` by
@@ -452,7 +452,7 @@ profile, in report order: per check `id`, `source` (an open string: today `core.
 `mixed` when its codes differ or an `[overrides.<id>]` gives one of them another severity for some files, `off` when all are off everywhere), `status` (`implemented`,
 `planned`, `unavailable` for a check that cannot run, `disabled-by-config` when every code is `off`, and, for a check a profile's
 manifest declares whose code module was not loaded, `profile-code-disallowed` when profile code is off (`[profiles] allow_code` is not `true` in the project's config, or a config says `false`) or `checkout-untrusted` when the profile's checkout is not `trusted` in the project's config; such a check is listed from the
-manifest, so the reason is visible (its manifest is read, its code never runs, and one `profile-code-skipped` info finding on the config file that names the profile says why and how many checks do not run); a built-in profile is never in either state), `reason` (one plain line that says why, present when `status` is `unavailable` and never otherwise) and `requires` (`git`, `disk`). `config_states` lists each config file the command read as `{ path, tier,
+manifest, so the reason is visible (its manifest is read, its code never runs, and one `profile-code-skipped` info finding on the config file that names the profile says why and how many checks do not run); a built-in profile is never in either state; the check of a [module of the project's own markdown rules](okfit-config-schema.md#markdowncustom_rulesid), `markdown/<id>`, has no `codes` while its module is not loaded, and is then `rule-code-disallowed` when code is off, `rule-code-untrusted` when the grant, its checkout, its repository or a file's owner holds it, or `unavailable` when it did not load), `reason` (one plain line that says why, present when `status` is `unavailable` and never otherwise) and `requires` (`git`, `disk`). `config_states` lists each config file the command read as `{ path, tier,
 state, reason }`, `state` being `committed` or `rejected`; a malformed config file stops `context`
 before it can print, so every config file is `committed`. A path or package profile whose current text was refused
 (a manifest that is not valid, a module that does not load) is listed `rejected` with tier `profile`, its manifest's
@@ -1136,14 +1136,14 @@ must already be set; this never turns it on, and a project that has not set it i
 The command resolves the repository under no grants, so nothing it reads is imported: it reads each held profile's manifest
 and code module as text and shows the bundle, the profile, the manifest and module paths, the digest it would pin and the size,
 then asks "Allow this repository's profile code to run on this machine?", with No chosen, so a bare Enter declines. The grant is `pinned` (the digest of the manifest and the entry module it showed; files the entry module imports are not checked, and the prompt and `--dry-run` say so) unless
-`--track` follows later edits instead (the prompt and `--dry-run` then say it covers every profile under the root now and later, whatever its code becomes). Only the user grants: when the run's audience is an agent (`--agent`, `OKFIT_AUDIENCE=agent`, or detected, in that order) every `okfit trust` that would record a grant is refused with exit `64` before anything is read, `--yes` and `--track` included, and the words say only the user grants profile code and to give the user the command to run in their own terminal. `--list` and `--dry-run` stay allowed, and so does `okfit untrust` (it only removes privilege). A person who runs it from a shell an agent host was detected in says who they are with `--human` or `OKFIT_AUDIENCE=human`; the audience is the CLI's own one, so an agent with a shell can say it too, which is why this refusal is a second layer behind the plugin's guard and not a boundary. `--yes` grants without asking; without it and without a terminal the command asks nothing
+`--track` follows later edits instead (the prompt and `--dry-run` then say it covers every profile and rule module under the root now and later, whatever its code becomes). Only the user grants: when the run's audience is an agent (`--agent`, `OKFIT_AUDIENCE=agent`, or detected, in that order) every `okfit trust` that would record a grant is refused with exit `64` before anything is read, `--yes` and `--track` included, and the words say only the user grants profile code and to give the user the command to run in their own terminal. `--list` and `--dry-run` stay allowed, and so does `okfit untrust` (it only removes privilege). A person who runs it from a shell an agent host was detected in says who they are with `--human` or `OKFIT_AUDIENCE=human`; the audience is the CLI's own one, so an agent with a shell can say it too, which is why this refusal is a second layer behind the plugin's guard and not a boundary. `--yes` grants without asking; without it and without a terminal the command asks nothing
 and exits `64` (`okfit trust asks before it grants and there is no terminal to ask in`), and an answer of no is exit `130`.
 `--dry-run` prints the plan and writes nothing, and `--list` prints every grant on the machine (root, mode, time, the uid a
 `--foreign-owner` grant accepts, and each pinned manifest with a short digest) and reads no repository. `--foreign-owner`
 accepts a repository whose files another user owns and records that user's id in the grant; two other owners are refused (`64`).
 A profile that lies outside the repository cannot be pinned and is left out of a pinned grant, listed under `skipped` with why: only `--track` covers it, and a track plan shows its paths relative to the repository, never absolute. When that leaves nothing to pin and nothing kept from an earlier grant, the command is refused (exit `64`, nothing written) and says so. Also listed under `skipped` are a profile that did not load (its manifest or module is refused) and a bundle whose code a grant cannot lift (a checkout
 that is not `trusted`, a nested repository no checkout declares, a config above the repository): none of them is pinned, and
-`okfit trust` says "no profile ... needs a grant" only when nothing was left out. A bundle in an undeclared nested repository is
+`okfit trust` says "no profile or rule module ... needs a grant" only when nothing was left out. A bundle in an undeclared nested repository is
 held as `nested-repository` before the repository is granted, not as `ungranted`. When `OKFIT_TRUSTED_ROOTS` is set the command says so and records the grant all the same. Granting a root that already
 holds exactly this grant changes nothing (`unchanged`). A pinned grant on a root that already holds a pinned grant of the same
 owner is merged by manifest path: the profiles the run reviewed replace their earlier entries and every other earlier entry is
@@ -1154,8 +1154,8 @@ whole earlier grant, keeping none of it, and the prompt and the envelope's `repl
 `--format json` prints a `TrustEnvelope` (schema 1; a failure prints its own error envelope instead, as the other commands do):
 `schema`, `okfit_version`, `engine_version`, `distribution`, `command` (`trust` or `untrust`), `root` (the real path of the
 repository, `null` for a list), `action` (`recorded`, `unchanged`, `dry-run`, `nothing` when no profile needs a grant, `listed`,
-`removed`, `absent`, `pruned`), `mode` (`pinned`, `track` or `null`), `profiles` (`{ bundle, name, manifest, module, digest, bytes }`
-for each profile the grant covers or would cover), `skipped` (`{ bundle, because }`), `kept` (`{ manifest, module, digest }` for each entry of the root's earlier pinned grant that this one leaves as it was), `replaces` (`null`, or why the earlier grant is replaced whole), `grants` (the `--list` rows: `{ root, at, mode,
+`removed`, `absent`, `pruned`), `mode` (`pinned`, `track` or `null`), `profiles` (`{ kind, bundle, name, manifest, module, digest, bytes }`
+for each profile the grant covers or would cover, `kind` `profile`, and each [module of the project's own markdown rules](okfit-config-schema.md#markdowncustom_rulesid), `kind` `markdown-rules`, with an empty `bundle`, its id as `name` and its path as both `manifest` and `module`), `skipped` (`{ bundle, because }`), `kept` (`{ manifest, module, digest }` for each entry of the root's earlier pinned grant that this one leaves as it was), `replaces` (`null`, or why the earlier grant is replaced whole), `grants` (the `--list` rows: `{ root, at, mode,
 owner, profiles: [{ manifest, module, digest }] }`), `removed` (roots an `untrust` took out) and `exit_code` `0`. A root (`root`, a `grants` row's `root`, each of `removed`) is the exact stored path, with no character removed (the rule of an own-machine path a program
 reads back; JSON escapes a control character itself, so a root with an escape character in its name is still one JSON string and still one root); the
 human output cleans every path and writes each hidden or control character of a root as a visible marker (`<U+001B>`), so two roots that differ only by such a
@@ -1176,6 +1176,17 @@ none, exit `0`); `--all` removes every grant on the machine and `--prune` the gr
 together are exit `64`. It never grants anything, so the plugin's guard allows it. A grants file that cannot be trusted is exit `3`
 and is not rewritten, and a lock held by another run is exit `1`. `--format json` prints the same `TrustEnvelope` with
 `command` `untrust` and `action` `removed`, `absent` or `pruned`, `removed` listing the roots.
+
+## okfit markdown import
+
+`okfit markdown import <path>` reads one markdownlint or `markdownlint-cli2` options file and prints the `okfit.toml` tables that lint Markdown the same way: `[lint.markdown]`, `[markdown] files` and `exclude`, and one `[markdown.rules.<rule>]` for each rule with settings. It takes no other flag, resolves no config and writes nothing. It is the only place okfit reads a markdownlint file: linting never does.
+
+- The file is parsed as data, by its extension: JSONC for `.json` and `.jsonc`, YAML for `.yaml` and `.yml`, and either for any other name. A `.js`, `.cjs`, `.mjs` or TypeScript config is a program: it is refused with exit `64` before it is read, and never run. A file that cannot be read, is over 1 MiB or holds no table is exit `3`; the message repeats none of its text.
+- It is read as an options file of `markdownlint-cli2` when its name or one of its keys (`config`, `globs`, `ignores`, `customRules`, `overrides`, `markdownItPlugins`) says so, else as a rule object. A rule is found by its number or any of its names, in any case, and the last key to name it wins, as in markdownlint. With no `default` every rule is on.
+- `no_invisible_characters`, which markdownlint does not have, is printed at okfit's own default, `warn`.
+- Each pattern of `ignores` that may name a directory also leaves out what the directory holds, since `markdownlint-cli2` enters none of them.
+- What has no equivalent is named in a comment, never guessed: `extends`, a key that is a tag (the comment lists the rules it stands for), a rule okfit does not have, `customRules`, `overrides` (the comment says how to write one), a glob or a setting okfit's config refuses, and every other key.
+- Text from the file is untrusted. In a comment it is one line with no hidden character; in a value every control, line-break and hidden character is a TOML escape, so what a terminal shows is what the config says.
 
 ## okfit bundles
 

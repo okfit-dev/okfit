@@ -6,7 +6,7 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-11-28T04:43:17Z
+  at: 2026-12-24T17:44:39Z
 status: stable
 x-okfit-supersedes: mcp-effect-native-legacy-era.md
 sources:
@@ -41,7 +41,7 @@ verified:
     at: 2026-11-28T19:32:10Z
 x-okfit-integrity:
   generated:
-    body: 047ccb8186953e4f
+    body: e27f0543ed4563d8
   verified:
     by: human:spencer
     at: 2026-11-28T19:32:10Z
@@ -95,7 +95,7 @@ routes to that adapter; a sessionless request with no `_meta` falls to
 `initialize` result (`2025-11-25` / `2025-06-18`) and the
 `server/discover` result (`2026-07-28`); the e2e tests assert identity,
 not a substring. It is the agent-facing orientation, distinct from the
-one-line `description`: every tool but `apply_migration_fixes` is read-only, and that tool writes the two safe migration fixes (dry run first; see [the write tool's Decision](mcp-writes-only-safe-fixes.md)); start with
+one-line `description`: every tool but `apply_migration_fixes` and `apply_lint_fixes` is read-only, and those write only the safe migration fixes and the safe lint fixes (dry run first; see [the write tools' Decision](mcp-writes-only-safe-fixes.md)); start with
 `describe_vocabulary`, then `list_concepts`; ids are bundle-relative paths
 without `.md`; every successful `tools/call` carries `structuredContent`
 plus a JSON rendering in `content[0].text`; an id that names no concept is

@@ -29,7 +29,8 @@ export type TrustGrantRow = typeof TrustGrantRow.Type;
  * The envelope of `okfit trust` and `okfit untrust --format json`, schema 1, snake_case. `action` says what happened:
  * `recorded`, `unchanged` (the root already held exactly this grant), `dry-run` (a plan, nothing written), `nothing` (no profile
  * needs a grant), `listed`, `removed`, `absent` (no grant to remove) or `pruned`. `profiles` are the ones a grant covers or would
- * cover and `skipped` the ones left out, with why; `kept` the profiles of an earlier pinned grant of the root that this one leaves
+ * cover, a module of the project's own markdown rules among them (`kind` `markdown-rules`, with an empty `bundle` and the module as
+ * both `manifest` and `module`), and `skipped` the ones left out, with why; `kept` the profiles of an earlier pinned grant of the root that this one leaves
  * unchanged, and `replaces` (`null` for none) why the earlier grant is replaced whole (its mode or owner differs); `grants` lists the grants a `--list` reports and `removed` the roots an
  * `untrust` took out.
  *
@@ -46,6 +47,7 @@ export const TrustEnvelope = Schema.Struct({
 	mode: Schema.NullOr(Schema.Literals(["pinned", "track"])),
 	profiles: Schema.Array(
 		Schema.Struct({
+			kind: Schema.Literals(["profile", "markdown-rules"]),
 			bundle: Schema.String,
 			name: Schema.String,
 			manifest: Schema.String,
@@ -111,6 +113,7 @@ export const trustEnvelope = (input: {
 	action: input.action,
 	mode: input.mode ?? null,
 	profiles: (input.profiles ?? []).map((profile) => ({
+		kind: profile.kind,
 		bundle: UntrustedText.verbatim(profile.bundle),
 		name: untrustedLine(profile.name),
 		manifest: UntrustedText.verbatim(profile.manifest),

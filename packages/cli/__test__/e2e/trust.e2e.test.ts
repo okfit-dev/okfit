@@ -79,7 +79,7 @@ describe("okfit trust, through the built bin", () => {
 				assert.include(dry.stdout, "code module: prof/checks.js");
 				assert.include(dry.stdout, "files the entry module imports are not checked");
 				const track = yield* runOkfit(["trust", "--dry-run", "--track"], sandbox);
-				assert.include(track.stdout, "covers every profile under");
+				assert.include(track.stdout, "covers every profile and rule module under");
 				assert.include(track.stdout, "now and later, whatever its code becomes");
 				const none = yield* Effect.promise(() =>
 					stat(grantsFileOf(sandbox)).then(

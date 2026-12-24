@@ -213,7 +213,7 @@ src/
   features/
     profileWatchers.ts -- makeProfileWatchers(transport, registry, supported, extraFiles?): { sync }; the user's grants file
                        (`profileGrantsPath`) is watched with the profile files, and an event for it re-resolves every folder and
-                       revalidates every live bundle (`feature.onGrantsChanged`); the `profile-code-skipped` diagnostic carries
+                       revalidates every live bundle (`feature.onGrantsChanged`); the `profile-code-skipped` and `markdown-rules-skipped` diagnostics carry
                        `data.held { reason, remedy }`; one dynamic
                        `workspace/didChangeWatchedFiles` registration (id `okfit-profile-files`) of relative patterns over the real
                        manifest and module paths the engine loaded (`registry.profileFiles`, a source with a `digest`), never text from
