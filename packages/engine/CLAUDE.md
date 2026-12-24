@@ -196,15 +196,16 @@ src/
                                 (`FactGraph.make()`, `FactGraph.set`, `family.peek` answering an `Option`), not code in this
                                 package: it is internal here, `src/index.ts` names nothing from it, and no file in the
                                 workspace imports `effect/reactivity` (see `okf/decisions/fact-graph-on-effect-reactivity.md`)
-    Engine.ts               -- makeEngine (public; `makeForFolders` under its public name), Engine, EngineOptions,
-                                EngineFolderServices (includes ProfileResolver), EngineServices (public); make (internal, pins only: the engine's own tests build it), makeForFolders
+    Engine.ts               -- makeEngine (public; `makeEngineWith` with no test extras), Engine, EngineOptions,
+                                EngineFolderServices (includes ProfileResolver), EngineServices (public); makeGivenEngine (internal: takes only folders given with their set, so no discovery services; `run`, `runSet` and most engine tests), makeEngineWith (internal: the engine's own tests)
                                 (both take a last `EngineExtra { checks? }` that replaces `BUILTIN_CHECKS`; only tests pass it), EngineShape (internal: Engine plus `snapshot`
                                 and a `dispatch` that answers `recomputed`): events in, two lanes (the edit lane and the step
                                 queue, one apply turn for both), queries from committed state. Both capture the building fiber's
                                 services without its `Tracer.ParentSpan` (`capturedServices`), so a step's spans sit under the
                                 `Engine.dispatch` that asked for it, whatever span the engine was built in
-    events.ts               -- EngineEvent, EngineChange, BundleInputs (`profile: Option<LoadedProfile>`), FolderInput, FolderState, FailureSite, FailurePhase, FolderError,
-                                BundleOutcome, EngineBundle, EngineOutcome (public); EventOutcome (internal: adds `recomputed`)
+    events.ts               -- EngineEvent, EngineChange, FolderInput (internal member `given: GivenFolder`), FolderState, FailureSite, FailurePhase, FolderError,
+                                BundleOutcome, EngineBundle, EngineOutcome (public); EventOutcome (internal: adds `recomputed`), BundleInputs (internal: what a bundle's folder entry gives its step)
+    given.ts                -- givenFolder, singleBundleFolder (internal): a folder whose set the caller holds; the engine reads no config for it
     failureSite.ts          -- namedPath (internal: the one place that knows where each member of `FolderError` keeps its path),
                                 describeFolderError (public: a folder's error as text, a failed read led by its phase)
     run.ts                  -- resolveFolderSet, openDocuments, runEntries: the folder run recipe the CLI and the MCP server
@@ -222,7 +223,7 @@ src/
                                 bundle's `signals[root]` with the staleness at `now`; `ownParse` takes the documents fact's parse only when it is the bundle's own document and frontmatter) and `migration[root\0target]` (`migrationFindings`)
                                 source families the step commits; all compared structurally, so a prose keystroke moves none of them
     setStep.ts              -- makeSetSteps: the set step (once per folder per event; loads the bundles to validate and those
-                                their references point into), loadPinned (the same load for an event with a `pinnedSet`),
+                                their references point into),
                                 reference contexts, refused checkouts, setRun
     documents.ts            -- makeDocuments, makeDocumentReads (internal): each bundle's walk and each Markdown file's text are
                                 sources (`walk[root]`, `text[root\0file]`), each parse is a fact (`parsed`, which also reads
@@ -325,7 +326,7 @@ src/
                                   check that fails the same way for several documents leaves one diagnostic per document; the CLI and the MCP
                                   `validate_bundle` fold them with `foldCheckFailures` (render/failures.ts) after their own scope is applied
                                 - `EngineOptions.disabledChecks` ids that name no check (of the registry, of any named profile, or the set step's
-                                  `config-local-tracked` and `private-concept-named`) are logged once as a warning when the engine is built (`unknownDisabled`; the profile check ids come from the resolver's `checkIds` when one is provided: always for a folder engine, optionally (`Effect.serviceOption`) for a pinned one)
+                                  `config-local-tracked` and `private-concept-named`) are logged once as a warning when the engine is built (`unknownDisabled`; the profile check ids come from the resolver's `checkIds` when one is provided: always for a folder engine, optionally (`Effect.serviceOption`) for one of given folders)
                                 - a refresh request on a `full` event also owes every memoized check that requires `git` or `disk`,
                                   and drops what `GitFacts`/`DiskFacts` kept for the root, so each asks afresh
                                 - a result stamped after the event's `now` is owed without asking the policy; a `check`
@@ -361,13 +362,13 @@ src/
   validate/
     run.ts                 -- Now (Context.Service), RunOptions (projectRoot required; optional `tier` (`full` by default, `edit` is
                                 `--skip-provenance`: no git command), `target`, `bundleName`, `references`; internal `disabledChecks`),
-                                RunResult (`migration`), run: one batch on a fresh engine (`make`, pins only) that pins the bundle and
+                                RunResult (`migration`), run: one batch on a fresh engine (`makeGivenEngine`) given a folder of the bundle alone, which
                                 validates it at the tier; the engine reads the bundle itself
     neededBundles.ts       -- neededBundles, narrowedTo (internal): which present bundles a selection needs (itself and those its
                                 declared reference roots overlap; not followed further); the one rule of runSet and the set step
-    runSet.ts              -- runSet: pins each present requested bundle on one fresh engine and validates them in one event at
-                                `tier`, handing it the set (`pinnedSet`) so the engine reads each needed bundle once; adds each entry's issues and, on the `full` tier, `gitFindingsOf`
-                                (engine/setStep.ts): the set's `config-local-tracked` and `private-concept-named`, less those in `disabledChecks`
+    runSet.ts              -- runSet: gives the set to one fresh engine as a folder and validates the requested present entries in one event at
+                                `tier`, so the engine reads each needed bundle once and the set is resolved once, by the caller; answers `Engine.setRun`: each entry's issues and, on the `full` tier,
+                                the set's `config-local-tracked` and `private-concept-named`, less those in `disabledChecks`
     privateNames.ts        -- privateNameFindings: `private-concept-named`, a CLAUDE.md, AGENTS.md or README.md outside every bundle that names a
                                 concept of a private bundle (`BundleEntry.private`); its message, spans and logs never hold what was named
     repository.ts           -- withinRoot, resourceCandidates, locateResource: a repository `resource` is

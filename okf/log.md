@@ -44,6 +44,8 @@
 * Updated Access is read or read-write, and okfit's own writers refuse a read-only bundle
 * Updated Agent plugin hooks contract
 * Updated A profile is a manifest plus an optional module that gets okfit's runtime as an argument
+* Updated Repository resources are classified by where they resolve
+* Updated Telemetry export at the three entry points
 
 ## 2026-12-23
 
