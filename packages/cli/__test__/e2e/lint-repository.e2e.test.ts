@@ -4,7 +4,9 @@
 
 // `okfit lint` over the Markdown files outside every bundle (`[markdown] files`), through the built bin.
 
-import { readFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { chmod, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import type { JsonEnvelope } from "@okfit/engine";
@@ -43,6 +45,7 @@ const inSandbox = (seed: Record<string, string>) =>
 					cwd: sandbox.cwd,
 					env: { ...sandbox.env, GIT_CONFIG_SYSTEM: "/dev/null", OKFIT_NOW: "2026-10-01T00:00:00Z" },
 				}).pipe(Effect.provide(TestPlatform)),
+			at: (file: string) => join(sandbox.cwd, file),
 			read: (file: string) => Effect.promise(() => readFile(join(sandbox.cwd, file), "utf8")),
 		};
 	});
@@ -112,9 +115,95 @@ describe("okfit lint over the files outside the bundles", () => {
 			}
 		}),
 	);
+
+	it.effect("takes a target that begins with ./, and one in another spelling the disk finds the file by", () =>
+		Effect.gen(function* () {
+			const composed = "docs/caf\u00e9.md";
+			const { run, at } = yield* inSandbox({ ...PROJECT, [composed]: DIRTY });
+			const places = (target: string) =>
+				Effect.map(run(target, "--format", "json"), (result) => placesOf(envelopeOf(result)));
+			assert.deepStrictEqual(yield* places("./docs/g*.md"), [[undefined, "docs/guide.md"]]);
+			assert.deepStrictEqual(yield* places("./README.md"), [[undefined, "README.md"]]);
+			for (const [target, file] of [
+				["docs/cafe\u0301.md", composed],
+				["Docs/GUIDE.md", "docs/guide.md"],
+			] as const) {
+				// Where the disk tells the two apart, the target names no file.
+				if (existsSync(at(target))) assert.deepStrictEqual(yield* places(target), [[undefined, file]]);
+				else assert.strictEqual((yield* run(target)).exitCode, 64);
+			}
+		}),
+	);
+
+	it.effect("says a file that is there is not in the scope", () =>
+		Effect.gen(function* () {
+			const { run } = yield* inSandbox(PROJECT);
+			for (const args of [["CHANGELOG.md"], ["CHANGELOG.md", "--fix"]]) {
+				const { stderr, exitCode } = yield* run(...args);
+				assert.strictEqual(exitCode, 64);
+				assert.match(stderr, /CHANGELOG\.md: .*\[markdown\] files/);
+			}
+			assert.notInclude((yield* run("nowhere.md")).stderr, "[markdown] files");
+		}),
+	);
+
+	it.effect("never lets --require-secrets pass for files that are not checked for secrets", () =>
+		Effect.gen(function* () {
+			const { run, read } = yield* inSandbox(PROJECT);
+			const refused = yield* run("README.md", "--fix", "--require-secrets");
+			assert.strictEqual(refused.exitCode, 64);
+			assert.include(refused.stderr, "--require-secrets");
+			assert.strictEqual(yield* read("README.md"), DIRTY);
+			const line = "secrets: not checked in the files outside the bundles";
+			assert.include((yield* run("--require-secrets")).stderr, line);
+			assert.notInclude((yield* run()).stderr, line);
+			const none = yield* inSandbox({ "okfit.toml": `[bundle_set]\ndiscover = []\n${SCOPE}`, "README.md": DIRTY });
+			assert.strictEqual((yield* none.run("--require-secrets")).exitCode, 64);
+		}),
+	);
+
+	it.effect("says in one line why a project in a directory git ignores has no file", () =>
+		Effect.gen(function* () {
+			const { run, at } = yield* inSandbox({
+				".gitignore": "out/\n",
+				...Object.fromEntries(Object.entries(PROJECT).map(([file, text]) => [`out/${file}`, text])),
+			});
+			execFileSync("git", ["init", "-q", at("")]);
+			const { stderr } = yield* run("--root", "out");
+			assert.include(stderr, "not linted: .: git ignores the project's directory\n");
+		}),
+	);
+
+	it.effect("ends, and leaves out a FIFO the globs select", () =>
+		Effect.gen(function* () {
+			const { run, at } = yield* inSandbox(PROJECT);
+			execFileSync("mkfifo", [at("pipe.md")]);
+			const envelope = envelopeOf(yield* run("--fix", "--format", "json"));
+			assert.strictEqual(envelope.outside?.files, 2);
+		}),
+	);
 });
 
 describe("okfit lint --fix over the files outside the bundles", () => {
+	it.effect("reports what is there and exits 3 when a write fails after the bundles were written", () =>
+		Effect.gen(function* () {
+			const { run, read, at } = yield* inSandbox(PROJECT);
+			yield* Effect.promise(() => chmod(at("docs"), 0o555));
+			const { stdout, stderr, exitCode } = yield* run("--fix", "--format", "json").pipe(
+				Effect.ensuring(Effect.promise(() => chmod(at("docs"), 0o755))),
+			);
+			assert.strictEqual(exitCode, 3, stderr);
+			const envelope = envelopeOf({ stdout });
+			assert.lengthOf(envelope.lint_fixes?.bundles[0]?.applied ?? [], 1);
+			assert.strictEqual(yield* read("okf/a.md"), page("One."));
+			const { failed } = envelope.lint_fixes?.outside ?? {};
+			assert.deepStrictEqual([failed?.exit_code, failed?.written], [3, ["README.md"]]);
+			assert.include(failed?.message, "docs/guide.md");
+			assert.deepStrictEqual(placesOf(envelope), [[undefined, "docs/guide.md"]]);
+			assert.include(stderr, "files outside the bundles\n");
+		}),
+	);
+
 	it.effect("writes them beside the bundle's, and nothing outside the scope", () =>
 		Effect.gen(function* () {
 			const { run, read } = yield* inSandbox(PROJECT);

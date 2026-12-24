@@ -1,3 +1,4 @@
+import { CliExit } from "@effected/cli-kit";
 import { CoreChecks, LintCode } from "@okfit/core";
 import type {
 	AppliedFixes,
@@ -188,6 +189,10 @@ export const fixLint = (input: {
  * `okfit lint --fix` over the files outside every bundle that the run covers: applies the safe fixes of what is found in
  * them and answers what it did for the envelope.
  *
+ * @remarks
+ * The bundles are written by then, so a write that fails is reported on stderr, sets the exit code and leaves the run to
+ * report what is there, as one bundle's failure does among several.
+ *
  * @internal
  */
 export const fixOutside = (input: {
@@ -200,18 +205,33 @@ export const fixOutside = (input: {
 }) =>
 	Effect.gen(function* () {
 		const { set, listed, codes, dryRun } = input;
-		const { edits, refused, settled } = yield* fixRepository({
-			set,
-			listed,
-			dryRun,
-			// exactOptionalPropertyTypes: omit the key rather than set it to undefined.
-			...(codes.length === 0 ? {} : { codes }),
-		});
+		const heading = "files outside the bundles";
+		const outcome = yield* Effect.result(
+			fixRepository({
+				set,
+				listed,
+				dryRun,
+				// exactOptionalPropertyTypes: omit the key rather than set it to undefined.
+				...(codes.length === 0 ? {} : { codes }),
+			}),
+		);
+		if (Result.isFailure(outcome)) {
+			const error = outcome.failure;
+			const exit_code = yield* reportFailure(error, heading);
+			yield* CliExit.set(exit_code);
+			return {
+				applied: [],
+				refused: [],
+				settled: true,
+				failed: { message: failureMessage(error), exit_code, written: error.written },
+			} satisfies RepositoryFixes;
+		}
+		const { edits, refused, settled } = outcome.success;
 		const done: RepositoryFixes = {
 			applied: edits.map(({ path, codes: fixed }) => ({ path, codes: fixed })),
 			refused,
 			settled,
 		};
-		if (input.text) yield* printFixes({ ...done, drifts: [] }, dryRun, "files outside the bundles");
+		if (input.text) yield* printFixes({ ...done, drifts: [] }, dryRun, heading);
 		return done;
 	});

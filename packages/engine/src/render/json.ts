@@ -191,7 +191,7 @@ export const JsonLintFixes = Schema.Struct({
 			skipped: Schema.optionalKey(Schema.Literal("read-only")),
 		}),
 	),
-	/** What was done in the files outside every bundle; present only when the run took some in. Paths are the project root's. */
+	/** What was done in the files outside every bundle; present only when the run took some in. Paths are the project root's. `failed` as for a bundle. */
 	outside: Schema.optionalKey(
 		Schema.Struct({
 			applied: Schema.Array(Schema.Struct({ path: Schema.String, codes: Schema.Array(Schema.String) })),
@@ -199,6 +199,9 @@ export const JsonLintFixes = Schema.Struct({
 				Schema.Struct({ file: Schema.String, codes: Schema.Array(Schema.String), reason: Schema.String }),
 			),
 			settled: Schema.Boolean,
+			failed: Schema.optionalKey(
+				Schema.Struct({ message: Schema.String, exit_code: Schema.Number, written: Schema.Array(Schema.String) }),
+			),
 		}),
 	),
 });

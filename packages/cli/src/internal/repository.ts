@@ -1,12 +1,15 @@
 import { Doc } from "@effected/cli-kit";
 import { GlobPattern } from "@effected/glob";
 import type { BundleSet, RenderedDiagnostic, RepositoryFiles, RepositoryRun } from "@okfit/engine";
-import { lintsRepositoryFiles, repositoryFiles } from "@okfit/engine";
-import { Console, Effect, FileSystem, Path, Result } from "effect";
+import { TargetResolutionError, lintsRepositoryFiles, repositoryFiles } from "@okfit/engine";
+import { Console, Effect, FileSystem, Option, Path, Result } from "effect";
 import { annotationDir, displayRoot, humanDoc } from "../render/human.js";
 import { oneLine } from "../render/text.js";
 import type { ProjectSet } from "./bundle-set.js";
 import { usageError } from "./validate-usage.js";
+
+/** A path as a disk that finds it in any case and any Unicode form compares it. */
+const folded = (file: string): string => file.normalize("NFC").toLowerCase();
 
 /** What a `lint` run asks of the Markdown files outside every bundle, and what is left to ask of the bundles. */
 export interface RepositoryAsk {
@@ -16,14 +19,16 @@ export interface RepositoryAsk {
 	readonly targets: ReadonlyArray<string>;
 	/** Every target is a file outside the bundles, so no bundle is asked about. */
 	readonly only: boolean;
+	/** The project lints files outside its bundles and the run may take them in, so a target may name one. */
+	readonly scoped: boolean;
 }
 
 /**
  * Sorts the positional targets of `lint` into files the project lints outside its bundles (`[markdown] files`) and the rest.
  *
  * @remarks
- * A target is such a file when it is a path to one (absolute, or relative to `cwd`) or a glob, relative to `cwd`, that
- * matches one or more. A path wins over an id a bundle has of the same spelling. With no `files` in the config, or with
+ * A target is such a file when it is a path to one (absolute, or relative to `cwd`, in any spelling the disk finds it by)
+ * or a glob, relative to `cwd`, that matches one or more. A path wins over an id a bundle has of the same spelling. With no `files` in the config, or with
  * `--bundle`, nothing is listed and every target is the bundles'. A target that is neither, in a project that holds no
  * bundle to resolve it, is a usage error.
  *
@@ -31,8 +36,9 @@ export interface RepositoryAsk {
  */
 export const askRepository = (project: ProjectSet, targets: ReadonlyArray<string>, cwd: string) =>
 	Effect.gen(function* () {
-		const asOnly: RepositoryAsk = { targets, only: false };
-		if (project.named || !lintsRepositoryFiles(project.set)) return asOnly;
+		if (project.named || !lintsRepositoryFiles(project.set))
+			return { targets, only: false, scoped: false } satisfies RepositoryAsk;
+		const asOnly: RepositoryAsk = { targets, only: false, scoped: true };
 		const listed = yield* repositoryFiles(project.set);
 		if (targets.length === 0) return { ...asOnly, listed } satisfies RepositoryAsk;
 		const fs = yield* FileSystem.FileSystem;
@@ -44,14 +50,36 @@ export const askRepository = (project: ProjectSet, targets: ReadonlyArray<string
 		const files = new Set(listed.files);
 		const named = new Set<string>();
 		const rest: Array<string> = [];
+		const identity = (at: string) =>
+			fs.stat(at).pipe(
+				Effect.map(({ dev, ino }) => Option.map(ino, (inode) => `${dev}:${inode}`)),
+				Effect.orElseSucceed(() => Option.none<string>()),
+			);
+		/** The listed file a path is another spelling of: the disk may find a name in any case and any Unicode form. */
+		const respelled = (file: string) =>
+			Effect.gen(function* () {
+				const alike = listed.files.filter((one) => folded(one) === folded(file));
+				if (alike.length === 0) return [];
+				const wanted = Option.getOrUndefined(yield* identity(path.join(root, file)));
+				return wanted === undefined
+					? []
+					: yield* Effect.filter(alike, (one) =>
+							Effect.map(
+								identity(path.join(root, one)),
+								Option.exists((held) => held === wanted),
+							),
+						);
+			});
 		for (const target of targets) {
 			const file = slashed(path.relative(root, yield* real(path.resolve(cwd, target))));
-			const glob = GlobPattern.compileResult(target);
-			const found = files.has(file)
-				? [file]
-				: Result.isFailure(glob)
-					? []
-					: listed.files.filter((one) => glob.success.matches(slashed(path.relative(from, path.join(root, one)))));
+			const glob = GlobPattern.compileResult(target.replace(/^(?:\.\/+)+/, "").normalize("NFC"));
+			const spelled = files.has(file) ? [file] : yield* respelled(file);
+			const found =
+				spelled.length > 0 || Result.isFailure(glob)
+					? spelled
+					: listed.files.filter((one) =>
+							glob.success.matches(slashed(path.relative(from, path.join(root, one))).normalize("NFC")),
+						);
 			if (found.length === 0) rest.push(target);
 			for (const one of found) named.add(one);
 		}
@@ -62,11 +90,33 @@ export const askRepository = (project: ProjectSet, targets: ReadonlyArray<string
 		return named.size === 0
 			? asOnly
 			: ({
-					listed: { files: listed.files.filter((file) => named.has(file)), unread: [] },
+					listed: { ...listed, files: listed.files.filter((file) => named.has(file)) },
 					targets: rest,
 					only: rest.length === 0,
+					scoped: true,
 				} satisfies RepositoryAsk);
 	});
+
+/**
+ * Words the refusal of targets that are files of no bundle for a project that lints files outside its bundles: each is
+ * there, and the config does not take it in.
+ *
+ * @internal
+ */
+export const namingScope =
+	(ask: RepositoryAsk) =>
+	<A, E, R>(self: Effect.Effect<A, E | TargetResolutionError, R>) =>
+		Effect.catchIf(
+			self,
+			(error): error is TargetResolutionError =>
+				error instanceof TargetResolutionError &&
+				ask.scoped &&
+				error.failures.every(({ reason }) => reason === "outside-bundle"),
+			(error) =>
+				usageError(
+					`${error.failures.map(({ arg }) => arg).join(", ")}: in no bundle, and not among the files that [markdown] files, exclude and git leave in`,
+				),
+		);
 
 /** What a run found in the files outside the bundles, as a report shows it. */
 export interface RepositoryReport {

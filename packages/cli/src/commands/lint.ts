@@ -14,16 +14,17 @@ import {
 	runSet,
 } from "@okfit/engine";
 import { GitHistory } from "@okfit/profiles";
-import { Effect, Layer, Option, Schema } from "effect";
+import { Console, Effect, Layer, Option, Schema } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { bundleFlag, configFlag, noLocalFlag, verboseFlag } from "../internal/bundle-flag.js";
+import type { ProjectSet } from "../internal/bundle-set.js";
 import { noBundlesLine, printSources, resolveSet, selectSet, targetsAgree } from "../internal/bundle-set.js";
 import { Format, withFormat } from "../internal/format.js";
 import { checkCodes, fixLint, fixOutside } from "../internal/lint-fixes.js";
 import { printSetText } from "../internal/print-set.js";
 import { printJson } from "../internal/printJson.js";
 import { reportEnvelope, reportOf } from "../internal/report-set.js";
-import { askRepository } from "../internal/repository.js";
+import { askRepository, namingScope } from "../internal/repository.js";
 import { rootFlag } from "../internal/root.js";
 import { reportSecrets, requireSecretsFlag } from "../internal/secrets.js";
 import { usageError } from "../internal/validate-usage.js";
@@ -106,6 +107,17 @@ export const lintCommand = Command.make(
 			const now = yield* Now;
 			const distribution = yield* CurrentDistribution;
 
+			const asked = (project: ProjectSet) =>
+				Effect.gen(function* () {
+					const ask = yield* askRepository(project, input.targets, cwd);
+					// Before anything is written: with no bundle in the run nothing would be checked, and it would read as clean.
+					if (input.requireSecrets && ask.listed !== undefined && (ask.only || project.selected.length === 0))
+						return yield* usageError(
+							"--require-secrets needs a bundle in the run: the files outside the bundles are not checked for secrets",
+						);
+					return ask;
+				});
+
 			const linting = Effect.fnUntraced(function* (tier: RevalidateTier) {
 				const project = yield* resolveSet({
 					root: input.root,
@@ -116,7 +128,7 @@ export const lintCommand = Command.make(
 				});
 				const { set, selected } = project;
 				if (input.verbose) yield* printSources(set);
-				const ask = yield* askRepository(project, input.targets, cwd);
+				const ask = yield* asked(project);
 				const result = ask.only ? noBundleRun(set) : yield* runSet({ set, bundles: selected, now, tier });
 				yield* targetsAgree(project, ask.targets, cwd, result.runs);
 				const outside = ask.listed === undefined ? undefined : yield* lintRepository(set, ask.listed);
@@ -134,7 +146,7 @@ export const lintCommand = Command.make(
 				const project = yield* selectSet(resolved, set, { bundle: input.bundle, cwd, noLocal: input.noLocal });
 				yield* checkCodes(input.code, project.selected);
 				if (input.verbose) yield* printSources(set);
-				const ask = yield* askRepository(project, input.targets, cwd);
+				const ask = yield* asked(project);
 				const run = ask.only
 					? Effect.succeed(noBundleRun(set))
 					: runEntries(engine, cwd, project.selected, { now, tier });
@@ -143,7 +155,7 @@ export const lintCommand = Command.make(
 				const how = { set, codes: input.code, dryRun: input.dryRun, text: input.format !== "json" };
 				const { fixes, stale } = ask.only
 					? { fixes: { dry_run: input.dryRun, bundles: [] }, stale: false }
-					: yield* fixLint({ ...how, engine, result, targets: ask.targets, cwd, now, tier });
+					: yield* fixLint({ ...how, engine, result, targets: ask.targets, cwd, now, tier }).pipe(namingScope(ask));
 				const { listed } = ask;
 				const outsideFixes = listed === undefined ? undefined : yield* fixOutside({ ...how, listed });
 				return {
@@ -169,13 +181,15 @@ export const lintCommand = Command.make(
 					cwd,
 					withoutConformance: true,
 					outside,
-				});
+				}).pipe(namingScope(ask));
 				const code = yield* reportSecrets({
 					runs: result.runs,
 					bundles: found.collected.bundles,
 					required: input.requireSecrets,
 					code: found.code,
 				});
+				if (input.requireSecrets && outside !== undefined)
+					yield* Console.error("secrets: not checked in the files outside the bundles (okfit scans bundles only)");
 				const report = { ...found, code };
 
 				if (input.format === "json") {
