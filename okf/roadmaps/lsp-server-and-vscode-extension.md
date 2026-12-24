@@ -45,13 +45,15 @@ verified:
     at: 2026-11-24T22:21:07Z
   - by: human:spencer
     at: 2026-12-08T19:45:52Z
+  - by: human:spencer
+    at: 2026-12-24T16:11:06Z
 x-okfit-integrity:
   generated:
     body: 21a7648633400dde
   verified:
     by: human:spencer
-    at: 2026-12-08T19:45:52Z
-    content: 179f069aa7884b47
+    at: 2026-12-24T16:11:06Z
+    content: 1a135303e119d4f3
 ---
 
 # An @okfit/lsp language server and a VS Code extension over the shared engine

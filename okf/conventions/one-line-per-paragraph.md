@@ -16,11 +16,13 @@ x-okfit-integrity:
     body: 893a3992e6683436
   verified:
     by: human:spencer
-    at: 2026-12-24T02:23:13Z
-    content: ea0f2244e36965d1
+    at: 2026-12-24T16:11:06Z
+    content: 4df01bee59248163
 verified:
   - by: human:spencer
     at: 2026-12-24T02:23:13Z
+  - by: human:spencer
+    at: 2026-12-24T16:11:06Z
 ---
 
 # Every paragraph and list item is one source line

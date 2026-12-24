@@ -29,13 +29,15 @@ x-okfit-integrity:
     body: 524bbd09989fddad
   verified:
     by: human:spencer
-    at: 2026-12-23T07:54:14Z
-    content: 684e7dfedab3c1a2
+    at: 2026-12-24T16:11:06Z
+    content: 9758d6c2b0d3be1c
 verified:
   - by: human:spencer
     at: 2026-12-08T19:45:54Z
   - by: human:spencer
     at: 2026-12-23T07:54:14Z
+  - by: human:spencer
+    at: 2026-12-24T16:11:06Z
 ---
 
 # The language server keeps serving from the last good config, and the CLI and the MCP server fail on a config that does not load

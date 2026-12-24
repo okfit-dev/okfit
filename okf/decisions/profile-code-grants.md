@@ -30,11 +30,13 @@ x-okfit-integrity:
     body: f9bb138cb920e89b
   verified:
     by: human:spencer
-    at: 2026-12-23T07:54:14Z
-    content: 0fa01e1ba067930c
+    at: 2026-12-24T16:11:06Z
+    content: 7e77e5c1b25701c6
 verified:
   - by: human:spencer
     at: 2026-12-23T07:54:14Z
+  - by: human:spencer
+    at: 2026-12-24T16:11:06Z
 ---
 
 # Profile code also needs a grant the user made on this machine, and an agent cannot make one

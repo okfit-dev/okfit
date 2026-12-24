@@ -24,11 +24,13 @@ x-okfit-integrity:
     body: 744a799b104853c3
   verified:
     by: human:spencer
-    at: 2026-12-23T07:54:14Z
-    content: c2646173ee403119
+    at: 2026-12-24T16:11:06Z
+    content: c54b122738f7886e
 verified:
   - by: human:spencer
     at: 2026-12-23T07:54:14Z
+  - by: human:spencer
+    at: 2026-12-24T16:11:06Z
 ---
 
 # Profile code runs only where the consumer's own config lets it, and false wins
