@@ -103,7 +103,7 @@ const declaredBundle = (listed: readonly [Listed, ...ReadonlyArray<Listed>]): De
  * narrowest access any of them gives it and the reason of the one that does. A concept count comes from the bundle a session already holds, else from disk; nothing is warmed up. A
  * folder whose set does not resolve has no rows: its failure is a diagnostic on its config file.
  *
- * @public
+ * @internal
  */
 export const registerBundles = (
 	transport: LspTransportShape,

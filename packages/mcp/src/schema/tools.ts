@@ -254,9 +254,9 @@ export const ConceptNeighborsFound = Schema.Struct({
 /** @public */
 export type ConceptNeighborsFound = typeof ConceptNeighborsFound.Type;
 
-/** `concept_neighbors`' arguments: the bundle and the concept id. @public */
+/** `concept_neighbors`' arguments: the bundle and the concept id. @internal */
 export const ConceptNeighborsParams = Schema.Struct({ bundle: BundleParam, id: Schema.String });
-/** @public */
+/** @internal */
 export type ConceptNeighborsParams = typeof ConceptNeighborsParams.Type;
 
 /** `concept_neighbors`' result: the neighbours, `ConceptNotFound`, or the refusal when no one bundle can be chosen. @public */
@@ -322,9 +322,9 @@ export const StaleReportSuccess = ToolOutcome.envelope(
 /** @public */
 export type StaleReportSuccess = typeof StaleReportSuccess.Type;
 
-/** One unsaved document for `validate_bundle`: bundle-relative posix `path`, full `text`. @public */
+/** One unsaved document for `validate_bundle`: bundle-relative posix `path`, full `text`. @internal */
 export const ValidateBundleDocument = Schema.Struct({ path: Schema.String, text: Schema.String });
-/** @public */
+/** @internal */
 export type ValidateBundleDocument = typeof ValidateBundleDocument.Type;
 
 /**
@@ -354,13 +354,13 @@ export const ValidateBundleParams = Schema.Struct({
 /** @public */
 export type ValidateBundleParams = typeof ValidateBundleParams.Type;
 
-/** `validate_bundle`'s result: the CLI's JSON report, or the refusal when no one bundle can be chosen. @public */
+/** `validate_bundle`'s result: the CLI's JSON report, or the refusal when no one bundle can be chosen. @internal */
 export const ValidateBundleSuccess = ToolOutcome.envelope(JsonEnvelope, BundleRefusalMembers, {
 	identifier: "BundleRefusal",
 	// The success member is the CLI's JSON report, which carries no `ok`.
 	successWithoutOk: true,
 });
-/** @public */
+/** @internal */
 export type ValidateBundleSuccess = typeof ValidateBundleSuccess.Type;
 
 /** The longest `text` `lint_text` takes, in UTF-16 code units. @public */
@@ -448,7 +448,7 @@ export const ApplyMigrationFixesParams = Schema.Struct({
 /** @public */
 export type ApplyMigrationFixesParams = typeof ApplyMigrationFixesParams.Type;
 
-/** `apply_migration_fixes`' present result, the `ok: true` member: the CLI's `fixes` object (applied, refused, drifts, dry_run), flattened, naming the bundle it acted on. @public */
+/** `apply_migration_fixes`' present result, the `ok: true` member: the CLI's `fixes` object (applied, refused, drifts, dry_run), flattened, naming the bundle it acted on. @internal */
 export const ApplyMigrationFixesFound = Schema.Struct({
 	...ToolOutcome.ok,
 	bundle: Schema.String,
@@ -458,7 +458,7 @@ export const ApplyMigrationFixesFound = Schema.Struct({
 	target: Schema.String,
 	...JsonFixes.fields,
 });
-/** @public */
+/** @internal */
 export type ApplyMigrationFixesFound = typeof ApplyMigrationFixesFound.Type;
 
 /** `apply_migration_fixes`' result: the plan or write report, or the refusal when no one bundle can be chosen. @public */

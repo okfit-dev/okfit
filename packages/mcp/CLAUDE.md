@@ -28,7 +28,7 @@ src/
                                    serving means a broken boot, and logging it would
                                    leave a server that never answers; once serving,
                                    both policies log and keep going
-  index.ts                     -- programmatic barrel (ServerLayer, schemas, errors)
+  index.ts                     -- programmatic barrel: ServerLayer for an embedder, the tool schemas and errors for a client; everything else is @internal (__test__/index.test.ts pins it)
   version.ts                   -- MCP_VERSION, read from process.env.__PACKAGE_VERSION__, a
                                    build-time constant the bundler injects -- never a
                                    package.json import, which would report engine's version
@@ -86,7 +86,7 @@ src/
                                    BundleInvalid, NoBundles, ConflictingInputs): an `ok: false` envelope member
                                    of a tool's `success`, never `isError`
     bundleList.ts              -- bundleList: the engine's `bundleRows`, with another repository's words cleaned here, and its `securityStatus` as `security`
-    conceptRegistry.ts         -- ConceptRegistry and conceptRegistryLayer (@public: the toolkit and ConceptResources must share one
+    conceptRegistry.ts         -- ConceptRegistry and conceptRegistryLayer (the toolkit and ConceptResources must share one
                                    instance, which ServerLayer wires): the concept resources registered so far and `reconcile`, the one way
                                    to change them (a `McpResourceSet` that follows the own bundle in both directions)
     untrustedText.ts           -- untrustedLine (re-exported from the engine's `render/plainLine.ts`, a wrapper over the kit's `UntrustedText.line`; names and paths use `UntrustedText.verbatim` directly), bundleText (own text whole, mounted text flattened), unattributedLine (set-level text: one plain line, 2000), cleanEnvelopePaths, cleanFinding: every piece of text that

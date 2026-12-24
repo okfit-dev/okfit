@@ -83,7 +83,7 @@ const noBundleRun = (set: BundleSet): SetRunResult => ({ projectRoot: set.projec
  * With `--fix` the bundles run on an engine of the command's own, which the fixes are planned on (`fixLint`), and what is
  * reported is what remains after them.
  *
- * @public
+ * @internal
  */
 export const lintCommand = Command.make(
 	"lint",

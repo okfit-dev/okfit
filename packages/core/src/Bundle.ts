@@ -284,6 +284,8 @@ const parseMarkdown = (file: string, text: string): ParsedFile => {
 					"frontmatter-missing",
 					"warning",
 					"no frontmatter, so this file is not a concept and is skipped",
+					// The start of the file: where the frontmatter would be.
+					DiagnosticRange.fromOffset(text, 0, 0),
 				),
 			],
 		};

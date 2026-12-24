@@ -46,6 +46,18 @@ describe("describeNoBundles", () => {
 		);
 	});
 
+	it("names the default directory that is not there, when nothing declares a bundle or a set", () => {
+		const input = { patterns: [], checkouts: 0, absent: "okf" };
+		assert.strictEqual(
+			describeNoBundles({ ...input, config: undefined }),
+			"no bundles: this project declares none and has no okf directory",
+		);
+		assert.strictEqual(
+			describeNoBundles({ ...input, config: "okfit.toml" }),
+			"no bundles: okfit.toml declares none and the project has no okf directory",
+		);
+	});
+
 	it("falls back to the project when no config file was found", () => {
 		assert.strictEqual(
 			describeNoBundles({ config: undefined, patterns: [], checkouts: 0 }),

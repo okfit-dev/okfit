@@ -133,7 +133,7 @@ const publicationFlag = Flag.String("publication").pipe(
  * `reportFailures`; an unknown `--only` token never reaches this handler at all — it fails
  * at parse time, exit `64`.
  *
- * @public
+ * @internal
  */
 export const syncCommand = Command.make(
 	"sync",

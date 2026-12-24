@@ -30,7 +30,7 @@ export const cleanTags = (tags: ReadonlyArray<string>): string[] => [
  * (the names an agent passes back to the `list_concepts` filters) stripped of line breaks, controls, bidi and TAG
  * characters, whichever bundle it is in.
  *
- * @public
+ * @internal
  */
 export const toConceptSummary = (concept: LoadedConcept, signal: ConceptSignal, bundle?: string): ConceptSummary => {
 	const summary = engineSummary(concept, signal, bundle);

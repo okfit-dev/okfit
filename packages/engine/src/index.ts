@@ -182,6 +182,8 @@ export {
 export type { MigrationCode, MigrationFinding, MigrationFixKind } from "./migrate/findings.js";
 export type { ApplyMigrationFixesOptions, MigrationFixOptions, MigrationFixPlan } from "./migrate/fix.js";
 export { applyMigrationFixes, planMigrationFixes } from "./migrate/fix.js";
+export type { MigrationRefusal, MigrationRefusalCause } from "./migrate/refusals.js";
+export { migrationRefusalText } from "./migrate/refusals.js";
 export type { CheckoutDeclaration } from "./mounts/declare.js";
 export {
 	CheckoutConfigChangedError,

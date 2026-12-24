@@ -6,21 +6,36 @@ import { decodeConcept, frontmatterPathRange } from "../src/internal/frontmatter
 const OPTIONS = MarkdownParseOptions.make({ frontmatter: true });
 
 describe("internal/frontmatter", () => {
-	it.effect("TypeMissing yields a type-missing diagnostic with no range and no concept", () =>
-		Effect.gen(function* () {
-			const text = "---\ntitle: no type\n---\n\nBody\n";
-			const document = yield* MarkdownDocument.parse(text, OPTIONS);
-			const node = document.root.children[0] as Extract<
-				(typeof document.root.children)[number],
-				{ readonly type: "frontmatter" }
-			>;
-			const result = decodeConcept({ title: "no type" }, { file: "no-type.md", document, node });
-			assert.isTrue(Option.isNone(result.concept));
-			assert.deepStrictEqual(
-				result.diagnostics.map((d) => [d.code, d.severity, d.range]),
-				[["type-missing", "warning", undefined]],
-			);
-		}),
+	it.effect(
+		"TypeMissing yields no concept and a type-missing diagnostic over the frontmatter, or over a type that is no string",
+		() =>
+			Effect.gen(function* () {
+				const text = "---\ntitle: no type\n---\n\nBody\n";
+				const document = yield* MarkdownDocument.parse(text, OPTIONS);
+				const node = document.root.children[0] as Extract<
+					(typeof document.root.children)[number],
+					{ readonly type: "frontmatter" }
+				>;
+				const result = decodeConcept({ title: "no type" }, { file: "no-type.md", document, node });
+				assert.isTrue(Option.isNone(result.concept));
+				assert.deepStrictEqual(
+					result.diagnostics.map((d) => [d.code, d.severity]),
+					[["type-missing", "warning"]],
+				);
+				const at = result.diagnostics[0]?.range;
+				assert.isDefined(at);
+				assert.strictEqual(text.slice(at.offset, at.offset + at.length).includes("title: no type"), true);
+
+				const typed = "---\ntitle: a number\ntype: 5\n---\n\nBody\n";
+				const other = yield* MarkdownDocument.parse(typed, OPTIONS);
+				const numbered = decodeConcept(
+					{ title: "a number", type: 5 },
+					{ file: "typed.md", document: other, node: other.root.children[0] as typeof node },
+				);
+				const value = numbered.diagnostics[0]?.range;
+				assert.isDefined(value);
+				assert.deepStrictEqual([typed.slice(value.offset, value.offset + value.length), value.line], ["5", 2]);
+			}),
 	);
 	it.effect("a malformed optional key reports value-malformed at the yaml-shifted, D-14 file offset", () =>
 		Effect.gen(function* () {

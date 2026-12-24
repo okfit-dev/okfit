@@ -26,7 +26,7 @@ import { handleValidateBundle, validateBundle } from "./tools/validateBundle.js"
  * own order; `agents/okf-docs.md`'s `tools:` allowlist mirrors the read
  * tools.
  *
- * @public
+ * @internal
  */
 export const OkfitToolkit = Toolkit.make(
 	listBundles,
@@ -47,7 +47,7 @@ export const OkfitToolkit = Toolkit.make(
  * (`Digest`), and `validate_bundle`'s `generated-at-drift` lint (`Git`,
  * `GitHistory`), and the profile resolver config resolution names a bundle's profile through.
  *
- * @public
+ * @internal
  */
 export type ToolServices =
 	FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Digest.Digest | Git | GitHistory | ProfileResolver;
@@ -64,7 +64,7 @@ export type ToolServices =
  * plain `Layer.provide` no longer meets; these services are fixed for the
  * server's lifetime, so the build-time capture is the shape that fits.
  *
- * @public
+ * @internal
  */
 export const ToolsLayer = (projectRoot: string, distribution?: Distribution) =>
 	OkfitToolkit.toLayer(

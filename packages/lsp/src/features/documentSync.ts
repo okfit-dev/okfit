@@ -19,7 +19,7 @@ import type {
  * One document-sync notification, with its `file:` URI already converted to
  * an absolute path. `change` carries the whole document (Full sync).
  *
- * @public
+ * @internal
  */
 export type DocumentEvent =
 	| { readonly kind: "open"; readonly path: string; readonly text: string; readonly version: number }
@@ -53,7 +53,7 @@ const forPath = (
  * A `didChange` uses its last content change (Full sync sends exactly one
  * whole-document change); one with no content changes is ignored.
  *
- * @public
+ * @internal
  */
 export const registerDocumentSync = (
 	transport: LspTransportShape,

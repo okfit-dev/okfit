@@ -11,7 +11,7 @@ import { bundleList } from "../internal/bundleList.js";
  * `okf://bundles` — the same payload as `list_bundles`, as JSON text, computed on each read. The platform services are
  * captured once when the layer builds, as for {@link IndexResource}.
  *
- * @public
+ * @internal
  */
 export const BundlesResource = (
 	projectRoot: string,

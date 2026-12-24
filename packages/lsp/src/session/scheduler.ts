@@ -9,7 +9,7 @@ import { Cause, Context, Deferred, Effect, Fiber, Option, SynchronizedRef, Trace
  * `settle` lets a caller (tests, shutdown) wait for the debounced chain to
  * drain.
  *
- * @public
+ * @internal
  */
 export interface Scheduler {
 	/**
@@ -26,7 +26,7 @@ export interface Scheduler {
 /**
  * Constructor options for {@link makeScheduler}.
  *
- * @public
+ * @internal
  */
 export interface SchedulerOptions {
 	readonly delay: Duration.Input;
@@ -123,7 +123,7 @@ type State = Option.Option<Entry>;
  * interrupt actually lands, and its identity check makes the timing of that
  * landing irrelevant to correctness.
  *
- * @public
+ * @internal
  */
 export const makeScheduler = (options: SchedulerOptions): Effect.Effect<Scheduler, never, Scope.Scope> =>
 	Effect.gen(function* () {

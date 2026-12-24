@@ -4,7 +4,7 @@ import { McpStdio } from "@effected/mcp-kit";
 import { McpHarness } from "@effected/mcp-kit/testing";
 import { Bundle, LoadedBundle } from "@okfit/core";
 import { Deferred, Effect, Layer } from "effect";
-import { ConceptRegistry, conceptRegistryLayer } from "../src/index.js";
+import { ConceptRegistry, conceptRegistryLayer } from "../src/internal/conceptRegistry.js";
 import { copyFixtureProject } from "./utils/fixtureProject.js";
 import { PlatformLayer } from "./utils/harness.js";
 

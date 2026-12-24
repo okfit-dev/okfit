@@ -41,7 +41,7 @@ const watcherFor = (file: string) => {
 /**
  * What {@link makeProfileWatchers} answers.
  *
- * @public
+ * @internal
  */
 export interface ProfileWatchers {
 	/**
@@ -62,7 +62,7 @@ export interface ProfileWatchers {
  * path the engine already holds. The client's change events come back through the same `workspace/didChangeWatchedFiles`
  * notification the config files use, and the registry sends the ones on the engine's record to the engine.
  *
- * @public
+ * @internal
  */
 export const makeProfileWatchers = (
 	transport: LspTransportShape,

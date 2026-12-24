@@ -55,7 +55,7 @@ const humanMode = (name: string, mode: SyncResult["generated"], dryRun: boolean)
  * than three empty lists — an implementer choice within the fixed JSON
  * shape (§14 makes no ruling on the human half; this is cosmetic).
  *
- * @public
+ * @internal
  */
 export const humanSync = (result: SyncResult): ReadonlyArray<string> => {
 	const lines: Array<string> = [
@@ -80,7 +80,7 @@ export const humanSync = (result: SyncResult): ReadonlyArray<string> => {
  * #509: the one stderr line for a run that saw `generated.at` stamps or commit dates ahead of its clock; `undefined`
  * when it saw none. It says the clock may be behind and what sync does with such a stamp, never that it re-stamped one.
  *
- * @public
+ * @internal
  */
 export const humanClockWarning = (result: SyncResult): string | undefined => {
 	const behind = result.clockBehind;
@@ -92,7 +92,7 @@ export const humanClockWarning = (result: SyncResult): string | undefined => {
  * Human output for `okfit sync --publication`: one line per rendered source's
  * digest (or that its bundle is not mounted here), then whether the Publication file changed.
  *
- * @public
+ * @internal
  */
 export const humanPublication = (result: PublicationEnvelope, dryRun: boolean): ReadonlyArray<string> => [
 	`publication ${result.id}:`,
@@ -112,7 +112,7 @@ export const humanPublication = (result: PublicationEnvelope, dryRun: boolean): 
  * One line per source of a `sync --publication` run left alone because its bundle is not mounted here, for stderr. The
  * path comes from the Publication's file, so it goes through `oneLine`.
  *
- * @public
+ * @internal
  */
 export const publicationNotes = (result: PublicationEnvelope): ReadonlyArray<string> =>
 	result.digests

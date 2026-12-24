@@ -7,11 +7,11 @@ import { Effect, Option, Runtime, Schema } from "effect";
  * The three project-level config names `okfit` discovers (C-1), in the order
  * the wizard offers them; the first is the default (`CONFIG_RELATIVE_PATH`).
  *
- * @public
+ * @internal
  */
 export const INIT_CONFIG_LOCATIONS = [".config/okfit.toml", "okfit.toml", ".okfit.toml"] as const;
 
-/** One of {@link INIT_CONFIG_LOCATIONS}. @public */
+/** One of {@link INIT_CONFIG_LOCATIONS}. @internal */
 export type InitConfigLocation = (typeof INIT_CONFIG_LOCATIONS)[number];
 
 /**
@@ -19,7 +19,7 @@ export type InitConfigLocation = (typeof INIT_CONFIG_LOCATIONS)[number];
  * project-relative path: empty, absolute, the project root itself, or
  * escaping it. A usage error (exit 64).
  *
- * @public
+ * @internal
  */
 export class InitBundleDirError extends Schema.TaggedError<InitBundleDirError>()("InitBundleDirError", {
 	value: Schema.String,

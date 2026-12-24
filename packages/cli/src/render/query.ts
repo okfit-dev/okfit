@@ -10,7 +10,7 @@ import { Schema } from "effect";
  * `fresh` or `unknown` staleness appends nothing. `items` arrive already sorted
  * by id (`ConceptQuery.list`), so this never re-sorts.
  *
- * @public
+ * @internal
  */
 export const humanQueryList = (items: ReadonlyArray<ConceptSummary>): ReadonlyArray<string> =>
 	items.map((item) => {
@@ -19,7 +19,7 @@ export const humanQueryList = (items: ReadonlyArray<ConceptSummary>): ReadonlyAr
 		return `${item.id}  ${statusText(item)}  ${trust}  ${item.type}  ${item.title}`;
 	});
 
-/** The status as text: `unknown(<raw>)` for a status outside the vocabulary, else the status. @public */
+/** The status as text: `unknown(<raw>)` for a status outside the vocabulary, else the status. @internal */
 export const statusText = (summary: ConceptSummary): string =>
 	summary.status === "unknown" && summary.raw_status !== null ? `unknown(${summary.raw_status})` : summary.status;
 
@@ -34,7 +34,7 @@ const integrityLine = (summary: ConceptSummary, drift: TrustDrift | null): strin
 /**
  * `<N> concepts in <root>` (`1 concept` for one) — the one-line stderr summary.
  *
- * @public
+ * @internal
  */
 export const queryListSummary = (total: number, root: string): string =>
 	`${total} ${total === 1 ? "concept" : "concepts"} in ${root}`;
@@ -44,7 +44,7 @@ export const queryListSummary = (total: number, root: string): string =>
  * the JSON carries: `fresh`, `stale`, `unknown` or `malformed`), one `verified:`
  * line per attestation, then the outgoing links.
  *
- * @public
+ * @internal
  */
 export const humanQueryGet = (input: {
 	readonly summary: ConceptSummary;
@@ -80,7 +80,7 @@ export const humanQueryGet = (input: {
 /**
  * `outgoing:` then `incoming:`, each a list of `->`/`<-` lines or `(none)`.
  *
- * @public
+ * @internal
  */
 export const humanQueryNeighbors = (input: {
 	readonly outgoing: ReadonlyArray<QueryNeighbor>;

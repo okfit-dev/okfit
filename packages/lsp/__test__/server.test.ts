@@ -23,7 +23,7 @@ describe("serve", () => {
 				changeNotifications: true,
 			});
 			assert.deepStrictEqual(result.capabilities.codeActionProvider, {
-				codeActionKinds: ["quickfix", "source.fixAll.okfit", "okfit.status", "okfit.verify"],
+				codeActionKinds: ["quickfix", "source.fixAll.okfit", "source.okfit.migrate", "okfit.status", "okfit.verify"],
 			});
 			assert.deepStrictEqual(result.capabilities.executeCommandProvider, {
 				commands: [
@@ -33,6 +33,7 @@ describe("serve", () => {
 					"okfit.lsp.revalidate",
 					"okfit.lsp.refresh",
 					"okfit.lsp.applyMigrationFix",
+					"okfit.lsp.applyMigrationFixes",
 				],
 			});
 			assert.strictEqual(result.capabilities.inlayHintProvider, true);

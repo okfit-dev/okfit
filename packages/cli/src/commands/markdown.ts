@@ -10,7 +10,7 @@ const pathArg = Argument.File("path").pipe(
  * `okfit markdown import <path>`: the one place okfit reads a markdownlint options file. The engine makes every character
  * of the text it prints a visible one, so it goes out as it is: a cleaner here would change what the TOML says.
  *
- * @public
+ * @internal
  */
 export const markdownImportCommand = Command.make("import", { path: pathArg }, ({ path }) =>
 	importMarkdownlint(path).pipe(Effect.flatMap((toml) => Console.log(toml.trimEnd()))),
@@ -25,7 +25,7 @@ export const markdownImportCommand = Command.make("import", { path: pathArg }, (
 /**
  * `okfit markdown`: a group with no handler of its own, so bare it prints its help.
  *
- * @public
+ * @internal
  */
 export const markdownCommand = Command.make("markdown", {}).pipe(
 	Command.withDescription("Move a project's Markdown rules to okfit."),

@@ -48,7 +48,7 @@ const DESCRIPTION =
  * `ChildProcessSpawner` `@okfit/engine`'s `OkfitPlatform` supplies, which
  * also merges `NodeCrypto.layerDigest` beside `NodeServices.layer`.
  *
- * @public
+ * @internal
  */
 export const validateBundle = Tool.make("validate_bundle", {
 	description: DESCRIPTION,
@@ -114,7 +114,7 @@ export const runRefusal = (set: BundleSet) => (cause: RevalidateError) => {
  * findings of the set itself (a tracked local config, a checkout that could not be resolved) are left out, as for `okfit
  * validate --bundle`; with no bundle named, or with `all`, they are reported, as `okfit validate` does.
  *
- * @public
+ * @internal
  */
 export const handleValidateBundle = (projectRoot: string, params: ValidateBundleParams, distribution?: Distribution) =>
 	Effect.gen(function* () {

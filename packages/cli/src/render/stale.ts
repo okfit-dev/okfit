@@ -7,7 +7,7 @@ import type { MalformedStaleItem, StaleItem } from "@okfit/engine";
  * `items` is `StaleEnvelope`'s own `items` array — already sorted by id
  * (`Derive.staleReport`) — so this renderer never re-sorts.
  *
- * @public
+ * @internal
  */
 export const humanStale = (items: ReadonlyArray<StaleItem>): ReadonlyArray<string> =>
 	items.map((item) => `${item.id}  ${item.stale_after}  (${item.days_past} days past)`);
@@ -17,7 +17,7 @@ export const humanStale = (items: ReadonlyArray<StaleItem>): ReadonlyArray<strin
  * link to its concept file (`<root>/<id>.md`) when `root`, the absolute bundle
  * root, is given. Plain output is byte-identical to `humanStale(items).join("\n")`.
  *
- * @public
+ * @internal
  */
 export const humanStaleDoc = (items: ReadonlyArray<StaleItem>, options?: { readonly root?: string }): Document =>
 	items.map((item) =>
@@ -36,7 +36,7 @@ export const humanStaleDoc = (items: ReadonlyArray<StaleItem>, options?: { reado
  * `<N> stale concepts of <M> in <root>` — the one-line stderr summary, with `, <K> malformed` appended when
  * `malformed` (the count of unreadable `stale_after` values) is above zero.
  *
- * @public
+ * @internal
  */
 export const staleSummary = (stale: number, concepts: number, root: string, malformed = 0): string =>
 	`${stale} stale concepts of ${concepts} in ${root}${malformed > 0 ? `, ${malformed} malformed` : ""}`;
@@ -45,7 +45,7 @@ export const staleSummary = (stale: number, concepts: number, root: string, malf
  * The malformed block (OKF 0.3 section 5.5): a `malformed stale_after:` heading, then one
  * `<id>  <raw>` line per concept whose `stale_after` cannot be read. Empty when there are none.
  *
- * @public
+ * @internal
  */
 export const humanMalformed = (items: ReadonlyArray<MalformedStaleItem>): ReadonlyArray<string> =>
 	items.length === 0 ? [] : ["malformed stale_after:", ...items.map((item) => `${item.id}  ${item.stale_after}`)];

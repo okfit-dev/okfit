@@ -32,7 +32,7 @@ const dryRunFlag = Flag.Boolean("dry-run").pipe(
 /**
  * `okfit new <type> [--set name=value]... [--bundle <name>] [--root <dir>] [--config <file>] [--dry-run] [--format human|json]`.
  *
- * @public
+ * @internal
  */
 export const newCommand = Command.make(
 	"new",

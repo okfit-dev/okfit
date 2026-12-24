@@ -44,6 +44,12 @@
 			"code": "frontmatter-missing",
 			"severity": "warning",
 			"message": "no frontmatter, so this file is not a concept and is skipped",
+			"range": {
+				"offset": 0,
+				"length": 0,
+				"line": 0,
+				"character": 0
+			},
 			"bundle": "okf"
 		},
 		{
@@ -234,6 +240,12 @@
 			"code": "frontmatter-missing",
 			"severity": "warning",
 			"message": "no frontmatter, so this file is not a concept and is skipped",
+			"range": {
+				"offset": 0,
+				"length": 0,
+				"line": 0,
+				"character": 0
+			},
 			"bundle": "okf"
 		},
 		{
@@ -410,6 +422,12 @@
 			"code": "frontmatter-missing",
 			"severity": "warning",
 			"message": "no frontmatter, so this file is not a concept and is skipped",
+			"range": {
+				"offset": 0,
+				"length": 0,
+				"line": 0,
+				"character": 0
+			},
 			"bundle": "okf"
 		},
 		{

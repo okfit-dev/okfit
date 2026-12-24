@@ -4,7 +4,7 @@ import { Effect, Fiber, Scope } from "effect";
 /**
  * Gathers the paths of a burst of file-change events and hands them over once, after the burst has been quiet.
  *
- * @public
+ * @internal
  */
 export interface Coalescer {
 	/** Adds `paths` to what is pending and restarts the quiet period. */
@@ -23,7 +23,7 @@ export interface Coalescer {
  * start of the next burst. A burst still gathering when the scope ends is not delivered; `discard` drops it earlier. An offer that arrives while the quiet period is running restarts it, so a burst that never
  * quiets is not delivered until it does.
  *
- * @public
+ * @internal
  */
 export const makeCoalescer = (
 	quiet: Duration.Input,

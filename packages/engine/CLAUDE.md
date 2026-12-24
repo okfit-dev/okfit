@@ -428,6 +428,8 @@ src/
                                 `readsOlderThan` (`@internal`, not in the barrel): whether a bundle reads as older
                                 than a target (equals `OkfVersion.legacyFallbacks` for 0.3; an unparsable declaration
                                 reads as current)
+    refusals.ts             -- MigrationRefusal, MigrationRefusalCause (why a fix was refused, as data), migrationRefusalText: the reason
+                                without the CLI's flags, for the editor and MCP; `reason` itself is what the CLI prints
     fix.ts                  -- MigrationFixOptions, ApplyMigrationFixesOptions, MigrationFixPlan, planMigrationFixes, applyMigrationFixes: the two safe
                                 fixes (declare `okf_version`, root a root-fallback-only reference); plan reads the root
                                 `index.md` itself and the non-concept Markdown (`readMarkdownSources`), writes nothing; apply writes atomically after the whole plan; the version

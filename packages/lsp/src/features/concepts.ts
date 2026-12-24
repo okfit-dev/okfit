@@ -149,7 +149,7 @@ const bundleSummary = (handle: SessionHandle, now: DateTime.Utc): Effect.Effect<
  * arrived gets a fresh warm-up attempt instead of being permanently skipped by
  * the guard below.
  *
- * @public
+ * @internal
  */
 export interface ConceptsFeature {
 	/** Clears `root` from the warmed-roots set, if present; a no-op otherwise. */
@@ -180,7 +180,7 @@ export interface ConceptsFeature {
  * bundle are sorted by type, then title, then id; bundles are sorted by
  * root.
  *
- * @public
+ * @internal
  */
 export const registerConcepts = (
 	transport: LspTransportShape,
@@ -239,7 +239,7 @@ export const registerConcepts = (
  * already-published diagnostics, and from `onSetChanged`, with the workspace
  * folder as `root`.
  *
- * @public
+ * @internal
  */
 export const notifyBundleChanged = (
 	transport: LspTransportShape,

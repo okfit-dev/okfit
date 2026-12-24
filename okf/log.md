@@ -51,6 +51,8 @@
 * Updated A profile is a manifest plus an optional module that gets okfit's runtime as an argument
 * Updated Repository resources are classified by where they resolve
 * Updated Telemetry export at the three entry points
+* Updated A missing mount is not mounted, never an error, and a set with no bundle of its own has no bundle to serve
+* Updated Migration to a newer OKF version is a report on validate, with two safe fixes
 
 ## 2026-12-23
 

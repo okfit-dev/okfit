@@ -19,12 +19,13 @@ src/
                      build-time constant the bundler injects -- never a
                      package.json import
   errors.ts      -- LspError: the one failure a request handler may return
-  index.ts       -- public barrel for embedders: the transport seam, serve,
-                     the registry, the register* features, the diagnostics
-                     publisher and feature, SYMBOL_KIND_OBJECT and the
-                     convert helpers; implementation helpers (locate.ts,
-                     renderHover, documents.ts) are @internal and tests
-                     import them from their src/ paths
+  index.ts       -- public barrel: the transport seam and serve for an
+                     embedder, and the names and shapes of the okfit
+                     requests, notifications and commands for a client
+                     (__test__/index.test.ts pins it). The registry, the
+                     register* features, the publishers and the convert
+                     helpers are @internal; tests import them from their
+                     src/ paths
   internal/
     paths.ts       -- isUnder(root, path): whether path is root itself or
                       under it; holdingRoot and respellUnder: the spelling of a
@@ -85,7 +86,7 @@ src/
                        WorkspaceSymbol*, SymbolInformation, ...) plus the
                        numeric constant SYMBOL_KIND_OBJECT (19, SymbolKind.Object)
   session/
-    documents.ts    -- OpenDocument, OpenDocuments (@public: the read-only
+    documents.ts    -- OpenDocument, OpenDocuments (the read-only
                        get(path) view code actions and commands compute
                        edits against); DocumentMemoryShape,
                        makeDocumentMemory (@internal, not in the barrel): a
@@ -323,7 +324,7 @@ src/
                        executeCommand, RevalidateResult (see Commands below)
     inlayHints.ts   -- registerInlayHints(transport, registry, documents):
                        textDocument/inlayHint; the pure hintsFor(concept, now)
-                       (@public, tested without a harness) (see Inlay hints
+                       (tested without a harness) (see Inlay hints
                        below)
 ```
 
@@ -699,7 +700,7 @@ The action set, in order, after any migration quick fix:
   only when the client sent `textDocument.codeAction.disabledSupport: true`.
   `serve` reads it once in `onInitialize` into `capabilityBox` and passes
   `{ disabledSupport: () => capabilityBox.disabledSupport }` as
-  `registerCodeActions`'s `CodeActionOptions` (`@public`, barrel). With the
+  `registerCodeActions`'s `CodeActionOptions`. With the
   actor resolved, the `okfit.verify` kind offered and no Re-verify quick fix
   offered, an unknown status (`UnknownStatusCannotBeVerified`)
   or a `NotCurrent` failure from `verifiedTextEdits` (stable) or
@@ -731,7 +732,7 @@ re-checks through `writeRefusal` before it computes an edit.
 ## Commands
 
 `registerCommands` (`src/features/commands.ts`) wires `workspace/
-executeCommand` onto the transport for the six ids `features/names.ts`'s
+executeCommand` onto the transport for the seven ids `features/names.ts`'s
 `OKFIT_COMMANDS` advertises. The ids live under `okfit.lsp.` on purpose:
 `vscode-languageclient` registers every advertised id as a VS Code command,
 so an id a client extension also contributes (the okfit extension's own
@@ -778,7 +779,7 @@ naming it (`-32601`).
   revalidate and settles it (`RootSession.planMigration` loads its own bundle
   afresh through the overlay, so it does not depend on that revalidate), then
   plans that one file and kind over the open buffers. The command runs one at a
-  time per server, from that revalidate through the client's applyEdit answer. A refusal for the file fails with the engine's own text (a link out
+  time per server, from that revalidate through the client's applyEdit answer. A refusal for the file fails with the engine's reason through `migrationRefusalText`, which names no CLI flag (a link out
   of the bundle, a file changed since the load, the version fix withheld while a
   root-only reference remains), "nothing left to fix" fails when the plan has no
   edit, and a bundle that already reads as OKF 0.3 fails "the bundle already
@@ -790,7 +791,7 @@ naming it (`-32601`).
   footing, so a BOM is neither covered nor doubled. The quick fix is offered in
   any bundle file, a concept or not, and a concept whose integrity is `current`
   gets `(then re-verify)` in the title, since rooting a link changes content a
-  human verified. There is no bundle-wide action: it is per file.
+  human verified. It is per file; the bundle-wide one is `applyMigrationFixes`, below.
   The editor applies only the plan-time guards: the client performs the write,
   so the engine's write-time recheck does not run. An open buffer is protected
   by the versioned edit (a stale version is refused by the client). An unopened
@@ -798,6 +799,7 @@ naming it (`-32601`).
   planning and refuses with "the file changed on disk while the fix was planned;
   try again" if it differs from the text the plan used. The version fix is
   refused at plan time until every path fix has landed.
+- **`okfit.lsp.applyMigrationFixes`** -- args `[uri]`, any file of the bundle. Every safe fix of the bundle as one `workspace/applyEdit`, the version's entry last, in the same one-at-a-time line. Behind the source action of kind `source.okfit.migrate` (`migrateBundleActions` in `actions.ts`), offered only when `context.only` names it. Each planned file goes through `fileRefusal` first (one held file stops the run, as `guardFiles` does in the engine), then its buffer or disk text must equal the plan's `before`; a file that differs is left out and the version with it. What was left out goes to `window/showMessage`; with nothing to send the command fails with those reasons.
 - **`okfit.lsp.revalidate`** -- args `[rootUri?]`, an optional single-string
   tuple (`Schema.Tuple([Schema.optionalKey(Schema.String)])`) so the client
   may send `[]` or omit `arguments` entirely. `rootUri` present: schedules a
@@ -835,7 +837,7 @@ unloaded bundle, a non-`file:` URI, or a path outside every bundle root all
 answer `[]`, never a hang.
 
 Up to two hints per concept, both computed by the pure `hintsFor(concept,
-now)` (`@public`, exported from the barrel, tested with no harness) before
+now)` (tested with no harness) before
 either is positioned against a document:
 
 - A trust/staleness hint, labeled `unverified`, `machine-confirmed`, or

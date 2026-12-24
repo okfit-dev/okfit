@@ -118,7 +118,7 @@ const OutcomeRow = Schema.Struct({
  * does next: `submit`, `drop`, `settle` or `none`) and the keys of its own kind) and the checkout's `behind`, `pin_drift`, `on_followed`, `conflicted`, `saved`, `unapplied`, `leftover` and
  * `overwritten_generated`; a refused row carries `code`. Never a free-form message.
  *
- * @public
+ * @internal
  */
 export const SettleRow = Schema.Struct({
 	checkout: Schema.String,
@@ -134,19 +134,19 @@ export const SettleRow = Schema.Struct({
 	leftover: Schema.optionalKey(Schema.Array(Schema.String)),
 	overwritten_generated: Schema.optionalKey(Schema.Array(Schema.String)),
 });
-/** @public */
+/** @internal */
 export type SettleRow = typeof SettleRow.Type;
 
 /**
  * The document of `okfit bundles settle --format json`.
  *
- * @public
+ * @internal
  */
 export const SettleEnvelope = Schema.Struct({
 	schema: Schema.Literal("okfit.bundles.settle/1"),
 	checkouts: Schema.Array(SettleRow),
 });
-/** @public */
+/** @internal */
 export type SettleEnvelope = typeof SettleEnvelope.Type;
 
 const outcomeRow = (outcome: SettleOutcome, at: Placed): typeof OutcomeRow.Type => {
@@ -217,7 +217,7 @@ const rowOf = (report: SettleReport, view: SettleView): SettleRow => {
 /**
  * The JSON document for a run's reports.
  *
- * @public
+ * @internal
  */
 export const settleEnvelope = (reports: ReadonlyArray<SettleReport>, view: SettleView = {}): SettleEnvelope => ({
 	schema: "okfit.bundles.settle/1",
@@ -229,7 +229,7 @@ export const settleEnvelope = (reports: ReadonlyArray<SettleReport>, view: Settl
  * or a failed step (a `--drop` that matched nothing included), else `0`: landed, repaired, requeued, waiting,
  * withdrawn, needs-foreground, dropped, busy, and nothing in flight.
  *
- * @public
+ * @internal
  */
 export const settleExitCode = (reports: ReadonlyArray<SettleReport>): 0 | 1 | 64 => {
 	if (reports.some((report) => report._tag === "Refused")) return 64;
@@ -460,7 +460,7 @@ const humanReport = (report: SettleReport, view: SettleView): HumanSettle => {
  * The human lines of a run: okfit's own text on `stdout` (one line per outcome, then the checkout's own notes), and the
  * diagnostic detail of a failed step or a refusal on `stderr`. No report is "nothing in flight".
  *
- * @public
+ * @internal
  */
 export const humanSettle = (reports: ReadonlyArray<SettleReport>, view: SettleView = {}): HumanSettle => {
 	if (reports.length === 0) return { stdout: ["nothing in flight"], stderr: [] };
@@ -476,7 +476,7 @@ export const humanSettle = (reports: ReadonlyArray<SettleReport>, view: SettleVi
  * replaced. `outside`, only when there is one, lists the conflict paths the submit no longer waits for, since they lead
  * out of the checkout.
  *
- * @public
+ * @internal
  */
 export const SettledStep = Schema.Struct({
 	landed: Schema.Array(Schema.Struct({ topic: Schema.String, pr: Schema.Number })),
@@ -488,13 +488,13 @@ export const SettledStep = Schema.Struct({
 	overwritten_generated: Schema.optionalKey(Schema.Array(Schema.String)),
 	outside: Schema.optionalKey(Schema.Array(Schema.String)),
 });
-/** @public */
+/** @internal */
 export type SettledStep = typeof SettledStep.Type;
 
 /**
  * The `settled` object of a submit row: the settle step's notes through the settle report's own checks.
  *
- * @public
+ * @internal
  */
 export const settledStepRow = (checkout: string, step: SubmitSettled, view: SettleView = {}): SettledStep => {
 	const { path, patch } = placed(view, checkout);
@@ -530,7 +530,7 @@ const outsideLines = (checkout: string, outside: ReadonlyArray<string>, view: Se
  * replaced generated files lists, and last the conflict paths the submit no longer waits for because they lead out of
  * the checkout.
  *
- * @public
+ * @internal
  */
 export const settledStepLines = (
 	checkout: string,

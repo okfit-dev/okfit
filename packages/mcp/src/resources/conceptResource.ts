@@ -40,7 +40,7 @@ import { loadOwnContext } from "../internal/servedSet.js";
  * `{ contents: [{ uri, text }] }` with no `mimeType`, and the declared `mimeType` only documents the resource in
  * `resources/list`.
  *
- * @public
+ * @internal
  */
 export const ConceptResources = (
 	projectRoot: string,

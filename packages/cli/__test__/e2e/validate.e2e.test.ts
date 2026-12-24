@@ -19,8 +19,9 @@ import { chmod, mkdir, readFile, symlink, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { Bundle, ConceptId } from "@okfit/core";
+import { JsonEnvelope } from "@okfit/engine";
 import { Derivation } from "@okfit/profiles";
-import { Effect, Option } from "effect";
+import { Effect, Option, Schema } from "effect";
 import {
 	NON_CONCEPT_LINKS_PROJECT,
 	UNDECLARED_PROJECT,
@@ -87,6 +88,85 @@ describe("okfit validate: clean bundle", () => {
 
 			assertNoStateFiles(sandbox.env);
 		}).pipe(Effect.provide(TestPlatform)),
+	);
+});
+
+describe("okfit validate: what a CI job over any repository relies on (#744)", () => {
+	const inRepository = (seed: Record<string, string>, args: ReadonlyArray<string>) =>
+		Effect.gen(function* () {
+			const sandbox = yield* Effect.promise(() => makeSandbox());
+			yield* Effect.promise(() => writeSeedInto(sandbox.cwd, { "README.md": "# Tool\n", ...seed }));
+			return yield* runOkfit(["validate", ...args], sandbox);
+		}).pipe(Effect.provide(TestPlatform));
+	const report = (stdout: string) => Schema.decodeUnknownSync(JsonEnvelope)(JSON.parse(stdout));
+
+	for (const [name, seed, says] of [
+		["no config", {}, "no bundles: this project declares none and has no okf directory\n"],
+		[
+			"a config that names no bundle",
+			{ "okfit.toml": '[lint]\nbroken_links = "error"\n' },
+			"no bundles: okfit.toml declares none and the project has no okf directory\n",
+		],
+	] as const) {
+		it.effect(`a repository with no bundle and ${name} exits 0, says so, and reports an empty bundle list`, () =>
+			Effect.gen(function* () {
+				const human = yield* inRepository(seed, []);
+				assert.strictEqual(human.exitCode, 0, human.stderr);
+				assert.strictEqual(human.stdout, says);
+				const json = yield* inRepository(seed, ["--format", "json"]);
+				assert.strictEqual(json.exitCode, 0, json.stderr);
+				const envelope = report(json.stdout);
+				assert.deepStrictEqual([envelope.exit_code, envelope.bundles, envelope.diagnostics], [0, [], []]);
+			}),
+		);
+	}
+
+	for (const [name, seed, args] of [
+		["a declared bundle", { "okfit.toml": CONFIG_TOML }, []],
+		["a file where the default bundle belongs", { okf: "not a directory\n" }, []],
+		["a target", {}, ["README.md"]],
+		["--bundle", {}, ["--bundle", "okf"]],
+		["--fix", {}, ["--target", "0.3", "--fix"]],
+	] as const) {
+		it.effect(`control: ${name} still fails when the bundle is not there`, () =>
+			Effect.gen(function* () {
+				const result = yield* inRepository(seed, args);
+				assert.strictEqual(result.exitCode, 3, result.stdout);
+				assert.include(result.stderr, "is not a directory");
+			}),
+		);
+	}
+
+	it.effect("each finding about a file that is there names the file and a line and column in it", () =>
+		Effect.gen(function* () {
+			const { stdout } = yield* inRepository(
+				{
+					"okfit.toml": CONFIG_TOML,
+					"okf/index.md": "# Index\n",
+					"okf/plain.md": "# Plain\n",
+					"okf/typeless.md": "---\ntitle: Typeless\ntype: ''\n---\n\n# Typeless\n",
+					"okf/odd.md": "---\ntype: Oddity\n---\n\n# Odd\n\n[gone](./gone.md)\n",
+					"okf/open.md": "---\ntype: Concept\n",
+					"okf/sub/note.md": "---\ntype: Concept\n---\n\n# Note\n",
+				},
+				["--format", "json"],
+			);
+			const { diagnostics } = report(stdout);
+			const placed = (code: string) =>
+				diagnostics.filter((d) => d.code === code).map(({ file, range }) => [file, range?.line, range?.character]);
+			assert.deepStrictEqual(placed("frontmatter-missing"), [["plain.md", 0, 0]]);
+			assert.deepStrictEqual(placed("type-missing"), [["typeless.md", 2, 6]]);
+			assert.deepStrictEqual(placed("broken-links"), [["odd.md", 6, 0]]);
+			assert.deepStrictEqual(placed("frontmatter-unclosed"), [["open.md", 0, 0]]);
+			// The ones with no place: a file that is not there, and a finding about the bundle and no file of it.
+			assert.deepStrictEqual(
+				diagnostics.filter((d) => d.range === undefined).map(({ file, code }) => [file, code]),
+				[
+					["", "software-project/project-missing"],
+					["sub/index.md", "missing-index"],
+				],
+			);
+		}),
 	);
 });
 

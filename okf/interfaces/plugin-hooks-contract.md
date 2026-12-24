@@ -7,7 +7,7 @@ resource: ../../plugin/pluginfinity.config.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T06:39:47Z
+  at: 2026-12-24T18:14:57Z
 tags:
   - architecture
 verified:
@@ -47,7 +47,7 @@ verified:
     at: 2026-12-24T16:11:06Z
 x-okfit-integrity:
   generated:
-    body: 5d59d00d8ba6bf57
+    body: e9a15d168b815537
   verified:
     by: human:spencer
     at: 2026-12-24T16:11:06Z
@@ -106,7 +106,7 @@ checkouts, declared bundles, types, index, tags):
    `concept_neighbors` over opening files, with a clause that a project with several
    bundles calls `list_bundles` first and passes `bundle`, and `okf://index` as the
    bundle's map; after editing, `validate_bundle`; `stale_report` for what needs
-   re-verifying, and only a human verifies. It names the server (`mcp`) once and
+   re-verifying, and only a human verifies. Each of those steps also names the CLI command that stands in for its tool (`okfit context --format json`, `okfit query list|get|neighbors`, `okfit validate`, `okfit stale`), because a subagent with a `tools:` list reaches only the MCP tools the list names. It names the server (`mcp`) once and
    gives this host's spelling of a tool name, read from the pluginfinity hook
    library's `hook_tool_prefix` (Claude Code `mcp__plugin_okfit_mcp__<tool>`,
    Copilot `mcp-<tool>`), so the sentence is true on both builds, and says the

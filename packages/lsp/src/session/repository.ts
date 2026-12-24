@@ -33,7 +33,7 @@ import { makeScheduler } from "./scheduler.js";
 /**
  * One open document outside every bundle that the project lints.
  *
- * @public
+ * @internal
  */
 export interface RepositoryDocument extends OpenDocument {
 	/** Relative to the project root. */
@@ -46,7 +46,7 @@ export interface RepositoryDocument extends OpenDocument {
  * The open documents that no bundle holds. A document the project does not lint, which is every one when its config has no
  * `[markdown] files`, is known here by its text alone: nothing is asked or published for it.
  *
- * @public
+ * @internal
  */
 export interface RepositoryDocuments {
 	/** A workspace folder's set was resolved: it says which documents the project lints, and by what config. */
@@ -93,7 +93,7 @@ interface Held {
  * resolved, and only while a document is open that the config's globs select. A keystroke judges the buffer and asks
  * nothing. Work is debounced as a bundle's is, on one scheduler. Closing the scope interrupts it.
  *
- * @public
+ * @internal
  */
 export const makeRepositoryDocuments = (
 	transport: LspTransportShape,

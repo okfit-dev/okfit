@@ -5,7 +5,7 @@ import { oneLine } from "../render/text.js";
  * `okfit validate` was given a flag combination or value it refuses: a `--target` other than the OKF version this
  * okfit implements, or `--fix`, `--only` or `--dry-run` without what they need. A usage error (exit 64).
  *
- * @public
+ * @internal
  */
 export class ValidateUsageError extends Schema.TaggedError<ValidateUsageError>()("ValidateUsageError", {
 	reason: Schema.String,

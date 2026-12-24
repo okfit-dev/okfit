@@ -35,7 +35,7 @@ const DESCRIPTION =
  * the handler needs are captured once when `ToolsLayer` builds instead
  * (`toolkit.ts`), so the handler's own requirement channel is `never`.
  *
- * @public
+ * @internal
  */
 export const listConcepts = Tool.make("list_concepts", {
 	description: DESCRIPTION,
@@ -115,7 +115,7 @@ const declaredKey = (
 	);
 };
 
-/** @public */
+/** @internal */
 export const handleListConcepts = (projectRoot: string, params: ListConceptsParams) =>
 	Effect.gen(function* () {
 		const ctx = yield* loadContext(projectRoot, params.bundle);

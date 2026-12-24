@@ -63,7 +63,7 @@ import { conceptAtPath } from "./locate.js";
  * `FrontmatterEdits` cannot splice, `key`/`shape` as it reports them) plus a
  * fatally unparseable frontmatter YAML document (`shape: "yaml-parse-error"`).
  *
- * @public
+ * @internal
  */
 export type EditFailure =
 	| { readonly _tag: "NotAConcept" }
@@ -115,7 +115,7 @@ export const conceptSnapshot = (
  * and the frontmatter facts the action set and the `verified` guards read --
  * all taken from that same text.
  *
- * @public
+ * @internal
  */
 export interface EditTarget {
 	/** The owning session: its `folder` is the actor-resolution cwd, and its identity keys a per-session cache. */
@@ -148,7 +148,7 @@ export interface EditTarget {
  * `Concept.isAbsent` and only the vocabulary mapping is local; `__test__/features/edits.test.ts` runs both over
  * one table.
  *
- * @public
+ * @internal
  */
 export const derivedStatusOf = (raw: unknown): DerivedStatus => {
 	if (Schema.is(Status)(raw)) return raw;
@@ -171,7 +171,7 @@ const field = (value: unknown, key: string): unknown =>
  * current text has no frontmatter block or unparseable frontmatter YAML
  * (mid-edit, say -- no edit could be spliced into it either).
  *
- * @public
+ * @internal
  */
 export const editTarget = (
 	registry: SessionRegistryShape,
@@ -276,7 +276,7 @@ export const toBufferEdits = (
  * `status`, or `EditFailure` when its `status` shape is one
  * `FrontmatterEdits.status` cannot splice.
  *
- * @public
+ * @internal
  */
 export const statusTextEdits = (
 	target: EditTarget,
@@ -368,7 +368,7 @@ const notCurrent = (target: EditTarget, now: DateTime.Utc): EditFailure | undefi
  * rules, not the single-concept `okfit verify <id>`), or the `verified` or
  * `integrity` shape is one `FrontmatterEdits.verified` cannot splice.
  *
- * @public
+ * @internal
  */
 export const verifiedTextEdits = (
 	target: EditTarget,
@@ -408,7 +408,7 @@ export const verifiedTextEdits = (
  * `--stable`), `AlreadyVerified` when `actor`'s verification still binds the
  * current content, or when a shape `FrontmatterEdits.verifiedWithStatus` cannot splice.
  *
- * @public
+ * @internal
  */
 export const verifiedStableTextEdits = (
 	target: EditTarget,
@@ -443,7 +443,7 @@ export const verifiedStableTextEdits = (
  * human is not on a non-empty `[actors].humans` (the message says which). Only that typed failure is mapped; a defect (a git subprocess crash)
  * or an interrupt still propagates.
  *
- * @public
+ * @internal
  */
 export const resolveActor = (handle: SessionHandle): Effect.Effect<string, EditFailure, Git> =>
 	Derivation.verifier({ cwd: handle.folder, config: handle.session.config() }).pipe(
@@ -456,7 +456,7 @@ export const resolveActor = (handle: SessionHandle): Effect.Effect<string, EditF
  * refuses it once the buffer has changed since the text it was computed
  * against.
  *
- * @public
+ * @internal
  */
 export const versionedEdit = (
 	uri: string,
@@ -480,7 +480,7 @@ const describeNotCurrent = (failure: Extract<EditFailure, { readonly _tag: "NotC
  * `failure` as a short human-readable message, for a command handler
  * surfacing why an edit could not be computed.
  *
- * @public
+ * @internal
  */
 export const describeFailure = (failure: EditFailure): string => {
 	switch (failure._tag) {

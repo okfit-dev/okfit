@@ -69,7 +69,7 @@ export interface ServerOptions {
  * first call. Exported so tests can assert identity rather than a
  * substring.
  *
- * @public
+ * @internal
  */
 export const SERVER_INSTRUCTIONS: string = [
 	"okfit-mcp serves the Open Knowledge Format (OKF) bundles of the project it was launched in: its own bundle (okf/ by default) and any bundle its config mounts from other repositories, one bundle per call.",
@@ -112,7 +112,7 @@ const profiles = ProfileResolver.layer({ builtins: BUILTIN_PROFILES });
  * The whole server as one layer: the toolkit, one literal resource per
  * concept of the own bundle (`okf://concept/<id>`, registered at boot and
  * again as tool calls load the own bundle and find concepts it gained — see
- * {@link ConceptResources}), `okf://index` and `okf://bundles` (both computed
+ * `ConceptResources`), `okf://index` and `okf://bundles` (both computed
  * on every read), over `@effected/mcp-kit`'s `McpStdio.layer`.
  *
  * `McpStdio.layer` (not core's own `McpServer.layerStdio`, hand-wired) is

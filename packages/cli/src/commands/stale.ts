@@ -53,7 +53,7 @@ const dryRunFlag = Flag.Boolean("dry-run").pipe(
  * a report, not a check, and the `stale` lint rule (part of `okfit
  * validate`/`okfit lint`) is where staleness fails a run.
  *
- * @public
+ * @internal
  */
 export const staleCommand = Command.make(
 	"stale",

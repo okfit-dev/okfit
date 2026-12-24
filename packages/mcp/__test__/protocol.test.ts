@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
-import { SERVER_INSTRUCTIONS } from "../src/index.js";
+import { SERVER_INSTRUCTIONS } from "../src/server.js";
 import { copyFixtureProject } from "./utils/fixtureProject.js";
 import type { DiscoverResult, ProtocolVersion } from "./utils/harness.js";
 import { makeHarness } from "./utils/harness.js";

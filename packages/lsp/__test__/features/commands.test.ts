@@ -681,7 +681,10 @@ describe("okfit.lsp.applyMigrationFix (#489)", () => {
 				yield* h.nextPublish();
 				const indexUri = h.uriOf(INDEX);
 				const refused = yield* executeCommandFailure(h.client, COMMAND, [indexUri, "okf-version"]);
-				assert.include(refused.message, "still resolve only from the bundle root");
+				assert.strictEqual(
+					refused.message,
+					"1 reference(s) in the bundle still resolve only from its root, so the version is not declared; fix them first, or apply every safe fix of the bundle at once",
+				);
 				assert.strictEqual(h.serverRequests.length, 0);
 				yield* executeCommand(h.client, COMMAND, [h.uriOf(ALPHA), "root-relative-path"]);
 				const rooted = applyDocumentEdits(disk, appliedEdit(h, 0), h.uriOf(ALPHA));
@@ -1032,6 +1035,139 @@ describe("okfit.lsp.applyMigrationFix (#489)", () => {
 			const failure = yield* executeCommandFailure(h.client, COMMAND, [h.uriOf(ALPHA), "root-relative-path"]);
 			assert.isTrue(race.fired, "the swap must land at the plan's read");
 			assert.include(failure.message, "links out of the bundle");
+			assert.strictEqual(h.serverRequests.length, 0);
+		}).pipe(Effect.scoped),
+	);
+});
+
+describe("okfit.lsp.applyMigrationFixes: every safe fix of a bundle as one edit (#535)", () => {
+	const COMMAND = "okfit.lsp.applyMigrationFixes";
+	const ALPHA = "okf/modules/alpha.md";
+	const GAMMA = "okf/modules/gamma.md";
+	const INDEX = "okf/index.md";
+	const LINK = "\nSee [Project](project.md).\n";
+
+	/** Gives alpha, and a new gamma beside it, a link that resolves only from the bundle root; answers their texts. */
+	const seed = (h: ServeHarness) =>
+		Effect.promise(async () => {
+			const alpha = `${await readFile(join(h.root, ALPHA), "utf8")}${LINK}`;
+			const gamma = `${STABLE_SOURCE}${LINK}`;
+			await writeFile(join(h.root, ALPHA), alpha, "utf8");
+			await writeFile(join(h.root, GAMMA), gamma, "utf8");
+			return { alpha, gamma, index: await readFile(join(h.root, INDEX), "utf8") };
+		});
+
+	/** What one `workspace/applyEdit` changes, in its own order. */
+	const changesOf = (h: ServeHarness) =>
+		(appliedEdit(h, 0).documentChanges ?? []).map((change) => {
+			if (!("textDocument" in change)) throw new Error("expected a TextDocumentEdit");
+			return { uri: change.textDocument.uri, version: change.textDocument.version, change };
+		});
+
+	const textAfter = (h: ServeHarness, relative: string, text: string) => {
+		const found = changesOf(h).find(({ uri }) => uri === h.uriOf(relative));
+		if (found === undefined) throw new Error(`no change for ${relative}`);
+		return applyDocumentEdits(text, { documentChanges: [found.change] }, found.uri);
+	};
+
+	const rooted = (text: string) => text.replace("](project.md)", "](/project.md)");
+
+	const messages = (h: ServeHarness) =>
+		Effect.map(h.pollNotifications, (seen) =>
+			seen.flatMap(({ method, params }) =>
+				method === "window/showMessage" ? [params as { readonly type: number; readonly message: string }] : [],
+			),
+		);
+
+	it.live("fixes the open buffer and the files on disk in one request, the version last, and writes nothing", () =>
+		Effect.gen(function* () {
+			const h = yield* makeServeHarness({ okfVersion: "0.2", platform: noIdentityPlatform });
+			const disk = yield* seed(h);
+			yield* h.initialize;
+			yield* h.open(ALPHA);
+			yield* h.nextPublish();
+			const buffer = `${disk.alpha}\nNot saved.\n`;
+			yield* h.change(ALPHA, buffer, 3);
+			// Any file of the bundle names it.
+			const result = yield* executeCommand<ApplyWorkspaceEditResult>(h.client, COMMAND, [h.uriOf("okf/project.md")]);
+			assert.deepStrictEqual(result, { applied: true });
+			assert.deepStrictEqual(
+				h.serverRequests.map(({ method }) => method),
+				["workspace/applyEdit"],
+			);
+			assert.deepStrictEqual(
+				changesOf(h).map(({ uri, version }) => [uri, version]),
+				[
+					[h.uriOf(ALPHA), 3],
+					[h.uriOf(GAMMA), null],
+					[h.uriOf(INDEX), null],
+				],
+			);
+			assert.strictEqual(textAfter(h, ALPHA, buffer), rooted(buffer));
+			assert.strictEqual(textAfter(h, GAMMA, disk.gamma), rooted(disk.gamma));
+			assert.strictEqual(textAfter(h, INDEX, disk.index), disk.index.replace('"0.2"', '"0.3"'));
+			assert.strictEqual(yield* Effect.promise(() => readFile(join(h.root, GAMMA), "utf8")), disk.gamma);
+			assert.deepStrictEqual(yield* messages(h), []);
+		}).pipe(Effect.scoped),
+	);
+
+	it.live("leaves out a file that changed since the plan, then does not declare the version, and says both", () =>
+		Effect.gen(function* () {
+			const { race, platform } = makeReadRace();
+			const h = yield* makeServeHarness({ okfVersion: "0.2", platform });
+			const disk = yield* seed(h);
+			race.target = realOf(join(h.root, GAMMA));
+			yield* h.initialize;
+			yield* h.open(ALPHA);
+			yield* h.nextPublish();
+			yield* executeCommand(h.client, "okfit.lsp.revalidate", []);
+			race.swap = (path) => writeFileSync(path, `${disk.gamma}Edited meanwhile.\n`);
+			race.fireAt = FIRE_AT_REREAD;
+			race.armed = true;
+			yield* executeCommand<ApplyWorkspaceEditResult>(h.client, COMMAND, [h.uriOf(ALPHA)]);
+			assert.isTrue(race.fired, "the change must land at the command's own re-read, after the plan's read");
+			assert.deepStrictEqual(
+				changesOf(h).map(({ uri }) => uri),
+				[h.uriOf(ALPHA)],
+			);
+			const [message, ...others] = yield* messages(h);
+			assert.deepStrictEqual(others, []);
+			assert.strictEqual(message?.type, 2);
+			assert.include(message?.message, "modules/gamma.md: the file changed on disk while the fix was planned");
+			assert.include(message?.message, "index.md: 1 file(s) were not fixed");
+		}).pipe(Effect.scoped),
+	);
+
+	it.live("does not declare the version while the plan refuses a fix, here of a link", () =>
+		Effect.gen(function* () {
+			const h = yield* makeServeHarness({ okfVersion: "0.2", platform: noIdentityPlatform });
+			yield* seed(h);
+			symlinkSync("alpha.md", join(h.root, "okf/modules/alias.md"));
+			yield* h.initialize;
+			yield* h.open(ALPHA);
+			yield* h.nextPublish();
+			yield* executeCommand<ApplyWorkspaceEditResult>(h.client, COMMAND, [h.uriOf(ALPHA)]);
+			assert.deepStrictEqual(
+				changesOf(h).map(({ uri }) => uri),
+				[h.uriOf(ALPHA), h.uriOf(GAMMA)],
+			);
+			const text = (yield* messages(h))[0]?.message ?? "";
+			assert.include(text, "modules/alias.md is a link to modules/alpha.md");
+			assert.include(text, "still resolve only from its root, so the version is not declared; fix them first");
+			assert.notInclude(text, "--");
+		}).pipe(Effect.scoped),
+	);
+
+	it.live("says there is nothing to migrate in a bundle that reads as OKF 0.3, and refuses a bad argument", () =>
+		Effect.gen(function* () {
+			const h = yield* makeServeHarness({ okfVersion: "0.3", platform: noIdentityPlatform });
+			yield* h.initialize;
+			yield* h.open(ALPHA);
+			yield* executeCommand(h.client, "okfit.lsp.revalidate", []);
+			const current = yield* executeCommandFailure(h.client, COMMAND, [h.uriOf(ALPHA)]);
+			assert.strictEqual(current.message, "the bundle already reads as OKF 0.3; nothing to migrate");
+			const bad = yield* executeCommandFailure(h.client, COMMAND, []);
+			assert.strictEqual(bad.message, "okfit.lsp.applyMigrationFixes expects [uri]");
 			assert.strictEqual(h.serverRequests.length, 0);
 		}).pipe(Effect.scoped),
 	);

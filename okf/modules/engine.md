@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T19:44:31Z
+  at: 2026-12-24T19:59:20Z
 x-okfit-integrity:
   generated:
-    body: 92ba3c2b28342506
+    body: 2f208b9fe3eb244f
   verified:
     by: human:spencer
     at: 2026-12-24T16:11:06Z
@@ -254,6 +254,9 @@ continues), re-record `x-okfit-integrity.generated.body` for a concept whose
 digest matched before the edit, list `drifts` (each edited concept whose
 integrity was current before the edit, and each whose `x-okfit-integrity`
 block the fix will not edit), and keep a BOM and the file's line endings.
+Each refusal has its `reason`, the text the CLI prints, and its `cause` as
+data; `migrationRefusalText` (`migrate/refusals.ts`) words it for the editor
+and MCP, where a flag such as `--only` means nothing.
 Both read and write the root index, the concepts and the non-concept
 Markdown themselves, so they need `FileSystem`, `Path` and `Digest`.
 `validate/run.ts#run` takes a `target` and returns the findings as

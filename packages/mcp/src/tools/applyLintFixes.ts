@@ -36,7 +36,7 @@ const DESCRIPTION =
  * Writes safe fixes only: how a file is written, never what it says, so it is not destructive, and a second call plans no
  * edits. No `ToolReplay`: a replayed first result would be wrong once the files changed.
  *
- * @public
+ * @internal
  */
 export const applyLintFixesTool = Tool.make("apply_lint_fixes", {
 	description: DESCRIPTION,
@@ -162,7 +162,7 @@ const outsideBundles = (set: BundleSet, params: ApplyLintFixesParams, dryRun: bo
  * A read-only bundle, a link and a file that changed since the plan are data. A `files` or `codes` entry that names nothing
  * and a write that fails are `isError` failures; the last names the files already written, since nothing is rolled back.
  *
- * @public
+ * @internal
  */
 export const handleApplyLintFixes = (
 	projectRoot: string,

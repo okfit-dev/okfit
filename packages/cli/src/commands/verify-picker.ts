@@ -42,7 +42,7 @@ export interface PickedConcepts {
  * them is drawn as one line with its reason and offers none. `E` and `R` are what planning may fail with and require;
  * the engine's `planVerifySet` fails with nothing.
  *
- * @public
+ * @internal
  */
 export interface PickerSource<E = never, R = never> {
 	readonly plan: Effect.Effect<VerifySetPlan, E, R>;

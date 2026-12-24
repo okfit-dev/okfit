@@ -47,7 +47,7 @@ import { loadOwnContext, namingRoots, resolveSet } from "../internal/servedSet.j
  * services are request-level `McpRequest<"Requires", S>` requirements, and
  * these are fixed for the server's lifetime.
  *
- * @public
+ * @internal
  */
 export const IndexResource = (
 	projectRoot: string,

@@ -107,7 +107,7 @@ const documentLinksOf = (
  * from it: a file whose open buffer (`documents`) starts with a BOM has its
  * line-0 positions one character further right.
  *
- * @public
+ * @internal
  */
 export const registerNavigation = (
 	transport: LspTransportShape,

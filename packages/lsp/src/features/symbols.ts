@@ -73,7 +73,7 @@ const symbolsOf = (
  * (`documents`) starts with a BOM has its line-0 positions one character
  * further right.
  *
- * @public
+ * @internal
  */
 export const registerWorkspaceSymbols = (
 	transport: LspTransportShape,

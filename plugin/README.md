@@ -172,6 +172,8 @@ stdio; see `agents/okf-docs.md`'s `tools:` block for the eight read-only tools'
 fully scoped names. Only the `okf-upgrade` skill names a write tool,
 `apply_migration_fixes`; no skill names `apply_lint_fixes`, and the agents keep read tools only.
 
+An agent of another plugin whose `tools:` list names no okfit tool cannot reach the server. When such an agent edits a bundle, add these to its list: `mcp__plugin_okfit_mcp__list_bundles`, `mcp__plugin_okfit_mcp__describe_vocabulary`, `mcp__plugin_okfit_mcp__list_concepts`, `mcp__plugin_okfit_mcp__get_concept`, `mcp__plugin_okfit_mcp__concept_neighbors`, `mcp__plugin_okfit_mcp__stale_report` and `mcp__plugin_okfit_mcp__validate_bundle`. Without them the session-start context names the CLI command for each step, which needs only `Bash`.
+
 `MCP_PROTOCOL_NEGOTIATION` is an environment variable a Claude Code MCP
 client reads to pin which MCP protocol version it offers during
 `initialize`, for a server that only understands an older wire format.

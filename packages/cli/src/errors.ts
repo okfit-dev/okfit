@@ -170,7 +170,7 @@ const relativeToCwd = (path: string, cwd: string): string => {
  * `details` is the kit's `FailureDetails`: `isDefect` tells a typed failure
  * from a defect exactly, so no rule here guesses from an error's shape.
  *
- * @public
+ * @internal
  */
 export const renderFailure = (error: unknown, details: FailureDetails): ReadonlyArray<string> => {
 	// #217: the kit's own fixed line. Neither gets an `error:` prefix: a person

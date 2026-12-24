@@ -39,10 +39,10 @@ import type { OpenDocuments } from "../session/documents.js";
 import type { SessionRegistryShape } from "../session/registry.js";
 import { conceptSnapshot } from "./edits.js";
 
-/** One frontmatter leaf an inlay hint can anchor on. @public */
+/** One frontmatter leaf an inlay hint can anchor on. @internal */
 export type InlayHintPath = readonly ["status"] | readonly ["type"] | readonly ["generated", "at"];
 
-/** One inlay hint {@link hintsFor} computed, before its position is resolved against a document. @public */
+/** One inlay hint {@link hintsFor} computed, before its position is resolved against a document. @internal */
 export interface InlayHintSpec {
 	readonly path: InlayHintPath;
 	readonly label: string;
@@ -96,7 +96,7 @@ const ageLabel = (at: DateTime.Utc, now: DateTime.Utc): string => {
  * set, a second hint giving its age. Pure -- no session or document needed,
  * tested directly.
  *
- * @public
+ * @internal
  */
 export const hintsFor = (
 	concept: Concept,
@@ -130,7 +130,7 @@ const isFallback = (range: DiagnosticRange, whole: DiagnosticRange | undefined):
  * anchoring. A position is the editor's: one character right on line 0 when
  * the open buffer starts with a BOM (`documents`).
  *
- * @public
+ * @internal
  */
 export const registerInlayHints = (
 	transport: LspTransportShape,

@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T19:37:33Z
+  at: 2026-12-24T19:59:20Z
 tags:
   - architecture
 verified:
@@ -83,7 +83,7 @@ verified:
     at: 2026-12-24T16:11:06Z
 x-okfit-integrity:
   generated:
-    body: 6b8d7b244d88d8ca
+    body: a2d36df04ce70a00
   verified:
     by: human:spencer
     at: 2026-12-24T16:11:06Z
@@ -212,6 +212,8 @@ Per command, over several bundles:
 - **Text output for a bundle that cannot be read** is `bundle <name> (<path>): not mounted`, or for an `invalid` one `bundle <name> (<path>): invalid` followed by its findings, in `validate`, `lint`, `stale`, `graph` and `query list` alike. `context` never stats or loads such a bundle: named, it reports `index_exists: false`, no trust and no vocabulary, with its state in `bundles`.
 
 - **A set that holds no bundle at all** (a knowledge repository whose root config declares or discovers none, as right after `init --knowledge-repo`) says so, in the one line `no bundles: <config> declares none and its discovery patterns "<glob>" match nothing`. The tail follows the cause: `sets no discovery patterns` when the config names none, `its checkouts hold none` when it declares checkouts that hold no bundle. The line is built in one place (`describeNoBundles`, `noBundlesLine` in `internal/bundle-set.ts`) and goes to stdout in human output of `validate`, `lint`, `sync`, `stale`, `query list` and `context`, as a comment inside an otherwise empty graph in `graph` (`flowchart TD` then `%% no bundles: ...`, or `digraph "G" {`, `// no bundles: ...`, `}`), and in `context` directly under the "no bundle of its own" sentence; it is not a finding and the exit code stays `0`. A JSON envelope carries `bundles: []` and no note. A command that needs one bundle (`verify <path>`, `mv`, `query get`, `query neighbors`, `sync --publication`) or acts on the bundles that are present (`verify`, `stale --verify`, `validate --fix`, `query browse`) is a usage error, exit `64`, saying there is no bundle to resolve the target in (or act on) and why. A set whose bundles are all declared and not mounted is not this case: each keeps its `not mounted` line.
+- **A repository with no bundle is nothing to check.** `okfit validate` over a whole project (no targets, `--document`, `--bundle` or `--fix`) in one that declares no bundle and no set, and has nothing at the default path, prints `no bundles: this project declares none and has no okf directory` (or names the config file that declares none) and exits `0`; the JSON envelope has `bundles: []`. So one CI job can run it in every repository. A declared bundle that is missing, and a default path that holds a file or a broken link, still exit `3`, as every other command does without a bundle.
+- **Every finding in the JSON report names its `file`, and its `range` when it is about a place.** A finding has no `range` when there is no text to point into: a rule about the whole bundle (`file` is `""`), a file that is not there (`missing-index`), a missing `okf_version`, a config finding or a secret scan that did not finish. A consumer that annotates lines falls back to the file, or to the bundle.
 - **`context` says what made a listed bundle read-only**: `read_only_by` in JSON, a `read-only by:` line in text, with the checkouts by name, `[bundles.<name>]` for the project's table and `okfit.toml` for [the bundle's own config](../decisions/bundle-access.md). It is left out for a read-write bundle.
 - **`context`** lists the declared bundles with their `description` (the root
   `index.md`'s) and `purpose` (the checkout's). The single-bundle fields

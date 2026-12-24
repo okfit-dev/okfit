@@ -22,7 +22,7 @@ import { loadOwnContext, namingRoots } from "./servedSet.js";
  * bundle leaves `resources/list` and reads exactly as a URI that was never registered, and one that comes back is
  * listed and readable again. A concept whose title changed keeps its URI and its listed entry takes the new title.
  *
- * @public
+ * @internal
  */
 export class ConceptRegistry extends Context.Service<
 	ConceptRegistry,
@@ -48,7 +48,7 @@ export class ConceptRegistry extends Context.Service<
  * second reconcile would drop what the first listed. `ServerLayer` already builds it once and wires both to it; build it
  * yourself only to assemble the pieces without `ServerLayer`, and bind the result to a `const` so it memoizes.
  *
- * @public
+ * @internal
  */
 export const conceptRegistryLayer = (
 	projectRoot: string,

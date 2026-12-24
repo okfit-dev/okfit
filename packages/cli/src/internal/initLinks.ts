@@ -7,7 +7,7 @@ import { Effect, FileSystem, Path, Runtime, Schema } from "effect";
  * scaffold at a file elsewhere. `path` is the absolute target; `renderFailure` relativises it to `cwd`. Exit 64,
  * like a target that already exists: the request is refused.
  *
- * @public
+ * @internal
  */
 export class InitLinkError extends Schema.TaggedError<InitLinkError>()("InitLinkError", {
 	path: Schema.String,
