@@ -1,33 +1,111 @@
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { assert, describe, it } from "@effect/vitest";
+import { afterEach, assert, describe, it } from "@effect/vitest";
 
-// `lib/lint-md.mjs`, which `pnpm lint:md` and the pre-commit hook run. It runs over the real repository in both, so only
-// what a clean run does not show is held here: the staged files it leaves alone. No case reads okf/.
+// `lib/lint-md.mjs`, which `pnpm lint:md` and the pre-commit hook run, over small projects of their own: a copy of the
+// script beside the workspace's own okfit bin. No case reads this repository's Markdown.
 
 const ROOT = fileURLToPath(new URL("../../..", import.meta.url));
-const lint = (...files: ReadonlyArray<string>) => {
-	const run = spawnSync(process.execPath, ["lib/lint-md.mjs", "--fix", ...files], { cwd: ROOT, encoding: "utf8" });
-	return { status: run.status, output: `${run.stdout}${run.stderr}` };
+const CONFIG = `[bundle]
+path = "okf"
+[lint.markdown]
+default = "off"
+no_trailing_spaces = "error"
+[markdown]
+files = ["**/*.md", "**/*.mdx"]
+exclude = ["**/CHANGELOG.md"]
+`;
+const WRONG = "# T\n\ntext \n";
+const RIGHT = "# T\n\ntext\n";
+const CONCEPT = "---\ntype: Idea\ntitle: A\n---\n\n# A\n";
+
+const made: Array<string> = [];
+afterEach(() => {
+	for (const root of made.splice(0)) rmSync(root, { recursive: true, force: true });
+});
+
+const project = (files: Readonly<Record<string, string>>) => {
+	const root = mkdtempSync(join(tmpdir(), "okfit-lint-md-"));
+	made.push(root);
+	const all = {
+		".config/okfit.toml": CONFIG,
+		"okf/index.md": '---\nokf_version: "0.3"\n---\n\n# Ideas\n\n* [A](a.md)\n',
+		"okf/a.md": CONCEPT,
+		"README.md": RIGHT,
+		...files,
+	};
+	for (const [file, text] of Object.entries(all)) {
+		mkdirSync(dirname(join(root, file)), { recursive: true });
+		writeFileSync(join(root, file), text);
+	}
+	mkdirSync(join(root, "lib"));
+	copyFileSync(join(ROOT, "lib/lint-md.mjs"), join(root, "lib/lint-md.mjs"));
+	symlinkSync(join(ROOT, "node_modules"), join(root, "node_modules"));
+	return {
+		read: (file: string) => readFileSync(join(root, file), "utf8"),
+		lint: (...args: ReadonlyArray<string>) => {
+			const run = spawnSync(process.execPath, ["lib/lint-md.mjs", ...args], { cwd: root, encoding: "utf8" });
+			return { status: run.status, output: `${run.stdout}${run.stderr}` };
+		},
+	};
 };
 
-describe("the staged Markdown files that okfit does not lint", () => {
-	it("are the changesets and those the config leaves out, and a commit of them alone runs nothing", () => {
-		const run = lint(
-			".changeset/a-change.md",
-			"packages/cli/CHANGELOG.md",
-			"packages/core/__test__/fixtures/bad/a.md",
-			`${ROOT}plugin/builds/claude/skills/a/SKILL.md`,
-		);
-		assert.deepStrictEqual(run, { status: 0, output: "" });
+describe("lint:md over the whole project", { timeout: 60_000 }, () => {
+	it("says how many files it linted, and fails on an error in either half", () => {
+		assert.deepStrictEqual(project({}).lint(), {
+			status: 0,
+			output: "lint:md: no errors in 1 files of okf/ and 1 files outside it\n",
+		});
+		const wrong = project({ "docs/b.md": WRONG }).lint();
+		assert.strictEqual(wrong.status, 1, wrong.output);
+		assert.include(wrong.output, "docs/b.md:3 error markdown/no-trailing-spaces");
 	});
 
-	it("are the ones `[markdown] exclude` names: change `excluded` in the script with this list", () => {
-		const config = readFileSync(`${ROOT}.config/okfit.toml`, "utf8");
-		assert.strictEqual(
-			/^exclude = (.*)$/m.exec(config)?.[1],
-			'["**/CHANGELOG.md", "**/__test__/**/fixtures/**", "plugin/builds/**"]',
-		);
+	it("fails when it linted nothing in okf/ or nothing outside it", () => {
+		for (const [files, says] of [
+			[{ ".config/okfit.toml": CONFIG.replace('"**/*.md", "**/*.mdx"', '"nothing/**"') }, "no file outside it"],
+			[{ ".config/okfit.toml": CONFIG.replace("[markdown]", "[markdwon]") }, "no file outside it"],
+			[{ "okf/a.md": "", "okf/index.md": '---\nokf_version: "0.3"\n---\n' }, "no file of okf/"],
+		] as const) {
+			const run = project(files).lint();
+			assert.strictEqual(run.status, 1, run.output);
+			assert.include(run.output, says);
+		}
+	});
+});
+
+describe("lint:md over the staged files", { timeout: 60_000 }, () => {
+	it("leaves alone what a run over everything does not lint", () => {
+		const left = ["CHANGELOG.md", ".changeset/a.md", ".claude/agents/x.md", ".github/a.mdx", "okf/b.mdx"];
+		const held = project(Object.fromEntries(left.map((file) => [file, WRONG])));
+		assert.strictEqual(held.lint().status, 0);
+		const alone = held.lint("--fix", ...left);
+		assert.deepStrictEqual(alone, { status: 0, output: "lint:md: no file to lint among those named\n" });
+		const beside = held.lint("--fix", ...left, "okf/a.md");
+		assert.deepStrictEqual(beside, {
+			status: 0,
+			output: "lint:md: no errors in 1 files of okf/ and 0 files outside it\n",
+		});
+		for (const file of left) assert.strictEqual(held.read(file), WRONG);
+	});
+
+	it("fixes the named files and no other, whatever their names", () => {
+		const names = ["--fix.md", "a b.md", "a{b,c}.md", "[x].md", "it's (one).md", "a!*.mdx", "docs/a.md", "a.md"];
+		const held = project(Object.fromEntries([...names, "ab.md", "x.md"].map((file) => [file, WRONG])));
+		const run = held.lint("--fix", ...names, ".claude/x.md");
+		assert.strictEqual(run.status, 0, run.output);
+		assert.include(run.output, `${names.length} files outside it`);
+		for (const file of names) assert.strictEqual(held.read(file), RIGHT, file);
+		for (const file of ["ab.md", "x.md"]) assert.strictEqual(held.read(file), WRONG, file);
+	});
+
+	it("takes a commit of a great many files", () => {
+		const names = Array.from({ length: 700 }, (_, index) => `docs/some-directory/page-${index}.md`);
+		const run = project(Object.fromEntries(names.map((file) => [file, RIGHT]))).lint("--fix", ...names);
+		assert.strictEqual(run.status, 0, run.output);
+		assert.include(run.output, "700 files outside it");
 	});
 });

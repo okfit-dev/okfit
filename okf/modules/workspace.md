@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T04:07:50Z
+  at: 2026-12-24T05:38:49Z
 x-okfit-integrity:
   generated:
-    body: 76fea984a4e85c9e
+    body: 994a97e3c5d4e09b
   verified:
     by: human:spencer
     at: 2026-12-23T18:30:05Z
@@ -91,9 +91,9 @@ okfit's monorepo root holds the seven `packages/*` workspace packages (`core`,
 - `pnpm lint` -- Biome.
 - `pnpm lint:md` -- okfit's `markdown/*` rules over every Markdown file (`lib/lint-md.mjs`), then markdownlint-cli2 over the changesets. It writes nothing; `pnpm lint:md:fix` applies the safe fixes.
   - The rules, their settings and the files outside `okf/` are in `.config/okfit.toml`: every rule is an error except the line length, the required headings and the proper names. So a finding in `okf/` also fails `pnpm okf:check`.
-  - The script reports the Markdown findings only, since the rest is `okf:check`'s. It runs okfit from source, so it needs an install and no build, and it fails with a message where okfit is not installed or `okf/` is not checked out.
+  - The script reports the Markdown findings only, since the rest is `okf:check`'s. It runs okfit from source, so it needs an install and no build, and it fails with a message where okfit is not installed or `okf/` is not checked out. It says how many files it linted, and fails when that is none in `okf/` or none outside it.
   - markdownlint-cli2 stays for `.changeset/*.md`, because the rules for changesets come from the changeset package as a markdownlint plugin. Its config stays at `lib/configs/.markdownlint-cli2.jsonc`, where `savvy` and the editor look for it.
-  - The pre-commit hook does the same for the staged files, with fixes (`lib/configs/lint-staged.config.ts`). A finding with no safe fix stops the commit.
+  - The pre-commit hook does the same for the staged files, with fixes (`lib/configs/lint-staged.config.ts`). It hands okfit the staged files outside `okf/` as one glob, so okfit's own scope picks from them and a file that `pnpm lint:md` does not lint is left alone. A finding with no safe fix stops the commit.
   - The bot's `Markdown` check runs `pnpm lint:md` on a checkout that has `okf/`, after an install and no build.
 - `pnpm test` -- Vitest across the monorepo: every test file, at full depth,
   after a whole-workspace `turbo run build`, which
