@@ -5,7 +5,7 @@ import { Toml } from "@effected/toml";
 import { Walker, confineReal } from "@effected/walker";
 import type { ProfileRegister } from "@okfit/core";
 import { Profile, readConfinedPrefix } from "@okfit/core";
-import { Duration, Effect, FileSystem, Option, Path, PlatformError, Redacted, Result, Schema } from "effect";
+import { Duration, Effect, FileSystem, Option, Path, Redacted, Result, Schema } from "effect";
 import { Digest } from "effect/crypto";
 import { countsAsUsers, ownerOf } from "../config/owner.js";
 import { scrubText } from "../failureText.js";
@@ -338,7 +338,7 @@ const locatePackage = (name: string, scope: ProfileScope) =>
 					PackageJsonReadError: (error) =>
 						new Stop({
 							message:
-								error.cause instanceof PlatformError.PlatformError && error.cause.reason._tag === "BadResource"
+								error.maxBytes !== undefined
 									? `its package.json is larger than ${MAX_MODULE_BYTES} bytes`
 									: "its package.json could not be read",
 						}),

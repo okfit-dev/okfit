@@ -476,6 +476,10 @@ const codeFinding = (code: string): TrustFinding | undefined => {
 	return okfitThenTrust(code.split(CODE_SEPARATORS).filter((word) => word !== "")) ? "trust" : undefined;
 };
 
+/** Words as one command line, each quoted; a word that is not known becomes one the parser cannot read either. */
+const quoted = (words: ReadonlyArray<string | undefined>): string =>
+	words.map((word) => (word === undefined ? '"$_"' : `'${word.replaceAll("'", "'\\''")}'`)).join(" ");
+
 /** The strings `env -S` (`--split-string`, any unique prefix of it, or a cluster such as `-iS`) splits into a command line. */
 const envSplitStrings = (words: ReadonlyArray<string | undefined>): ReadonlyArray<string> => {
 	const strings: Array<string> = [];
@@ -542,10 +546,7 @@ const gitConfigCommands = (words: ReadonlyArray<string | undefined>): ReadonlyAr
 		}
 	}
 	if (run.size > 0) {
-		const given = words
-			.slice(at + 1)
-			.map((word) => (word === undefined ? '"$_"' : `'${word.replaceAll("'", "'\\''")}'`))
-			.join(" ");
+		const given = quoted(words.slice(at + 1));
 		for (const command of run.values()) commands.push(`${command} ${given}`);
 	}
 	return commands;
@@ -605,8 +606,10 @@ const segmentFinding = (
 	// `env -S '…'` splits its string into a command line. `@effected/shell` resolves the command of an `env` it runs itself, but not
 	// of one another command starts (`xargs env -S '…'`), nor of a string it cannot split exactly, so the string is read here,
 	// before a command named inside it can count as a reader or a printer.
+	// It is read in `env`'s own grammar, where `\_` is a blank, or as the shell would when `env` may refuse it.
 	for (const text of envSplitStrings(segment.words.map(literalOf))) {
-		const found = nested(text);
+		const split = Option.getOrUndefined(ShellCommand.splitString(text));
+		const found = nested(split === undefined ? text : quoted(split.map((word) => Option.getOrUndefined(word.value))));
 		if (found !== undefined) return found;
 	}
 	if (reader || printer) return undefined;
