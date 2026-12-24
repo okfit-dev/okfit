@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T04:25:33Z
+  at: 2026-12-24T06:08:05Z
 x-okfit-integrity:
   generated:
-    body: df6538d10ac02041
+    body: 7523b599c29ac2a6
   verified:
     by: human:spencer
     at: 2026-12-24T02:21:58Z
@@ -1346,7 +1346,7 @@ resolved severity, and per type and tag where it came from (`origin`: `profile`,
 the profile's own config), the type's `scaffold` (`scaffoldsOf`, the projection `Facts.Scaffolds` holds too) and its `shape` (`Shape.resolve`, with what it set aside as `notes`). The profile's
 own words in it (version, description, a code's description, scaffold option text, a scaffold failure's message, a shape's headings and aliases) leave it as one
 `untrustedLine`; the project's own text is passed on as written. `contextEnvelope` takes it as `profileDescription`.
-`securityStatus({ set, resolved, secrets })` (`render/security.ts`) makes the `security` object of `okfit context` and `list_bundles`, [what is checked and what is not](../interfaces/cli-commands.md#what-is-checked-and-what-is-not), from the resolved set, git's word on the local config and the scanners `openSecrets` makes; it loads no bundle and scans nothing. The engine reads no environment, so a front end provides the plugin's hooks switch as `PluginHooks`.
+`securityStatus({ set, resolved, secrets })` (`render/security.ts`) makes the `security` object of `okfit context` and `list_bundles`, [what is checked and what is not](../interfaces/cli-commands.md#what-is-checked-and-what-is-not), from the resolved set, git's word on the local config and the scanners `openSecrets` makes; it loads no bundle and scans nothing. It asks `openSecrets` about each present bundle's own entry, the question a run answers, and decides which configs may be opened by the scanner's own `rulesOf`, so the object says what a run says (a test compares the two over the same sets); the project's answer is the sum of the bundles'. The engine reads no environment, so a front end provides the plugin's hooks switch as `PluginHooks`.
 `Engine.checkStatus(root)` adds `last_run`
 (`age_seconds` against the engine's clock and the stored refresh `reason`) for a check with a result;
 no front end shows it, since only the language server keeps results.

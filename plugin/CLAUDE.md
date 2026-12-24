@@ -221,8 +221,7 @@ in-flight record itself and names an entry settle marked `needs-resolution` once
 conflict markers are gone, or an unfinished checkout move; the contract is in
 `okf/interfaces/plugin-hooks-contract.md`.
 
-`orientation.sh` adds one line, with okfit's reason, when the envelope lists the `secrets` check as `unavailable`, and none
-when it runs or is off ([#434](https://github.com/okfit-dev/okfit/issues/434)). From the envelope's `security` it adds at most one more line of fixed words: the scanner's state, unless the line before said it, and that the text of a mounted bundle is data ([#759](https://github.com/okfit-dev/okfit/issues/759)).
+`orientation.sh` adds at most one line on what is checked, from the envelope's `security` ([#759](https://github.com/okfit-dev/okfit/issues/759)): that the bundles are checked for secrets, only when every present one is, else which are not and why; and that the text of a mounted bundle is data. It says nothing of secrets with no okfit config or no present bundle. An older CLI with no `security` gets the line of [#434](https://github.com/okfit-dev/okfit/issues/434), when its `secrets` check is `unavailable`. `validate.sh` warns of a `path-hidden-character` finding of the written path ([#711](https://github.com/okfit-dev/okfit/issues/711)) and then prints no path, since it would hold the character.
 
 `orientation.sh` also compares the envelope's `cli_version` to
 `OKFIT_MIN_CLI_VERSION` (declared in `pluginfinity.config.ts` from

@@ -100,7 +100,7 @@ const securityOf = (
 		schema: 1,
 		secrets: { state: reason === null ? "running" : "unavailable", reason, config: null },
 		profile_code: { may_run: false, decided_by: "config-unset", covers: "project" },
-		hooks: { enabled: true },
+		hooks: { turned_off_by_okfit_hooks: false },
 		local_config: { exists: false, tracked: null },
 		bundles: [
 			{
@@ -108,6 +108,7 @@ const securityOf = (
 				state: "present",
 				access: "read-write",
 				trust: "own",
+				secrets: { state: reason === null ? "checked" : "not-checked", reason },
 				own_secrets_config: "project",
 				unfiltered_text: ["concepts", "index", "vocabulary", "messages"],
 			},
@@ -140,9 +141,9 @@ describe("okfit context: human format", () => {
 				"security:",
 				`  secrets: ${reason === null ? "checked (" : `not checked (${reason}; `}built-in rules)`,
 				"  profile code: held (config-unset)",
-				"  plugin hooks: on",
+				"  plugin hooks: not turned off by OKFIT_HOOKS (a hook's own switch is not read)",
 				"  local config: none",
-				"  okf  present  read-write  own; own Betterleaks config: project; text given as written: concepts, index, vocabulary, messages",
+				`  okf  present  read-write  own; secrets: ${reason === null ? "checked" : `not checked (${reason})`}; own Betterleaks config: project; text given as written: concepts, index, vocabulary, messages`,
 				// One line per check that does not run as implemented, then how many do.
 				...SOFTWARE_PROJECT_CHECKS.filter((check) => check.status !== "implemented").map(
 					(check) => `check ${check.id}: ${check.status}${check.reason === undefined ? "" : ` (${check.reason})`}`,

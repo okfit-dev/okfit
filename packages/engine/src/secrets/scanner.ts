@@ -98,8 +98,10 @@ const sameRules = (a: SecretsRules, b: SecretsRules | undefined): boolean =>
  * The rules a root is scanned by: its own project's, and for a bundle another project mounts, that project's first. The
  * mounting project obeys no allow marker in another repository's files, and opens that repository's config only when it is
  * trusted. The findings are joined, so a second scan adds and never takes away.
+ *
+ * @internal
  */
-const rulesOf = ({ projectRoot, secretsPolicy: policy }: SecretsInputs): ReadonlyArray<SecretsRules> => {
+export const rulesOf = ({ projectRoot, secretsPolicy: policy }: SecretsInputs): ReadonlyArray<SecretsRules> => {
 	if (policy === undefined) return [{ projectRoot, markers: true }];
 	const project: SecretsRules = { projectRoot: policy.projectRoot, markers: policy.standing === "own" };
 	// The project's own bundle can lie in another repository: its config is the project's, so there is no second one.

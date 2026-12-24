@@ -235,6 +235,7 @@ export const contextCommand = Command.make(
 										projectRoot: primary?.projectRoot ?? projectRoot,
 										config: merged,
 										secretsPolicy: primary?.secretsPolicy,
+										root: primary?.root,
 									}),
 								),
 							}),

@@ -276,6 +276,7 @@ export type { SecurityStatusInput } from "./render/security.js";
 export {
 	PluginHooks,
 	SecurityBundle,
+	SecurityBundleSecrets,
 	SecurityProfileCode,
 	SecuritySecrets,
 	SecurityStatus,

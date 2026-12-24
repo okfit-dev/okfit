@@ -5,6 +5,7 @@ import type { Path, Scope } from "effect";
 import { Effect, FileSystem, Option, Path as PathService } from "effect";
 import { mountedSecretScope, offEverywhere } from "../checks/severity.js";
 import { untrustedLine } from "../render/plainLine.js";
+import { insidePrefix } from "../targets/inside.js";
 import { SecretEngine } from "./engine.js";
 import type { SecretsPolicy } from "./policy.js";
 import type { SecretsProblem, SecretsStatus } from "./scanner.js";
@@ -69,12 +70,17 @@ export interface DescribeSecretsInput {
 	readonly projectRoot: string;
 	readonly config: OkfitConfig;
 	readonly secretsPolicy?: SecretsPolicy | undefined;
+	/** Where the bundle is. An override of the mounting project names files inside it, so it says nothing of one outside. */
+	readonly root?: string | undefined;
 }
 
 /** Whether the check is off in every file of the bundle, with the mounting project's say over it. @internal */
-export const secretsOff = (input: DescribeSecretsInput): boolean => {
-	const own = { ...Config.scopedSeverityFor(input.config, "secret-detected"), prefix: "" };
-	return offEverywhere(input.secretsPolicy === undefined ? own : mountedSecretScope(input.secretsPolicy, "", own));
+export const secretsOff = (input: DescribeSecretsInput, path: Path.Path): boolean => {
+	const { config, root, secretsPolicy: policy } = input;
+	const own = { ...Config.scopedSeverityFor(config, "secret-detected"), prefix: "" };
+	if (policy === undefined) return offEverywhere(own);
+	const prefix = root === undefined ? "" : insidePrefix(path, policy.projectRoot, root);
+	return offEverywhere(mountedSecretScope(policy, prefix, own));
 };
 
 /**
@@ -94,18 +100,19 @@ export type AskSecrets = (input: DescribeSecretsInput) => Effect.Effect<Option.O
 export const openSecrets: Effect.Effect<AskSecrets, never, FileSystem.FileSystem | Path.Path | Scope.Scope> =
 	Effect.gen(function* () {
 		const asked: Array<DescribeSecretsInput> = [];
+		const path = yield* PathService.Path;
 		const secrets = makeSecrets({
 			facts: FactGraph.make(),
 			engine: yield* SecretEngine,
 			fileSystem: yield* FileSystem.FileSystem,
 			disk: yield* FileSystem.FileSystem,
-			path: yield* PathService.Path,
+			path,
 			inputsOf: (key) => Option.fromUndefinedOr(asked[Number(key)]),
 			scope: yield* Effect.scope,
 		});
 		return (input) =>
 			Effect.gen(function* () {
-				if (secretsOff(input)) return Option.none();
+				if (secretsOff(input, path)) return Option.none();
 				const key = String(asked.push(input) - 1);
 				yield* secrets.refresh(key, "full");
 				return Option.fromUndefinedOr(secrets.status(key));

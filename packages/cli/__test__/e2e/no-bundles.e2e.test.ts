@@ -75,8 +75,7 @@ describe("a bundle set with no bundle at all", () => {
 			const result = yield* inSandbox(EMPTY_KNOWLEDGE_REPO, ["context"]);
 			assert.strictEqual(result.exitCode, 0, result.stderr);
 			assert.strictEqual(
-				// Whether a scanner can run depends on the platform.
-				result.stdout.replace(/^ {2}secrets: (?:not )?checked \(.*\)$/mu, "  secrets: SAID"),
+				result.stdout,
 				[
 					`project root: ${result.root}`,
 					"this project declares a bundle set with no bundle of its own",
@@ -84,9 +83,9 @@ describe("a bundle set with no bundle at all", () => {
 					`config: ${result.root}/okfit.toml`,
 					"agent: (unset)",
 					"security:",
-					"  secrets: SAID",
+					"  secrets: no bundle to check",
 					"  profile code: held (config-unset)",
-					"  plugin hooks: on",
+					"  plugin hooks: not turned off by OKFIT_HOOKS (a hook's own switch is not read)",
 					"  local config: none",
 					"",
 				].join("\n"),

@@ -533,7 +533,7 @@ src/
     context.ts                     -- ContextEnvelope/ContextType/ContextTag/ContextCheckoutEnvelope, contextEnvelope (envelope half;
                                     `checkouts` is omitted when none are declared; `checks` and `config_states` are always present and
                                     required inputs of `contextEnvelope`)
-    security.ts                      -- SecurityStatus, securityStatus: what is checked in a project and what is not (`okfit context` and `list_bundles`; no bundle loaded, nothing scanned); PluginHooks, the hooks switch a front end provides
+    security.ts                      -- SecurityStatus, securityStatus: what is checked in a project and what is not (`okfit context` and `list_bundles`; no bundle loaded, nothing scanned), secrets asked per present bundle as a run asks (`securityRun.test.ts` compares the two); PluginHooks, what `OKFIT_HOOKS` says, from the front end
     verify.ts                       -- VerifyEnvelope, verifyEnvelope (envelope half)
     query.ts                         -- ConceptSummary, toConceptSummary, Query{List,Get,Neighbors}Envelope + builders
     set.ts                           -- collectSet, describeBundle (the `bundles` entry of one bundle), setEnvelope (the JSON envelope of a run

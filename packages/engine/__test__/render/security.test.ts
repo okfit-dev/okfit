@@ -95,7 +95,7 @@ describe("the security status", { timeout: 60_000 }, () => {
 				schema: 1,
 				secrets: { state: "running", reason: null, config: null },
 				profile_code: { may_run: false, decided_by: "config-unset", covers: "project" },
-				hooks: { enabled: true },
+				hooks: { turned_off_by_okfit_hooks: false },
 				local_config: { exists: false, tracked: null },
 				bundles: [
 					{
@@ -103,6 +103,7 @@ describe("the security status", { timeout: 60_000 }, () => {
 						state: "present",
 						access: "read-write",
 						trust: "own",
+						secrets: { state: "checked", reason: null },
 						own_secrets_config: "project",
 						unfiltered_text: ["concepts", "index", "vocabulary", "messages"],
 					},
@@ -111,16 +112,18 @@ describe("the security status", { timeout: 60_000 }, () => {
 						state: "present",
 						access: "read-write",
 						trust: "trusted",
+						secrets: { state: "checked", reason: null },
 						own_secrets_config: "runs",
-						unfiltered_text: ["concepts"],
+						unfiltered_text: ["concepts", "index", "vocabulary", "messages"],
 					},
 					{
 						name: "bad-kb",
 						state: "present",
 						access: "read",
 						trust: "untrusted",
+						secrets: { state: "checked", reason: null },
 						own_secrets_config: "not-opened",
-						unfiltered_text: ["concepts"],
+						unfiltered_text: ["concepts", "index", "vocabulary", "messages"],
 					},
 				],
 			});
@@ -135,7 +138,8 @@ describe("the security status", { timeout: 60_000 }, () => {
 			});
 			assert.deepStrictEqual(scanned, []);
 			assert.strictEqual(left, 0);
-			assert.lengthOf(made, 2);
+			// The built-in rules with and without the allow markers, and the trusted checkout's own.
+			assert.lengthOf(made, 3);
 			assert.deepStrictEqual(touched("vendor/bad"), []);
 			for (const file of ["okf/a.md", "okf/index.md", "vendor/good/good-kb/a.md"])
 				assert.deepStrictEqual(touched(file), []);
@@ -172,9 +176,9 @@ describe("the security status", { timeout: 60_000 }, () => {
 		}),
 	);
 
-	it.effect("says off when the project's config turns the check off, and makes no scanner", () =>
+	it.effect("says off when every config turns the check off, and makes no scanner", () =>
 		Effect.gen(function* () {
-			const off = `${TREE["okfit.toml"]}\n[lint]\nsecret_detected = "off"\n`;
+			const off = `${OKFIT}\n[lint]\nsecret_detected = "off"\n`;
 			const { status, made } = yield* statusOf({ files: { "okfit.toml": off } });
 			assert.deepStrictEqual(status.secrets, { state: "off", reason: null, config: null });
 			assert.lengthOf(made, 0);
@@ -254,9 +258,9 @@ describe("the security status", { timeout: 60_000 }, () => {
 		}),
 	);
 
-	it.effect("says whether the plugin's hooks are on, as the hooks read the switch", () =>
+	it.effect("says whether OKFIT_HOOKS turns the plugin's hooks off, as the hooks read it", () =>
 		Effect.gen(function* () {
-			assert.deepStrictEqual((yield* statusOf({ hooks: false })).status.hooks, { enabled: false });
+			assert.deepStrictEqual((yield* statusOf({ hooks: false })).status.hooks, { turned_off_by_okfit_hooks: true });
 			assert.deepStrictEqual(["off", undefined, "", "OFF", "0"].map(pluginHooksOf), [false, true, true, true, true]);
 		}),
 	);

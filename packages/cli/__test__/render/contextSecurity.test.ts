@@ -24,6 +24,7 @@ const own = {
 	state: "present",
 	access: "read-write",
 	trust: "own",
+	secrets: { state: "not-checked", reason: "Betterleaks has no build for this platform" },
 	own_secrets_config: "project",
 	unfiltered_text: ["concepts", "index", "vocabulary", "messages"],
 } as const;
@@ -32,7 +33,7 @@ const security: SecurityStatus = {
 	schema: 1,
 	secrets: { state: "unavailable", reason: "Betterleaks has no build for this platform", config: "betterleaks.toml" },
 	profile_code: { may_run: false, decided_by: "ungranted", covers: "project" },
-	hooks: { enabled: false },
+	hooks: { turned_off_by_okfit_hooks: true },
 	local_config: { exists: true, tracked: true },
 	bundles: [
 		own,
@@ -41,6 +42,7 @@ const security: SecurityStatus = {
 			state: "not-mounted",
 			access: "read",
 			trust: "untrusted",
+			secrets: { state: "not-present", reason: null },
 			own_secrets_config: "not-opened",
 			unfiltered_text: [],
 		},
@@ -60,10 +62,10 @@ describe("the security block of okfit context", () => {
 			assert.deepStrictEqual(block(security), [
 				"  secrets: not checked (Betterleaks has no build for this platform; rules of betterleaks.toml)",
 				"  profile code: held (ungranted)",
-				"  plugin hooks: off",
+				"  plugin hooks: all turned off by OKFIT_HOOKS",
 				"  local config: tracked by git",
-				"  okf  present  read-write  own; own Betterleaks config: project; text given as written: concepts, index, vocabulary, messages",
-				"  kit  not-mounted  read  untrusted; own Betterleaks config: not-opened; text given as written: none",
+				"  okf  present  read-write  own; secrets: not checked (Betterleaks has no build for this platform); own Betterleaks config: project; text given as written: concepts, index, vocabulary, messages",
+				"  kit  not-mounted  read  untrusted; secrets: not present; own Betterleaks config: not-opened; text given as written: none",
 			]);
 			assert.deepStrictEqual(block(security, null), block(security));
 		}),
@@ -75,20 +77,31 @@ describe("the security block of okfit context", () => {
 				...security,
 				secrets: { state: "running", reason: null, config: null },
 				profile_code: { may_run: true, decided_by: "granted", covers: null },
-				hooks: { enabled: true },
+				hooks: { turned_off_by_okfit_hooks: false },
 				local_config: { exists: false, tracked: null },
 				bundles: [],
 			});
 			assert.deepStrictEqual(lines, [
 				"  secrets: checked (built-in rules)",
 				"  profile code: may run (granted)",
-				"  plugin hooks: on",
+				"  plugin hooks: not turned off by OKFIT_HOOKS (a hook's own switch is not read)",
 				"  local config: none",
 			]);
 			assert.strictEqual(
 				block({ ...security, secrets: { state: "off", reason: null, config: null } })[0],
-				"  secrets: off in this project's config",
+				"  secrets: off in every bundle's config",
 			);
+			const some = { ...security, secrets: { state: "partial", reason: null, config: null } } as const;
+			assert.strictEqual(block(some)[0], "  secrets: not checked in every bundle, see each one (built-in rules)");
+			const none = { ...security, secrets: { state: "none", reason: null, config: null } } as const;
+			assert.strictEqual(block(none)[0], "  secrets: no bundle to check");
+			for (const [state, text] of [
+				["checked", "checked"],
+				["off", "off"],
+			] as const) {
+				const row = block({ ...security, bundles: [{ ...own, secrets: { state, reason: null } }] })[4];
+				assert.include(row, `; secrets: ${text}; own Betterleaks`);
+			}
 		}),
 	);
 

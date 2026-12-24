@@ -12,17 +12,19 @@ import type { SecretsConfig } from "../secrets/config.js";
 import { findSecretsConfig } from "../secrets/config.js";
 import type { AskSecrets } from "../secrets/describe.js";
 import { secretsOff, secretsReason } from "../secrets/describe.js";
+import { rulesOf } from "../secrets/scanner.js";
 
 /**
- * Whether files are checked for secrets here, by the project's rules. `running`: a scanner was made. `unavailable`: none
- * could be, and `reason` says why in okfit's own words. `off`: the project's config turns the check off everywhere.
- * `config` is the project's Betterleaks config, relative to its root: the one in use, or with `unavailable` the one that
- * would be or that was refused. `null` is the built-in rules, or a check that is off.
+ * Whether a run would check the bundles for secrets, over every present one: `running`, all of them; `partial`, some;
+ * `unavailable`, none, and `reason` is the first one's; `off`, none, because every config turns the check off; `none`, there
+ * is no bundle to check. Which bundle is not checked, and why, is each bundle's own `secrets`. `config` is the project's
+ * Betterleaks config, relative to its root, when a bundle is to be checked by it, whether or not it could be used; `null` is
+ * the built-in rules, or no bundle to check.
  *
  * @public
  */
 export const SecuritySecrets = Schema.Struct({
-	state: Schema.Literals(["running", "unavailable", "off"]),
+	state: Schema.Literals(["running", "partial", "unavailable", "off", "none"]),
 	reason: Schema.NullOr(Schema.String),
 	config: Schema.NullOr(Schema.String),
 });
@@ -46,13 +48,28 @@ export const SecurityProfileCode = Schema.Struct({
 export type SecurityProfileCode = typeof SecurityProfileCode.Type;
 
 /**
+ * Whether a run would check one bundle for secrets, as that run reports it. `not-checked`: it would not, or not by all the
+ * rules that apply, and `reason` says why in okfit's own words. `off`: the check is off in every file, by the bundle's own
+ * config, by the project's for an untrusted checkout, and by both for a trusted one. `not-present`: there is no bundle to check.
+ *
+ * @public
+ */
+export const SecurityBundleSecrets = Schema.Struct({
+	state: Schema.Literals(["checked", "not-checked", "off", "not-present"]),
+	reason: Schema.NullOr(Schema.String),
+});
+/** @public */
+export type SecurityBundleSecrets = typeof SecurityBundleSecrets.Type;
+
+/**
  * One bundle of the set.
  *
  * - `trust`: `own`, the project's own repository holds it; `trusted` or `untrusted`, another one does, and the project's config
  *   trusts every checkout it sits in, or does not.
- * - `own_secrets_config`: whether a Betterleaks config of the bundle's own runs beside the project's. `project`: the
- *   project's rules are the only ones, since the bundle is the project's. `runs`. `none`: it has none. `refused`: it has one
- *   that cannot be used. `not-run`: it has one, and nothing is scanned (see `secrets`). `not-opened`: it was not looked for,
+ * - `secrets`: see {@link SecurityBundleSecrets}.
+ * - `own_secrets_config`: whether a Betterleaks config of the bundle's own runs beside the project's. `project`: its root is
+ *   the project's, so the project's config is its own. `runs`. `none`: it has none. `refused`: it has one that cannot be
+ *   used. `not-run`: it has one, and the check is off there or no scanner can be made. `not-opened`: it was not looked for,
  *   because the bundle is not trusted or not present.
  * - `unfiltered_text`: the text of it that okfit's MCP tools and session-start hook hand to an agent as written, with
  *   nothing but the secrets that were found masked: `concepts` (a concept's whole file), `index` (the root `index.md`),
@@ -65,6 +82,7 @@ export const SecurityBundle = Schema.Struct({
 	state: Schema.Literals(["present", "not-mounted", "invalid"] satisfies ReadonlyArray<BundleState>),
 	access: Schema.Literals(["read", "read-write"] satisfies ReadonlyArray<Access>),
 	trust: Schema.Literals(["own", "trusted", "untrusted"]),
+	secrets: SecurityBundleSecrets,
 	own_secrets_config: Schema.Literals(["project", "runs", "none", "refused", "not-run", "not-opened"]),
 	unfiltered_text: Schema.Array(Schema.Literals(["concepts", "index", "vocabulary", "messages"])),
 });
@@ -81,8 +99,11 @@ export const SecurityStatus = Schema.Struct({
 	schema: Schema.Literal(1),
 	secrets: SecuritySecrets,
 	profile_code: SecurityProfileCode,
-	/** Whether the agent plugin's hooks are on, as the environment of the process that answers says. */
-	hooks: Schema.Struct({ enabled: Schema.Boolean }),
+	/**
+	 * Whether `OKFIT_HOOKS` turns every hook of the agent plugin off, in the environment of the process that answers. A
+	 * hook's own switch (`OKFIT_SESSION_HOOK`, `OKFIT_VALIDATE_HOOK`) is not read, so `false` does not say that a hook runs.
+	 */
+	hooks: Schema.Struct({ turned_off_by_okfit_hooks: Schema.Boolean }),
 	/** The git-ignored local config file: whether there is one, and whether git tracks it (`null` with no file, and when git could not say). */
 	local_config: Schema.Struct({ exists: Schema.Boolean, tracked: Schema.NullOr(Schema.Boolean) }),
 	/** Every declared bundle, in declaration order. */
@@ -92,7 +113,7 @@ export const SecurityStatus = Schema.Struct({
 export type SecurityStatus = typeof SecurityStatus.Type;
 
 /**
- * Whether the agent plugin's hooks are on: `OKFIT_HOOKS=off` turns every one of them off. The engine reads no environment,
+ * Whether `OKFIT_HOOKS` leaves the agent plugin's hooks on: `OKFIT_HOOKS=off` turns every one of them off. The engine reads no environment,
  * so a front end provides it from its own ({@link pluginHooksOf}); with none provided they are on, as they are by default.
  *
  * @public
@@ -148,6 +169,16 @@ const localConfigOf = (input: SecurityStatusInput) =>
 		return { exists: true, tracked: tracking === "unknown" ? null : tracking === "tracked" };
 	});
 
+/** The sum of the present bundles' answers. */
+const stateOf = (answers: ReadonlyArray<SecurityBundleSecrets>): SecuritySecrets["state"] => {
+	const some = (state: SecurityBundleSecrets["state"]) => answers.some((answer) => answer.state === state);
+	if (answers.length === 0) return "none";
+	if (some("checked")) return some("not-checked") || some("off") ? "partial" : "running";
+	return some("not-checked") ? "unavailable" : "off";
+};
+
+const UNFILTERED: SecurityBundle["unfiltered_text"] = ["concepts", "index", "vocabulary", "messages"];
+
 const configPathOf = (config: SecretsConfig): string | undefined =>
 	config._tag === "BuiltIn" ? undefined : config.path;
 
@@ -165,28 +196,31 @@ export const securityStatus = (
 		const path = yield* Path.Path;
 		const disk = yield* FileSystem.FileSystem;
 		const { set } = input;
-		const status = yield* input.secrets({ projectRoot: set.projectRoot, config: set.config });
-		const used = Option.isNone(status) ? undefined : configPathOf(yield* findSecretsConfig(set.projectRoot, disk));
-		const secrets: SecuritySecrets = {
-			...Option.match(status, {
-				onNone: () => ({ state: "off" as const, reason: null }),
-				onSome: (answer) =>
-					answer._tag === "Checked"
-						? { state: "running" as const, reason: null }
-						: { state: "unavailable" as const, reason: secretsReason(answer) },
-			}),
-			config: used === undefined ? null : path.relative(set.projectRoot, used).split(path.sep).join("/"),
-		};
+		const secretsOf = (entry: BundleEntry): Effect.Effect<SecurityBundleSecrets> =>
+			entry.state !== "present"
+				? Effect.succeed({ state: "not-present", reason: null })
+				: Effect.map(
+						input.secrets(entry),
+						Option.match({
+							onNone: () => ({ state: "off" as const, reason: null }),
+							onSome: (status) =>
+								status._tag === "Checked"
+									? { state: "checked" as const, reason: null }
+									: { state: "not-checked" as const, reason: secretsReason(status) },
+						}),
+					);
 
-		const ownConfigOf = (entry: BundleEntry, own: boolean, trust: SecurityBundle["trust"]) =>
+		const ownConfigOf = (entry: BundleEntry, own: boolean) =>
 			Effect.gen(function* () {
-				if (own || trust === "own") return "project" as const;
-				if (trust === "untrusted" || entry.state !== "present") return "not-opened" as const;
+				if (entry.state !== "present") return own ? ("project" as const) : ("not-opened" as const);
 				if (entry.projectRoot === set.projectRoot) return "project" as const;
+				const rules = rulesOf(entry).find(({ projectRoot }) => projectRoot === entry.projectRoot);
+				if (rules === undefined) return "not-opened" as const;
 				const config = yield* findSecretsConfig(entry.projectRoot, disk);
 				if (config._tag === "BuiltIn") return "none" as const;
 				if (config._tag === "Refused") return "refused" as const;
-				if (secretsOff(entry)) return "not-run" as const;
+				if (secretsOff(entry, path)) return "not-run" as const;
+				// Its config alone, so that a project whose own config is refused does not answer for it.
 				const alone = yield* input.secrets({ projectRoot: entry.projectRoot, config: { extensions: {} } });
 				if (Option.exists(alone, ({ _tag }) => _tag === "Checked")) return "runs" as const;
 				return Option.exists(alone, (answer) => answer._tag !== "Checked" && answer.problem === "config")
@@ -194,30 +228,36 @@ export const securityStatus = (
 					: ("not-run" as const);
 			});
 
+		const bundles = yield* Effect.forEach(set.bundles, (entry) =>
+			Effect.gen(function* () {
+				const own = Option.exists(set.own, ({ root }) => root === entry.root);
+				return {
+					name: UntrustedText.verbatim(entry.name),
+					state: entry.state,
+					access: entry.access,
+					trust: trustOf(entry, own, input.resolved.trustedCheckouts),
+					secrets: yield* secretsOf(entry),
+					own_secrets_config: yield* ownConfigOf(entry, own),
+					unfiltered_text: entry.state === "present" ? UNFILTERED : [],
+				};
+			}),
+		);
+		const answers = bundles.flatMap(({ secrets }) => (secrets.state === "not-present" ? [] : [secrets]));
+		const asked = answers.some(({ state }) => state !== "off");
+		const used = asked ? configPathOf(yield* findSecretsConfig(set.projectRoot, disk)) : undefined;
+		const state = stateOf(answers);
+		const secrets: SecuritySecrets = {
+			state,
+			reason: state === "unavailable" ? (answers.find(({ reason }) => reason !== null)?.reason ?? null) : null,
+			config: used === undefined ? null : path.relative(set.projectRoot, used).split(path.sep).join("/"),
+		};
+
 		return {
 			schema: 1 as const,
 			secrets,
 			profile_code: profileCodeOf(input.resolved),
-			hooks: { enabled: yield* PluginHooks },
+			hooks: { turned_off_by_okfit_hooks: !(yield* PluginHooks) },
 			local_config: yield* localConfigOf(input),
-			bundles: yield* Effect.forEach(set.bundles, (entry) =>
-				Effect.gen(function* () {
-					const own = Option.exists(set.own, ({ root }) => root === entry.root);
-					const trust = trustOf(entry, own, input.resolved.trustedCheckouts);
-					return {
-						name: UntrustedText.verbatim(entry.name),
-						state: entry.state,
-						access: entry.access,
-						trust,
-						own_secrets_config: yield* ownConfigOf(entry, own, trust),
-						unfiltered_text:
-							entry.state !== "present"
-								? []
-								: own
-									? (["concepts", "index", "vocabulary", "messages"] as const)
-									: (["concepts"] as const),
-					};
-				}),
-			),
+			bundles,
 		};
 	});

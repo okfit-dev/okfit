@@ -64,7 +64,7 @@ const INITIALIZE = {
 
 interface Status {
 	readonly schema: number;
-	readonly hooks: { readonly enabled: boolean };
+	readonly hooks: { readonly turned_off_by_okfit_hooks: boolean };
 	readonly bundles: ReadonlyArray<{ readonly name: string; readonly access: string; readonly trust: string }>;
 }
 interface Listed {
@@ -85,7 +85,7 @@ describe("the security status in two front ends", () => {
 					});
 					const { security } = JSON.parse(stdout) as { readonly security: Status };
 					assert.strictEqual(security.schema, 1);
-					assert.strictEqual(security.hooks.enabled, env === base);
+					assert.strictEqual(security.hooks.turned_off_by_okfit_hooks, env !== base);
 					assert.deepStrictEqual(
 						security.bundles.map((row) => [row.name, row.access, row.trust]),
 						[
