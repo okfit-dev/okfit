@@ -50,7 +50,14 @@ const PORTED = [
  * `verified-drift`, core's `shape` and `markdown` (one of its rules is on where nothing sets it). `suppressions` reads the comments of a file alone, so it runs once and an edit of prose
  * leaves it.
  */
-const ALSO_PER_DOCUMENT = ["load-document", "actor-email-document", "verified-drift", "shape", "markdown"];
+const ALSO_PER_DOCUMENT = [
+	"load-document",
+	"actor-email-document",
+	"verified-drift",
+	"shape",
+	"shape-words",
+	"markdown",
+];
 
 /** The engine's own lints that ask the disk, so a `full` event runs them again. */
 const ENGINE_ON_DISK = ["resources", "surfaces", "references"];

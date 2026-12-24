@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T06:39:47Z
+  at: 2026-12-24T17:46:59Z
 x-okfit-integrity:
   generated:
-    body: ad6cf5d2f1cb312d
+    body: 206f2bfffd5a7c65
   verified:
     by: human:spencer
     at: 2026-12-24T16:11:06Z
@@ -1166,6 +1166,8 @@ reruns its readers for that document and a range is never stale. `outlineShape[r
 that outline without ranges and counts, compared with `Equal.equals`: an edit of prose, or one that only moves offsets,
 reruns no reader, and a heading or a kind of block that comes or goes reruns them for that document. No built-in check
 reads it yet.
+
+`prose[root\0file]` (`Facts.Prose`) is a concept's `DocumentProse`, also made from its parse, released before it and equal only to itself. The value is lazy: making it reads nothing, and the paragraphs and sentences are built when a check first looks at them, once. So a check that has nothing to look for costs no prose, in any bundle.
 
 `markdown[root\0file]` (`Facts.Markdown`) holds the text and the parse of any Markdown file the walk loads, not only a
 concept's. It is made on first read, so a bundle with no reader of it parses nothing more. A concept's document is the

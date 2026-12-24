@@ -176,6 +176,8 @@ export type {
 export { Profile, ProfileHeader, ProfileManifest } from "./Profile.js";
 export type { NamespacedName } from "./ProfileCode.js";
 export { ProfileCode } from "./ProfileCode.js";
+export type { DocumentProse, ProseSentence, SentenceName } from "./Prose.js";
+export { Prose } from "./Prose.js";
 export type { NamedReference } from "./Reference.js";
 export { Reference } from "./Reference.js";
 export { RepoIdentity } from "./RepoIdentity.js";
@@ -190,6 +192,7 @@ export {
 	ScaffoldOptionUnknown,
 } from "./Scaffold.js";
 export type {
+	PresentSection,
 	ResolvedShape,
 	ResolvedShapeSection,
 	ShapeContentKind,

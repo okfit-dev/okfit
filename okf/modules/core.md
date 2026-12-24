@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T06:27:53Z
+  at: 2026-12-24T17:46:59Z
 x-okfit-integrity:
   generated:
-    body: 8f69fc855e13c80e
+    body: fd2d63e95007bd02
 ---
 
 # Core
@@ -400,7 +400,7 @@ and the engine reruns it by what it read](../decisions/engine-check-contract.md)
   verification and status lints, `actor-prefix-unknown`, the footnote lints, the
   supersession lints, `computation-missing`, `non-concept-unlisted`,
   `generated-missing`, `generated-at-future`, `stale`, and `shape`, one check for the six
-  live `shape-*` codes, beside the planned `shape-words`), the bundle-level ones
+  body `shape-*` codes, and `shape-words` for the seventh), the bundle-level ones
   (`config-unknown-key`, `config-okf-version-stale`, `override-unmatched`, `scaffold-invalid`, `actor-email` in two halves,
   `missing-index`, `path-hidden-character`) and the two load-time ones, `load-walk` and `load-document`. `profile-unloadable` and `profile-contract-unsupported` are lint codes about the config with no check of their own: the engine's set step reports them on the config file that names a profile by table.
   Each body is a `*Findings` function in `internal/checks/` that the check calls,

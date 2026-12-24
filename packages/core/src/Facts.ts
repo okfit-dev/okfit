@@ -8,6 +8,7 @@ import type { FileSelector } from "./FileScope.js";
 import type { LinkResolution, LinkTargets } from "./Graph.js";
 import type { MarkdownSettings } from "./MarkdownSettings.js";
 import type { OkfitConfig } from "./OkfitConfig.js";
+import type { DocumentProse } from "./Prose.js";
 import type { ScaffoldDefinition, ScaffoldOptionUnknown } from "./Scaffold.js";
 import type { ResolvedShape } from "./Shape.js";
 import type { Suppression } from "./Suppressions.js";
@@ -194,6 +195,13 @@ export const Facts = {
 	 * is core's own and not in {@link ProfileFacts}.
 	 */
 	Suppressions: key<ReadonlyArray<Suppression>>("Suppressions", "document"),
+	/**
+	 * One concept's prose: its paragraphs, list items and headings as sentences, with their names and ranges ({@link Prose}).
+	 * `undefined` when the file is no concept. The value is lazy, so reading the fact builds nothing until the prose is
+	 * looked at, and it is a new one on every edit that reparses the document. It is core's own and not in
+	 * {@link ProfileFacts}.
+	 */
+	Prose: key<DocumentProse | undefined>("Prose", "document"),
 	/** What every document's links resolve against: the bundle's files, concept ids and heading slugs. */
 	LinkTargets: key<LinkTargets>("LinkTargets", "bundle"),
 	/**

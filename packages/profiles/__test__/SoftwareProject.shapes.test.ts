@@ -27,7 +27,7 @@ describe("the software-project document shapes", () => {
 		assert.deepStrictEqual([...shapedTypes].sort(), Object.keys(REQUIRED).sort());
 	});
 
-	it("are set off by exactly the codes the shape check emits: the planned shape-section-words is not among them", () => {
+	it("are set off by exactly the codes the shape check emits: shape-section-words, which no shape here can raise, is not among them", () => {
 		const lint = softwareProject.config.lint ?? {};
 		assert.deepStrictEqual(
 			Object.fromEntries(Object.entries(lint).filter(([key]) => key.startsWith("shape_"))),

@@ -72,7 +72,7 @@ describe("describeChecks", () => {
 		assert.strictEqual(severityUnder(["index"]), "mixed");
 	});
 
-	it("lists the shape checks with the literal entries `context` shows: `shape` implemented, `shape-words` planned", () => {
+	it("lists the shape checks with the literal entries `context` shows: `shape` and `shape-words` implemented", () => {
 		const entries = describeChecks({ config: DEFAULTS, profile: NO_PROFILE });
 		assert.deepStrictEqual(entryOf(entries, "shape"), {
 			id: "shape",
@@ -99,10 +99,10 @@ describe("describeChecks", () => {
 			codes: ["shape-section-words"],
 			kind: "memoized",
 			severity: "warning",
-			status: "planned",
+			status: "implemented",
 			requires: [],
 		});
-		// With every shape code `off` the implemented check is disabled by the config; the planned one stays planned.
+		// With every shape code `off` the implemented check is disabled by the config, and `shape-words` has a code of its own.
 		const off = describeChecks({
 			config: {
 				...DEFAULTS,
@@ -119,7 +119,7 @@ describe("describeChecks", () => {
 			profile: NO_PROFILE,
 		});
 		assert.strictEqual(entryOf(off, "shape").status, "disabled-by-config");
-		assert.strictEqual(entryOf(off, "shape-words").status, "planned");
+		assert.strictEqual(entryOf(off, "shape-words").status, "implemented");
 	});
 
 	it.effect("adds the checks of the profile after the built-in ones, and none for a profile that lists none", () =>

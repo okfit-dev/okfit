@@ -78,6 +78,7 @@ const VALUES = [
 	"ProfileFacts",
 	"ProfileHeader",
 	"ProfileManifest",
+	"Prose",
 	"Reference",
 	"RepoIdentity",
 	"Shape",

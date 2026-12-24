@@ -502,7 +502,7 @@ export const LintTable = Schema.Struct({
 		LintLevel.annotate({
 			title: "shape-section-words",
 			description:
-				"A section holds fewer words than its shape's min_words. Planned: nothing raises it until the kit's prose view lands. Default \"warn\".",
+				'A section holds fewer words than the min_words its shape declares for it. Nothing is reported for a section that holds nothing at all, which shape-section-content covers. Default "warn".',
 			default: "warn",
 		}),
 	),

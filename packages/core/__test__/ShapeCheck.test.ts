@@ -1,10 +1,11 @@
-import { assert, describe, it } from "@effect/vitest";
-import { MarkdownOutline } from "@effected/markdown";
+import { assert, describe, it, vi } from "@effect/vitest";
+import { MarkdownOutline, MarkdownProse } from "@effected/markdown";
 import { Effect, Option } from "effect";
 import { Bundle } from "../src/Bundle.js";
 import { CoreChecks } from "../src/CoreChecks.js";
 import type { Diagnostic } from "../src/Diagnostic.js";
-import type { ShapeTable } from "../src/Shape.js";
+import { Prose } from "../src/Prose.js";
+import type { ShapeSection, ShapeTable } from "../src/Shape.js";
 import { Shape } from "../src/Shape.js";
 import { RUNBOOK, outlineOf } from "./utils/shapeFixtures.js";
 
@@ -79,11 +80,66 @@ describe("CoreChecks.shape", () => {
 			assert.deepStrictEqual(found, []);
 		}),
 	);
+});
 
-	it.effect("the planned words check never runs and reports nothing", () =>
-		Effect.gen(function* () {
-			assert.strictEqual(CoreChecks.shapeWords.status, "planned");
-			assert.deepStrictEqual(yield* CoreChecks.shapeWords.run({ root: "/r", file: "a.md", values: {} } as never), []);
-		}),
-	);
+describe("CoreChecks.shapeWords", () => {
+	const words = (body: string, section: ShapeSection, type = "Runbook") => {
+		const text = doc(type, body);
+		const document = Bundle.parseFile("a.md", text);
+		const concept = document.concept;
+		if (concept === undefined) throw new Error("no concept");
+		const shape = Option.getOrThrow(
+			Shape.resolve("Runbook", { sections: { steps: { heading: "Steps", ...section } } }),
+		);
+		const found = Effect.runSync(
+			CoreChecks.shapeWords.run({
+				root: "/r",
+				file: "a.md",
+				values: {
+					document,
+					outline: MarkdownOutline.of(concept.document),
+					shapes: new Map([["Runbook", shape]]),
+					prose: Prose.of(concept.document),
+				},
+			} as never) as Effect.Effect<ReadonlyArray<Diagnostic>>,
+		);
+		return found.map(({ code, message, range }) => [
+			code,
+			message,
+			range === undefined ? undefined : text.slice(range.offset, range.offset + range.length),
+		]);
+	};
+	const short = (count: string, least: number) => [
+		["shape-section-words", `Section "Steps" holds ${count}; its shape asks for at least ${least}`, "## Steps"],
+	];
+
+	it("reports a section with fewer words than its minimum, at its heading, and one with enough not at all", () => {
+		const body =
+			"# T\n\nA lead of many words here.\n\n## Steps\n\n1. Run `a b c` now.\n\n## Other\n\nMore words that do not count.\n";
+		assert.deepStrictEqual(words(body, { min_words: 4 }), short("3 words", 4));
+		assert.deepStrictEqual(words(body, { min_words: 3 }), []);
+	});
+
+	it("counts the subsections, and no heading, table, code block, quote or image", () => {
+		const extras =
+			"| a | b |\n| - | - |\n| c | d |\n\n```sh\nmany words here\n```\n\n> quoted words\n\n![alt words](x.png)\n";
+		const body = `# T\n\n## Steps\n\nOne.\n\n### A long subheading\n\nTwo three.\n\n${extras}`;
+		assert.deepStrictEqual(words(body, { min_words: 4 }), short("3 words", 4));
+		assert.deepStrictEqual(words("# T\n\n## Steps\n\nOne.\n", { min_words: 2 }), short("1 word", 2));
+	});
+
+	it("leaves an empty section, a missing one, one with no minimum and another type alone, and builds no prose for them", () => {
+		const build = vi.spyOn(MarkdownProse, "of");
+		try {
+			assert.deepStrictEqual(words("# T\n\n## Steps\n", { min_words: 5 }), []);
+			assert.deepStrictEqual(words("# T\n\n## Else\n\nOne.\n", { min_words: 5 }), []);
+			assert.deepStrictEqual(words("# T\n\n## Steps\n\nOne.\n", {}), []);
+			assert.deepStrictEqual(words("# T\n\n## Steps\n\nOne.\n", { min_words: 5 }, "Note"), []);
+			assert.strictEqual(build.mock.calls.length, 0);
+			assert.lengthOf(words("# T\n\n## Steps\n\nOne.\n", { min_words: 5 }), 1);
+			assert.strictEqual(build.mock.calls.length, 1);
+		} finally {
+			build.mockRestore();
+		}
+	});
 });

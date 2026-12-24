@@ -34,7 +34,7 @@ import { missingIndexFindings } from "./internal/checks/missingIndex.js";
 import { nonConceptUnlistedFindings } from "./internal/checks/nonConcept.js";
 import { overrideUnmatchedFindings } from "./internal/checks/overrides.js";
 import { scaffoldInvalidFindings } from "./internal/checks/scaffold.js";
-import { SHAPE_CODES, shapeFindings, shapeOfType } from "./internal/checks/shape.js";
+import { SHAPE_CODES, shapeFindings, shapeOfType, shapeWordsFindings } from "./internal/checks/shape.js";
 import { supersededByOrphanFindings, supersededByUnresolvedFindings } from "./internal/checks/supersession.js";
 import {
 	fieldValueUnknownFindings,
@@ -371,19 +371,20 @@ export const CoreChecks = {
 			}),
 	}),
 	/**
-	 * `shape-section-words`: a section holding fewer words than its shape asks. Planned: it waits for the prose view of the
-	 * markdown kit, so it never runs.
+	 * `shape-section-words` for one document: a section that holds fewer words than its shape's `min_words`. Reads what
+	 * `shape` reads and `Facts.Prose`, which it looks at only for a section with a minimum.
 	 */
-	shapeWords: Check.make({
-		id: "shape-words",
-		codes: ["shape-section-words"],
-		source: "core.lint",
-		scope: "document",
-		status: "planned",
-		kind: "memoized",
-		reads: { shapes: Facts.Shapes },
-		run: () => Effect.succeed([]),
-	}),
+	shapeWords: conceptCheck(
+		"shape-section-words",
+		{ outline: Facts.Outline, shapes: Facts.Shapes, prose: Facts.Prose },
+		(concept, { outline, shapes, prose }) => {
+			const shape = shapeOfType(shapes, concept.frontmatter.type);
+			return outline === undefined || shape === undefined || prose === undefined
+				? []
+				: shapeWordsFindings(concept, shape, outline, prose);
+		},
+		"shape-words",
+	),
 	/**
 	 * `hard-wrapped-paragraph` for one Markdown file, concept or not, in a bundle or outside every one: each paragraph
 	 * written over several source lines that its reader sees as one, with the fix that joins them. Off by default.

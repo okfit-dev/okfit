@@ -7,7 +7,7 @@ resource: ../../packages/core/src/OkfitConfig.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T06:39:47Z
+  at: 2026-12-24T17:46:59Z
 tags:
   - architecture
 verified:
@@ -59,7 +59,7 @@ verified:
     at: 2026-12-24T16:11:06Z
 x-okfit-integrity:
   generated:
-    body: 944a185bee55daa7
+    body: 5dc50561728e2f92
   verified:
     by: human:spencer
     at: 2026-12-24T16:11:06Z
@@ -219,7 +219,7 @@ The keys of one section:
 | `allow_empty` | `false` | Whether a present section may hold nothing. |
 | `contains` | `[]` | Kinds of block it must hold: `ordered_list`, `unordered_list`, `list` (either kind), `table`, `code_fence`. |
 | `min_links` | `0` | How many links it must hold. |
-| `min_words` | none | How many words it must hold, at least 1. Nothing checks it yet. |
+| `min_words` | none | How many words it must hold, at least 1: those of its paragraphs and list items, subsections included, with a code span as one word. Headings, tables, code blocks, blockquotes and images hold none. An empty section is `allow_empty`'s to judge. |
 | `role` | none | `"procedure"` or `"explanation"`: data for later style rules. Nothing checks it. |
 
 A type with no scaffold body of its own takes one from its shape: `okfit new`
@@ -436,7 +436,7 @@ one was found, if any. `shape_section_order` (`info`): a section sits out of the
 `shape_section_content` (`warn`): a section is empty, or lacks a kind of block or the number of links its shape asks.
 `shape_section_unexpected` (`info`): a section the shape does not declare, under `extra_sections = "forbid"`.
 `shape_section_duplicate` (`warn`): a second heading of a declared section. `shape_lead_missing` (`warn`): no text under the
-title where `lead = "required"`. `shape_section_words` (`warn`) is planned: the key is accepted and nothing raises the code yet.
+title where `lead = "required"`. `shape_section_words` (`warn`): a section holds fewer words than its `min_words`.
 A missing section or lead is reported at the title's heading and the others at the heading they are about. Drafts are
 checked like any other concept.
 

@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T06:39:47Z
+  at: 2026-12-24T17:46:59Z
 tags:
   - architecture
 verified:
@@ -83,7 +83,7 @@ verified:
     at: 2026-12-24T16:11:06Z
 x-okfit-integrity:
   generated:
-    body: 28a7a967ba4a7b9e
+    body: de0df110b04d9939
   verified:
     by: human:spencer
     at: 2026-12-24T16:11:06Z
@@ -459,7 +459,7 @@ before it can print, so every config file is `committed`. A path or package prof
 path (cleaned of control characters and line breaks as the MCP server cleans every path it prints, because a profile's directory is another party's name; the paths of the other tiers are the project's own and are printed as read) and the reason as one plain line. `codes` lists core's lint codes (`owner: "core"`, `source: "core.lint"`, with their default
 and description) beside the profile's own (the human output prints only the profile's). A set with no bundle of its own,
 or an invalid bundle, answers `checks: []`. The human output prints one line `check <id>: <status>`
-(`check <id>: unavailable (<reason>)` for an unavailable one) for each check that does not run as implemented (`check shape-words: planned`, or `check markdown: disabled-by-config` while every markdown rule is `off`), a `config rejected (<tier>): <path>: <reason>` line per rejected
+(`check <id>: unavailable (<reason>)` for an unavailable one) for each check that does not run as implemented (`check markdown: disabled-by-config` while every markdown rule is `off`), a `config rejected (<tier>): <path>: <reason>` line per rejected
 source, and `checks: <n> implemented`. The SessionStart hook reads the JSON and picks its fields,
 so it is unaffected.
 

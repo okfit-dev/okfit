@@ -43,9 +43,9 @@ export const UNCOVERED_CODES: ReadonlyArray<UncoveredCode> = [
 	},
 	{
 		code: "shape-section-words",
-		test: "packages/core/__test__/Shape.test.ts",
+		test: "packages/engine/__test__/engine/prose.test.ts",
 		reason:
-			"its check, `shape-words`, is planned: it waits for the prose view of the markdown kit and never runs, so no report can raise it; core's test pins the code and its default severity",
+			"no shape of these trees declares `min_words`, so none of their reports changed when the check was switched on; the engine's test raises it",
 	},
 	{
 		code: "secret-detected",

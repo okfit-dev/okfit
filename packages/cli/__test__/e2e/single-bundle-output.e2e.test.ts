@@ -90,7 +90,7 @@ const withoutKeys = (list: unknown, names: ReadonlyArray<string>): unknown =>
 
 /**
  * `context`'s additions since the snapshot, taken out. The check status: the JSON keys `checks` and `config_states` and the
- * text's count line and the lines of five checks, `secrets` (where the scanner has no build), `shape` (the profile sets its codes `off`), `shape-words` (planned),
+ * text's count line and the lines of four checks, `secrets` (where the scanner has no build), `shape` (the profile sets its codes `off`),
  * `hard-wrapped-paragraph` and `markdown` (off until a config sets them); any other check's line still fails. What the profile says of itself (profile contract, task 6): `profile_source`, `codes`, a type's `origin`,
  * `scaffold`, `scaffold_error` and `shape`, a tag's `origin`, and in the text the `profile source:` and
  * `profile description:` lines, the `codes:` block and each type's `scaffold:` and `shape:` lines. What is checked here and what
@@ -100,7 +100,6 @@ const withoutCheckStatus = (isJson: boolean, stdout: string): unknown => {
 	if (!isJson) {
 		return stdout
 			.replace(/^check shape: disabled-by-config\n/mu, "")
-			.replace(/^check shape-words: planned\n/mu, "")
 			.replace(/^check hard-wrapped-paragraph: disabled-by-config\n/mu, "")
 			.replace(/^check markdown: disabled-by-config\n/mu, "")
 			.replace(/^check secrets: unavailable \(Betterleaks has no build for this platform\)\n/mu, "")

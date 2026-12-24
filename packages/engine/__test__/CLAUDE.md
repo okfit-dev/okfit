@@ -78,6 +78,7 @@ __test__/
                         # reader of the shape, a new list does;
                         # engine/markdown.test.ts: `Facts.Markdown`: what it holds for every kind of file, a file nested too deeply and a refused
                         # read, its equality by text (an `okf_version` edit reruns its reader for the root index only) and its release;
+                        # engine/prose.test.ts: `Facts.Prose` (its readers, what an edit rebuilds) and `shape-section-words` in a run;
                         # engine/shapes.test.ts: `Facts.Shapes`: a shape edit moves it and no `TypeRules` reader, so its readers rerun for every
                         # document, and an unrelated or equal config edit reruns none; it moves `Facts.Scaffolds` only when a derived body changes;
                         # engine/parity.int.test.ts pins the engine's validate report to runSet's, with stored reports that raise every lint code (`SHAPES_TREE` has its own, `fixtures/json/engine-parity-shapes.json`, and so do the overrides, `engine-parity-overrides.json`)

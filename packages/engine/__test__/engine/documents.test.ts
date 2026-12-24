@@ -267,14 +267,16 @@ describe("documents in the engine's graph", () => {
 			assert.strictEqual(occurrences(before, `result[broken-links\0${keyOf("b.md")}]`), 1);
 			const others = before.filter((label) => !/^(parsed|text)\[/.test(label));
 			assert.isAbove(others.length, 1);
-			// Every other member is the stored result of a document-scope check, the heading outline the `shape` check reads, the
+			// Every other member is the stored result of a document-scope check, the heading outline the `shape` check reads and the prose `shape-words` does, the
 			// concept's trust signal and its input, its `superseded_by` resolution, its suppression comments, the text and settings the
 			// `markdown` check reads, or the levels of a check's codes at it.
 			assert.deepStrictEqual(
 				others.filter(
 					(label) =>
 						!resultLabels.includes(label) &&
-						!/^(levels|markdown|markdownSettings|outline|signal|signalInput|supersededBy|suppressions)\[/.test(label),
+						!/^(levels|markdown|markdownSettings|outline|prose|signal|signalInput|supersededBy|suppressions)\[/.test(
+							label,
+						),
 				),
 				[],
 			);

@@ -198,6 +198,13 @@ export const makeScanRunner = (env: RunnerEnv): Runner => {
 			},
 		],
 		[
+			Facts.Prose,
+			(root, file) => {
+				if (file === undefined) throw new Error("Facts.Prose is read for a document-scope run");
+				return documents.prose(root, file);
+			},
+		],
+		[
 			Facts.Markdown,
 			(root, file) => {
 				if (file === undefined) throw new Error("Facts.Markdown is read for a document-scope run");

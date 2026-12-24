@@ -219,11 +219,6 @@ describe("the shape codes", () => {
 		);
 		assert.throws(() => decodeConfig({ lint: { shape_section_missing: "loud" } }));
 	});
-
-	it("shape-section-words is declared and planned: nothing in this slice raises it", () => {
-		// The words check waits for the kit's prose view (S19); this names the code for the coverage list in the engine's parity test.
-		assert.isTrue(LintCodeSchema.literals.includes("shape-section-words"));
-	});
 });
 
 describe("merging shapes by layer", () => {

@@ -1902,7 +1902,7 @@
 						"error"
 					],
 					"title": "shape-section-words",
-					"description": "A section holds fewer words than its shape's min_words. Planned: nothing raises it until the kit's prose view lands. Default \"warn\".",
+					"description": "A section holds fewer words than the min_words its shape declares for it. Nothing is reported for a section that holds nothing at all, which shape-section-content covers. Default \"warn\".",
 					"default": "warn",
 					"x-taplo": {
 						"docs": {
@@ -3560,7 +3560,7 @@
 									"error"
 								],
 								"title": "shape-section-words",
-								"description": "A section holds fewer words than its shape's min_words. Planned: nothing raises it until the kit's prose view lands. Default \"warn\".",
+								"description": "A section holds fewer words than the min_words its shape declares for it. Nothing is reported for a section that holds nothing at all, which shape-section-content covers. Default \"warn\".",
 								"default": "warn",
 								"x-taplo": {
 									"docs": {
@@ -4113,7 +4113,7 @@
 													"minimum": 1,
 													"maximum": 9007199254740991,
 													"title": "Minimum words",
-													"description": "How many words the section must hold. Declared now; nothing checks it until the prose view of the kit lands."
+													"description": "How many words the section must hold, itself or in its subsections: the words of its paragraphs and list items, a code span counted as one. Headings, tables, code blocks, blockquotes and images hold none. A section with nothing in it is `allow_empty`'s to judge."
 												},
 												"role": {
 													"type": "string",

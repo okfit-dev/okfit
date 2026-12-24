@@ -5,8 +5,11 @@ import type { LintCode } from "../../Diagnostic.js";
 import { DiagnosticRange } from "../../Diagnostic.js";
 import { DiagnosticFix } from "../../DiagnosticFix.js";
 import type { ResolvedShapes } from "../../Facts.js";
+import type { DocumentProse } from "../../Prose.js";
+import { Prose } from "../../Prose.js";
 import type { ResolvedShape } from "../../Shape.js";
 import { Shape } from "../../Shape.js";
+import type { Located } from "./located.js";
 
 /** The codes of the `shape` check, in report order: the check's own `codes`. */
 export const SHAPE_CODES = [
@@ -61,3 +64,26 @@ export const shapeFindings = (
 				: DiagnosticRange.fromDocument(concept.document, finding.range.offset, finding.range.length),
 		...(finding._tag === "missing" ? insertOf(shape, outline, finding) : {}),
 	}));
+
+/**
+ * The findings of `shape-section-words` for one concept: each section with a declared `min_words` that holds fewer, at its
+ * heading. A section with nothing in it is left to `shape-section-content`, or allowed. The prose is looked at only when a
+ * section the document has declares a minimum.
+ */
+export const shapeWordsFindings = (
+	concept: LoadedConcept,
+	shape: ResolvedShape,
+	outline: MarkdownOutline,
+	prose: DocumentProse,
+): ReadonlyArray<Located> =>
+	Shape.present(shape, outline).flatMap(({ declared: { minWords }, section, empty }) => {
+		if (minWords === undefined || empty) return [];
+		const words = Prose.wordsIn(prose, section.bodyRange);
+		if (words >= minWords) return [];
+		return [
+			{
+				message: `Section "${section.text}" holds ${words} ${words === 1 ? "word" : "words"}; its shape asks for at least ${minWords}`,
+				range: DiagnosticRange.fromDocument(concept.document, section.headingRange.offset, section.headingRange.length),
+			},
+		];
+	});

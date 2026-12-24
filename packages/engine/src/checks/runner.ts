@@ -385,7 +385,7 @@ const refusalOf = (cause: Cause.Cause<unknown>): RepositoryConfigRefusedError | 
 /**
  * Builds the runner over one fact graph. A check's `reads` keys resolve by identity to the documents' facts
  * (`Facts.Document` to the document's parse, `Facts.Outline` and `Facts.OutlineShape` to its heading outline and that
- * outline's shape, `Facts.Markdown` to the text and parse of any Markdown file, concept or not,
+ * outline's shape, `Facts.Prose` to its prose, `Facts.Markdown` to the text and parse of any Markdown file, concept or not,
  * `Facts.MarkdownSettings` to the settings of the markdown rules at the document, `Facts.LinkTargets` to
  * the bundle's link targets, `Facts.Bundle` to the assembled bundle, `Facts.Layout`, `Facts.DeclaredVersion` and
  * `Facts.Walk` to its projections,
@@ -463,6 +463,13 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			(root, file) => {
 				if (file === undefined) throw new Error("Facts.OutlineShape is read for a document-scope run");
 				return documents.outlineShape(root, file);
+			},
+		],
+		[
+			Facts.Prose,
+			(root, file) => {
+				if (file === undefined) throw new Error("Facts.Prose is read for a document-scope run");
+				return documents.prose(root, file);
 			},
 		],
 		[
@@ -1646,6 +1653,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			[Facts.Document, over.parsed],
 			[Facts.Outline, over.outline],
 			[Facts.OutlineShape, over.outline?.shape],
+			[Facts.Prose, over.prose],
 			[Facts.Markdown, over.markdown],
 			[Facts.Suppressions, over.suppressions],
 			[Facts.SupersededByTarget, over.supersededBy],

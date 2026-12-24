@@ -8,13 +8,14 @@ import type {
 	BundleRead,
 	BundleReadEntry,
 	Diagnostic,
+	DocumentProse,
 	LinkResolution,
 	LoadedBundle,
 	MarkdownFile,
 	ParsedFile,
 	Suppression,
 } from "@okfit/core";
-import { Bundle, Derive, Graph, LinkTargets, LoadedConcept, OkfVersion, Suppressions } from "@okfit/core";
+import { Bundle, Derive, Graph, LinkTargets, LoadedConcept, OkfVersion, Prose, Suppressions } from "@okfit/core";
 import type { Context, FileSystem, Path } from "effect";
 import { Effect, Equal, Option, Result } from "effect";
 import { fileOfKey, inRoot, memberKey, rootOfKey } from "../facts/keys.js";
@@ -107,6 +108,11 @@ export interface Documents {
 	 * of it where they were.
 	 */
 	readonly outlineShape: (root: string, file: string) => Fact<OutlineShape | undefined>;
+	/**
+	 * One concept's prose (`Facts.Prose`): `undefined` for a file that is no concept, or whose read was refused. The value is
+	 * lazy, so computing the fact builds none. It moves with the file's parse, as its ranges do.
+	 */
+	readonly prose: (root: string, file: string) => Fact<DocumentProse | undefined>;
 	/** One Markdown file as the last read left it, its text or its refusal (`EngineFacts.FileText`): reading it parses nothing. */
 	readonly text: (root: string, file: string) => Source<BundleReadEntry>;
 	/**
@@ -176,6 +182,7 @@ export interface Documents {
 export interface DocumentValues {
 	readonly parsed: ParsedFile;
 	readonly outline: MarkdownOutline | undefined;
+	readonly prose: DocumentProse | undefined;
 	readonly markdown: MarkdownFile;
 	readonly suppressions: ReadonlyArray<Suppression>;
 	readonly supersededBy: LinkResolution | undefined;
@@ -235,6 +242,15 @@ export const makeDocuments = (facts: FactGraph): Documents => {
 		"outlineShape",
 		(key) => (read) => read(outlineFamily.get(key))?.shape,
 		{ equals: Equal.equals },
+	);
+
+	const proseFamily = facts.family<DocumentProse | undefined>(
+		"prose",
+		(key) => (read) => {
+			const document = read(parsedFamily.get(key))?.concept?.document;
+			return document === undefined ? undefined : Prose.of(document);
+		},
+		{ equals: identical },
 	);
 
 	const markdownFamily = facts.family<MarkdownFile | undefined>(
@@ -362,6 +378,7 @@ export const makeDocuments = (facts: FactGraph): Documents => {
 		parsed: (root, file) => parsedFamily.get(memberKey(root, file)),
 		outline: (root, file) => outlineFamily.get(memberKey(root, file)),
 		outlineShape: (root, file) => outlineShapeFamily.get(memberKey(root, file)),
+		prose: (root, file) => proseFamily.get(memberKey(root, file)),
 		text: (root, file) => texts.get(memberKey(root, file)),
 		markdown: (root, file) => markdownFamily.get(memberKey(root, file)),
 		suppressions: (root, file) => suppressionsFamily.get(memberKey(root, file)),
@@ -379,9 +396,10 @@ export const makeDocuments = (facts: FactGraph): Documents => {
 			const gone = texts.keys().filter((key) => inRoot(key, root) && keep?.has(fileOfKey(key)) !== true);
 			// A document's resolution reads its parse and the root's link targets, so it goes before either.
 			for (const key of gone) supersededByFamily.remove(key);
-			// The outline reads the parse and its shape reads the outline, so each goes before what it reads.
+			// The outline and the prose read the parse and the outline's shape reads the outline, so each goes before what it reads.
 			for (const key of gone) outlineShapeFamily.remove(key);
 			for (const key of gone) outlineFamily.remove(key);
+			for (const key of gone) proseFamily.remove(key);
 			// The comments read the Markdown value and the text, so they go before both.
 			for (const key of gone) suppressionsFamily.remove(key);
 			// The Markdown value reads the parse and the text, so it goes before both.
@@ -409,6 +427,7 @@ export const makeDocuments = (facts: FactGraph): Documents => {
 			return {
 				parsed,
 				outline: concept === undefined ? undefined : MarkdownOutline.of(concept.document),
+				prose: concept === undefined ? undefined : Prose.of(concept.document),
 				markdown: { text, document },
 				suppressions:
 					document === undefined || !Suppressions.mayHold(text) ? NO_SUPPRESSIONS : Suppressions.of(document),
