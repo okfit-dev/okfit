@@ -2,13 +2,14 @@ import type { Change, Source } from "@effected/facts";
 import { FactGraph } from "@effected/facts";
 import type { Access, OkfitConfig } from "@okfit/core";
 import type { Context, Path } from "effect";
-import { Effect, Equal, FileSystem, Option } from "effect";
+import { Effect, Equal, FileSystem, Option, PlatformError } from "effect";
 import type { BundleView } from "../config/deciding.js";
 import { decidingView } from "../config/deciding.js";
 import type { ProjectConfigFile } from "../config/resolve.js";
 import type { BundleEntry } from "../config/set.js";
 import type { ProfileSourceNote } from "../profiles/external.js";
 import type { RenderedDiagnostic } from "../render/sort.js";
+import type { BoundedReads } from "./boundedReads.js";
 import type { StepResult } from "./bundleStep.js";
 import type { ConfigAction, ConfigDelta, Rejection, SourceState } from "./configFiles.js";
 import { makeConfigFiles } from "./configFiles.js";
@@ -30,6 +31,8 @@ export interface FoldersEnv {
 	readonly context: Context.Context<EngineFolderServices>;
 	readonly path: Path.Path;
 	readonly migrationTarget: string | undefined;
+	/** What every read of a resolution is waited for through. */
+	readonly reads: BoundedReads;
 	/** The two sources a bundle root owns, created on first use. */
 	readonly sourcesOf: (root: string) => BundleSources;
 	/** Whether a pin owns the root's inputs. */
@@ -48,10 +51,12 @@ export interface FolderPlan {
 	readonly removed: ReadonlyArray<string>;
 	readonly results: ReadonlyMap<string, SettledFolder>;
 	readonly actions: ReadonlyArray<ConfigAction>;
+	/** The folders whose files could not be read in time ({@link EngineOutcome.stalled}). */
+	readonly stalled: ReadonlyArray<string>;
 }
 
 /** The plan of an event that holds no folder or config change. @internal */
-export const NO_PLAN: FolderPlan = { added: new Map(), removed: [], results: new Map(), actions: [] };
+export const NO_PLAN: FolderPlan = { added: new Map(), removed: [], results: new Map(), actions: [], stalled: [] };
 
 /**
  * What applying a plan leaves for the event: the batch of changes, the roots whose facts must be forgotten, and what
@@ -184,6 +189,29 @@ const sameFailure = (a: FolderState, b: FolderState): boolean =>
 	a.error._tag === b.error._tag &&
 	a.error.message === b.error.message &&
 	sameSite(a.site, b.site);
+
+/** What {@link FoldersEnv.reads} knows the look at one config file by. */
+const fileRead = (file: string): string => `file:${file}`;
+
+/**
+ * What a folder with no state yet comes to when its files cannot be read in time: a failure like any other read error,
+ * about no file, since which read did not answer is not known.
+ */
+const unreadInTime = (folder: string): SettledFolder => ({
+	state: {
+		_tag: "Failed",
+		error: PlatformError.systemError({
+			_tag: "TimedOut",
+			module: "FileSystem",
+			method: "read",
+			pathOrDescriptor: folder,
+			description: "the folder's config could not be read in time",
+		}),
+		site: { phase: "project-config", path: Option.none(), projectConfig: Option.none(), range: Option.none() },
+	},
+	record: { project: Option.none(), local: Option.none(), reads: new Set(), profiles: [] },
+	lastProject: Option.none(),
+});
 
 // -- the component -----------------------------------------------------------------------------------------------------
 
@@ -359,19 +387,27 @@ export const makeFolders = (env: FoldersEnv): FoldersShape => {
 				vanished.add(file);
 				actions.push({ _tag: "remove", path: file });
 			};
-			const settledPaths = new Map<string, boolean>();
-			const worth = (file: string): Effect.Effect<boolean, never, FileSystem.FileSystem> => {
+			const settledPaths = new Map<string, "same" | "moved" | "stalled">();
+			const worth = (file: string): Effect.Effect<"same" | "moved" | "stalled", never, FileSystem.FileSystem> => {
 				const known = settledPaths.get(file);
 				if (known !== undefined) return Effect.succeed(known);
-				return Effect.gen(function* () {
-					const onRecord = view.states().some((state) => state.path === file);
-					const result = !onRecord || (yield* view.differs(file));
-					if (result && !(yield* fs.exists(file))) forget(file);
-					settledPaths.set(file, result);
-					return result;
+				const onRecord = view.states().some((state) => state.path === file);
+				// It answers what it found and forgets nothing itself: one that ran over may end after this event.
+				const look = Effect.gen(function* () {
+					if (onRecord && !(yield* view.differs(file))) return "same" as const;
+					return (yield* fs.exists(file)) ? ("moved" as const) : ("gone" as const);
 					// A file that cannot be read is a file to resolve again: the resolution says why.
-				}).pipe(Effect.catch(() => Effect.succeed(true)));
+				}).pipe(Effect.catch(() => Effect.succeed("moved" as const)));
+				return Effect.map(env.reads.run(fileRead(file), look), (found) => {
+					const seen = Option.getOrElse(found, () => "stalled" as const);
+					if (seen === "gone") forget(file);
+					const answer = seen === "gone" ? "moved" : seen;
+					settledPaths.set(file, answer);
+					return answer;
+				});
 			};
+			/** The folders that hold a file which could not be read in time: resolving one would wait for the same read. */
+			const stalled = new Set<string>();
 			for (const event of configEvents) {
 				if (event.gone) forget(event.path);
 				const holders: Array<{ readonly key: string; readonly own: boolean }> = [];
@@ -388,19 +424,34 @@ export const makeFolders = (env: FoldersEnv): FoldersShape => {
 					continue;
 				}
 				for (const { key, own } of holders) {
-					if (event.gone || !own || (yield* worth(event.path))) targets.add(key);
+					const found = event.gone || !own ? "moved" : yield* worth(event.path);
+					if (found === "moved") targets.add(key);
+					else if (found === "stalled") stalled.add(key);
 				}
 			}
 
 			const results = new Map<string, SettledFolder>();
 			for (const [key, folder] of working) {
-				if (!targets.has(key)) continue;
-				const answer = yield* resolveFolder(view, folder, {
-					state: Option.fromNullishOr(states.get(key)),
-					lastProject: Option.fromNullishOr(lastProjects.get(key)),
-				});
-				actions.push(...answer.actions);
-				if (Option.isSome(answer.settled)) results.set(key, answer.settled.value);
+				if (!targets.has(key) || stalled.has(key)) continue;
+				const record = records.get(key);
+				if (record !== undefined && [...pathsOf(record)].some((file) => env.reads.isLate(fileRead(file)))) {
+					stalled.add(key);
+					continue;
+				}
+				const answer = yield* env.reads.run(
+					`folder:${key}`,
+					resolveFolder(view, folder, {
+						state: Option.fromNullishOr(states.get(key)),
+						lastProject: Option.fromNullishOr(lastProjects.get(key)),
+					}),
+				);
+				if (Option.isNone(answer)) {
+					stalled.add(key);
+					if (!states.has(key)) results.set(key, unreadInTime(key));
+					continue;
+				}
+				actions.push(...answer.value.actions);
+				if (Option.isSome(answer.value.settled)) results.set(key, answer.value.settled.value);
 			}
 
 			// A file no folder holds any more leaves the record: one a folder stopped reading, and one only a failed attempt, or
@@ -411,7 +462,7 @@ export const makeFolders = (env: FoldersEnv): FoldersShape => {
 			const inUse = new Set([...left.values()].flatMap((record) => [...pathsOf(record)]));
 			for (const { path: file } of view.states()) if (!inUse.has(file)) actions.push({ _tag: "remove", path: file });
 
-			return { added, removed: [...removed], results, actions } satisfies FolderPlan;
+			return { added, removed: [...removed], results, actions, stalled: [...stalled] } satisfies FolderPlan;
 		}).pipe(Effect.provideContext(env.context));
 	};
 

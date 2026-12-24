@@ -5,7 +5,7 @@ import type { AppDirs, Xdg } from "@effected/xdg";
 import type { AnyCheck, BundleLoadError, Diagnostic, LinkGraph, LoadedBundle } from "@okfit/core";
 import { Bundle, Graph, OkfitConfig, Profile } from "@okfit/core";
 import type { ConceptSignal, GitHistory } from "@okfit/profiles";
-import type { Graph as EffectGraph, PlatformError, Scope } from "effect";
+import type { Duration, Graph as EffectGraph, PlatformError, Scope } from "effect";
 import { Context, DateTime, Effect, Exit, FileSystem, Option, Path, Result, Semaphore, Tracer } from "effect";
 import type { Digest } from "effect/crypto";
 import { BUILTIN_CHECKS, unknownDisabled, withoutDisabled } from "../checks/registry.js";
@@ -32,6 +32,7 @@ import { relativeInside } from "../targets/inside.js";
 import type { ReferenceContext } from "../validate/references.js";
 import type { RunResult } from "../validate/run.js";
 import type { SetRunResult } from "../validate/runSet.js";
+import { makeBoundedReads } from "./boundedReads.js";
 import type { StepResult } from "./bundleStep.js";
 import { entryIssueCount, makeValidateSpan, reportedCount } from "./bundleStep.js";
 import type { ConfigDelta, SourceState } from "./configFiles.js";
@@ -71,6 +72,15 @@ export interface EngineOptions {
 	readonly disabledChecks?: ReadonlySet<string>;
 	/** The migration target of every folder bundle; a pinned bundle carries its own. */
 	readonly migrationTarget?: string;
+	/**
+	 * How long an event waits for the files one folder's resolution reads (its config files, a profile, what git says of a
+	 * checkout). A folder that takes longer is on the outcome's `stalled`, and the event goes on without it, so one file
+	 * on a mount that does not answer never holds the step queue for good. While that read is still under way the folder
+	 * is `stalled` at once in every later event, and read again when it has ended. The wait can be interrupted even in a
+	 * fiber that is not interruptible; nothing has been applied then. Absent, an event waits as long as the reads take,
+	 * which is what a run that ends with its one event wants.
+	 */
+	readonly configReadLimit?: Duration.Input;
 }
 
 /**
@@ -412,6 +422,9 @@ const build = (
 			const held = bundles.get(path.resolve(root));
 			return held === undefined ? Option.none() : facts.current(held.result);
 		};
+		const configReads = makeBoundedReads(options.configReadLimit);
+		// A read that does not answer is left behind: closing the engine waits for none.
+		yield* Effect.addFinalizer(() => Effect.sync(configReads.abandon));
 		const folders: FoldersShape | undefined = Option.match(folderContext, {
 			onNone: () => undefined,
 			onSome: (captured) =>
@@ -420,6 +433,7 @@ const build = (
 					context: captured,
 					path,
 					migrationTarget: options.migrationTarget,
+					reads: configReads,
 					sourcesOf,
 					isPinned: (root) => pinSet.has(root),
 					resultOf,
@@ -818,6 +832,7 @@ const build = (
 				rejected: applied.delta.rejected,
 				decoded: applied.delta.decoded,
 				folders: applied.folders,
+				stalled: plan.stalled,
 				recomputed,
 				checkRuns,
 			};
