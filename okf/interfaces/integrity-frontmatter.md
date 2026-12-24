@@ -10,7 +10,7 @@ tags:
 status: draft
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T23:16:54Z
+  at: 2026-12-24T00:18:09Z
 sources:
   - id: integrity-ts
     resource: ../../packages/core/src/Integrity.ts
@@ -21,7 +21,7 @@ sources:
     title: The key for the digests of cited files.
 x-okfit-integrity:
   generated:
-    body: 935283d71deece02
+    body: 6850143a6fb19bfc
 ---
 
 # integrity frontmatter family
@@ -62,21 +62,12 @@ x-okfit-integrity:
       'api:src/auth.ts': '1234567890123456'
 ```
 
-`x-okfit-integrity.verified.resources` maps each cited value, exactly as the
-concept writes it, to a digest of that file when the human verified the
-concept. The digest is the first 16 hex characters of SHA-256 over the file's
-bytes with CRLF folded to LF.
+`x-okfit-integrity.verified.resources` maps each cited value, exactly as the concept writes it, to a digest of that file when the human verified the concept. The digest is the first 16 hex characters of SHA-256 over the file's bytes with CRLF folded to LF.
 
-- The key is optional. Without it, or without an entry for a value, nothing was
-  recorded for that file. That is true of every verification made so far.
-- An entry whose digest is unreadable is reported as `value-malformed` and
-  dropped alone. A value that is not a mapping is reported the same way and
-  reads as no entries. Neither voids the verification beside it.
+- The key is optional. Without it, or without an entry for a value, nothing was recorded for that file. That is true of every verification made so far.
+- An entry whose digest is unreadable is reported as `value-malformed` and dropped alone. A value that is not a mapping is reported the same way and reads as no entries. Neither voids the verification beside it.
 - `okfit sync` leaves the map as it is.
-- No okfit command writes the map today, `okfit verify` replaces the whole
-  `verified` slot and so drops one, and no lint compares it with the files. Do not
-  use the key for anything else. What will write and check it is in [the
-  Decision on changed code](../decisions/cited-code-changed-signal.md).
+- No okfit command writes the map today, `okfit verify` replaces the whole `verified` slot and so drops one, and no lint compares it with the files. Do not use the key for anything else. What will write and check it is in [the Decision on changed code](../decisions/cited-code-changed-signal.md).
 
 ## Digest format
 

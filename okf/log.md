@@ -1,5 +1,10 @@
 # Log
 
+## 2026-12-24
+
+* Updated Code that changed since a concept was verified is its own quiet signal, apart from drift
+* Updated integrity frontmatter family
+
 ## 2026-12-23
 
 * Updated A profile resolves from a path or a package, inside the repository that names it
