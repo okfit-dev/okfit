@@ -11,7 +11,7 @@ import { Effect } from "effect";
 import { stepsOf, walk } from "../utils/moveFuzz.js";
 import { submitPlatform } from "../utils/submitWorld.js";
 
-const named = process.env.OKFIT_FUZZ_SEEDS ?? "1-3";
+const named = process.env.OKFIT_FUZZ_SEEDS ?? "1-3,401";
 const seeds = named.split(",").flatMap((range) => {
 	const [first = 1, last = first] = range.split("-").map(Number);
 	return Array.from({ length: last - first + 1 }, (_, i) => first + i);

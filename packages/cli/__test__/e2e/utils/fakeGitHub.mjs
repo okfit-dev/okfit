@@ -11,8 +11,16 @@ const {
 	OKFIT_TEST_PR_TITLE: titleFile = "",
 } = process.env;
 
-const tip = (name) =>
-	execFileSync("git", ["-C", remote, "rev-parse", `refs/heads/${name}`], { encoding: "utf8" }).trim();
+/** The branch's commit, or all zeros once it is deleted. */
+const tip = (name) => {
+	try {
+		return execFileSync("git", ["-C", remote, "rev-parse", "--verify", "-q", `refs/heads/${name}`], {
+			encoding: "utf8",
+		}).trim();
+	} catch {
+		return "0".repeat(40);
+	}
+};
 
 const pull = () => {
 	const repo = { id: 1, name: "kb", owner: { login: "acme" } };

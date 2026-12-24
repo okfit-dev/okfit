@@ -67,6 +67,8 @@ const WEIGHTS = [
 	["settle", 7],
 	["killSettle", 18],
 	["killSubmit", 14],
+	// Only where `stepsOf` puts it.
+	["killSwitched", 0],
 	["remoteOnly", 3],
 	["merge", 5],
 	["close", 2],
@@ -121,7 +123,15 @@ export const stepsOf = (seed: number): ReadonlyArray<Step> => {
 		] as const;
 		opening.push(random.pick(after));
 	}
-	return [...opening, ...Array.from({ length: 3 + random.below(8) }, draw)].map(step);
+	const steps = [...opening, ...Array.from({ length: 3 + random.below(8) }, draw)].map(step);
+	// In every fourth walk the first kill is one just after the switch, and the user then goes back to the commit it left,
+	// and settles. Put in last and drawn from no generator, so every other walk stays as it was.
+	const kill = steps.findIndex(({ kind }) => kind === "killSettle" || kind === "killSubmit");
+	if (seed % 4 === 0 && kill >= 0) {
+		const kinds = ["killSwitched", "gitBack", "settle"] as const;
+		steps.splice(kill, 1, ...kinds.map((kind): Step => ({ kind, seed: steps[kill]?.seed ?? seed })));
+	}
+	return steps;
 };
 
 export interface Violation {
@@ -227,11 +237,11 @@ const filesAt = (dir: string, commit: string) =>
 	});
 
 /** Runs `run`, and dies at its `at`th call of git, the record or a file write; every call after that dies too. */
-const killAt = (random: Random, checkout: string, log: (line: string) => void) => {
-	const afterSwitch = random.chance(0.75);
-	const at = afterSwitch ? random.below(26) : random.below(150);
+const killAt = (random: Random, checkout: string, log: (line: string) => void, soon = false) => {
+	const afterSwitch = soon || random.chance(0.75);
+	const at = afterSwitch ? random.below(soon ? 4 : 26) : random.below(150);
 	const before = random.chance(0.4);
-	const half = random.chance(0.35) ? random.pick(["files", "index"] as const) : undefined;
+	const half = !soon && random.chance(0.35) ? random.pick(["files", "index"] as const) : undefined;
 	const seed = random.below(2 ** 31);
 	let calls = 0;
 	let counting = !afterSwitch;
@@ -385,7 +395,8 @@ export const walk = (steps: ReadonlyArray<Step>, logFile?: string) => {
 		const assertHeld = (after: string) =>
 			Effect.gen(function* () {
 				const { found, unnamed } = yield* places;
-				const lost = [...live].filter((id) => !found.has(id));
+				// What the user wrote over themselves may go with the last commit that had it.
+				const lost = [...live].filter((id) => !found.has(id) && !superseded.has(id));
 				if (lost.length === 0) return;
 				const inside = unnamed.filter((name) => {
 					const text = readFileSync(join(inspect, name), "latin1");
@@ -539,7 +550,8 @@ export const walk = (steps: ReadonlyArray<Step>, logFile?: string) => {
 					...record,
 					entries: record.entries.map((entry) => ({ ...entry, repairs: 0, requeues: 0, rejections: 0, reason: 0 })),
 				},
-				backups(),
+				// A withdraw or a drop writes its patch before the move, so one that is refused leaves a copy more each run.
+				backups().filter((name) => name.startsWith("unsubmitted-")),
 			]);
 		});
 
@@ -907,6 +919,9 @@ export const walk = (steps: ReadonlyArray<Step>, logFile?: string) => {
 					case "killSettle":
 						if (random.chance(0.75)) yield* causeMove(random);
 						return yield* settle("foreground", { kill: killAt(random, checkout, say) });
+					case "killSwitched":
+						yield* causeMove(random);
+						return yield* settle("foreground", { kill: killAt(random, checkout, say, true) });
 					case "remoteOnly":
 						return yield* settle("remote-only");
 					case "merge": {
@@ -960,6 +975,17 @@ export const walk = (steps: ReadonlyArray<Step>, logFile?: string) => {
 						return yield* gitAs(["commit", "-q", "-m", "mine"]);
 					case "gitBack": {
 						const now = (yield* need(checkout, ["rev-parse", "HEAD"])).trim();
+						const left = yield* sh(checkout, ["rev-parse", "--verify", "-q", "refs/worktree/okfit/carried^1"]);
+						if (left.code === 0 && left.out.trim() !== now) {
+							const back = random.pick([
+								["reset", "--keep"],
+								["reset", "--mixed"],
+								["reset", "--hard"],
+								["switch", "--detach"],
+							]);
+							yield* gitAs([...back, left.out.trim()]);
+							return;
+						}
 						const past = (yield* sh(checkout, ["reflog", "--format=%H", "-12"])).out
 							.split("\n")
 							.find((id) => id !== "" && id !== now);
@@ -976,14 +1002,30 @@ export const walk = (steps: ReadonlyArray<Step>, logFile?: string) => {
 				}
 			});
 
-		/** Runs the git commands a refusal prints, in order, as a person who reads it would. */
 		let saves = 0;
+		const told = (args: ReadonlyArray<string>) =>
+			sh(checkout, args).pipe(
+				Effect.tap(({ code, err }) =>
+					Effect.sync(() =>
+						say(`    by hand: git ${args.join(" ")} -> ${code} ${code === 0 ? "" : err.trim().split("\n")[0]}`),
+					),
+				),
+			);
+		/** What git says to do when a switch would overwrite an edit: the edits are committed on a branch, then it is made. */
+		const commitAside = Effect.gen(function* () {
+			yield* told(["switch", "-c", `saved-${++saves}`]);
+			yield* told(["add", "-A"]);
+			yield* told(["commit", "-q", "-m", "by hand"]);
+			return yield* told(["switch", "main"]);
+		});
+
+		/** Runs the git commands a refusal prints, in order, as a person who reads it would. */
 		const follow = (message: string) =>
 			Effect.gen(function* () {
 				const picks = /bring back what your commits change \(([^)]*)\)/.exec(message)?.[1]?.split(", ") ?? [];
 				const found = [
 					...message.matchAll(
-						/git -C kb (?:branch <name>|switch -c <name>|switch okf\/local|add -[uA]|commit(?= *[)),;])|commit$|reset (?:--keep )?[0-9a-f]{7,40}|cherry-pick -n <commit>)|switch to the followed branch|delete okf\/local|on a branch of your own first|put (?:okf\/local|the followed branch) back to (?:[0-9a-f]{12}|its origin)|okfit bundles settle kb(?: --restore [a-z-]+)?/g,
+						/git -C kb (?:branch <name>|switch -c <name>|switch (?:okf\/local|main)|add -[uA]|commit(?= *[)),;])|commit$|reset (?:--keep )?[0-9a-f]{7,40}|cherry-pick -n <commit>)|switch to the followed branch|delete okf\/local|on a branch of your own first|put (?:okf\/local|the followed branch) back to (?:[0-9a-f]{12}|its origin)|okfit bundles settle kb(?: --restore [a-z-]+)?/g,
 					),
 				].map(([text]) => text);
 				let ran = 0;
@@ -1001,11 +1043,15 @@ export const walk = (steps: ReadonlyArray<Step>, logFile?: string) => {
 					if (text.includes("branch <name>") || text === "on a branch of your own first")
 						yield* run(["branch", `saved-${++saves}`]);
 					else if (text.includes("switch -c <name>")) yield* run(["switch", "-c", `saved-${++saves}`]);
-					else if (text === "switch to the followed branch") yield* run(["switch", "main"]);
-					else if (text === "delete okf/local") yield* run(["branch", "-D", "okf/local"]);
+					else if (text === "switch to the followed branch") {
+						if ((yield* run(["switch", "main"])).code !== 0) yield* commitAside;
+					} else if (text === "delete okf/local") yield* run(["branch", "-D", "okf/local"]);
 					else if (/^put .* back to its origin/.test(text)) yield* run(["reset", "--keep", "origin/main"]);
-					else if (/^put /.test(text)) yield* run(["reset", "--keep", text.split(" ").at(-1) ?? ""]);
-					else if (text.startsWith("okfit bundles settle")) {
+					else if (/^put /.test(text)) {
+						const to = text.split(" ").at(-1) ?? "";
+						// Git would overwrite an edit: the files stay as they are then, and only the branch goes back.
+						if ((yield* run(["reset", "--keep", to])).code !== 0) yield* run(["reset", to]);
+					} else if (text.startsWith("okfit bundles settle")) {
 						const topic = / --restore ([a-z-]+)/.exec(text)?.[1];
 						if (topic === undefined && !message.includes("bring") && !message.includes("which puts")) continue;
 						ran++;
@@ -1027,34 +1073,14 @@ export const walk = (steps: ReadonlyArray<Step>, logFile?: string) => {
 				return ran;
 			});
 
-		const told = (args: ReadonlyArray<string>) =>
-			sh(checkout, args).pipe(
-				Effect.tap(({ code, err }) =>
-					Effect.sync(() =>
-						say(`    by hand: git ${args.join(" ")} -> ${code} ${code === 0 ? "" : err.trim().split("\n")[0]}`),
-					),
-				),
-			);
 		/** What a refusal asks for in words, without a command. */
 		const unprinted = (message: string) =>
 			Effect.gen(function* () {
 				if (message.includes("HEAD is on neither okf/local nor")) {
-					if ((yield* told(["switch", "okf/local"])).code !== 0) yield* told(["switch", "main"]);
-				} else if (message.includes("could not move the checkout onto it to show where")) {
-					// Says "submit again" and not why: on a branch of the user's own, or with a commit of the user's on okfit's,
-					// no submit ever gets further.
-					const branch = (yield* sh(checkout, ["symbolic-ref", "--short", "-q", "HEAD"])).out.trim();
-					const mine = (yield* sh(checkout, ["log", "-1", "--format=%s"])).out.trim() === "mine";
-					if ((branch === "okf/local" || branch === "main") && !mine) return;
-					stats.unexplained++;
-					if (branch === "okf/local") {
-						yield* told(["branch", `saved-${++saves}`]);
-						yield* told(["reset", "--mixed", "HEAD~1"]);
-						return;
-					}
-					yield* told(["switch", "okf/local"]);
+					if ((yield* told(["switch", "okf/local"])).code === 0) return;
+					if ((yield* told(["switch", "main"])).code !== 0) yield* commitAside;
 				} else if (message.includes("push them or drop them") || message.includes("settle will not reset it")) {
-					if ((yield* told(["switch", "main"])).code !== 0) return;
+					if ((yield* told(["switch", "main"])).code !== 0 && (yield* commitAside).code !== 0) return;
 					yield* told(["add", "-A"]);
 					yield* told(["commit", "-q", "-m", "by hand"]);
 					yield* told(["branch", `saved-${++saves}`]);
@@ -1076,6 +1102,30 @@ export const walk = (steps: ReadonlyArray<Step>, logFile?: string) => {
 			yield* userTookOut;
 		});
 
+		/** Moves the paths a refusal says no switch can carry out of the checkout, as it tells. */
+		const moveAway = (message: string, round: number) =>
+			Effect.gen(function* () {
+				const paths = /would overwrite (.+?), which settle cannot carry/.exec(message)?.[1];
+				if (paths === undefined) return false;
+				say(`    moves ${paths} away, as told`);
+				for (const rel of paths.split(", ")) {
+					const file = join(checkout, rel);
+					if (!exists(rel)) continue;
+					const inside = lstatSync(file).isDirectory() ? walkFiles(file).map((name) => join(file, name)) : [file];
+					for (const [at, from] of inside.entries()) {
+						supersede(contentOf(from));
+						writeFileSync(
+							join(world.dir, `aside-${round}-${at}-${rel.replace(/\//g, "_")}`),
+							contentOf(from),
+							"latin1",
+						);
+					}
+					rmSync(file, { recursive: true });
+				}
+				yield* userTookOut;
+				return true;
+			});
+
 		/** Rule e: from here, what okfit prints leads to a checkout with nothing in flight and nothing edited. */
 		const lead = Effect.gen(function* () {
 			say("  -- what okfit prints, until nothing is left");
@@ -1093,19 +1143,7 @@ export const walk = (steps: ReadonlyArray<Step>, logFile?: string) => {
 							last = `settle: ${outcome.operation}: ${outcome.message}`;
 							yield* follow(outcome.message);
 							yield* unprinted(outcome.message);
-							const overwrite = /would overwrite (.+), which settle cannot carry/.exec(outcome.message)?.[1];
-							if (overwrite !== undefined) {
-								say(`    moves ${overwrite} away, as told`);
-								for (const rel of overwrite.split(", ")) {
-									const to = join(world.dir, `aside-${round}-${rel.replace(/\//g, "_")}`);
-									if (exists(rel)) {
-										supersede(contentOf(join(checkout, rel)));
-										writeFileSync(to, contentOf(join(checkout, rel)), "latin1");
-										rmSync(join(checkout, rel), { recursive: true });
-									}
-								}
-								yield* userTookOut;
-							}
+							yield* moveAway(outcome.message, round);
 						}
 					}
 				} else if (report !== undefined) last = JSON.stringify(report);
@@ -1143,13 +1181,23 @@ export const walk = (steps: ReadonlyArray<Step>, logFile?: string) => {
 				const outcome = yield* submit(topic);
 				last = JSON.stringify(outcome);
 				if (outcome?._tag === "Refused") {
-					if (outcome.code === "change-incomplete" && round % 3 === 2) yield* submit(topic, { confirm: true });
+					// A submit killed between its push and its record: the drop it prints is the way on.
+					if (outcome.code === "foreign-commit") {
+						say("    drops the entry, as told");
+						yield* settle("foreground", { drop: [topic] });
+					} else if (outcome.code === "change-incomplete" && round % 3 === 2) yield* submit(topic, { confirm: true });
 					else {
 						yield* follow(outcome.message);
 						yield* unprinted(outcome.message);
 					}
 				}
-				if (outcome?._tag === "Failed") yield* unprinted(outcome.message);
+				if (outcome?._tag === "Failed") {
+					const ran = yield* follow(outcome.message);
+					const moved = yield* moveAway(outcome.message, round);
+					if (ran === 0 && !moved) yield* unprinted(outcome.message);
+					if (ran === 0 && !moved && outcome.message.endsWith("submit again") && !outcome.message.includes("settle"))
+						stats.unexplained++;
+				}
 				if (outcome?._tag === "Conflict" && marked === undefined) yield* rebase;
 				if (outcome !== undefined && "unrecorded" in outcome && outcome.unrecorded !== undefined)
 					yield* follow(outcome.unrecorded);
