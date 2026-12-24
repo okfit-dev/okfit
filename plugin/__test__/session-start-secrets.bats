@@ -120,20 +120,44 @@ UNKNOWN="so a file there with no finding is not known to be clean; see okf-secur
 	[ "$(_said)" = "okfit: not checked for secrets: a, b ($WHY); c (turned off by config), $UNKNOWN." ]
 }
 
-@test "nothing is said about secrets where there is no okfit config, or no bundle" {
-	_stub_checks "$(_check unavailable "$WHY")"
-	_with_security "$(_security "okf|own|not-checked|$WHY")"
+# _no_config — takes the config out of the stub's envelope.
+_no_config() {
 	jq -c '.config_path = null' <"$STUB_DIR/context.json" >"$STUB_DIR/next.json"
 	mv "$STUB_DIR/next.json" "$STUB_DIR/context.json"
-	_run claude
-	[[ "$(context_text)" == *"okfit bundle:"* ]]
-	[ "$(_said)" = "" ]
-	for list in '[]' '[{"name":"kit","state":"not-mounted","trust":"untrusted","secrets":{"state":"not-present","reason":null}}]'; do
-		_stub_checks "$(_check unavailable "$WHY")"
-		_with_security "$(jq -nc --argjson b "$list" '{schema:1,secrets:{state:"none",reason:null,config:null},bundles:$b}')"
-		_run claude
+}
+
+@test "a bundle with no okfit config is told of like any other" {
+	_stub_checks "$(_check unavailable "$WHY")"
+	_with_security "$(_security "okf|own|not-checked|$WHY")"
+	_no_config
+	for target in $TARGETS; do
+		_run "$target"
 		assert_hook_exit 0
-		[ "$(_said)" = "" ]
+		[ "$(_said)" = "okfit: not checked for secrets: okf ($WHY), $UNKNOWN." ]
+	done
+	_stub_checks "$(_check implemented)"
+	_with_security "$(_security "okf|own|checked")"
+	_no_config
+	_run claude
+	[ "$(_said)" = "okfit: $CHECKED." ]
+	# A CLI with no `security`.
+	_stub_checks "$(_check unavailable "$WHY")"
+	_no_config
+	_run claude
+	[ "$(_said)" = "okfit: secrets are not checked here ($WHY), so a file with no finding is not known to be clean; see okf-security." ]
+}
+
+@test "nothing is said about secrets where no bundle is present, with a config or without" {
+	local list config
+	for list in '[]' '[{"name":"okf","state":"not-mounted","trust":"own","secrets":{"state":"not-present","reason":null}}]'; do
+		for config in yes no; do
+			_stub_checks "$(_check unavailable "$WHY")"
+			_with_security "$(jq -nc --argjson b "$list" '{schema:1,secrets:{state:"none",reason:null,config:null},bundles:$b}')"
+			[ "$config" = yes ] || _no_config
+			_run claude
+			assert_hook_exit 0
+			[ "$(_said)" = "" ]
+		done
 	done
 }
 

@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T06:08:05Z
+  at: 2026-12-24T06:20:27Z
 tags:
   - architecture
 verified:
@@ -81,7 +81,7 @@ verified:
     at: 2026-12-24T02:21:58Z
 x-okfit-integrity:
   generated:
-    body: e7ee77126eb4d7c1
+    body: 7ce2ece32bc02903
   verified:
     by: human:spencer
     at: 2026-12-24T02:21:58Z
@@ -491,7 +491,7 @@ not shown here: `context` lists what the CLI runs.
 
 ### What is checked and what is not
 
-The envelope's last key, `security` (schema 1), says in one place what okfit checks in the project and what it does not. Every key of it is always present, and the MCP server's `list_bundles` answers with the same object. What it says of secrets is asked for each present bundle through the code a run uses, with that bundle's own config and rules, so it agrees with the `secrets` a `validate` report gives the bundle. Making it loads no bundle, scans no file and opens nothing of a bundle that is not trusted. It does make the scanners, which is how it knows whether each can be made: one for the project's rules, and one more for each trusted bundle that has a Betterleaks config of its own. It holds no secret, nothing a config or a profile says, and no name but the bundles', cleaned as every bundle name is.
+The envelope's last key, `security` (schema 1), says in one place what okfit checks in the project and what it does not. Every key of it is always present, and the MCP server's `list_bundles` answers with the same object. What it says of secrets is asked for each present bundle through the code a run uses, with that bundle's own config and rules, so it agrees with the `secrets` a `validate` report gives the bundle. Making it loads no bundle, scans no file and opens nothing of a bundle that is not trusted. It does make the scanners, which is how it knows whether each can be made: one for the project's rules, and one more for each trusted bundle that has a Betterleaks config of its own. When that config extends the default rules, its scanner takes about a quarter of a second to make, so `okfit context` and the session start slow down by that much for each such bundle; one with only its own rules costs next to nothing. It holds no secret, nothing a config or a profile says, and no name but the bundles', cleaned as every bundle name is.
 
 | Key | What it says |
 | :--- | :--- |
