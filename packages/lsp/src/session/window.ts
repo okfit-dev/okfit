@@ -121,11 +121,13 @@ export interface WindowEngine {
 	 * to, else the one it kept; a `remove` of the window waits its turn, so it cannot drop the folder in between. Never
 	 * interrupted part-way: an interrupt that arrives while it waits or runs waits for it to finish. `order` is the folder's
 	 * place among the workspace folders, which decides whose entry a root several of them hold is validated with.
+	 * `sequence` numbers this answer among those of `resolve` and `configChanged`: a higher one is of a later event.
 	 */
 	readonly resolve: (
 		folder: string,
 		order?: number,
 	) => Effect.Effect<{
+		readonly sequence: number;
 		readonly state: FolderState;
 		readonly accepted: ReadonlyArray<string>;
 		readonly rejected: ReadonlyArray<string>;
@@ -136,13 +138,17 @@ export interface WindowEngine {
 	readonly folder: (folder: string) => Effect.Effect<Option.Option<FolderState>>;
 	/**
 	 * Config files changed or vanished on disk: one event, validating nothing; answers the folders that resolved to a new
-	 * state and the config files it accepted and rejected. Takes its turn after a running folder operation; never
+	 * state, what each of `asked` that the engine knows resolves to after the event, and the config files it accepted and
+	 * rejected. `sequence` is as {@link WindowEngine.resolve} has it. Takes its turn after a running folder operation; never
 	 * interrupted part-way.
 	 */
 	readonly configChanged: (
 		changed: ReadonlyArray<string>,
 		removed: ReadonlyArray<string>,
+		asked?: ReadonlyArray<string>,
 	) => Effect.Effect<{
+		readonly sequence: number;
+		readonly states: ReadonlyMap<string, FolderState>;
 		readonly folders: ReadonlyMap<string, FolderState>;
 		readonly accepted: ReadonlyArray<string>;
 		readonly rejected: ReadonlyArray<string>;
@@ -258,7 +264,7 @@ export const makeWindowEngine = (): Effect.Effect<WindowEngine, never, EngineFol
 						return yield* Effect.die(new Error("the engine holds no state for a folder this window just resolved"));
 					}
 					yield* forgetLeft;
-					return { state, accepted: outcome.accepted, rejected: outcome.rejected };
+					return { sequence: outcome.sequence, state, accepted: outcome.accepted, rejected: outcome.rejected };
 				}),
 			);
 
@@ -313,7 +319,7 @@ export const makeWindowEngine = (): Effect.Effect<WindowEngine, never, EngineFol
 			remove: (folder) =>
 				exclusive(Effect.asVoid(Effect.andThen(commit([{ _tag: "FolderRemoved", folder }]), forgetLeft))),
 			folder: (folder) => engine.folder(folder),
-			configChanged: (changed, removed) =>
+			configChanged: (changed, removed, asked = []) =>
 				exclusive(
 					Effect.gen(function* () {
 						const outcome = yield* commit([
@@ -321,7 +327,14 @@ export const makeWindowEngine = (): Effect.Effect<WindowEngine, never, EngineFol
 							...removed.map((file) => ({ _tag: "ConfigRemoved", path: file }) as const),
 						]);
 						yield* forgetLeft;
-						return { folders: outcome.folders, accepted: outcome.accepted, rejected: outcome.rejected };
+						// Read under the turn, so each state is of this event and no later one.
+						const states = new Map<string, FolderState>();
+						for (const folder of asked) {
+							const held = yield* engine.folder(folder);
+							if (Option.isSome(held)) states.set(folder, held.value);
+						}
+						const { sequence, folders, accepted, rejected } = outcome;
+						return { sequence, states, folders, accepted, rejected };
 					}),
 				),
 			revalidate,
