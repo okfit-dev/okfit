@@ -16,6 +16,7 @@ import { dirname, join, resolve } from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import { CONFIG_SCHEMA_VERSION, OkfitConfig } from "@okfit/core";
+import type { SecurityStatus } from "@okfit/engine";
 import {
 	ProfileResolver,
 	betterleaksLayer,
@@ -90,6 +91,30 @@ const SOFTWARE_PROJECT_CODES = EXPECTED_VOCABULARY.codes;
 const HUMAN_LINES = humanContext(EXPECTED_VOCABULARY);
 const HUMAN_TYPE_LINES = HUMAN_LINES.slice(HUMAN_LINES.indexOf("types:") + 1, HUMAN_LINES.indexOf("tags:") - 1);
 
+/** What the command says of a project with one bundle and no config; whether a scanner can run depends on the platform. */
+const securityOf = (
+	checks: ReadonlyArray<{ readonly id: string; readonly reason?: string | undefined }>,
+): SecurityStatus => {
+	const reason = checks.find((check) => check.id === "secrets")?.reason ?? null;
+	return {
+		schema: 1,
+		secrets: { state: reason === null ? "running" : "unavailable", reason, config: null },
+		profile_code: { may_run: false, decided_by: "config-unset", covers: "project" },
+		hooks: { enabled: true },
+		local_config: { exists: false, tracked: null },
+		bundles: [
+			{
+				name: "okf",
+				state: "present",
+				access: "read-write",
+				trust: "own",
+				own_secrets_config: "project",
+				unfiltered_text: ["concepts", "index", "vocabulary", "messages"],
+			},
+		],
+	};
+};
+
 describe("okfit context: human format", () => {
 	it.effect("prints the roots, profile, index.md status, and the full vocabulary", () =>
 		Effect.gen(function* () {
@@ -101,6 +126,7 @@ describe("okfit context: human format", () => {
 
 			assert.strictEqual(result.exitCode, 0);
 			const bundleRoot = join(sandbox.cwd, "okf");
+			const { reason } = securityOf(SOFTWARE_PROJECT_CHECKS).secrets;
 			const expectedLines = [
 				`project root: ${sandbox.cwd}`,
 				`bundle root: ${bundleRoot}`,
@@ -111,6 +137,12 @@ describe("okfit context: human format", () => {
 				),
 				`index.md: ${join(bundleRoot, "index.md")} (exists)`,
 				"agent: (unset)",
+				"security:",
+				`  secrets: ${reason === null ? "checked (" : `not checked (${reason}; `}built-in rules)`,
+				"  profile code: held (config-unset)",
+				"  plugin hooks: on",
+				"  local config: none",
+				"  okf  present  read-write  own; own Betterleaks config: project; text given as written: concepts, index, vocabulary, messages",
 				// One line per check that does not run as implemented, then how many do.
 				...SOFTWARE_PROJECT_CHECKS.filter((check) => check.status !== "implemented").map(
 					(check) => `check ${check.id}: ${check.status}${check.reason === undefined ? "" : ` (${check.reason})`}`,
@@ -170,6 +202,7 @@ describe("okfit context --format json", () => {
 					checks: SOFTWARE_PROJECT_CHECKS,
 					// No config file was read: no source to state.
 					config_states: [],
+					security: securityOf(SOFTWARE_PROJECT_CHECKS),
 				});
 				// A control that the list is the registry's, not an empty one: the profile's own check is last.
 				assert.isAbove(SOFTWARE_PROJECT_CHECKS.length, 20);
