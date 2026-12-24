@@ -6,7 +6,7 @@ import { makeRunner } from "../../src/checks/runner.js";
 import { makeDocuments } from "../../src/engine/documents.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
 import { finding, probe } from "../utils/checks.js";
-import { NOW, enginePlatform, inputsAt } from "../utils/engine.js";
+import { NOW, enginePlatform, stepInputs } from "../utils/engine.js";
 
 const A = `${ROOT}/a.md`;
 
@@ -32,7 +32,7 @@ it.effect("a run whose result is never committed leaves the pair owed on the nex
 		const read = yield* Bundle.read({ root: ROOT });
 		const facts = FactGraph.make();
 		const documents = makeDocuments(facts);
-		const inputs = facts.source("inputs", Option.some(inputsAt(ROOT, { config: sessionConfig() })));
+		const inputs = facts.source("inputs", Option.some(stepInputs(ROOT, { config: sessionConfig() })));
 		const runner = makeRunner({
 			facts,
 			documents,

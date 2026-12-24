@@ -3,16 +3,8 @@
 messageId = "ae-forgotten-export"
 pattern = "_base"
 
-# `Now` (validate/run.ts) is exported from the barrel because cli's main.ts can
-# only reach it there. It keeps its @internal tag, so API Extractor still flags
-# its anonymous base as a forgotten export.
+# `Now` (validate/run.ts) is a public service: cli's main.ts provides it and its published signatures name it.
+# API Extractor flags its anonymous base as a forgotten export.
 [[package.build.meta.tsdoc.suppressWarnings]]
 messageId = "ae-forgotten-export"
 pattern = '"Now"'
-
-# `ProfileResolverShape.resolveExternal` and `resolveRules` (@internal) name these types. They are no part of the public surface: a
-# scope that says `run` imports a profile's code with no gate, so no library consumer is invited to build one. They keep
-# their @internal tag and stay out of the barrel, so API Extractor flags them as forgotten exports.
-[[package.build.meta.tsdoc.suppressWarnings]]
-messageId = "ae-forgotten-export"
-pattern = '"(ProfileSpec|ProfileScope|ExternalOutcome|RuleModuleRequest)"'

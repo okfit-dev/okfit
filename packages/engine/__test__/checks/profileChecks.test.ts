@@ -5,11 +5,11 @@ import { Trust } from "@okfit/profiles";
 import { DateTime, Effect, Exit, Option } from "effect";
 import { BUILTIN_CHECKS } from "../../src/checks/registry.js";
 import type { EngineShape } from "../../src/engine/Engine.js";
-import { makeForFolders, make as makePinned } from "../../src/engine/Engine.js";
+import { makeEngineWith, makeGivenEngine } from "../../src/engine/Engine.js";
 import type { BundleInputs, EventOutcome } from "../../src/engine/events.js";
 import { PUBLICATION_FILE, PUBLISHED_PROJECT, PUBLISHED_TREE, projectWith } from "../fixtures/profileChecks.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
-import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, inputsAt, pinned } from "../utils/engine.js";
+import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, givenBundle, inputsAt } from "../utils/engine.js";
 import { macrotask } from "../utils/factGraph.js";
 import { added, changed, folderAt } from "../utils/folders.js";
 import { heldNodes, platformOver } from "../utils/folderValidate.js";
@@ -45,19 +45,19 @@ const resultsOf = (engine: EngineShape, id: string) =>
 		return (yield* heldNodes(engine)).filter((node) => node.startsWith(`result[${id}\0`));
 	});
 
-/** An engine with the root pinned under `inputs` and validated once on the full tier. */
+/** An engine with the root given under `inputs` and validated once on the full tier. */
 const started = (inputs: Partial<BundleInputs> = {}) =>
 	Effect.gen(function* () {
-		const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
-		yield* committing(engine, [pinned(inputsAt(ROOT, { config: sessionConfig(), ...inputs }))]);
+		const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS });
+		yield* committing(engine, [givenBundle(inputsAt(ROOT, { config: sessionConfig(), ...inputs }))]);
 		const first = yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
 		return { engine, first };
 	});
 
-/** Pins the root again under `inputs` and validates it on the full tier. */
-const repin = (engine: EngineShape, inputs: Partial<BundleInputs>) =>
+/** Gives the root again under `inputs` and validates it on the full tier. */
+const regive = (engine: EngineShape, inputs: Partial<BundleInputs>) =>
 	Effect.gen(function* () {
-		yield* committing(engine, [pinned(inputsAt(ROOT, { config: sessionConfig(), ...inputs }))]);
+		yield* committing(engine, [givenBundle(inputsAt(ROOT, { config: sessionConfig(), ...inputs }))]);
 		return yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
 	});
 
@@ -107,14 +107,14 @@ describe("the profiles' lints as checks", () => {
 			Effect.gen(function* () {
 				const { engine, first } = yield* started();
 				assert.strictEqual(occurrences(ran(first), "verified-drift:b.md"), 1, "verified-drift:b.md");
-				const off = yield* repin(engine, { config: sessionConfig({ verified_drift: "off" }) });
+				const off = yield* regive(engine, { config: sessionConfig({ verified_drift: "off" }) });
 				assert.deepStrictEqual(ranBeyondDisk(off), []);
 				assert.deepStrictEqual(
 					(yield* codesOf(engine, "b.md")).filter((code) => code === "verified-drift"),
 					[],
 				);
 				assert.deepStrictEqual(yield* resultsOf(engine, "verified-drift"), []);
-				const back = yield* repin(engine, { config: sessionConfig({ verified_drift: "error" }) });
+				const back = yield* regive(engine, { config: sessionConfig({ verified_drift: "error" }) });
 				assert.deepStrictEqual(
 					ran(back).filter((entry) => entry.startsWith("verified-drift")),
 					[
@@ -157,7 +157,7 @@ describe("the profiles' lints as checks", () => {
 					const PUBLISHING = Option.some(yield* softwareProject);
 					const { engine } = yield* started({ profile: PUBLISHING });
 					assert.lengthOf(yield* resultsOf(engine, PUBLICATIONS), 1);
-					const away = yield* repin(engine, { profile: Option.none() });
+					const away = yield* regive(engine, { profile: Option.none() });
 					assert.notInclude(ran(away), PUBLICATIONS_RUN);
 					assert.deepStrictEqual(
 						(yield* codesOf(engine, PUBLICATION_FILE)).filter((code) => PUBLICATION_CODES.includes(code)),
@@ -168,7 +168,7 @@ describe("the profiles' lints as checks", () => {
 					// `scaffold-invalid`: a scaffold's file pattern takes its directory from the profile's layout, so the fact it reads
 					// changes with the profile.
 					assert.deepStrictEqual(ranBeyondDisk(away), ["scaffold-invalid:"]);
-					const back = yield* repin(engine, { profile: PUBLISHING });
+					const back = yield* regive(engine, { profile: PUBLISHING });
 					assert.strictEqual(occurrences(ran(back), PUBLICATIONS_RUN), 1, PUBLICATIONS_RUN);
 					assert.deepStrictEqual(
 						(yield* codesOf(engine, PUBLICATION_FILE)).filter((code) => PUBLICATION_CODES.includes(code)).toSorted(),
@@ -181,7 +181,7 @@ describe("the profiles' lints as checks", () => {
 			Effect.gen(function* () {
 				const PUBLISHING = Option.some(yield* softwareProject);
 				const { engine } = yield* started({ profile: PUBLISHING });
-				const driftOff = yield* repin(engine, {
+				const driftOff = yield* regive(engine, {
 					profile: PUBLISHING,
 					config: sessionConfig({ "software-project": { publication_drift: "off" } }),
 				});
@@ -190,7 +190,7 @@ describe("the profiles' lints as checks", () => {
 					(yield* codesOf(engine, PUBLICATION_FILE)).filter((code) => PUBLICATION_CODES.includes(code)),
 					[PUBLICATION_CODES[1]],
 				);
-				yield* repin(engine, {
+				yield* regive(engine, {
 					profile: PUBLISHING,
 					config: sessionConfig({ "software-project": { publication_drift: "off", publication_orphan: "off" } }),
 				});
@@ -204,8 +204,10 @@ describe("the profiles' lints as checks", () => {
 					...(yield* softwareProject),
 					checks: [CoreChecks.stale],
 				};
-				const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
-				yield* committing(engine, [pinned(inputsAt(ROOT, { config: sessionConfig(), profile: Option.some(clash) }))]);
+				const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS });
+				yield* committing(engine, [
+					givenBundle(inputsAt(ROOT, { config: sessionConfig(), profile: Option.some(clash) })),
+				]);
 				const exit = yield* Effect.exit(engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" })));
 				assert.isTrue(Exit.isFailure(exit));
 				assert.include(
@@ -223,7 +225,7 @@ describe("the profiles' lints as checks", () => {
 					const toml = join(dir, "okfit.toml");
 					const page = join(dir, "okf", PUBLICATION_FILE);
 					yield* writeTree(dir, { "okfit.toml": projectWith("software-project"), ...PUBLISHED_PROJECT });
-					const engine = yield* makeForFolders({ disabledChecks: NO_GIT_CHECKS });
+					const engine = yield* makeEngineWith({ disabledChecks: NO_GIT_CHECKS });
 					yield* committing(engine, [added(folderAt(dir))]);
 					const publication = () =>
 						Effect.map(engine.diagnosticsFor(page), (found) =>
@@ -302,15 +304,13 @@ describe("the profiles' lints as checks", () => {
 			() =>
 				Effect.gen(function* () {
 					const PUBLISHING = Option.some(yield* softwareProject);
-					const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
-					yield* committing(engine, [pinned(inputsAt(ROOT, { config: sessionConfig(), profile: PUBLISHING }))]);
-					yield* engine.dispatch(
-						eventOf([], {
-							validate: [ROOT],
-							tier: "full",
-							references: new Map([[ROOT, contextOf([rootOf("kit", undefined)])]]),
-						}),
-					);
+					const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS });
+					const bundle = inputsAt(ROOT, {
+						config: sessionConfig(),
+						profile: PUBLISHING,
+						references: contextOf([rootOf("kit", undefined)]),
+					});
+					yield* engine.dispatch(eventOf([givenBundle(bundle)], { validate: [ROOT], tier: "full" }));
 					const run = Option.getOrThrow(yield* engine.result(ROOT));
 					const own = (found: ReadonlyArray<{ readonly file: string; readonly code: string }>) =>
 						found.filter(({ file }) => file === PUBLICATION_FILE).map(({ code }) => code);
@@ -384,10 +384,10 @@ describe("the profiles' lints as checks", () => {
 			engine.dispatch(eventOf([], { validate: [ROOT, OTHER], tier }));
 		const started = Effect.gen(function* () {
 			const PUBLISHING = Option.some(yield* softwareProject);
-			const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
+			const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS });
 			yield* committing(engine, [
-				pinned(inputsAt(ROOT, { config: sessionConfig(), profile: PUBLISHING })),
-				pinned(inputsAt(OTHER, { config: sessionConfig(), profile: Option.none() })),
+				givenBundle(inputsAt(ROOT, { config: sessionConfig(), profile: PUBLISHING })),
+				givenBundle(inputsAt(OTHER, { config: sessionConfig(), profile: Option.none() })),
 			]);
 			return { engine, PUBLISHING, first: yield* both(engine) };
 		});
@@ -412,14 +412,14 @@ describe("the profiles' lints as checks", () => {
 			Effect.gen(function* () {
 				const { engine, PUBLISHING } = yield* started;
 				// The second root takes the profile: its publications run, the first root's is not rerun.
-				yield* committing(engine, [pinned(inputsAt(OTHER, { config: sessionConfig(), profile: PUBLISHING }))]);
+				yield* committing(engine, [givenBundle(inputsAt(OTHER, { config: sessionConfig(), profile: PUBLISHING }))]);
 				const gained = yield* both(engine);
 				assert.deepStrictEqual(runsOf(gained, PUBLICATIONS, OTHER), [""]);
 				assert.deepStrictEqual(runsOf(gained, PUBLICATIONS, ROOT), []);
 				assert.deepStrictEqual((yield* results(engine, PUBLICATIONS)).toSorted(), [ROOT, OTHER]);
 				assert.deepStrictEqual((yield* publicationCodes(engine, OTHER)).toSorted(), PUBLICATION_CODES);
 				// The first root drops it: its result is released, the second's stays and is not rerun.
-				yield* committing(engine, [pinned(inputsAt(ROOT, { config: sessionConfig(), profile: Option.none() }))]);
+				yield* committing(engine, [givenBundle(inputsAt(ROOT, { config: sessionConfig(), profile: Option.none() }))]);
 				const lost = yield* both(engine);
 				assert.deepStrictEqual(runsOf(lost, PUBLICATIONS, ROOT), []);
 				assert.deepStrictEqual(runsOf(lost, PUBLICATIONS, OTHER), []);

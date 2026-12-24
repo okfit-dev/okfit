@@ -48,6 +48,9 @@
 * Updated The MCP server is Effect-native and lists the stateless 2026-07-28 adapter first
 * Updated The MCP server serves the bundle set one bundle per call, chosen by a bundle input
 * Updated The MCP server writes through one tool per kind of change, and only changes okfit can work out by itself
+* Updated A profile is a manifest plus an optional module that gets okfit's runtime as an argument
+* Updated Repository resources are classified by where they resolve
+* Updated Telemetry export at the three entry points
 
 ## 2026-12-23
 

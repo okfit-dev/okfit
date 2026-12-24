@@ -3,7 +3,7 @@ import type { AnyCheck } from "@okfit/core";
 import { Facts, OkfitConfig } from "@okfit/core";
 import { Effect, Option } from "effect";
 import type { EngineShape } from "../../src/engine/Engine.js";
-import { make as makePinned } from "../../src/engine/Engine.js";
+import { makeGivenEngine } from "../../src/engine/Engine.js";
 import type { LoadedProfile } from "../../src/profiles/load.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
 import { finding, probe } from "../utils/checks.js";
@@ -14,9 +14,9 @@ import {
 	edited,
 	enginePlatform,
 	eventOf,
+	givenBundle,
 	inputsAt,
 	opened,
-	pinned,
 } from "../utils/engine.js";
 
 // An override's severity, per file, through the engine: which findings it changes, which runs it spares, and what makes a
@@ -30,15 +30,15 @@ const configOf = (overrides: OkfitConfig["overrides"], lint: OkfitConfig["lint"]
 	...(overrides === undefined ? {} : { overrides }),
 });
 
-/** An engine with the root pinned under `config` and validated once, on the `full` tier. */
+/** An engine with the root given under `config` and validated once, on the `full` tier. */
 const started = (
 	config: OkfitConfig,
 	options: { readonly checks?: ReadonlyArray<AnyCheck>; readonly projectRoot?: string } = {},
 ) =>
 	Effect.gen(function* () {
 		const { checks, projectRoot = "/repo" } = options;
-		const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS }, checks === undefined ? {} : { checks });
-		yield* committing(engine, [pinned(inputsAt(ROOT, { config, projectRoot }))]);
+		const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS }, checks === undefined ? {} : { checks });
+		yield* committing(engine, [givenBundle(inputsAt(ROOT, { config, projectRoot }))]);
 		yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
 		return engine;
 	});
@@ -237,7 +237,7 @@ describe("an override, through the engine", () => {
 			const engine = yield* started(configOf(undefined), { checks: [about.check] });
 			assert.deepStrictEqual(yield* found(engine, "broken-links"), ["a.md warning"]);
 			const config = configOf({ c: { kinds: ["concept"], lint: { broken_links: "off" } } });
-			yield* committing(engine, [pinned(inputsAt(ROOT, { config }))]);
+			yield* committing(engine, [givenBundle(inputsAt(ROOT, { config }))]);
 			yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "edit" }));
 			assert.deepStrictEqual(yield* found(engine, "broken-links"), []);
 			yield* engine.dispatch(eventOf([edited(`${ROOT}/a.md`, "# Plain\n")], { validate: [ROOT], tier: "edit" }));
@@ -249,15 +249,15 @@ describe("an override, through the engine", () => {
 		Effect.gen(function* () {
 			const gen = { files: ["okf/gen/**"], lint: { broken_links: "off" } } as const;
 			const engine = yield* started(configOf({ gen }));
-			const repin = (overrides: OkfitConfig["overrides"]) =>
+			const regive = (overrides: OkfitConfig["overrides"]) =>
 				Effect.gen(function* () {
 					// One `edit` event: a `full` one moves the disk's revision, which the checks that read the disk are owed for.
-					const repinned = pinned(inputsAt(ROOT, { config: configOf(overrides) }));
-					const outcome = yield* engine.dispatch(eventOf([repinned], { validate: [ROOT], tier: "edit" }));
+					const regiven = givenBundle(inputsAt(ROOT, { config: configOf(overrides) }));
+					const outcome = yield* engine.dispatch(eventOf([regiven], { validate: [ROOT], tier: "edit" }));
 					return [...new Set(outcome.checkRuns.map((run) => run.id))].filter((id) => id !== "override-unmatched");
 				});
-			assert.deepStrictEqual(yield* repin({ gen: { ...gen, files: [...gen.files] } }), []);
-			assert.deepStrictEqual(yield* repin({ gen: { ...gen, files: ["okf/a.md"] } }), ["broken-links"]);
+			assert.deepStrictEqual(yield* regive({ gen: { ...gen, files: [...gen.files] } }), []);
+			assert.deepStrictEqual(yield* regive({ gen: { ...gen, files: ["okf/a.md"] } }), ["broken-links"]);
 		}).pipe(Effect.provide(enginePlatform(SEED))),
 	);
 });
@@ -280,15 +280,15 @@ describe("override-unmatched, through the engine", () => {
 			code: "none",
 		});
 
-	/** The messages of the code for a root pinned with `profile` and its overrides merged under those of `file`. */
+	/** The messages of the code for a root given `profile` and its overrides merged under those of `file`. */
 	const messagesUnder = (profile: OkfitConfig["overrides"], file: OkfitConfig["overrides"]) =>
 		Effect.gen(function* () {
-			const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
+			const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS });
 			const config = OkfitConfig.merge(configOf(profile), {
 				extensions: {},
 				...(file === undefined ? {} : { overrides: file }),
 			});
-			yield* committing(engine, [pinned(inputsAt(ROOT, { config, profile: profileWith(profile) }))]);
+			yield* committing(engine, [givenBundle(inputsAt(ROOT, { config, profile: profileWith(profile) }))]);
 			yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
 			return [...(yield* engine.bundleDiagnostics(ROOT)).values()]
 				.flat()

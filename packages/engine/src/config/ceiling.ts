@@ -220,5 +220,9 @@ export const ceilingWalk = (scope: CeilingScope, read: ConfigReader = readConfig
 		};
 	});
 
-/** What {@link ceilingWalk} answers with. */
+/**
+ * What {@link ceilingWalk} answers with.
+ *
+ * @internal
+ */
 export type CeilingWalk = Effect.Success<ReturnType<typeof ceilingWalk>>;

@@ -23,11 +23,11 @@ sources:
     title: The allow-list behind the editor's quick fix that opens a terminal with okfit trust typed.
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T18:46:28Z
+  at: 2026-12-24T19:44:31Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 4b11ba794ee13848
+    body: a3aafa7afa932191
   verified:
     by: human:spencer
     at: 2026-12-24T16:11:06Z
@@ -106,6 +106,7 @@ repository's module with the user's permissions. The only way to close that is a
   `profile-code-skipped` diagnostic opens an integrated terminal in the workspace folder and types the command, without
   running it, only in a trusted workspace; the editor has no grant writer of its own, because a second writer would be a second
   rendering of what is being granted.
+- **The engine offers no embedder a grant writer.** `recordGrant`, `removeGrant`, `pruneGrants`, `removeAllGrants`, `planTrust` and `applyTrust` check nothing about who asks: the refusal of an agent is the CLI's. They are `@internal`, and `packages/engine/tsconfig.json` sets `stripInternal`, so the published declarations of `@okfit/engine` do not name them; the CLI, which is built from the same workspace, still imports them. Reading (`readGrants`, `profileGrantsFromFile`, `profileGrantsLayer`) stays public. The release tier reads the packed declarations and fails when one of the six comes back.
 - **Order of judgement.** A host that holds all code, an `allow_code = false` anywhere, an unset `allow_code`, a config that is
   not a project's or lies outside the repository, and a checkout that is not trusted each win over a grant, in that order, and
   a restricted VS Code workspace cannot be lifted by one. Past those, an unusable grants file holds the code, then ownership, then
@@ -122,6 +123,7 @@ repository's module with the user's permissions. The only way to close that is a
 - **A modal in the extension that writes the file.** A second writer and a second rendering of the grant.
 - **A guard that reads the project's config before it denies.** The guard then fails open exactly when the CLI does; the deny
   needs no project state.
+- **An `@okfit/engine/grants` subpath.** Measured on 2026-12-24 with `@effected/plugin` 0.19.2: the second entry repeats 818 lines of type declarations (it was about 8,000) and API Extractor refuses it with 32 `ae-forgotten-export` errors, because each entry is rolled up on its own. A subpath is also as public as the main entry, so it would still offer the writers to an embedder.
 
 ## Consequences
 
@@ -172,4 +174,5 @@ limits, not bugs:
   ([what it does not read](../limitations/guard-grant-unread-spellings.md)). A word over 8,192 characters in an assignment is
   denied unread, and a search or a listing, and `okfit trust --help`, pass. The prompt on a terminal, with a human audience, is the real gate, and `--yes` is a
   deliberate bypass.
+- **Stripped declarations are no lock.** The built JavaScript still exports the writers, because the CLI imports them from the same package. Code that ignores its types can call them, and code that runs as the user can write the file anyway.
 - **An npm script, Makefile or devcontainer that sets `OKFIT_TRUSTED_ROOTS` already runs code**, so setting it there is out of scope.

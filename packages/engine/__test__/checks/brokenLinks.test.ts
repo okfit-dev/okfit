@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import type { Diagnostic } from "@okfit/core";
 import { Effect, Option } from "effect";
-import { make as makePinned } from "../../src/engine/Engine.js";
+import { makeGivenEngine } from "../../src/engine/Engine.js";
 import { PARITY_SET_FILES, PARITY_SET_LOCAL_FILE } from "../fixtures/engine/set.js";
 import { SINGLE_TREE } from "../fixtures/engine/single.js";
 import { ROOT, moduleConcept } from "../utils/bundle.js";
@@ -11,8 +11,8 @@ import {
 	directDiagnostics,
 	enginePlatform,
 	eventOf,
+	givenBundle,
 	inputsAt,
-	pinned,
 	validatedOf,
 } from "../utils/engine.js";
 import { realGitPlatform } from "../utils/folderValidate.js";
@@ -131,8 +131,8 @@ describe("broken-links as a check", () => {
 	it.effect("every kind of finding is the rule's, rendered and unrendered, over several documents", () =>
 		Effect.gen(function* () {
 			const inputs = inputsAt();
-			const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
-			yield* committing(engine, [pinned(inputs)]);
+			const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS });
+			yield* committing(engine, [givenBundle(inputs)]);
 			const outcome = yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "edit" }));
 			const served = Option.getOrThrow(yield* engine.result(ROOT)).report.lint;
 			// Non-vacuity: the rule finds something in each document and of each kind.
@@ -155,8 +155,8 @@ describe("broken-links as a check", () => {
 		() =>
 			Effect.gen(function* () {
 				const inputs = inputsAt();
-				const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
-				yield* committing(engine, [pinned(inputs)]);
+				const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS });
+				yield* committing(engine, [givenBundle(inputs)]);
 				yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "edit" }));
 				const served = Option.getOrThrow(yield* engine.result(ROOT)).report.lint;
 				const codes = served.map(({ code }) => code);

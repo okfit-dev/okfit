@@ -1,10 +1,10 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer, Option } from "effect";
-import { make as makePinned } from "../../src/engine/Engine.js";
+import { makeGivenEngine } from "../../src/engine/Engine.js";
 import { ProfileResolver } from "../../src/profiles/resolver.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
 import { finding, hostile } from "../utils/checks.js";
-import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, inputsAt, pinned } from "../utils/engine.js";
+import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, givenBundle, inputsAt } from "../utils/engine.js";
 import { hostileBuiltin } from "../utils/profiles.js";
 
 // What a profile check says reaches every front end, and a profile is third-party code. The runner cleans the text of a
@@ -27,8 +27,8 @@ const tree = { [`${ROOT}/a.md`]: moduleConcept("A") };
 const messagesOf = (run: Parameters<typeof hostileBuiltin>[0]) =>
 	Effect.gen(function* () {
 		const profile = yield* ProfileResolver.use((resolver) => resolver.resolve("hx"));
-		const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
-		yield* committing(engine, [pinned(inputsAt(ROOT, { config: sessionConfig(), profile }))]);
+		const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS });
+		yield* committing(engine, [givenBundle(inputsAt(ROOT, { config: sessionConfig(), profile }))]);
 		yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
 		return ((yield* engine.bundleDiagnostics(ROOT)).get("") ?? [])
 			.filter((diagnostic) => diagnostic.code === "hx/c")
@@ -137,7 +137,7 @@ describe("the text of a profile check's findings", () => {
 
 	it.effect("a built-in check's message is left as it wrote it", () =>
 		Effect.gen(function* () {
-			const engine = yield* makePinned(
+			const engine = yield* makeGivenEngine(
 				{ disabledChecks: NO_GIT_CHECKS },
 				{
 					checks: [
@@ -149,7 +149,7 @@ describe("the text of a profile check's findings", () => {
 					],
 				},
 			);
-			yield* committing(engine, [pinned(inputsAt(ROOT, { config: sessionConfig(), profile: Option.none() }))]);
+			yield* committing(engine, [givenBundle(inputsAt(ROOT, { config: sessionConfig(), profile: Option.none() }))]);
 			yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
 			const messages = ((yield* engine.bundleDiagnostics(ROOT)).get("") ?? []).map(({ message }) => message);
 			assert.deepStrictEqual(messages, [HOSTILE]);

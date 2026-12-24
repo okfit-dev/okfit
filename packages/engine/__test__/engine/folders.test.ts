@@ -15,7 +15,6 @@ import { mergeWithProfile, resolveProjectConfig } from "../../src/config/resolve
 import type { BundleSet } from "../../src/config/set.js";
 import { resolveBundleSet } from "../../src/config/set.js";
 import type { EngineFolderServices } from "../../src/engine/Engine.js";
-import { make as makeEngine } from "../../src/engine/Engine.js";
 import { rejectionDiagnostics } from "../../src/engine/render.js";
 import type { ProfileResolver } from "../../src/profiles/resolver.js";
 import {
@@ -31,7 +30,7 @@ import {
 	SYNTAX_LINE_1,
 	SYNTAX_LINE_3,
 } from "../fixtures/folders.js";
-import { NO_GIT_CHECKS, enginePlatform, eventOf, inputsAt, pinned } from "../utils/engine.js";
+import { eventOf } from "../utils/engine.js";
 import { macrotask } from "../utils/factGraph.js";
 import {
 	added,
@@ -915,9 +914,9 @@ describe("the engine's folders", () => {
 				assert.strictEqual(listed[0]?.root, join(dir, "kb"));
 				assert.deepStrictEqual(listed[0]?.folders, [a, b]);
 				assert.strictEqual(listed[0]?.access, "read");
-				assert.isTrue(Option.isSome(listed[0]?.entry ?? Option.none()));
+				assert.strictEqual(listed[0]?.entry.root, join(dir, "kb"));
 				// One set of inputs, written once: the second folder reaching the root does not write them again. The number is a
-				// value of the graph's one counter (every node draws from it), so what is pinned is that it did not move.
+				// value of the graph's one counter (every node draws from it), so what is checked is that it did not move.
 				assert.strictEqual(yield* engine.configRevision(join(dir, "kb")), first);
 			}),
 		).pipe(Effect.provide(foldersPlatform)),
@@ -939,7 +938,7 @@ describe("the engine's folders", () => {
 				const engine = yield* build();
 				const name = Effect.map(engine.bundles(), (listed) => {
 					assert.lengthOf(listed, 1);
-					return Option.getOrThrow(listed[0]?.entry ?? Option.none()).name;
+					return listed[0]?.entry.name;
 				});
 				// The order is the caller's, not that of the events.
 				yield* send(engine, [added({ ...folderAt(b), order: 1 })]);
@@ -990,11 +989,11 @@ describe("the engine's folders", () => {
 						const engine = yield* build();
 						const view = Effect.map(engine.bundles(), (listed) => {
 							assert.lengthOf(listed, 1);
-							const entry = Option.getOrThrow(listed[0]?.entry ?? Option.none());
+							const entry = listed[0]?.entry;
 							return [
-								entry.name,
-								entry.held?.reason,
-								Option.getOrUndefined(Option.map(entry.profile, (loaded) => loaded.code)),
+								entry?.name,
+								entry?.held?.reason,
+								Option.getOrUndefined(Option.map(entry?.profile ?? Option.none(), (loaded) => loaded.code)),
 							];
 						});
 						yield* send(engine, [added({ ...folderAt(kb), order: own })]);
@@ -1054,28 +1053,6 @@ describe("the engine's folders", () => {
 			}),
 		).pipe(Effect.provide(foldersPlatform)),
 	);
-
-	it.effect("a folder change on an engine built by make dies", () =>
-		Effect.gen(function* () {
-			const engine = yield* makeEngine({ disabledChecks: NO_GIT_CHECKS });
-			for (const change of [
-				added(folderAt("/repo")),
-				{ _tag: "FolderRemoved", folder: "/repo" } as const,
-				changed("/repo/okfit.toml"),
-				removed("/repo/okfit.toml"),
-			]) {
-				const exit = yield* Effect.exit(engine.dispatch(eventOf([change], { validate: "none" })));
-				assert.isTrue(exit._tag === "Failure" && exit.cause.reasons.some((reason) => reason._tag === "Die"));
-			}
-			// Positive control: the same engine takes a change it does handle.
-			const fine = yield* engine.dispatch(eventOf([pinned(inputsAt())], { validate: "none" }));
-			assert.strictEqual(fine.folders.size, 0);
-			assert.deepStrictEqual(
-				(yield* engine.sources()).map((source) => source.kind),
-				["documents"],
-			);
-		}).pipe(Effect.provide(enginePlatform({}))),
-	);
 });
 
 describe("the engine's folder services", () => {
@@ -1090,48 +1067,7 @@ describe("the engine's folder services", () => {
 	});
 });
 
-describe("the engine's folders beside pins and validation", () => {
-	it.effect("a root that is pinned and reached by a folder stays owned by its pin", () =>
-		withDir("okfit-folders-", (dir) =>
-			Effect.gen(function* () {
-				yield* writeTree(dir, PROJECT_TREE);
-				const engine = yield* build();
-				const kit = join(dir, "bundles/shared/kit");
-				const mine = inputsAt(kit, { projectRoot: dir, config: OkfitConfig.DEFAULTS });
-				yield* send(engine, [{ _tag: "BundlePinned", inputs: mine }], { validate: [kit] });
-				assert.strictEqual(yield* engine.configRevision(kit), 1);
-
-				yield* send(engine, [added(folderAt(dir))]);
-				// Listed once, with the folder that reaches it and whether it has a result; the pin's inputs are untouched.
-				const listed = (yield* engine.bundles()).filter((bundle) => bundle.root === kit);
-				assert.strictEqual(listed.length, 1);
-				assert.deepStrictEqual(listed[0]?.folders, [dir]);
-				assert.isTrue(listed[0]?.loaded);
-				assert.isTrue(Option.isSome(listed[0]?.entry ?? Option.none()));
-				assert.strictEqual(yield* engine.configRevision(kit), 1);
-
-				// The folder's removal does not clear what the pin owns.
-				yield* send(engine, [{ _tag: "FolderRemoved", folder: dir }]);
-				assert.isTrue(Option.isSome(yield* engine.result(kit)));
-				assert.strictEqual(yield* engine.configRevision(kit), 1);
-				assert.deepStrictEqual(
-					(yield* engine.bundles()).map((bundle) => [bundle.root, bundle.folders]),
-					[[kit, []]],
-				);
-				const [pinnedOnly] = yield* engine.bundles();
-				assert.isDefined(pinnedOnly);
-				assert.isTrue(Option.isNone(pinnedOnly?.entry ?? Option.none()));
-
-				// When the pin ends while a folder reaches the root, the folder's inputs take over.
-				yield* send(engine, [added(folderAt(dir))]);
-				yield* send(engine, [{ _tag: "BundleUnpinned", root: kit }]);
-				assert.isTrue(Option.isNone(yield* engine.result(kit)));
-				const taken = yield* send(engine, [], { validate: [kit] });
-				assert.strictEqual(taken.bundles.get(kit)?._tag, "Validated");
-			}),
-		).pipe(Effect.provide(foldersPlatform)),
-	);
-
+describe("the engine's folders and validation", () => {
 	it.effect("a config change validates the bundles that have a result, and only when a folder was resolved", () =>
 		withDir("okfit-folders-", (dir) =>
 			Effect.gen(function* () {

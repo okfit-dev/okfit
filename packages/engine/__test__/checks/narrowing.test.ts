@@ -6,12 +6,12 @@ import { surfaceDiskOf } from "../../src/checks/engineChecks.js";
 import { EngineFacts } from "../../src/checks/engineFacts.js";
 import { BUILTIN_CHECKS } from "../../src/checks/registry.js";
 import type { EngineShape } from "../../src/engine/Engine.js";
-import { make as makePinned } from "../../src/engine/Engine.js";
+import { makeGivenEngine } from "../../src/engine/Engine.js";
 import type { EventOutcome } from "../../src/engine/events.js";
 import type { ReferenceContext } from "../../src/validate/references.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
 import { probe } from "../utils/checks.js";
-import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, inputsAt, pinned } from "../utils/engine.js";
+import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, givenBundle, inputsAt } from "../utils/engine.js";
 import { testProfiles } from "../utils/profiles.js";
 import { committedTree, unmigratedConcept } from "../utils/provenance.js";
 import { rootOf } from "../utils/references.js";
@@ -49,8 +49,8 @@ describe("superseded-by-unresolved reads its own document's resolution", () => {
 	it.effect("reruns for the document whose replacement moved, and for no other", () =>
 		Effect.gen(function* () {
 			const fs = yield* FileSystem.FileSystem;
-			const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
-			yield* committing(engine, [pinned(inputsAt(ROOT, { config: sessionConfig() }))]);
+			const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS });
+			yield* committing(engine, [givenBundle(inputsAt(ROOT, { config: sessionConfig() }))]);
 			// Control: the first event runs it for every document, and a.md's replacement is a file that is not a concept.
 			assert.deepStrictEqual(runsOf(yield* at(engine, "full"), CHECK), ["a.md", "b.md", "c.md"]);
 			assert.deepStrictEqual(yield* codesOf(engine, "a.md"), ["superseded-by-unresolved"]);
@@ -116,13 +116,15 @@ describe("a bundle with no references keeps its reference context where it was",
 			reads: { context: EngineFacts.References },
 		});
 		return Effect.gen(function* () {
-			const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS }, { checks: [watch.check] });
-			yield* committing(engine, [pinned(inputsAt(ROOT, { config: sessionConfig() }))]);
+			const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS }, { checks: [watch.check] });
 			const send = (context: ReferenceContext) =>
 				Effect.gen(function* () {
 					watch.runs.length = 0;
 					yield* engine.dispatch(
-						eventOf([], { validate: [ROOT], tier: "full", references: new Map([[ROOT, context]]) }),
+						eventOf([givenBundle(inputsAt(ROOT, { config: sessionConfig(), references: context }))], {
+							validate: [ROOT],
+							tier: "full",
+						}),
 					);
 					return [...watch.runs];
 				});
@@ -152,12 +154,12 @@ describe("a check is told which of its codes are off", () => {
 			reads: {},
 		});
 		return Effect.gen(function* () {
-			const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS }, { checks: [watch.check] });
-			yield* committing(engine, [pinned(inputsAt(ROOT, { config: sessionConfig() }))]);
+			const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS }, { checks: [watch.check] });
+			yield* committing(engine, [givenBundle(inputsAt(ROOT, { config: sessionConfig() }))]);
 			yield* at(engine, "full");
 			assert.deepStrictEqual(watch.offs, [[]]);
 			yield* committing(engine, [
-				pinned(inputsAt(ROOT, { config: sessionConfig({ footnote_source_unknown: "off" }) })),
+				givenBundle(inputsAt(ROOT, { config: sessionConfig({ footnote_source_unknown: "off" }) })),
 			]);
 			yield* at(engine, "edit");
 			assert.deepStrictEqual(watch.offs, [[], ["footnote-source-unknown"]]);
@@ -185,8 +187,8 @@ describe("a failure of a check is reported for each document it failed on", () =
 			failWith: () => "git could not be reached",
 		});
 		return Effect.gen(function* () {
-			const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS }, { checks: [failing.check] });
-			yield* committing(engine, [pinned(inputsAt(ROOT, { config: sessionConfig() }))]);
+			const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS }, { checks: [failing.check] });
+			yield* committing(engine, [givenBundle(inputsAt(ROOT, { config: sessionConfig() }))]);
 			const first = yield* at(engine, "full");
 			assert.deepStrictEqual(runsOf(first, "git-down"), ["a.md", "b.md", "c.md"]);
 			// The engine keeps every document's own: a run narrowed to one document is still told its check failed. The fold to one
@@ -211,8 +213,8 @@ describe("a failure of a check is reported for each document it failed on", () =
 			failWith: (file) => `cannot read ${file}`,
 		});
 		return Effect.gen(function* () {
-			const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS }, { checks: [failing.check] });
-			yield* committing(engine, [pinned(inputsAt(ROOT, { config: sessionConfig() }))]);
+			const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS }, { checks: [failing.check] });
+			yield* committing(engine, [givenBundle(inputsAt(ROOT, { config: sessionConfig() }))]);
 			yield* at(engine, "full");
 			assert.deepStrictEqual(yield* failures(engine, "per-file"), [
 				'a.md: check "per-file" failed: cannot read a.md',
@@ -235,8 +237,10 @@ describe("the git tier of provenance reads the disk it asks", () => {
 	it.effect("a full event that moves nothing else runs it again, and asks git no more than before", () => {
 		const calls = { count: 0 };
 		return Effect.gen(function* () {
-			const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
-			yield* committing(engine, [pinned(inputsAt(ROOT, { config: sessionConfig({ generated_at_drift: "warn" }) }))]);
+			const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS });
+			yield* committing(engine, [
+				givenBundle(inputsAt(ROOT, { config: sessionConfig({ generated_at_drift: "warn" }) })),
+			]);
 			assert.deepStrictEqual(runsOf(yield* at(engine, "full"), GIT), ["a.md", "b.md"]);
 			const asked = calls.count;
 			assert.isAbove(asked, 0);
@@ -267,8 +271,10 @@ describe("a document that is a link, retargeted to the same bytes", () => {
 		const recording = enginePlatform({ [ONE]: TEXT, [TWO]: TEXT, [A]: MemoryFileSystem.symlink(ONE) }, base);
 		return Effect.gen(function* () {
 			const fs = yield* FileSystem.FileSystem;
-			const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
-			yield* committing(engine, [pinned(inputsAt(ROOT, { config: sessionConfig({ generated_at_drift: "warn" }) }))]);
+			const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS });
+			yield* committing(engine, [
+				givenBundle(inputsAt(ROOT, { config: sessionConfig({ generated_at_drift: "warn" }) })),
+			]);
 			const first = yield* at(engine, "full");
 			assert.include(runsOf(first, GIT), "a.md");
 			assert.include(asked, "okf/real-one.txt");
@@ -288,8 +294,8 @@ describe("a project root of nothing is nobody's", () => {
 	const FILES = { [A]: SOURCES, "/repo/cited.txt": "cited\n" };
 	const judged = (projectRoot: string) =>
 		Effect.gen(function* () {
-			const engine = yield* makePinned({});
-			yield* committing(engine, [pinned(inputsAt(ROOT, { config: sessionConfig(), projectRoot }))]);
+			const engine = yield* makeGivenEngine({});
+			yield* committing(engine, [givenBundle(inputsAt(ROOT, { config: sessionConfig(), projectRoot }))]);
 			yield* at(engine, "full");
 			return (yield* codesOf(engine, "a.md")).filter(
 				(code) => code.startsWith("resource-") || code === "source-resource-missing" || code === "surface-unmatched",
@@ -309,15 +315,15 @@ describe("a project root of nothing is nobody's", () => {
 		const capture = Logger.make<unknown, void>(({ logLevel, message }) => {
 			logged.push(`${logLevel}:${String(Array.isArray(message) ? message.join(" ") : message)}`);
 		});
-		const pins = (engine: EngineShape, projectRoot: string) =>
-			committing(engine, [pinned(inputsAt(ROOT, { config: sessionConfig(), projectRoot }))]);
+		const gives = (engine: EngineShape, projectRoot: string) =>
+			committing(engine, [givenBundle(inputsAt(ROOT, { config: sessionConfig(), projectRoot }))]);
 		return Effect.gen(function* () {
-			const engine = yield* makePinned({});
-			yield* pins(engine, "/repo");
+			const engine = yield* makeGivenEngine({});
+			yield* gives(engine, "/repo");
 			assert.deepStrictEqual(logged, []);
-			yield* pins(engine, "");
+			yield* gives(engine, "");
 			yield* at(engine, "full");
-			yield* pins(engine, "");
+			yield* gives(engine, "");
 			yield* at(engine, "full");
 			const warned = logged.filter((line) => line.startsWith("Warn:"));
 			assert.lengthOf(warned, 1);
@@ -335,7 +341,7 @@ describe("a check id the engine does not have, asked to be switched off", () => 
 		});
 		return Effect.gen(function* () {
 			// `untracked` is a check, `config-local-tracked` and `private-concept-named` are the set step's findings and `software-project/publications` a profile's check.
-			yield* makePinned({
+			yield* makeGivenEngine({
 				disabledChecks: new Set([
 					"untracked",
 					"config-local-tracked",
@@ -353,7 +359,7 @@ describe("a check id the engine does not have, asked to be switched off", () => 
 			assert.notInclude(warned[0] ?? "", "software-project/publications");
 			// Control: a set of known ids says nothing.
 			logged.length = 0;
-			yield* makePinned({ disabledChecks: new Set(["untracked"]) });
+			yield* makeGivenEngine({ disabledChecks: new Set(["untracked"]) });
 			assert.deepStrictEqual(logged, []);
 		}).pipe(Effect.provide(Logger.layer([capture])), Effect.provide(testProfiles), Effect.provide(enginePlatform({})));
 	});

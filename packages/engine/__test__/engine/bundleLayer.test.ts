@@ -5,8 +5,9 @@ import { MemoryFileSystem } from "@effected/memfs";
 import { SpanCapture } from "@effected/plugin/testing";
 import { Bundle } from "@okfit/core";
 import { Cause, Deferred, Effect, Exit, Fiber, FileSystem, Graph, Option, Scheduler } from "effect";
-import { make as makeEngine } from "../../src/engine/Engine.js";
+import { makeGivenEngine } from "../../src/engine/Engine.js";
 import type { EngineChange, EngineEvent } from "../../src/engine/events.js";
+import { singleBundleFolder } from "../../src/engine/given.js";
 import type { ReferenceContext } from "../../src/validate/references.js";
 import { ROOT, SEED, moduleConcept, sessionConfig, sourceOf } from "../utils/bundle.js";
 import {
@@ -14,12 +15,13 @@ import {
 	NOW,
 	NO_GIT_CHECKS,
 	TWO_BROKEN_SEED,
+	bundleDropped,
 	countingGit,
 	directDiagnostics,
 	enginePlatform,
 	eventOf,
+	givenBundle,
 	inputsAt,
-	pinned,
 	validatedOf,
 } from "../utils/engine.js";
 import { macrotask, snapshotNodes } from "../utils/factGraph.js";
@@ -36,15 +38,15 @@ const OTHER = "/repo/other";
  * lookups over three events, not nine. The number moves with the bundle's concept count or with the loader's lookups.
  */
 const ROOT_LOOKUPS_PER_VALIDATION = 3;
-const make = () => makeEngine({ disabledChecks: NO_GIT_CHECKS });
+const make = () => makeGivenEngine({ disabledChecks: NO_GIT_CHECKS });
 const names = (outcome: { readonly recomputed: ReadonlyArray<Recomputed> }) => outcome.recomputed.map(FactGraph.label);
 
 describe("the engine's bundle layer", () => {
-	it.effect("a pinned bundle validates to the diagnostics run gives", () =>
+	it.effect("a given bundle validates to the diagnostics run gives", () =>
 		Effect.gen(function* () {
 			const engine = yield* make();
 			const inputs = inputsAt();
-			const outcome = yield* engine.dispatch(eventOf([pinned(inputs)], { validate: [ROOT] }));
+			const outcome = yield* engine.dispatch(eventOf([givenBundle(inputs)], { validate: [ROOT] }));
 			const expected = yield* directDiagnostics(inputs, "full");
 			// Non-vacuity: the bundle has a finding to compare.
 			assert.isAbove(expected.size, 0);
@@ -64,7 +66,7 @@ describe("the engine's bundle layer", () => {
 		Effect.gen(function* () {
 			const engine = yield* make();
 			const outcome = yield* engine.dispatch(
-				eventOf([pinned(inputsAt()), pinned(inputsAt(OTHER))], { validate: [ROOT] }),
+				eventOf([givenBundle(inputsAt()), givenBundle(inputsAt(OTHER))], { validate: [ROOT] }),
 			);
 			assert.deepStrictEqual([...outcome.bundles.keys()], [ROOT]);
 			assert.isTrue(Option.isNone(yield* engine.result(OTHER)));
@@ -79,7 +81,7 @@ describe("the engine's bundle layer", () => {
 	it.effect("a document change reaches the next step", () =>
 		Effect.gen(function* () {
 			const engine = yield* make();
-			yield* engine.dispatch(eventOf([pinned(inputsAt())], { validate: [ROOT] }));
+			yield* engine.dispatch(eventOf([givenBundle(inputsAt())], { validate: [ROOT] }));
 			assert.strictEqual((yield* engine.bundleDiagnostics(ROOT)).size, 0);
 
 			// Committed but not validated: the outcome names no bundle.
@@ -110,7 +112,7 @@ describe("the engine's bundle layer", () => {
 			);
 			assert.deepStrictEqual([...validatedOf(fixed.bundles.get(ROOT)).changed.entries()], [["a.md", []]]);
 
-			// A document outside every pinned bundle touches none.
+			// A document outside every bundle touches none.
 			const outside = yield* engine.dispatch(
 				eventOf([{ _tag: "DocumentChanged", path: "/elsewhere/x.md", text: "x" }]),
 			);
@@ -125,7 +127,7 @@ describe("the engine's bundle layer", () => {
 	it.effect("an unchanged result recomputes nothing downstream", () =>
 		Effect.gen(function* () {
 			const engine = yield* make();
-			const first = yield* engine.dispatch(eventOf([pinned(inputsAt())], { validate: [ROOT] }));
+			const first = yield* engine.dispatch(eventOf([givenBundle(inputsAt())], { validate: [ROOT] }));
 			// Positive control: the first step computes both facts, so the second event's log could have held byFile.
 			assert.strictEqual(occurrences(names(first), `rendered[${ROOT}]`), 1, `rendered[${ROOT}]`);
 			assert.strictEqual(occurrences(names(first), `byFile[${ROOT}]`), 1, `byFile[${ROOT}]`);
@@ -147,7 +149,7 @@ describe("the engine's bundle layer", () => {
 		Effect.gen(function* () {
 			const engine = yield* make();
 			const first = validatedOf(
-				(yield* engine.dispatch(eventOf([pinned(inputsAt())], { validate: [ROOT] }))).bundles.get(ROOT),
+				(yield* engine.dispatch(eventOf([givenBundle(inputsAt())], { validate: [ROOT] }))).bundles.get(ROOT),
 			);
 			assert.deepStrictEqual([...first.changed.keys()].sort(), ["a.md", "b.md"]);
 			const second = validatedOf(
@@ -164,7 +166,7 @@ describe("the engine's bundle layer", () => {
 		Effect.gen(function* () {
 			const engine = yield* make();
 			const fs = yield* FileSystem.FileSystem;
-			yield* engine.dispatch(eventOf([pinned(inputsAt())], { validate: [ROOT] }));
+			yield* engine.dispatch(eventOf([givenBundle(inputsAt())], { validate: [ROOT] }));
 			const before = yield* engine.bundleDiagnostics(ROOT);
 			assert.isAbove(before.size, 0);
 
@@ -189,7 +191,7 @@ describe("the engine's bundle layer", () => {
 	it.effect("a defect in a step is still a defect, and the queue moves on", () =>
 		Effect.gen(function* () {
 			const engine = yield* make();
-			yield* engine.dispatch(eventOf([pinned(inputsAt())], { validate: "none" }));
+			yield* engine.dispatch(eventOf([givenBundle(inputsAt())], { validate: "none" }));
 			const exit = yield* Effect.exit(engine.dispatch(eventOf([], { validate: [ROOT] })));
 			assert.isTrue(Exit.isFailure(exit));
 			if (Exit.isFailure(exit)) assert.isTrue(Cause.hasDies(exit.cause));
@@ -209,9 +211,12 @@ describe("the engine's bundle layer", () => {
 			return Effect.gen(function* () {
 				const engine = yield* make();
 				// Each fork runs until it parks at the gate or waits its turn, so the later ones have had their chance.
-				const first = yield* Effect.forkChild(engine.dispatch(eventOf([pinned(inputsAt())], { validate: [ROOT] })), {
-					startImmediately: true,
-				});
+				const first = yield* Effect.forkChild(
+					engine.dispatch(eventOf([givenBundle(inputsAt())], { validate: [ROOT] })),
+					{
+						startImmediately: true,
+					},
+				);
 				const second = yield* Effect.forkChild(engine.dispatch(eventOf([], { validate: [ROOT] })), {
 					startImmediately: true,
 				});
@@ -251,9 +256,9 @@ describe("the engine's bundle layer", () => {
 			// A fiber yields after every operation, so two events that are not held apart take turns between changes.
 			return Effect.gen(function* () {
 				const engine = yield* make();
-				// The mixed event pins a bundle, so it takes the step queue; the other only edits buffers.
+				// The mixed event adds a folder, so it takes the step queue; the other only edits buffers.
 				const mixed = yield* Effect.forkChild(
-					engine.dispatch(eventOf([...written("mixed", FILES), pinned(inputsAt())], { validate: "none" })),
+					engine.dispatch(eventOf([...written("mixed", FILES), givenBundle(inputsAt())], { validate: "none" })),
 				);
 				const edit = yield* Effect.forkChild(
 					engine.dispatch(eventOf(written("edit", [...FILES].reverse()), { validate: "none" })),
@@ -275,7 +280,9 @@ describe("the engine's bundle layer", () => {
 			const gate = MemoryFileSystem.gate({ path: ROOT, times: 1 });
 			return Effect.gen(function* () {
 				const engine = yield* make();
-				const stepping = yield* Effect.forkChild(engine.dispatch(eventOf([pinned(inputsAt())], { validate: [ROOT] })));
+				const stepping = yield* Effect.forkChild(
+					engine.dispatch(eventOf([givenBundle(inputsAt())], { validate: [ROOT] })),
+				);
 				// The step is in flight once it is held at the gate.
 				yield* Deferred.await(gate.arrived);
 				assert.isUndefined(stepping.pollUnsafe());
@@ -326,7 +333,7 @@ describe("the engine's bundle layer", () => {
 			const counting = countingGit();
 			return Effect.gen(function* () {
 				const engine = yield* make();
-				const outcome = yield* engine.dispatch(eventOf([pinned(driftOn)], { validate: [ROOT], tier: "edit" }));
+				const outcome = yield* engine.dispatch(eventOf([givenBundle(driftOn)], { validate: [ROOT], tier: "edit" }));
 				assert.strictEqual(validatedOf(outcome.bundles.get(ROOT)).bundle.concepts.size, 3);
 				assert.strictEqual(counting.calls(), 0);
 			}).pipe(Effect.provide(enginePlatform(seed, counting)));
@@ -337,7 +344,7 @@ describe("the engine's bundle layer", () => {
 			return Effect.gen(function* () {
 				const engine = yield* make();
 				const { spans } = yield* SpanCapture.run(
-					engine.dispatch(eventOf([pinned(driftOn)], { validate: [ROOT], tier: "full" })),
+					engine.dispatch(eventOf([givenBundle(driftOn)], { validate: [ROOT], tier: "full" })),
 				);
 				assert.isAbove(counting.calls(), 0);
 				// The double dies at its first call. The git tier is a check now, so that is a finding naming it, not the
@@ -359,25 +366,25 @@ describe("the engine's bundle layer", () => {
 		});
 	});
 
-	it.effect("unpinning clears the bundle", () =>
+	it.effect("removing its folder clears the bundle", () =>
 		Effect.gen(function* () {
 			const engine = yield* make();
-			yield* engine.dispatch(eventOf([pinned(inputsAt())], { validate: [ROOT] }));
+			yield* engine.dispatch(eventOf([givenBundle(inputsAt())], { validate: [ROOT] }));
 			assert.isAbove((yield* engine.bundleDiagnostics(ROOT)).size, 0);
 			const firstRevision = yield* engine.configRevision(ROOT);
 			assert.isAbove(firstRevision, 0);
-			const outcome = yield* engine.dispatch(eventOf([{ _tag: "BundleUnpinned", root: ROOT }], { validate: [ROOT] }));
+			const outcome = yield* engine.dispatch(eventOf([bundleDropped()], { validate: [ROOT] }));
 			assert.strictEqual(outcome.bundles.size, 0);
 			assert.isTrue(Option.isNone(yield* engine.result(ROOT)));
 			assert.isTrue(Option.isNone(yield* engine.bundle(ROOT)));
 			assert.strictEqual((yield* engine.bundleDiagnostics(ROOT)).size, 0);
-			// The members the bundle held are gone from the graph (the registry drops them on its next turn), and pinning
-			// again starts clean.
+			// The members the bundle held are gone from the graph (the registry drops them on its next turn), and adding
+			// it again starts clean.
 			yield* Effect.promise(macrotask);
 			const held = snapshotNodes(yield* engine.snapshot()).filter((node) => node.key === ROOT);
 			assert.deepStrictEqual(held, []);
 			const again = validatedOf(
-				(yield* engine.dispatch(eventOf([pinned(inputsAt())], { validate: [ROOT] }))).bundles.get(ROOT),
+				(yield* engine.dispatch(eventOf([givenBundle(inputsAt())], { validate: [ROOT] }))).bundles.get(ROOT),
 			);
 			assert.deepStrictEqual([...again.changed.keys()], ["a.md"]);
 			// A revision is never repeated, so the bundle that came back does not read as the one that left.
@@ -385,19 +392,22 @@ describe("the engine's bundle layer", () => {
 		}).pipe(Effect.provide(enginePlatform(BROKEN_SEED()))),
 	);
 
-	it.effect("a pin that changes nothing leaves the revision where it was", () =>
+	it.effect("a bundle given again unchanged leaves the revision where it was", () =>
 		Effect.gen(function* () {
 			const engine = yield* make();
 			const inputs = inputsAt();
-			yield* engine.dispatch(eventOf([pinned(inputs)], { validate: "none" }));
-			yield* engine.dispatch(eventOf([pinned(inputs)], { validate: "none" }));
-			const pinnedOnce = yield* engine.configRevision(ROOT);
-			assert.isAbove(pinnedOnce, 0);
-			yield* engine.dispatch(eventOf([pinned(inputs)], { validate: "none" }));
-			assert.strictEqual(yield* engine.configRevision(ROOT), pinnedOnce);
-			yield* engine.dispatch(eventOf([pinned({ ...inputs })], { validate: "none" }));
-			assert.isAbove(yield* engine.configRevision(ROOT), pinnedOnce);
-			assert.strictEqual(yield* engine.configRevision("/repo/never-pinned"), 0);
+			yield* engine.dispatch(eventOf([givenBundle(inputs)], { validate: "none" }));
+			yield* engine.dispatch(eventOf([givenBundle(inputs)], { validate: "none" }));
+			const once = yield* engine.configRevision(ROOT);
+			assert.isAbove(once, 0);
+			yield* engine.dispatch(eventOf([givenBundle(inputs)], { validate: "none" }));
+			assert.strictEqual(yield* engine.configRevision(ROOT), once);
+			// Equal inputs in new objects are the same inputs; other ones move the revision.
+			yield* engine.dispatch(eventOf([givenBundle({ ...inputs })], { validate: "none" }));
+			assert.strictEqual(yield* engine.configRevision(ROOT), once);
+			yield* engine.dispatch(eventOf([givenBundle({ ...inputs, projectRoot: "/" })], { validate: "none" }));
+			assert.isAbove(yield* engine.configRevision(ROOT), once);
+			assert.strictEqual(yield* engine.configRevision("/repo/never-given"), 0);
 		}).pipe(Effect.provide(enginePlatform(SEED))),
 	);
 
@@ -416,8 +426,13 @@ describe("the engine's bundle layer", () => {
 		const codesFor = (key: string) =>
 			Effect.gen(function* () {
 				const engine = yield* make();
+				const { given, ...folder } = singleBundleFolder(inputsAt());
+				if (given === undefined) return assert.fail("the folder was given no set");
+				const contexts = new Map([[key, context]]);
 				const outcome = yield* engine.dispatch(
-					eventOf([pinned(inputsAt())], { validate: [ROOT], references: new Map([[key, context]]) }),
+					eventOf([{ _tag: "FolderAdded", folder: { ...folder, given: { ...given, contexts } } }], {
+						validate: [ROOT],
+					}),
 				);
 				return [...validatedOf(outcome.bundles.get(ROOT)).current.values()]
 					.flat()
@@ -439,7 +454,7 @@ describe("the engine's bundle layer", () => {
 		}).pipe(Effect.provide(enginePlatform(referring)));
 	});
 
-	it.effect("a root that is not pinned is not validated", () =>
+	it.effect("a root no folder reaches is not validated", () =>
 		Effect.gen(function* () {
 			const engine = yield* make();
 			const outcome = yield* engine.dispatch(eventOf([], { validate: [ROOT] }));
@@ -451,7 +466,7 @@ describe("the engine's bundle layer", () => {
 	it.effect("the snapshot is acyclic and names the sources", () =>
 		Effect.gen(function* () {
 			const engine = yield* make();
-			yield* engine.dispatch(eventOf([pinned(inputsAt())], { validate: [ROOT] }));
+			yield* engine.dispatch(eventOf([givenBundle(inputsAt())], { validate: [ROOT] }));
 			const snapshot = yield* engine.snapshot();
 			assert.isTrue(Graph.isAcyclic(snapshot));
 			const labels = snapshotNodes(snapshot).map(FactGraph.label);
@@ -464,7 +479,7 @@ describe("the engine's bundle layer", () => {
 	it.effect("a dispatch emits Engine.dispatch and Engine.bundleStep spans without a path", () =>
 		Effect.gen(function* () {
 			const engine = yield* make();
-			const event: EngineEvent = eventOf([pinned(inputsAt())], { validate: [ROOT], tier: "edit" });
+			const event: EngineEvent = eventOf([givenBundle(inputsAt())], { validate: [ROOT], tier: "edit" });
 			const { spans } = yield* SpanCapture.run(engine.dispatch(event));
 			const dispatch = spans.find((span) => span.name === "Engine.dispatch");
 			const step = spans.find((span) => span.name === "Engine.bundleStep");
@@ -493,7 +508,7 @@ describe("the engine's bundle layer", () => {
 	// runs under the dispatch that asked for it, whoever built the engine.
 	it.effect("a step's spans sit under the dispatch when the engine was built inside a span", () =>
 		Effect.gen(function* () {
-			const event: EngineEvent = eventOf([pinned(inputsAt())], { validate: [ROOT], tier: "edit" });
+			const event: EngineEvent = eventOf([givenBundle(inputsAt())], { validate: [ROOT], tier: "edit" });
 			const { spans } = yield* SpanCapture.run(
 				Effect.gen(function* () {
 					const engine = yield* make().pipe(Effect.withSpan("Outer.build"));
@@ -537,8 +552,8 @@ describe("the engine's bundle layer", () => {
 				edit.spans.map((span) => span.name),
 				[],
 			);
-			// Positive control: the same engine opens the span for a pin change, which is a step event.
-			const step = yield* SpanCapture.run(engine.dispatch(eventOf([pinned(inputsAt())], { validate: "none" })));
+			// Positive control: the same engine opens the span for a folder change, which is a step event.
+			const step = yield* SpanCapture.run(engine.dispatch(eventOf([givenBundle(inputsAt())], { validate: "none" })));
 			assert.deepStrictEqual(
 				step.spans.map((span) => span.name),
 				["Engine.dispatch"],
@@ -564,7 +579,7 @@ describe("the engine's bundle layer", () => {
 			assert.strictEqual(edit.spans[0]?.attributes.size, 0);
 			// Positive control: a step event under the same caller gains a child, and the caller still gains no attribute.
 			const step = yield* SpanCapture.run(
-				engine.dispatch(eventOf([pinned(inputsAt())], { validate: "none" })).pipe(Effect.withSpan("Caller")),
+				engine.dispatch(eventOf([givenBundle(inputsAt())], { validate: "none" })).pipe(Effect.withSpan("Caller")),
 			);
 			assert.deepStrictEqual(
 				step.spans.map((span) => span.name),
@@ -578,14 +593,14 @@ describe("the engine's bundle layer", () => {
 
 describe("migration", () => {
 	const undeclared = { ...SEED, [`${ROOT}/index.md`]: "# Index\n\n- [A](a.md)\n- [B](b.md)\n" };
-	const target = inputsAt(ROOT, { migrationTarget: "0.3" });
+	const targeted = () => makeGivenEngine({ disabledChecks: NO_GIT_CHECKS, migrationTarget: "0.3" });
 	const declaring = '---\nokf_version: "0.3"\n---\n\n# Index\n\n- [A](a.md)\n- [B](b.md)\n';
 
-	it.effect("planMigration plans over the open buffers, and is None without a target or a pin", () =>
+	it.effect("planMigration plans over the open buffers, and is None without a target or a folder", () =>
 		Effect.gen(function* () {
-			const engine = yield* make();
+			const engine = yield* targeted();
 			assert.isTrue(Option.isNone(yield* engine.planMigration(ROOT, { now: NOW })));
-			yield* engine.dispatch(eventOf([pinned(target)], { validate: "none" }));
+			yield* engine.dispatch(eventOf([givenBundle(inputsAt())], { validate: "none" }));
 			const plan = Option.getOrThrow(yield* engine.planMigration(ROOT, { now: NOW }));
 			assert.deepStrictEqual(
 				plan.edits.map((edit) => edit.path),
@@ -596,15 +611,16 @@ describe("migration", () => {
 				eventOf([{ _tag: "DocumentOpened", path: `${ROOT}/index.md`, text: declaring }], { validate: "none" }),
 			);
 			assert.isTrue(Option.isNone(yield* engine.planMigration(ROOT, { now: NOW })));
-			yield* engine.dispatch(eventOf([pinned(inputsAt())], { validate: "none" }));
-			assert.isTrue(Option.isNone(yield* engine.planMigration(ROOT, { now: NOW })));
+			const without = yield* make();
+			yield* without.dispatch(eventOf([givenBundle(inputsAt())], { validate: "none" }));
+			assert.isTrue(Option.isNone(yield* without.planMigration(ROOT, { now: NOW })));
 		}).pipe(Effect.provide(enginePlatform(undeclared))),
 	);
 
-	it.effect("the migration findings of a step follow the pinned target", () =>
+	it.effect("the migration findings of a step follow the engine's target", () =>
 		Effect.gen(function* () {
-			const engine = yield* make();
-			const outcome = yield* engine.dispatch(eventOf([pinned(target)], { validate: [ROOT] }));
+			const engine = yield* targeted();
+			const outcome = yield* engine.dispatch(eventOf([givenBundle(inputsAt())], { validate: [ROOT] }));
 			const codes = [...validatedOf(outcome.bundles.get(ROOT)).current.values()].flat().map((d) => d.source);
 			assert.include(codes, "migrate");
 			const event = yield* engine.dispatch(

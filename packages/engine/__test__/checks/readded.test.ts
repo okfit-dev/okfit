@@ -3,10 +3,10 @@ import type { ParsedFile } from "@okfit/core";
 import { Facts } from "@okfit/core";
 import { Effect, FileSystem } from "effect";
 import type { EngineShape } from "../../src/engine/Engine.js";
-import { make as makePinned } from "../../src/engine/Engine.js";
+import { makeGivenEngine } from "../../src/engine/Engine.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
 import { finding, probe } from "../utils/checks.js";
-import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, inputsAt, pinned } from "../utils/engine.js";
+import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, givenBundle, inputsAt } from "../utils/engine.js";
 
 // A document removed from the graph and asked for again is the same node by name and key, so the id the runner keys its
 // watches by (`FactGraph.nodeId`) is the first one's: what the runner kept for that id must not outlive the document.
@@ -45,8 +45,8 @@ describe("a document removed and added back with other text", () => {
 		const check = titled();
 		return Effect.gen(function* () {
 			const fs = yield* FileSystem.FileSystem;
-			const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS }, { checks: [check.check] });
-			yield* committing(engine, [pinned(inputsAt(ROOT, { config: sessionConfig() }))]);
+			const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS }, { checks: [check.check] });
+			yield* committing(engine, [givenBundle(inputsAt(ROOT, { config: sessionConfig() }))]);
 			yield* at(engine, "full");
 			// Control: the check ran for both documents and its finding is there to be read.
 			assert.deepStrictEqual(check.runs, ["a.md", "b.md"]);
@@ -67,8 +67,8 @@ describe("a document removed and added back with other text", () => {
 	it.effect("reruns its checks on an edit event when a buffer is closed and opened again with another title", () => {
 		const check = titled();
 		return Effect.gen(function* () {
-			const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS }, { checks: [check.check] });
-			yield* committing(engine, [pinned(inputsAt(ROOT, { config: sessionConfig() }))]);
+			const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS }, { checks: [check.check] });
+			yield* committing(engine, [givenBundle(inputsAt(ROOT, { config: sessionConfig() }))]);
 			yield* at(engine, "full");
 			yield* at(engine, "edit", [{ _tag: "DocumentOpened", path: C, text: moduleConcept("C one") }]);
 			assert.deepStrictEqual(yield* messagesOf(engine, "c.md"), ["title C one"]);

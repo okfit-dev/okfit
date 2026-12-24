@@ -22,7 +22,7 @@ import type { ProfileSourceNote } from "../profiles/external.js";
 import type { ConfigAction, ConfigReads, Fate, Staged } from "./configFiles.js";
 import { decodeWhileSettled, locationOf, stagedActions } from "./configFiles.js";
 import type { EngineFolderServices } from "./Engine.js";
-import type { FailurePhase, FailureSite, FolderError, FolderInput, FolderState } from "./events.js";
+import type { FailurePhase, FailureSite, FolderError, FolderInput, FolderState, HeldFolder } from "./events.js";
 import { namedPath } from "./failureSite.js";
 
 /**
@@ -63,7 +63,7 @@ export const pathsOf = (record: FolderRecord): ReadonlySet<string> =>
  * @internal
  */
 export interface SettledFolder {
-	readonly state: FolderState;
+	readonly state: HeldFolder;
 	readonly record: FolderRecord;
 	readonly lastProject: Option.Option<ProjectConfigFile>;
 }

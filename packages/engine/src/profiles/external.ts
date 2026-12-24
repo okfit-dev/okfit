@@ -15,6 +15,7 @@ import type { GrantLookup } from "../grants/reference.js";
 import { untrustedLine } from "../render/plainLine.js";
 import type { LoadedProfile, ProfileRejected } from "./load.js";
 import { judgeManifest, loadProfile, textOf } from "./load.js";
+import { GLOBAL_VIRTUAL_STORE_HINT, inGlobalVirtualStore } from "./pnpmStore.js";
 
 /**
  * The most bytes of a profile's manifest the loader reads: a manifest is data a repository or a dependency wrote, so its
@@ -253,6 +254,9 @@ export const cleaned = (
 	);
 };
 
+/** The refusal of a path that leaves the repository. */
+const outsideWords = (what: string): string => `${what} resolves outside the repository`;
+
 /** The real path of `candidate` when it stays inside `base`'s real path, else the reason it is refused, worded for a person. */
 const confined = (base: string, candidate: string, what: string) =>
 	confineReal(base, candidate, { allowBase: true }).pipe(
@@ -261,7 +265,7 @@ const confined = (base: string, candidate: string, what: string) =>
 				new Stop({
 					message:
 						error.reason === "outside"
-							? `${what} resolves outside the repository`
+							? outsideWords(what)
 							: error.reason === "empty" || error.reason === "absolute" || error.reason === "nulByte"
 								? `${what} is not a usable relative path`
 								: `${what} could not be resolved, so it cannot be shown to stay inside the repository`,
@@ -333,10 +337,18 @@ const locatePackage = (name: string, scope: ProfileScope) =>
 			return yield* new Stop({ message: "the package name is not an npm package name" });
 		}
 		const dirs = yield* Walker.ascend(scope.projectRoot, { stopAt: scope.confineRoot });
-		for (const dir of dirs) {
+		for (const [index, dir] of dirs.entries()) {
 			const candidate = path.join(dir, "node_modules", name);
 			if (!(yield* fs.exists(candidate).pipe(Effect.orElseSucceed(() => false)))) continue;
-			const pkg = yield* confined(scope.confineRoot, candidate, "the package");
+			const pkg = yield* confined(scope.confineRoot, candidate, "the package").pipe(
+				Effect.catch((stop) =>
+					Effect.flatMap(inGlobalVirtualStore(candidate, dirs.slice(index), scope.confineRoot), (global) =>
+						Effect.fail(
+							global ? new Stop({ message: `${outsideWords("the package")}${GLOBAL_VIRTUAL_STORE_HINT}` }) : stop,
+						),
+					),
+				),
+			);
 			const field = yield* PackageJsonFile.readField(
 				path.join(pkg, "package.json"),
 				["okfit", "profile"],
@@ -702,7 +714,11 @@ export const foreignOwned = (
 		return undefined;
 	});
 
-/** The profile's own name as its manifest gives it, cleaned; the label the config wrote when the manifest has none. */
+/**
+ * The profile's own name as its manifest gives it, cleaned; the label the config wrote when the manifest has none.
+ *
+ * @internal
+ */
 export const profileNameOf = (texts: ProfileTexts): string => {
 	const header = Schema.decodeUnknownResult(Profile.Header)(texts.manifest);
 	return untrustedLine(Result.isSuccess(header) ? header.success.profile.name : texts.display);
@@ -715,7 +731,11 @@ export const digestOf = (text: string) =>
 /** The revision of a profile read from `manifestText` and `moduleText`: their digest, the one a load is cached under. */
 const revisionOf = (manifestText: string, moduleText: string) => digestOf(`${manifestText}\0${moduleText}`);
 
-/** The files `texts` were read from, and the revision they make. */
+/**
+ * The files `texts` were read from, and the revision they make.
+ *
+ * @internal
+ */
 export const sourcesOf = (texts: ProfileTexts, digest: string): ProfileSources => ({
 	manifest: texts.manifestReal,
 	...(texts.entry === undefined ? {} : { module: texts.entry.real }),

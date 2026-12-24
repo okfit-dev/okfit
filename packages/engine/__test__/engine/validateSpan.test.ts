@@ -9,12 +9,12 @@ import type { Exit } from "effect";
 import { Clock, Deferred, Effect, Fiber, Option, PlatformError } from "effect";
 import { selectBundles } from "../../src/config/set.js";
 import type { EngineExtra } from "../../src/engine/Engine.js";
-import { makeForFolders, make as makePinned } from "../../src/engine/Engine.js";
+import { makeEngineWith, makeGivenEngine } from "../../src/engine/Engine.js";
 import { runSet } from "../../src/validate/runSet.js";
 import { REFUSED_TREE } from "../fixtures/folderValidate.js";
 import { ROOT, SEED, sessionConfig } from "../utils/bundle.js";
 import { probe } from "../utils/checks.js";
-import { NOW, NO_GIT_CHECKS, committing, enginePlatform, eventOf, inputsAt, pinned } from "../utils/engine.js";
+import { NOW, NO_GIT_CHECKS, committing, enginePlatform, eventOf, givenBundle, inputsAt } from "../utils/engine.js";
 import { addAndValidateAll, realGitPlatform, setOf } from "../utils/folderValidate.js";
 import { commit, git, initRepo, withDir } from "../utils/git.js";
 import { setAt, writeTree } from "../utils/set.js";
@@ -81,11 +81,11 @@ const unreadable = (): Effect.Effect<never, PlatformError.PlatformError> =>
 		}),
 	);
 
-/** One full event over the pinned shared root; `target` makes the step read the Markdown that is not a concept. */
+/** One full event over the shared root; `target` makes the step read the Markdown that is not a concept. */
 const validateOnce = (extra: EngineExtra = {}, target?: string) =>
 	Effect.gen(function* () {
-		const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS }, extra);
-		yield* committing(engine, [pinned(inputsAt(ROOT, { config: sessionConfig() }))]);
+		const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS }, extra);
+		yield* committing(engine, [givenBundle(inputsAt(ROOT, { config: sessionConfig() }))]);
 		return yield* engine.dispatch(
 			eventOf([], { validate: [ROOT], tier: "full", ...(target === undefined ? {} : { target }) }),
 		);
@@ -258,7 +258,7 @@ describe("a declared checkout that is refused", () => {
 					commit(checkout, "seed", "2020-01-02T00:00:00Z");
 					git(checkout, ["config", "core.fsmonitor", "/bin/false"]);
 				});
-				const engine = yield* makeForFolders({ disabledChecks: NO_GIT_CHECKS });
+				const engine = yield* makeEngineWith({ disabledChecks: NO_GIT_CHECKS });
 				const { exit, spans } = yield* SpanCapture.run(addAndValidateAll(engine, dir));
 				if (exit._tag !== "Success") return assert.fail("the dispatch failed");
 				assert.strictEqual(exit.value.outcome.bundles.get(join(checkout, "infra"))?._tag, "Refused");
@@ -274,29 +274,6 @@ describe("a declared checkout that is refused", () => {
 });
 
 describe("okfit.diagnostics.count counts the entry's own findings", () => {
-	it.effect("a BundleInputs.entryIssues that is not a non-negative integer counts as none", () =>
-		Effect.gen(function* () {
-			const countWith = (entryIssues: number | undefined) =>
-				Effect.gen(function* () {
-					const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
-					const overrides = entryIssues === undefined ? {} : { entryIssues };
-					const { spans } = yield* SpanCapture.run(
-						Effect.gen(function* () {
-							yield* committing(engine, [pinned(inputsAt(ROOT, { config: sessionConfig(), ...overrides }))]);
-							return yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
-						}),
-					);
-					return onlyRun(spans).attributes.get("okfit.diagnostics.count");
-				});
-			const none = yield* countWith(undefined);
-			assert.strictEqual(none, 1);
-			assert.strictEqual(yield* countWith(2), 3, "a valid count is added");
-			for (const bad of [-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
-				assert.strictEqual(yield* countWith(bad), none, `entryIssues ${bad} counts as none`);
-			}
-		}).pipe(Effect.provide(enginePlatform(WITH_FINDING))),
-	);
-
 	const TREE = {
 		"okfit.toml": '[bundles.mm]\npath = "mm"\n',
 		"mm/okfit.toml": 'repo = "o/n"\n[bundle]\npath = "."\nprofile = "none"\n',
@@ -328,7 +305,7 @@ describe("okfit.diagnostics.count counts the entry's own findings", () => {
 		withDir("okfit-vspan-folder-", (dir) =>
 			Effect.gen(function* () {
 				yield* writeTree(dir, TREE);
-				const engine = yield* makeForFolders({ disabledChecks: NO_GIT_CHECKS });
+				const engine = yield* makeEngineWith({ disabledChecks: NO_GIT_CHECKS });
 				const { exit, spans } = yield* SpanCapture.run(addAndValidateAll(engine, dir));
 				if (exit._tag !== "Success") return assert.fail("the run failed");
 				const run = Option.getOrThrow(yield* engine.setRun(dir, (yield* setOf(engine, dir)).bundles));
@@ -357,8 +334,8 @@ describe("span volume", () => {
 		Effect.gen(function* () {
 			const bundle = Option.getOrThrow(
 				yield* Effect.gen(function* () {
-					const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
-					yield* committing(engine, [pinned(inputsAt(ROOT, { config: sessionConfig() }))]);
+					const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS });
+					yield* committing(engine, [givenBundle(inputsAt(ROOT, { config: sessionConfig() }))]);
 					yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "edit" }));
 					return yield* engine.bundle(ROOT);
 				}),

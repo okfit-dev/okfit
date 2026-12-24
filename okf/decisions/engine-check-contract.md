@@ -44,11 +44,11 @@ sources:
     title: The engine foundation epic.
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T18:46:28Z
+  at: 2026-12-24T19:44:31Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: a05792143c546d71
+    body: 4539d6cb990287e3
   verified:
     by: human:spencer
     at: 2026-12-24T16:11:06Z
@@ -266,7 +266,7 @@ the walk) and facts over them.
   unrelated new file reruns nothing else; a bundle that declares no reference holds no reference context, so another
   bundle's edit leaves its `references` check alone. A project root of `""` (`EngineFacts.ProjectRoot`) is a bundle with no
   project: it is never resolved to the working directory, the `resources`, `surfaces` and `untracked` checks report
-  nothing for it, and the engine logs a warning once for each root pinned so.
+  nothing for it, and the engine logs a warning once for each such root.
 - **Two checks of one code get distinct ids.** An id is the check's own name
   and equals its code only when it emits one. `generated-at-drift` is two
   checks, `generated-at-drift-body` (tier 1, per document, memoized) and

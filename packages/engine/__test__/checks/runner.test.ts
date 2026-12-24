@@ -9,7 +9,7 @@ import { Context, DateTime, Effect, Logger, Option } from "effect";
 import { makeRunner } from "../../src/checks/runner.js";
 import { makeDocuments } from "../../src/engine/documents.js";
 import type { EngineExtra, EngineShape } from "../../src/engine/Engine.js";
-import { make as makePinned } from "../../src/engine/Engine.js";
+import { makeGivenEngine } from "../../src/engine/Engine.js";
 import type { BundleInputs, EventOutcome } from "../../src/engine/events.js";
 import { memberKey } from "../../src/facts/keys.js";
 import { INTERLEAVED_TREE } from "../fixtures/engine/codes.js";
@@ -23,8 +23,9 @@ import {
 	countingGit,
 	enginePlatform,
 	eventOf,
+	givenBundle,
 	inputsAt,
-	pinned,
+	stepInputs,
 	validatedOf,
 } from "../utils/engine.js";
 import { macrotask, snapshotNodes } from "../utils/factGraph.js";
@@ -42,15 +43,15 @@ const SEED = {
 	[B]: moduleConcept("B", "## Intro\n\nText."),
 };
 
-/** One event on the pinned root: `tier` and `changes`, validating only the root. */
+/** One event on the shared root: `tier` and `changes`, validating only the root. */
 const validateRoot = (engine: EngineShape, tier: "edit" | "full", changes: Parameters<typeof eventOf>[0] = []) =>
 	engine.dispatch(eventOf(changes, { validate: [ROOT], tier }));
 
-/** An engine over `checks` with the shared root pinned and validated once on the `full` tier. */
+/** An engine over `checks` with the shared root added and validated once on the `full` tier. */
 const started = (extra: EngineExtra, config = sessionConfig(), inputs: Partial<BundleInputs> = {}) =>
 	Effect.gen(function* () {
-		const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS }, extra);
-		yield* committing(engine, [pinned(inputsAt(ROOT, { config, ...inputs }))]);
+		const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS }, extra);
+		yield* committing(engine, [givenBundle(inputsAt(ROOT, { config, ...inputs }))]);
 		yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
 		return engine;
 	});
@@ -114,8 +115,8 @@ describe("the check runner", () => {
 			Effect.gen(function* () {
 				const reader = noting();
 				// The engine is built under `building` and driven outside it: what it captured is all it has of it.
-				const engine = yield* building(makePinned({ disabledChecks: NO_GIT_CHECKS }, { checks: [reader.check] }));
-				yield* committing(engine, [pinned(inputsAt(ROOT, { config: sessionConfig(), ...inputs }))]);
+				const engine = yield* building(makeGivenEngine({ disabledChecks: NO_GIT_CHECKS }, { checks: [reader.check] }));
+				yield* committing(engine, [givenBundle(inputsAt(ROOT, { config: sessionConfig(), ...inputs }))]);
 				yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
 				return reader.seen;
 			});
@@ -182,7 +183,7 @@ describe("the check runner", () => {
 			Effect.gen(function* () {
 				const engine = yield* started({ checks: [CoreChecks.brokenLinks] });
 				const at = (lint: Parameters<typeof sessionConfig>[0]) =>
-					validateRoot(engine, "edit", [pinned(inputsAt(ROOT, { config: sessionConfig(lint) }))]);
+					validateRoot(engine, "edit", [givenBundle(inputsAt(ROOT, { config: sessionConfig(lint) }))]);
 				// Control: a code the check reports does rerun it.
 				assert.deepStrictEqual(ran(yield* at({ broken_links: "error" })), ["broken-links:a.md", "broken-links:b.md"]);
 				// `stale` is not one of its codes: neither its severity nor its being turned off moves what the check read.
@@ -200,7 +201,7 @@ describe("the check runner", () => {
 			Effect.gen(function* () {
 				const engine = yield* started({ checks: [CoreChecks.brokenLinks] });
 				const at = (lint: Parameters<typeof sessionConfig>[0]) =>
-					validateRoot(engine, "edit", [pinned(inputsAt(ROOT, { config: sessionConfig(lint) }))]);
+					validateRoot(engine, "edit", [givenBundle(inputsAt(ROOT, { config: sessionConfig(lint) }))]);
 				const codesOf = (outcome: EventOutcome) =>
 					(validatedOf(outcome.bundles.get(ROOT)).current.get("a.md") ?? []).map(
 						({ code, severity }) => `${code}:${severity}`,
@@ -332,7 +333,7 @@ describe("the check runner", () => {
 					throw new Error("the compute");
 				});
 				const documents = { ...real, supersededBy: (root: string, file: string) => broken.get(memberKey(root, file)) };
-				const inputs = facts.source("inputs", Option.some(inputsAt(ROOT, { config: sessionConfig() })));
+				const inputs = facts.source("inputs", Option.some(stepInputs(ROOT, { config: sessionConfig() })));
 				const asking = probe({
 					id: "asking",
 					code: "footnote-undefined",
@@ -472,8 +473,8 @@ describe("the check runner", () => {
 				reads: {},
 				effect: Effect.fail(refused),
 			});
-			const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS }, { checks: [refusing.check] });
-			yield* committing(engine, [pinned(inputsAt(ROOT, { config: sessionConfig() }))]);
+			const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS }, { checks: [refusing.check] });
+			yield* committing(engine, [givenBundle(inputsAt(ROOT, { config: sessionConfig() }))]);
 			const outcome = yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
 			const bundle = outcome.bundles.get(ROOT);
 			assert.strictEqual(bundle?._tag, "Failed");
@@ -563,7 +564,7 @@ describe("the check runner", () => {
 				scope: "document",
 				reads: { document: Facts.Document },
 			});
-			const inputs = facts.source("inputs", Option.some(inputsAt(ROOT)));
+			const inputs = facts.source("inputs", Option.some(stepInputs(ROOT)));
 			const runner = makeRunner({
 				facts,
 				documents,
@@ -604,7 +605,7 @@ describe("the check runner", () => {
 		const LATEST = DateTime.makeUnsafe("2026-10-03T00:00:00Z");
 		const millis = (now: DateTime.Utc) => DateTime.toEpochMillis(now);
 
-		/** One event on the pinned root at `now`. */
+		/** One event on the shared root at `now`. */
 		const at = (
 			engine: EngineShape,
 			now: DateTime.Utc,
@@ -653,9 +654,9 @@ describe("the check runner", () => {
 		it.effect("the first event an engine sees commits a clock whatever its tier, so a lone edit run has one", () =>
 			Effect.gen(function* () {
 				const reader = clocked();
-				const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS }, { checks: [reader.check] });
+				const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS }, { checks: [reader.check] });
 				const first = yield* engine.dispatch(
-					eventOf([pinned(inputsAt(ROOT, { config: sessionConfig() }))], { validate: [ROOT], tier: "edit" }),
+					eventOf([givenBundle(inputsAt(ROOT, { config: sessionConfig() }))], { validate: [ROOT], tier: "edit" }),
 				);
 				assert.deepStrictEqual(ran(first), ["clocked:"]);
 				// The clock is the event's, never the epoch the source starts at.
@@ -875,7 +876,7 @@ describe("the check runner", () => {
 					const engine = yield* started({ checks: [reader.check] }, base, inputs);
 					assert.deepStrictEqual(seen, [expected]);
 					const send = (config: OkfitConfig, more: Partial<BundleInputs> = {}) =>
-						validateRoot(engine, "edit", [pinned(inputsAt(ROOT, { config, ...more }))]);
+						validateRoot(engine, "edit", [givenBundle(inputsAt(ROOT, { config, ...more }))]);
 					for (const change of unrelated) {
 						const before = yield* engine.configRevision(ROOT);
 						const outcome = yield* send(change.config, change.inputs);
@@ -1135,7 +1136,7 @@ describe("the check runner", () => {
 				const read = yield* Bundle.read({ root: ROOT });
 				const facts = FactGraph.make();
 				const documents = makeDocuments(facts);
-				const inputs = facts.source("inputs", Option.some(inputsAt(ROOT, { config })));
+				const inputs = facts.source("inputs", Option.some(stepInputs(ROOT, { config })));
 				const runner = makeRunner({
 					facts,
 					documents,
@@ -1216,8 +1217,8 @@ describe("the check runner", () => {
 			const dying = countingGit();
 			const runs: Array<string> = [];
 			return Effect.gen(function* () {
-				const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS }, { checks: [gitProbe(runs)] });
-				yield* committing(engine, [pinned(inputsAt(ROOT, { config: sessionConfig() }))]);
+				const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS }, { checks: [gitProbe(runs)] });
+				yield* committing(engine, [givenBundle(inputsAt(ROOT, { config: sessionConfig() }))]);
 				// The first event the engine sees is an edit (`--skip-provenance`, or a keystroke before any `full` event).
 				const outcome = yield* validateRoot(engine, "edit");
 				assert.strictEqual(validatedOf(outcome.bundles.get(ROOT)).bundle.concepts.size, 2);

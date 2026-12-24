@@ -1005,6 +1005,81 @@ describe("a profile named by package", { timeout: 60_000 }, () => {
 		),
 	);
 
+	describe("a package outside the repository", () => {
+		/** A project whose `node_modules` links `PKG` to `at`, where the package is, with pnpm's record of its virtual store. */
+		const linked = (dir: string, at: string, modulesYaml: string | undefined) =>
+			Effect.gen(function* () {
+				const project = join(dir, "project");
+				yield* installed(join(dir, at), uniqueKey());
+				yield* writeTree(project, {
+					"package.json": "{}",
+					...(modulesYaml === undefined ? {} : { "node_modules/.modules.yaml": modulesYaml }),
+				});
+				yield* Effect.promise(async () => {
+					await mkdir(join(project, "node_modules/@acme"), { recursive: true });
+					await symlink(join(dir, at, "node_modules", PKG), join(project, "node_modules", PKG));
+				});
+				const resolver = yield* freshResolver;
+				const { message } = refusalOf(yield* load(resolver, { package: PKG }, owned(project)));
+				assert.notInclude(message, dir);
+				return message;
+			});
+		const GLOBAL = `store/v11/links/${PKG}/1.0.0/${"a".repeat(64)}`;
+		const record = (virtualStoreDir: unknown) => JSON.stringify({ layoutVersion: 5, virtualStoreDir });
+
+		it.effect("in pnpm's global virtual store is refused with the cause and the setting that turns it off", () =>
+			withDir("okfit-extprofile-", (dir) =>
+				Effect.gen(function* () {
+					const message = yield* linked(dir, GLOBAL, record("../../store/v11/links"));
+					assert.include(message, "the package resolves outside the repository");
+					assert.include(message, "pnpm's global virtual store");
+					assert.include(message, "`virtualStoreType: project`");
+					assert.include(message, "`enableGlobalVirtualStore: false`");
+					assert.include(message, "pnpm-workspace.yaml");
+				}),
+			),
+		);
+
+		it.effect("in the store of a workspace, whose record is in the root's node_modules, names the cause too", () =>
+			withDir("okfit-extprofile-", (dir) =>
+				Effect.gen(function* () {
+					const member = join(dir, "project/packages/a");
+					yield* installed(join(dir, GLOBAL), uniqueKey());
+					yield* writeTree(join(dir, "project"), {
+						"node_modules/.modules.yaml": record("../../store/v11/links"),
+						"packages/a/package.json": "{}",
+					});
+					yield* Effect.promise(async () => {
+						await mkdir(join(member, "node_modules/@acme"), { recursive: true });
+						await symlink(join(dir, GLOBAL, "node_modules", PKG), join(member, "node_modules", PKG));
+					});
+					const scope = { ...owned(join(dir, "project")), projectRoot: member };
+					const refusal = refusalOf(yield* load(yield* freshResolver, { package: PKG }, scope));
+					assert.include(refusal.message, "pnpm's global virtual store");
+				}),
+			),
+		);
+
+		it.effect("anywhere else keeps the plain message: the cause is detected, not guessed", () =>
+			Effect.gen(function* () {
+				const others: ReadonlyArray<readonly [string, string, string | undefined]> = [
+					["no record at all", GLOBAL, undefined],
+					["a record that is not JSON", GLOBAL, "virtualStoreDir: ["],
+					["a record with no such key", GLOBAL, "{}"],
+					["a record whose value is no text", GLOBAL, record(3)],
+					["a project's own store, moved outside", "store/@acme+okfit-profile-recipes@1.0.0", record("../../store")],
+					["a package linked in from beside the store", "elsewhere", record("../../store/v11/links")],
+					["the project's own store, in place", GLOBAL, record(".pnpm")],
+				];
+				for (const [what, at, modulesYaml] of others) {
+					const message = yield* withDir("okfit-extprofile-", (dir) => linked(dir, at, modulesYaml));
+					assert.include(message, "the package resolves outside the repository", what);
+					assert.notInclude(message, "virtual", what);
+				}
+			}),
+		);
+	});
+
 	it.effect("a name that is a path, a URL or a specifier is never looked up", () =>
 		withDir("okfit-extprofile-", (dir) =>
 			Effect.gen(function* () {

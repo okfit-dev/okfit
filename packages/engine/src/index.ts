@@ -83,7 +83,6 @@ export type { ConfigLocation, ConfigRole, Rejection, SourceState } from "./engin
 export type { Engine, EngineFolderServices, EngineOptions, EngineServices } from "./engine/Engine.js";
 export { makeEngine } from "./engine/Engine.js";
 export type {
-	BundleInputs,
 	BundleOutcome,
 	EngineBundle,
 	EngineChange,
@@ -150,14 +149,23 @@ export {
 	MAX_GRANTS_BYTES,
 	MAX_GRANT_PROFILES,
 	ProfileGrant,
-	pruneGrants,
 	readGrants,
+} from "./grants/store.js";
+export type { TrustInput, TrustPlan, TrustProfile } from "./grants/trust.js";
+export { TrustError, trustErrorOf } from "./grants/trust.js";
+/**
+ * The grant writers, for the okfit CLI alone: they check nothing about who asks, so the build strips these exports from the published declarations.
+ *
+ * @internal
+ */
+export {
+	applyTrust,
+	planTrust,
+	pruneGrants,
 	recordGrant,
 	removeAllGrants,
 	removeGrant,
-} from "./grants/store.js";
-export type { TrustInput, TrustPlan, TrustProfile } from "./grants/trust.js";
-export { TrustError, applyTrust, planTrust, trustErrorOf } from "./grants/trust.js";
+} from "./grants/writers.js";
 export type { ConceptRef, SetGraph, SetGraphEdge, SetGraphOptions, SetGraphResult } from "./graph/runSet.js";
 export { runSetGraph } from "./graph/runSet.js";
 export type { GitignoreStep } from "./init/gitignore.js";

@@ -10,11 +10,19 @@ import { ENGINE_CHECKS, EngineChecks } from "../../src/checks/engineChecks.js";
 import { EngineFacts } from "../../src/checks/engineFacts.js";
 import { BUILTIN_CHECKS } from "../../src/checks/registry.js";
 import type { EngineShape } from "../../src/engine/Engine.js";
-import { make as makePinned } from "../../src/engine/Engine.js";
+import { makeGivenEngine } from "../../src/engine/Engine.js";
 import type { EventOutcome } from "../../src/engine/events.js";
 import { ROOT, sessionConfig } from "../utils/bundle.js";
 import { probe } from "../utils/checks.js";
-import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, inputsAt, pinned } from "../utils/engine.js";
+import {
+	NO_GIT_CHECKS,
+	bundleDropped,
+	committing,
+	enginePlatform,
+	eventOf,
+	givenBundle,
+	inputsAt,
+} from "../utils/engine.js";
 import { macrotask, snapshotNodes } from "../utils/factGraph.js";
 import { occurrences } from "../utils/occurrences.js";
 import { COMMITTED_AT, unmigratedConcept } from "../utils/provenance.js";
@@ -44,8 +52,8 @@ const CONFIG = sessionConfig({ resource_untracked: "warn", resource_ignored: "wa
 
 const started = (untracked: boolean, config = CONFIG) =>
 	Effect.gen(function* () {
-		const engine = yield* makePinned(untracked ? {} : { disabledChecks: NO_GIT_CHECKS });
-		yield* committing(engine, [pinned(inputsAt(ROOT, { config }))]);
+		const engine = yield* makeGivenEngine(untracked ? {} : { disabledChecks: NO_GIT_CHECKS });
+		yield* committing(engine, [givenBundle(inputsAt(ROOT, { config }))]);
 		const first = yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
 		return { engine, first };
 	});
@@ -163,8 +171,8 @@ describe("the engine's own lints as checks", () => {
 			config: OkfitConfig = CONFIG,
 		) =>
 			Effect.gen(function* () {
-				const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS }, { checks: [check] });
-				yield* committing(engine, [pinned(inputsAt(ROOT, { config }))]);
+				const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS }, { checks: [check] });
+				yield* committing(engine, [givenBundle(inputsAt(ROOT, { config }))]);
 				yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
 				return yield* codesOf(engine, file);
 			}).pipe(Effect.provide(enginePlatform(seed)));
@@ -275,11 +283,9 @@ describe("the engine's own lints as checks", () => {
 
 		const judged = (seed: Record<string, string>, repo: ReturnType<typeof repository>, roots = [OWN, CHECKOUT]) =>
 			Effect.gen(function* () {
-				const engine = yield* makePinned({});
-				yield* committing(engine, [pinned(inputsAt(ROOT, { config: CONFIG }))]);
-				yield* engine.dispatch(
-					eventOf([], { validate: [ROOT], tier: "full", references: new Map([[ROOT, contextOf(roots)]]) }),
-				);
+				const engine = yield* makeGivenEngine({});
+				const bundle = inputsAt(ROOT, { config: CONFIG, references: contextOf(roots) });
+				yield* engine.dispatch(eventOf([givenBundle(bundle)], { validate: [ROOT], tier: "full" }));
 				return engine;
 			}).pipe(Effect.provide(enginePlatform({ ...FILES, ...seed }, { git: repo.layer })));
 
@@ -357,11 +363,9 @@ describe("the engine's own lints as checks", () => {
 				const roots = [rootOf("kit", "/repo", "o/own", "", false, true), rootOf("self", "/repo/ext", "o/ext")];
 				const through = (value: string, repo: ReturnType<typeof repository>) =>
 					Effect.gen(function* () {
-						const engine = yield* makePinned({});
-						yield* committing(engine, [pinned(inputsAt(MOUNTED, { config: CONFIG, projectRoot: "/repo" }))]);
-						yield* engine.dispatch(
-							eventOf([], { validate: [MOUNTED], tier: "full", references: new Map([[MOUNTED, contextOf(roots)]]) }),
-						);
+						const engine = yield* makeGivenEngine({});
+						const bundle = inputsAt(MOUNTED, { config: CONFIG, references: contextOf(roots) });
+						yield* engine.dispatch(eventOf([givenBundle(bundle)], { validate: [MOUNTED], tier: "full" }));
 						return (yield* engine.bundleDiagnostics(MOUNTED)).get("a.md") ?? [];
 					}).pipe(
 						Effect.provide(
@@ -449,13 +453,16 @@ describe("the engine's own lints as checks", () => {
 				Effect.gen(function* () {
 					watch.runs.length = 0;
 					yield* engine.dispatch(
-						eventOf([], { validate: [ROOT], tier: "full", references: new Map([[ROOT, context]]) }),
+						eventOf([givenBundle(inputsAt(ROOT, { config: CONFIG, references: context }))], {
+							validate: [ROOT],
+							tier: "full",
+						}),
 					);
 					return [...watch.runs].sort();
 				});
 			const engine = Effect.gen(function* () {
-				const built = yield* makePinned({ disabledChecks: NO_GIT_CHECKS }, { checks: [watch.check] });
-				yield* committing(built, [pinned(inputsAt(ROOT, { config: CONFIG }))]);
+				const built = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS }, { checks: [watch.check] });
+				yield* committing(built, [givenBundle(inputsAt(ROOT, { config: CONFIG }))]);
 				return built;
 			});
 			return { watch, at, engine };
@@ -503,7 +510,7 @@ describe("the engine's own lints as checks", () => {
 		});
 
 		it.effect(
-			"unpinning the bundle releases what it read of the references, and pinning it again reads them afresh",
+			"dropping the bundle releases what it read of the references, and adding it again reads them afresh",
 			() => {
 				const { at, engine } = watched();
 				return Effect.gen(function* () {
@@ -512,15 +519,15 @@ describe("the engine's own lints as checks", () => {
 					const held = (yield* built.snapshot().pipe(Effect.map(snapshotNodes))).filter(
 						(node) => node.name === "citedReferences",
 					);
-					// Control: the family holds a member for each set of cited names while the bundle is pinned.
+					// Control: the family holds a member for each set of cited names while the bundle is there.
 					assert.isAbove(held.length, 0);
-					yield* built.dispatch(eventOf([{ _tag: "BundleUnpinned", root: ROOT }], { validate: "none" }));
+					yield* built.dispatch(eventOf([bundleDropped()], { validate: "none" }));
 					yield* Effect.promise(() => macrotask());
 					const after = (yield* built.snapshot().pipe(Effect.map(snapshotNodes))).filter(
 						(node) => node.name === "citedReferences",
 					);
 					assert.deepStrictEqual(after, []);
-					yield* committing(built, [pinned(inputsAt(ROOT, { config: CONFIG }))]);
+					yield* committing(built, [givenBundle(inputsAt(ROOT, { config: CONFIG }))]);
 					assert.deepStrictEqual(yield* at(built, rootsAt("/repo/kit")), ["a.md", "b.md", "c.md"]);
 				}).pipe(Effect.provide(enginePlatform(TREE)));
 			},
@@ -537,7 +544,6 @@ describe("the engine's own lints as checks", () => {
 					eventOf([{ _tag: "DocumentOpened", path: C, text: cite("other:c.txt", "C") }], {
 						validate: [ROOT],
 						tier: "full",
-						references: new Map([[ROOT, context]]),
 					}),
 				);
 				assert.deepStrictEqual(

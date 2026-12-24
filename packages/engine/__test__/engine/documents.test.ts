@@ -6,7 +6,7 @@ import { Effect, FileSystem, Option, Result } from "effect";
 import { BUILTIN_CHECKS } from "../../src/checks/registry.js";
 import { makeDocuments } from "../../src/engine/documents.js";
 import type { EngineShape } from "../../src/engine/Engine.js";
-import { make as makePinned } from "../../src/engine/Engine.js";
+import { makeGivenEngine } from "../../src/engine/Engine.js";
 import type { EventOutcome } from "../../src/engine/events.js";
 import { ROOT, linkOutOnNthOpen, moduleConcept, recordCalls, sourceOf } from "../utils/bundle.js";
 import {
@@ -14,9 +14,9 @@ import {
 	committing,
 	enginePlatform,
 	eventOf,
+	givenBundle,
 	inputsAt,
 	opened,
-	pinned,
 	validatedOf,
 } from "../utils/engine.js";
 import { macrotask, snapshotNodes } from "../utils/factGraph.js";
@@ -26,7 +26,7 @@ import { occurrences } from "../utils/occurrences.js";
 // validates the fact assembled from them. Driven through `dispatch` over memfs trees and read through `recomputed` and
 // `snapshot`.
 
-const make = () => makePinned({ disabledChecks: NO_GIT_CHECKS });
+const make = () => makeGivenEngine({ disabledChecks: NO_GIT_CHECKS });
 const A = `${ROOT}/a.md`;
 const B = `${ROOT}/b.md`;
 const INDEX = `${ROOT}/index.md`;
@@ -40,14 +40,14 @@ const SEED = {
 const COMPUTATION = "## Computation\n\n```sql\nSELECT 1\n```\n";
 const rootIndex = (version: string, body = "") => `---\nokf_version: "${version}"\n---\n\n# Index\n\n${body}\n`;
 
-/** One event on the pinned root: `tier` and `changes`, validating only the root. */
+/** One event on the shared root: `tier` and `changes`, validating only the root. */
 const validateRoot = (engine: EngineShape, tier: "edit" | "full", changes: Parameters<typeof eventOf>[0] = []) =>
 	engine.dispatch(eventOf(changes, { validate: [ROOT], tier }));
 
-/** An engine with the shared root pinned and validated once, on the `full` tier. */
+/** An engine with the shared root added and validated once, on the `full` tier. */
 const started = Effect.gen(function* () {
 	const engine = yield* make();
-	yield* committing(engine, [pinned(inputsAt())]);
+	yield* committing(engine, [givenBundle(inputsAt())]);
 	yield* validateRoot(engine, "full");
 	return engine;
 });
@@ -63,7 +63,7 @@ describe("documents in the engine's graph", () => {
 	it.effect("a full event commits every document and the step's bundle is Bundle.load's", () =>
 		Effect.gen(function* () {
 			const engine = yield* make();
-			yield* committing(engine, [pinned(inputsAt())]);
+			yield* committing(engine, [givenBundle(inputsAt())]);
 			const outcome = yield* validateRoot(engine, "full");
 			const bundle = validatedOf(outcome.bundles.get(ROOT)).bundle;
 			const loaded = yield* Bundle.load({ root: ROOT });
@@ -176,7 +176,7 @@ describe("documents in the engine's graph", () => {
 		it.effect("editing it in a buffer flips computationBody, and an edit that keeps the version does not", () =>
 			Effect.gen(function* () {
 				const engine = yield* make();
-				yield* committing(engine, [pinned(inputsAt())]);
+				yield* committing(engine, [givenBundle(inputsAt())]);
 				// 0.2 reads the depth-1 Computation section only: this one is nested, so there is none.
 				const before = yield* validateRoot(engine, "full");
 				assert.isTrue(Option.isNone(computationOf(before)));
@@ -218,7 +218,7 @@ describe("documents in the engine's graph", () => {
 			const reference = linkOutOnNthOpen(A, 1);
 			return Effect.gen(function* () {
 				const engine = yield* make();
-				yield* committing(engine, [pinned(inputsAt())]);
+				yield* committing(engine, [givenBundle(inputsAt())]);
 				const fs = yield* FileSystem.FileSystem;
 				const first = yield* validateRoot(engine, "full");
 				assert.strictEqual(validatedOf(first.bundles.get(ROOT)).bundle.concepts.size, 2);

@@ -1,14 +1,12 @@
 import type { Diagnostic } from "@okfit/core";
-import { RepositoryConfigRefusedError } from "@okfit/profiles";
 import type { DateTime } from "effect";
 import { Effect, Option, Path } from "effect";
 import type { BundleEntry, BundleSet } from "../config/set.js";
 import type { EngineServices } from "../engine/Engine.js";
-import { make } from "../engine/Engine.js";
-import { gitFindingsOf } from "../engine/setStep.js";
+import { makeGivenEngine } from "../engine/Engine.js";
+import { givenFolder } from "../engine/given.js";
 import type { SecretsStatus } from "../secrets/scanner.js";
 import type { RevalidateError, RevalidateTier } from "../session/tier.js";
-import { refusedCheckoutFinding } from "./refusedCheckout.js";
 import type { RunResult } from "./run.js";
 
 /**
@@ -70,7 +68,7 @@ export const diagnosticsOf = (bundleRun: BundleRun): ReadonlyArray<Diagnostic> =
  * at `options.tier` (default `full`).
  *
  * @remarks
- * Pins each requested present entry on the engine and validates them all in one event, which reads the requested present
+ * Gives the engine the set as one folder and validates the requested present entries in one event, which reads the requested present
  * bundles and those their declared references point into, each once. The references of a referenced bundle are not
  * followed, and no other bundle of the set is read. The entry's own findings (`config-misplaced-key`) are appended to
  * its `report.lint`. A `not-mounted` or `invalid` entry is not run and has no result. A bundle in a declared checkout
@@ -86,68 +84,37 @@ export const runSet = (options: SetRunOptions): Effect.Effect<SetRunResult, Reva
 	Effect.scoped(
 		Effect.gen(function* () {
 			const path = yield* Path.Path;
-			const tier = options.tier ?? "full";
-			const engine = yield* make(
+			const engine = yield* makeGivenEngine(
 				options.disabledChecks === undefined ? {} : { disabledChecks: options.disabledChecks },
 			);
-			const entries = options.bundles.filter((entry) => entry.state === "present");
+			const folder = givenFolder(path.resolve(options.set.projectRoot), {
+				set: withEntries(options.set, options.bundles),
+			});
+			const roots = options.bundles
+				.filter((entry) => entry.state === "present")
+				.map((entry) => path.resolve(entry.root));
 			const outcome = yield* engine.dispatch({
-				changes: entries.map((entry) => ({
-					_tag: "BundlePinned" as const,
-					inputs: {
-						root: entry.root,
-						projectRoot: entry.projectRoot,
-						config: entry.config,
-						profile: entry.profile,
-						configPath: entry.configPath,
-						name: entry.name,
-						checkout: entry.checkout,
-						secretsPolicy: entry.secretsPolicy,
-						ruleModules: entry.ruleModules,
-						entryIssues: entry.issues.length,
-					},
-				})),
+				changes: [{ _tag: "FolderAdded", folder }],
 				now: options.now,
-				tier,
-				validate: entries.map((entry) => entry.root),
-				// A reference may land in a bundle that is not being validated: the engine reads those too, from the set.
-				pinnedSet: options.set,
+				tier: options.tier ?? "full",
+				validate: roots,
 				...(options.target === undefined ? {} : { target: options.target }),
 			});
-			const runs: Array<BundleRun> = [];
-			for (const entry of options.bundles) {
-				const validated = outcome.bundles.get(path.resolve(entry.root));
-				if (validated === undefined) {
-					runs.push({ entry, result: Option.none() });
-					continue;
-				}
-				if (validated._tag === "Failed") {
-					// A checkout whose own git config names a refused key is that bundle's finding, never the run's failure: the
-					// other bundles still report. A refusal in the consumer's own repository still fails the run.
-					if (validated.error instanceof RepositoryConfigRefusedError && Option.isSome(entry.checkout)) {
-						const finding = refusedCheckoutFinding({ bundle: entry.name, refused: validated.error });
-						runs.push({ entry: { ...entry, issues: [...entry.issues, finding] }, result: Option.none() });
-						continue;
-					}
-					return yield* Effect.fail(validated.error);
-				}
-				const ran = Option.getOrUndefined(yield* engine.result(entry.root));
-				// A pinned bundle is never refused, and a step that did not fail published its result.
-				if (ran === undefined) return yield* Effect.die(new Error("the engine gave no run for the bundle"));
-				runs.push({
-					entry,
-					result: Option.some(withEntryIssues(ran, entry)),
-					secrets: yield* engine.secretsStatus(entry.root),
-				});
+			for (const root of roots) {
+				const validated = outcome.bundles.get(root);
+				if (validated?._tag === "Failed") return yield* Effect.fail(validated.error);
 			}
-			// The git tier: the set's own findings that ask git are the full tier's.
-			const found = tier === "full" ? yield* gitFindingsOf(options.set, options.disabledChecks) : [];
-			return { projectRoot: options.set.projectRoot, runs, issues: [...options.set.issues, ...found] };
+			// The bundles' results with their entries' own findings, and the set's: what the event just published.
+			const ran = yield* engine.setRun(folder.folder, options.bundles);
+			if (Option.isNone(ran)) return yield* Effect.die(new Error("the engine gave no run for the set"));
+			return ran.value;
 		}),
 	).pipe(Effect.withSpan("Validate.runSet", { attributes: { "okfit.bundles.count": options.bundles.length } }));
 
-/** `ran` with the entry's own findings appended to `report.lint`. */
-const withEntryIssues = (ran: RunResult, entry: BundleEntry): RunResult => ({
-	...ran,
-	report: { ...ran.report, lint: [...ran.report.lint, ...entry.issues] },
-});
+/** `set` with the entries that are to be validated in place of its own for the same root, and any it does not hold. */
+const withEntries = (set: BundleSet, entries: ReadonlyArray<BundleEntry>): BundleSet => {
+	if (entries.every((entry) => set.bundles.includes(entry))) return set;
+	const given = new Map(entries.map((entry) => [entry.root, entry]));
+	const kept = set.bundles.filter((entry) => !given.has(entry.root));
+	return { ...set, bundles: [...given.values(), ...kept] };
+};

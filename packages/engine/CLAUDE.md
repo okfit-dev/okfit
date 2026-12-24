@@ -113,9 +113,11 @@ src/
                                 and `set.ts`'s `codeFor` adds the checkouts' `trusted` (`trustedCheckouts`, read from the two files only; every checkout containing the bundle must be trusted) and holds the code of a config that is held (outside the working repository, or a file owned by another user) and of a bundle in a nested repository no trusted checkout holds; `--no-local` reads the overlay for what it withholds only (`readWithheldLocalFile`); `disallowed`/`untrusted` load the manifest and never import the module
     ruleModule.ts           -- RuleModule (`@public`), makeRuleModules (behind `ProfileResolver.resolveRules`): a `[markdown.custom_rules.<id>]` module through the gate of profile code (located and read as text, judged by path and digest, then imported by `external.ts`'s `importChecked`), with the last good rules kept while the grant covers their text;
                                 mayRunCustomRules (no level can switch one on: nothing is read), ruleChecksOf (the checks the runner and `repository/lint.ts` add), sameRules. `set.ts` resolves them into `BundleSet.ruleModules`
+    pnpmStore.ts            -- inGlobalVirtualStore (`@internal`): whether pnpm's own record (`node_modules/.modules.yaml`) puts a package that resolves
+                                outside the repository in the global virtual store, so the refusal names that and the setting that turns it off
   grants/                   -- the per-user profile-code grants (`okf/decisions/profile-code-grants.md`):
                                 store.ts (the grants file `<data dir>/profile-grants.json`: `readGrants` (never fails; an untrusted file is `Unusable`),
-                                `recordGrant`/`removeGrant`/`pruneGrants`/`removeAllGrants` under the kit's `AtomicFile.withLock` (a stale lock is taken over; the front end provides `CheckoutLockProcess`), `mergeGrant` (a pinned grant merges by manifest path with the root's earlier one; a mode or owner change replaces it whole), `GrantStoreError`, the strict schema and bounds),
+                                `recordGrant`/`removeGrant`/`pruneGrants`/`removeAllGrants` (`@internal`, for the CLI alone: see below) under the kit's `AtomicFile.withLock` (a stale lock is taken over; the front end provides `CheckoutLockProcess`), `mergeGrant` (a pinned grant merges by manifest path with the root's earlier one; a mode or owner change replaces it whole), `GrantStoreError`, the strict schema and bounds),
                                 reference.ts (`ProfileGrants` and `GrantOverride` Context.References: the default grants nothing, a front end provides
                                 `profileGrantsLayer` and the override it parses from `OKFIT_TRUSTED_ROOTS` with `parseTrustedRoots`; `lookupGrant`, `grantsNothing`,
                                 `profileGrantsPath`), held.ts (`HeldReason`, `ProfileHeld`, `changedHold`, the hold texts and remedies, `ProfileGrantView`, `standingOf`),
@@ -123,6 +125,9 @@ src/
                                 `applyTrust`, `TrustError`: what `okfit trust` plans over a resolution under no grants, and records; the plan's ownership check covers the same files the later run's does (`judgedConfigFiles`, each bundle's own `okfit.toml`, the profile files), and `applyTrust` judges the repository again under the written grant and takes the grant back, refusing, when the code would still be held). The grant decides inside
                                 `judgeWorkingRepository`, `resolveProjectConfigFrom` and `set.ts`'s `codeFor`, and again in `ProfileResolver.resolveExternal`
                                 by the digest the loader read; `BundleEntry.held`/`grant` and `ContextProfileSource.held`/`grant` report it
+                                The four writers, `planTrust` and `applyTrust` leave through writers.ts, one `@internal` export in `index.ts`, and `stripInternal` in `tsconfig.json` keeps every
+                                `@internal` export and member out of the published declarations. A declaration that names an `@internal` type must be
+                                `@internal` too, or `effected package build` fails with `MISSING_EXPORT`
   mounts/
     plumbing.ts             -- MountPlumbing (Context.Service: inspect/mount/update), MountSpec, MountState, MountOutcome, MountGitError:
                                 the only code that runs git commands which change a checkout (clone, submodule add/update --init,
@@ -193,15 +198,16 @@ src/
                                 (`FactGraph.make()`, `FactGraph.set`, `family.peek` answering an `Option`), not code in this
                                 package: it is internal here, `src/index.ts` names nothing from it, and no file in the
                                 workspace imports `effect/reactivity` (see `okf/decisions/fact-graph-on-effect-reactivity.md`)
-    Engine.ts               -- makeEngine (public; `makeForFolders` under its public name), Engine, EngineOptions,
-                                EngineFolderServices (includes ProfileResolver), EngineServices (public); make (internal, pins only: the engine's own tests build it), makeForFolders
+    Engine.ts               -- makeEngine (public; `makeEngineWith` with no test extras), Engine, EngineOptions,
+                                EngineFolderServices (includes ProfileResolver), EngineServices (public); makeGivenEngine (internal: takes only folders given with their set, so no discovery services; `run`, `runSet` and most engine tests), makeEngineWith (internal: the engine's own tests)
                                 (both take a last `EngineExtra { checks? }` that replaces `BUILTIN_CHECKS`; only tests pass it), EngineShape (internal: Engine plus `snapshot`
                                 and a `dispatch` that answers `recomputed`): events in, two lanes (the edit lane and the step
                                 queue, one apply turn for both), queries from committed state. Both capture the building fiber's
                                 services without its `Tracer.ParentSpan` (`capturedServices`), so a step's spans sit under the
                                 `Engine.dispatch` that asked for it, whatever span the engine was built in
-    events.ts               -- EngineEvent, EngineChange, BundleInputs (`profile: Option<LoadedProfile>`), FolderInput, FolderState, FailureSite, FailurePhase, FolderError,
-                                BundleOutcome, EngineBundle, EngineOutcome (public); EventOutcome (internal: adds `recomputed`)
+    events.ts               -- EngineEvent, EngineChange, FolderInput (internal member `given: GivenFolder`), FolderState, FailureSite, FailurePhase, FolderError,
+                                BundleOutcome, EngineBundle, EngineOutcome (public); EventOutcome (internal: adds `recomputed`), BundleInputs (internal: what a bundle's folder entry gives its step)
+    given.ts                -- givenFolder, singleBundleFolder (internal): a folder whose set the caller holds; the engine reads no config for it
     failureSite.ts          -- namedPath (internal: the one place that knows where each member of `FolderError` keeps its path),
                                 describeFolderError (public: a folder's error as text, a failed read led by its phase)
     run.ts                  -- resolveFolderSet, openDocuments, runEntries: the folder run recipe the CLI and the MCP server
@@ -219,7 +225,7 @@ src/
                                 bundle's `signals[root]` with the staleness at `now`; `ownParse` takes the documents fact's parse only when it is the bundle's own document and frontmatter) and `migration[root\0target]` (`migrationFindings`)
                                 source families the step commits; all compared structurally, so a prose keystroke moves none of them
     setStep.ts              -- makeSetSteps: the set step (once per folder per event; loads the bundles to validate and those
-                                their references point into), loadPinned (the same load for an event with a `pinnedSet`),
+                                their references point into),
                                 reference contexts, refused checkouts, setRun
     documents.ts            -- makeDocuments, makeDocumentReads (internal): each bundle's walk and each Markdown file's text are
                                 sources (`walk[root]`, `text[root\0file]`), each parse is a fact (`parsed`, which also reads
@@ -322,7 +328,7 @@ src/
                                   check that fails the same way for several documents leaves one diagnostic per document; the CLI and the MCP
                                   `validate_bundle` fold them with `foldCheckFailures` (render/failures.ts) after their own scope is applied
                                 - `EngineOptions.disabledChecks` ids that name no check (of the registry, of any named profile, or the set step's
-                                  `config-local-tracked` and `private-concept-named`) are logged once as a warning when the engine is built (`unknownDisabled`; the profile check ids come from the resolver's `checkIds` when one is provided: always for a folder engine, optionally (`Effect.serviceOption`) for a pinned one)
+                                  `config-local-tracked` and `private-concept-named`) are logged once as a warning when the engine is built (`unknownDisabled`; the profile check ids come from the resolver's `checkIds` when one is provided: always for a folder engine, optionally (`Effect.serviceOption`) for one of given folders)
                                 - a refresh request on a `full` event also owes every memoized check that requires `git` or `disk`,
                                   and drops what `GitFacts`/`DiskFacts` kept for the root, so each asks afresh
                                 - a result stamped after the event's `now` is owed without asking the policy; a `check`
@@ -358,13 +364,13 @@ src/
   validate/
     run.ts                 -- Now (Context.Service), RunOptions (projectRoot required; optional `tier` (`full` by default, `edit` is
                                 `--skip-provenance`: no git command), `target`, `bundleName`, `references`; internal `disabledChecks`),
-                                RunResult (`migration`), run: one batch on a fresh engine (`make`, pins only) that pins the bundle and
+                                RunResult (`migration`), run: one batch on a fresh engine (`makeGivenEngine`) given a folder of the bundle alone, which
                                 validates it at the tier; the engine reads the bundle itself
     neededBundles.ts       -- neededBundles, narrowedTo (internal): which present bundles a selection needs (itself and those its
                                 declared reference roots overlap; not followed further); the one rule of runSet and the set step
-    runSet.ts              -- runSet: pins each present requested bundle on one fresh engine and validates them in one event at
-                                `tier`, handing it the set (`pinnedSet`) so the engine reads each needed bundle once; adds each entry's issues and, on the `full` tier, `gitFindingsOf`
-                                (engine/setStep.ts): the set's `config-local-tracked` and `private-concept-named`, less those in `disabledChecks`
+    runSet.ts              -- runSet: gives the set to one fresh engine as a folder and validates the requested present entries in one event at
+                                `tier`, so the engine reads each needed bundle once and the set is resolved once, by the caller; answers `Engine.setRun`: each entry's issues and, on the `full` tier,
+                                the set's `config-local-tracked` and `private-concept-named`, less those in `disabledChecks`
     privateNames.ts        -- privateNameFindings: `private-concept-named`, a CLAUDE.md, AGENTS.md or README.md outside every bundle that names a
                                 concept of a private bundle (`BundleEntry.private`); its message, spans and logs never hold what was named
     repository.ts           -- withinRoot, resourceCandidates, locateResource: a repository `resource` is

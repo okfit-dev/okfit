@@ -67,7 +67,11 @@ export interface CodeHold extends ProfileHeld {
 /** The reasons that switch profile code off, as against the ones that say it is not trusted. */
 const SWITCHED_OFF: ReadonlySet<HeldReason> = new Set(["host", "config-false", "config-unset", "not-project"]);
 
-/** What a scope lets a profile's code do under `hold`: nothing held runs, and the reason says whether it is off or not trusted. */
+/**
+ * What a scope lets a profile's code do under `hold`: nothing held runs, and the reason says whether it is off or not trusted.
+ *
+ * @internal
+ */
 export const scopeCodeOf = (hold: ProfileHeld | undefined): ProfileScope["code"] =>
 	hold === undefined ? "run" : SWITCHED_OFF.has(hold.reason) ? "disallowed" : "untrusted";
 

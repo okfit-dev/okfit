@@ -4,11 +4,11 @@ import type { DocumentProse, OkfitConfig } from "@okfit/core";
 import { Facts, ProfileFacts } from "@okfit/core";
 import { Effect } from "effect";
 import type { EngineShape } from "../../src/engine/Engine.js";
-import { make as makePinned } from "../../src/engine/Engine.js";
+import { makeGivenEngine } from "../../src/engine/Engine.js";
 import type { EventOutcome } from "../../src/engine/events.js";
 import { ROOT, sessionConfig } from "../utils/bundle.js";
 import { probe } from "../utils/checks.js";
-import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, inputsAt, opened, pinned } from "../utils/engine.js";
+import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, givenBundle, inputsAt, opened } from "../utils/engine.js";
 
 // The prose of a concept as a fact: each reader sees its own document's, an edit reruns that document's readers alone, and
 // nothing is built until a reader looks.
@@ -37,8 +37,8 @@ const started = (config: OkfitConfig, look: (prose: DocumentProse | undefined, f
 				return [];
 			},
 		});
-		const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS }, { checks: [reader.check] });
-		yield* committing(engine, [pinned(inputsAt(ROOT, { config }))]);
+		const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS }, { checks: [reader.check] });
+		yield* committing(engine, [givenBundle(inputsAt(ROOT, { config }))]);
 		return { engine, first: yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" })) };
 	});
 const filesOf = (outcome: EventOutcome) => outcome.checkRuns.map(({ file }) => file ?? "").sort();
@@ -101,8 +101,8 @@ describe("shape-section-words in the engine", () => {
 	});
 	const reported = (config: OkfitConfig) =>
 		Effect.gen(function* () {
-			const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
-			yield* committing(engine, [pinned(inputsAt(ROOT, { config }))]);
+			const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS });
+			yield* committing(engine, [givenBundle(inputsAt(ROOT, { config }))]);
 			yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
 			return [...(yield* engine.bundleDiagnostics(ROOT)).entries()].flatMap(([file, found]) =>
 				found

@@ -4,11 +4,11 @@ import { OkfitConfig } from "@okfit/core";
 import { Effect, Option, Result, Schema } from "effect";
 import { mergeResolvedConfig } from "../../src/config/severityLayers.js";
 import type { EngineShape } from "../../src/engine/Engine.js";
-import { make as makePinned } from "../../src/engine/Engine.js";
+import { makeGivenEngine } from "../../src/engine/Engine.js";
 import type { EventOutcome } from "../../src/engine/events.js";
 import { repositoryLinter } from "../../src/repository/lint.js";
 import { ROOT } from "../utils/bundle.js";
-import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, inputsAt, opened, pinned } from "../utils/engine.js";
+import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, givenBundle, inputsAt, opened } from "../utils/engine.js";
 
 // What a writing style costs: nothing while none is selected or every code of it is off, and one document's prose per edit
 // of that document when one is. A build of the prose view is counted at the kit's own entry.
@@ -33,8 +33,8 @@ const configOf = (raw: Record<string, unknown>) =>
 
 const started = (raw: Record<string, unknown>) =>
 	Effect.gen(function* () {
-		const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
-		yield* committing(engine, [pinned(inputsAt(ROOT, { config: yield* configOf(raw) }))]);
+		const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS });
+		yield* committing(engine, [givenBundle(inputsAt(ROOT, { config: yield* configOf(raw) }))]);
 		yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
 		return engine;
 	});
@@ -126,7 +126,7 @@ describe("a style in the engine", () => {
 			const engine = yield* started(raw);
 			const reconfigure = (next: Record<string, unknown>) =>
 				Effect.flatMap(configOf(next), (config) =>
-					engine.dispatch(eventOf([pinned(inputsAt(ROOT, { config }))], { validate: [ROOT], tier: "edit" })),
+					engine.dispatch(eventOf([givenBundle(inputsAt(ROOT, { config }))], { validate: [ROOT], tier: "edit" })),
 				);
 			assert.deepStrictEqual(styleRuns(yield* reconfigure({ ...raw, tags: { x: {} } })), []);
 			const other = { own: { rules: { avoid: { phrases: { fine: { use: "good" } } } } } };

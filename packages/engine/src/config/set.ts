@@ -32,7 +32,9 @@ import { mergeWithProfile } from "./resolve.js";
 import { nestedRepositoryOf } from "./workingRepository.js";
 
 export type { BundleCeiling, CeilingHeld, CeilingScope } from "./ceiling.js";
+/** @internal */
 export type { ConfigRead, ConfigReader } from "./readConfigFile.js";
+/** @internal */
 export { readConfigFile } from "./readConfigFile.js";
 
 /**

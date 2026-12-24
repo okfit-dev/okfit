@@ -3,11 +3,11 @@ import type { OkfitConfig, ResolvedShape } from "@okfit/core";
 import { Facts } from "@okfit/core";
 import { Effect } from "effect";
 import type { EngineShape } from "../../src/engine/Engine.js";
-import { make as makePinned } from "../../src/engine/Engine.js";
+import { makeGivenEngine } from "../../src/engine/Engine.js";
 import type { EventOutcome } from "../../src/engine/events.js";
 import { ROOT, sessionConfig } from "../utils/bundle.js";
 import { probe } from "../utils/checks.js";
-import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, inputsAt, opened, pinned } from "../utils/engine.js";
+import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, givenBundle, inputsAt, opened } from "../utils/engine.js";
 
 // The resolved shapes as a fact: `Facts.Shapes`, one projection for the bundle (S11), each type's shape resolved. A shape
 // edit moves it, and so reruns every reader of it for every document; `TypeRules` carries no shape, so the edit moves no
@@ -79,14 +79,14 @@ const started = Effect.gen(function* () {
 			return [];
 		},
 	});
-	const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS }, { checks: [rules.check, shapes.check] });
-	yield* committing(engine, [pinned(inputsAt(ROOT, { config: configOf(TYPES()) }))]);
+	const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS }, { checks: [rules.check, shapes.check] });
+	yield* committing(engine, [givenBundle(inputsAt(ROOT, { config: configOf(TYPES()) }))]);
 	const first = yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
 	return { engine, first, seen, rules, shapes };
 });
 
 const reconfigure = (engine: EngineShape, config: OkfitConfig) =>
-	engine.dispatch(eventOf([pinned(inputsAt(ROOT, { config }))], { validate: [ROOT], tier: "edit" }));
+	engine.dispatch(eventOf([givenBundle(inputsAt(ROOT, { config }))], { validate: [ROOT], tier: "edit" }));
 
 describe("the resolved shapes as facts", () => {
 	it.effect("the first event runs each reader once for every document", () =>
@@ -241,8 +241,8 @@ describe("the resolved shapes as facts", () => {
 				scope: "bundle",
 				reads: { scaffolds: Facts.Scaffolds },
 			});
-			const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS }, { checks: [scaffolds.check] });
-			yield* committing(engine, [pinned(inputsAt(ROOT, { config: configOf(TYPES()) }))]);
+			const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS }, { checks: [scaffolds.check] });
+			yield* committing(engine, [givenBundle(inputsAt(ROOT, { config: configOf(TYPES()) }))]);
 			yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
 			// What a section must hold is not in a body the scaffold derives.
 			const linked = { sections: { summary: { heading: "Summary", min_links: 1 } } };

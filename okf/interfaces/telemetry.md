@@ -7,7 +7,7 @@ resource: ../../packages/engine/src/telemetry.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T21:40:38Z
+  at: 2026-12-24T18:40:31Z
 tags:
   - observability
 sources:
@@ -73,7 +73,7 @@ sources:
     title: The refresh policy and Check.run span tests
 x-okfit-integrity:
   generated:
-    body: a314d7e7730503fa
+    body: 7291d0a0a4c08c14
   verified:
     by: human:spencer
     at: 2026-12-23T07:54:14Z
@@ -168,7 +168,7 @@ The CLI's trace has one root, `effected.cli_kit.CliRuntime.main`, which the kit'
 
 | Span | Opens | Attributes |
 | --- | --- | --- |
-| `Engine.dispatch` | Once per event on the engine's step queue, which is any event that is not a buffer edit: a folder or config change, a pin, a validation. It sits under the span current when the event is dispatched (a command's `Okfit.run`, a tool call), not the span current when the engine was built, and is a root where none is.[^engine-dispatch][^engine-spans-test] | `okfit.tier` (`edit` or `full`) and `okfit.changes.count`, set when it opens; `okfit.bundles.count` (bundles validated), `okfit.recomputed.count` (facts recomputed) and `okfit.rejected.count` (config files rejected), set when the event completes, so a defect leaves them off.[^engine-dispatch][^engine-spans-test] |
+| `Engine.dispatch` | Once per event on the engine's step queue, which is any event that is not a buffer edit: a folder or config change, a validation. It sits under the span current when the event is dispatched (a command's `Okfit.run`, a tool call), not the span current when the engine was built, and is a root where none is.[^engine-dispatch][^engine-spans-test] | `okfit.tier` (`edit` or `full`) and `okfit.changes.count`, set when it opens; `okfit.bundles.count` (bundles validated), `okfit.recomputed.count` (facts recomputed) and `okfit.rejected.count` (config files rejected), set when the event completes, so a defect leaves them off.[^engine-dispatch][^engine-spans-test] |
 | `Engine.bundleStep` | Once per validated bundle, under `Engine.dispatch`. `Validate.run` nests under it.[^engine-spans-test][^cli-e2e][^mcp-e2e][^lsp-e2e] A `full` step also reads the bundle under it, with a `Bundle.read` span where `Bundle.load` used to sit; an `edit` step reads only the touched files with `Bundle.readFile`, which opens no span (no test pins either span). | `okfit.tier`.[^engine-spans-test] |
 | `Validate.run` | Opened by `Engine.bundleStep`, once per validated bundle, as its child, and ended by the engine after the bundle's checks have run, so it spans the check run and may end after `Engine.bundleStep` has ended. The spans of the checks themselves are `Check.run`, below. | `okfit.bundle.name` and `okfit.documents.count`, set when it opens; `okfit.diagnostics.count`, set when it ends: the diagnostics the bundle reports, check findings and the bundle entry's own findings (`config-misplaced-key`) included, so it equals the report. It counts before the front ends fold a failure shared by several documents (`foldCheckFailures`), so for such a failure the count is N where `okfit validate` and `validate_bundle` show one entry. It ends exactly once: as a success, as a failure when the bundle's step or a check fails the bundle or a declared checkout is refused (with no count), and as a defect or an interrupt when the event leaves that way, wherever the interruption lands: the engine reads the clock first and then claims the span, sets the count and ends it in one synchronous step, so an interruption cannot claim the span without ending it.[^validate-spans-test][^validate-span-outcome-test] |
 | `Check.run` | Once per check run, under the `Engine.dispatch` whose event owed it (a check runs after its bundle's step, so it is a sibling of `Engine.bundleStep`, not a child). A run is a memoized check whose reads moved (the clock included), a check that requires git or disk, or an opaque one, on a `full` event, or a refresh request. An event that owes nothing opens none. | `okfit.check.id` (the check's id), `okfit.check.scope` (`document` or `bundle`) and `okfit.check.refresh` (`true` when a refresh request or the check's refresh policy asked for the run). No root or file: those are paths. The span ends with the run's own exit: a check that fails ends it as a failure, one that dies as a defect, and the cause is logged as a warning.[^engine-refresh-test] |

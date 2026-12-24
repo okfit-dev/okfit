@@ -35,15 +35,6 @@ export const reportedCount = (run: RunResult): number =>
 	run.report.conformance.length + run.report.lint.length + run.profileDiagnostics.length;
 
 /**
- * The findings the caller adds for the bundle's own entry, as the span counts them: `BundleInputs.entryIssues` when it
- * is a non-negative integer, and none otherwise. A count that is only telemetry must not fail a run or skew the span.
- */
-export const entryIssueCount = (inputs: BundleInputs): number => {
-	const { entryIssues } = inputs;
-	return entryIssues !== undefined && Number.isInteger(entryIssues) && entryIssues >= 0 ? entryIssues : 0;
-};
-
-/**
  * The owner of one step's `Validate.run` span, from the instant the span opens until it ends, exactly once, whatever
  * way the step leaves.
  *

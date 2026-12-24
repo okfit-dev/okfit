@@ -18,7 +18,7 @@ __test__/
                         # checks/runnerOracle.test.ts (depth-aware): the runner against `utils/scanRunner.ts`, the scan it replaced, over seeded random events
                         # (edits, `full` events, refresh requests, documents that come and go, config changes) built into two engines (`EngineExtra.runner`), and the cases the fuzz does not reach
                         # (a reference a document cites moving, a refused read that comes back, the order of findings of one code, an edit while a check runs);
-                        # checks/runnerOracleSet.test.ts (depth-aware): the same comparison over two roots that events validate in turn, a config repinned to any projection and a profile swapped (a changed registry);
+                        # checks/runnerOracleSet.test.ts (depth-aware): the same comparison over two roots that events validate in turn, a config changed to any projection and a profile swapped (a changed registry);
                         # checks/runnerFresh.test.ts (depth-aware): after each random event (some interrupted or refused half way) the report and `Runner.stats().held` are those of
                         # a new engine over the same config and text, which states no rule about what a result depends on;
                         # checks/readded.test.ts: a document removed and added back with other text reruns its checks and keeps none of the old findings (the graph's `nodeId` names a name and key, so the runner's id-keyed watches must not outlive the document);
@@ -57,16 +57,18 @@ __test__/
   config/              # config/anchor.ts, config/layer.ts, config/resolve.ts; config/shapeLayers.test.ts: a type's `shape` across a profile,
                         # the project file and the local file (`false`, then a table, starts from nothing)
   context/             # context/run.ts
-  engine/              # engine/{configFiles,bundleLayer,bundleStep,folders,folderStaging,folderValidate,render,run}.test.ts
-                        # (bundleStep.test.ts: a pinned bundle driven as a document session, through `dispatch`: buffers, disk changes,
+  engine/              # engine/{configFiles,given,bundleLayer,bundleStep,folders,folderStaging,folderValidate,render,run}.test.ts
+                        # (bundleStep.test.ts: a bundle driven as a document session, through `dispatch`: buffers, disk changes,
                         # supersession, interruption, `configPath`, and the `migrationTarget` report and `planMigration`)
                         # (engine/reportFacts.test.ts: the facts a `RunResult` is assembled from, `legacyKeys`, `profileDiagnostics` and
                         # `signals`, hold after a full event, and a prose keystroke moves none of them);
                         # (engine/signalFacts.test.ts: a concept's trust signal is a fact of its own: an edit recomputes the edited concept's
                         # signal only and hashes nothing for the others (a counting `Digest`), an edit that leaves the signal cuts off, a removed
-                        # or renamed document and an unpinned bundle release their members, two bundles keep theirs apart, and over a concept
+                        # or renamed document and a bundle whose folder is removed release their members, two bundles keep theirs apart, and over a concept
                         # bound to the real digest of its bytes (utils/signals.ts: `boundTo`) a stale digest, a changed `[actors].humans`, an
-                        # unhashable value and `ownParse` are pinned);
+                        # unhashable value and `ownParse` are covered);
+                        # a test that needs no config on disk gives the engine its bundle with `givenBundle(inputsAt())` (utils/engine.ts) and builds `makeGivenEngine`;
+                        # one about discovery builds `makeEngineWith` over the test app directories (utils/folders.ts: `foldersPlatform`);
                         # (engine/failureSite.test.ts: a `Failed` folder's `site` for each phase and each error that reaches it, the path
                         # of every member of `FolderError`, and the text a front end shows);
                         # (folderStaging.test.ts: a resolution stages its config reads and records them only once its outcome

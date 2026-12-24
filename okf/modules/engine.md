@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T19:37:33Z
+  at: 2026-12-24T19:44:31Z
 x-okfit-integrity:
   generated:
-    body: c24d3c62baa1bcf2
+    body: 92ba3c2b28342506
   verified:
     by: human:spencer
     at: 2026-12-24T16:11:06Z
@@ -442,8 +442,7 @@ no candidate is outside the project and the filesystem is never asked about
 it. `locateResource` resolves a candidate with `realPath` and requires the
 real path to stay inside the real project or bundle root, so a symlink, or a
 symlinked parent, that leads out is `outside` and is never statted, read or
-sent to git. `RunOptions.projectRoot` and `BundleInputs.projectRoot`
-are required: every front end passes the resolved project root, never the
+sent to git. `RunOptions.projectRoot` is required: every front end passes the resolved project root, never the
 bundle root. `validate/resources.ts` reports `resource-outside-project`
 (`info`) beside `source-resource-missing`; `validate/surfaces.ts` reports it
 for a glob whose literal prefix is outside the project; `validate/untracked.ts`
@@ -565,10 +564,9 @@ lies inside: it looks for a config in each directory above the root and never fa
 the engine's set step alike: the bundles to validate and every present bundle that one of
 their declared reference roots overlaps, as written or by real path. The references of a
 referenced bundle are not followed. `validate/runSet.ts#runSet` (`lint` and the submit
-tree check) pins the selected present bundles on one fresh engine, each with its own
-config, profile and project root, and hands its set to the engine
-(`EngineEvent.pinnedSet`), which reads each needed bundle once; `runSet` then appends each
-entry's own findings and adds the set-level findings. A needed bundle that cannot be read
+tree check) gives its set to one fresh engine as a folder (`FolderInput.given`), validates the selected present
+bundles in one event, which reads each needed bundle once, and answers the folder's `setRun`, with each
+entry's own findings and the set-level ones. A needed bundle that cannot be read
 fails the run, and any other bundle is not read. `validate/references.ts#loadSet` still
 loads every present bundle or fails whole, for `runSetGraph` and the front ends' whole-set reads; `loadEach` beside it loads
 each present bundle on its own and answers per bundle, with the bundle or its load error.
@@ -696,8 +694,7 @@ files not open), as `changed`, and every file's current set, as `current`, so a
 publisher can resend a URI's whole set when two keys share it; `tier: "edit"`
 skips the git tier. Debounce is the caller's: the language server schedules, and
 the step queue serializes overlapping events. The engine's `migrationTarget`
-option (`"0.3"` is the version the OKF 0.3 report targets; a pin carries its
-own) adds the `migrate` findings (`migrationFindings`) to each validation only
+option (`"0.3"` is the version the OKF 0.3 report targets) adds the `migrate` findings (`migrationFindings`) to each validation only
 while the bundle it just loaded reads as older than the target, recomputed
 every time, so declaring the version in the root `index.md` buffer clears them
 and removing it brings them back; with no target, or for a current bundle, the
@@ -803,7 +800,7 @@ result goes in as a source.
 The package barrel exports the engine's public surface and nothing else from
 `src/engine/`: `makeEngine`, the `Engine` interface, `EngineOptions` and
 `EngineFolderServices` and `EngineServices` (the services `run` and `runSet` need); the event and state types (`EngineEvent`,
-`EngineChange`, `EngineOutcome`, `BundleOutcome`, `BundleInputs`, `FolderInput`,
+`EngineChange`, `EngineOutcome`, `BundleOutcome`, `FolderInput`,
 `FolderState`, `FailureSite`, `FailurePhase`, `FolderError`, `EngineBundle`, `SourceState`,
 `Rejection`, with `ConfigRole` and `ConfigLocation` which `Rejection` names); and the
 run recipe `resolveFolderSet`, `openDocuments` and `runEntries` (`run.ts`), with
@@ -811,9 +808,9 @@ run recipe `resolveFolderSet`, `openDocuments` and `runEntries` (`run.ts`), with
 has no `snapshot` and its `dispatch` answers an `EngineOutcome` without
 `recomputed`, so no type from the fact graph reaches a front end. The internal
 `EngineShape` extends `Engine` with `snapshot` and a `dispatch` that answers
-the `EventOutcome` with `recomputed`, for the engine's own tests; `make`,
-`makeForFolders`, `EngineShape` and `EventOutcome` stay off the barrel. The engine's
-own tests may also pass `make` and `makeForFolders` a last argument that replaces the
+the `EventOutcome` with `recomputed`, for the engine's own tests; `makeGivenEngine`,
+`makeEngineWith`, `EngineShape` and `EventOutcome` stay off the barrel. The engine's
+own tests may also pass both constructors a last argument that replaces the
 built-in checks. The same rule
 holds for the whole package barrel (`src/index.ts`): a name is exported when another
 package imports it or a public signature names it (API Extractor reports the second
@@ -843,25 +840,21 @@ absolute path as the `FolderInput.folder` given to `resolveFolderSet`. The CLI a
 the MCP server both call the pair, with `selectBundles` between them and
 `openDocuments` between the selection and the run when a call carries documents.
 
-`makeEngine(options)` is the public constructor. It takes pins, and also
-`FolderAdded`, `FolderRemoved`, `ConfigChanged` and `ConfigRemoved`. It needs
+`makeEngine(options)` is the public constructor. Folders are the one way bundles
+reach it: it takes `FolderAdded`, `FolderRemoved`, `ConfigChanged` and `ConfigRemoved`. It needs
 `EngineFolderServices` (`FileSystem`, `Path`, `Git`, `GitHistory`, `Digest`,
 `AppDirs` and `Xdg`) and a `Scope`, and captures them once, when it is built,
 without the `Tracer.ParentSpan` of the fiber that builds it: a step's spans sit under the
 `Engine.dispatch` that asked for the step, not under the tool call or command the
-engine was built in (`make` captures the same way). A
-pin (`BundlePinned`) gives a root its `BundleInputs` (project root, config,
-profile, optional config path, migration target and checkout).
+engine was built in.
 
-`make(options)` is an internal pin-only constructor, off the barrel, that the
-engine's own tests use; no front end pins a root. It takes pins but no
-folder or config change, and needs the same services without `AppDirs` and
-`Xdg`. A folder or config change dispatched to an engine built by `make` is a
-defect. The scope that builds an engine disposes its graph when it closes.
+A folder can also be given with its set already resolved: the internal `FolderInput.given` holds the `BundleSet`, optionally the reference context of a bundle, and whether the bundles are read under the caller's own git trust. The engine then reads no config for that folder, no config change concerns it, and `folder` and `EngineOutcome.folders` leave it out, because the caller already has what they would answer. `runSet` gives the set its caller resolved, so a run resolves its set once, and `run` gives a set of one bundle.
+
+`makeGivenEngine(options)` is the internal constructor behind both. It takes only given folders, so it needs the same services without `AppDirs`, `Xdg` and `ProfileResolver`, and a folder it would have to resolve is a defect. The scope that builds an engine disposes its graph when it closes.
 `EngineOptions` has three fields: `disabledChecks` is a set of check ids that are
 `disabled-by-front-end` for this engine (not run, reporting nothing; the language server passes
 `untracked`, `config-local-tracked` and `private-concept-named`, the three that ask git), and `migrationTarget` is the
-target of every folder bundle (a pinned bundle carries its own). `Engine.checkStatus(root)`
+target of every bundle. `Engine.checkStatus(root)`
 answers the engine's check list with each check's status and, for one with a stored result, the age and
 reason of its last run.
 
@@ -869,12 +862,9 @@ The third field, `configReadLimit`, is how long one event waits, in all, for the
 
 An `EngineEvent` holds the changes, a `now` the caller read once (the engine
 never reads a clock), the tier, and optionally which bundles to validate
-(`touched` by default, `none`, or a list of roots), reference contexts for
-pinned bundles, the internal `pinnedSet` (the set to read the pinned bundles and
-their contexts from, which `runSet` passes instead of reference contexts), a migration `target` and `refresh` (a refresh request, see
+(`touched` by default, `none`, or a list of roots), a migration `target` and `refresh` (a refresh request, see
 [Checks and documents](#checks-and-documents)). The document changes are
-`DocumentOpened`, `DocumentChanged` and `DocumentClosed`; a pin is `BundlePinned`
-or `BundleUnpinned`. The tier is `full` or `edit` and says how much a
+`DocumentOpened`, `DocumentChanged` and `DocumentClosed`. The tier is `full` or `edit` and says how much a
 validation runs. It is not the edit lane below, which is the queue an event
 takes. A `FolderInput` registers a folder with three fields: `folder` (the
 engine's key, an absolute path), `resolve` (what `resolveProjectConfig` takes:
@@ -892,12 +882,7 @@ validation step runs, so an edit never waits on a running validation. A step
 reads each file when it reaches it, so the next step sees an edit that landed
 in between.
 
-`BundleUnpinned` on a pinned root clears the root's result and its derived
-facts, whether or not a folder reaches it. A folder that reaches the root with a
-`present` entry takes its inputs over in the same event's commit; with none, the
-inputs go too. The pins and unpins of an event are applied after its document
-changes, in the same synchronous turn as the commit, so a query never sees a pin
-set that no commit produced.
+The folder changes of an event are applied after its document changes, in the same synchronous turn as the commit, so a query never sees a folder that no commit produced.
 
 An interrupted `dispatch` may have applied none or all of its changes and
 validated any prefix of its roots. The changes are applied in one turn that
@@ -1057,11 +1042,11 @@ holds the code of the bundle's profile (`held` says why) or could not load the p
 bundle the root is, else the first. A hold comes first so that no folder that allows the
 code undoes the refusal of another
 ([Decision](../decisions/profile-code-trust.md)). Folders are read by `FolderInput.order`, then in the order they
-were added. A pin keeps its inputs over a folder's. A root
+were added. A root
 no folder reaches any more loses its inputs and its result, and the engine releases
 its sources and the facts derived from them. A removed folder's sources, and those of
-a config file that leaves the record, are released too; a pinned root's sources and
-every open buffer stay.
+a config file that leaves the record, are released too; every
+open buffer stays.
 
 ### Validation
 
@@ -1084,31 +1069,30 @@ the comparison of the recorded body digest is the memoized
 `generated-at-drift-body` check and still runs, so `generated-at-drift` is still
 reported. The `full` tier runs everything not disabled. `validate/run.ts#run` and
 `validate/runSet.ts#runSet` are one batch on a fresh engine at a `tier` (`RunOptions.tier`,
-default `full`), pinning the bundle and dispatching one event; `okfit validate --skip-provenance`,
+default `full`), giving it a folder that holds the bundle alone (`given.ts`) and dispatching one event; `okfit validate --skip-provenance`,
 `okfit lint --skip-provenance` and the submit tree check pass `edit`. The
 step adds the session-style migration findings when the bundle's
 `migrationTarget` is set and the bundle reads as older. The `Validate.run` span is opened by
 the step and ended by the engine after the checks ran, so it may end after `Engine.bundleStep`
 does and carries the count of the diagnostics the bundle reports, check findings and the entry's
-own (`BundleInputs.entryIssues`, which the caller appends to the report afterwards) included. The
+own (which `setRun` appends to the report) included. The
 engine owns the span from the instant the step opens it (`ValidateSpan`) and ends it exactly once:
 as a success when the step and its checks came to a result, as a failure when the bundle failed or
 its checkout was refused (the failure is the error that stopped it), and as the defect or the
 interruption when the event leaves that way, wherever the interruption lands (the end reads the clock first, then
 claims the span, sets the count and ends it in one synchronous step, which an interruption cannot split).
 
-A pinned bundle runs from its pin's inputs and either the reference context the event
-passes or, when the event names a `pinnedSet`, the bundle and context `loadPinned` read
-from that set. A folder bundle runs from its folder entry's inputs, with the loaded
-bundle and reference context the set step prepared. The set step (`setStep.ts`)
+A bundle runs from its folder entry's inputs, with the loaded
+bundle and reference context the set step prepared; a context its folder was given with
+(`GivenFolder.contexts`) is used as it is, and nothing is loaded for it. The set step (`setStep.ts`)
 runs once per folder per event, for a folder the event resolved or that holds a
 bundle the event validates. It publishes the folder's own findings (the set's
 issues and, on the `full` tier, the two findings that ask git, `config-local-tracked` and
-`private-concept-named`, less those in `disabledChecks`: `gitFindingsOf`, which `runSet` shares). When a folder bundle to validate declares a reference and needs a
+`private-concept-named`, less those in `disabledChecks`: `gitFindingsOf`). When a bundle to validate declares a reference and needs a
 context, it loads once the bundles to validate and those the references of the ones that need a context
-point into (`neededBundles`), and no other bundle of the set; a pinned bundle is never prepared. Then:
+point into (`neededBundles`), and no other bundle of the set. Then:
 
-- On the `full` tier, when any folder bundle to validate declares a reference,
+- On the `full` tier, when any bundle to validate declares a reference,
   every one of them takes a freshly built reference context. When none
   declares one there is no load and no context.
 - On the `edit` tier a bundle's last context is reused under the entry's
@@ -1134,8 +1118,8 @@ the load; one with a context carries on.
 
 A checkout whose own git config names a refused key is a finding, not a
 failure: the outcome is `Refused`, and `setRun` appends the finding to the
-entry's issues. A refusal in the consumer's own repository, or for a pinned
-bundle, is a failure. A refusal clears the bundle's result, so `bundle`,
+entry's issues. A refusal in the consumer's own repository, or for a bundle
+`run` validates by itself, is a failure. A refusal clears the bundle's result, so `bundle`,
 `graph`, `signals` and `result` answer `None`, `bundleDiagnostics` and
 `diagnosticsFor` answer nothing for it, and its next validation reports every
 file as changed. The language server publishes the finding on the bundle's root `index.md`.
@@ -1376,8 +1360,7 @@ old findings, or some bundles' new results beside the rest's old ones):
 
 - `setRun(folder, entries)`: the folder's last run in `runSet`'s shape. A
   bundle's result is the last that succeeded, so it is served after a later step
-  `Failed` too (a front end reads `outcome.bundles` for that); a pinned root is
-  never `Refused`. The
+  `Failed` too (a front end reads `outcome.bundles` for that). The
   caller passes the entries (a resolved folder's set bundles), and the answer
   has one run per entry, in order, with `None` for an entry that is not
   `present`, was refused, or has not run. The whole answer is `None` for a
@@ -1408,8 +1391,7 @@ old findings, or some bundles' new results beside the rest's old ones):
   when that check ran. It is empty for a bundle that was never validated, for a file the last read of the bundle did not find,
   and for a link.
 - `planMigration(root, options)`: writes nothing, and answers `None` for a
-  root with no inputs, no migration target (a pin's own, or the engine's for a
-  folder bundle) or a reading that is not older than it. It is the only query
+  root with no inputs, no migration target or a reading that is not older than it. It is the only query
   with a failure channel, `PlatformError | BundleLoadError`.
 
 ### Rejection text is untrusted

@@ -20,7 +20,7 @@ import type { StepResult, ValidateSpan } from "./bundleStep.js";
 import { bundleStep } from "./bundleStep.js";
 import type { DocumentReads } from "./documents.js";
 import type { BundleSources, EngineOptions, EngineServices } from "./Engine.js";
-import type { BundleInputs, EngineEvent, FolderState } from "./events.js";
+import type { BundleInputs, EngineEvent, HeldFolder } from "./events.js";
 import type { FolderOwner } from "./folders.js";
 import type { ReportFacts } from "./reportFacts.js";
 import { identical, sameOption } from "./same.js";
@@ -58,19 +58,7 @@ export interface RootPrep {
 }
 
 /**
- * What {@link SetSteps.loadPinned} read for the pinned bundles of one event. Keys are resolved roots.
- *
- * @internal
- */
-export interface PinnedLoad {
-	readonly references: ReadonlyMap<string, ReferenceContext>;
-	readonly bundles: ReadonlyMap<string, LoadedBundle>;
-	/** Why a needed bundle could not be read: every pinned bundle of the event fails with it. */
-	readonly failure: BundleLoadError | undefined;
-}
-
-/**
- * What the engine needs of the folders and the pins to run the set step and the folder bundles' steps.
+ * What the engine needs of the folders to run the set step and the bundles' steps.
  *
  * @internal
  */
@@ -85,9 +73,8 @@ export interface SetStepEnv {
 	readonly options: EngineOptions;
 	/** The facts a step's report is assembled from. */
 	readonly report: ReportFacts;
-	readonly isPinned: (root: string) => boolean;
 	readonly owners: () => ReadonlyMap<string, FolderOwner>;
-	readonly stateOf: (folder: string) => Option.Option<FolderState>;
+	readonly stateOf: (folder: string) => Option.Option<HeldFolder>;
 	readonly resultOf: (root: string) => Option.Option<StepResult>;
 	/** Whether a root was checked for secrets; `undefined` when the check is off for it. */
 	readonly secretsOf: (root: string) => SecretsStatus | undefined;
@@ -123,43 +110,26 @@ export interface SetSteps {
 	 * declares none takes the load's context for that event and stores nothing, so when it later gains a reference it loads
 	 * afresh on its first event instead of reusing a snapshot from before. A kept context's `loaded` and `localOnly`
 	 * snapshot stays as old as the load it was built from (the language server's own rule on the `edit` tier). The `edit`
-	 * tier never asks git about the local file.
+	 * tier never asks git about the local file. A bundle whose folder was given with a context for it (`GivenFolder.contexts`)
+	 * uses that one, on either tier, and asks for no load.
 	 */
 	readonly prepare: (request: {
 		readonly event: EngineEvent;
 		/** The roots the event validates. */
 		readonly roots: ReadonlyArray<string>;
 		/** The folders the event resolved to a new state. */
-		readonly resolved: ReadonlyMap<string, FolderState>;
+		readonly resolved: ReadonlyMap<string, HeldFolder>;
 		/** Every fact the set load's document reads computed is appended here. */
 		readonly recomputed: Array<Recomputed>;
 	}) => Effect.Effect<ReadonlyMap<string, RootPrep>>;
 	/**
-	 * Reads what the pinned bundles of an event that names their set (`EngineEvent.pinnedSet`) need of it, by the rule
-	 * `prepare` uses (`neededBundles`), each bundle once: a pinned one into the documents its step validates, any other
-	 * as `Bundle.load` does. Each pinned bundle's context holds the bundles its own references point into. A context is
-	 * built for its event and never kept, on either tier, and a failure to load is part of the answer.
-	 */
-	readonly loadPinned: (request: {
-		readonly set: BundleSet;
-		/** The resolved roots the event validates. */
-		readonly roots: ReadonlyArray<string>;
-		readonly tier: EngineEvent["tier"];
-		/** Every fact the document reads computed is appended here. */
-		readonly recomputed: Array<Recomputed>;
-	}) => Effect.Effect<PinnedLoad>;
-	/**
-	 * Runs one bundle's step: the pinned one as it is, or a folder bundle's. A failure is the outcome, never the
+	 * Runs one bundle's step. A failure is the outcome, never the
 	 * effect's: a defect or an interruption still leaves it, with the `span` open if the step had opened it.
 	 */
 	readonly run: (request: {
 		readonly root: string;
 		readonly inputs: BundleInputs;
 		readonly event: EngineEvent;
-		/** The reference context of a pinned bundle, when the event names no set for it (`pinned`). */
-		readonly references: ReferenceContext | undefined;
-		/** What `loadPinned` read, when the event names the set of its pinned bundles. */
-		readonly pinned: PinnedLoad | undefined;
 		readonly prepared: ReadonlyMap<string, RootPrep>;
 		/** Every fact the step's document read computed is appended here. */
 		readonly recomputed: Array<Recomputed>;
@@ -176,7 +146,7 @@ export interface SetSteps {
 	/** The changes that clear what a folder commit retired: the roots that left every set and the folders that are gone. */
 	readonly clearing: (request: {
 		readonly retired: ReadonlyArray<string>;
-		readonly resolved: ReadonlyMap<string, FolderState>;
+		readonly resolved: ReadonlyMap<string, HeldFolder>;
 		readonly removed: ReadonlyArray<string>;
 	}) => ReadonlyArray<Change>;
 	/**
@@ -200,11 +170,11 @@ export const LOCAL_TRACKED = "config-local-tracked";
 
 /**
  * The set's own findings that ask git, for the `full` tier alone: `config-local-tracked` and `private-concept-named`,
- * less those `disabled` names. The one list the set step and `runSet` share.
+ * less those `disabled` names.
  *
  * @internal
  */
-export const gitFindingsOf = (
+const gitFindingsOf = (
 	set: BundleSet,
 	disabled: ReadonlySet<string> | undefined,
 ): Effect.Effect<ReadonlyArray<Diagnostic>, never, Git | FileSystem.FileSystem | Path.Path> =>
@@ -312,38 +282,12 @@ export const makeSetSteps = (env: SetStepEnv): SetSteps => {
 			Effect.provideService(Path.Path, env.path),
 		);
 
-	const loadPinned: SetSteps["loadPinned"] = ({ set, roots, tier, recomputed }) =>
-		Effect.gen(function* () {
-			const entries = set.bundles.flatMap((entry) => {
-				const root = env.path.resolve(entry.root);
-				return entry.state === "present" && env.isPinned(root) && roots.includes(root) ? [{ root, entry }] : [];
-			});
-			const needed = yield* needsOf(
-				set,
-				entries.map(({ entry }) => entry),
-			);
-			const read = new Map<string, LoadedBundle>();
-			const loaded = yield* Effect.result(
-				loadFromDocuments({
-					set,
-					needed: new Set([...needed.values()].flatMap((own) => [...own])),
-					known: env.isPinned,
-					tier,
-					recomputed,
-					read,
-				}),
-			);
-			if (Result.isFailure(loaded)) return { references: new Map(), bundles: new Map(), failure: loaded.failure };
-			const references = new Map(
-				entries.map(({ root, entry }) => {
-					const own = needed.get(entry.root) ?? new Set([entry.root]);
-					return [root, referenceContextFor(entry, narrowedTo(loaded.success, own))] as const;
-				}),
-			);
-			return { references, bundles: read, failure: undefined };
-		});
-
 	type Member = FolderOwner & { readonly root: string };
+
+	const givenContext = ({ given, root }: Member): ReferenceContext | undefined => {
+		for (const [key, context] of given?.contexts ?? []) if (env.path.resolve(key) === root) return context;
+		return undefined;
+	};
 
 	const prepare: SetSteps["prepare"] = ({ event, roots, resolved, recomputed }) =>
 		Effect.gen(function* () {
@@ -355,17 +299,23 @@ export const makeSetSteps = (env: SetStepEnv): SetSteps => {
 				if (owner === undefined) continue;
 				const members = byFolder.get(owner.folder) ?? [];
 				byFolder.set(owner.folder, members);
-				// A pinned bundle owns its inputs and its step: it makes its folder's set step run, and nothing more.
-				if (!env.isPinned(root)) members.push({ ...owner, root });
+				members.push({ ...owner, root });
 			}
 			for (const [folder, state] of resolved) {
-				if (state._tag === "Resolved" && !byFolder.has(folder)) byFolder.set(folder, []);
+				if (state._tag !== "Failed" && !byFolder.has(folder)) byFolder.set(folder, []);
 			}
-			for (const [folder, members] of byFolder) {
+			for (const [folder, all] of byFolder) {
 				const state = env.stateOf(folder);
-				if (Option.isNone(state) || state.value._tag !== "Resolved") continue;
+				if (Option.isNone(state) || state.value._tag === "Failed") continue;
 				const bundleSet = state.value.set;
 				yield* publishFindings(folder, bundleSet, event);
+				// A bundle its folder was given a context for uses it as it is: nothing is loaded for it, and none is kept.
+				const members: Array<Member> = [];
+				for (const member of all) {
+					const context = givenContext(member);
+					if (context === undefined) members.push(member);
+					else prepared.set(member.root, rootPrep(member, { references: context }));
+				}
 				// Which bundles each member needs is asked only when an answer can matter: a member that declares a reference is on
 				// the `full` tier, has no last context, or has other declarations than its context was built or kept under. A
 				// keystroke therefore resolves no path here.
@@ -471,20 +421,15 @@ export const makeSetSteps = (env: SetStepEnv): SetSteps => {
 		return { _tag: "Failed", error: failure } as const;
 	};
 
-	const run: SetSteps["run"] = ({ root, inputs, event, references, pinned, prepared, recomputed, span }) =>
+	const run: SetSteps["run"] = ({ root, inputs, event, prepared, recomputed, span }) =>
 		Effect.gen(function* () {
 			attempts.add(root);
-			// A pinned root is never prepared (see `prepare`): it runs on what `loadPinned` read, or on the event's own
-			// references when the event names no set.
 			const prep = prepared.get(root);
-			const load = env.isPinned(root) ? pinned : undefined;
-			const failure = prep?.failure ?? load?.failure;
-			if (failure !== undefined) return { _tag: "Failed", error: failure } as const;
+			if (prep?.failure !== undefined) return { _tag: "Failed", error: prep.failure } as const;
 			// The context the step resolves references against is a source: the `references` check reads it, and it moves only
 			// when the context resolves differently (a keystroke's rebuilt context is the same value).
-			const context =
-				prep !== undefined ? prep.references : load !== undefined ? load.references.get(root) : references;
-			const bundle = prep?.bundle ?? load?.bundles.get(root);
+			const context = prep?.references;
+			const bundle = prep?.bundle;
 			// A bundle that declares no reference has none to resolve: its context is none, whatever the set holds, so another
 			// bundle's edit (a new `loaded` value) does not move what the `references` check reads.
 			const declared = context !== undefined && context.references.size > 0 ? context : undefined;
@@ -564,7 +509,6 @@ export const makeSetSteps = (env: SetStepEnv): SetSteps => {
 
 	return {
 		prepare,
-		loadPinned,
 		run,
 		failed,
 		publish,
@@ -591,7 +535,7 @@ export const makeSetSteps = (env: SetStepEnv): SetSteps => {
 		setRun: (folder, entries) => {
 			const key = env.path.resolve(folder);
 			const state = env.stateOf(key);
-			if (Option.isNone(state) || state.value._tag !== "Resolved") return Option.none();
+			if (Option.isNone(state) || state.value._tag === "Failed") return Option.none();
 			const held = findings.get(key);
 			return Option.some({
 				projectRoot: state.value.set.projectRoot,

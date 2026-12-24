@@ -2,14 +2,22 @@ import { assert, describe, it } from "@effect/vitest";
 import type { OkfitConfig } from "@okfit/core";
 import { Facts } from "@okfit/core";
 import { Effect, Option } from "effect";
-import { make as makePinned } from "../../src/engine/Engine.js";
+import { makeGivenEngine } from "../../src/engine/Engine.js";
 import type { LoadedProfile } from "../../src/profiles/load.js";
 import { forDiagnostics } from "../../src/render/exit.js";
 import { foldCheckFailures } from "../../src/render/failures.js";
 import { json } from "../../src/render/json.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
 import { finding, probe } from "../utils/checks.js";
-import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, inputsAt, pinned, validatedOf } from "../utils/engine.js";
+import {
+	NO_GIT_CHECKS,
+	committing,
+	enginePlatform,
+	eventOf,
+	givenBundle,
+	inputsAt,
+	validatedOf,
+} from "../utils/engine.js";
 
 // A check of a core-owned family, driven from a run to the JSON report. No such check is registered yet, so a fixture is.
 
@@ -48,8 +56,8 @@ const report = (
 	profile: Option.Option<LoadedProfile> = Option.none(),
 ) =>
 	Effect.gen(function* () {
-		const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS }, { checks: [check.check] });
-		yield* committing(engine, [pinned(inputsAt(ROOT, { config: sessionConfig(lint), profile }))]);
+		const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS }, { checks: [check.check] });
+		yield* committing(engine, [givenBundle(inputsAt(ROOT, { config: sessionConfig(lint), profile }))]);
 		const outcome = yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
 		const found = [...validatedOf(outcome.bundles.get(ROOT)).current.values()].flat();
 		return { found, run: Option.getOrThrow(yield* engine.result(ROOT)) };
