@@ -6,7 +6,7 @@
  */
 import { Effect, Option, Ref } from "effect";
 
-/** An open document's overlay text and version, as last recorded by `record`. @public */
+/** An open document's overlay text and version, as last recorded by `record`. @internal */
 export interface OpenDocument {
 	readonly text: string;
 	readonly version: number;
@@ -17,7 +17,7 @@ export interface OpenDocument {
  * (code actions, commands) reads to compute against the editor's current
  * buffer rather than the last-revalidated snapshot.
  *
- * @public
+ * @internal
  */
 export interface OpenDocuments {
 	/** `path`'s overlay as last recorded, or `None` when `path` is not open. */

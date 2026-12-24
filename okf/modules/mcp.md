@@ -7,10 +7,10 @@ resource: ../../packages/mcp
 x-okfit-kind: package
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T06:21:06Z
+  at: 2026-12-24T18:50:56Z
 x-okfit-integrity:
   generated:
-    body: e258640676432eb3
+    body: b3bed4de98a4cbfe
   verified:
     by: human:spencer
     at: 2026-12-24T16:11:06Z
@@ -125,7 +125,7 @@ The project is fixed when the server starts, so every answer names the root it w
 
 Layout, `packages/mcp/src`: `bin.ts` (shebang entry point), `main.ts`
 (`McpGuard.run` crash guards with an `exitBeforeConnect` policy, `OkfitPlatform`, `McpStdio.launch`/`.teardown`), `index.ts`
-(programmatic barrel), `version.ts`
+(programmatic barrel: `ServerLayer` and the tool schemas), `version.ts`
 (`MCP_VERSION`, what `initialize` reports; the `validate_bundle` envelope
 names the engine separately — see [The engine version, not the producer
 version, is what a report is compared

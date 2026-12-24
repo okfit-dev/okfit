@@ -35,7 +35,7 @@ const OutcomeName = Schema.Literals([
  * On any outcome, `settled` says what the settle step a submit runs first did to the checkout (it lands merged and
  * withdraws closed pull requests); absent when it did nothing.
  *
- * @public
+ * @internal
  */
 export const SubmitRow = Schema.Struct({
 	checkout: Schema.String,
@@ -72,19 +72,19 @@ export const SubmitRow = Schema.Struct({
 	/** What the settle step a submit runs first did to the checkout; absent when it did nothing. */
 	settled: Schema.optionalKey(SettledStep),
 });
-/** @public */
+/** @internal */
 export type SubmitRow = typeof SubmitRow.Type;
 
 /**
  * The document of `okfit bundles submit --format json`.
  *
- * @public
+ * @internal
  */
 export const SubmitEnvelope = Schema.Struct({
 	schema: Schema.Literal("okfit.bundles.submit/1"),
 	outcomes: Schema.Array(SubmitRow),
 });
-/** @public */
+/** @internal */
 export type SubmitEnvelope = typeof SubmitEnvelope.Type;
 
 /** What an `Invalid` outcome says in one sentence: how many errors, in which bundles, and the first one. */
@@ -258,7 +258,7 @@ const rowOf = (outcome: SubmitOutcome): SubmitRow => {
  * The JSON document for a run's outcomes. `pathOf` names each checkout's directory relative to the project root; a row
  * whose checkout it does not know carries no `path`.
  *
- * @public
+ * @internal
  */
 export const submitEnvelope = (
 	outcomes: ReadonlyArray<SubmitOutcome>,
@@ -280,7 +280,7 @@ export const submitEnvelope = (
  * The run's exit code: `64` when any checkout was refused (a refused request wins), else `1` for a conflict, an invalid
  * tree or a failure, else `0` (submitted, already open, held, nothing to submit).
  *
- * @public
+ * @internal
  */
 export const submitExitCode = (outcomes: ReadonlyArray<SubmitOutcome>): 0 | 1 | 64 => {
 	if (outcomes.some((outcome) => outcome._tag === "Refused")) return 64;
@@ -297,7 +297,7 @@ const shortSha = (sha: string): string => sha.slice(0, 12);
  * One line per checkout, then, under it, what the settle step a submit runs first did to that checkout (the settle
  * report's lines). Every value from git or GitHub passes through `oneLine`.
  *
- * @public
+ * @internal
  */
 export const humanSubmit = (outcomes: ReadonlyArray<SubmitOutcome>, view: SettleView = {}): ReadonlyArray<string> =>
 	outcomes.flatMap((outcome) => [

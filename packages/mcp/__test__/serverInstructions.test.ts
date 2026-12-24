@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
-import { SERVER_INSTRUCTIONS } from "../src/index.js";
 import { BundleRefusalMembers } from "../src/internal/bundleRefusal.js";
+import { SERVER_INSTRUCTIONS } from "../src/server.js";
 
 /**
  * What the instructions string must tell an agent about the bundle set, in the order the design gives it. The identity

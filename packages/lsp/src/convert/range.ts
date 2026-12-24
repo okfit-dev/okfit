@@ -33,7 +33,7 @@ export const asSourceIndex = (text: string | SourceIndex): SourceIndex =>
  * parsed document's `lineIndex`, or `LineIndex.make(text)` once): the answers
  * are the same and the scan happens once.
  *
- * @public
+ * @internal
  */
 export const toLspRange = (text: string | SourceIndex, range: DiagnosticRange): Range => {
 	const start = { line: range.line, character: range.character };
@@ -46,7 +46,7 @@ export const toLspRange = (text: string | SourceIndex, range: DiagnosticRange): 
  * `range` points into, or over that source's line index; see {@link toLspRange}.
  * A string is rescanned on every call.
  *
- * @public
+ * @internal
  */
 export const toLspLocation = (uri: string, text: string | SourceIndex, range: DiagnosticRange): Location => ({
 	uri,

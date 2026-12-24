@@ -32,7 +32,7 @@ const DESCRIPTION =
  * both fixes only add text and change no meaning under the target. `Idempotent`: a second call plans no edits.
  * No `ToolReplay`: a replayed first result would be wrong once the bundle changed.
  *
- * @public
+ * @internal
  */
 export const applyMigrationFixesTool = Tool.make("apply_migration_fixes", {
 	description: DESCRIPTION,
@@ -53,7 +53,7 @@ export const applyMigrationFixesTool = Tool.make("apply_migration_fixes", {
  * `files` entry, a failure while planning, and a failure while writing are `isError` failures: a write failure
  * names the files already written (nothing is rolled back), a planning failure says nothing was written.
  *
- * @public
+ * @internal
  */
 export const handleApplyMigrationFixes = (
 	projectRoot: string,

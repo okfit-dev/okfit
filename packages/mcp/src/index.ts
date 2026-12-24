@@ -2,17 +2,14 @@
  * Model Context Protocol server for okfit: nine tools (eight read-only, one that
  * writes the safe migration fixes) and the
  * bundle index plus one resource per concept, over an OKF bundle, spoken
- * over stdio.
+ * over stdio. This barrel holds the server as one layer, for an embedder, and
+ * the schemas of what its tools take and answer, for a client.
  *
  * @packageDocumentation
  */
 
 export { McpToolError, Remediation } from "./errors.js";
-export { ConceptRegistry, conceptRegistryLayer } from "./internal/conceptRegistry.js";
-export { BundlesResource } from "./resources/bundlesResource.js";
-export { ConceptResources } from "./resources/conceptResource.js";
-export { IndexResource } from "./resources/indexResource.js";
-export { ConceptSummary, toConceptSummary } from "./schema/ConceptSummary.js";
+export { ConceptSummary } from "./schema/ConceptSummary.js";
 export {
 	ApplyMigrationFixesParams,
 	ApplyMigrationFixesSuccess,
@@ -46,9 +43,5 @@ export {
 	ValidateBundleParams,
 } from "./schema/tools.js";
 export type { PlatformServices, ServerOptions } from "./server.js";
-export { SERVER_INSTRUCTIONS, ServerLayer } from "./server.js";
-export type { ToolServices } from "./toolkit.js";
-export { OkfitToolkit, ToolsLayer } from "./toolkit.js";
-export { applyMigrationFixesTool, handleApplyMigrationFixes } from "./tools/applyMigrationFixes.js";
-export { handleListBundles, listBundles } from "./tools/listBundles.js";
+export { ServerLayer } from "./server.js";
 export { MCP_VERSION } from "./version.js";

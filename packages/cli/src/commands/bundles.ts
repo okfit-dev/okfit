@@ -116,7 +116,7 @@ export interface Added {
  * (`null` with `--no-mount`). The engine's envelope is strict, so the extra keys live in this CLI-level document
  * instead of being added to it.
  *
- * @public
+ * @internal
  */
 export const BundlesAddEnvelope = Schema.Struct({
 	schema: Schema.Literal(1),
@@ -127,7 +127,7 @@ export const BundlesAddEnvelope = Schema.Struct({
 	error: Schema.optionalKey(Schema.Struct({ tag: Schema.String, message: Schema.String })),
 	exit_code: Schema.Literals([0, 1, 3, 64]),
 });
-/** @public */
+/** @internal */
 export type BundlesAddEnvelope = typeof BundlesAddEnvelope.Type;
 
 const addedDocument = (added: Added, mount: BundlesEnvelope | null): BundlesAddEnvelope => ({
@@ -337,7 +337,7 @@ const SHARED =
 /**
  * `okfit bundles mount [name...]`: makes each declared, managed checkout present.
  *
- * @public
+ * @internal
  */
 export const bundlesMountCommand = Command.make(
 	"mount",
@@ -353,7 +353,7 @@ export const bundlesMountCommand = Command.make(
 /**
  * `okfit bundles update [name...]`: fast-forwards each managed checkout.
  *
- * @public
+ * @internal
  */
 export const bundlesUpdateCommand = Command.make(
 	"update",
@@ -601,7 +601,7 @@ export const handleAdd = (input: {
  * `okfit bundles add <repo>`: declares a checkout in the project config (or, with `--local`, the git-ignored local
  * config) by a format-preserving edit, then mounts it.
  *
- * @public
+ * @internal
  */
 export const bundlesAddCommand = Command.make(
 	"add",
@@ -753,7 +753,7 @@ const handleSubmit = (input: {
  * `okfit bundles submit [name...]`: sends the finished edits of writable checkouts to their knowledge repositories as a
  * pull request (or a push, per the repository's `[contribute]`).
  *
- * @public
+ * @internal
  */
 export const bundlesSubmitCommand = Command.make(
 	"submit",
@@ -912,7 +912,7 @@ const handleSettle = (input: {
  * `okfit bundles settle [name...]`: brings the in-flight pull requests of writable checkouts up to date: lands the
  * merged ones, withdraws the closed ones, repairs conflicts and failed checks.
  *
- * @public
+ * @internal
  */
 export const bundlesSettleCommand = Command.make(
 	"settle",
@@ -928,7 +928,7 @@ export const bundlesSettleCommand = Command.make(
 /**
  * `okfit bundles [--fetch] [name...]`: where each declared checkout stands. With `add`, `mount`, `settle`, `submit` and `update` beneath it.
  *
- * @public
+ * @internal
  */
 export const bundlesCommand = Command.make(
 	"bundles",

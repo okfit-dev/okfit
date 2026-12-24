@@ -374,7 +374,7 @@ const dispatch = (
  * commands, computing edits against `documents`' open buffers. See the file
  * header for each command's argument shape, result and failure mapping.
  *
- * @public
+ * @internal
  */
 export const registerCommands = (
 	transport: LspTransportShape,

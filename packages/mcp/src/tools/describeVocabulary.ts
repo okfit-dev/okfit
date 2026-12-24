@@ -32,7 +32,7 @@ const DESCRIPTION =
  * the handler needs are captured once when `ToolsLayer` builds instead
  * (`toolkit.ts`), so the handler's own requirement channel is `never`.
  *
- * @public
+ * @internal
  */
 export const describeVocabulary = Tool.make("describe_vocabulary", {
 	description: DESCRIPTION,
@@ -142,7 +142,7 @@ const cleanVocabulary = (
 	};
 };
 
-/** @public */
+/** @internal */
 export const handleDescribeVocabulary = (projectRoot: string, params: DescribeVocabularyParams) =>
 	Effect.gen(function* () {
 		// The config and the set are enough: describing a bundle never loads it.

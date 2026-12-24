@@ -7,7 +7,7 @@ import { Flag } from "effect/cli";
  * `mustExist`: the handler stats it through `provideConfig` (K-1). Absolute
  * at parse time (K-50).
  *
- * @public
+ * @internal
  */
 export const rootFlag = Flag.Directory("root").pipe(
 	Flag.optional,

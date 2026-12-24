@@ -169,7 +169,7 @@ const idleFixes = (bundle: string, dryRun: boolean): BundleEntryFixes => ({
  * diagnostics, render per `--format` (K-18, K-20 to K-22), and set the exit
  * code without failing the Effect (K-7, K-8).
  *
- * @public
+ * @internal
  */
 export const validateCommand = Command.make(
 	"validate",

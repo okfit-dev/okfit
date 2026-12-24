@@ -191,7 +191,7 @@ const countsOf = (diagnostics: ReadonlyArray<RenderedDiagnostic>, concepts: numb
  *
  * The handler body is parameterised on `cwd` so tests can drive it against a temp project.
  *
- * @public
+ * @internal
  */
 export const initProgram = (input: InitInput, cwd: string) =>
 	Effect.gen(function* () {
@@ -629,7 +629,7 @@ export interface InitInput {
 	readonly addBundle: Option.Option<string>;
 }
 
-/** @public */
+/** @internal */
 export const initCommand = Command.make(
 	"init",
 	{

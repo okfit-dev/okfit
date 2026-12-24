@@ -39,7 +39,7 @@ const DESCRIPTION =
  * the handler needs are captured once when `ToolsLayer` builds instead
  * (`toolkit.ts`), so the handler's own requirement channel is `never`.
  *
- * @public
+ * @internal
  */
 export const staleReport = Tool.make("stale_report", {
 	description: DESCRIPTION,
@@ -95,7 +95,7 @@ const staleSet = (projectRoot: string, params: StaleReportParams, distribution: 
 		);
 	});
 
-/** @public */
+/** @internal */
 export const handleStaleReport = (projectRoot: string, params: StaleReportParams, distribution?: Distribution) =>
 	Effect.gen(function* () {
 		if (params.all === true) {

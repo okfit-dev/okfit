@@ -36,7 +36,7 @@ import { makeWindowEngine } from "./window.js";
  * feature that remembers a handle (a per-handle cache) starts again, and `registry.sessions` always answers the
  * current one.
  *
- * @public
+ * @internal
  */
 export interface SessionHandle {
 	/**
@@ -75,7 +75,7 @@ export interface SessionHandle {
  * `Failed` names the config file the failure is shown on when there is one, and the range in it when the parser gave one.
  * That is the file the failure is about, or the project's config file when the set it describes could not be built.
  *
- * @public
+ * @internal
  */
 export type SetResolution =
 	| { readonly _tag: "Resolved"; readonly set: BundleSet }
@@ -89,7 +89,7 @@ export type SetResolution =
 /**
  * Options for {@link SessionRegistryShape.sessionFor}.
  *
- * @public
+ * @internal
  */
 export interface SessionForOptions {
 	/** Answer a {@link SessionLookup} (set resolution outcome, bundle choice, changed sessions) rather than only the handle. */
@@ -99,7 +99,7 @@ export interface SessionForOptions {
 /**
  * What resolving the owning folder's set for one document path found.
  *
- * @public
+ * @internal
  */
 export interface SessionLookup {
 	readonly handle: Option.Option<SessionHandle>;
@@ -117,7 +117,7 @@ export interface SessionLookup {
 /**
  * What resolving a folder again came to: what it resolves to now, and the fresh handles that installed.
  *
- * @public
+ * @internal
  */
 export interface Refreshed {
 	readonly resolution: SetResolution;
@@ -130,7 +130,7 @@ export interface Refreshed {
  * eagerly; a session is installed the first time `sessionFor` (or `warm`) meets
  * a document or folder of it.
  *
- * @public
+ * @internal
  */
 export interface SessionRegistryShape {
 	/** Absolute paths; replaces the whole folder set. A bundle root no remaining folder resolves to is disposed. */
@@ -226,7 +226,7 @@ export interface SessionRegistryShape {
 /**
  * Service tag for {@link SessionRegistryShape}.
  *
- * @public
+ * @internal
  */
 export class SessionRegistry extends Context.Service<SessionRegistry, SessionRegistryShape>()(
 	"@okfit/lsp/SessionRegistry",
@@ -235,7 +235,7 @@ export class SessionRegistry extends Context.Service<SessionRegistry, SessionReg
 /**
  * Constructor options for {@link makeSessionRegistry}.
  *
- * @public
+ * @internal
  */
 export interface SessionRegistryOptions {
 	readonly delay: Duration.Input;
@@ -297,7 +297,7 @@ export interface SessionRegistryOptions {
 }
 
 /**
- * Every service {@link makeSessionRegistry} and the sessions it installs need.
+ * Every service the session registry and the sessions it installs need.
  *
  * @public
  */
@@ -550,7 +550,7 @@ const showsRejectionOf = (folder: string, resolution: SetResolution, file: strin
  * fiber) and `onDispose` (transport I/O) -- always runs after the transition that detached the entry, on exactly the
  * entry that transition removed.
  *
- * @public
+ * @internal
  */
 export const makeSessionRegistry = (
 	options: SessionRegistryOptions,

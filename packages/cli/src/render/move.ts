@@ -3,7 +3,7 @@ import { Doc } from "@effected/cli-kit";
 import type { LeftReason, LeftReference, OtherBundleEdits } from "@okfit/engine";
 import { oneLine } from "./text.js";
 
-/** `humanMoveDoc`'s input shape. @public */
+/** `humanMoveDoc`'s input shape. @internal */
 export interface MoveLines {
 	readonly from: string;
 	readonly to: string;
@@ -43,7 +43,7 @@ const fact = (text: string) => Doc.line(text, { wrap: false });
  * leaves drifted (a human re-verifies those that were verified; `sync` reports one whose integrity block it cannot edit),
  * and the next step.
  *
- * @public
+ * @internal
  */
 export const humanMoveDoc = (input: MoveLines): Document => {
 	const rewrote = input.dryRun ? "would rewrite" : "rewrote";

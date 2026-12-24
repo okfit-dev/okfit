@@ -102,7 +102,7 @@ export const agentRefusal = (
  * grants the working repository's profile code on this machine. The project's own `[profiles] allow_code = true` must already be
  * set; this never turns it on. Nothing is imported: the plan reads the manifests and the code modules as text.
  *
- * @public
+ * @internal
  */
 export const trustCommand = Command.make(
 	"trust",
@@ -245,7 +245,7 @@ export const trustCommand = Command.make(
  * `okfit untrust [--prune] [--all] [--root <dir>] [--format human|json]`: removes the working repository's grant (its profile
  * code is held again), every grant (`--all`), or the grants whose directory is gone (`--prune`).
  *
- * @public
+ * @internal
  */
 export const untrustCommand = Command.make(
 	"untrust",

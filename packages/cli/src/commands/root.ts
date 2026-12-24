@@ -31,7 +31,7 @@ import { verifyCommand } from "./verify.js";
  * validates or scaffolds, but widening the sentence for the orientation-
  * and attestation-only commands buys nothing (contract §4.2).
  *
- * @public
+ * @internal
  */
 export const rootCommand = Command.make("okfit", {}).pipe(
 	Command.withDescription("Open Knowledge Format (OKF) v0.3 tooling: validate and scaffold bundles."),

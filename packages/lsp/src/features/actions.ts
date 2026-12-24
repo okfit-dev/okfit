@@ -129,7 +129,7 @@ const intersects = (request: Range, block: Range): boolean =>
 /**
  * Options for {@link registerCodeActions}.
  *
- * @public
+ * @internal
  */
 export interface CodeActionOptions {
 	/**
@@ -149,7 +149,7 @@ export interface CodeActionOptions {
  * URI, a path outside every bundle root, or unparseable frontmatter all
  * answer `[]` -- never a hang. See the file header for the action set.
  *
- * @public
+ * @internal
  */
 export const registerCodeActions = (
 	transport: LspTransportShape,

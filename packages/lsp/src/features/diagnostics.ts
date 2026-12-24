@@ -29,7 +29,7 @@ import { UNPLACED, setReportFor } from "./setReport.js";
  * The diagnostics feature a server wires onto document sync and
  * `workspace/didChangeWatchedFiles`.
  *
- * @public
+ * @internal
  */
 export interface DiagnosticsFeature {
 	/** Updates the owning session's overlay and open-document memory, then schedules a revalidate; a document outside every bundle root is ignored. */
@@ -66,7 +66,7 @@ export interface DiagnosticsFeature {
  * The registry's scheduler callback: read now, revalidate, publish once per
  * document URI whose diagnostics changed.
  *
- * @public
+ * @internal
  */
 export type RevalidatePublisher = (handle: SessionHandle, tier: RevalidateTier) => Effect.Effect<void>;
 
@@ -75,7 +75,7 @@ export type RevalidatePublisher = (handle: SessionHandle, tier: RevalidateTier) 
  * `SessionRegistry` calls back into as `onRevalidate`, plus `clear` for its
  * `onDispose`.
  *
- * @public
+ * @internal
  */
 export interface DiagnosticsPublisher {
 	readonly publish: RevalidatePublisher;
@@ -100,7 +100,7 @@ export interface DiagnosticsPublisher {
  * What a publisher needs from the registry, built after it (the registry takes the publisher as a constructor option):
  * read lazily, so a publisher built without it validates what the window holds without resolving the folder first.
  *
- * @public
+ * @internal
  */
 export interface PublisherLinks {
 	/** The session registry, once built. */
@@ -129,7 +129,7 @@ export interface PublisherLinks {
  * Build it in the scope the registry is built in, before the registry: a full revalidate resolves its folder on a
  * fiber of that scope, and the scope then ends that fiber before it disposes of what the registry holds.
  *
- * @public
+ * @internal
  */
 export const makeRevalidatePublisher = (
 	transport: LspTransportShape,
@@ -407,7 +407,7 @@ interface OpenBuffer extends OpenDocument {
  * path shifts with the workspace folder set. A document no bundle holds is
  * given to `outside`, which publishes for one the project lints.
  *
- * @public
+ * @internal
  */
 export const makeDiagnosticsFeature = (
 	registry: SessionRegistryShape,

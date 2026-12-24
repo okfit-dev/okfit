@@ -41,7 +41,7 @@ const exporter = Otlp.layerFromConfig({
  * export the message and the stack trace, and the OTLP logger gets the redacted cause. The CLI's own stderr is
  * unchanged.
  *
- * @public
+ * @internal
  */
 export const layer: Layer.Layer<never> = TelemetryRedaction.layer(
 	exporter.pipe(

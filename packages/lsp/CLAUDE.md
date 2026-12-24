@@ -19,12 +19,13 @@ src/
                      build-time constant the bundler injects -- never a
                      package.json import
   errors.ts      -- LspError: the one failure a request handler may return
-  index.ts       -- public barrel for embedders: the transport seam, serve,
-                     the registry, the register* features, the diagnostics
-                     publisher and feature, SYMBOL_KIND_OBJECT and the
-                     convert helpers; implementation helpers (locate.ts,
-                     renderHover, documents.ts) are @internal and tests
-                     import them from their src/ paths
+  index.ts       -- public barrel: the transport seam and serve for an
+                     embedder, and the names and shapes of the okfit
+                     requests, notifications and commands for a client
+                     (__test__/index.test.ts pins it). The registry, the
+                     register* features, the publishers and the convert
+                     helpers are @internal; tests import them from their
+                     src/ paths
   internal/
     paths.ts       -- isUnder(root, path): whether path is root itself or
                       under it; holdingRoot and respellUnder: the spelling of a
@@ -85,7 +86,7 @@ src/
                        WorkspaceSymbol*, SymbolInformation, ...) plus the
                        numeric constant SYMBOL_KIND_OBJECT (19, SymbolKind.Object)
   session/
-    documents.ts    -- OpenDocument, OpenDocuments (@public: the read-only
+    documents.ts    -- OpenDocument, OpenDocuments (the read-only
                        get(path) view code actions and commands compute
                        edits against); DocumentMemoryShape,
                        makeDocumentMemory (@internal, not in the barrel): a
@@ -323,7 +324,7 @@ src/
                        executeCommand, RevalidateResult (see Commands below)
     inlayHints.ts   -- registerInlayHints(transport, registry, documents):
                        textDocument/inlayHint; the pure hintsFor(concept, now)
-                       (@public, tested without a harness) (see Inlay hints
+                       (tested without a harness) (see Inlay hints
                        below)
 ```
 
@@ -699,7 +700,7 @@ The action set, in order, after any migration quick fix:
   only when the client sent `textDocument.codeAction.disabledSupport: true`.
   `serve` reads it once in `onInitialize` into `capabilityBox` and passes
   `{ disabledSupport: () => capabilityBox.disabledSupport }` as
-  `registerCodeActions`'s `CodeActionOptions` (`@public`, barrel). With the
+  `registerCodeActions`'s `CodeActionOptions`. With the
   actor resolved, the `okfit.verify` kind offered and no Re-verify quick fix
   offered, an unknown status (`UnknownStatusCannotBeVerified`)
   or a `NotCurrent` failure from `verifiedTextEdits` (stable) or
@@ -835,7 +836,7 @@ unloaded bundle, a non-`file:` URI, or a path outside every bundle root all
 answer `[]`, never a hang.
 
 Up to two hints per concept, both computed by the pure `hintsFor(concept,
-now)` (`@public`, exported from the barrel, tested with no harness) before
+now)` (tested with no harness) before
 either is positioned against a document:
 
 - A trust/staleness hint, labeled `unverified`, `machine-confirmed`, or

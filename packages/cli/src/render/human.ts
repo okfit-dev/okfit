@@ -4,7 +4,7 @@ import type { RenderedDiagnostic } from "@okfit/engine";
 import { sort } from "@okfit/engine";
 import { Option } from "effect";
 
-/** The counts the summary line reports. @public */
+/** The counts the summary line reports. @internal */
 export interface Counts {
 	readonly errors: number;
 	readonly warnings: number;
@@ -17,7 +17,7 @@ export interface Counts {
  * a subset of its token names, and it is the identity when colour is `none`
  * (#217 retired this module's hand-rolled ANSI table onto the theme).
  *
- * @public
+ * @internal
  */
 export type SeverityPaint = (severity: RenderedDiagnostic["severity"], text: string) => string;
 
@@ -30,7 +30,7 @@ export type SeverityPaint = (severity: RenderedDiagnostic["severity"], text: str
  * one-based. Colour, when a `paint` is given, wraps ONLY the severity word
  * (K-19) — never the code, the path, or the message.
  *
- * @public
+ * @internal
  */
 export const line = (diagnostic: RenderedDiagnostic, options?: { readonly paint?: SeverityPaint }): string => {
 	const file = diagnostic.file === "" ? "(bundle)" : diagnostic.file;
@@ -45,14 +45,14 @@ export const line = (diagnostic: RenderedDiagnostic, options?: { readonly paint?
  * `sort` then `line` over the whole set: the exact stdout body of
  * `--format human`, one array element per stdout line.
  *
- * @public
+ * @internal
  */
 export const human = (
 	diagnostics: ReadonlyArray<RenderedDiagnostic>,
 	options?: { readonly paint?: SeverityPaint },
 ): ReadonlyArray<string> => sort(diagnostics).map((d) => line(d, options));
 
-/** Where a diagnostic's file lives, so `humanDoc` can link and annotate it. @public */
+/** Where a diagnostic's file lives, so `humanDoc` can link and annotate it. @internal */
 export interface HumanDocOptions {
 	/** Absolute bundle root: file links (OSC 8, `vscode://`) resolve against it. Omit for no file links. */
 	readonly root?: string;
@@ -71,7 +71,7 @@ export interface HumanDocOptions {
  * it through `..`), where an annotation can name no file. The result is always
  * a forward-slash (POSIX) path, as GitHub expects, whichever platform the paths were spelled for.
  *
- * @public
+ * @internal
  */
 export const annotationDir = (cwd: string, bundleRoot: string, workspace: string | undefined): string | null =>
 	Option.getOrNull(CliPath.relative(workspace ?? cwd, bundleRoot, { climb: 0 }));
@@ -85,7 +85,7 @@ const LEVEL = { error: "error", warning: "warning", info: "notice" } as const;
  * annotation block that only `Render.githubLog` writes. Plain output is
  * byte-identical to `human(...).join("\n")`.
  *
- * @public
+ * @internal
  */
 export const humanDoc = (diagnostics: ReadonlyArray<RenderedDiagnostic>, options?: HumanDocOptions): Document =>
 	sort(diagnostics).flatMap((d) => {
@@ -124,7 +124,7 @@ export const humanDoc = (diagnostics: ReadonlyArray<RenderedDiagnostic>, options
  * pre-rendered by the caller: relative to cwd when under it, absolute
  * otherwise (K-51).
  *
- * @public
+ * @internal
  */
 export const summary = (counts: Counts, root: string): string =>
 	`${counts.errors} errors, ${counts.warnings} warnings, ${counts.info} info in ${counts.concepts} concepts (${root})`;

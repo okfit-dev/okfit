@@ -66,7 +66,7 @@ const layer = TelemetryRedaction.layer(Layer.mergeAll(exporterOrOff, TraceLevel.
  * would swap the server's logger for that default set. With `serverLoggers` installed beneath the layer, the set is
  * the server's logger and the OTLP one.
  *
- * @public
+ * @internal
  */
 export const telemetry = ProcessTelemetry.make({
 	layer,

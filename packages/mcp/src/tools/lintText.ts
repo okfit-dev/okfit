@@ -24,7 +24,7 @@ import {
 const DESCRIPTION =
 	"Judges a Markdown text by the project's markdown rules and returns the findings, without writing or reading a file: check a README, a comment or a concept's body before you write it. path says which file it is meant for, which picks the rules, levels and overrides. Only markdown/* and hard-wrapped-paragraph run: no front matter, link or secret check. rules_on 0 means nothing was judged.";
 
-/** @public */
+/** @internal */
 export const lintText = Tool.make("lint_text", {
 	description: DESCRIPTION,
 	parameters: Params,
@@ -69,7 +69,7 @@ const placeOf = ({ code, range }: Diagnostic): string => `${code} ${range?.offse
  * A message can quote the text. When the text holds a secret, each message is taken from a run over the text with the
  * secret crossed out, and a finding that run does not have says only its code.
  *
- * @public
+ * @internal
  */
 export const handleLintText = (projectRoot: string, params: LintTextParams) =>
 	Effect.gen(function* () {

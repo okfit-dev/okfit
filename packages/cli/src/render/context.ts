@@ -276,7 +276,7 @@ const rejectedConfigLines = (envelope: ContextEnvelope): ReadonlyArray<string> =
  * profile — never for the `"none"` or no-config cases, where a `null`
  * `profile` is expected, not an error.
  *
- * @public
+ * @internal
  */
 export const humanContext = (
 	envelope: ContextEnvelope,

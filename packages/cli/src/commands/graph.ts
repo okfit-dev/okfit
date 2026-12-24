@@ -52,7 +52,7 @@ const formatFlag = CliFormat.flag<"json", Record<never, never>, "mermaid" | "dot
  * envelope; a `mermaid`/`dot` failure renders the usual way through
  * `bin.ts`'s `CliRuntime.reportFailures` and carries no stdout envelope.
  *
- * @public
+ * @internal
  */
 export const graphCommand = Command.make(
 	"graph",
