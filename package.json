@@ -27,6 +27,7 @@
 		"ci:test": "CI=\"true\" tsx lib/scripts/test-builds.ts fast && CI=\"true\" OKFIT_TEST_TIER=fast vitest run --passWithNoTests",
 		"ci:test:e2e": "CI=\"true\" tsx lib/scripts/test-builds.ts e2e && CI=\"true\" OKFIT_TEST_TIER=e2e vitest run --passWithNoTests",
 		"ci:test:release": "CI=\"true\" tsx lib/scripts/test-builds.ts release && CI=\"true\" OKFIT_TEST_TIER=release vitest run --passWithNoTests",
+		"ci:version": "savvy changeset version",
 		"claude": "NODE_OPTIONS= claude --plugin-dir plugin/builds/claude",
 		"lint": "biome check --max-diagnostics=none",
 		"lint:fix": "biome check --write --max-diagnostics=none",

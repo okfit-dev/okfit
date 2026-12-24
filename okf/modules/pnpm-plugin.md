@@ -10,10 +10,10 @@ tags:
   - release
 generated:
   by: okfit/claude-code
-  at: 2026-12-01T17:38:38Z
+  at: 2026-12-24T00:31:17Z
 x-okfit-integrity:
   generated:
-    body: 06a91e24ad2ed02b
+    body: 7ad7f7f82caac7e5
 ---
 
 # pnpm Plugin
@@ -62,9 +62,16 @@ rewrite bump it, an endless release loop.
   entries against the next release versions the pending changesets imply.
 - `.husky/pre-push` builds the plugin and runs `sync --local`: membership
   only, offline.
-- `.github/workflows/catalog-sync.yml` runs on the `changeset-release/main`
-  PR, syncs on evaluated drift, and commits the fix to `main` through
-  `createCommitOnBranch` as the App, which must be on `main`'s ruleset bypass
-  list.
+- The catalog sync lands in the release commit, never as a commit on `main`.
+
+The savvy-web Silk App makes the release pull request. On each push to `main`
+that holds changesets, its Release run does `pnpm run catalog:sync`, then
+`pnpm run ci:version` (`savvy changeset version`), and uploads the files that
+changed. The App commits them as one signed commit on `changeset-release/main`
+and opens or updates the pull request. Besides deleting changesets, a release
+may change only `package.json`, `CHANGELOG.md`, this package's
+`lib/configs/pnpm-config.plugin.ts` and the two built `plugin.json` files;
+any other change refuses the release. Publishing after the merge is not built
+yet.
 
 `pnpm pnpm:up` and `pnpm pnpm:export` are user-run only.

@@ -8,7 +8,7 @@ A published pnpm **config dependency** (not a library): it serves `catalog:okfit
 - `src/pnpmfile.ts` (shipped as the loose `pnpmfile.mjs`) re-exports the generated hooks; `src/index.ts` exports the declared catalogs. Both import `rolldown-pnpm-config/virtual/*`, which `bundleNodeModules = true` inlines: pnpm installs a config dependency without its dependencies, so nothing is declared as a dependency.
 - The config's `sync` block drives `rolldown-pnpm-config sync`: catalog `okfit`, members `@okfit/*`, commit scope `pnpm-plugin-okfit`, no breaking-floor pass. This package's `catalog:sync` / `catalog:check` scripts run it, and the root aliases filter to them.
 - `sync --local` is the push-time gate in `.husky/pre-push`, run after it builds this package: membership only (there are no npm catalogs). Call it directly: `pnpm catalog:check --local` becomes `sync --check --local`, a usage error (exit 64).
-- `.github/workflows/catalog-sync.yml` runs `sync --check --format json` on the `changeset-release/main` PR, branches on the report's `evaluated` and drift, syncs, and commits a signed fix to `main` as the App.
+- The Silk App's release run calls the root `catalog:sync`, then `ci:version`, so the synced catalog lands in the release commit, never as a commit on `main`.
 
 ## Rules
 

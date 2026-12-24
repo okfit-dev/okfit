@@ -25,6 +25,9 @@
 * Updated VS Code Extension
 * Updated Engine
 * Updated okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale
+* Updated Publish the VS Code extension
+* Updated Tests run in tiers chosen by file name and three named lists, and e2e children run built siblings
+* Updated pnpm Plugin
 
 ## 2026-12-23
 

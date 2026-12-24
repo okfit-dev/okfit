@@ -37,7 +37,7 @@ sources:
     title: "ci: run CLI e2e tests in their own job against a built CLI instead of tsx spawns"
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T07:57:54Z
+  at: 2026-12-24T00:31:17Z
 verified:
   - by: human:spencer
     at: 2026-12-10T03:07:45Z
@@ -53,7 +53,7 @@ verified:
     at: 2026-12-23T18:30:05Z
 x-okfit-integrity:
   generated:
-    body: 5c3fbc572f494bb2
+    body: 85bf27c01432908d
   verified:
     by: human:spencer
     at: 2026-12-23T18:30:05Z
@@ -153,8 +153,8 @@ never a test; a listed file that no longer exists fails
 (`changeset-release/main`) and on dispatch, and reports as skipped on other pull
 requests; the bot does not run it yet.[^tier-workflow] The old release
 workflow (`release.yml`), which ran its own serial validation as well, is gone:
-the bot replaces it, and until the bot opens the release pull request and
-publishes, this repository has no workflow that releases.[^bot-lanes]
+the bot replaces it.[^bot-lanes] The Silk App makes the release pull request
+([pnpm Plugin](../modules/pnpm-plugin.md#catalog-sync)).
 
 **Each tier builds only what it reads.** `lib/scripts/test-builds.ts` names the
 packages: `fast` builds what its non-e2e tests read from `dist` (the engine, for
