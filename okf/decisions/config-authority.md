@@ -21,13 +21,15 @@ x-okfit-integrity:
     body: f47302430f25e8d0
   verified:
     by: human:spencer
-    at: 2026-12-23T18:30:05Z
-    content: 96dea0e5cf0692f0
+    at: 2026-12-24T02:21:58Z
+    content: 51b0117873119a66
 verified:
   - by: human:spencer
     at: 2026-12-23T07:54:14Z
   - by: human:spencer
     at: 2026-12-23T18:30:05Z
+  - by: human:spencer
+    at: 2026-12-24T02:21:58Z
 ---
 
 # A bundle's own config governs validation and the consumer's governs presence, location, access and context

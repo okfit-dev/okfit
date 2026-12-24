@@ -17,8 +17,8 @@ x-okfit-integrity:
     body: e3bbd75a46b2a013
   verified:
     by: human:spencer
-    at: 2026-11-28T01:57:32Z
-    content: 5da9e424ce2df240
+    at: 2026-12-24T02:21:58Z
+    content: e775e83267415b1b
 verified:
   - by: human:spencer
     at: 2026-10-25T18:29:21Z
@@ -32,6 +32,8 @@ verified:
     at: 2026-11-26T03:32:37Z
   - by: human:spencer
     at: 2026-11-28T01:57:32Z
+  - by: human:spencer
+    at: 2026-12-24T02:21:58Z
 ---
 
 # A verification is bound to the content it covered

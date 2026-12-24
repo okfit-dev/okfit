@@ -28,6 +28,11 @@
 * Updated Publish the VS Code extension
 * Updated Tests run in tiers chosen by file name and three named lists, and e2e children run built siblings
 * Updated pnpm Plugin
+* Updated A reference to another bundle or to code is name:path, declared per bundle, with four outcomes
+* Updated A verification is bound to the content it covered
+* Updated An unknown status is not current knowledge
+* Updated Exit codes are a fixed six-value total order
+* Updated stale --verify rolls stale_after forward, and plain verify never does
 
 ## 2026-12-23
 

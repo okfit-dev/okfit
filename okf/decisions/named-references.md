@@ -29,11 +29,13 @@ x-okfit-integrity:
     body: 1e9f374a75900af7
   verified:
     by: human:spencer
-    at: 2026-12-23T07:54:14Z
-    content: cb1bbb669294e9de
+    at: 2026-12-24T02:21:58Z
+    content: 70df94b90aa3a55e
 verified:
   - by: human:spencer
     at: 2026-12-23T07:54:14Z
+  - by: human:spencer
+    at: 2026-12-24T02:21:58Z
 ---
 
 # A reference to another bundle or to code is name:path, declared per bundle, with four outcomes

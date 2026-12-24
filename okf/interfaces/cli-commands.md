@@ -77,13 +77,15 @@ verified:
     at: 2026-12-23T20:32:26Z
   - by: human:spencer
     at: 2026-12-23T22:36:54Z
+  - by: human:spencer
+    at: 2026-12-24T02:21:58Z
 x-okfit-integrity:
   generated:
     body: 4b167138f2dc5bfe
   verified:
     by: human:spencer
-    at: 2026-12-23T22:36:54Z
-    content: 0468e01c0248556d
+    at: 2026-12-24T02:21:58Z
+    content: 86960b5e442d78f4
 ---
 
 # okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale, mv, bundles, new, trust, untrust
