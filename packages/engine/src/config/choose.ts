@@ -62,11 +62,12 @@ export type BundlePathChoice =
 	/** No bundle root of the set contains the path; `present` names the present bundles in set order. */
 	| { readonly _tag: "Outside"; readonly present: ReadonlyArray<string> };
 
-/** `absolutePath` spelled under `entry.root` when `root` or `realRoot` contains it, else `undefined`. */
+/** `absolutePath` spelled under `entry.root` when `root`, `realRoot` or `spelledRoot` contains it, else `undefined`. */
 const respell = (entry: BundleEntry, absolutePath: string, path: Path.Path): string | undefined => {
 	if (withinRoot(entry.root, absolutePath, path)) return absolutePath;
-	if (entry.realRoot !== undefined && withinRoot(entry.realRoot, absolutePath, path)) {
-		const rel = path.relative(entry.realRoot, absolutePath);
+	for (const root of [entry.realRoot, entry.spelledRoot]) {
+		if (root === undefined || !withinRoot(root, absolutePath, path)) continue;
+		const rel = path.relative(root, absolutePath);
 		return rel === "" ? entry.root : path.join(entry.root, rel);
 	}
 	return undefined;

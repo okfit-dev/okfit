@@ -223,8 +223,8 @@ export const privateNameFindings = (
 			Effect.gen(function* () {
 				const file = target.endsWith(".md") ? target : `${target}.md`;
 				for (const entry of privates) {
-					if (withinRoot(entry.root, file, path))
-						return (yield* isConcept(entry.root, posix(path.relative(entry.root, file)))) ? entry : undefined;
+					const root = [entry.root, entry.spelledRoot].find((one) => one !== undefined && withinRoot(one, file, path));
+					if (root !== undefined) return (yield* isConcept(root, posix(path.relative(root, file)))) ? entry : undefined;
 				}
 				// A bundle reached through a link in the project: only a path the project itself holds is resolved.
 				if (!withinRoot(projectRoot, file, path)) return undefined;

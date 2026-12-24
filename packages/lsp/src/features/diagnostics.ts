@@ -430,7 +430,7 @@ export const makeDiagnosticsFeature = (
 				yield* outside?.forget(at) ?? Effect.void;
 				const { bundleRoot, entry, session } = owner.value;
 				// One file, one key: a document reached through a link is kept under the bundle root's spelling.
-				const path = respellUnder(bundleRoot, entry.realRoot, at);
+				const path = respellUnder(entry, at);
 				yield* buffer.home === undefined
 					? session.open(path, buffer.text, buffer.version)
 					: session.change(path, buffer.text, buffer.version);
@@ -469,7 +469,7 @@ export const makeDiagnosticsFeature = (
 					open.delete(event.path);
 					yield* outside?.forget(event.path) ?? Effect.void;
 					if (Option.isSome(owner)) {
-						const path = respellUnder(owner.value.bundleRoot, owner.value.entry.realRoot, event.path);
+						const path = respellUnder(owner.value.entry, event.path);
 						yield* owner.value.session.close(path);
 						yield* documents.forget(path);
 					}

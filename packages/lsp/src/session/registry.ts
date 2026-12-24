@@ -18,7 +18,7 @@ import type { Duration } from "effect";
 import { Context, Effect, Equal, Exit, FileSystem, Option, Path, Ref, Scope } from "effect";
 import type { Digest } from "effect/crypto";
 import { logLine } from "../internal/logLine.js";
-import { isConfigFileName, isUnder } from "../internal/paths.js";
+import { holdingRoot, isConfigFileName, isUnder } from "../internal/paths.js";
 import type { Scheduler } from "./scheduler.js";
 import { makeScheduler } from "./scheduler.js";
 import type { Seen, Serving } from "./serving.js";
@@ -300,6 +300,7 @@ const fingerprint = ({ entry, own }: Seen): string =>
 		entry.name,
 		entry.root,
 		entry.realRoot ?? null,
+		entry.spelledRoot ?? null,
 		entry.projectRoot,
 		entry.configPath ?? null,
 		entry.access,
@@ -781,10 +782,7 @@ export const makeSessionRegistry = (
 				// deepest root.
 				const holding = [...current.roots.values()]
 					.map((entry) => entry.handle)
-					.filter(
-						({ bundleRoot, entry }) =>
-							isUnder(bundleRoot, path) || (entry.realRoot !== undefined && isUnder(entry.realRoot, path)),
-					)
+					.filter(({ entry }) => holdingRoot(entry, path) !== undefined)
 					.sort(
 						(a, b) =>
 							Number(b.access === "read") - Number(a.access === "read") || b.bundleRoot.length - a.bundleRoot.length,

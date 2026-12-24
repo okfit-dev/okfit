@@ -17,7 +17,7 @@ import { lintProfileOf } from "../profiles/load.js";
 import type { ProfileResolver } from "../profiles/resolver.js";
 import { untrustedLine } from "../render/plainLine.js";
 import type { SecretsPolicy } from "../secrets/policy.js";
-import { realOrAbsent, withinRoot } from "../validate/repository.js";
+import { diskSpelling, realOrAbsent, withinRoot } from "../validate/repository.js";
 import type { Boundary, BoundaryAnchor, KnownCheckout } from "./boundary.js";
 import { escapeText, resolveBoundary } from "./boundary.js";
 import type { ConfigSourceInfo } from "./local.js";
@@ -83,6 +83,11 @@ export interface BundleEntry {
 	readonly root: string;
 	/** The root's real path as the boundary rule placed it; absent when the root does not exist or was refused. */
 	readonly realRoot?: string;
+	/**
+	 * The root with each name below the project root spelled as its directory lists it; present only when that is another
+	 * spelling than `root`'s, on a disk that finds a name in any case or Unicode form. What git and an editor name its files by.
+	 */
+	readonly spelledRoot?: string;
 	/** The consumer's root for the `[bundle]` bundle; the bundle's config directory otherwise. */
 	readonly projectRoot: string;
 	/** `DEFAULTS < profile < the bundle's governing file`. */
@@ -144,6 +149,8 @@ export interface CheckoutEntry {
 	 * the link that refused it was touched).
 	 */
 	readonly real?: string;
+	/** `path` as the disk spells it when that is another spelling: see {@link BundleEntry.spelledRoot}. */
+	readonly spelledPath?: string;
 	readonly kind: "submodule" | "clone" | "path";
 	/**
 	 * The keys the git-ignored local config file itself wrote on this checkout (`kind`, `path`, `repo`, `branch`, ...);
@@ -1746,6 +1753,16 @@ export const resolveBundleSetWith = (
 		);
 		const repo = yield* ownRepository(resolved, needsOwnRepository);
 
+		const spelled = yield* diskSpelling(projectRoot);
+		const rootsOf = (draft: Draft) =>
+			Effect.map(
+				Option.isSome(draft.blocked) || Option.isNone(draft.real) ? Effect.succeed(undefined) : spelled(draft.root),
+				(spelledRoot) => ({
+					root: draft.root,
+					...(Option.isSome(draft.real) ? { realRoot: draft.real.value } : {}),
+					...(spelledRoot === undefined ? {} : { spelledRoot }),
+				}),
+			);
 		const bundles: Array<BundleEntry> = [];
 		let ownEntry: BundleEntry | undefined;
 		// A bundle in no declared checkout is the project's own unless a repository of its own holds it, as for its code.
@@ -1766,8 +1783,7 @@ export const resolveBundleSetWith = (
 				const standing = yield* standingIn(draft);
 				ownEntry = {
 					name: draft.name,
-					root: draft.root,
-					...(Option.isSome(draft.real) ? { realRoot: draft.real.value } : {}),
+					...(yield* rootsOf(draft)),
 					projectRoot,
 					config: resolved.config,
 					profile: resolved.profile,
@@ -1808,8 +1824,7 @@ export const resolveBundleSetWith = (
 			if (governing === undefined) continue;
 			bundles.push({
 				name: draft.name,
-				root: draft.root,
-				...(Option.isSome(draft.real) ? { realRoot: draft.real.value } : {}),
+				...(yield* rootsOf(draft)),
 				projectRoot: draft.root,
 				config: governing.config,
 				profile: governing.profile,
@@ -1837,10 +1852,17 @@ export const resolveBundleSetWith = (
 			repo,
 			bundles,
 			own: Option.fromNullishOr(ownEntry),
-			checkouts: checkouts.map((entry) => {
-				const problem = problems.get(entry.name);
-				return problem === undefined ? entry : { ...entry, bundlesProblem: problem };
-			}),
+			checkouts: yield* Effect.forEach(checkouts, (entry) =>
+				Effect.gen(function* () {
+					const problem = problems.get(entry.name);
+					const spelledPath = entry.state === "present" ? yield* spelled(entry.path) : undefined;
+					return {
+						...entry,
+						...(spelledPath === undefined ? {} : { spelledPath }),
+						...(problem === undefined ? {} : { bundlesProblem: problem }),
+					};
+				}),
+			),
 			config: consumerConfig,
 			sources: resolved.sources,
 			issues,
