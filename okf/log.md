@@ -1,5 +1,11 @@
 # Log
 
+## 2026-12-24
+
+* Updated Publish the VS Code extension
+* Updated Tests run in tiers chosen by file name and three named lists, and e2e children run built siblings
+* Updated pnpm Plugin
+
 ## 2026-12-23
 
 * Updated A profile resolves from a path or a package, inside the repository that names it

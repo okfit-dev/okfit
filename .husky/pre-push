@@ -13,7 +13,7 @@ in_ci() { [ -n "$CI" ] || [ -n "$GITHUB_ACTIONS" ]; }
 # publishable @okfit/* package is in the okfit catalog. It calls the CLI
 # directly: `catalog:check --local` would be `sync --check --local`, a usage
 # error. Version drift is deliberately NOT checked here: a branch with a
-# changeset is always "behind" until the release PR's Catalog Sync job runs.
+# changeset is always "behind" until the release run syncs the catalog.
 if ! in_ci; then
 	if ! (cd "$ROOT" && pnpm exec turbo run build --filter=@okfit/pnpm-plugin-okfit --output-logs=errors-only >/dev/null 2>&1); then
 		echo "pnpm-plugin-okfit: the build failed - push blocked." >&2

@@ -9,10 +9,10 @@ tags:
   - ci
 generated:
   by: okfit/claude-code
-  at: 2026-09-23T18:05:30Z
+  at: 2026-12-24T00:31:17Z
 x-okfit-integrity:
   generated:
-    body: 5b7b7c07074e6c79
+    body: 8d5002b54275de09
 ---
 
 # Publish the VS Code extension
@@ -26,9 +26,10 @@ A merged changeset for `@okfit/vscode-extension` produces the tag
 
 ## Steps
 
-1. Merge the release PR that changesets opened. The release action tags
-   `@okfit/vscode-extension@X.Y.Z` and publishes the GitHub release, which
-   fires the workflow.
+1. Merge the release pull request. A published GitHub release tagged
+   `@okfit/vscode-extension@X.Y.Z` fires the workflow; for what happens
+   after the merge today, see
+   [pnpm Plugin](../modules/pnpm-plugin.md#catalog-sync).
 2. Watch the `VS Code Marketplace` workflow run in the Actions tab. It
    asserts the tag matches `vscode/package.json`'s `version`
    (`lib/assert-version.sh`), builds `@okfit/lsp` and the extension,
