@@ -506,6 +506,14 @@ export const LintTable = Schema.Struct({
 			default: "warn",
 		}),
 	),
+	hard_wrapped_paragraph: Schema.optionalKey(
+		LintLevel.annotate({
+			title: "hard-wrapped-paragraph",
+			description:
+				'A paragraph or list item is written over several source lines that its reader sees as one. Any Markdown file is judged, a concept or not, and the files `[markdown] files` names too. `okfit lint --fix` joins the lines where that leaves the rendered text as it is. It says nothing of how long a line is. Default "off".',
+			default: "off",
+		}),
+	),
 	override_unmatched: Schema.optionalKey(
 		LintLevel.annotate({
 			title: "override-unmatched",
@@ -585,6 +593,7 @@ export const PROFILE_MAY_DEFAULT: Readonly<Record<LintKey, boolean>> = Object.fr
 	shape_section_duplicate: true,
 	shape_lead_missing: true,
 	shape_section_words: true,
+	hard_wrapped_paragraph: true,
 	// Trust and provenance: who verified what, and what the stamps say.
 	require_verified_unmet: false,
 	verified_before_change: false,

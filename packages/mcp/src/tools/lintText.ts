@@ -21,7 +21,7 @@ import {
 } from "../schema/tools.js";
 
 const DESCRIPTION =
-	"Judges a Markdown text by the project's markdown rules and returns the findings, without writing or reading a file: check a README, a comment or a concept's body before you write it. path says which file it is meant for, which picks the rules, levels and overrides. Only markdown/* rules run: no front matter, link or secret check. rules_on 0 means nothing was judged.";
+	"Judges a Markdown text by the project's markdown rules and returns the findings, without writing or reading a file: check a README, a comment or a concept's body before you write it. path says which file it is meant for, which picks the rules, levels and overrides. Only markdown/* and hard-wrapped-paragraph run: no front matter, link or secret check. rules_on 0 means nothing was judged.";
 
 /** @public */
 export const lintText = Tool.make("lint_text", {

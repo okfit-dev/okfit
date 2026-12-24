@@ -51,6 +51,7 @@
 		"@effected/yaml": "catalog:effected",
 		"@types/node": "catalog:effected",
 		"effect": "catalog:effected",
+		"markdown-it": "^15.0.3",
 		"typescript": "catalog:effected",
 		"vitest": "catalog:vitest"
 	},

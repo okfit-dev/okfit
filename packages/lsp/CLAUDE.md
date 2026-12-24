@@ -407,7 +407,7 @@ Tests live in `__test__/`, never in `src/`; see `__test__/CLAUDE.md`.
   bundle root and publishes nothing; a root the window holds no inputs for
   (`Unknown`) publishes nothing.
 - A document outside every bundle root that the project's `[markdown] files` names publishes its
-  `markdown/*` findings while it is open, and `[]` once closed. A listing that fails logs a warning and publishes nothing.
+  `markdown/*` and `hard-wrapped-paragraph` findings while it is open, and `[]` once closed. A listing that fails logs a warning and publishes nothing.
 - A non-`file:` URI (`untitled:`, ...) is ignored. So is any other document outside
   every bundle root (a `README.md` the config does not name, or any file while no
   folder is open); a folder added later serves the next event for it.

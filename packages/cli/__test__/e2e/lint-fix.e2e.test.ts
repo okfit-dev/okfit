@@ -146,6 +146,35 @@ describe("okfit lint --fix", () => {
 		}),
 	);
 
+	it.effect("joins hard-wrapped paragraphs once the config asks for it, in a bundle and outside", () =>
+		Effect.gen(function* () {
+			const wrapped = "One\ntwo  \nthree\nfour.";
+			const joined = "One two  \nthree four.";
+			const project = {
+				...PROJECT,
+				"okf/a.md": page(wrapped),
+				"okf/b.md": page("Fine."),
+				"README.md": `# Readme\n\n${wrapped}\n`,
+			};
+			const { run, read } = yield* inSandbox(project);
+			assert.notInclude((yield* run()).stdout, "hard-wrapped-paragraph");
+			const on = CONFIG.replace("[lint]\n", '[lint]\nhard_wrapped_paragraph = "error"\n');
+			const asking = yield* inSandbox({
+				...project,
+				".config/okfit.toml": `${on}\n[markdown]\nfiles = ["README.md"]\n`,
+			});
+			const dry = yield* asking.run("--fix", "--dry-run", "--code", "hard-wrapped-paragraph");
+			assert.include(dry.stdout, "a.md: hard-wrapped-paragraph");
+			assert.include(dry.stdout, "README.md: hard-wrapped-paragraph");
+			assert.strictEqual(dry.exitCode, 1);
+			const fixed = yield* asking.run("--fix");
+			assert.strictEqual(fixed.exitCode, 0, fixed.stdout + fixed.stderr);
+			assert.strictEqual(yield* asking.read("okf/a.md"), page(joined));
+			assert.strictEqual(yield* asking.read("README.md"), `# Readme\n\n${joined}\n`);
+			assert.strictEqual(yield* read("okf/a.md"), page(wrapped));
+		}),
+	);
+
 	it.effect("names a verified concept its edit makes drift, and leaves its verification as it is", () =>
 		Effect.gen(function* () {
 			const sandbox = yield* Effect.promise(() => makeSandbox());

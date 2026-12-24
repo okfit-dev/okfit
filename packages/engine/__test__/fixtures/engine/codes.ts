@@ -90,6 +90,7 @@ const BUNDLE_PROJECT = [
 	'missing_index = "info"',
 	'actor_prefix_unknown = "warn"',
 	'legacy_timestamp = "warn"',
+	'hard_wrapped_paragraph = "info"',
 	"",
 	"[types.Note]",
 	"",
@@ -129,8 +130,6 @@ export const BUNDLE_TREE: CodesProject = {
 		"okf/index.md": '---\nokf_version: "0.3"\ntitle: 5\n---\n\n# Index\n',
 		// log-frontmatter: a log with frontmatter.
 		"okf/log.md": "---\ntitle: Log\n---\n\n# Log\n",
-		// Listed in `non_concepts`: silent.
-		"okf/README.md": "# Readme\n",
 		// frontmatter-missing and non-concept-unlisted; type-missing and non-concept-unlisted.
 		"okf/nofront.md": "# No frontmatter\n\nNot a concept.\n",
 		"okf/notype.md": "---\ntitle: No type\n---\n\n# No type\n",
@@ -175,6 +174,9 @@ export const BUNDLE_TREE: CodesProject = {
 		"okf/no-status-b.md": concept("Note", ""),
 		// legacy-timestamp.
 		"okf/legacy.md": note("timestamp: 2026-09-02T00:00:00Z\n"),
+		// hard-wrapped-paragraph: in a concept and in a file that `non_concepts` lists, which is silent otherwise.
+		"okf/wrapped.md": note("", "One paragraph\nover two lines."),
+		"okf/README.md": "# Readme\n\nAnother paragraph\nover two lines.\n",
 		// family-invalid: okfit's own integrity family is not a mapping.
 		"okf/family.md": note("x-okfit-integrity: nope\n"),
 		// entry-ignored: a source with no resource; value-malformed: a tag that is not a string.

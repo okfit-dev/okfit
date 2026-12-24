@@ -280,6 +280,7 @@ describe("okfitConfigDocumentFields", () => {
 				["shape_section_duplicate", "shape-section-duplicate"],
 				["shape_lead_missing", "shape-lead-missing"],
 				["shape_section_words", "shape-section-words"],
+				["hard_wrapped_paragraph", "hard-wrapped-paragraph"],
 				["override_unmatched", "override-unmatched"],
 				["suppression_unused", "suppression-unused"],
 				["suppression_invalid", "suppression-invalid"],

@@ -60,6 +60,7 @@
  "shape-section-duplicate": "warning",
  "shape-lead-missing": "warning",
  "shape-section-words": "warning",
+ "hard-wrapped-paragraph": "off",
  "override-unmatched": "warning",
 	"suppression-invalid": "warning",
 	"suppression-unused": "warning",

@@ -59,7 +59,7 @@ export type RepositoryLinter = (
 
 /**
  * Judges Markdown texts that lie in no bundle by the project's config: each check that is for any document (the
- * `markdown/*` rules) at the levels, settings and overrides the config gives the path as a file of kind `file`, less what
+ * `markdown/*` rules and `hard-wrapped-paragraph`) at the levels, settings and overrides the config gives the path as a file of kind `file`, less what
  * the text's own `okfit-disable` comments suppress, with the findings about those comments.
  *
  * @remarks
@@ -95,7 +95,7 @@ export interface TextLinter {
 /**
  * {@link repositoryLinter} for a text in hand that is no open file: as a file outside the bundles, `file` relative to the
  * project root, or with `entry` as a file of that bundle, `file` relative to the bundle's root, by the bundle's own config
- * and with the kind a file of that name and front matter has. Only the `markdown/*` rules judge it either way.
+ * and with the kind a file of that name and front matter has. Only those same checks judge it either way.
  *
  * @public
  */

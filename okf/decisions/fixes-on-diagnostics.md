@@ -11,6 +11,8 @@ sources:
     title: The fix a diagnostic carries.
   - resource: ../../packages/core/src/internal/checks/markdown.ts
     title: Which fixes of the markdown rules are safe.
+  - resource: ../../packages/core/src/internal/checks/hardWrap.ts
+    title: When the lines of a paragraph are joined.
   - resource: ../../packages/engine/src/fixes/plan.ts
     title: The rounds.
   - resource: ../../packages/engine/src/fixes/apply.ts
@@ -21,10 +23,10 @@ sources:
     title: The ticket.
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T23:37:37Z
+  at: 2026-12-24T03:56:07Z
 x-okfit-integrity:
   generated:
-    body: f8a560cfe720955c
+    body: 637052c116059cdf
 ---
 
 # A fix travels on its diagnostic, and one planner and one writer apply it
@@ -63,6 +65,8 @@ kit adds later is a suggestion until someone has looked at it.
 | `no-hard-tabs`, in code, in HTML and before the text of a line | The tab is part of the code, or decides what the line belongs to. |
 | Any rule whose edit starts or ends inside code, HTML or a hard line break | White space counts there: `no-trailing-spaces` would take a line break out. |
 
+**`hard-wrapped-paragraph` has a safe fix or none.** It joins the lines of a paragraph with one space each. The finding comes without a fix wherever the joined paragraph is not known to render the same: where a line ends or starts in a script that writes no spaces between words (Chinese, Japanese, Thai and others), so a space would be one the author did not write; where white space beside the line break belongs to a code span; where the paragraph lies directly under a table, a definition or a heading underlined with `=` or `-`; and where the joined file no longer parses to the same document, as when an HTML tag or a link title spans the lines. The fix is all of a paragraph or nothing.
+
 **A fix from a profile's check is untrusted, as its message is.** The engine cleans its title and its text where it
 admits the finding. A fix that is ill formed (an offset outside the text, two edits that overlap, a wrong type) is
 dropped and the finding stays. So is one that starts or ends an edit inside a character or a CRLF, and one that throws
@@ -85,7 +89,7 @@ before the plan, except for a dry run.
 project root instead of a bundle's.
 
 **A lint fix is an ordinary edit.** It leaves `generated`, `verified` and every recorded digest as they are, and names the
-concepts whose verification it ended. This is unlike the [migration fixes](migration-is-a-report.md), which record the body
+concepts whose verification it ended. Joining the lines of a verified concept is such an edit too: its rendered text is the same, its body is not, so it reads as changed until a human verifies it again. This is unlike the [migration fixes](migration-is-a-report.md), which record the body
 digest again.
 
 **The front ends only choose.** `okfit lint --fix` applies the safe fixes and reports what remains. The language server

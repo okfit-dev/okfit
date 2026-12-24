@@ -1904,6 +1904,28 @@
 						}
 					}
 				},
+				"hard_wrapped_paragraph": {
+					"type": "string",
+					"enum": [
+						"off",
+						"info",
+						"warn",
+						"error"
+					],
+					"title": "hard-wrapped-paragraph",
+					"description": "A paragraph or list item is written over several source lines that its reader sees as one. Any Markdown file is judged, a concept or not, and the files `[markdown] files` names too. `okfit lint --fix` joins the lines where that leaves the rendered text as it is. It says nothing of how long a line is. Default \"off\".",
+					"default": "off",
+					"x-taplo": {
+						"docs": {
+							"enumValues": [
+								"Never reported.",
+								"Reported as information.",
+								"Reported as a warning.",
+								"Reported as an error."
+							]
+						}
+					}
+				},
 				"override_unmatched": {
 					"type": "string",
 					"enum": [
@@ -2096,7 +2118,7 @@
 				"files": {
 					"type": "array",
 					"title": "Repository files",
-					"description": "Globs of the Markdown files outside every bundle that the markdown rules judge too, relative to the project root. Absent: none, and only the files of a bundle are linted. Of the files git lists (those it ignores are left out; in a project with no git repository, every file), a file in a bundle or in a declared checkout is never one of these. An entry that starts with `!` leaves files out, whatever its place in the list. No glob may leave the project root. A wildcard never matches a segment that starts with a dot. Only the project's own config sets it: the key is ignored in the config of a mounted bundle.",
+					"description": "Globs of the Markdown files outside every bundle that the markdown rules and `hard_wrapped_paragraph` judge too, relative to the project root. Absent: none, and only the files of a bundle are linted. Of the files git lists (those it ignores are left out; in a project with no git repository, every file), a file in a bundle or in a declared checkout is never one of these. An entry that starts with `!` leaves files out, whatever its place in the list. No glob may leave the project root. A wildcard never matches a segment that starts with a dot. Only the project's own config sets it: the key is ignored in the config of a mounted bundle.",
 					"examples": [
 						[
 							"**/*.md"
@@ -2114,7 +2136,7 @@
 				"exclude": {
 					"type": "array",
 					"title": "Excluded repository files",
-					"description": "Globs of the files that `files` selects and the markdown rules leave alone, relative to the project root. It does nothing without `files`, and never leaves out a file of a bundle.",
+					"description": "Globs of the files that `files` selects and those checks leave alone, relative to the project root. It does nothing without `files`, and never leaves out a file of a bundle.",
 					"examples": [
 						[
 							"**/CHANGELOG.md"
@@ -3507,6 +3529,28 @@
 								"title": "shape-section-words",
 								"description": "A section holds fewer words than its shape's min_words. Planned: nothing raises it until the kit's prose view lands. Default \"warn\".",
 								"default": "warn",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"hard_wrapped_paragraph": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "hard-wrapped-paragraph",
+								"description": "A paragraph or list item is written over several source lines that its reader sees as one. Any Markdown file is judged, a concept or not, and the files `[markdown] files` names too. `okfit lint --fix` joins the lines where that leaves the rendered text as it is. It says nothing of how long a line is. Default \"off\".",
+								"default": "off",
 								"x-taplo": {
 									"docs": {
 										"enumValues": [

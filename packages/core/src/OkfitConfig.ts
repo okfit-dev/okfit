@@ -574,7 +574,7 @@ const ProjectMarkdownTable = Schema.Struct({
 		fileGlobs(repositoryGlobProblem, {
 			title: "Repository files",
 			description:
-				"Globs of the Markdown files outside every bundle that the markdown rules judge too, relative to the project root. Absent: none, and only the files of a bundle are linted. Of the files git lists (those it ignores are left out; in a project with no git repository, every file), a file in a bundle or in a declared checkout is never one of these. An entry that starts with `!` leaves files out, whatever its place in the list. No glob may leave the project root. A wildcard never matches a segment that starts with a dot. Only the project's own config sets it: the key is ignored in the config of a mounted bundle.",
+				"Globs of the Markdown files outside every bundle that the markdown rules and `hard_wrapped_paragraph` judge too, relative to the project root. Absent: none, and only the files of a bundle are linted. Of the files git lists (those it ignores are left out; in a project with no git repository, every file), a file in a bundle or in a declared checkout is never one of these. An entry that starts with `!` leaves files out, whatever its place in the list. No glob may leave the project root. A wildcard never matches a segment that starts with a dot. Only the project's own config sets it: the key is ignored in the config of a mounted bundle.",
 			examples: [["**/*.md"], ["README.md", "docs/**/*.md"]],
 		}),
 	),
@@ -583,7 +583,7 @@ const ProjectMarkdownTable = Schema.Struct({
 			{
 				title: "Excluded repository files",
 				description:
-					"Globs of the files that `files` selects and the markdown rules leave alone, relative to the project root. It does nothing without `files`, and never leaves out a file of a bundle.",
+					"Globs of the files that `files` selects and those checks leave alone, relative to the project root. It does nothing without `files`, and never leaves out a file of a bundle.",
 				examples: [["**/CHANGELOG.md"]],
 			},
 		),
@@ -1357,6 +1357,7 @@ const LINT_KEY: Record<LintCode, LintTableKey> = {
 	"shape-section-duplicate": "shape_section_duplicate",
 	"shape-lead-missing": "shape_lead_missing",
 	"shape-section-words": "shape_section_words",
+	"hard-wrapped-paragraph": "hard_wrapped_paragraph",
 	"override-unmatched": "override_unmatched",
 	"suppression-unused": "suppression_unused",
 	"suppression-invalid": "suppression_invalid",
@@ -1426,6 +1427,7 @@ const DEFAULT_LINT: Required<typeof LintTable.Type> = {
 	shape_section_duplicate: "warn",
 	shape_lead_missing: "warn",
 	shape_section_words: "warn",
+	hard_wrapped_paragraph: "off",
 	override_unmatched: "warn",
 	suppression_unused: "warn",
 	suppression_invalid: "warn",

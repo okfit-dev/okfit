@@ -127,6 +127,8 @@ The exit code is the exit code of what remains.
 Set `files` under `[markdown]` in your config, for example `files = ["*.md", "docs/**"]`, and `okfit lint` also judges those files
 by the `markdown/*` rules, and `--fix` fixes them. Without it okfit reads no Markdown outside the bundle.
 
+`hard_wrapped_paragraph = "warn"` under `[lint]` reports paragraphs broken over several source lines, in the bundle and in those files, and `--fix` joins the lines where the page renders the same. It is off by default. A verified concept whose lines are joined reads as changed until you verify it again.
+
 #### Secrets
 
 With `@betterleaks/sdk` installed in your project, `okfit validate` and `okfit lint` also check the bundle for secrets with

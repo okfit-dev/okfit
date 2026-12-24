@@ -7,7 +7,7 @@ resource: ../../packages/core/src/OkfitConfig.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T00:22:20Z
+  at: 2026-12-24T03:56:07Z
 tags:
   - architecture
 verified:
@@ -57,7 +57,7 @@ verified:
     at: 2026-12-24T02:21:58Z
 x-okfit-integrity:
   generated:
-    body: c85b778a2761ba06
+    body: 7ce9647ce8e2a5ef
   verified:
     by: human:spencer
     at: 2026-12-24T02:21:58Z
@@ -300,7 +300,7 @@ severity to set.
 ## `[markdown] files` and `exclude`
 
 `files` is a list of globs, relative to the project root, of Markdown files outside every bundle that `okfit lint` also judges, by
-the `markdown/*` rules and nothing else ([the repository scope](../decisions/repository-scope.md)). Without it no such file is
+the `markdown/*` rules, [`hard_wrapped_paragraph`](#hard_wrapped_paragraph) and nothing else ([the repository scope](../decisions/repository-scope.md)). Without it no such file is
 read. `exclude` is a list of globs that take files out again.
 
 ```toml
@@ -363,7 +363,7 @@ A config that fails decode is reported as `malformed config <path>: <key>:
 
 ## Lint severities
 
-The sixty-five default lint codes (the twenty-eight below, the ten that OKF v0.3 support added, listed after them, `non_concept_unlisted`, the three described after it, `scaffold_invalid`, `override_unmatched`, the three about a profile, the seven `shape_*` codes, the two about suppression comments, `secret_detected` and the eight bundle-set codes, all in this section): `broken_links`, `missing_index`,
+The sixty-six default lint codes (the twenty-eight below, the ten that OKF v0.3 support added, listed after them, `non_concept_unlisted`, the three described after it, `scaffold_invalid`, `override_unmatched`, the three about a profile, the seven `shape_*` codes, `hard_wrapped_paragraph`, the two about suppression comments, `secret_detected` and the eight bundle-set codes, all in this section): `broken_links`, `missing_index`,
 `footnote_source_unknown`, `footnote_undefined`, `log_frontmatter`, `config_unknown_key`,
 `walk_unreadable` (a directory could not be read while walking, or a `.md` path is not a regular file: a FIFO, a socket or a device, itself or through a link that stays inside the bundle, which okfit never opens), `read_changed` (a file was replaced while it was being read, so it is left out of that load: try again; output derived from the changed file is held back), `generated_at_drift`, `source_resource_missing`, `generated_missing`,
 `surface_unmatched`, `verified_before_change` and `verified_drift` default `warn`;
@@ -410,6 +410,14 @@ Some writing needs what the rule does report: zero-width spaces between Thai or 
 right-to-left text, blank Braille cells, and some characters of Mongolian, old Hangul and hieroglyphs. Switch the rule off for
 those files with an override. markdownlint's comments do not reach this rule, since markdownlint has no such rule; okfit's
 `<!-- okfit-disable-file markdown/no-invisible-characters -->` does.
+
+### `hard_wrapped_paragraph`
+
+okfit's own rule (code `hard-wrapped-paragraph`, default `off`, a profile may set it) reports a paragraph whose source is broken over several lines where its reader sees no break. The paragraph of a list item, a block quote or a footnote counts too. Each paragraph gets one finding, which says how many line breaks it has. The key stands in `[lint]`, not in `[lint.markdown]`, since markdownlint has no such rule and `default` of that table must not turn it on.
+
+It judges every Markdown file of the bundle, and those of [`[markdown] files`](#markdown-files-and-exclude), except `.mdx` files. A break the reader is meant to see is not reported: a hard line break, a line after `<br>`, the first line of a callout such as `> [!NOTE]`, a `:::` line, and a paragraph with a line that is only `$$`. Tables, code and front matter are no paragraphs.
+
+`okfit lint --fix` joins the lines with one space, [where that is known to render the same](../decisions/fixes-on-diagnostics.md); elsewhere the finding has no fix. It changes the body, so a verified concept reads as changed until a human verifies it again. Turn the rule on for one directory with an [override](#overridesid) before you turn it on for a bundle that has verified pages.
 
 ### markdownlint's defaults and an OKF bundle
 

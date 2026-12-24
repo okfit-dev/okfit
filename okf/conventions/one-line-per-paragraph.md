@@ -10,10 +10,10 @@ sources:
     title: The same rule for the published pages.
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T00:21:24Z
+  at: 2026-12-24T03:56:07Z
 x-okfit-integrity:
   generated:
-    body: f5e829d10698b849
+    body: 893a3992e6683436
   verified:
     by: human:spencer
     at: 2026-12-24T02:23:13Z
@@ -40,4 +40,4 @@ Agents read and write most of these pages. The maintainer finds long lines more 
 
 Many pages were wrapped before this rule. Rewrapping a page changes its body, so a verified page would read as changed since a human verified it, and doing all of them at once would mean verifying all of them again.
 
-Nothing checks this rule yet.
+`hard_wrapped_paragraph` in `[lint]` checks this rule and `okfit lint --fix` joins the lines. This repository leaves the key off, because the pages wrapped before the rule would all be reported. Look at one page with it on when you edit that page.

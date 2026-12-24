@@ -47,6 +47,7 @@ export const LINT_CODE_ORDER: ReadonlyArray<LintCode> = [
 	"shape-section-duplicate",
 	"shape-lead-missing",
 	"shape-section-words",
+	"hard-wrapped-paragraph",
 	"suppression-unused",
 	"suppression-invalid",
 ];
