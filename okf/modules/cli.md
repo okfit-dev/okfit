@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T01:35:58Z
+  at: 2026-12-24T05:36:57Z
 x-okfit-integrity:
   generated:
-    body: 028b55eb7bbd166a
+    body: 9bb1f1fed9fbef8e
   verified:
     by: human:spencer
     at: 2026-12-24T02:21:58Z
@@ -243,6 +243,8 @@ defaults) and system defaults at `/etc/okfit/config.toml`. A
 into `ConfigMalformedError` naming the failing path. Exit codes: `0`
 clean, `1` lint/profile errors, `2` conformance errors, `3` infrastructure
 failure, `64` usage error, `130` interrupt (`packages/cli/CLAUDE.md`).
+
+The exit code is handed on only when stdout and stderr have drained (`internal/drained-teardown.ts`, the `runMain` teardown): a write to a pipe is asynchronous on macOS and Windows, and `process.exit` before it is through cuts a report over 64 KB. A reader that closes the pipe early ends the wait, with the same code.
 
 ## Process and dependency boundaries
 

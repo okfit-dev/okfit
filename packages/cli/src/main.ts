@@ -21,6 +21,7 @@ import {
 import { DateTime, Effect, Option } from "effect";
 import { rootCommand } from "./commands/root.js";
 import { renderFailure } from "./errors.js";
+import { drainedTeardown } from "./internal/drained-teardown.js";
 import { Format } from "./internal/format.js";
 import { cliPlatform } from "./internal/platform.js";
 import { isGraphPath, usageEnvelope, wantsJson } from "./internal/usageEnvelope.js";
@@ -160,5 +161,7 @@ export const main = (options: MainOptions = {}): void => {
 				trace: { envVar: "OKFIT_TRACE_LEVEL" },
 			},
 		}),
+		// Exits with the same code as the default, once stdout and stderr have drained.
+		{ teardown: drainedTeardown(process) },
 	);
 };
