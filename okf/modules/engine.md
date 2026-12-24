@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T03:53:34Z
+  at: 2026-12-24T05:17:39Z
 x-okfit-integrity:
   generated:
-    body: c7544e4c9b7226df
+    body: 2e417ded33ead6a2
   verified:
     by: human:spencer
     at: 2026-12-24T02:21:58Z
@@ -862,7 +862,7 @@ target of every folder bundle (a pinned bundle carries its own). `Engine.checkSt
 answers the engine's check list with each check's status and, for one with a stored result, the age and
 reason of its last run.
 
-The third field, `configReadLimit`, is how long an event waits for the files one folder's resolution reads. A folder that takes longer is on the outcome's `stalled`: it keeps its state, or is `Failed` when it had none, and the event goes on without it. The late read (`boundedReads.ts`) is left to end by itself and its answer is dropped. While it is under way each later event answers `stalled` for the folder at once and starts no second read, because each blocked read holds one thread of the process's small I/O pool. The wait can be interrupted even inside an uninterruptible fiber, with nothing applied, and closing the engine waits for no read. Only the language server sets the limit; without it an event waits as long as its reads take.
+The third field, `configReadLimit`, is how long one event waits, in all, for the files its folders' resolutions read. A folder that was not read by then is on the outcome's `stalled`: it keeps its state, or is `Failed` when it had none, and the event goes on without it. Two folders are read at once under a limit, so one that does not answer leaves the others time, and the looks at changed config files get half of it. The late read (`boundedReads.ts`) is left to end by itself and its answer is dropped. While it is under way each later event answers `stalled` for the folder at once and starts no second read, and folders that share the project file share one read of it. At most three reads are under way at once, because each blocked one holds a thread of the process's I/O pool of four; at three, every folder an event asks for is `stalled` at once. `onLateReadEnd` is called when a late read has ended, so a caller can ask for the folders again. The wait can be interrupted even inside an uninterruptible fiber, with nothing applied, and closing the engine waits for no read. `present(paths)` says which paths are on disk within the same limit and count. Only the language server sets the limit; without it an event reads its folders one by one and waits as long as they take.
 
 An `EngineEvent` holds the changes, a `now` the caller read once (the engine
 never reads a clock), the tier, and optionally which bundles to validate

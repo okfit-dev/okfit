@@ -7,7 +7,7 @@ resource: ../../packages/mcp/src
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T03:53:34Z
+  at: 2026-12-24T05:17:39Z
 tags:
   - architecture
 verified:
@@ -61,7 +61,7 @@ verified:
     at: 2026-12-24T02:21:58Z
 x-okfit-integrity:
   generated:
-    body: 0f6987f0684d29cb
+    body: 18ec6e94ff93e2fb
   verified:
     by: human:spencer
     at: 2026-12-24T02:21:58Z
@@ -170,7 +170,7 @@ The contents entry of `okf://index` and of `okf://concept/<id>` carries `project
 The bundle root is resolved wherever `okf/` points at each read, so a root
 replaced by a link after boot is followed, and the tools and resources
 agree on it. A resource read that fails (a refused link, or a concept file
-that is gone) names the bundle-relative path, never an absolute one.
+that is gone) names the bundle-relative path, and its message ends with the roots it was made for, `(project_root: <path>, bundle_root: <path>)`, `none` for a project with no bundle of its own. That is the one place it names an absolute path; a config that does not load leaves the roots out. A URI that names no listed concept is answered by the MCP library, `Resource '<uri>' not found`, with no root: `get_concept` says where it looked.
 
 The concept and index resources declare mime type `text/markdown`. Their descriptions
 carry no trust state, since a snapshot of drift taken at registration would mislead later in the session.

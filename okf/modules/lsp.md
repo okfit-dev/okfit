@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T03:53:34Z
+  at: 2026-12-24T05:17:39Z
 x-okfit-integrity:
   generated:
-    body: b68f99f0b650b6a0
+    body: 318e0924fd68b11c
 ---
 
 # LSP
@@ -106,7 +106,7 @@ reports it. The CLI and the MCP server fail on the same edit instead, because a 
 good config to fall back on. See [The language server keeps serving from the
 last good config](../decisions/lsp-keeps-last-good-config.md).
 
-The files a folder's resolution reads can sit on a disk that does not answer. The window waits ten seconds for them (`CONFIG_READ_LIMIT`), then goes on without them. A folder with a last good config keeps it, one with none is `Failed`, and the user gets one `window/showMessage` warning per folder. The next event that resolves the folder reads the files again.
+The files a folder's resolution reads can sit on a disk that does not answer. One folder operation waits ten seconds for them in all (`CONFIG_READ_LIMIT`), however many folders it resolves, then goes on without the folders that were not read. A folder with a last good config keeps it, one with none is `Failed`, and the user gets one `window/showMessage` warning per folder. When the late read ends the server resolves the folders it could not read again by itself, validates their bundles and places the open documents (`feature.onReadAgain`); an open, a save or a config change tries again too. At most three late reads are under way at once, and at three no folder is read until one of them ends. [The Decision](../decisions/lsp-keeps-last-good-config.md) has what that costs.
 
 A folder operation numbers its answers, and the registry never replaces an answer with an older one. A folder that is removed and added again while it is resolved is resolved for its new place. The window drops a folder only after it has asked the registry, in the same turn, that it is still gone.
 
@@ -286,7 +286,8 @@ bundle still fails to load after that attempt is not re-scheduled by a
 later request. Only a change gives a root another attempt -- `server.ts`
 wires `registerConcepts`'s `forgetWarmup` into the session registry's
 `onDispose` (a root stops being served), `onEntryChanged` (a resolution
-changed the root's entry) and `onConfigAccepted` (a config file of the root's
+changed the root's entry, or a folder that serves it could be read again after
+its config stalled) and `onConfigAccepted` (a config file of the root's
 folder was accepted) callbacks, so a fixed config or a re-added folder is
 retried on its next warm-up. It then answers from every live
 session's last-loaded bundle. Each bundle carries its `root`, `rootUri` and
@@ -458,7 +459,7 @@ seam](../decisions/lsp-reference-transport.md).
   on save, on a watched change and when a folder resolves, never on a keystroke. Every workspace folder over the path is asked, the nearest first. A change of a folder or its set places the open documents again, and a buffer past `isRepositoryFileTooLarge` gets nothing.
 - A non-`file:` URI, and any other document outside every discovered bundle
   root, is ignored; a folder added later serves the next event for it.
-- Notification work runs on one queue drained by a single fiber, in arrival order, so a `didChange` can never overtake an earlier `didOpen`; `shutdown` drains that queue up to its own arrival, then waits for every scheduler to settle, so everything sent before it is published before the response. It waits ten seconds at most, then answers. Closing the server ends a folder resolution that is waiting for its files at once, with nothing applied; the refresh of a full revalidate belongs to the server's scope, so none outlives the server.
+- Notification work runs on one queue drained by a single fiber, in arrival order, so a `didChange` can never overtake an earlier `didOpen`; `shutdown` drains that queue up to its own arrival, then waits for every scheduler to settle, so everything sent before it is published before the response. It waits ten seconds at most, then answers. Closing the server ends a folder resolution that is waiting for its files, or for its turn behind another, at once, with nothing applied; the refresh of a full revalidate belongs to the server's scope, so none outlives the server.
 
 ## Crash policy
 
