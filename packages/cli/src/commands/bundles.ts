@@ -651,6 +651,12 @@ const submitFlags = {
 		Flag.withDefault(false),
 		Flag.withDescription("run only the local checks and say what a submit would do: no network, nothing written"),
 	),
+	confirmRemoved: Flag.Boolean("confirm-removed").pipe(
+		Flag.withDefault(false),
+		Flag.withDescription(
+			"after a change-incomplete refusal, and only when the user has checked the files it lists: let their change leave the pull request",
+		),
+	),
 	names: namesArg,
 };
 
@@ -687,6 +693,7 @@ const handleSubmit = (input: {
 	readonly title: Option.Option<string>;
 	readonly body: Option.Option<string>;
 	readonly check: boolean;
+	readonly confirmRemoved: boolean;
 	readonly names: ReadonlyArray<string>;
 	readonly format: typeof Format.Service;
 }) =>
@@ -713,6 +720,7 @@ const handleSubmit = (input: {
 					title,
 					body: input.body,
 					check: input.check,
+					confirmRemoved: input.confirmRemoved,
 					// The token comes from the environment (GH_TOKEN, GITHUB_TOKEN) or `gh auth token`, never from a flag.
 					token: Option.none(),
 				}),
@@ -762,7 +770,7 @@ export const bundlesSubmitCommand = Command.make(
 ).pipe(
 	Command.withGlobalFlags([Format]),
 	Command.withDescription(
-		"Submit the edits made in writable checkouts to their knowledge repositories: one pull request per checkout, or a direct push when its [contribute] says so, built off to the side so the checkout is never reset or left half-moved. Needs --topic and --title unless --check; --check runs only the local checks (no network, nothing written) and says what a submit would do. The GitHub token comes from GH_TOKEN, GITHUB_TOKEN or `gh auth token`, never a flag. A refused request exits 64, a conflict, an invalid edited tree or a failure exits 1.",
+		"Submit the edits made in writable checkouts to their knowledge repositories: one pull request per checkout, or a direct push when its [contribute] says so, built off to the side so the checkout is never reset or left half-moved. Needs --topic and --title unless --check; --check runs only the local checks (no network, nothing written) and says what a submit would do. An update that would take a part of the change out of its pull request is refused (change-incomplete) with the files; --confirm-removed lets it, once the user has checked them. The GitHub token comes from GH_TOKEN, GITHUB_TOKEN or `gh auth token`, never a flag. A refused request exits 64, a conflict, an invalid edited tree or a failure exits 1.",
 	),
 );
 
@@ -786,13 +794,20 @@ const settleFlags = {
 			"forget an in-flight entry of the one named checkout, or take out a commit an earlier update left behind with no entry, by topic or by '#<n>' position quoted (for example '#12'; an unquoted # starts a shell comment); its pull request is left open; repeatable",
 		),
 	),
+	restore: Flag.String("restore").pipe(
+		Flag.optional,
+		Flag.withDescription(
+			"put back into the one named checkout's files what the pull request of this marked topic changes and they lack; edits already there stay, and are saved as a patch first",
+		),
+	),
 	names: namesArg,
 };
 
 /**
  * Refuses a settle request that contradicts itself, before any checkout is read (exit 64): `--check` with
  * `--remote-only`; `--drop` with either (a drop changes the checkout); `--drop` without exactly one checkout; a
- * `--drop` value that is neither a topic nor a `'#<n>'` position. Answers the mode the run takes.
+ * `--drop` value that is neither a topic nor a `'#<n>'` position; `--restore` on the same terms, its value a topic.
+ * Answers the mode the run takes.
  *
  * @internal
  */
@@ -800,6 +815,7 @@ export const settleUsage = (input: {
 	readonly check: boolean;
 	readonly remoteOnly: boolean;
 	readonly drop: ReadonlyArray<string>;
+	readonly restore?: Option.Option<string>;
 	readonly names: ReadonlyArray<string>;
 }): Effect.Effect<SettleMode, ValidateUsageError> => {
 	const refuse = (reason: string) => Effect.fail(usageError(reason));
@@ -820,6 +836,22 @@ export const settleUsage = (input: {
 			return refuse(
 				`okfit bundles settle: --drop "${oneLine(bad).slice(0, 80)}" is neither a topic nor a '#<n>' position: write a position quoted, for example '#12' (an unquoted # starts a shell comment)`,
 			);
+		}
+	}
+	const restore = Option.getOrUndefined(input.restore ?? Option.none<string>());
+	if (restore !== undefined) {
+		if (input.check || input.remoteOnly) {
+			return refuse(
+				"okfit bundles settle: --restore writes the checkout's files, so leave out --check and --remote-only",
+			);
+		}
+		if (input.names.length !== 1) {
+			return refuse(
+				"okfit bundles settle: --restore puts back the edits of one checkout: name exactly one checkout with it",
+			);
+		}
+		if (!isTopic(restore)) {
+			return refuse(`okfit bundles settle: --restore "${oneLine(restore).slice(0, 80)}" is not a topic`);
 		}
 	}
 	return Effect.succeed(input.check ? "check" : input.remoteOnly ? "remote-only" : "foreground");
@@ -853,6 +885,7 @@ const handleSettle = (input: {
 	readonly check: boolean;
 	readonly remoteOnly: boolean;
 	readonly drop: ReadonlyArray<string>;
+	readonly restore: Option.Option<string>;
 	readonly names: ReadonlyArray<string>;
 	readonly format: typeof Format.Service;
 }) =>
@@ -877,6 +910,7 @@ const handleSettle = (input: {
 				mode,
 				signInBackground: signInBackground(project.set),
 				drop: input.drop,
+				...Option.match(input.restore, { onNone: () => ({}), onSome: (restore) => ({ restore }) }),
 				// The token comes from the environment (GH_TOKEN, GITHUB_TOKEN) or `gh auth token`, never from a flag.
 				token: Option.none(),
 			});
@@ -921,7 +955,7 @@ export const bundlesSettleCommand = Command.make(
 ).pipe(
 	Command.withGlobalFlags([Format]),
 	Command.withDescription(
-		"Bring the pull requests okfit opened for writable checkouts up to date: land the merged ones into the checkout, withdraw the closed ones (their change is saved as a patch under the checkout's git directory), and repair a conflict or a failed check. A change that needs a person's edit is marked needs-resolution; edit the files it names, then run okfit bundles submit with the same --topic. --check changes nothing; --remote-only never touches the checkout's files, index, HEAD or branches (the background monitor's mode); --drop <topic> forgets one in-flight entry of the one named checkout and leaves its pull request open, or takes out a commit an earlier update left behind with no entry; the change is saved as a patch when it has a commit (write a position as '#<n>', quoted, since an unquoted # starts a shell comment). The GitHub token comes from GH_TOKEN, GITHUB_TOKEN or `gh auth token`, never a flag. A refused request exits 64, a change that needs resolving or a failed step exits 1.",
+		"Bring the pull requests okfit opened for writable checkouts up to date: land the merged ones into the checkout, withdraw the closed ones (their change is saved as a patch under the checkout's git directory), and repair a conflict or a failed check. A change that needs a person's edit is marked needs-resolution; edit the files it names, then run okfit bundles submit with the same --topic. --check changes nothing; --remote-only never touches the checkout's files, index, HEAD or branches (the background monitor's mode); --drop <topic> forgets one in-flight entry of the one named checkout and leaves its pull request open, or takes out a commit an earlier update left behind with no entry; the change is saved as a patch when it has a commit (write a position as '#<n>', quoted, since an unquoted # starts a shell comment); --restore <topic> puts back into the files what that marked pull request changes and they lack, keeping every edit already there. The GitHub token comes from GH_TOKEN, GITHUB_TOKEN or `gh auth token`, never a flag. A refused request exits 64, a change that needs resolving or a failed step exits 1.",
 	),
 );
 

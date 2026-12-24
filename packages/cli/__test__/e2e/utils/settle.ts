@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
-import { readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { Effect } from "effect";
 import { makeRemote } from "../../utils/remotes.js";
 import type { Sandbox } from "./fixtures.js";
@@ -13,11 +14,19 @@ export interface SettleSandbox {
 	readonly sandbox: Sandbox;
 	readonly kb: string;
 	readonly gitDir: string;
+	/** The bare repository `kb` was cloned from. */
+	readonly remote: string;
 }
 
-export const settleSandbox = (prefix: string): Effect.Effect<SettleSandbox, unknown, import("effect").Scope.Scope> =>
+export const settleSandbox = (
+	prefix: string,
+	/** The project directory's name, for a test that needs one a shell would split. */
+	project = "cwd",
+): Effect.Effect<SettleSandbox, unknown, import("effect").Scope.Scope> =>
 	Effect.gen(function* () {
-		const sandbox = yield* Effect.promise(() => makeSandbox(prefix));
+		const made = yield* Effect.promise(() => makeSandbox(prefix));
+		const sandbox = { ...made, cwd: join(dirname(made.cwd), project) };
+		yield* Effect.promise(() => mkdir(sandbox.cwd, { recursive: true }));
 		const remote = yield* makeRemote(
 			join(dirname(sandbox.cwd), "remotes"),
 			{
@@ -41,7 +50,7 @@ export const settleSandbox = (prefix: string): Effect.Effect<SettleSandbox, unkn
 		const mounted = yield* run(sandbox, ["bundles", "mount"]);
 		if (mounted.exitCode !== 0) return yield* Effect.fail(new Error(`mount failed: ${mounted.stderr}`));
 		const kb = join(sandbox.cwd, "kb");
-		return { sandbox, kb, gitDir: join(kb, ".git") };
+		return { sandbox, kb, gitDir: join(kb, ".git"), remote: fileURLToPath(remote.fileUrl) };
 	});
 
 /** An in-flight entry whose branch is not okfit's own for its topic: settle reports it without any network call. */
