@@ -55,7 +55,7 @@ plugin/hooks/*/*.LICENSES.txt
 plugin/monitors/settle.mjs
 plugin/monitors/*.LICENSES.txt
 
-# rolldown-pnpm-config sync: the Catalog Sync workflow reads it; never committed
+# rolldown-pnpm-config sync writes a commit message here; never committed
 .changeset/catalog-sync.commit.txt
 
 # superpowers git worktrees
