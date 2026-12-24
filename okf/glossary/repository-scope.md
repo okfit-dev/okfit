@@ -2,7 +2,7 @@
 type: Glossary
 title: Repository scope
 description: The Markdown files outside every bundle that a project's config asks okfit to lint; nothing is in it unless [markdown] files says so.
-status: draft
+status: stable
 tags:
   - config
   - docs
@@ -15,6 +15,13 @@ generated:
 x-okfit-integrity:
   generated:
     body: 646c53bf8a237d4d
+  verified:
+    by: human:spencer
+    at: 2026-12-24T02:23:18Z
+    content: 451ef7206b4f36f9
+verified:
+  - by: human:spencer
+    at: 2026-12-24T02:23:18Z
 ---
 
 # Repository scope

@@ -2,7 +2,7 @@
 type: Convention
 title: Every paragraph and list item is one source line
 description: In okf/ pages, a paragraph or a list item is written on one source line and never hard-wrapped. A page wrapped before the rule is unwrapped only when it is edited anyway, because rewrapping a verified page makes it read as changed.
-status: draft
+status: stable
 tags:
   - docs
 sources:
@@ -14,6 +14,13 @@ generated:
 x-okfit-integrity:
   generated:
     body: f5e829d10698b849
+  verified:
+    by: human:spencer
+    at: 2026-12-24T02:23:13Z
+    content: ea0f2244e36965d1
+verified:
+  - by: human:spencer
+    at: 2026-12-24T02:23:13Z
 ---
 
 # Every paragraph and list item is one source line

@@ -12,13 +12,20 @@ sources:
     title: The design question.
   - resource: https://github.com/okfit-dev/okfit/issues/449
     title: The work this belongs to.
-status: draft
+status: stable
 generated:
   by: okfit/claude-code
   at: 2026-12-24T00:18:09Z
 x-okfit-integrity:
   generated:
     body: 1d75b2bad0097890
+  verified:
+    by: human:spencer
+    at: 2026-12-24T02:23:14Z
+    content: 17f7d42d591f45a5
+verified:
+  - by: human:spencer
+    at: 2026-12-24T02:23:14Z
 ---
 
 # Code that changed since a concept was verified is its own quiet signal, apart from drift

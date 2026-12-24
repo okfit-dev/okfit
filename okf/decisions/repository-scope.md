@@ -2,7 +2,7 @@
 type: Decision
 title: Markdown outside the bundles is linted only where the project's config asks
 description: "[markdown] files in the project's own config names Markdown files outside every bundle. okfit lint, its --fix and the language server judge them by the markdown rules only, as files of kind file; without the key nothing changes. lint_text judges a text in hand by the same rules."
-status: draft
+status: stable
 tags:
   - architecture
   - config
@@ -29,6 +29,13 @@ generated:
 x-okfit-integrity:
   generated:
     body: 7db2f419d1adeb69
+  verified:
+    by: human:spencer
+    at: 2026-12-24T02:23:16Z
+    content: fb541dc3428e127e
+verified:
+  - by: human:spencer
+    at: 2026-12-24T02:23:16Z
 ---
 
 # Markdown outside the bundles is linted only where the project's config asks
