@@ -107,7 +107,7 @@ const relativeToCwd = (path: string, cwd: string): string => {
  * 2. `ConfigPathNotFoundError` renders as its own `error: <message>` line;
  *    `InitOverwriteError` renders as the K-51 header, one two-space-indented
  *    relativised path per conflict, and the literal `Nothing was written.`; `InitLinkError` (a link at an init target,
- *    exit 3) renders as one `error:` line naming the relativised path.
+ *    exit 64) renders as one `error:` line naming the relativised path.
  * 3. `ConfigMalformedError` renders as its own `error: <message>` line —
  *    `error: malformed config <path>: <cause message>` — a schema failure names
  *    the failing key, `<path>: <key>: <reason>` — since it already

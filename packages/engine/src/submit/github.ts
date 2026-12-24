@@ -175,7 +175,9 @@ export const resolveToken = (
 
 /**
  * The checks classic branch protection requires on `branch`, which the rules API leaves out. Read from the branch
- * itself, since the protection endpoints need an administrator. A branch that cannot be read names none.
+ * itself, since the protection endpoints need an administrator. A branch that cannot be read, or gives no answer within
+ * three seconds, names none: the limit is shorter than the one on the whole read, so the checks the rulesets require
+ * are still judged.
  */
 const classicChecks = (branch: string) =>
 	Effect.gen(function* () {
@@ -187,7 +189,10 @@ const classicChecks = (branch: string) =>
 		});
 		// GitHub's description says `protection` is always there; an unprotected branch may come without it.
 		return (data.protection as typeof data.protection | undefined)?.required_status_checks?.contexts ?? [];
-	}).pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []));
+	}).pipe(
+		Effect.timeout("3 seconds"),
+		Effect.orElseSucceed((): ReadonlyArray<string> => []),
+	);
 
 /**
  * How a submit reaches GitHub: the client and pull request services for a token. The live layer authenticates

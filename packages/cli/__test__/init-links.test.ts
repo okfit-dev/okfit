@@ -207,9 +207,9 @@ describe("okfit init refuses to write a scaffold file through a link", () => {
 		),
 	);
 
-	// The check is the only thing between a scaffold and its write, so a check that cannot answer is a refusal: an
-	// error that is not "nothing there yet" (a directory okfit may not search, a name too long) is never read as "no link".
-	it.effect("a check that fails with an error that is not a missing file refuses the init, as a link does", () =>
+	// The check is the only thing between a scaffold and its write, so a check that cannot answer stops the init. It found
+	// no link, so it says what failed: the platform's own error, which the CLI exits 3 for.
+	it.effect("a check that fails for another reason than a missing file fails with that reason, not as a link", () =>
 		Effect.acquireUseRelease(
 			Effect.promise(makeInitProject),
 			(project) =>
@@ -232,12 +232,34 @@ describe("okfit init refuses to write a scaffold file through a link", () => {
 							Effect.provideService(FileSystem.FileSystem, denied),
 						),
 					);
-					assert.instanceOf(failure, InitLinkError);
-					assert.deepStrictEqual(renderTyped(failure), [
-						"error: okf/index.md is, or sits under, a symbolic link, so okfit init writes nothing through it; nothing was written",
-					]);
+					assert.isTrue(PlatformError.isPlatformError(failure), String(failure));
+					assert.include(String(failure), "PermissionDenied");
 				}).pipe(Effect.provide(OkfitPlatform)),
 			(project) => Effect.promise(() => removeInitProject(project)),
+		),
+	);
+
+	it.effect("a bundle path that is a regular file is not called a link, and nothing is written", () =>
+		initOver(
+			async (cwd) => {
+				await writeFile(`${cwd}/okf`, "mine\n");
+			},
+			({ failure, project }) =>
+				Effect.gen(function* () {
+					assert.isTrue(PlatformError.isPlatformError(failure), String(failure));
+					assert.include(String(failure), `${project.cwd}/okf`);
+					assert.strictEqual(yield* Effect.promise(() => readFile(`${project.cwd}/okf`, "utf8")), "mine\n");
+					assert.deepStrictEqual(yield* Effect.promise(() => readdir(project.cwd)), ["okf"]);
+				}),
+		),
+	);
+
+	it.effect("a bundle directory that is a link to itself is still refused as a link", () =>
+		initOver(
+			async (cwd) => {
+				await symlink("okf", `${cwd}/okf`);
+			},
+			({ failure }) => Effect.sync(() => assert.instanceOf(failure, InitLinkError)),
 		),
 	);
 

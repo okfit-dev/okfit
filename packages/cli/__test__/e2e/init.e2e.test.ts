@@ -202,6 +202,23 @@ describe("okfit init", () => {
 		assert.strictEqual(validate.exitCode, 0);
 	});
 
+	// A directory okfit may not search, and a file where the directory belongs, are no links: exit 3 and the platform's words.
+	for (const [name, plant, asRoot] of [
+		["a bundle directory it may not search", (okf: string) => mkdir(okf).then(() => chmod(okf, 0o000)), false],
+		["a file at the bundle directory", (okf: string) => writeFile(okf, "mine\n"), true],
+	] as const) {
+		it.skipIf(!asRoot && process.getuid?.() === 0)(`${name} exits 3 and is not called a link`, async () => {
+			const { cwd, env } = await makeSandbox();
+			await plant(`${cwd}/okf`);
+			const result = await withServices(runOkfit(["init"], { cwd, env: baseEnv(env) }));
+			await chmod(`${cwd}/okf`, 0o755);
+			assert.strictEqual(result.exitCode, 3, result.stderr);
+			assert.include(result.stderr, "okf");
+			assert.notInclude(result.stderr, "symbolic link");
+			assert.deepStrictEqual(await readdir(cwd), ["okf"]);
+		});
+	}
+
 	it("--config-location okfit.toml writes ./okfit.toml and not .config/okfit.toml", async () => {
 		const { cwd, env } = await makeSandbox();
 		const result = await withServices(

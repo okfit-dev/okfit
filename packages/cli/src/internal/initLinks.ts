@@ -25,7 +25,9 @@ export class InitLinkError extends Schema.TaggedError<InitLinkError>()("InitLink
  * always was (a bundle directory that is an alias of a real one). `exists` cannot tell any of this: it follows a link
  * and answers `false` for a dangling one, so a pre-flight on `exists` alone would let the write create the file the link
  * points at. A check that finds nothing there (`NotFound`, such as a project root that does not exist yet) finds no link:
- * nothing under an absent root is linked. Any other failure of the check refuses the target, as a link does.
+ * nothing under an absent root is linked. Any other failure of the check (a directory okfit may not search, a file where
+ * a directory belongs, a name too long) shows no link and cannot show that the write stays put, so it is passed on as the
+ * platform's own error (exit 3).
  */
 export const refuseLinkedTargets = Effect.fn("Init.refuseLinkedTargets")(function* (
 	projectRoot: string,
@@ -47,14 +49,11 @@ export const refuseLinkedTargets = Effect.fn("Init.refuseLinkedTargets")(functio
 		const relative = path.relative(projectRoot, target);
 		const inside = relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative);
 		if (!inside) continue;
-		// Only "nothing is there yet" finds no link. Any other failure of the check (a directory okfit may not search, a
-		// name too long) cannot show that the write stays put, so it refuses like a link does.
 		const classified = yield* classifyLink(projectRoot, relative).pipe(
 			Effect.catchIf(
 				(error) => error.reason._tag === "NotFound",
 				() => Effect.succeed({ _tag: "Confined" } as const),
 			),
-			Effect.orElseSucceed(() => ({ _tag: "Outside" }) as const),
 		);
 		if (classified._tag === "Outside") return yield* new InitLinkError({ path: target, cwd });
 	}

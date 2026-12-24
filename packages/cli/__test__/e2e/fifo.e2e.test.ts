@@ -119,6 +119,19 @@ describe.skipIf(process.platform === "win32")("a FIFO where a command reads a fi
 		60_000,
 	);
 
+	// A path the caller names is judged before it is read, so this one is a refused request and not a failed read.
+	it.effect(
+		"--config naming one is refused with 64",
+		() =>
+			Effect.gen(function* () {
+				const run = yield* project((cwd) => mkfifo(join(cwd, "pipe.toml")));
+				const { exitCode, stderr } = yield* run(["validate", "--config", "pipe.toml"]);
+				assert.strictEqual(exitCode, 64);
+				assert.include(stderr, "pipe.toml");
+			}),
+		60_000,
+	);
+
 	for (const file of ["okfit.toml", "okfit.local.toml"]) {
 		it.effect(
 			`${file}: every command is refused with the file's name`,

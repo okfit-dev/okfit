@@ -19,7 +19,7 @@ src/
                             platform layer both front ends provide
   regularFiles.ts       -- refuseSpecialFiles (`@internal`): the Node file system with every read of a FIFO, a socket or a device
                             refused by a non-blocking open and the open file's own type; `OkfitPlatform` serves it, so a
-                            read anywhere (the kit's included) cannot hang. The one file under `src/` that opens with `node:fs`
+                            read anywhere (the kit's included) cannot hang. The one file under `src/` that opens with `node:fs/promises`
   errors.ts              -- ConfigPathNotFoundError, InitOverwriteError, ConfigMalformedError,
                              VerifyConceptNotFoundError, VerifyUnsupportedFrontmatterError, VerifyStatusUnknownError,
                              VerifyNotCurrentError (exit 64: a verification dated before generated.at, OKF 0.3 5.3, R33),

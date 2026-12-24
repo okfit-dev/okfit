@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T23:51:30Z
+  at: 2026-12-24T01:41:34Z
 tags:
   - architecture
 verified:
@@ -79,7 +79,7 @@ verified:
     at: 2026-12-23T22:36:54Z
 x-okfit-integrity:
   generated:
-    body: 131d49822db7bbbf
+    body: e55e111a154958f6
   verified:
     by: human:spencer
     at: 2026-12-23T22:36:54Z
@@ -371,9 +371,7 @@ scaffold that does not validate clean is treated as a defect. It never
 overwrites: if any target path already exists, nothing is written and it
 exits `64`. It never writes through a link either: a target that is itself a link, dangling or not, or that sits under
 a link that leaves the project or dangles, is refused on one `error:` line naming the path, with nothing written, exit
-`64` (a directory that is a link to another directory of the project is still followed). A check that fails for a reason
-other than "nothing is there yet" (a directory okfit may not search, a name too long) refuses the same way, with nothing
-written. The check and the writes are not one step: a link swapped in between them, by another process on the same
+`64` (a directory that is a link to another directory of the project is still followed). A check that fails for a reason other than "nothing is there yet" (a directory okfit may not search, a file where the bundle directory belongs, a name too long) has found no link: it ends the command with exit `3` and the platform's own message, with nothing written. The check and the writes are not one step: a link swapped in between them, by another process on the same
 machine, can still redirect a write. `--profile <name>` picks the profile to scaffold; an
 unrecognised name is a warning, not a failure, and `init` continues with
 the default profile (the `okfit init` section of `packages/cli/README.md`). The directories it creates come from the profile's manifest (`[layout]`). `init` writes `project.md` through the `Project` scaffold of the resolved config (see `okfit new` below): the one the profile or the config declares, else the built-in template, which a test pins byte for byte to the `software-project` manifest's own scaffold so the two cannot drift apart. The root `index.md` it writes declares `okf_version` (the config's key, or the spec constant `0.3` when the config sets none), a `title` that is the project directory name and a fixed `description` only when the version it declares is 0.3 or later: a root `title` or `description` is OKF v0.3 (§8.1), so a bundle scaffolded at 0.2 or earlier gets `okf_version` alone.
@@ -1540,12 +1538,9 @@ malformed, a git identity that is missing or malformed, a file that is not valid
 UTF-8, a failed write, and a plain `sync` whose files changed under its plan.
 `okfit query get` and `query neighbors` write nothing and keep `3` for an unknown id.
 
-okfit reads regular files only. A FIFO, a socket or a device at a path a command
-reads, itself or behind a link, never holds the command up. At a `.md` path of a
-bundle it is the finding `walk-unreadable` (`symlink-escape` when a link leads to
-it outside the bundle) and the file is left out; at a file the command cannot do
-without, such as the config or an index `sync` would write, the command ends
-with exit `3` and a message that names the file.
+A run over several bundles exits with the highest code of any of them, so a refusal (`64`) in one can hide a failed read or write (`3`) in another: read the report of each bundle to tell them apart.
+
+okfit reads regular files only. A FIFO, a socket or a device at a path okfit itself reads, there or behind a link, never holds the command up. At a `.md` path of a bundle it is the finding `walk-unreadable` (`symlink-escape` when a link leads to it outside the bundle) and the file is left out; at a file the command cannot do without, such as the config it discovers or an index `sync` would write, the command ends with exit `3` and a message that names the file. A path given to `--config` that is not a regular file is refused before it is read, with exit `64`. The files git opens for okfit (`.gitignore`, `.gitattributes`, `.git/HEAD`, `~/.gitconfig`) are not covered: git waits on a FIFO there, and okfit ends each such git call after 30 seconds, so a command that makes several can take longer.
 
 A usage error (`64`) prints its help and parse errors on stderr and leaves
 stdout empty, so a hook that parses stdout as JSON never sees help text;

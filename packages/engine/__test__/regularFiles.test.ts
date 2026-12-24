@@ -1,12 +1,14 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import nodeFs, { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { NodeFileSystem } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
 import { AtomicFile } from "@effected/files";
-import type { PlatformError } from "effect";
-import { Effect, FileSystem, Option, Stream } from "effect";
+import type { PlatformError, Scope } from "effect";
+import { Effect, Fiber, FileSystem, Option, Stream } from "effect";
 import { OkfitPlatform } from "../src/platform.js";
 import { refuseSpecialFiles } from "../src/regularFiles.js";
 
@@ -35,10 +37,39 @@ const guarded = Effect.map(FileSystem.FileSystem, (fs) => {
 	return { fs: refuseSpecialFiles(recording), asked };
 });
 
+/**
+ * For the length of the scope, what Linux answers a non-blocking open of a file another process holds a lease on (a
+ * plain open waits for it), for every module that imports `node:fs/promises`.
+ */
+const leased = Effect.acquireRelease(
+	Effect.sync(() => {
+		const { open } = nodeFs.promises;
+		nodeFs.promises.open = async (path, flags, mode) => {
+			if (typeof flags !== "number" || (flags & nodeFs.constants.O_NONBLOCK) === 0) return open(path, flags, mode);
+			throw Object.assign(new Error("EAGAIN: resource temporarily unavailable, open"), {
+				code: "EAGAIN",
+				syscall: "open",
+			});
+		};
+		syncBuiltinESMExports();
+		return open;
+	}),
+	(open) =>
+		Effect.sync(() => {
+			nodeFs.promises.open = open;
+			syncBuiltinESMExports();
+		}),
+);
+
+const descriptors = () => readdirSync("/dev/fd").length;
+
 // A FIFO is a POSIX file; on Windows there is none to open and the file system is left as it is.
 describe.skipIf(process.platform === "win32")("refuseSpecialFiles (#704)", () => {
 	// A regression here blocks a thread of Node's pool for good, so the timeout is the assertion that no call waits.
-	const live = (name: string, body: (dir: string) => Effect.Effect<void, unknown, FileSystem.FileSystem>) =>
+	const live = (
+		name: string,
+		body: (dir: string) => Effect.Effect<void, unknown, FileSystem.FileSystem | Scope.Scope>,
+	) =>
 		it.live(name, () => Effect.scoped(Effect.flatMap(scene, body)).pipe(Effect.provide(NodeFileSystem.layer)), 10_000);
 
 	live("refuses every read of a FIFO, itself and through a link, and never opens it blocking", (dir) =>
@@ -67,6 +98,97 @@ describe.skipIf(process.platform === "win32")("refuseSpecialFiles (#704)", () =>
 			const { fs } = yield* guarded;
 			const error = yield* Effect.flip(fs.readFile("/dev/zero"));
 			assert.strictEqual(error.reason._tag, "BadResource");
+		}),
+	);
+
+	live("refuses a socket", (dir) =>
+		Effect.gen(function* () {
+			const { fs, asked } = yield* guarded;
+			// The path of a socket holds about a hundred bytes, fewer than some temp directories leave.
+			const socket = join(dir, "s");
+			yield* Effect.acquireRelease(
+				Effect.callback<ReturnType<typeof createServer>>((resume) => {
+					const server = createServer();
+					server.listen(socket, () => resume(Effect.succeed(server)));
+				}),
+				(server) => Effect.callback<void>((resume) => void server.close(() => resume(Effect.void))),
+			);
+			for (const read of [Effect.asVoid(fs.readFile(socket)), Effect.asVoid(Effect.scoped(fs.open(socket)))]) {
+				const error = yield* Effect.flip(read);
+				assert.strictEqual(error.reason._tag, "BadResource");
+				assert.include(error.message, socket);
+				assert.include(error.message, "not a regular file");
+			}
+			assert.deepStrictEqual(asked, []);
+		}),
+	);
+
+	live("reads a regular file whose non-blocking open is refused, and still opens no FIFO", (dir) =>
+		Effect.gen(function* () {
+			const { fs, asked } = yield* guarded;
+			yield* leased;
+			const plain = join(dir, "plain.md");
+			assert.strictEqual(yield* fs.readFileString(plain), "plain\n");
+			const opened = yield* Effect.scoped(Effect.flatMap(fs.open(plain), (file) => file.readAlloc(64)));
+			assert.deepStrictEqual(
+				Option.map(opened, (bytes) => new TextDecoder().decode(bytes)),
+				Option.some("plain\n"),
+			);
+			assert.deepStrictEqual(asked, [plain, plain]);
+			const pipe = join(dir, "to-pipe");
+			for (const read of [Effect.asVoid(fs.readFile(pipe)), Effect.asVoid(Effect.scoped(fs.open(pipe)))]) {
+				const error = yield* Effect.flip(read);
+				assert.include(error.message, "not a regular file");
+			}
+			assert.deepStrictEqual(asked, [plain, plain]);
+		}),
+	);
+
+	live("readFile reads the file it checked, not what the path or the file system under it gives afterwards", (dir) =>
+		Effect.gen(function* () {
+			const { fs, asked } = yield* guarded;
+			assert.strictEqual(yield* fs.readFileString(join(dir, "plain.md")), "plain\n");
+			assert.deepStrictEqual(asked, []);
+		}),
+	);
+
+	live("leaves no descriptor open, whatever a read ends on", (dir) =>
+		Effect.gen(function* () {
+			const { fs } = yield* guarded;
+			const before = descriptors();
+			for (let round = 0; round < 100; round++) {
+				for (const name of ["plain.md", "sub", "pipe", "missing"]) {
+					yield* Effect.exit(fs.readFile(join(dir, name)));
+					yield* Effect.exit(Effect.scoped(fs.open(join(dir, name))));
+				}
+			}
+			// Nothing else runs in this file, but the runner may open a file of its own: far below one per round.
+			assert.isBelow(descriptors() - before, 20);
+		}),
+	);
+
+	// Node's `fs.readFile(<descriptor>)` answers a read that fails with no bytes and no error; a directory fails one everywhere.
+	live("a read that fails is an error, never an empty file", (dir) =>
+		Effect.gen(function* () {
+			const { fs } = yield* guarded;
+			const error = yield* Effect.flip(fs.readFile(join(dir, "sub")));
+			assert.strictEqual(error.reason._tag, "BadResource");
+			assert.propertyVal(error.reason.cause, "code", "EISDIR");
+		}),
+	);
+
+	live("an interrupted read leaves no descriptor open, and the reads after it give their own file", (dir) =>
+		Effect.gen(function* () {
+			const { fs } = yield* guarded;
+			writeFileSync(join(dir, "big"), Buffer.alloc(8 * 1024 * 1024, "b"));
+			const before = descriptors();
+			for (let round = 0; round < 100; round++) {
+				const fiber = yield* Effect.forkChild(fs.readFile(join(dir, "big")));
+				yield* Effect.sleep(round % 4);
+				yield* Fiber.interrupt(fiber);
+				assert.strictEqual(yield* fs.readFileString(join(dir, "plain.md")), "plain\n");
+			}
+			assert.isBelow(descriptors() - before, 20);
 		}),
 	);
 
