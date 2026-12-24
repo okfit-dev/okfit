@@ -93,6 +93,12 @@
 				"code": "frontmatter-missing",
 				"severity": "warning",
 				"message": "no frontmatter, so this file is not a concept and is skipped",
+				"range": {
+					"offset": 0,
+					"length": 0,
+					"line": 0,
+					"character": 0
+				},
 				"bundle": "okf"
 			},
 			{
@@ -547,6 +553,12 @@
 				"code": "frontmatter-missing",
 				"severity": "warning",
 				"message": "no frontmatter, so this file is not a concept and is skipped",
+				"range": {
+					"offset": 0,
+					"length": 0,
+					"line": 0,
+					"character": 0
+				},
 				"bundle": "okf"
 			},
 			{
@@ -555,6 +567,12 @@
 				"code": "non-concept-unlisted",
 				"severity": "warning",
 				"message": "nofront.md is not a concept (no frontmatter) and matches no [bundle] non_concepts glob (README.md); add frontmatter with a type, move it out of the bundle, or list it in non_concepts",
+				"range": {
+					"offset": 0,
+					"length": 0,
+					"line": 0,
+					"character": 0
+				},
 				"bundle": "okf"
 			},
 			{
@@ -563,6 +581,12 @@
 				"code": "non-concept-unlisted",
 				"severity": "warning",
 				"message": "notype.md is not a concept (no type) and matches no [bundle] non_concepts glob (README.md); add frontmatter with a type, move it out of the bundle, or list it in non_concepts",
+				"range": {
+					"offset": 0,
+					"length": 22,
+					"line": 0,
+					"character": 0
+				},
 				"bundle": "okf"
 			},
 			{
@@ -571,6 +595,12 @@
 				"code": "type-missing",
 				"severity": "warning",
 				"message": "`type` must be a non-empty string",
+				"range": {
+					"offset": 0,
+					"length": 22,
+					"line": 0,
+					"character": 0
+				},
 				"bundle": "okf"
 			},
 			{
@@ -2253,7 +2283,7 @@
 			"file": "README.md",
 			"code": "frontmatter-missing",
 			"severity": "warning",
-			"offset": null,
+			"offset": 0,
 			"message": "no frontmatter, so this file is not a concept and is skipped"
 		},
 		{
@@ -2334,7 +2364,7 @@
 			"file": "nofront.md",
 			"code": "frontmatter-missing",
 			"severity": "warning",
-			"offset": null,
+			"offset": 0,
 			"message": "no frontmatter, so this file is not a concept and is skipped"
 		},
 		{
@@ -2343,7 +2373,7 @@
 			"file": "notype.md",
 			"code": "type-missing",
 			"severity": "warning",
-			"offset": null,
+			"offset": 0,
 			"message": "`type` must be a non-empty string"
 		},
 		{
@@ -2478,7 +2508,7 @@
 			"file": "nofront.md",
 			"code": "non-concept-unlisted",
 			"severity": "warning",
-			"offset": null,
+			"offset": 0,
 			"message": "nofront.md is not a concept (no frontmatter) and matches no [bundle] non_concepts glob (README.md); add frontmatter with a type, move it out of the bundle, or list it in non_concepts"
 		},
 		{
@@ -2487,7 +2517,7 @@
 			"file": "notype.md",
 			"code": "non-concept-unlisted",
 			"severity": "warning",
-			"offset": null,
+			"offset": 0,
 			"message": "notype.md is not a concept (no type) and matches no [bundle] non_concepts glob (README.md); add frontmatter with a type, move it out of the bundle, or list it in non_concepts"
 		},
 		{
