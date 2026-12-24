@@ -4,15 +4,24 @@
 
 // An update whose checkout lacks part of what its pull request changes is refused (`change-incomplete`), names the
 // files, and goes out only once they are put back (`settle --restore`) or the user let them go (`--confirm-removed`).
-import { chmodSync, existsSync, readFileSync, rmSync, statSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, renameSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { assert, layer } from "@effect/vitest";
-import { Effect } from "effect";
+import { Effect, Option } from "effect";
 import { shellWord } from "../../src/submit/edits.js";
 import { submitCheckouts } from "../../src/submit/index.js";
 import { git, headAt, only, remoteGit } from "../utils/resolveWorld.js";
 import type { SettleGitHub, SettleWorld } from "../utils/settleWorld.js";
-import { pullOf, readIn, readRecord, settleIn, submittedEntry, switchFlakyPlatform } from "../utils/settleWorld.js";
+import {
+	closePull,
+	pullOf,
+	readIn,
+	readRecord,
+	settleIn,
+	settledOf,
+	submittedEntry,
+	switchFlakyPlatform,
+} from "../utils/settleWorld.js";
 import { NOTE, fakeGitHub, makeWorld, optionsFor, upstreamAdds } from "../utils/submitWorld.js";
 
 const submitFixA = (world: SettleWorld, confirmRemoved = false, title = "Edit for fix-a") =>
@@ -248,6 +257,106 @@ layer(switchFlakyPlatform)("settleCheckouts: restore", (it) => {
 			assert.include(readIn(world, "beta/idea.md") ?? "", "Beta.");
 		}).pipe(Effect.provide(github.layer));
 	});
+
+	/** Marked, its `beta/idea.md` lost, and git no longer holding the pushed commit. */
+	const forgottenCommit = (world: SettleWorld, github: SettleGitHub) =>
+		Effect.gen(function* () {
+			yield* marked(world, github);
+			yield* git(world, ["restore", "beta/idea.md"]);
+			yield* git(world, ["reflog", "expire", "--expire=now", "--all"]);
+			yield* git(world, ["-c", "gc.pruneExpire=now", "gc", "-q", "--prune=now"]);
+		});
+
+	/** The drop a message prints, run: the entry goes, the files stay, and the next submit opens a new pull request. */
+	const dropAsPrinted = (world: SettleWorld, github: SettleGitHub, message: string | undefined) =>
+		Effect.gen(function* () {
+			assert.include(message ?? "", "okfit bundles settle kb --drop fix-a");
+			const text = readIn(world, "alpha/idea.md");
+			const { outcomes } = settledOf(yield* settleIn(world, github, "foreground", { names: ["kb"], drop: ["fix-a"] }));
+			assert.deepStrictEqual(outcomes, [{ _tag: "Dropped", topic: "fix-a", patch: Option.none() }]);
+			assert.strictEqual(readIn(world, "alpha/idea.md"), text);
+			const outcome = yield* submitFixA(world);
+			assert.deepStrictEqual(outcome._tag === "Submitted" ? outcome.paths : outcome, ["alpha/idea.md"]);
+		});
+
+	it.effect(
+		"the pushed commit neither in the checkout nor on the remote: nothing is pushed, and the drop works",
+		() => {
+			const github = fakeGitHub();
+			return Effect.gen(function* () {
+				const world = yield* makeWorld();
+				yield* forgottenCommit(world, github);
+				yield* remoteGit(world, ["update-ref", "-d", "refs/heads/okf/fix-a"]);
+				const refs = yield* remoteGit(world, ["for-each-ref"]);
+				const record = yield* readRecord(world);
+				const text = readIn(world, "alpha/idea.md");
+				for (const confirmed of [false, true]) {
+					const outcome = yield* submitFixA(world, confirmed);
+					const failed = outcome._tag === "Failed" ? outcome : undefined;
+					assert.strictEqual(failed?.operation, "pushed-commit-gone", JSON.stringify(outcome));
+					assert.include(failed?.message ?? "", "it pushed nothing and left the working files as they are");
+				}
+				const { outcome } = yield* restore(world, github);
+				assert.include(outcome?._tag === "Failed" ? outcome.message : "", "git no longer has the commit okfit pushed");
+				assert.strictEqual(yield* remoteGit(world, ["for-each-ref"]), refs);
+				assert.deepStrictEqual((yield* readRecord(world)).entries, record.entries);
+				assert.strictEqual(readIn(world, "alpha/idea.md"), text);
+
+				// GitHub closes a pull request whose branch is deleted: the withdraw cannot read the change either, and says so.
+				closePull(github);
+				const withdrawn = settledOf(yield* settleIn(world, github, "foreground")).outcomes[0];
+				yield* dropAsPrinted(world, github, withdrawn?._tag === "Failed" ? withdrawn.message : undefined);
+			}).pipe(Effect.provide(github.layer));
+		},
+	);
+
+	it.effect("closed with the pushed commit gone from the checkout only: the withdraw fetches it and saves it", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			yield* forgottenCommit(world, github);
+			closePull(github);
+			const report = settledOf(yield* settleIn(world, github, "foreground"));
+			assert.strictEqual(report.outcomes[0]?._tag, "Withdrawn", JSON.stringify(report));
+			assert.include(patchText(world, report.saved), "+Beta.");
+		}).pipe(Effect.provide(github.layer));
+	});
+
+	it.effect("the pushed commit gone and its branch moved on: nothing is pushed, and the printed drop works", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			yield* forgottenCommit(world, github);
+			yield* remoteGit(world, ["update-ref", "refs/heads/okf/fix-a", "main"]);
+			const refs = yield* remoteGit(world, ["for-each-ref"]);
+			const outcome = yield* submitFixA(world, true);
+			assert.strictEqual(outcome._tag === "Refused" ? outcome.code : outcome._tag, "foreign-commit");
+			assert.strictEqual(yield* remoteGit(world, ["for-each-ref"]), refs);
+			yield* dropAsPrinted(world, github, outcome._tag === "Refused" ? outcome.message : undefined);
+		}).pipe(Effect.provide(github.layer));
+	});
+
+	it.effect(
+		"the pushed commit gone and the remote out of reach: nothing is pushed, and it goes on once it is back",
+		() => {
+			const github = fakeGitHub();
+			return Effect.gen(function* () {
+				const world = yield* makeWorld();
+				yield* forgottenCommit(world, github);
+				const away = `${world.remote.path}-away`;
+				renameSync(world.remote.path, away);
+				const outcome = yield* submitFixA(world, true);
+				assert.strictEqual(outcome._tag, "Failed", JSON.stringify(outcome));
+				assert.notInclude(
+					outcome._tag === "Failed" ? outcome.message : "",
+					"--drop",
+					"a lost connection forgets nothing",
+				);
+				renameSync(away, world.remote.path);
+				refusedOver(yield* submitFixA(world), "beta/idea.md");
+			}).pipe(Effect.provide(github.layer));
+		},
+	);
 
 	it.effect("a change that clashes with the followed branch comes back as listed markers", () => {
 		const github = fakeGitHub();

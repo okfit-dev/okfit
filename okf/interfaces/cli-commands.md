@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T19:23:53Z
+  at: 2026-12-24T20:09:42Z
 tags:
   - architecture
 verified:
@@ -83,7 +83,7 @@ verified:
     at: 2026-12-24T16:11:06Z
 x-okfit-integrity:
   generated:
-    body: aaa54a3ea12207c0
+    body: 78002ad18e9b9065
   verified:
     by: human:spencer
     at: 2026-12-24T16:11:06Z
@@ -1484,7 +1484,7 @@ token`, never a flag. `submit` runs the same step first.
   entry any more: its change is saved as a patch and the commit is taken out of the checkout. Until every such commit is
   named in one run, settle does not move the checkout.
 - **`--restore <topic>`** puts back into the working files what the pull request of that marked entry changes and they lack: the files a `change-incomplete` refusal of `submit` lists. It is foreground only and needs exactly one checkout, else `64` (`restore-needs-foreground`, `restore-needs-one-checkout`). The change is merged into each file as it is, so no edit is overwritten, and the edits of those files are saved as a patch first. A clash gets conflict markers, listed in `conflicted`. The other entries are settled as always, and nothing else is done for this one. A topic with no entry, and an entry that is not marked or whose change is a local commit, is a `failed` row with `operation` `restore`.
-- **A stopped move is finished first.** When an earlier run stopped after it took working edits out of the checkout, a foreground run puts them back before anything else, with no token and no network, and lists the files in `put_back`. An edit made since stays. What cannot go back is in `unapplied`, and its backup in `saved`, once. The other modes report `needs-foreground` with action `finish` and change nothing.
+- **A stopped move is finished first.** When an earlier run stopped after it took working edits out of the checkout, a foreground run puts them back before anything else, with no token and no network, and lists the files in `put_back`. An edit made since stays. What cannot go back is in `unapplied`, and its backup in `saved`, once. When the backup is gone, a new one is written first. The other modes report `needs-foreground` with action `finish` and change nothing.
 - **Lock.** A checkout is settled under a lock in its git directory. The CLI gives the engine this process's id and a
   probe (`process.kill(pid, 0)`: `EPERM` is running, `ESRCH` is gone), so a lock whose holder died is taken over at once,
   for `settle` and `submit` alike; a lock held by a running process is `busy`.

@@ -21,7 +21,16 @@ import { REPLAY_PREFIX, commitTree, retitled } from "../submit/publish.js";
 import type { TreeVerdict } from "../submit/verifyTree.js";
 import { missingFrom } from "../submit/whole.js";
 import type { SettleJob } from "./change.js";
-import { REFUSAL, assertAllowed, dropTracking, entryPatch, fetchTip, refusal, validateEntry } from "./change.js";
+import {
+	REFUSAL,
+	assertAllowed,
+	dropTracking,
+	entryPatch,
+	fetchTip,
+	refusal,
+	requirePushed,
+	validateEntry,
+} from "./change.js";
 import { hasTrailers } from "./trust.js";
 
 /**
@@ -285,7 +294,13 @@ export const rebuildEntry = (
 			.lsRemote(job.dir, job.url, { heads: true, patterns: [`refs/heads/${entry.branch}`] })
 			.pipe(inCheckout, Effect.mapError(failWith(job.checkout, job.dir, "", "ls-remote")));
 		const remote = heads.find((head) => head.ref === `refs/heads/${entry.branch}`);
-		if (remote === undefined) return { _tag: "NotOpen" } as const satisfies RebuildResult;
+		// Where the change is working edits, only the pushed commit tells what it was: with that gone too, no later settle
+		// can land or withdraw the entry.
+		const branchGone = Effect.gen(function* () {
+			if (options.withEntry === false) yield* requirePushed(job, entry.topic, pushed);
+			return { _tag: "NotOpen" } as const satisfies RebuildResult;
+		});
+		if (remote === undefined) return yield* branchGone;
 		if (remote.sha !== pushed) return foreign(remote.sha);
 
 		const patch = options.withEntry === false ? undefined : yield* entryPatch(job, entry);
@@ -301,8 +316,9 @@ export const rebuildEntry = (
 					const inTree = (operation: string) => failWith(job.checkout, job.dir, tree, operation);
 					// The branch as it stands now, and the message okfit gave its commit.
 					const tip = yield* fetchTip(job, tree, entry.branch);
-					if (Option.isNone(tip)) return { _tag: "NotOpen" } as const satisfies RebuildResult;
+					if (Option.isNone(tip)) return yield* branchGone;
 					if (tip.value !== pushed) return foreign(tip.value);
+					yield* requirePushed(job, entry.topic, pushed);
 					// A branch that is not okfit's shape is answered before anything is built.
 					if (!(yield* isOneCommitBeyond(job, tree, pushed, base))) return foreign(pushed);
 					const verified = yield* verifiedCommit(job, tree, pushed);

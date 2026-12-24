@@ -15,3 +15,5 @@
 ## Bug Fixes
 
 * A checkout move that is stopped between its switch and the edits it puts back is finished by the next foreground settle or submit, which reports the files as `putBack`. The edits used to stay in a backup file only.
+* A checkout move that carries an edited symbolic link no longer reports it as `unapplied`, with a backup, when the link is back as it was.
+* An update, a restore or a withdraw that needs a pushed commit git no longer has, and whose branch is gone too, fails as `pushed-commit-gone` and names the drop that goes on from there. It used to repeat git's own error.

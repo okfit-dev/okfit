@@ -49,11 +49,11 @@ sources:
     title: The five calls this Decision records, and the reason for background signing.
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T19:23:53Z
+  at: 2026-12-24T20:09:42Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 3663dd6c0732ca41
+    body: c215118bc31e2609
   verified:
     by: human:spencer
     at: 2026-12-24T02:21:58Z
@@ -294,7 +294,7 @@ kept is named the same way. This is a notice and no more: nothing is refused, no
 command is printed for the file, okfit never deletes it, and the notice can be needless
 once the files are edited further. It is what a stop leaves when nothing is recorded to put back: one of an older okfit, or one whose commit git no longer has.
 
-A move that is stopped is finished, not only reported. Before the switch of every move that carries working edits, okfit writes them into the repository as one commit, points the private ref `refs/worktree/okfit/carried` at it and names it in the record as `carried`. Once the edits are back and the record is written, the record lets go of the commit and the ref is removed. While `carried` is set, the next foreground settle, the one each submit runs first included, puts back what the files lack before it does anything else. It needs no network and no token for that. Each edit is merged three-way into the file as it is, so an edit made since the stop stays. A clash gets listed conflict markers. An edit no file can hold (one side deletes the file, a link, binary content) stays in the backup, which that one report names. A stop in the middle of this is finished by the next run, and a second settle then changes nothing. When it fails, the submit is refused `unsettled`. A background run, a remote-only run and a check only report `finish`, and touch nothing.
+A move that is stopped is finished, not only reported. Before the switch of every move that carries working edits, okfit writes them into the repository as one commit, points the private ref `refs/worktree/okfit/carried` at it and names it in the record as `carried`. Once the edits are back and the record is written, the record lets go of the commit and the ref is removed. While `carried` is set, the next foreground settle, the one each submit runs first included, puts back what the files lack before it does anything else. It needs no network and no token for that. Each edit is merged three-way into the file as it is, so an edit made since the stop stays. A clash gets listed conflict markers. An edit no file can hold (one side deletes the file, a link, binary content) stays in the backup, which that one report names. When no backup of the move holds such an edit any more, because the user deleted or changed the file, okfit first writes a new one from the commit and names that. The commit is let go only once every edit that no file holds is in a backup. If the backup cannot be written, nothing is changed and the next settle tries again. The same holds when git was killed between two files and one it had already rewritten was edited since. A stop in the middle of this is finished by the next run, and a second settle then changes nothing. When it fails, the submit is refused `unsettled`. A background run, a remote-only run and a check only report `finish`, and touch nothing.
 
 The commit holds untracked, deleted, binary and executable files and links as they are. An ignored file is not in it, since no move touches one, nor is an edit to a generated file. It is unsigned, no hook runs for it, and the user's index, stash and branches do not change. Its ref is outside `refs/heads`, so no branch list shows it, and every push okfit makes names its own refspec, so none sends it. The record is a file, so a commit it names is used only when the private ref names it too and it has the shape okfit gives it.
 
@@ -511,9 +511,8 @@ flow.
   absent. Hooks, fsmonitor and repository filters never run.
 - What an update compares is only what okfit pushed. A fix that was never pushed and is discarded is not noticed, and neither is one a stopped move of an older okfit left in its backup, when the user has edited the same lines again. The backup is still named.
 - An edit on the same lines counts as a resolution. When a file is taken back to the followed branch's version and those same lines are then edited, the update goes out without the pull request's text there, and nothing is asked. The same goes for a file whose change clashes and that holds only a part of it.
-- When the commit okfit pushed cannot be read or fetched, an update of such an entry pushes nothing.
+- When the commit okfit pushed is neither in the checkout nor on the remote, nothing tells what the change was. An update, a `--restore` and a withdraw then change nothing and fail with `pushed-commit-gone`. The message gives the way out, which is the user's to choose: `--drop` the entry, which can save no patch then, and submit what the checkout holds as a new change. While the remote is only out of reach, the failed fetch is reported and nothing is forgotten.
 - An edit made after a stopped move, right beside a line the followed branch changed, can come back with conflict markers although neither side is wrong.
-- A move cannot confirm a link it carried, so a link's edit is reported as `unapplied` with its backup although it is back.
 - Nothing checks that the user took a removed part of okfit's own commit out again on the
   longer way out. A user who skips that step gets an `Updated` that still pushes it.
 - When only `okf/local` holds commits okfit did not record, and `HEAD` did not lose a recorded

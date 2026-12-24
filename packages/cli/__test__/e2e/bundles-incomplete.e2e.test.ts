@@ -132,6 +132,27 @@ describe("okfit bundles submit: a change that is not whole", () => {
 			}),
 	);
 
+	it.effect("the pushed commit gone for good: the printed drop, run as printed, leaves the files to a new submit", () =>
+		Effect.gen(function* () {
+			const { world, sh } = yield* incomplete("two words");
+			git(world.kb, ["update-ref", "-d", "refs/remotes/origin/okf/fix-a"]);
+			git(world.kb, ["reflog", "expire", "--expire=now", "--all"]);
+			git(world.kb, ["-c", "gc.pruneExpire=now", "gc", "-q", "--prune=now"]);
+			git(world.remote, ["update-ref", "-d", "refs/heads/okf/fix-a"]);
+			const refs = git(world.remote, ["for-each-ref"]);
+			const failed = sh("okfit bundles submit kb --topic fix-a --title T");
+			assert.notStrictEqual(failed.exitCode, 0);
+			assert.include(failed.stdout, "git no longer has the commit okfit pushed for fix-a", failed.stderr);
+			assert.strictEqual(git(world.remote, ["for-each-ref"]), refs);
+			const dropped = sh(printed(failed.stdout, "okfit bundles settle kb --drop", ","));
+			assert.strictEqual(dropped.exitCode, 0, dropped.stdout + dropped.stderr);
+			assert.include(readFileSync(join(world.kb, "alpha/a.md"), "utf8"), "Fixed.");
+			const again = sh("okfit bundles submit kb --topic fix-a --title T --check");
+			assert.strictEqual(again.exitCode, 0, again.stdout + again.stderr);
+			assert.include(again.stdout, "alpha/a.md");
+		}),
+	);
+
 	it.effect("a clean checkout names the restore beside the drop, and it works as printed", () =>
 		Effect.gen(function* () {
 			const { world, sh } = yield* incomplete("two words");

@@ -7,7 +7,7 @@ import type { ConflictedPath } from "../submit/inflight.js";
 import { missingFrom } from "../submit/whole.js";
 import type { Write } from "../submit/writeBack.js";
 import { listedAs, readForWrite, writeFiles } from "../submit/writeBack.js";
-import { dropTracking, fetchTip, validateEntry } from "./change.js";
+import { dropTracking, fetchTip, requirePushed, validateEntry } from "./change.js";
 import { saveEdits } from "./checkout.js";
 import type { SettleRun } from "./entry.js";
 import { shownPr, shownTopic } from "./entry.js";
@@ -60,6 +60,7 @@ export const restoreEntry = (run: SettleRun, index: number) =>
 		if (Option.isNone(known)) yield* fetchTip(job, dir, entry.branch);
 
 		return yield* Effect.gen(function* () {
+			yield* requirePushed(job, entry.topic, pushed.value);
 			const head = yield* git.revParse(dir, "HEAD");
 			const base = yield* filesOf(dir, head);
 			const parent = yield* git.revParse(dir, `${pushed.value}^1`);
