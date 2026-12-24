@@ -14,6 +14,7 @@ import type { BundleEntry } from "../../src/config/set.js";
 import { collectEdits } from "../../src/submit/index.js";
 import { entryOf } from "../utils/entry.js";
 import { GitFixtureRewrite } from "../utils/network.js";
+import { setAt, writeTree } from "../utils/set.js";
 
 const TestLayer = Layer.mergeAll(Git.layer, GitFixtureRewrite).pipe(Layer.provideMerge(NodeServices.layer));
 
@@ -69,6 +70,37 @@ layer(TestLayer)("collectEdits", (it) => {
 			const edits = yield* collectEdits(checkout, set);
 			assert.deepStrictEqual(edits.paths, ["teams/beta/b.md"]);
 			assert.deepStrictEqual(edits.bundles, ["teams/beta"]);
+		}),
+	);
+
+	it.effect("does not carry an edit in a bundle only its own config makes read-only", () =>
+		Effect.gen(function* () {
+			const { dir, write, repo } = yield* makeCheckout;
+			const path = yield* Path.Path;
+			yield* write("okfit.toml", '[bundle_set]\ndiscover = ["alpha/okfit.toml", "teams/beta/okfit.toml"]\n');
+			yield* write("alpha/okfit.toml", '[bundle]\nprofile = "none"\n');
+			yield* write("teams/beta/okfit.toml", '[bundle]\nprofile = "none"\naccess = "read"\n');
+			yield* GitFixture.git(repo, ["add", "-A"]);
+			yield* GitFixture.git(repo, ["commit", "-q", "-m", "configs"]);
+			yield* write("alpha/a.md", "two\n");
+			yield* write("teams/beta/b.md", "two\n");
+			const project = path.join(dir, "project");
+			yield* writeTree(project, {
+				"okfit.toml": `[checkouts.${NAME}]\nrepo = "acme/docs"\npath = "../checkout"\naccess = "read-write"\n`,
+			});
+			const set = yield* setAt(project);
+			const [checkout] = set.checkouts;
+			if (checkout === undefined) return assert.fail("no checkout");
+			assert.deepStrictEqual(
+				set.bundles.map((bundle) => [path.basename(bundle.root), bundle.access]),
+				[
+					["alpha", "read-write"],
+					["beta", "read"],
+				],
+			);
+			const edits = yield* collectEdits(checkout, set);
+			assert.deepStrictEqual(edits.paths, ["alpha/a.md"]);
+			assert.deepStrictEqual(edits.notCarried, ["teams/beta/b.md"]);
 		}),
 	);
 

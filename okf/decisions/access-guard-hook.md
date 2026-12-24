@@ -20,11 +20,11 @@ sources:
     title: Slice 3, piece 1 of the multi-bundle epic.
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T03:04:07Z
+  at: 2026-12-24T03:56:18Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 9cbf3ffd1569aac5
+    body: 15492e1a8e8b2bd6
   verified:
     by: human:spencer
     at: 2026-12-23T03:55:33Z
@@ -65,7 +65,7 @@ contract is in [Agent plugin hooks contract](../interfaces/plugin-hooks-contract
   another repository: its config, README and workflows are as off-limits as its
   concepts. This is stricter than okfit's own writers, which judge per bundle
   (see [Access is read or read-write](bundle-access.md)). A read-only bundle
-  is its own root unless it lies inside a read-only checkout. A checkout's `state` is not consulted;
+  is its own root unless it lies inside a read-only checkout. A bundle its own config makes read-only is always one, and is judged first, so the denial names the reason this project cannot lift. A checkout's `state` is not consulted;
   a root that does not exist protects nothing.
 - **It holds from inside the checkout too**, when that checkout has no okfit config of
   its own. Config discovery stops at a repository root, so a session started there no
@@ -76,9 +76,9 @@ contract is in [Agent plugin hooks contract](../interfaces/plugin-hooks-contract
   guarding every mounted copy of it would refuse that work. That lifts the whole rule for
   such a session: the project's other read-only checkouts are not held there either. `okfit init` refuses to
   write such a config into a read-only checkout unless `--root` says it is deliberate.
-  Three cases stay open: a checkout that is a symbolic link (the session sees only its real
+  Four cases stay open: a checkout that is a symbolic link (the session sees only its real
   path, which no config above declares), a read-only bundle the outer project
-  declares outside every checkout, and a session in a repository inside that project which
+  declares outside every checkout, a bundle in a read-write checkout that its own config makes read-only (the answer lists checkouts, not bundles), and a session in a repository inside that project which
   it does not declare (nothing says the project mounts it, so its checkouts are not read).
 - **A shell command that reads as a write is denied**, the same as an edit. Not
   "ask", not "warn". The operands of a `git` or `okfit` command are never read as writes, because
@@ -107,7 +107,7 @@ contract is in [Agent plugin hooks contract](../interfaces/plugin-hooks-contract
   remove or `chmod 700` the directory to restore the cache.
   Each snapshot stamps the modification times of the project directory, the
   envelope's project root, `<project>/.config`, each config file and its
-  directory, and `<project>/node_modules/.bin/okfit` (by `lstat`, null when
+  directory, the `okfit.toml` at the root of each listed bundle (it can make the bundle read-only), and `<project>/node_modules/.bin/okfit` (by `lstat`, null when
   absent), so a reinstall of the project's own CLI is noticed. A snapshot is valid while every stamp is equal, so a config edit, or
   a new sibling file such as `okfit.local.toml`, makes the next call ask the CLI
   again. A snapshot from a project with no config files, and a failed CLI answer,

@@ -2,6 +2,7 @@ import type { LoadedBundle } from "@okfit/core";
 import { Bundle } from "@okfit/core";
 import type { FileSystem } from "effect";
 import { Effect, Option, Path } from "effect";
+import { readOnlyNames } from "../config/access.js";
 import { runContextSet } from "../config/contextBundles.js";
 import type { BundleEntry, BundleSet } from "../config/set.js";
 import type { JsonBundle } from "./json.js";
@@ -25,7 +26,10 @@ export interface BundleRow extends Omit<JsonBundle, "concepts"> {
 	readonly description: string | null;
 	/** `null` when the bundle is not present or could not be loaded. */
 	readonly concepts: number | null;
-	/** The declared checkouts whose `access = "read"` made the bundle read-only; absent when none did. */
+	/**
+	 * What made the bundle read-only: each checkout by name, `[bundles.<name>]` for the project's own table, and `okfit.toml`
+	 * for the bundle's own config (one that says so, or that could not be read). Absent for a read-write bundle.
+	 */
 	readonly read_only_by?: ReadonlyArray<string>;
 	/** The config marks the bundle private: a public file must not name its concepts. Absent when it does not. */
 	readonly private?: true;
@@ -77,7 +81,7 @@ export const bundleRows = (
 					purpose: about?.purpose ?? null,
 					description: about?.description ?? null,
 					concepts: loaded === undefined ? null : shared.concepts,
-					...(entry.readOnlyBy === undefined ? {} : { read_only_by: [...entry.readOnlyBy] }),
+					...(entry.access === "read" ? { read_only_by: readOnlyNames(entry) } : {}),
 					...(entry.private === undefined ? {} : { private: true as const }),
 				};
 			}),

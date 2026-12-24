@@ -60,6 +60,7 @@ validation on the file without any further setup.
   `**/CONTRIBUTING.md` and `**/SKILL.md`. A value in the config replaces
   that list; `[]` allows none; an invalid glob, or one with a `[` or `{` that never closes (to match the character write '\[' in single quotes or "\\[" in double quotes), fails config load. With no
   key at all the lint `non_concept_unlisted` is silent.
+- `[bundle] access` -- `"read"`, the only value, in a bundle's own `okfit.toml`: every other project that mounts the bundle gets it read-only and cannot raise that; the repository that holds it is not affected. Anywhere else (a user-level or local config) it does nothing and is `config-misplaced-key`.
 - `[profiles]` -- `allow_code` (boolean, default `false`): whether okfit may import
   the code of a profile named by `[bundle.profile]` `path` or `package`. It runs
   only when the project file or `okfit.local.toml` says `true`; `false` in either

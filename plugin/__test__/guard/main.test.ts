@@ -54,6 +54,29 @@ describe("decide", () => {
 		});
 		expect(verdict).toEqual({ decision: "deny", reason: message(path, "bundle") });
 	});
+	it("names a bundle's own config as the reason, what else makes it read-only, and no setting here as the way out", () => {
+		const path = join(rootPath, "a.md");
+		const reason = (ceiling: NonNullable<ReadOnlyRoot["ceiling"]>) =>
+			decide(request({ tool: "Write", file_path: path }), {
+				...deps,
+				snapshot: () => snapshotWith([{ ...checkout, kind: "bundle", ceiling }, checkout]),
+			});
+		const last = "Make the change in the repository that holds the bundle: no setting of this project can lift this.";
+		const own = 'which its own okfit.toml makes read-only wherever it is mounted (access = "read" under [bundle])';
+		expect(reason({ state: "read", also: [] })).toEqual({
+			decision: "deny",
+			reason: [`okfit: refusing to write ${path}.`, `It is inside bundle "shared", ${own}.`, last].join("\n"),
+		});
+		expect(reason({ state: "read", also: ['checkout "kb"'] })).toEqual({
+			decision: "deny",
+			reason: [
+				`okfit: refusing to write ${path}.`,
+				`It is inside bundle "shared", ${own}; this project mounts it read-only too (checkout "kb", in ${where}).`,
+				last,
+			].join("\n"),
+		});
+		expect(JSON.stringify(reason({ state: "unread", also: [] }))).toContain("whose own okfit.toml could not be read");
+	});
 	it("resolves a relative file_path against cwd", () => {
 		const verdict = decide(request({ tool: "Write", file_path: "shared/a.md" }), deps);
 		expect(verdict).toEqual({ decision: "deny", reason: message(join(base, "shared", "a.md"), "checkout") });

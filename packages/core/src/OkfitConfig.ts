@@ -726,6 +726,14 @@ export const okfitConfigFields = Schema.Struct({
 					examples: ["okf"],
 				}).check(noControlCharacters),
 			),
+			access: Schema.optionalKey(
+				Schema.Literal("read").annotate({
+					title: "Access ceiling",
+					description:
+						"\"read\", the only value, makes this bundle read-only wherever another project mounts it, whatever that project's own `access` says. Absent means no ceiling. It is read from the okfit.toml at the bundle's root, and it does not stop the project whose own bundle this is from writing to it.",
+					examples: ["read"],
+				}),
+			),
 			profile: Schema.optionalKey(
 				Schema.Union([
 					Schema.String.annotate({

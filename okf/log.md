@@ -33,6 +33,9 @@
 * Updated An unknown status is not current knowledge
 * Updated Exit codes are a fixed six-value total order
 * Updated stale --verify rolls stale_after forward, and plain verify never does
+* Updated A PreToolUse guard denies agent writes into a read-only checkout, from a bundled Node script that caches the CLI's answer
+* Updated Access is read or read-write, and okfit's own writers refuse a read-only bundle
+* Updated Agent plugin hooks contract
 
 ## 2026-12-23
 

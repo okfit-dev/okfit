@@ -51,15 +51,29 @@ const CLI_FAILED = "okfit: could not ask the okfit CLI what is read-only; allowi
 
 const ALLOW: Verdict = { decision: "allow" };
 
-/** The exact refusal text: three lines joined by a newline, no trailing newline. */
-export const denyReason = (path: string, root: ReadOnlyRoot): string =>
+/** The refusal for a bundle its own config makes read-only: what else does is named, and no config here can lift it. */
+const ceilingReason = (path: string, root: ReadOnlyRoot, ceiling: NonNullable<ReadOnlyRoot["ceiling"]>): string =>
 	[
+		`okfit: refusing to write ${path}.`,
+		`It is inside bundle "${root.name}", ${
+			ceiling.state === "read"
+				? 'which its own okfit.toml makes read-only wherever it is mounted (access = "read" under [bundle])'
+				: "whose own okfit.toml could not be read, so it is held read-only in case that file says so"
+		}${ceiling.also.length === 0 ? "" : `; this project mounts it read-only too (${ceiling.also.join(", ")}, in ${root.where})`}.`,
+		"Make the change in the repository that holds the bundle: no setting of this project can lift this.",
+	].join("\n");
+
+/** The exact refusal text: three lines joined by a newline, no trailing newline. */
+export const denyReason = (path: string, root: ReadOnlyRoot): string => {
+	if (root.ceiling !== undefined) return ceilingReason(path, root, root.ceiling);
+	return [
 		`okfit: refusing to write ${path}.`,
 		`It is inside ${root.kind} "${root.name}", which ${root.enclosing === true ? "the project around it" : "this project"} mounts read-only (access = "read" in ${root.where}).`,
 		root.enclosing === true
 			? 'Make the change in a separate clone of that repository, or ask the user to set access = "read-write" for it there if it should be edited in place.'
 			: 'Make the change in that repository itself, or ask the user to set access = "read-write" for it if this project should write there.',
 	].join("\n");
+};
 
 /** The refusal for a command the guard could neither parse nor scan within its budget. */
 export const TOO_COMPLEX_REASON = [

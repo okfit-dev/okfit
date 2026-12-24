@@ -330,6 +330,17 @@ needs_approval = [".github/**", "**/okfit.toml"]
 discover = ["*/okfit.toml"]
 `;
 
+	it.effect("takes read, and nothing else, as [bundle] access", () =>
+		Effect.gen(function* () {
+			assert.strictEqual(decodeConfig(yield* Toml.parse('[bundle]\naccess = "read"\n')).bundle?.access, "read");
+			assert.isUndefined(decodeConfig(yield* Toml.parse('[bundle]\npath = "okf"\n')).bundle?.access);
+			for (const value of ['"read-write"', '"none"', "true"]) {
+				const document = yield* Toml.parse(`[bundle]\naccess = ${value}\n`);
+				assert.throws(() => decodeConfig(document), /"read"/);
+			}
+		}),
+	);
+
 	it.effect("decodes the spec's consumer example", () =>
 		Effect.gen(function* () {
 			const config = decodeConfig(yield* Toml.parse(consumerToml));

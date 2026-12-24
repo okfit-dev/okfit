@@ -14,11 +14,11 @@ sources:
     title: The design questions this Decision answers.
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T23:37:37Z
+  at: 2026-12-24T03:56:18Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: f47302430f25e8d0
+    body: e86827fa2bb114f6
   verified:
     by: human:spencer
     at: 2026-12-24T02:21:58Z
@@ -53,6 +53,7 @@ the split has to be one rule.
   says which bundles and checkouts exist, where, with what `access`, and what
   `purpose` an agent is told. It cannot change a validation key of a mounted
   bundle, and its `[overrides]` do not reach into one, whatever path their globs name. One code is the exception: `secret-detected` is judged in a bundle from another repository [by the project's rules](secrets-through-betterleaks.md), which the bundle can add to and not take from. The project's own `[bundle]` bundle is governed by the consumer's config, as before.
+- **One key of a bundle's own config binds the consumer.** `[bundle] access = "read"` makes the bundle read-only wherever it is mounted, and the consumer's `access` can only narrow further ([access](bundle-access.md)).
 - **A key in the wrong file is ignored with a warning.** In a mounted bundle's
   own config, `bundles`, `checkouts`, `repo` and `profiles` belong in the consumer's config,
   and `bundle_set` and `contribute` in the knowledge repository's root config. `[profiles]`

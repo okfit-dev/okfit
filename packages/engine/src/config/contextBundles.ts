@@ -5,6 +5,7 @@ import type { FileSystem } from "effect";
 import { Effect, Option, Path, Result } from "effect";
 import { escapesRoot } from "../confinement.js";
 import type { CheckoutReport } from "../mounts/run.js";
+import { readOnlyNames } from "./access.js";
 import type { BundleSet, BundleState } from "./set.js";
 
 /**
@@ -17,6 +18,8 @@ export interface ContextBundle {
 	/** The bundle root relative to the project root, with forward slashes (`../private-okf/planning` for one outside it). */
 	readonly path: string;
 	readonly access: Access;
+	/** What made it read-only, as `readOnlyNames` lists it. Absent for a read-write bundle. */
+	readonly readOnlyBy?: ReadonlyArray<string>;
 	readonly state: BundleState;
 	readonly declaredIn: "project" | "local";
 	/** The bundle is private: a public file must not name its concepts. Absent when it is not. */
@@ -135,6 +138,7 @@ export const runContextSet = (
 				name: entry.name,
 				path: relative === "" ? "." : relative.split(path.sep).join("/"),
 				access: entry.access,
+				...(entry.access === "read" ? { readOnlyBy: readOnlyNames(entry) } : {}),
 				state: entry.state,
 				declaredIn: entry.declaredIn,
 				...(entry.private === undefined ? {} : { private: true as const }),

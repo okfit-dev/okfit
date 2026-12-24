@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T01:44:47Z
+  at: 2026-12-24T03:56:18Z
 x-okfit-integrity:
   generated:
-    body: b4c4b574f3b9982f
+    body: b01fdf91e42cfb42
   verified:
     by: human:spencer
     at: 2026-12-24T02:21:58Z
@@ -551,7 +551,7 @@ Read-only git inside a bundle's repository runs in `@effected/git`'s untrusted m
 `config/choose.ts#chooseBundle` is the pure rule for the one bundle a call acts on (`name` exactly, else the own bundle when `preferOwn`, else the only present one) and returns a `BundleChoice` (`Chosen`, `Unknown`, `NotPresent`, `Ambiguous` or `None`) that the MCP server maps to refusals as data. `selectBundles` applies `--bundle` and fails `UnknownBundleError`; a duplicate name, a shared real directory or one bundle inside another fails `BundleSetConfigError` (both exit 64). `config/access.ts`
 holds `assertWritable`, `writableOf` and the `guardWrite` each writer (`sync`,
 `verify`, `migrate/fix.ts`, `move/run.ts`, `new/run.ts`) runs on its `entry`, failing
-`BundleReadOnlyError` (exit 64) before any write. `config/localTracked.ts` produces
+`BundleReadOnlyError` (exit 64) before any write. `BundleEntry.ceiling` (`declared` or `unread`) says that [the bundle's own config](../decisions/bundle-access.md#a-bundles-own-ceiling) made it read-only, `readOnlyNames` is what `read_only_by` lists, and `ceilingOver` answers the same question for a directory `okfit init` is about to write. `config/localTracked.ts` produces
 `config-local-tracked`, `validate/privateNames.ts` produces `private-concept-named`
 ([what marks a bundle private](../decisions/private-bundles.md)), and `config/contextBundles.ts#runContextSet` lists the bundles
 for `context`. `config/enclosing.ts#enclosingCheckout` (with its path, access, the files read and every checkout the same project mounts read-only) finds the declared checkout a project root

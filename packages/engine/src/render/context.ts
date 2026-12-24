@@ -278,6 +278,8 @@ export const ContextBundleEnvelope = Schema.Struct({
 	name: Schema.String,
 	path: Schema.String,
 	access: Schema.Literals(["read", "read-write"] satisfies ReadonlyArray<Access>),
+	/** What made it read-only: checkout names, `[bundles.<name>]`, and `okfit.toml` for the bundle's own config. Omitted when read-write. */
+	read_only_by: Schema.optionalKey(Schema.Array(Schema.String)),
 	state: Schema.Literals(["present", "not-mounted", "invalid"] satisfies ReadonlyArray<BundleState>),
 	declared_in: Schema.Literals(["project", "local"]),
 	/** Present and `true` when the config marks it private: a public file must not name its concepts. */
@@ -787,6 +789,7 @@ export const contextEnvelope = (input: {
 						name: bundle.name,
 						path: bundle.path,
 						access: bundle.access,
+						...(bundle.readOnlyBy === undefined ? {} : { read_only_by: [...bundle.readOnlyBy] }),
 						state: bundle.state,
 						declared_in: bundle.declaredIn,
 						...(bundle.private === true ? { private: true as const } : {}),

@@ -43,6 +43,17 @@ layer(AjvInstanceValidator.layer)("the published config schema, over documents a
 		}),
 	);
 
+	it.effect("takes read, and nothing else, as [bundle] access", () =>
+		Effect.gen(function* () {
+			assert.deepStrictEqual(yield* findingsOf({ bundle: { access: "read" } }), []);
+			const findings = yield* findingsOf({ bundle: { access: "read-write" } });
+			assert.deepStrictEqual(
+				findings.map((finding) => finding.path),
+				["/bundle/access"],
+			);
+		}),
+	);
+
 	it.effect("accepts a profile's severities in [lint.<namespace>], beside the core keys", () =>
 		Effect.gen(function* () {
 			const findings = yield* findingsOf({

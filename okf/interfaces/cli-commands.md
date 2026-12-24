@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T01:44:47Z
+  at: 2026-12-24T03:56:18Z
 tags:
   - architecture
 verified:
@@ -81,7 +81,7 @@ verified:
     at: 2026-12-24T02:21:58Z
 x-okfit-integrity:
   generated:
-    body: 4b167138f2dc5bfe
+    body: 2c8a8a8121a9f4e2
   verified:
     by: human:spencer
     at: 2026-12-24T02:21:58Z
@@ -183,13 +183,13 @@ Per command, over several bundles:
   file, `.gitignore`) by the same rule against the checkouts the config declares.
   A target that goes through a checkout's link out is refused with the set's
   finding text, and a bundle directory inside a `read` checkout with the
-  read-only refusal; both exit `64` and write nothing. A bundle directory in a
+  read-only refusal (as is the directory of a mounted bundle whose own config says `access = "read"`, or one under it); both exit `64` and write nothing. A bundle directory in a
   `read-write` checkout is initialised; one outside every checkout is
   initialised exactly as before. A config or local file `init` cannot read
   fails it exactly as `validate` fails on it, before anything is written.
 - **`sync`** regenerates each writable bundle and prints each under its heading;
   a read-only bundle is skipped with a stderr note (`note: skipped bundle "<name>":
-  read-only (checkout "<checkout>")`) and does not fail the run. An `invalid` bundle is never written: its findings are printed on stderr and `sync` exits with the code they give (`1` for the default `error`). `--publication <id>` acts on the one bundle that holds the id as a Publication.
+  read-only (checkout "<checkout>")`, or `(its own okfit.toml)`, or both joined by `and`) and does not fail the run. An `invalid` bundle is never written: its findings are printed on stderr and `sync` exits with the code they give (`1` for the default `error`). `--publication <id>` acts on the one bundle that holds the id as a Publication.
 - **`verify <target>`** and **`mv <from>`** write to the bundle that holds the
   target, and `mv` also rewrites the references to the moved concept that the other
   writable bundles hold (see [okfit mv](#okfit-mv)). Batch `verify` (`--all`, `--type`) and the picker act on every bundle
@@ -210,6 +210,7 @@ Per command, over several bundles:
 - **Text output for a bundle that cannot be read** is `bundle <name> (<path>): not mounted`, or for an `invalid` one `bundle <name> (<path>): invalid` followed by its findings, in `validate`, `lint`, `stale`, `graph` and `query list` alike. `context` never stats or loads such a bundle: named, it reports `index_exists: false`, no trust and no vocabulary, with its state in `bundles`.
 
 - **A set that holds no bundle at all** (a knowledge repository whose root config declares or discovers none, as right after `init --knowledge-repo`) says so, in the one line `no bundles: <config> declares none and its discovery patterns "<glob>" match nothing`. The tail follows the cause: `sets no discovery patterns` when the config names none, `its checkouts hold none` when it declares checkouts that hold no bundle. The line is built in one place (`describeNoBundles`, `noBundlesLine` in `internal/bundle-set.ts`) and goes to stdout in human output of `validate`, `lint`, `sync`, `stale`, `query list` and `context`, as a comment inside an otherwise empty graph in `graph` (`flowchart TD` then `%% no bundles: ...`, or `digraph "G" {`, `// no bundles: ...`, `}`), and in `context` directly under the "no bundle of its own" sentence; it is not a finding and the exit code stays `0`. A JSON envelope carries `bundles: []` and no note. A command that needs one bundle (`verify <path>`, `mv`, `query get`, `query neighbors`, `sync --publication`) or acts on the bundles that are present (`verify`, `stale --verify`, `validate --fix`, `query browse`) is a usage error, exit `64`, saying there is no bundle to resolve the target in (or act on) and why. A set whose bundles are all declared and not mounted is not this case: each keeps its `not mounted` line.
+- **`context` says what made a listed bundle read-only**: `read_only_by` in JSON, a `read-only by:` line in text, with the checkouts by name, `[bundles.<name>]` for the project's table and `okfit.toml` for [the bundle's own config](../decisions/bundle-access.md). It is left out for a read-write bundle.
 - **`context`** lists the declared bundles with their `description` (the root
   `index.md`'s) and `purpose` (the checkout's). The single-bundle fields
   (`bundle_root`, `profile`, the vocabulary) describe the project's own bundle,

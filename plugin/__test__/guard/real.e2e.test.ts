@@ -3,7 +3,7 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -77,6 +77,28 @@ describe("the guard bundle with the real okfit CLI", () => {
 			`okfit: refusing to write ${join(project, "vendor", "closed", "a.md")}.`,
 		);
 		expect(denied.out.reason).toContain('inside checkout "closed"');
+	}, 60_000);
+
+	it("denies a Write into a bundle only its own config makes read-only, and follows that file", () => {
+		const infra = join(project, "vendor", "open", "infra");
+		mkdirSync(infra);
+		const config = readFileSync(join(project, "okfit.toml"), "utf8");
+		writeFileSync(join(infra, "index.md"), "# Index\n");
+		writeFileSync(join(infra, "okfit.toml"), '[bundle]\nprofile = "none"\n');
+		writeFileSync(
+			join(project, "okfit.toml"),
+			config.replace('access = "read-write"\n', 'access = "read-write"\nbundles = ["infra"]\n'),
+		);
+		const target = join(infra, "a.md");
+		expect(verdict(target).out).toEqual({ decision: "allow" });
+		writeFileSync(join(infra, "okfit.toml"), '[bundle]\nprofile = "none"\naccess = "read"\n');
+		const denied = verdict(target).out;
+		expect(denied.decision).toBe("deny");
+		expect(denied.reason).toContain('inside bundle "infra", which its own okfit.toml makes read-only');
+		expect(verdict(join(project, "vendor", "open", "a.md")).out).toEqual({ decision: "allow" });
+		writeFileSync(join(infra, "okfit.toml"), "[bundle\n");
+		expect(verdict(target).out.reason).toContain("whose own okfit.toml could not be read");
+		writeFileSync(join(project, "okfit.toml"), config);
 	}, 60_000);
 
 	it("keeps protecting a read-only checkout from a session started inside it, until it has a config of its own", () => {

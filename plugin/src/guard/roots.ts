@@ -1,4 +1,7 @@
-import { resolve, sep } from "node:path";
+import { join, resolve, sep } from "node:path";
+
+/** The config at a bundle's root, and the name `read_only_by` gives it (a checkout's name holds no dot). */
+const OWN_CONFIG = "okfit.toml";
 
 export interface ReadOnlyRoot {
 	readonly path: string;
@@ -7,6 +10,8 @@ export interface ReadOnlyRoot {
 	readonly where: string;
 	/** Set when the project around the session's own, not the session's, mounts this checkout. */
 	readonly enclosing?: true;
+	/** The bundle's own config makes it read-only (`read`), or could not be read (`unread`); `also` is what else does. */
+	readonly ceiling?: { readonly state: "read" | "unread"; readonly also: ReadonlyArray<string> };
 }
 
 export interface Envelope {
@@ -14,6 +19,8 @@ export interface Envelope {
 	readonly cliVersion: string;
 	readonly roots: ReadonlyArray<ReadOnlyRoot>;
 	readonly configFiles: ReadonlyArray<string>;
+	/** The `okfit.toml` at the root of each listed bundle, whether or not it is there; absent in a snapshot written before they were kept. */
+	readonly bundleConfigs?: ReadonlyArray<string>;
 	/** Set when a config the stamps do not cover could change the answer, so the snapshot expires with time as well. */
 	readonly expires?: true;
 	/** How many checkouts are managed, present and read-write; absent in a snapshot written before this was counted. */
@@ -30,6 +37,8 @@ interface Entry {
 	readonly path: string;
 	readonly access: string;
 	readonly declaredIn: string;
+	readonly state: string;
+	readonly readOnlyBy: ReadonlyArray<string>;
 }
 
 /** A plain object (not an array, not null). */
@@ -53,6 +62,8 @@ const readEntry = (value: unknown): Entry | undefined =>
 				path: value.path,
 				access: value.access,
 				declaredIn: typeof value.declared_in === "string" ? value.declared_in : "project",
+				state: typeof value.state === "string" ? value.state : "",
+				readOnlyBy: asArray(value.read_only_by).filter((name) => typeof name === "string"),
 			}
 		: undefined;
 
@@ -124,12 +135,32 @@ export const readEnvelope = (value: unknown): Envelope | undefined => {
 		readCheckoutPaths.push(path);
 		roots.push({ path, kind: "checkout", name: checkout.name, where: whereText(checkout.declaredIn, sources) });
 	}
+	const held: Array<ReadOnlyRoot> = [];
+	const bundleConfigs: Array<string> = [];
 	for (const bundle of asArray(value.bundles).map(readEntry).filter(defined)) {
-		if (bundle.access !== "read") continue;
 		const path = resolve(projectRoot, bundle.path);
+		// A bundle's own config can make it read-only, so a change to that file is a change to the answer.
+		bundleConfigs.push(join(path, OWN_CONFIG));
+		if (bundle.access !== "read") continue;
+		const where = whereText(bundle.declaredIn, sources);
+		if (bundle.readOnlyBy.includes(OWN_CONFIG)) {
+			const also = bundle.readOnlyBy
+				.filter((name) => name !== OWN_CONFIG)
+				.map((name) => (name.startsWith("[") ? name : `checkout "${name}"`));
+			held.push({
+				path,
+				kind: "bundle",
+				name: bundle.name,
+				where,
+				ceiling: { state: bundle.state === "invalid" ? "unread" : "read", also },
+			});
+			continue;
+		}
 		if (readCheckoutPaths.some((root) => isInside(path, root))) continue;
-		roots.push({ path, kind: "bundle", name: bundle.name, where: whereText(bundle.declaredIn, sources) });
+		roots.push({ path, kind: "bundle", name: bundle.name, where });
 	}
+	// First, so that a refusal names the reason the project cannot lift, though a read-only checkout holds the bundle too.
+	roots.unshift(...held);
 
 	// A checkout with no config of its own is only a part of the project that mounts it, so that project's `access` holds. One
 	// with a config is a project people open to work on, and is not held.
@@ -147,6 +178,7 @@ export const readEnvelope = (value: unknown): Envelope | undefined => {
 		cliVersion: typeof value.cli_version === "string" ? value.cli_version : "",
 		roots,
 		configFiles: [...sources.map((source) => source.path), ...(enclosing?.sources ?? [])],
+		bundleConfigs,
 		// Without a config of its own, one that appears in any directory above can change the answer.
 		...(ownConfig ? {} : { expires: true }),
 	};

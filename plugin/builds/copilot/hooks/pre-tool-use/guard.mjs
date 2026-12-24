@@ -13,6 +13,7 @@ const deadlineAt = (at, now) => () => {
 	if (now() > at) throw new DeadlineExceeded();
 };
 // src/guard/roots.ts
+const OWN_CONFIG = "okfit.toml";
 const isRecord = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 const asArray = (value) => Array.isArray(value) ? value : [];
 const readSource = (value) => isRecord(value) && typeof value.path === "string" && typeof value.tier === "string" ? {
@@ -23,7 +24,9 @@ const readEntry = (value) => isRecord(value) && typeof value.name === "string" &
 	name: value.name,
 	path: value.path,
 	access: value.access,
-	declaredIn: typeof value.declared_in === "string" ? value.declared_in : "project"
+	declaredIn: typeof value.declared_in === "string" ? value.declared_in : "project",
+	state: typeof value.state === "string" ? value.state : "",
+	readOnlyBy: asArray(value.read_only_by).filter((name) => typeof name === "string")
 } : void 0;
 const defined = (value) => value !== void 0;
 const MERGED_TIERS = [
@@ -72,17 +75,36 @@ const readEnvelope = (value) => {
 			where: whereText(checkout.declaredIn, sources)
 		});
 	}
+	const held = [];
+	const bundleConfigs = [];
 	for (const bundle of asArray(value.bundles).map(readEntry).filter(defined)) {
-		if (bundle.access !== "read") continue;
 		const path = resolve$1(projectRoot, bundle.path);
+		bundleConfigs.push(join(path, OWN_CONFIG));
+		if (bundle.access !== "read") continue;
+		const where = whereText(bundle.declaredIn, sources);
+		if (bundle.readOnlyBy.includes(OWN_CONFIG)) {
+			const also = bundle.readOnlyBy.filter((name) => name !== OWN_CONFIG).map((name) => name.startsWith("[") ? name : `checkout "${name}"`);
+			held.push({
+				path,
+				kind: "bundle",
+				name: bundle.name,
+				where,
+				ceiling: {
+					state: bundle.state === "invalid" ? "unread" : "read",
+					also
+				}
+			});
+			continue;
+		}
 		if (readCheckoutPaths.some((root) => isInside(path, root))) continue;
 		roots.push({
 			path,
 			kind: "bundle",
 			name: bundle.name,
-			where: whereText(bundle.declaredIn, sources)
+			where
 		});
 	}
+	roots.unshift(...held);
 	const ownConfig = sources.some((source) => source.tier === "project" || source.tier === "local");
 	const enclosing = ownConfig ? void 0 : readEnclosing(value.enclosing_checkout);
 	roots.push(...enclosing?.roots ?? []);
@@ -92,13 +114,14 @@ const readEnvelope = (value) => {
 		cliVersion: typeof value.cli_version === "string" ? value.cli_version : "",
 		roots,
 		configFiles: [...sources.map((source) => source.path), ...enclosing?.sources ?? []],
+		bundleConfigs,
 		...ownConfig ? {} : { expires: true }
 	};
 };
 // src/guard/cache.ts
 const TTL_MS = 6e4;
 const isStringArray = (value) => Array.isArray(value) && value.every((item) => typeof item === "string");
-const isEnvelope = (value) => isRecord(value) && typeof value.projectRoot === "string" && typeof value.cliVersion === "string" && isStringArray(value.configFiles) && Array.isArray(value.roots) && value.roots.every((root) => isRecord(root) && typeof root.path === "string" && (root.kind === "checkout" || root.kind === "bundle") && typeof root.name === "string" && typeof root.where === "string");
+const isEnvelope = (value) => isRecord(value) && typeof value.projectRoot === "string" && typeof value.cliVersion === "string" && isStringArray(value.configFiles) && isStringArray(value.bundleConfigs) && Array.isArray(value.roots) && value.roots.every((root) => isRecord(root) && typeof root.path === "string" && (root.kind === "checkout" || root.kind === "bundle") && typeof root.name === "string" && typeof root.where === "string");
 const isStored = (value) => isRecord(value) && value.version === 2 && typeof value.at === "number" && (value.envelope === null || isEnvelope(value.envelope)) && Array.isArray(value.stamps) && value.stamps.every((stamp) => isRecord(stamp) && typeof stamp.path === "string" && (stamp.mtimeMs === null || typeof stamp.mtimeMs === "number"));
 const mtimeOf = (path, link = false) => {
 	try {
@@ -111,6 +134,7 @@ const stampsFor = (projectDir, envelope) => {
 	const paths = /* @__PURE__ */ new Set([projectDir, join(projectDir, ".config")]);
 	if (envelope !== null) {
 		paths.add(envelope.projectRoot);
+		for (const file of envelope.bundleConfigs ?? []) paths.add(file);
 		for (const file of envelope.configFiles) {
 			paths.add(file);
 			paths.add(dirname(file));
@@ -11128,11 +11152,19 @@ const WRITE_TOOLS = [
 const FAILED_UNEXPECTEDLY = "okfit: the access guard failed unexpectedly; allowing this call.\n";
 const CLI_FAILED = "okfit: could not ask the okfit CLI what is read-only; allowing this call.\n";
 const ALLOW = { decision: "allow" };
-const denyReason = (path, root) => [
+const ceilingReason = (path, root, ceiling) => [
 	`okfit: refusing to write ${path}.`,
-	`It is inside ${root.kind} "${root.name}", which ${root.enclosing === true ? "the project around it" : "this project"} mounts read-only (access = "read" in ${root.where}).`,
-	root.enclosing === true ? "Make the change in a separate clone of that repository, or ask the user to set access = \"read-write\" for it there if it should be edited in place." : "Make the change in that repository itself, or ask the user to set access = \"read-write\" for it if this project should write there."
+	`It is inside bundle "${root.name}", ${ceiling.state === "read" ? "which its own okfit.toml makes read-only wherever it is mounted (access = \"read\" under [bundle])" : "whose own okfit.toml could not be read, so it is held read-only in case that file says so"}${ceiling.also.length === 0 ? "" : `; this project mounts it read-only too (${ceiling.also.join(", ")}, in ${root.where})`}.`,
+	"Make the change in the repository that holds the bundle: no setting of this project can lift this."
 ].join("\n");
+const denyReason = (path, root) => {
+	if (root.ceiling !== void 0) return ceilingReason(path, root, root.ceiling);
+	return [
+		`okfit: refusing to write ${path}.`,
+		`It is inside ${root.kind} "${root.name}", which ${root.enclosing === true ? "the project around it" : "this project"} mounts read-only (access = "read" in ${root.where}).`,
+		root.enclosing === true ? "Make the change in a separate clone of that repository, or ask the user to set access = \"read-write\" for it there if it should be edited in place." : "Make the change in that repository itself, or ask the user to set access = \"read-write\" for it if this project should write there."
+	].join("\n");
+};
 const TOO_COMPLEX_REASON = [
 	"okfit: refusing to run this command unchecked.",
 	"The access guard could not check it against what this project mounts read-only in time: it is too long or too complex to read, or names a path too long to resolve.",

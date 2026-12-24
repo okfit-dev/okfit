@@ -10,7 +10,7 @@ import { isRecord, readEnvelope } from "./roots.js";
 export interface Snapshot {
 	readonly version: 2;
 	readonly envelope: Envelope;
-	/** Each config file, each directory that holds one, the project directory and its `.config`, and the project's own `okfit` link (by lstat), with mtime in ms, or null when absent. */
+	/** Each config file, each directory that holds one, the `okfit.toml` of each listed bundle, the project directory and its `.config`, and the project's own `okfit` link (by lstat), with mtime in ms, or null when absent. */
 	readonly stamps: ReadonlyArray<{ readonly path: string; readonly mtimeMs: number | null; readonly link?: true }>;
 	/** When the snapshot was written, in ms since the epoch. */
 	readonly at?: number;
@@ -42,6 +42,8 @@ const isEnvelope = (value: unknown): value is Envelope =>
 	typeof value.projectRoot === "string" &&
 	typeof value.cliVersion === "string" &&
 	isStringArray(value.configFiles) &&
+	// A snapshot from before these were stamped would not notice a bundle's config changing: ask the CLI again.
+	isStringArray(value.bundleConfigs) &&
 	Array.isArray(value.roots) &&
 	value.roots.every(
 		(root) =>
@@ -77,6 +79,7 @@ const stampsFor = (projectDir: string, envelope: Envelope | null): Snapshot["sta
 	const paths = new Set<string>([projectDir, join(projectDir, ".config")]);
 	if (envelope !== null) {
 		paths.add(envelope.projectRoot);
+		for (const file of envelope.bundleConfigs ?? []) paths.add(file);
 		for (const file of envelope.configFiles) {
 			paths.add(file);
 			paths.add(dirname(file));

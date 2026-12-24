@@ -7,7 +7,7 @@ resource: ../../plugin/pluginfinity.config.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T18:59:56Z
+  at: 2026-12-24T03:56:18Z
 tags:
   - architecture
 verified:
@@ -45,7 +45,7 @@ verified:
     at: 2026-12-23T20:32:26Z
 x-okfit-integrity:
   generated:
-    body: 133acf31b219df95
+    body: 604473cd11ccd27b
   verified:
     by: human:spencer
     at: 2026-12-23T20:32:26Z
@@ -250,7 +250,9 @@ declares a bundle set and no bundle of its own", the config path, the CLI
 instructions and one line per
 declared bundle (name, state, access, path, and its description when it has one),
 and never prints a path as a bundle root ([A missing mount is not mounted, never
-an error](../decisions/missing-mounts.md)).
+an error](../decisions/missing-mounts.md)). A bundle its own config makes read-only has `; read-only by its own okfit.toml` after its path, with `(which could not be read)` for an invalid one.
+
+A project with a bundle of its own gets no such list, so there the hook prints one line that names each bundle held by its own config, twenty at most, with its path: `okfit: read-only by a bundle's own okfit.toml, whatever its checkout allows; do not edit files under ...`. Its checkout may be one the agent is told it may edit.
 
 When the envelope carries a `checkouts` array (the config declares checkouts; an
 older CLI emits no such key, and then nothing is printed), the
@@ -436,11 +438,21 @@ those tiers: one file is named by its tier and path ("the user config
 by every candidate tier and path ("the system, user or project config (`<paths>`)"). A read-only bundle
 outside a checkout says "bundle" for "checkout".
 
+A bundle its own config makes read-only has other second and third lines, since no setting of the project can lift it:
+
+```text
+okfit: refusing to write <path>.
+It is inside bundle "<name>", which its own okfit.toml makes read-only wherever it is mounted (access = "read" under [bundle]).
+Make the change in the repository that holds the bundle: no setting of this project can lift this.
+```
+
+When a checkout or the project's table narrowed it too, the second line ends in `; this project mounts it read-only too (checkout "<name>", in <where>).`. When the bundle's config could not be read (`state` is `invalid`), it says `whose own okfit.toml could not be read, so it is held read-only in case that file says so`. The file's text is never quoted.
+
 **Roots.** From `okfit context --format json` the script takes every
 `checkouts[]` entry whose `access` is `read` and every `bundles[]` entry whose
 `access` is `read` and that lies under none of those. A relative `path` resolves
 against the envelope's `project_root`. A read-only bundle is its own root unless
-it lies inside a read-only checkout. A session started inside a checkout sees that
+it lies inside a read-only checkout; one whose `read_only_by` holds `okfit.toml` always is, and comes first. A session started inside a checkout sees that
 checkout's own project, so every entry of the envelope's `enclosing_checkout.read_only` is a
 root too, unless `own_config` is true or a config file of the `project` or `local` tier was read: a
 checkout with no okfit config of its own is only a part of the project that mounts it,

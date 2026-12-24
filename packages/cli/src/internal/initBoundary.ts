@@ -1,6 +1,6 @@
 import type { OkfitConfig } from "@okfit/core";
 import { OkfitConfig as OkfitConfigNS } from "@okfit/core";
-import { BundleReadOnlyError, escapeText, placePaths, resolveProjectConfig } from "@okfit/engine";
+import { BundleReadOnlyError, ceilingOver, escapeText, placePaths, resolveProjectConfig } from "@okfit/engine";
 import { Effect, Option, Path, Runtime, Schema } from "effect";
 
 /**
@@ -38,8 +38,8 @@ export class InitBoundaryError extends Schema.TaggedError<InitBoundaryError>()("
  * the checkouts the consumer's config declares (the local file beside it included). `bundleRoot` and `written` are
  * created; `statted` are only checked for existence. A path that leaves a checkout is refused with the set's own
  * finding text; the bundle's directory (or a path under it) inside a `read` checkout is refused with the read-only
- * refusal every writer gives; any other written path inside a `read` checkout is refused too. A path no checkout
- * contains is untouched by this step, so a project with no checkouts initialises exactly as before.
+ * refusal every writer gives; any other written path inside a `read` checkout is refused too. So is a mounted bundle's
+ * directory (or a path under it) whose own `okfit.toml` makes it read-only.
  *
  * Answers the declared checkout that holds the bundle's directory (the innermost), `None` when none does: the placement
  * the self-validate's git trust comes from (`repositoryTrustFor`), so a bundle in the consumer's own repository reads
@@ -64,7 +64,23 @@ export const placeInitTargets = (input: {
 			onNone: () => resolved.fileConfig,
 			onSome: (local) => OkfitConfigNS.merge(resolved.fileConfig, local),
 		});
-		if (declared.checkouts === undefined) return { checkout: Option.none<string>() };
+		const refuseCeiling = Effect.gen(function* () {
+			const over = yield* ceilingOver({
+				projectRoot: input.projectRoot,
+				declared,
+				bundleRoot: input.bundleRoot,
+			});
+			if (Option.isNone(over)) return;
+			return yield* new BundleReadOnlyError({
+				bundle: input.bundleName,
+				root: input.bundleRoot,
+				ceiling: over.value.ceiling,
+			});
+		});
+		if (declared.checkouts === undefined) {
+			yield* refuseCeiling;
+			return { checkout: Option.none<string>() };
+		}
 		const targets = [input.bundleRoot, ...input.written, ...input.statted];
 		const placed = yield* placePaths({ projectRoot: input.projectRoot, declared, paths: targets });
 		const inBundle = (target: string) => {
@@ -101,6 +117,7 @@ export const placeInitTargets = (input: {
 				reason: "read-only",
 			});
 		}
+		yield* refuseCeiling;
 		const [root] = placed;
 		return { checkout: Option.fromUndefinedOr(root?.within.at(-1)) };
 	});
