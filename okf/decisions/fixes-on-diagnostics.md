@@ -21,10 +21,10 @@ sources:
     title: The ticket.
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T22:14:04Z
+  at: 2026-12-23T23:37:37Z
 x-okfit-integrity:
   generated:
-    body: 96dcd094ef4f7d8d
+    body: f8a560cfe720955c
 ---
 
 # A fix travels on its diagnostic, and one planner and one writer apply it
@@ -80,6 +80,9 @@ holds the text the plan was made from. A file that fails one of these, that cann
 reported and the others are written. A write that fails names the
 files already written, and nothing is rolled back. The migration fixes use the same writer. A read-only bundle is refused
 before the plan, except for a dry run.
+
+**Outside the bundles.** A file of [the repository scope](repository-scope.md) is planned and written the same way, confined to the
+project root instead of a bundle's.
 
 **A lint fix is an ordinary edit.** It leaves `generated`, `verified` and every recorded digest as they are, and names the
 concepts whose verification it ended. This is unlike the [migration fixes](migration-is-a-report.md), which record the body

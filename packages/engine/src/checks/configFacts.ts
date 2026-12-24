@@ -152,7 +152,9 @@ export const makeConfigFacts = (
 	);
 	const overrideSelectors = projection<OverrideSelectors>("overrideSelectors", NO_OVERRIDES, (inputs) => {
 		const entries = selectorsOf(inputs);
-		return entries.length === 0 ? NO_OVERRIDES : { prefix: prefixOf(inputs.projectRoot, inputs.root), entries };
+		if (entries.length === 0) return NO_OVERRIDES;
+		const selected = { prefix: prefixOf(inputs.projectRoot, inputs.root), entries };
+		return inputs.config.markdown?.files === undefined ? selected : { ...selected, outside: true };
 	});
 	const markdownScope = projection<MarkdownScope>("markdownScope", NO_MARKDOWN, ({ config, projectRoot, root }) => {
 		const scoped = OkfitConfig.scopedMarkdownSettings(config);

@@ -25,7 +25,7 @@ export class ConfigPathNotFoundError extends Schema.TaggedError<ConfigPathNotFou
 /**
  * `okfit init` found one or more of its target paths already present (K-28).
  * Carries the whole conflicting-path list so the renderer prints every one.
- * `paths` are absolute; `renderFailure` relativises them to `cwd` (K-51).
+ * `paths` are absolute; `renderFailure` relativises them to `cwd` (K-51). Exit 64: a refused request.
  *
  * @public
  */
@@ -33,7 +33,7 @@ export class InitOverwriteError extends Schema.TaggedError<InitOverwriteError>()
 	paths: Schema.Array(Schema.String),
 	cwd: Schema.String,
 }) {
-	override readonly [Runtime.errorExitCode] = 3;
+	override readonly [Runtime.errorExitCode] = 64;
 	override get message(): string {
 		return "refusing to overwrite existing files";
 	}
@@ -72,7 +72,7 @@ export class VerifyConceptNotFoundError extends Schema.TaggedError<VerifyConcept
 		diagnosticCode: Schema.optionalKey(Schema.String),
 	},
 ) {
-	override readonly [Runtime.errorExitCode] = 3;
+	override readonly [Runtime.errorExitCode] = 64;
 	override get message(): string {
 		if (this.reason === "changed-during-read") return changedWhileRead(`${this.id}.md`);
 		if (this.reason === "symlinked") return symlinkedMessage(this.id);
@@ -121,7 +121,7 @@ export class VerifyUnsupportedFrontmatterError extends Schema.TaggedError<Verify
 		key: Schema.optionalKey(Schema.Literals(["verified", "status", "stale_after", INTEGRITY_KEY])),
 	},
 ) {
-	override readonly [Runtime.errorExitCode] = 3;
+	override readonly [Runtime.errorExitCode] = 64;
 	override get message(): string {
 		if (this.shape === "legacy-key") {
 			return `"${this.id}" still carries okfit's old \`${LEGACY_INTEGRITY_KEY}\` block; run okfit sync to rename it to \`${INTEGRITY_KEY}\`, then verify again`;
@@ -134,7 +134,7 @@ export class VerifyUnsupportedFrontmatterError extends Schema.TaggedError<Verify
  * `okfit verify` cannot bind a verification to a concept whose content cannot be
  * hashed: a frontmatter value holds an unpaired surrogate (a YAML `"\\uD800"`
  * escape), which the content digest's canonical JSON refuses (okfit#327). Nothing
- * was written. Exit 3, like the other verify refusals.
+ * was written. Exit 64, like the other verify refusals.
  *
  * @public
  */
@@ -146,7 +146,7 @@ export class VerifyContentUnhashableError extends Schema.TaggedError<VerifyConte
 		detail: Schema.String,
 	},
 ) {
-	override readonly [Runtime.errorExitCode] = 3;
+	override readonly [Runtime.errorExitCode] = 64;
 	override get message(): string {
 		const where = this.path.length === 0 ? "its frontmatter" : this.path.join(".");
 		return `"${this.id}" cannot be verified: ${where} cannot be hashed (${this.detail}); fix the value, then re-run okfit verify`;
@@ -156,7 +156,7 @@ export class VerifyContentUnhashableError extends Schema.TaggedError<VerifyConte
 /**
  * OKF 0.3 §5.4: a `status` outside `draft | stable | deprecated` is not stable, so `okfit verify`
  * refuses to attest the concept. `status` is the value as written (`Derive.rawStatus`, so `5` reads
- * `"5"`). Passing `--stable` or `--draft` is the fix, because that write replaces the status. Exit 3,
+ * `"5"`). Passing `--stable` or `--draft` is the fix, because that write replaces the status. Exit 64,
  * like the other verify refusals.
  *
  * @public
@@ -165,7 +165,7 @@ export class VerifyStatusUnknownError extends Schema.TaggedError<VerifyStatusUnk
 	"VerifyStatusUnknownError",
 	{ id: Schema.String, status: Schema.String },
 ) {
-	override readonly [Runtime.errorExitCode] = 3;
+	override readonly [Runtime.errorExitCode] = 64;
 	override get message(): string {
 		return `"${this.id}" has status "${this.status}", which is not draft, stable or deprecated; fix the status (or pass --stable or --draft) before verifying`;
 	}
@@ -180,7 +180,7 @@ export class VerifyStatusUnknownError extends Schema.TaggedError<VerifyStatusUnk
  * or that verification), `"future"` (more than the tolerance later, which `okfit sync` re-stamps once any change to the body is committed) or
  * `"near-future"` (later, but within the tolerance, so only the clock or waiting helps); absent when `generatedAt`
  * is not later than now, so only the verification time is to blame (verify at or after it, or omit `--at`).
- * Exit 3, like the other verify refusals. A batch, an id list and the pickers skip such a concept instead of failing.
+ * Exit 64, like the other verify refusals. A batch, an id list and the pickers skip such a concept instead of failing.
  *
  * @public
  */
@@ -191,7 +191,7 @@ export class VerifyNotCurrentError extends Schema.TaggedError<VerifyNotCurrentEr
 	kind: Schema.optionalKey(Schema.Literals(["blocked", "future", "near-future"])),
 	blockedBy: Schema.optionalKey(Schema.String),
 }) {
-	override readonly [Runtime.errorExitCode] = 3;
+	override readonly [Runtime.errorExitCode] = 64;
 	override get message(): string {
 		switch (this.kind) {
 			case "blocked":
@@ -208,8 +208,8 @@ export class VerifyNotCurrentError extends Schema.TaggedError<VerifyNotCurrentEr
 
 /**
  * `okfit verify --revoke` found no `verified` entry by the resolved actor on
- * the concept, so there is nothing to remove. Exit 3, like any other verify
- * outcome that cannot proceed on the concept.
+ * the concept, so there is nothing to remove. Exit 64, like the other verify
+ * refusals.
  *
  * @public
  */
@@ -217,7 +217,7 @@ export class VerifyNothingToRevokeError extends Schema.TaggedError<VerifyNothing
 	"VerifyNothingToRevokeError",
 	{ id: Schema.String, actor: Schema.String },
 ) {
-	override readonly [Runtime.errorExitCode] = 3;
+	override readonly [Runtime.errorExitCode] = 64;
 	override get message(): string {
 		return `"${this.id}" has no verified entry by ${this.actor} to revoke`;
 	}
@@ -490,8 +490,8 @@ export class MigrationWriteError extends Schema.TaggedError<MigrationWriteError>
 
 /**
  * `okfit lint --fix` failed on the file system while its plan was being written. `written` lists the bundle-relative
- * files already replaced (empty when nothing landed), `file` the one that failed, `reason` the underlying message.
- * Nothing is rolled back. Exit 3, as for {@link MigrationWriteError}.
+ * files already replaced (empty when nothing landed), `file` the one that failed, `reason` the underlying message. The
+ * message names the first three and how many there are. Nothing is rolled back. Exit 3, as for {@link MigrationWriteError}.
  *
  * @public
  */
@@ -502,8 +502,14 @@ export class FixWriteError extends Schema.TaggedError<FixWriteError>()("FixWrite
 }) {
 	override readonly [Runtime.errorExitCode] = 3;
 	override get message(): string {
+		const { length } = this.written;
+		const some = this.written.slice(0, 3).join(", ");
 		const done =
-			this.written.length === 0 ? "no file was written before it" : `already written: ${this.written.join(", ")}`;
+			length === 0
+				? "no file was written before it"
+				: length <= 3
+					? `already written: ${some}`
+					: `already written: ${length} files (${some}, ...)`;
 		return `could not write ${this.file}: ${this.reason}; ${done}`;
 	}
 }

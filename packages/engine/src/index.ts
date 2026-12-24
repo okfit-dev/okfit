@@ -108,6 +108,7 @@ export type { AppliedFixes, ApplyFixesOptions } from "./fixes/apply.js";
 export { applyFixes } from "./fixes/apply.js";
 export type { FixRounds, FixableFile, PlannedFix } from "./fixes/plan.js";
 export { planFixes } from "./fixes/plan.js";
+export type { RefusedFix } from "./fixes/write.js";
 export type { CodeHold, ProfileGrantView, ProfileHeld, ProfileStanding } from "./grants/held.js";
 export { HeldReason, ProfileGrantState } from "./grants/held.js";
 export type { GrantLookup, GrantOverrideValue, ProfileGrantsValue } from "./grants/reference.js";
@@ -247,6 +248,7 @@ export {
 	JsonErrorEnvelope,
 	JsonFixes,
 	JsonLintFixes,
+	JsonRepository,
 	JsonSecrets,
 	jsonError,
 	setDiagnostics,
@@ -288,6 +290,19 @@ export {
 	verifyBatchEnvelope,
 	verifyEnvelope,
 } from "./render/verify.js";
+export type { RepositoryFiles, UnreadRepositoryFile } from "./repository/files.js";
+export {
+	RepositoryFilesError,
+	lintsRepositoryFiles,
+	repositoryCandidate,
+	repositoryFiles,
+} from "./repository/files.js";
+export type { FixRepositoryOptions, RepositoryFixes } from "./repository/fix.js";
+export { fixRepository } from "./repository/fix.js";
+export type { RepositoryLinter, TextLinter, UnjudgedText } from "./repository/lint.js";
+export { repositoryLinter, textLinter } from "./repository/lint.js";
+export type { RepositoryRun } from "./repository/run.js";
+export { isRepositoryFileTooLarge, lintRepository } from "./repository/run.js";
 export { betterleaksLayer } from "./secrets/betterleaks.js";
 export type { SecretsConfigProblem } from "./secrets/config.js";
 export type { DescribeSecretsInput } from "./secrets/describe.js";

@@ -221,3 +221,24 @@ export const testPlatformWithReadHook = (
 	);
 	return Layer.provideMerge(hooked, base);
 };
+
+/**
+ * As {@link testPlatform}, but git lists `files` as untracked in the project, and `recorder` holds each call: what a test of
+ * the documents outside every bundle counts.
+ *
+ * @public
+ */
+export const testPlatformListing = (
+	recorder: GitRecorder,
+	files: ReadonlyArray<string>,
+): Layer.Layer<SessionRegistryServices> =>
+	Layer.mergeAll(
+		testEnv(),
+		recorder.layerTest({
+			configGet: () => Effect.succeed(Option.none()),
+			lsFiles: () => Effect.succeed([]),
+			untrackedFiles: () => Effect.succeed([...files]),
+			checkIgnore: () => Effect.succeed([]),
+		}),
+		gitHistoryTest,
+	);

@@ -3,8 +3,7 @@
 // fake spawner, so nothing reads the real environment or runs the real gh.
 import { assert, describe, it } from "@effect/vitest";
 import { GitHubClient, GitHubFixtures, PullRequest, Repo, RepoRef } from "@effected/github";
-import type { Layer } from "effect";
-import { Cause, ConfigProvider, Effect, Exit, Fiber, Option, Redacted } from "effect";
+import { Cause, ConfigProvider, Effect, Exit, Fiber, Layer, Option, Redacted } from "effect";
 import { TestClock } from "effect/testing";
 import { SubmitGitHub, isPublicRepository } from "../../src/submit/github.js";
 import type { PullRequestState } from "../../src/submit/index.js";
@@ -149,6 +148,13 @@ describe("SubmitGitHub.headChecks", () => {
 			required_status_checks: contexts.map((context) => ({ context })),
 		},
 	});
+	const BRANCH = "GET /repos/{owner}/{repo}/branches/{branch}";
+	/** A branch as GitHub answers it: with classic protection requiring `contexts`, or with none. */
+	const branch = (...contexts: ReadonlyArray<string>) => ({
+		name: "main",
+		protected: contexts.length > 0,
+		protection: { enabled: contexts.length > 0, required_status_checks: { contexts, checks: [] } },
+	});
 	const run = (name: string, conclusion: string | null) => ({
 		id: 1,
 		name,
@@ -160,6 +166,7 @@ describe("SubmitGitHub.headChecks", () => {
 	const read = (
 		paginate: NonNullable<Parameters<typeof GitHubClient.layerFixture>[0]["paginate"]>,
 		pullsLayer?: Layer.Layer<PullRequest>,
+		request: Readonly<Record<string, unknown>> = { [BRANCH]: branch() },
 	) => {
 		const pulls = fakePulls();
 		pulls.pulls.set(1, { info: pullRequest({ number: 1, base: "main" }), standing: {} });
@@ -169,7 +176,7 @@ describe("SubmitGitHub.headChecks", () => {
 		}).pipe(
 			Effect.provide(SubmitGitHub.layer),
 			Effect.provide(pullsLayer ?? pulls.layer),
-			Effect.provide(GitHubClient.layerFixture({ paginate })),
+			Effect.provide(GitHubClient.layerFixture({ paginate, request })),
 			Repo.provide(RepoRef.make({ owner: "o", repo: "kb" })),
 		);
 	};
@@ -187,6 +194,71 @@ describe("SubmitGitHub.headChecks", () => {
 				],
 			});
 			assert.deepStrictEqual(checks, { failedRequired: ["Validate", "Lint?line"] });
+		}),
+	);
+
+	it.effect("a check only classic branch protection requires counts, once with one a ruleset requires too", () =>
+		Effect.gen(function* () {
+			const checks = yield* read(
+				{
+					[RULES]: [required("Validate")],
+					[RUNS]: [run("Validate", "failure"), run("Classic", "failure"), run("Docs", "failure")],
+				},
+				undefined,
+				{ [BRANCH]: branch("Classic", "Validate") },
+			);
+			assert.deepStrictEqual(checks, { failedRequired: ["Validate", "Classic"] });
+		}),
+	);
+
+	it.effect("a branch that cannot be read leaves the checks the rulesets require", () =>
+		Effect.gen(function* () {
+			const checks = yield* read(
+				{ [RULES]: [required("Validate")], [RUNS]: [run("Validate", "failure"), run("Classic", "failure")] },
+				undefined,
+				{ [BRANCH]: GitHubFixtures.failure({ status: 403, body: { message: "Resource not accessible" } }) },
+			);
+			assert.deepStrictEqual(checks, { failedRequired: ["Validate"] });
+		}),
+	);
+
+	it.effect("a branch read that never answers leaves the checks the rulesets require", () =>
+		Effect.gen(function* () {
+			const pulls = fakePulls();
+			pulls.pulls.set(1, { info: pullRequest({ number: 1, base: "main" }), standing: {} });
+			// `request` is the branch read alone: the rulesets and the runs go through `paginate`.
+			const silentBranch = Layer.effect(
+				GitHubClient,
+				Effect.map(GitHubClient, (client) => ({ ...client, request: () => Effect.never })),
+			).pipe(
+				Layer.provide(
+					GitHubClient.layerFixture({
+						paginate: { [RULES]: [required("Validate")], [RUNS]: [run("Validate", "failure")] },
+						request: {},
+					}),
+				),
+			);
+			const fiber = yield* Effect.forkChild(
+				Effect.flatMap(SubmitGitHub, (access) => access.headChecks(1, "a".repeat(40))).pipe(
+					Effect.provide(SubmitGitHub.layer),
+					Effect.provide(pulls.layer),
+					Effect.provide(silentBranch),
+					Repo.provide(RepoRef.make({ owner: "o", repo: "kb" })),
+				),
+			);
+			yield* TestClock.adjust("3 seconds");
+			// Well inside the ten seconds the whole read has, so the runs still have time to answer.
+			assert.isDefined(fiber.pollUnsafe());
+			assert.deepStrictEqual(yield* Fiber.join(fiber), { failedRequired: ["Validate"] });
+		}),
+	);
+
+	it.effect("a branch answer with no protection in it requires nothing", () =>
+		Effect.gen(function* () {
+			const checks = yield* read({ [RULES]: [], [RUNS]: [run("Classic", "failure")] }, undefined, {
+				[BRANCH]: { name: "main", protected: false },
+			});
+			assert.deepStrictEqual(checks, { failedRequired: [] });
 		}),
 	);
 

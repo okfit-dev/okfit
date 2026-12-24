@@ -13,6 +13,7 @@ const host = vi.hoisted(() => ({
 	built: [] as Array<{
 		server: unknown;
 		options: {
+			documentSelector?: unknown;
 			initializationOptions?: unknown;
 			middleware?: {
 				executeCommand?: (command: string, args: Array<unknown>, next: () => unknown) => Promise<unknown>;
@@ -22,6 +23,7 @@ const host = vi.hoisted(() => ({
 	/** What the server answers a request with. */
 	answer: (() => undefined) as (method: string, params: unknown) => unknown,
 	errors: [] as Array<string>,
+	watched: [] as Array<string>,
 }));
 
 vi.mock("vscode", () => ({
@@ -33,7 +35,10 @@ vi.mock("vscode", () => ({
 			return host.folders.map((fsPath) => ({ uri: { fsPath } }));
 		},
 		getConfiguration: () => ({ get: () => host.serverPath }),
-		createFileSystemWatcher: () => ({ dispose: () => undefined }),
+		createFileSystemWatcher: (glob: string) => {
+			host.watched.push(glob);
+			return { dispose: () => undefined };
+		},
 	},
 	Uri: { joinPath: (base: { fsPath: string }, ...parts: Array<string>) => ({ fsPath: join(base.fsPath, ...parts) }) },
 	window: {
@@ -69,6 +74,7 @@ vi.mock("vscode-languageclient/node", () => ({
 }));
 
 const { startClient } = await import("../src/client.js");
+const { CONFIG_GLOB } = await import("../src/config-glob.js");
 
 const scratch = mkdtempSync(join(tmpdir(), "okfit-vscode-client-"));
 const workspace = join(scratch, "ws");
@@ -94,6 +100,18 @@ describe("startClient and workspace trust", () => {
 		const started = await startClient(deps);
 		expect(started.launch).toEqual({ kind: "module", module: bundled.module, source: "bundled" });
 		expect(host.built.map((each) => each.server)).toEqual([bundled]);
+	});
+
+	it("attaches to and watches every Markdown file by its name, whatever language the editor gives it", async () => {
+		host.watched.length = 0;
+		await startClient(deps);
+		const names = "**/*.{md,markdown,mdx}";
+		expect(host.watched).toContain(names);
+		expect(host.built[0]?.options.documentSelector).toEqual([
+			{ scheme: "file", language: "markdown" },
+			{ scheme: "file", pattern: names },
+			{ scheme: "file", pattern: CONFIG_GLOB },
+		]);
 	});
 
 	it("tells the server the workspace is not trusted", async () => {

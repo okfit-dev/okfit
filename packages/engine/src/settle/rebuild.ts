@@ -122,7 +122,8 @@ type LeaseResult =
  * `Okfit-Topic` trailer for the entry's topic; else `Foreign`), re-read the pull request, which must be this repository's, headed at the entry's branch and based on
  * the followed one (else a refusal), open (else `NotOpen`), out of the merge queue (else `InQueue`) and headed at
  * `pushedCommit` (else `Foreign`), then push. A push the lease refuses (the branch moved after the fetch) is
- * `Foreign`. Never `force: true`.
+ * `Foreign`. Never `force: true`. A push that reports failure is `Pushed` when
+ * the branch, read again, holds `made`; while it cannot be read, the push's own failure is the answer.
  */
 const leasePush = (job: SettleJob, entry: InFlightEntry, pushed: string, tree: string, base: string, made: string) =>
 	Effect.gen(function* () {
@@ -173,8 +174,8 @@ const leasePush = (job: SettleJob, entry: InFlightEntry, pushed: string, tree: s
 		if (Result.isFailure(sent)) {
 			// A failed push is not proof the remote refused it (the connection can drop after the ref moved): the branch
 			// read again by its full ref decides. Holding the commit just made, it was pushed. A read that fails is tried
-			// again; one that answers is final. Longer than that, the push counts as failed and the next run sees `Foreign`:
-			// recognising it then would need the made commit in the record.
+			// again; one that answers is final. Longer than that, the push counts as failed, and the next run knows the
+			// commit by what `beforePush` recorded.
 			const head = yield* fetchTip(job, tree, branch).pipe(
 				Effect.retry(REREAD),
 				Effect.orElseSucceed(() => Option.none<string>()),
@@ -237,6 +238,11 @@ export const rebuildEntry = (
 		 * working changes (no local commit), where `extra` already holds the whole change.
 		 */
 		readonly withEntry?: boolean;
+		/**
+		 * Runs with the new commit before its push is tried. A caller that records it can tell, after a push whose answer
+		 * never came, a branch that holds it from one someone else pushed to.
+		 */
+		readonly beforePush?: (commit: string) => Effect.Effect<void>;
 		/** The new commit's subject; unset, the pushed commit's message is reused whole (settle's own repairs). */
 		readonly title?: string;
 	},
@@ -327,6 +333,7 @@ export const rebuildEntry = (
 					);
 					if ("result" in made) return made.result;
 
+					if (options.beforePush !== undefined) yield* options.beforePush(made.commit);
 					const lease = yield* leasePush(job, entry, pushed, tree, base, made.commit);
 					if (lease._tag !== "Pushed") return lease;
 					// The branch moved: a failing re-request must not turn that into a failure the record cannot explain.

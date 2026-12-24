@@ -108,6 +108,7 @@ const orphanDrop = (gitDir: string, { topic, commit }: Orphan): DropPlan => {
 		repairs: 0,
 		requeues: 0,
 		rejections: 0,
+		attemptedCommit: Option.none(),
 	};
 	return { entry, patchPath: dropPatchPathFor(gitDir, entry), sources: [commit] };
 };

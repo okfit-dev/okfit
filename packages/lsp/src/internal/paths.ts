@@ -38,16 +38,31 @@ const HOST: PathRules = { relative, isAbsolute, sep };
  */
 export const isUnder = (root: string, path: string): boolean => isUnderWith(HOST, root, path);
 
+/** The spellings of one bundle's root: as configured, as resolved, and as the disk has it (`BundleEntry`). */
+interface BundleRoots {
+	readonly root: string;
+	readonly realRoot?: string;
+	readonly spelledRoot?: string;
+}
+
 /**
- * `path` spelled under `root` when it is under `realRoot` instead (an editor sends the real path of a file reached
- * through a link); any other path is returned as it is.
+ * The spelling of a bundle's root that `path` is under, or `undefined` when it is under none.
  *
  * @internal
  */
-export const respellUnder = (root: string, realRoot: string | undefined, path: string): string =>
-	isUnder(root, path) || realRoot === undefined || !isUnder(realRoot, path)
-		? path
-		: join(root, relative(realRoot, path));
+export const holdingRoot = (entry: BundleRoots, path: string): string | undefined =>
+	[entry.root, entry.realRoot, entry.spelledRoot].find((root) => root !== undefined && isUnder(root, path));
+
+/**
+ * `path` spelled under the bundle's configured root when it is under another spelling of it (an editor sends the real path
+ * of a file reached through a link, and the disk's case); any other path is returned as it is.
+ *
+ * @internal
+ */
+export const respellUnder = (entry: BundleRoots, path: string): string => {
+	const root = holdingRoot(entry, path);
+	return root === undefined || root === entry.root ? path : join(entry.root, relative(root, path));
+};
 
 /** A config file name okfit reads: a project config, a bundle's own, or the git-ignored local overlay of either. */
 const CONFIG_FILE = /^\.?okfit(\.local)?\.toml$/u;

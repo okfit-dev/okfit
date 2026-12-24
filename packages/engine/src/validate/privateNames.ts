@@ -15,7 +15,7 @@ import {
 import { Effect, FileSystem, Option, Path, Result } from "effect";
 import type { BundleEntry, BundleSet } from "../config/set.js";
 import { locateDestination } from "../move/references.js";
-import { confinedReal, realOrAbsent, stripSuffix, withinRoot } from "./repository.js";
+import { confinedReal, heldBy, realOrAbsent, stripSuffix, withinRoot } from "./repository.js";
 
 /**
  * The finding's code, and the id it goes by in `EngineOptions.disabledChecks`.
@@ -107,7 +107,7 @@ const candidatesIn = (root: string) =>
 			);
 			return yield* descend(pattern, { cwd: root, match: "file", onUnreadable: "record" });
 		}).pipe(Effect.map(({ matches }) => ({ files: matches, listed: undefined })));
-		return yield* Effect.all([git.lsFiles(root), git.untrackedFiles(root)]).pipe(
+		return yield* Effect.all([git.lsFiles(root), git.untrackedFiles(root, { relative: true })]).pipe(
 			Effect.map(([tracked, untracked]) => {
 				const listed = new Set([...tracked.map((entry) => entry.path), ...untracked]);
 				return { files: [...listed].filter((file) => FILE_NAMES.includes(path.basename(file))), listed };
@@ -208,10 +208,7 @@ export const privateNameFindings = (
 		const realRoot = Option.getOrElse(yield* real(projectRoot), () => projectRoot);
 		const posix = (relative: string) => relative.split(path.sep).join("/");
 
-		const heldRoots = [...set.bundles.map((b) => [b.root, b.realRoot]), ...set.checkouts.map((c) => [c.path, c.real])]
-			.flat()
-			.filter((root) => root !== undefined);
-		const isHeld = (file: string) => heldRoots.some((root) => withinRoot(root, file, path));
+		const isHeld = heldBy(set, path);
 
 		// The names a reference may start with: what the project's own bundle declares, then the private bundles' own names.
 		const declared = Option.match(set.own, { onNone: () => [], onSome: (own) => [...own.references.values()] });
@@ -226,8 +223,8 @@ export const privateNameFindings = (
 			Effect.gen(function* () {
 				const file = target.endsWith(".md") ? target : `${target}.md`;
 				for (const entry of privates) {
-					if (withinRoot(entry.root, file, path))
-						return (yield* isConcept(entry.root, posix(path.relative(entry.root, file)))) ? entry : undefined;
+					const root = [entry.root, entry.spelledRoot].find((one) => one !== undefined && withinRoot(one, file, path));
+					if (root !== undefined) return (yield* isConcept(root, posix(path.relative(root, file)))) ? entry : undefined;
 				}
 				// A bundle reached through a link in the project: only a path the project itself holds is resolved.
 				if (!withinRoot(projectRoot, file, path)) return undefined;

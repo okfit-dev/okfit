@@ -14,20 +14,22 @@ sources:
     title: The design questions this Decision answers.
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T18:06:58Z
+  at: 2026-12-23T23:37:37Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: ffba00f4c2cf5dd9
+    body: f47302430f25e8d0
   verified:
     by: human:spencer
-    at: 2026-12-23T18:30:05Z
-    content: 96dea0e5cf0692f0
+    at: 2026-12-24T02:21:58Z
+    content: 51b0117873119a66
 verified:
   - by: human:spencer
     at: 2026-12-23T07:54:14Z
   - by: human:spencer
     at: 2026-12-23T18:30:05Z
+  - by: human:spencer
+    at: 2026-12-24T02:21:58Z
 ---
 
 # A bundle's own config governs validation and the consumer's governs presence, location, access and context
@@ -56,6 +58,8 @@ the split has to be one rule.
   and `bundle_set` and `contribute` in the knowledge repository's root config. `[profiles]`
   and `[checkouts.<name>] trusted` decide whether code runs, so only the consumer's config
   says them ([who may run profile code](profile-code-trust.md)).
+  `[markdown] files` and `exclude` name files outside every bundle, so only the project's own config and its local file say them,
+  and a user-level config does not ([the repository scope](repository-scope.md)).
   Each is dropped before the merge and reported as `config-misplaced-key`
   (`warn`, at the severity of that bundle's own lint table) naming the file and
   the right place, as an unknown key is reported today. The check lives in the

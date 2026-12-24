@@ -330,7 +330,7 @@ describe.skipIf(!ptyAvailable)("interactive screens under a pty (#231)", () => {
 				const refusedText = await archive("title: Alpha\n", "title: Alpha\nstatus: archived\n");
 
 				const refused = await runPty(["verify", "decisions/a", "--human"], { cwd: sandbox.cwd, env, steps: [] });
-				assert.strictEqual(refused.exitCode, 3, refused.output);
+				assert.strictEqual(refused.exitCode, 64, refused.output);
 				assert.match(refused.output, /has status "archived"/);
 				assert.notMatch(refused.output, /Re-verify/);
 				assert.strictEqual(await readFile(file, "utf8"), refusedText);
@@ -1020,7 +1020,7 @@ describe.skipIf(!ptyAvailable)("the verify pickers over several bundles", () => 
 						{ waitFor: /Attest 1 concept\(s\) in 1 bundle\(s\)\?/, send: KEYS.enter },
 					],
 				});
-				assert.strictEqual(run.exitCode, 3, run.output);
+				assert.strictEqual(run.exitCode, 64, run.output);
 				assert.include(run.output, "bundle team (team)  cannot verify: human:ada is not in [actors].humans");
 				assert.include(await readFile(join(sandbox.cwd, "okf/only-okf.md"), "utf8"), "human:ada");
 				assert.notInclude(await readFile(join(sandbox.cwd, "team/same.md"), "utf8"), "human:ada");
@@ -1120,7 +1120,7 @@ describe.skipIf(!ptyAvailable)("cancelling and refusing in the several-bundle pi
 						{ waitFor: /Attest 1 concept\(s\)/, send: KEYS.enter },
 					],
 				});
-				assert.strictEqual(run.exitCode, 3, run.output);
+				assert.strictEqual(run.exitCode, 64, run.output);
 				assert.include(run.output, "bundle team (team)  cannot verify: human:ada is not in [actors].humans");
 				const old = await readFile(join(sandbox.cwd, "okf/old.md"), "utf8");
 				assert.include(old, "human:ada");

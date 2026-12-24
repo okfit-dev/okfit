@@ -17,7 +17,7 @@ import { lintProfileOf } from "../profiles/load.js";
 import type { ProfileResolver } from "../profiles/resolver.js";
 import { untrustedLine } from "../render/plainLine.js";
 import type { SecretsPolicy } from "../secrets/policy.js";
-import { realOrAbsent, withinRoot } from "../validate/repository.js";
+import { diskSpelling, realOrAbsent, withinRoot } from "../validate/repository.js";
 import type { Boundary, BoundaryAnchor, KnownCheckout } from "./boundary.js";
 import { escapeText, resolveBoundary } from "./boundary.js";
 import type { ConfigSourceInfo } from "./local.js";
@@ -83,6 +83,11 @@ export interface BundleEntry {
 	readonly root: string;
 	/** The root's real path as the boundary rule placed it; absent when the root does not exist or was refused. */
 	readonly realRoot?: string;
+	/**
+	 * The root with each name below the project root spelled as its directory lists it; present only when that is another
+	 * spelling than `root`'s, on a disk that finds a name in any case or Unicode form. What git and an editor name its files by.
+	 */
+	readonly spelledRoot?: string;
 	/** The consumer's root for the `[bundle]` bundle; the bundle's config directory otherwise. */
 	readonly projectRoot: string;
 	/** `DEFAULTS < profile < the bundle's governing file`. */
@@ -144,6 +149,8 @@ export interface CheckoutEntry {
 	 * the link that refused it was touched).
 	 */
 	readonly real?: string;
+	/** `path` as the disk spells it when that is another spelling: see {@link BundleEntry.spelledRoot}. */
+	readonly spelledPath?: string;
 	readonly kind: "submodule" | "clone" | "path";
 	/**
 	 * The keys the git-ignored local config file itself wrote on this checkout (`kind`, `path`, `repo`, `branch`, ...);
@@ -306,6 +313,20 @@ const MISPLACED_KEYS = [
 	["settle", "consumer's config (the project's okfit.toml)"],
 	["profiles", "consumer's config (the project's okfit.toml or its okfit.local.toml)"],
 ] as const;
+
+/** The keys of `[markdown]` that say which files outside every bundle the project lints: only a project's own config has them. */
+const REPOSITORY_KEYS = ["files", "exclude"] as const;
+
+/** `config` without {@link REPOSITORY_KEYS}, and those it held. */
+const withoutRepositoryKeys = (
+	config: OkfitConfig,
+): { readonly config: OkfitConfig; readonly dropped: ReadonlyArray<(typeof REPOSITORY_KEYS)[number]> } => {
+	const { markdown } = config;
+	const dropped = REPOSITORY_KEYS.filter((key) => markdown?.[key] !== undefined);
+	return dropped.length === 0 || markdown === undefined
+		? { config, dropped: [] }
+		: { config: { ...config, markdown: Struct.omit(markdown, REPOSITORY_KEYS) }, dropped };
+};
 
 const narrower = (a: Access, b: Access): Access => (a === "read" || b === "read" ? "read" : "read-write");
 
@@ -670,8 +691,9 @@ const readGoverning = (
 			};
 		}
 		const parsed = answer.config;
+		const { config: scoped, dropped } = withoutRepositoryKeys(parsed);
 		const own = Struct.omit(
-			parsed,
+			scoped,
 			MISPLACED_KEYS.map(([key]) => key),
 		);
 		// The bundle's own config names the profile: another user's file is not trusted to name code.
@@ -703,6 +725,14 @@ const readGoverning = (
 					"config-misplaced-key",
 					file,
 					`"${key}" in ${file} is ignored; it belongs in the ${where}`,
+				),
+			),
+			...dropped.flatMap((key) =>
+				severityIssue(
+					merged.config,
+					"config-misplaced-key",
+					file,
+					`"markdown.${key}" in ${file} is ignored; it belongs in the consumer's config (the project's okfit.toml), which alone says which files outside its bundles are linted`,
 				),
 			),
 			// The consumer decides how loudly a mounted bundle's profile problems are told: a checkout's own `[lint]` must not
@@ -1251,7 +1281,7 @@ export const resolveBundleSet = (
  * @internal
  */
 export const resolveBundleSetWith = (
-	resolved: ResolvedProjectConfig,
+	given: ResolvedProjectConfig,
 	read: ConfigReader,
 ): Effect.Effect<
 	BundleSet,
@@ -1261,6 +1291,10 @@ export const resolveBundleSetWith = (
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
+		// A user-level or system config governs every project it is read for, so it does not say which of their files to lint.
+		const projectTier = given.codeHold?.reason !== "not-project";
+		const held = projectTier ? undefined : withoutRepositoryKeys(given.config);
+		const resolved = held === undefined ? given : { ...given, config: held.config };
 		const { projectRoot } = resolved;
 		const declared = effectiveFileOf(resolved);
 		const origin = (key: "bundles" | "checkouts" | "bundle_set", name?: string): "project" | "local" =>
@@ -1275,7 +1309,16 @@ export const resolveBundleSetWith = (
 		// Every finding of the set itself takes its severity from the consumer's effective config, never a default table.
 		const consumerConfig = resolved.config;
 		const issues: Array<Diagnostic> = [];
-		const projectTier = resolved.codeHold?.reason !== "not-project";
+		for (const key of held?.dropped ?? []) {
+			issues.push(
+				...severityIssue(
+					consumerConfig,
+					"config-misplaced-key",
+					resolved.configPath ?? "",
+					`"markdown.${key}" in ${resolved.configPath} is ignored; it belongs in the project's config (okfit.toml or okfit.local.toml), which alone says which of its files are linted`,
+				),
+			);
+		}
 		// `[profiles]` in a user-level or system config can only withhold: `allow_code = false` there holds profile code on this
 		// machine, and anything else is ignored and named, in the config that governs and, for `allow_code = true`, in those
 		// below it.
@@ -1710,6 +1753,16 @@ export const resolveBundleSetWith = (
 		);
 		const repo = yield* ownRepository(resolved, needsOwnRepository);
 
+		const spelled = yield* diskSpelling(projectRoot);
+		const rootsOf = (draft: Draft) =>
+			Effect.map(
+				Option.isSome(draft.blocked) || Option.isNone(draft.real) ? Effect.succeed(undefined) : spelled(draft.root),
+				(spelledRoot) => ({
+					root: draft.root,
+					...(Option.isSome(draft.real) ? { realRoot: draft.real.value } : {}),
+					...(spelledRoot === undefined ? {} : { spelledRoot }),
+				}),
+			);
 		const bundles: Array<BundleEntry> = [];
 		let ownEntry: BundleEntry | undefined;
 		// A bundle in no declared checkout is the project's own unless a repository of its own holds it, as for its code.
@@ -1730,8 +1783,7 @@ export const resolveBundleSetWith = (
 				const standing = yield* standingIn(draft);
 				ownEntry = {
 					name: draft.name,
-					root: draft.root,
-					...(Option.isSome(draft.real) ? { realRoot: draft.real.value } : {}),
+					...(yield* rootsOf(draft)),
 					projectRoot,
 					config: resolved.config,
 					profile: resolved.profile,
@@ -1772,8 +1824,7 @@ export const resolveBundleSetWith = (
 			if (governing === undefined) continue;
 			bundles.push({
 				name: draft.name,
-				root: draft.root,
-				...(Option.isSome(draft.real) ? { realRoot: draft.real.value } : {}),
+				...(yield* rootsOf(draft)),
 				projectRoot: draft.root,
 				config: governing.config,
 				profile: governing.profile,
@@ -1801,10 +1852,17 @@ export const resolveBundleSetWith = (
 			repo,
 			bundles,
 			own: Option.fromNullishOr(ownEntry),
-			checkouts: checkouts.map((entry) => {
-				const problem = problems.get(entry.name);
-				return problem === undefined ? entry : { ...entry, bundlesProblem: problem };
-			}),
+			checkouts: yield* Effect.forEach(checkouts, (entry) =>
+				Effect.gen(function* () {
+					const problem = problems.get(entry.name);
+					const spelledPath = entry.state === "present" ? yield* spelled(entry.path) : undefined;
+					return {
+						...entry,
+						...(spelledPath === undefined ? {} : { spelledPath }),
+						...(problem === undefined ? {} : { bundlesProblem: problem }),
+					};
+				}),
+			),
 			config: consumerConfig,
 			sources: resolved.sources,
 			issues,

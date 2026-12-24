@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T22:14:04Z
+  at: 2026-12-24T00:22:20Z
 x-okfit-integrity:
   generated:
-    body: a253ec3e3c7f2323
+    body: 73a78ebbc25fb09a
 ---
 
 # Core
@@ -78,7 +78,10 @@ fence; and `footnote-undefined` reads the parser's
 `internal/walk.ts` is now a thin adapter over `@effected/walker`'s
 `descend(pattern, { onUnreadable: "record" })` rather than a hand-rolled
 recursion (`packages/core/src/internal/walk.ts:62-92`): unreadable
-subdirectories still become sorted `walk-unreadable` diagnostics (a file that changed under the read is `read-changed`, never `walk-unreadable`), an
+subdirectories still become sorted `walk-unreadable` diagnostics (a file that changed under the read is `read-changed`, never `walk-unreadable`; a `.md` path that is a FIFO, a
+socket or a device is `walk-unreadable` and is never opened, and one behind a link out of the bundle is
+`symlink-escape`: the walker reports none of them, so the adapter sees them in the walker's own `lstat` and `stat`
+answers), an
 unreadable root fails with the `PlatformError` the walker recorded, which
 `Bundle.load` maps to `BundleReadError`, and the walker's `links` report
 (directory links it did not enter, dangling links) is passed through for
@@ -357,7 +360,8 @@ and the engine reruns it by what it read](../decisions/engine-check-contract.md)
   `OpaqueInput` that adds `now`. `kind` is `memoized` or `opaque`; an opaque
   check may declare a `RefreshPolicy` (`maxAge`, or a pure `check` over its own facts, the result's
   age and `now`, answering a boolean or `Check.refresh(reason)` /
-  `Check.reuse(reason)`). `Check.make` throws on a check with no code, a code
+  `Check.reuse(reason)`). `documents` is `"all"` for a document check that is true of any Markdown file, one outside every bundle included; without it a check is
+  about bundles. `Check.make` throws on a check with no code, a code
   that is none of those three, the status `disabled-by-front-end`, an
   `unavailable` reason with no visible text, a memoized check that declares
   `refresh`, and a bundle- or set-scope check that reads a document-scope fact. The

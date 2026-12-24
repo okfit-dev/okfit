@@ -22,6 +22,7 @@ import type { CodeAction, CodeActionParams, Range } from "../protocol/types.js";
 import { CODE_ACTION_KIND_QUICKFIX } from "../protocol/types.js";
 import type { OpenDocuments } from "../session/documents.js";
 import type { SessionHandle, SessionRegistryShape } from "../session/registry.js";
+import type { RepositoryDocuments } from "../session/repository.js";
 import { toBufferEdits, versionedEdit } from "./edits.js";
 import { conceptAtPath } from "./locate.js";
 import { FIX_ALL_KIND, FIX_ALL_TITLE } from "./names.js";
@@ -40,10 +41,15 @@ const withoutDepth = (message: string): string => message.replace(/ \(found at d
 const isSameStart = (a: Range, b: Range): boolean =>
 	a.start.line === b.start.line && a.start.character === b.start.character;
 
-/** One Markdown file of a loaded bundle as a request edits it. */
+/** One Markdown file as a request edits it: of a loaded bundle, or outside every one and linted by the project. */
 interface FixTarget {
-	readonly handle: SessionHandle;
 	readonly file: string;
+	/** Another author's bundle: its texts are cleaned before they are shown. */
+	readonly untrusted: boolean;
+	/** Why the file may not be edited. */
+	readonly refusal: string | undefined;
+	/** The findings of a text of the file that carry a fix, less its byte order mark. */
+	readonly fixesIn: (text: string) => Effect.Effect<ReadonlyArray<Diagnostic>>;
 	/** The current text without its byte order mark, which `bom` says the buffer has. */
 	readonly source: string;
 	readonly bom: boolean;
@@ -51,8 +57,32 @@ interface FixTarget {
 	readonly version: number | null;
 }
 
-/** The file at `path`: the open buffer, else a concept as the last validation loaded it. */
-const fixTarget = (registry: SessionRegistryShape, documents: OpenDocuments, path: string) =>
+const inBundle = (handle: SessionHandle, file: string) => ({
+	file,
+	untrusted: !handle.own,
+	refusal: handle.access === "read" ? readOnlyReason(handle) : undefined,
+	fixesIn: (text: string) => handle.session.fixesIn(file, text),
+});
+
+/** The open document at `path` that lies in no bundle, when the project lints it. */
+const repositoryTarget = (outside: RepositoryDocuments | undefined, path: string) =>
+	Effect.map(outside?.at(path) ?? Effect.succeedNone, (open): FixTarget | undefined =>
+		Option.isNone(open)
+			? undefined
+			: {
+					file: open.value.file,
+					untrusted: false,
+					refusal: undefined,
+					fixesIn: (text) =>
+						Effect.map(open.value.findingsIn(text), (found) => found.filter(({ fix }) => fix !== undefined)),
+					source: withoutBom(open.value.text),
+					bom: hasBom(open.value.text),
+					version: open.value.version,
+				},
+	);
+
+/** The file at `path` in a loaded bundle: the open buffer, else a concept as the last validation loaded it. */
+const bundleTarget = (registry: SessionRegistryShape, documents: OpenDocuments, path: string) =>
 	Effect.gen(function* (): Effect.fn.Return<FixTarget | undefined> {
 		if (!path.endsWith(".md")) return undefined;
 		const owner = Option.getOrUndefined(yield* registry.sessionAt(path));
@@ -64,8 +94,7 @@ const fixTarget = (registry: SessionRegistryShape, documents: OpenDocuments, pat
 		return text === undefined
 			? undefined
 			: {
-					handle: owner,
-					file: path.slice(owner.bundleRoot.length + 1).replaceAll("\\", "/"),
+					...inBundle(owner, path.slice(owner.bundleRoot.length + 1).replaceAll("\\", "/")),
 					source: withoutBom(text),
 					bom: hasBom(text),
 					version: open?.version ?? null,
@@ -82,11 +111,11 @@ const fixTarget = (registry: SessionRegistryShape, documents: OpenDocuments, pat
  * offered once.
  */
 const matched = (
-	{ handle, source, bom }: FixTarget,
+	{ untrusted, source, bom }: FixTarget,
 	sent: CodeActionParams["context"]["diagnostics"],
 	found: ReadonlyArray<Diagnostic>,
 ) => {
-	const shown = handle.own ? (text: string) => text : untrustedLine;
+	const shown = untrusted ? untrustedLine : (text: string) => text;
 	const index = LineIndex.make(source);
 	const held = found.flatMap(({ code, message, range, fix }) =>
 		fix === undefined
@@ -122,12 +151,12 @@ const matched = (
 };
 
 /** The document with every safe fix applied, in rounds, or `undefined` when there is none to apply or they never settle. */
-const allFixed = ({ handle, file, source }: FixTarget) =>
+const allFixed = ({ fixesIn, file, source }: FixTarget) =>
 	Effect.map(
 		planFixes({
 			check: (changed) => {
 				const text = changed.get(file) ?? source;
-				return Effect.map(handle.session.fixesIn(file, text), (diagnostics) => [{ file, text, diagnostics }]);
+				return Effect.map(fixesIn(text), (diagnostics) => [{ file, text, diagnostics }]);
 			},
 			applies: ({ fix }) => fix?.safe === true,
 		}),
@@ -144,6 +173,7 @@ const allFixed = ({ handle, file, source }: FixTarget) =>
 export const fixActions = (input: {
 	readonly registry: SessionRegistryShape;
 	readonly documents: OpenDocuments;
+	readonly outside?: RepositoryDocuments | undefined;
 	readonly params: CodeActionParams;
 	readonly uri: string;
 	readonly path: string;
@@ -155,21 +185,18 @@ export const fixActions = (input: {
 		// A fix-all is run by name (on save, or from the source actions), so it is no entry of the light bulb's list.
 		const all = only !== undefined && named(only, FIX_ALL_KIND);
 		if (!quick && !all) return [];
-		const target = yield* fixTarget(input.registry, input.documents, input.path);
+		const target =
+			(yield* bundleTarget(input.registry, input.documents, input.path)) ??
+			(yield* repositoryTarget(input.outside, input.path));
 		if (target === undefined) return [];
-		const { handle, file, source, bom } = target;
-		const readOnly = handle.access === "read";
-		if (readOnly && !input.disabledSupport) return [];
+		const { refusal, source, bom } = target;
+		if (refusal !== undefined && !input.disabledSupport) return [];
 		const outcome = (edits: Parameters<typeof versionedEdit>[2]): Pick<CodeAction, "disabled" | "edit"> =>
-			readOnly ? { disabled: { reason: readOnlyReason(handle) } } : { edit: versionedEdit(input.uri, target, edits) };
+			refusal !== undefined ? { disabled: { reason: refusal } } : { edit: versionedEdit(input.uri, target, edits) };
 
 		const actions: Array<CodeAction> = [];
 		if (quick)
-			for (const { diagnostic, fix, title } of matched(
-				target,
-				diagnostics,
-				yield* handle.session.fixesIn(file, source),
-			))
+			for (const { diagnostic, fix, title } of matched(target, diagnostics, yield* target.fixesIn(source)))
 				actions.push({
 					title,
 					kind: CODE_ACTION_KIND_QUICKFIX,

@@ -44,15 +44,15 @@ sources:
     title: The engine foundation epic.
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T21:20:19Z
+  at: 2026-12-23T23:37:37Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 938d1c095565a290
+    body: ced433dccd573c0e
   verified:
     by: human:spencer
-    at: 2026-12-23T22:36:54Z
-    content: 68246274c1a3648a
+    at: 2026-12-24T02:21:58Z
+    content: cb7fa39f0a183d29
 verified:
   - by: human:spencer
     at: 2026-12-13T19:27:29Z
@@ -66,6 +66,8 @@ verified:
     at: 2026-12-23T18:30:05Z
   - by: human:spencer
     at: 2026-12-23T22:36:54Z
+  - by: human:spencer
+    at: 2026-12-24T02:21:58Z
 ---
 
 # A check is declared in core as data with an Effect run, and the engine reruns it by what it read
@@ -272,6 +274,9 @@ the walk) and facts over them.
 - **Outside git, tier-1 provenance findings are reported (Spencer).** This is
   the one named exception to "no lint changes what it reports", and it reaches
   `okfit lint` as well, because `okfit lint` runs the same engine.
+- **A check can apply outside a bundle.** `documents: "all"` on a document check says it is true of any Markdown file, and the
+  engine then runs it over the files of [the repository scope](repository-scope.md) too, with no graph. Only core's `markdown` check
+  says it; a profile's check cannot.
 - **The report keeps its order.** The runner sorts check results by rank
   (`rankOf`): every load-time code leads, in the load's order, then core's codes
   and `generated-at-drift` in `PRODUCER_ORDER`, then the trailing checks

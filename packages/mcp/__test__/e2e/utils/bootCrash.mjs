@@ -12,15 +12,17 @@
 import fs from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 
-const readFile = fs.readFile;
-fs.readFile = (path, ...args) => {
+// The server's file system opens a file to check it before it reads it from the open handle, so the open is the one call
+// that names the path.
+const { open } = fs.promises;
+fs.promises.open = (path, ...args) => {
 	if (String(path).endsWith("okfit.toml")) {
-		fs.readFile = readFile;
+		fs.promises.open = open;
 		syncBuiltinESMExports();
 		process.nextTick(() => {
 			throw new Error("[boot crash]");
 		});
 	}
-	return readFile(path, ...args);
+	return open(path, ...args);
 };
 syncBuiltinESMExports();

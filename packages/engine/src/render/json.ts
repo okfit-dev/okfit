@@ -191,9 +191,35 @@ export const JsonLintFixes = Schema.Struct({
 			skipped: Schema.optionalKey(Schema.Literal("read-only")),
 		}),
 	),
+	/** What was done in the files outside every bundle; present only when the run took some in. Paths are the project root's. `failed` as for a bundle. */
+	outside: Schema.optionalKey(
+		Schema.Struct({
+			applied: Schema.Array(Schema.Struct({ path: Schema.String, codes: Schema.Array(Schema.String) })),
+			refused: Schema.Array(
+				Schema.Struct({ file: Schema.String, codes: Schema.Array(Schema.String), reason: Schema.String }),
+			),
+			settled: Schema.Boolean,
+			failed: Schema.optionalKey(
+				Schema.Struct({ message: Schema.String, exit_code: Schema.Number, written: Schema.Array(Schema.String) }),
+			),
+		}),
+	),
 });
 /** @public */
 export type JsonLintFixes = typeof JsonLintFixes.Type;
+
+/**
+ * The files outside every bundle that `okfit lint` covered (`[markdown] files`): how many were linted, and each one that
+ * was not, relative to the project root. Their findings are in `diagnostics`, with no `bundle`.
+ *
+ * @public
+ */
+export const JsonRepository = Schema.Struct({
+	files: Schema.Number,
+	unread: Schema.Array(Schema.Struct({ file: Schema.String, reason: Schema.String })),
+});
+/** @public */
+export type JsonRepository = typeof JsonRepository.Type;
 
 /**
  * K-21's success envelope, snake_case. `exit_code` is `0 | 1 | 2` only: an
@@ -228,6 +254,8 @@ export const JsonEnvelope = Schema.Struct({
 	fixes: Schema.optionalKey(JsonFixes),
 	/** Present only for `okfit lint --fix`. */
 	lint_fixes: Schema.optionalKey(JsonLintFixes),
+	/** Present only when the run took in files outside every bundle. */
+	outside: Schema.optionalKey(JsonRepository),
 	summary: JsonSummary,
 	diagnostics: Schema.Array(JsonDiagnostic),
 });
@@ -315,6 +343,8 @@ export const json = (input: {
 	readonly fixes?: JsonFixes;
 	/** What `lint --fix` did; omitted from the envelope when absent. */
 	readonly lintFixes?: JsonLintFixes;
+	/** The files outside every bundle the run covered; omitted from the envelope when absent. */
+	readonly outside?: JsonRepository;
 }): JsonEnvelope => {
 	const t = tally(input.diagnostics);
 	return {
@@ -332,6 +362,7 @@ export const json = (input: {
 		...(input.target === undefined ? {} : { target: input.target }),
 		...(input.fixes === undefined ? {} : { fixes: input.fixes }),
 		...(input.lintFixes === undefined ? {} : { lint_fixes: input.lintFixes }),
+		...(input.outside === undefined ? {} : { outside: input.outside }),
 		summary: {
 			conformance_errors: t.conformanceErrors,
 			lint_errors: t.lintErrors,

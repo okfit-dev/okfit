@@ -1,7 +1,8 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { AppDirs, Xdg } from "@effected/xdg";
-import { Layer } from "effect";
+import { Effect, FileSystem, Layer } from "effect";
+import { refuseSpecialFiles } from "./regularFiles.js";
 
 /**
  * The XDG application namespace for every okfit program. The CLI and the
@@ -13,9 +14,17 @@ import { Layer } from "effect";
 export const OKFIT_APP_NAMESPACE = "okfit";
 
 /**
+ * `NodeServices.layer` whose file system refuses to read a FIFO, a socket or a device, so no read of any command or
+ * server waits for ever on one (`regularFiles.ts`).
+ */
+const nodeServices = Layer.effect(FileSystem.FileSystem)(Effect.map(FileSystem.FileSystem, refuseSpecialFiles)).pipe(
+	Layer.provideMerge(NodeServices.layer),
+);
+
+/**
  * K-9/K-11: `AppDirs.layer(options)` requires `Xdg | FileSystem | Path`, so
  * `Layer.provide(Xdg.layer)` alone does not close it.
- * `Layer.provideMerge(NodeServices.layer)` supplies `FileSystem`/`Path` to
+ * `Layer.provideMerge(nodeServices)` supplies `FileSystem`/`Path` to
  * both members and keeps every service in the output.
  * `NodeServices.layer` provides `ChildProcessSpawner | FileSystem | Path | Stdio | Terminal`,
  * a superset of `Command.Environment`. Since Effect 4.1 it carries no crypto, so
@@ -31,4 +40,4 @@ export const OKFIT_APP_NAMESPACE = "okfit";
 export const OkfitPlatform = Layer.mergeAll(
 	Xdg.layer,
 	AppDirs.layer({ namespace: OKFIT_APP_NAMESPACE }).pipe(Layer.provide(Xdg.layer)),
-).pipe(Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layerDigest)));
+).pipe(Layer.provideMerge(Layer.mergeAll(nodeServices, NodeCrypto.layerDigest)));

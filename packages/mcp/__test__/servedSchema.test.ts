@@ -16,6 +16,7 @@ const TOOL_NAMES = [
 	"concept_neighbors",
 	"describe_vocabulary",
 	"get_concept",
+	"lint_text",
 	"list_bundles",
 	"list_concepts",
 	"stale_report",

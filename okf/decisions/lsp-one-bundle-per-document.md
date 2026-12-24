@@ -8,7 +8,7 @@ tags:
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T04:21:05Z
+  at: 2026-12-23T23:37:37Z
 sources:
   - resource: ../../packages/lsp/src/session/registry.ts
     title: The registry of sessions keyed by bundle root, the set resolution and the access it holds.
@@ -20,14 +20,16 @@ sources:
     title: The publisher, the set report and the refused-checkout finding.
 x-okfit-integrity:
   generated:
-    body: 459a2b98bb89ad60
+    body: 5e2513b77e61bcff
   verified:
     by: human:spencer
-    at: 2026-12-23T07:54:14Z
-    content: 4d94178ba4e82a31
+    at: 2026-12-24T02:21:58Z
+    content: 4444159d48ae5e0b
 verified:
   - by: human:spencer
     at: 2026-12-23T07:54:14Z
+  - by: human:spencer
+    at: 2026-12-24T02:21:58Z
 ---
 
 # The language server serves every present bundle, one bundle per document, chosen by path
@@ -47,7 +49,7 @@ of slice 4 of [the multi-bundle roadmap](../roadmaps/multi-bundle-sets.md).
 handle per present bundle of the set, keyed by bundle root, and a document belongs to
 the bundle whose root contains it (the engine's `bundleForPath`; the set refuses nested
 bundles, so at most one root does). A path in no bundle is answered as outside, never
-guessed. Concept ids stay bundle-relative, so there are no qualified ids.
+guessed; a Markdown file of [the repository scope](repository-scope.md) gets the markdown rules' findings and fixes and nothing else. Concept ids stay bundle-relative, so there are no qualified ids.
 
 **The set is resolved at the moments it can have changed.** On open, save, a watched
 file change, a full revalidate and a command the folder's set is resolved again; a root

@@ -17,9 +17,12 @@ The bundle set, the local config overlay, access and named references live in
 src/
   platform.ts           -- OKFIT_APP_NAMESPACE, OkfitPlatform: the one XDG/Node
                             platform layer both front ends provide
+  regularFiles.ts       -- refuseSpecialFiles (`@internal`): the Node file system with every read of a FIFO, a socket or a device
+                            refused by a non-blocking open and the open file's own type; `OkfitPlatform` serves it, so a
+                            read anywhere (the kit's included) cannot hang. The one file under `src/` that opens with `node:fs/promises`
   errors.ts              -- ConfigPathNotFoundError, InitOverwriteError, ConfigMalformedError,
                              VerifyConceptNotFoundError, VerifyUnsupportedFrontmatterError, VerifyStatusUnknownError,
-                             VerifyNotCurrentError (exit 3: a verification dated before generated.at, OKF 0.3 5.3, R33),
+                             VerifyNotCurrentError (exit 64: a verification dated before generated.at, OKF 0.3 5.3, R33),
                              VerifySelectionError (exit 64; reasons `at-future`: an `--at` more than 5 minutes later than now,
                              `at-malformed`: an `--at` that is not a timestamp, and `status-needs-one-concept`:
                              `--stable`/`--draft` with targets that resolve to more than one concept),
@@ -168,8 +171,8 @@ src/
     run.ts                 -- runContextTrust: the opt-in `context --trust` summary (loads the bundle; kept
                                out of context/ so run.ts stays bundle-free)
   edits/
-    confinedWrite.ts        -- makeConfinedWriter, readKeepingBom, linkedReason (all internal): the one writer of planned texts, shared by
-                                `fixes/apply.ts` and `migrate/fix.ts`: atomic, confined, never through a link, refused when the file moved on
+    confinedWrite.ts        -- makeConfinedWriter, readKeepingBom, goneReason, linkedReason (all internal): the one writer of planned texts, shared by
+                                `fixes/write.ts` and `migrate/fix.ts`: atomic, confined to a bundle's or the project's root (`WritePlace`), never through a link, refused when the file moved on
     FrontmatterEdits.ts     -- FrontmatterEdits (Context-free facade), UnsupportedFrontmatterError:
                                MarkdownEdits for a concept's top-level `status` scalar and its
                                `verified` list, whole-file offsets into the source as passed (BOM
@@ -391,6 +394,14 @@ src/
     apply.ts                -- ApplyFixesOptions, AppliedFixes, applyFixes: one bundle's safe fixes planned on an engine (`Engine.fixes`) and written;
                                 touches no stamp or digest and names the verified concepts that drift; an unsettled, unreadable
                                 or not UTF-8 file is `refused`; a failed write is `FixWriteError`
+    write.ts                -- writeFixes, selects, RefusedFix (internal): what `applyFixes` and `fixRepository` do with a plan: refuse, write, report
+  repository/               -- the Markdown files outside every bundle that `[markdown] files` names (`okf/decisions/repository-scope.md`)
+    files.ts                -- lintsRepositoryFiles, repositoryFiles (git's list, or a pruned walk where there is no repository, git installed or not; asks nothing when the
+                                config names no files), repositoryCandidate (one path, git not asked), RepositoryFilesError (exit 3)
+    lint.ts                 -- repositoryLinter, textLinter: judge a text by core's `documents: "all"` checks, pure (no graph, disk or git); textLinter also as
+                                a file of a bundle, and says how many rules are on
+    run.ts                  -- lintRepository: read confined, bounded at 1 MiB, and judged; what was not read is named. isRepositoryFileTooLarge: the bound, for a text in hand
+    fix.ts                  -- fixRepository: the safe fixes, confined to the project root
   migrate/
     findings.ts             -- MigrationCode, MigrationFixKind, MigrationFinding, migrationFindings: what reads
                                 differently under a target OKF version (pure); `validate --target` tags them

@@ -17,9 +17,10 @@ import { logLine, warn } from "../internal/logLine.js";
 import { isUnder, respellUnder } from "../internal/paths.js";
 import type { LspTransportShape } from "../protocol/LspTransport.js";
 import type { LspDiagnostic } from "../protocol/types.js";
-import type { OpenDocuments } from "../session/documents.js";
+import type { OpenDocument, OpenDocuments } from "../session/documents.js";
 import { makeDocumentMemory } from "../session/documents.js";
 import type { SessionHandle, SessionRegistryShape, SetResolution } from "../session/registry.js";
+import type { RepositoryDocuments } from "../session/repository.js";
 import type { DocumentEvent } from "./documentSync.js";
 import { UNPLACED, setReportFor } from "./setReport.js";
 
@@ -45,6 +46,11 @@ export interface DiagnosticsFeature {
 	 * profile is judged against the grants as they are now, and every live bundle is validated in full.
 	 */
 	readonly onGrantsChanged: Effect.Effect<void>;
+	/**
+	 * The folders or a folder's set changed, so an open document may have left its bundle or entered one: each that did is
+	 * given, as its buffer is, to the one that serves it now. The editor sends no event for it.
+	 */
+	readonly onSetsChanged: Effect.Effect<void>;
 	/** The open-document memory `onDocumentEvent` records into: each open buffer's current text and version, for the features that compute edits against it. */
 	readonly documents: OpenDocuments;
 }
@@ -376,20 +382,61 @@ export const makeRevalidatePublisher = (
 		return { publish, clear, publishSet, clearSet };
 	});
 
+/** An open document's buffer, and the bundle that has it. */
+interface OpenBuffer extends OpenDocument {
+	home: { readonly root: string; readonly path: string } | undefined;
+}
+
 /**
  * Builds a {@link DiagnosticsFeature} over `registry`. Open and save
  * schedule the `full` tier, change and close the `edit` tier. Open and save
  * also retry a folder whose config failed to load. Open-document memory
  * (`session/documents.ts`) is registry-wide, not per-folder: ownership of a
- * path shifts with the workspace folder set.
+ * path shifts with the workspace folder set. A document no bundle holds is
+ * given to `outside`, which publishes for one the project lints.
  *
  * @public
  */
-export const makeDiagnosticsFeature = (registry: SessionRegistryShape): Effect.Effect<DiagnosticsFeature> =>
+export const makeDiagnosticsFeature = (
+	registry: SessionRegistryShape,
+	outside?: RepositoryDocuments,
+): Effect.Effect<DiagnosticsFeature> =>
 	Effect.gen(function* () {
 		const documents = yield* makeDocumentMemory();
 		/** Paths under a workspace folder that no served bundle contains, as of the last resolve; cleared by a watched change. */
 		const unserved = new Set<string>();
+		/** Every open document as the editor names it, and the bundle it was last given to: none for one outside them all. */
+		const open = new Map<string, OpenBuffer>();
+
+		/** Whether the document is with `owner` already. */
+		const isWith = (buffer: OpenBuffer, owner: Option.Option<SessionHandle>): boolean =>
+			buffer.home?.root === Option.getOrUndefined(owner)?.bundleRoot;
+
+		/** Gives an open document to the bundle that serves it now, or to `outside`, and takes it from where it was. */
+		const place = (at: string, buffer: OpenBuffer, owner: Option.Option<SessionHandle>): Effect.Effect<void> =>
+			Effect.gen(function* () {
+				const before = buffer.home;
+				const root = Option.isNone(owner) ? undefined : owner.value.bundleRoot;
+				if (before !== undefined && before.root !== root) {
+					buffer.home = undefined;
+					yield* documents.forget(before.path);
+					const left = (yield* registry.sessions).find(({ bundleRoot }) => bundleRoot === before.root);
+					if (left !== undefined) {
+						yield* left.session.close(before.path);
+						yield* left.scheduler.schedule("edit");
+					}
+				}
+				if (Option.isNone(owner)) return yield* outside?.record(at, buffer.text, buffer.version) ?? Effect.void;
+				yield* outside?.forget(at) ?? Effect.void;
+				const { bundleRoot, entry, session } = owner.value;
+				// One file, one key: a document reached through a link is kept under the bundle root's spelling.
+				const path = respellUnder(entry, at);
+				yield* buffer.home === undefined
+					? session.open(path, buffer.text, buffer.version)
+					: session.change(path, buffer.text, buffer.version);
+				buffer.home = { root: bundleRoot, path };
+				yield* documents.record(path, buffer.text, buffer.version);
+			});
 
 		const onDocumentEvent = (event: DocumentEvent): Effect.Effect<void> =>
 			Effect.gen(function* () {
@@ -397,14 +444,14 @@ export const makeDiagnosticsFeature = (registry: SessionRegistryShape): Effect.E
 					// The full-tier triggers resolve the folder's bundle set afresh, so a fixed config recovers on the next one.
 					unserved.delete(event.path);
 					const found = yield* registry.sessionFor(event.path, { resolve: true });
-					if (Option.isNone(found.handle)) return;
-					const { session, scheduler } = found.handle.value;
-					// One file, one key: a document reached through a link is kept under the bundle root's spelling.
-					const path = found.choice?._tag === "Chosen" ? found.choice.path : event.path;
-					if (event.kind === "save") return yield* scheduler.schedule("full");
-					yield* session.open(path, event.text, event.version);
-					yield* documents.record(path, event.text, event.version);
-					return yield* scheduler.schedule("full");
+					if (event.kind === "open")
+						open.set(event.path, { text: event.text, version: event.version, home: undefined });
+					const buffer = open.get(event.path);
+					// A save changes no text: only a document that moved has to be given to its bundle.
+					if (buffer !== undefined && (event.kind === "open" || !isWith(buffer, found.handle)))
+						yield* place(event.path, buffer, found.handle);
+					if (Option.isSome(found.handle)) return yield* found.handle.value.scheduler.schedule("full");
+					return yield* outside?.refresh ?? Effect.void;
 				}
 				let owner = yield* registry.sessionAt(event.path);
 				if (Option.isNone(owner) && !unserved.has(event.path)) {
@@ -414,18 +461,32 @@ export const makeDiagnosticsFeature = (registry: SessionRegistryShape): Effect.E
 					owner = found.handle;
 					if (Option.isNone(owner) && found.resolution !== undefined) unserved.add(event.path);
 				}
-				if (Option.isNone(owner)) return;
-				const { session, scheduler } = owner.value;
-				const path = respellUnder(owner.value.bundleRoot, owner.value.entry.realRoot, event.path);
 				if (event.kind === "change") {
-					yield* session.change(path, event.text, event.version);
-					yield* documents.record(path, event.text, event.version);
-					return yield* scheduler.schedule("edit");
+					const buffer: OpenBuffer = open.get(event.path) ?? { text: "", version: 0, home: undefined };
+					open.set(event.path, Object.assign(buffer, { text: event.text, version: event.version }));
+					yield* place(event.path, buffer, owner);
+				} else {
+					open.delete(event.path);
+					yield* outside?.forget(event.path) ?? Effect.void;
+					if (Option.isSome(owner)) {
+						const path = respellUnder(owner.value.entry, event.path);
+						yield* owner.value.session.close(path);
+						yield* documents.forget(path);
+					}
 				}
-				yield* session.close(path);
-				yield* documents.forget(path);
-				return yield* scheduler.schedule("edit");
+				if (Option.isSome(owner)) yield* owner.value.scheduler.schedule("edit");
 			});
+
+		const onSetsChanged: Effect.Effect<void> = Effect.gen(function* () {
+			for (const [at, buffer] of [...open]) {
+				const live = yield* registry.sessionAt(at);
+				if (Option.isSome(live) && isWith(buffer, live)) continue;
+				const owner = Option.isSome(live) ? live : yield* registry.sessionFor(at);
+				if (isWith(buffer, owner)) continue;
+				yield* place(at, buffer, owner);
+				if (Option.isSome(owner)) yield* owner.value.scheduler.schedule("full");
+			}
+		});
 
 		const onWatchedFiles = (paths: ReadonlyArray<string>): Effect.Effect<void> =>
 			Effect.gen(function* () {
@@ -433,6 +494,7 @@ export const makeDiagnosticsFeature = (registry: SessionRegistryShape): Effect.E
 				// A config file that changed or vanished is one window event: a config that fails to load keeps its last good
 				// value and is published on the file, one that loads installs fresh handles for the roots it changed.
 				yield* registry.configChanged(paths);
+				yield* outside?.refresh ?? Effect.void;
 				// A set can also change without any config file being touched: a bundle or checkout that came or went, or a
 				// folder whose set failed to resolve (fixing its config, or anything under it, retries it).
 				const failed = yield* registry.failed;
@@ -457,5 +519,5 @@ export const makeDiagnosticsFeature = (registry: SessionRegistryShape): Effect.E
 			yield* Effect.forEach(live, (handle) => handle.scheduler.schedule("full"), { discard: true });
 		});
 
-		return { onWatchedFiles, onGrantsChanged, onDocumentEvent, documents };
+		return { onWatchedFiles, onGrantsChanged, onDocumentEvent, onSetsChanged, documents };
 	});

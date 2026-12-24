@@ -350,6 +350,28 @@ describe("decodeConcept", () => {
 		assert.isFalse("x-okfit-integrity" in result.concept.extensions);
 	});
 
+	it("a bad digest of a cited file is value-malformed at its own key and keeps the integrity block", () => {
+		const decode = (resources: unknown) => {
+			const result = decodeConcept({
+				type: "Decision",
+				"x-okfit-integrity": {
+					verified: { by: "human:spencer", at: "2026-10-10T18:00:00Z", content: "9a1c3f07b2e8d415", resources },
+				},
+			});
+			assert.strictEqual(result._tag, "Decoded");
+			if (result._tag !== "Decoded") throw new Error("not decoded");
+			assert.strictEqual(result.concept.integrity?.verified?.content, "9a1c3f07b2e8d415");
+			return result.issues.map(({ code, path }) => ({ code, path }));
+		};
+		const at = ["x-okfit-integrity", "verified", "resources"];
+		assert.deepStrictEqual(decode({ "a.ts": "nope", "b.ts": "3f1c09ab77d2e415" }), [
+			{ code: "value-malformed", path: [...at, "a.ts"] },
+		]);
+		assert.deepStrictEqual(decode(["a.ts"]), [{ code: "value-malformed", path: at }]);
+		assert.deepStrictEqual(decode({ "b.ts": "3f1c09ab77d2e415" }), []);
+		assert.deepStrictEqual(decode(null), []);
+	});
+
 	it("a legacy 64-hex generated.body_sha256 still decodes generated", () => {
 		const result = decodeConcept({
 			type: "Decision",

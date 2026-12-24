@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import { Predicate, Schema, SchemaTransformation } from "effect";
 import { Actor } from "./Actor.js";
 import { Timestamp } from "./Timestamp.js";
 
@@ -40,6 +40,33 @@ export class IntegrityGenerated extends Schema.Class<IntegrityGenerated>("Integr
 	body: Digest,
 }) {}
 
+const isDigest = Schema.is(Digest);
+
+/**
+ * The digests of the files a concept cites, keyed by the cited value exactly as the concept writes it.
+ * Decoding never fails: an entry whose digest is unreadable is dropped alone, and a value that is not a
+ * mapping reads as no entries, so nothing in this map can void the verification it sits beside. The
+ * concept decoder reports what was dropped as `value-malformed`.
+ * @public
+ */
+export const ResourceDigests = Schema.Unknown.pipe(
+	Schema.decodeTo(
+		Schema.Record(Schema.String, Digest),
+		SchemaTransformation.transform({
+			decode: (value: unknown): { readonly [cited: string]: string } =>
+				Predicate.isObject(value)
+					? Object.fromEntries(Object.entries(value).filter((entry): entry is [string, Digest] => isDigest(entry[1])))
+					: {},
+			encode: (digests: { readonly [cited: string]: string }): unknown => digests,
+		}),
+	),
+);
+/**
+ * The type of {@link (ResourceDigests:variable)}.
+ * @public
+ */
+export type ResourceDigests = typeof ResourceDigests.Type;
+
 /**
  * Binds one `human:` `verified` entry (joined on `by` and `at`) to the content it covered.
  * @public
@@ -48,6 +75,11 @@ export class IntegrityVerified extends Schema.Class<IntegrityVerified>("Integrit
 	by: Actor,
 	at: Timestamp,
 	content: Digest,
+	/**
+	 * What each cited file held when the human verified the concept. Read, and not yet written or
+	 * checked by any okfit command; absent on every verification that recorded none.
+	 */
+	resources: Schema.optionalKey(ResourceDigests),
 }) {}
 
 /**

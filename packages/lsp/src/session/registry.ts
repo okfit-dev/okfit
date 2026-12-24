@@ -18,7 +18,7 @@ import type { Duration } from "effect";
 import { Context, Effect, Equal, Exit, FileSystem, Option, Path, Ref, Scope } from "effect";
 import type { Digest } from "effect/crypto";
 import { logLine } from "../internal/logLine.js";
-import { isConfigFileName, isUnder } from "../internal/paths.js";
+import { holdingRoot, isConfigFileName, isUnder } from "../internal/paths.js";
 import type { Scheduler } from "./scheduler.js";
 import { makeScheduler } from "./scheduler.js";
 import type { Seen, Serving } from "./serving.js";
@@ -103,7 +103,10 @@ export interface SessionForOptions {
  */
 export interface SessionLookup {
 	readonly handle: Option.Option<SessionHandle>;
-	/** The bundle choice for the path; `undefined` when no folder owns the path or the set failed to resolve. */
+	/**
+	 * The bundle choice for the path: of the nearest folder that has a bundle over it, else of the owning folder. `undefined`
+	 * when no folder owns the path or the owning folder's set failed to resolve.
+	 */
 	readonly choice: BundlePathChoice | undefined;
 	/** The set resolution of the owning folder; `undefined` when no folder owns the path. */
 	readonly resolution: SetResolution | undefined;
@@ -127,7 +130,8 @@ export interface SessionRegistryShape {
 	/** Absolute paths; drops the folders, disposing each bundle root whose last folder this was. */
 	readonly removeFolders: (folders: ReadonlyArray<string>) => Effect.Effect<void>;
 	/**
-	 * Resolves the owning folder's bundle set fresh, chooses the bundle by `path` and gets or installs its session.
+	 * Resolves the bundle set of every folder over `path` fresh, chooses the bundle by `path` (the nearest folder with one
+	 * decides) and gets or installs its session.
 	 * With `{ resolve: true }` answers the whole {@link SessionLookup} (the path respelled onto the bundle root is
 	 * `choice.path`); without options answers the handle alone.
 	 */
@@ -296,6 +300,7 @@ const fingerprint = ({ entry, own }: Seen): string =>
 		entry.name,
 		entry.root,
 		entry.realRoot ?? null,
+		entry.spelledRoot ?? null,
 		entry.projectRoot,
 		entry.configPath ?? null,
 		entry.access,
@@ -735,31 +740,34 @@ export const makeSessionRegistry = (
 
 		const lookup = (path: string): Effect.Effect<SessionLookup> =>
 			Effect.gen(function* () {
-				const [primary, ...others] = foldersOver((yield* Ref.get(state)).folders.keys(), path);
-				if (primary === undefined)
-					return { handle: Option.none(), choice: undefined, resolution: undefined, changed: [] };
-				const resolution = yield* resolveFolder(primary);
-				if (!(yield* stillHeld(primary))) return { handle: Option.none(), choice: undefined, resolution, changed: [] };
-				const changed = [...(yield* reconcile(primary, resolution))];
-				if (resolution._tag === "Failed") return { handle: Option.none(), choice: undefined, resolution, changed };
-				const choice = bundleForPath(resolution.set, path, pathService);
-				if (choice._tag === "NotPresent") yield* logNotPresent(primary, choice.entry);
-				if (choice._tag !== "Chosen") return { handle: Option.none(), choice, resolution, changed };
-				changed.push(...(yield* ensure(primary, resolution.set, choice.entry)).changed);
-				// Every other workspace folder over the path that serves the same root records what it resolved, so the
-				// session keeps the narrowest access any of them sees.
-				for (const other of others) {
-					const otherResolution = yield* resolveFolder(other);
-					if (!(yield* stillHeld(other))) continue;
-					changed.push(...(yield* reconcile(other, otherResolution)));
-					if (otherResolution._tag !== "Resolved") continue;
-					const otherChoice = bundleForPath(otherResolution.set, path, pathService);
-					if (otherChoice._tag === "Chosen" && otherChoice.entry.root === choice.entry.root) {
-						changed.push(...(yield* ensure(other, otherResolution.set, otherChoice.entry)).changed);
-					}
+				// Every workspace folder over the path is resolved, the nearest first, so the answer does not depend on which of
+				// them a document was opened in before. The first with a bundle over the path decides the bundle; each other one
+				// that serves the same root records what it resolved, so the session keeps the narrowest access any of them sees.
+				let nearest: { readonly resolution: SetResolution; readonly choice: BundlePathChoice | undefined } | undefined;
+				let chosen: Extract<BundlePathChoice, { readonly _tag: "Chosen" }> | undefined;
+				const changed: Array<SessionHandle> = [];
+				for (const folder of foldersOver((yield* Ref.get(state)).folders.keys(), path)) {
+					const resolution = yield* resolveFolder(folder);
+					const isHeld = yield* stillHeld(folder);
+					const choice =
+						isHeld && resolution._tag === "Resolved" ? bundleForPath(resolution.set, path, pathService) : undefined;
+					nearest ??= { resolution, choice };
+					if (!isHeld) continue;
+					changed.push(...(yield* reconcile(folder, resolution)));
+					if (resolution._tag === "Failed" || choice === undefined) continue;
+					if (choice._tag === "NotPresent" && chosen === undefined) yield* logNotPresent(folder, choice.entry);
+					if (choice._tag !== "Chosen") continue;
+					chosen ??= choice;
+					if (choice.entry.root === chosen.entry.root)
+						changed.push(...(yield* ensure(folder, resolution.set, choice.entry)).changed);
 				}
-				const live = (yield* Ref.get(state)).roots.get(choice.entry.root);
-				return { handle: Option.fromNullishOr(live?.handle), choice, resolution, changed };
+				const live = chosen === undefined ? undefined : (yield* Ref.get(state)).roots.get(chosen.entry.root);
+				return {
+					handle: Option.fromNullishOr(live?.handle),
+					choice: chosen ?? nearest?.choice,
+					resolution: nearest?.resolution,
+					changed,
+				};
 			});
 
 		const sessionFor = ((path: string, sessionOptions?: SessionForOptions) =>
@@ -774,10 +782,7 @@ export const makeSessionRegistry = (
 				// deepest root.
 				const holding = [...current.roots.values()]
 					.map((entry) => entry.handle)
-					.filter(
-						({ bundleRoot, entry }) =>
-							isUnder(bundleRoot, path) || (entry.realRoot !== undefined && isUnder(entry.realRoot, path)),
-					)
+					.filter(({ entry }) => holdingRoot(entry, path) !== undefined)
 					.sort(
 						(a, b) =>
 							Number(b.access === "read") - Number(a.access === "read") || b.bundleRoot.length - a.bundleRoot.length,

@@ -23,6 +23,3 @@ permissions:
     skills: true
   tsdown:
     skills: true
-skills:
-  dirs:
-    - .claude/skills

@@ -10,8 +10,8 @@ Model Context Protocol server for [okfit](https://github.com/okfit-dev/okfit). G
 bundle and any bundle its config mounts from another repository, one bundle per
 call. In a project with several bundles an agent calls `list_bundles` first, then
 passes `bundle` to the other tools; with no `bundle` a tool acts on the project's own
-bundle, or on the only present one when there is no bundle of its own. Seven tools and
-every resource are read-only; the eighth, `apply_migration_fixes`, writes the two safe
+bundle, or on the only present one when there is no bundle of its own. Eight tools and
+every resource are read-only (`lint_text` judges a text by the project's markdown rules and reads no file); the ninth, `apply_migration_fixes`, writes the two safe
 OKF 0.3 migration fixes inside one bundle (never a read-only one) and never
 `generated.at`, `verified` or the config. Each file is checked just before its atomic
 write; a link swapped in between the check and the rename can still race.

@@ -1,3 +1,4 @@
+import { CliExit } from "@effected/cli-kit";
 import { CoreChecks, LintCode } from "@okfit/core";
 import type {
 	AppliedFixes,
@@ -5,10 +6,11 @@ import type {
 	BundleSet,
 	Engine,
 	JsonLintFixes,
+	RepositoryFiles,
 	RevalidateTier,
 	SetRunResult,
 } from "@okfit/engine";
-import { FixWriteError, applyFixes, failureExitCode } from "@okfit/engine";
+import { FixWriteError, applyFixes, failureExitCode, fixRepository } from "@okfit/engine";
 import type { DateTime } from "effect";
 import { Console, Effect, Option, Result } from "effect";
 import { oneLine } from "../render/text.js";
@@ -19,6 +21,9 @@ import { usageError } from "./validate-usage.js";
 
 /** One entry of the envelope's `lint_fixes.bundles`. */
 type BundleFixes = JsonLintFixes["bundles"][number];
+
+/** The envelope's `lint_fixes.outside`: the files outside every bundle. */
+type RepositoryFixes = NonNullable<JsonLintFixes["outside"]>;
 
 const namespaceOf = (code: string): string | undefined => (code.includes("/") ? code.split("/", 1)[0] : undefined);
 
@@ -49,8 +54,8 @@ export const checkCodes = (codes: ReadonlyArray<string>, entries: ReadonlyArray<
 			);
 };
 
-/** The text `--fix` prints for one bundle, before the report. Every name in it may come from the bundle, so each is cleaned. */
-const printFixes = (fixes: BundleFixes, dryRun: boolean, heading?: string) =>
+/** The text `--fix` prints for one bundle, or for the files outside them, before the report. Every name in it may come from the bundle, so each is cleaned. */
+const printFixes = (fixes: Omit<BundleFixes, "bundle">, dryRun: boolean, heading?: string) =>
 	Effect.gen(function* () {
 		const files = fixes.applied.length;
 		const summary = `${dryRun ? "Would fix" : "Fixed"} ${files} file${files === 1 ? "" : "s"}`;
@@ -178,4 +183,55 @@ export const fixLint = (input: {
 					: [];
 			}),
 		);
+	});
+
+/**
+ * `okfit lint --fix` over the files outside every bundle that the run covers: applies the safe fixes of what is found in
+ * them and answers what it did for the envelope.
+ *
+ * @remarks
+ * The bundles are written by then, so a write that fails is reported on stderr, sets the exit code and leaves the run to
+ * report what is there, as one bundle's failure does among several.
+ *
+ * @internal
+ */
+export const fixOutside = (input: {
+	readonly set: BundleSet;
+	readonly listed: RepositoryFiles;
+	readonly codes: ReadonlyArray<string>;
+	readonly dryRun: boolean;
+	/** Print what was done as text; `false` for JSON, whose envelope carries it. */
+	readonly text: boolean;
+}) =>
+	Effect.gen(function* () {
+		const { set, listed, codes, dryRun } = input;
+		const heading = "files outside the bundles";
+		const outcome = yield* Effect.result(
+			fixRepository({
+				set,
+				listed,
+				dryRun,
+				// exactOptionalPropertyTypes: omit the key rather than set it to undefined.
+				...(codes.length === 0 ? {} : { codes }),
+			}),
+		);
+		if (Result.isFailure(outcome)) {
+			const error = outcome.failure;
+			const exit_code = yield* reportFailure(error, heading);
+			yield* CliExit.set(exit_code);
+			return {
+				applied: [],
+				refused: [],
+				settled: true,
+				failed: { message: failureMessage(error), exit_code, written: error.written },
+			} satisfies RepositoryFixes;
+		}
+		const { edits, refused, settled } = outcome.success;
+		const done: RepositoryFixes = {
+			applied: edits.map(({ path, codes: fixed }) => ({ path, codes: fixed })),
+			refused,
+			settled,
+		};
+		if (input.text) yield* printFixes({ ...done, drifts: [] }, dryRun, heading);
+		return done;
 	});

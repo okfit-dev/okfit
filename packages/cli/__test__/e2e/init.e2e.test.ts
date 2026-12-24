@@ -150,7 +150,7 @@ describe("okfit init", () => {
 		const before = await readFile(`${cwd}/okf/project.md`, "utf8");
 
 		const second = await withServices(runOkfit(["init"], { cwd, env: baseEnv(env) }));
-		assert.strictEqual(second.exitCode, 3);
+		assert.strictEqual(second.exitCode, 64);
 		assert.strictEqual(second.stdout, "");
 		assert.strictEqual(
 			second.stderr,
@@ -201,6 +201,23 @@ describe("okfit init", () => {
 		const validate = await withServices(runOkfit(["validate"], { cwd, env: baseEnv(env) }));
 		assert.strictEqual(validate.exitCode, 0);
 	});
+
+	// A directory okfit may not search, and a file where the directory belongs, are no links: exit 3 and the platform's words.
+	for (const [name, plant, asRoot] of [
+		["a bundle directory it may not search", (okf: string) => mkdir(okf).then(() => chmod(okf, 0o000)), false],
+		["a file at the bundle directory", (okf: string) => writeFile(okf, "mine\n"), true],
+	] as const) {
+		it.skipIf(!asRoot && process.getuid?.() === 0)(`${name} exits 3 and is not called a link`, async () => {
+			const { cwd, env } = await makeSandbox();
+			await plant(`${cwd}/okf`);
+			const result = await withServices(runOkfit(["init"], { cwd, env: baseEnv(env) }));
+			await chmod(`${cwd}/okf`, 0o755);
+			assert.strictEqual(result.exitCode, 3, result.stderr);
+			assert.include(result.stderr, "okf");
+			assert.notInclude(result.stderr, "symbolic link");
+			assert.deepStrictEqual(await readdir(cwd), ["okf"]);
+		});
+	}
 
 	it("--config-location okfit.toml writes ./okfit.toml and not .config/okfit.toml", async () => {
 		const { cwd, env } = await makeSandbox();
@@ -297,7 +314,7 @@ describe("okfit init", () => {
 		const { cwd, env } = await makeSandbox();
 		await writeFile(`${cwd}/.okfit.toml`, 'bundle.path = "okf"\n', "utf8");
 		const result = await withServices(runOkfit(["init"], { cwd, env: baseEnv(env) }));
-		assert.strictEqual(result.exitCode, 3);
+		assert.strictEqual(result.exitCode, 64);
 		assert.strictEqual(result.stdout, "");
 		assert.strictEqual(
 			result.stderr,
@@ -323,6 +340,21 @@ describe("okfit init", () => {
 			await readFile(`${cwd}/.gitignore`, "utf8"),
 			"dist\nokfit.local.toml\n\n# okfit: local config overrides, never committed\n/.okfit.local.toml\n/.config/okfit.local.toml\n",
 		);
+	});
+
+	it("refuses with exit 64 to write through a link at a target, naming it, and writes nothing (#702)", async () => {
+		const { cwd, env } = await makeSandbox();
+		await mkdir(`${cwd}/okf`);
+		await symlink(`${cwd}/elsewhere.md`, `${cwd}/okf/index.md`);
+		const result = await withServices(runOkfit(["init"], { cwd, env: baseEnv(env) }));
+		assert.strictEqual(result.exitCode, 64, result.stderr);
+		assert.strictEqual(result.stdout, "");
+		assert.strictEqual(
+			result.stderr,
+			"error: okf/index.md is, or sits under, a symbolic link, so okfit init writes nothing through it; nothing was written\n",
+		);
+		assert.deepStrictEqual(await readdir(cwd), ["okf"]);
+		assert.deepStrictEqual(await readdir(`${cwd}/okf`), ["index.md"]);
 	});
 
 	it("warns and carries on when .gitignore is a symbolic link, writing nothing through it", async () => {
@@ -376,7 +408,7 @@ describe("okfit init", () => {
 		await writeFile(`${cwd}/.okfit.toml`, 'bundle.path = "okf"\n', "utf8");
 		await writeFile(`${cwd}/okfit.toml`, 'bundle.path = "okf"\n', "utf8");
 		const result = await withServices(runOkfit(["init"], { cwd, env: baseEnv(env) }));
-		assert.strictEqual(result.exitCode, 3);
+		assert.strictEqual(result.exitCode, 64);
 		assert.strictEqual(
 			result.stderr,
 			`${["error: refusing to overwrite existing files:", "  .okfit.toml", "  okfit.toml", "Nothing was written."].join(
@@ -419,7 +451,7 @@ describe("okfit init --knowledge-repo and --add-bundle", () => {
 		const { cwd, env } = await makeSandbox();
 		await writeFile(`${cwd}/.okfit.toml`, "# mine\n");
 		const result = await withServices(runOkfit(["init", "--knowledge-repo"], { cwd, env: baseEnv(env) }));
-		assert.strictEqual(result.exitCode, 3);
+		assert.strictEqual(result.exitCode, 64);
 		assert.include(result.stderr, ".okfit.toml");
 		assert.deepStrictEqual((await readdir(cwd)).sort(), [".okfit.toml"]);
 	});
@@ -704,12 +736,12 @@ describe("okfit init inside an existing project", () => {
 			assert.deepStrictEqual((await readdir(`${cwd}/sub`)).sort(), [".gitignore", "okfit.toml"]);
 		});
 
-		it("an existing config in the working directory is still the overwrite refusal (3), parent or not", async () => {
+		it("an existing config in the working directory is still the overwrite refusal (64), parent or not", async () => {
 			const { cwd, env } = await parentProject(location, text);
 			await writeFile(`${cwd}/sub/okfit.toml`, SINGLE);
 			const before = await treeSnapshot(cwd);
 			const result = await withServices(runOkfit(["init"], { cwd: `${cwd}/sub`, env: baseEnv(env) }));
-			assert.strictEqual(result.exitCode, 3, result.stderr);
+			assert.strictEqual(result.exitCode, 64, result.stderr);
 			assert.include(result.stderr, "refusing to overwrite");
 			assert.deepStrictEqual(await treeSnapshot(cwd), before);
 		});

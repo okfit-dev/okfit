@@ -3,13 +3,13 @@ import type { DateTime, FileSystem, PlatformError } from "effect";
 import { Effect, Option, Path } from "effect";
 import { guardWrite } from "../config/access.js";
 import type { BundleEntry } from "../config/set.js";
-import { makeConfinedWriter, readKeepingBom } from "../edits/confinedWrite.js";
 import type { Engine } from "../engine/Engine.js";
-import type { BundleReadOnlyError } from "../errors.js";
-import { FixWriteError } from "../errors.js";
+import type { BundleReadOnlyError, FixWriteError } from "../errors.js";
 import type { RevalidateError, RevalidateTier } from "../session/tier.js";
 import type { PlannedFix } from "./plan.js";
 import { planFixes } from "./plan.js";
+import type { RefusedFix } from "./write.js";
+import { selects, writeFixes } from "./write.js";
 
 /**
  * What to fix in one bundle and whether to write it.
@@ -44,33 +44,12 @@ export interface AppliedFixes {
 	/** The files written, by path. */
 	readonly edits: ReadonlyArray<PlannedFix>;
 	/** The files with a fix to apply that were not written, and why. */
-	readonly refused: ReadonlyArray<{
-		readonly file: string;
-		readonly codes: ReadonlyArray<string>;
-		readonly reason: string;
-	}>;
+	readonly refused: ReadonlyArray<RefusedFix>;
 	/** The ids of the written concepts whose verification was current and is not any more, sorted. */
 	readonly drifts: ReadonlyArray<string>;
 	/** `false` when the fixes of a file kept changing each other; each such file is in `refused`. */
 	readonly settled: boolean;
 }
-
-/** Whether `code` is one `codes` selects: named itself, or through its namespace. */
-const selects = (codes: ReadonlyArray<string>, code: string): boolean =>
-	codes.includes(code) || codes.includes(code.split("/", 1)[0] ?? code);
-
-const BOM = "\uFEFF";
-
-/** Why a file that could not be read again before its write is not written. */
-const unreadable = (file: string, { reason }: PlatformError.PlatformError): string => {
-	const why =
-		reason._tag === "NotFound"
-			? "is not there any more"
-			: reason._tag === "InvalidData"
-				? "is not UTF-8 text"
-				: `cannot be read (${reason._tag})`;
-	return `${file} ${why}, so it is not written`;
-};
 
 /**
  * Applies the safe fixes of one bundle's findings: plans them over the whole bundle ({@link planFixes}), then writes
@@ -152,35 +131,10 @@ export const applyFixes = Effect.fn("Fixes.apply")(function* (
 		),
 	);
 
-	const refused: Array<AppliedFixes["refused"][number]> = [];
-	const ready: Array<PlannedFix> = [];
-	const refuse = (edit: Pick<PlannedFix, "path" | "codes">, reason: string) =>
-		refused.push({ file: edit.path, codes: edit.codes, reason });
-	const writer = makeConfinedWriter<PlannedFix, FixWriteError>({
-		root,
-		escaped: () => false,
-		failed: (failure) => new FixWriteError(failure),
-	});
-	for (const edit of plan.unsettled)
-		refuse(edit, `${edit.path} has fixes that keep changing each other, so it is not written; fix it by hand`);
-	for (const edit of plan.edits) {
-		// The confined read refuses a link, so a dry run says what a write would. The engine reads a file without its byte
-		// order mark, which the write gives back.
-		const onDisk = yield* readKeepingBom(root, edit.path).pipe(
-			Effect.catch((error) => Effect.succeed({ reason: unreadable(edit.path, error) })),
-		);
-		if ("reason" in onDisk) refuse(edit, onDisk.reason);
-		else ready.push(onDisk.bom ? { ...edit, text: `${BOM}${edit.text}` } : edit);
-	}
-	if (!dryRun)
-		for (const edit of ready) {
-			const reason = yield* writer.write(edit);
-			if (reason !== undefined) refuse(edit, reason);
-		}
-	const edits = dryRun ? ready : [...writer.written];
+	const { edits, refused } = yield* writeFixes({ root, place: "bundle", plan, dryRun });
 	return {
 		edits,
-		refused: refused.toSorted((a, b) => (a.file < b.file ? -1 : 1)),
+		refused,
 		drifts: edits
 			.map((edit) => edit.path.slice(0, -".md".length))
 			.filter((id) => verified.has(id) && !still.has(id))

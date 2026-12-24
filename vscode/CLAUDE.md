@@ -19,7 +19,8 @@ src/
                             by client.ts's watcher and package.json's
                             activationEvents (pinned together by a test);
                             LOCAL_CONFIG_GLOB: the local overrides beside
-                            them, watched but not an activation event
+                            them, watched but not an activation event;
+                            MARKDOWN_GLOB: .md, .markdown and .mdx by name, attached to and watched
   resolve-server.ts      -- resolveServer: the pure, priority-ordered
                             server candidate-list builder (per-folder
                             setting, per-folder workspace bin, bundled),

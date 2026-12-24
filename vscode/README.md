@@ -35,6 +35,7 @@ Format](https://github.com/open-knowledge-format/open-knowledge-format/blob/main
 - **Fix a finding.** A finding with a fix, such as most `markdown/<rule>` ones,
   offers it as a quick fix. To apply the safe ones on save, set
   `"editor.codeActionsOnSave": { "source.fixAll.okfit": "explicit" }`.
+- **Markdown outside the bundles.** When the project's config lists files under `[markdown] files`, such as a README or `docs/`, an open one gets the `markdown/<rule>` findings and their fixes too. `.md`, `.markdown` and `.mdx` files count; no other rule runs on them.
 - **Suppress a finding.** A lint diagnostic offers `Suppress <code> on this line`
   and `Suppress <code> in this file`, which write an `okfit-disable` comment.
 - **Language Status item.** Shows the active document's bundle and

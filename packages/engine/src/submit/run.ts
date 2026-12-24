@@ -908,6 +908,7 @@ export const submitCheckouts = Effect.fn("Submit.submitCheckouts")(function* (se
 						repairs: 0,
 						requeues: 0,
 						rejections: 0,
+						attemptedCommit: Option.none(),
 					};
 					yield* record.write(gitDir, { ...file, entries: [...live, entry] });
 					const { moved, keptBy, overwrittenGenerated } = yield* moveCheckout(job, published.branch, published.local);

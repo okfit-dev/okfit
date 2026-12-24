@@ -12,12 +12,23 @@ import { Effect, FileSystem, Option, Schema } from "effect";
 export const changedWhileRead = (subject: string): string => `"${subject}" changed while it was read; try again`;
 
 /**
+ * The wording for a path that names a FIFO, a socket or a device, which okfit never reads: the quoted `subject` (a path
+ * or a concept file name) followed by what it is not.
+ *
+ * @public
+ */
+export const notRegularFile = (subject: string): string =>
+	`"${subject}" is not a regular file (a FIFO, a socket or a device)`;
+
+/**
  * A file read was refused (OKF 0.3 section 3.2).
  *
  * `reason` says why: `outside` (a link on the path resolves outside the root), `unresolvable` (a link on the path
  * dangles or cannot be resolved) or `changed` (the path no longer names the file that was opened, or what it names
  * could not be compared: it was swapped, replaced or removed while it was read, so reading again may succeed). Only
- * `outside` and `unresolvable` mean the path leaves the bundle; `changed` is transient and never an escape verdict.
+ * `outside` and `unresolvable` mean the path leaves the bundle; `changed` is transient and never an escape verdict, and
+ * `not-regular` (the path is a FIFO, a socket or a device, itself or through a link that stays inside) is not one either:
+ * reading such a file could wait for ever, so it is not opened.
  *
  * @public
  */
@@ -25,16 +36,25 @@ export class ConfinementError extends Schema.TaggedError<ConfinementError>()("Co
 	root: Schema.String,
 	/** The path that was read, as it was given. */
 	path: Schema.String,
-	reason: Schema.Literals(["outside", "unresolvable", "changed"]),
+	reason: Schema.Literals(["outside", "unresolvable", "changed", "not-regular"]),
 }) {
 	override get message(): string {
+		if (this.reason === "changed") return changedWhileRead(this.path);
+		if (this.reason === "not-regular") return `${notRegularFile(this.path)}, so it is not read`;
 		return this.reason === "outside"
 			? `"${this.path}" resolves outside the bundle root "${this.root}"`
-			: this.reason === "unresolvable"
-				? `"${this.path}" could not be resolved, so it cannot be shown to stay inside the bundle root "${this.root}"`
-				: changedWhileRead(this.path);
+			: `"${this.path}" could not be resolved, so it cannot be shown to stay inside the bundle root "${this.root}"`;
 	}
 }
+
+/**
+ * Whether opening or reading a file of `type` can wait for ever or never end: a FIFO, a socket, a device, or an entry the
+ * platform cannot name. A directory is not one: opening it returns, and reading it fails.
+ *
+ * @internal
+ */
+export const isSpecial = (type: FileSystem.File.Type): boolean =>
+	type !== "File" && type !== "Directory" && type !== "SymbolicLink";
 
 const CHUNK = 64 * 1024;
 
@@ -56,13 +76,22 @@ const readConfinedUpTo = Effect.fnUntraced(function* (
 	const refuse = (reason: ConfinementError["reason"]) => new ConfinementError({ root, path: target, reason });
 	return yield* Effect.scoped(
 		Effect.gen(function* () {
-			const opened = yield* Effect.result(fs.open(target));
-			if (opened._tag === "Failure") {
+			// Asked before the open, which waits for ever on a FIFO nobody writes to. A FIFO put there between this and the
+			// open is for the platform to refuse: `FileSystem.open` has no non-blocking flag (the engine's platform layer
+			// opens one so), and the open handle's own type is asked again below.
+			const named = yield* fs.stat(target).pipe(Effect.option);
+			const special = Option.isSome(named) && isSpecial(named.value.type);
+			const opened = special ? undefined : yield* Effect.result(fs.open(target));
+			if (opened === undefined || opened._tag === "Failure") {
 				// A dangling link, or a missing file under a link that leaves the root, is an escape, not an absence.
 				const refused = yield* confineReal(root, target).pipe(
 					Effect.match({ onFailure: (error) => error.reason, onSuccess: () => undefined }),
 				);
 				if (refused !== undefined) return yield* refuse(refused === "outside" ? "outside" : "unresolvable");
+				if (opened === undefined) return yield* refuse("not-regular");
+				// The open failed on a file that is special now: the platform refused the one put there after the check.
+				const now = yield* fs.stat(target).pipe(Effect.option);
+				if (Option.isSome(now) && isSpecial(now.value.type)) return yield* refuse("not-regular");
 				return yield* Effect.fail(opened.failure);
 			}
 			const file = opened.success;
@@ -87,11 +116,12 @@ const readConfinedUpTo = Effect.fnUntraced(function* (
 				return yield* refuse("outside");
 			}
 			const held = yield* file.stat;
-			const named = yield* fs.lstat(real).pipe(Effect.mapError(() => refuse("changed")));
-			if (named.type !== "File") return yield* refuse("changed");
-			if (held.dev !== named.dev || !Option.isSome(held.ino) || !Option.isSome(named.ino))
+			if (isSpecial(held.type)) return yield* refuse("not-regular");
+			const settled = yield* fs.lstat(real).pipe(Effect.mapError(() => refuse("changed")));
+			if (settled.type !== "File") return yield* refuse("changed");
+			if (held.dev !== settled.dev || !Option.isSome(held.ino) || !Option.isSome(settled.ino))
 				return yield* refuse("changed");
-			if (held.ino.value !== named.ino.value) return yield* refuse("changed");
+			if (held.ino.value !== settled.ino.value) return yield* refuse("changed");
 			const chunks: Array<Uint8Array> = [];
 			let length = 0;
 			// Never more than `maxBytes` in memory, whatever the file's size: the last chunk asks for what is left.
@@ -126,7 +156,8 @@ const readConfinedUpTo = Effect.fnUntraced(function* (
  * race cannot win; elsewhere that is the documented gap.
  *
  * It fails with {@link ConfinementError} (`outside` or `unresolvable` when a link on the path leaves the root or
- * dangles; `changed` when the path no longer names the file that was opened, or either stat lacks an `ino`), and
+ * dangles; `changed` when the path no longer names the file that was opened, or either stat lacks an `ino`;
+ * `not-regular` for a FIFO, a socket or a device, which is never opened), and
  * with the `PlatformError` of the open or the read otherwise. A missing file is that `PlatformError` (`NotFound`)
  * unless a link on its path escapes or dangles. A hard link to a file under the root is a file under the root
  * (OKF 0.3 section 3.2) and is read.

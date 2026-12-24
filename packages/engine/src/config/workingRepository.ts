@@ -48,6 +48,19 @@ export const judgedConfigFiles = (sources: ReadonlyArray<{ readonly path: string
 	sources.map((source) => source.path);
 
 /**
+ * The nearest directory at or above `real` that holds a `.git` entry, `undefined` when none does. Git is not run.
+ *
+ * @internal
+ */
+export const repositoryAbove = (real: string) =>
+	Effect.gen(function* () {
+		const fs = yield* FileSystem.FileSystem;
+		const path = yield* Path.Path;
+		const top = (yield* Walker.ascendToMarker(real, [".git"])).at(-1) ?? real;
+		return (yield* fs.exists(path.join(top, ".git"))) ? top : undefined;
+	});
+
+/**
  * Whether the config files `files` may run profile code for the user standing in `cwd`: every one lies inside the git
  * repository that holds the working directory (the repository root or below, where the root is the nearest directory at or
  * above `cwd` that holds a `.git`, a directory or the file a linked worktree and a submodule have) or, when no repository
@@ -79,10 +92,9 @@ export const judgeWorkingRepository = (
 		const here = yield* fs.realPath(cwd);
 		const { uid: owner, source } = yield* expectedOwner(here);
 		const ownerNote = source === "working-directory" ? WORKING_DIRECTORY_OWNER_NOTE : undefined;
-		const chain = yield* Walker.ascendToMarker(here, [".git"]);
-		const top = chain.at(-1) ?? here;
-		const repository = yield* fs.exists(path.join(top, ".git"));
-		const root = repository ? top : undefined;
+		const root = yield* repositoryAbove(here);
+		const top = root ?? here;
+		const repository = root !== undefined;
 		// The grant is keyed on the repository root, else on the real working directory: one lookup decides who may own the files.
 		const grant = yield* lookupGrant(root ?? here);
 		const accepts = (uid: number | undefined): boolean => countsAsUsers(uid, owner, grant);
@@ -179,11 +191,7 @@ export const nestedRepositoryOf = (
 	real: string,
 	workingRepository: string | undefined,
 ): Effect.Effect<string | undefined, never, FileSystem.FileSystem | Path.Path> =>
-	Effect.gen(function* () {
-		const fs = yield* FileSystem.FileSystem;
-		const path = yield* Path.Path;
-		const chain = yield* Walker.ascendToMarker(real, [".git"]);
-		const top = chain.at(-1) ?? real;
-		if (!(yield* fs.exists(path.join(top, ".git")))) return undefined;
-		return top === workingRepository ? undefined : top;
-	}).pipe(Effect.orElseSucceed(() => real));
+	repositoryAbove(real).pipe(
+		Effect.map((top) => (top === workingRepository ? undefined : top)),
+		Effect.orElseSucceed(() => real),
+	);

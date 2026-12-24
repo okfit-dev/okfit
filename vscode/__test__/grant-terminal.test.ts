@@ -106,6 +106,7 @@ describe("the profile-code grant action", () => {
 		expect(host.providers).toHaveLength(1);
 		expect(host.providers[0]?.selector).toEqual([
 			{ scheme: "file", language: "markdown" },
+			{ scheme: "file", pattern: "**/*.{md,markdown,mdx}" },
 			{ scheme: "file", pattern: "**/{.okfit.toml,okfit.toml,.config/okfit.toml}" },
 		]);
 		expect(host.registered.has(GRANT_COMMAND_ID)).toBe(true);

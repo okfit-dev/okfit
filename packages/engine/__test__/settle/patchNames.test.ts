@@ -17,6 +17,7 @@ const entry = (over: Partial<InFlightEntry>): InFlightEntry => ({
 	repairs: 0,
 	requeues: 0,
 	rejections: 0,
+	attemptedCommit: Option.none(),
 	...over,
 });
 

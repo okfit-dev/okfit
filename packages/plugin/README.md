@@ -12,7 +12,7 @@ pnpm add -D @okfit/plugin
 
 ## Status
 
-All three bins install. `okfit` has five subcommands (`validate`, `init`, `context`, `verify`, `sync`); `okfit-mcp` serves six read-only MCP tools, one write tool for the safe migration fixes, plus static concept resources over stdio; `okfit-lsp` serves an LSP server over stdio, publishing engine diagnostics for a discovered OKF bundle.
+All three bins install. `okfit` has five subcommands (`validate`, `init`, `context`, `verify`, `sync`); `okfit-mcp` serves eight read-only MCP tools, one write tool for the safe migration fixes, plus static concept resources over stdio; `okfit-lsp` serves an LSP server over stdio, publishing engine diagnostics for a discovered OKF bundle.
 
 ## License
 

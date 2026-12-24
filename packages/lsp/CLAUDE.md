@@ -27,7 +27,8 @@ src/
                      import them from their src/ paths
   internal/
     paths.ts       -- isUnder(root, path): whether path is root itself or
-                      under it; respellUnder; isConfigFileName(path): whether
+                      under it; holdingRoot and respellUnder: the spelling of a
+                      bundle's root that holds a path; isConfigFileName(path): whether
                       a path is named like a config file okfit reads
                       (`okfit.toml`, `.okfit.toml` and their `.local`
                       overlays). Shared by session/registry.ts,
@@ -146,6 +147,9 @@ src/
                        Only a change of what the deciding folder sees, or of the
                        access, installs a handle that is announced
                        (`__test__/features/sharedRoot.test.ts`)
+    repository.ts   -- makeRepositoryDocuments: the open documents outside every bundle that `[markdown] files` names
+                       (`okf/decisions/repository-scope.md`): which are in the scope (git asked on open, save, a watched change and a
+                       folder resolution, never on a keystroke), their findings over the buffer, and what the code actions read
     registry.ts     -- makeSessionRegistry: bookkeeping over one window engine.
                        A folder's bundle set is `window.resolve(folder)`; the
                        registry builds and disposes no session, only a
@@ -402,8 +406,10 @@ Tests live in `__test__/`, never in `src/`; see `__test__/CLAUDE.md`.
 - A revalidate that fails otherwise (`Failed`) logs one warning naming the
   bundle root and publishes nothing; a root the window holds no inputs for
   (`Unknown`) publishes nothing.
-- A non-`file:` URI (`untitled:`, ...) is ignored. So is a document outside
-  every bundle root (a workspace folder's `README.md`, or any file while no
+- A document outside every bundle root that the project's `[markdown] files` names publishes its
+  `markdown/*` findings while it is open, and `[]` once closed. A listing that fails logs a warning and publishes nothing.
+- A non-`file:` URI (`untitled:`, ...) is ignored. So is any other document outside
+  every bundle root (a `README.md` the config does not name, or any file while no
   folder is open); a folder added later serves the next event for it.
 - Notification work runs on one queue drained by a single fiber, in the
   order the client sent it; the transport itself runs every handler on its
@@ -642,6 +648,8 @@ The action set, in order, after any migration quick fix:
   is matched only when it is the one finding of that code and message. Each fix is
   offered once. In a read-only bundle it is disabled with `readOnlyReason`
   (`__test__/features/fixActions.test.ts`, `insertSection.test.ts`).
+- The fix, fix-all and suppress actions are also given in an open document of the repository scope
+  (`CodeActionOptions.outside`), except that an `.mdx` file has no suppress action.
 - **Fix all** (`source.fixAll.okfit`), only when `context.only` names the kind or a prefix of
   it: the engine's `planFixes` over `fixesIn`, safe fixes only, as one edit; none when they
   never settle.

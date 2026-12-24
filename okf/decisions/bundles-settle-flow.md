@@ -41,15 +41,15 @@ sources:
     title: The five calls this Decision records, and the reason for background signing.
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T19:00:18Z
+  at: 2026-12-24T00:04:43Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: e96253f139d4822f
+    body: 14581cbb12c46b82
   verified:
     by: human:spencer
-    at: 2026-12-23T03:55:33Z
-    content: ff5fc4e6e777fe74
+    at: 2026-12-24T02:21:58Z
+    content: 0c8d9e0ccfbbf39d
 verified:
   - by: human:spencer
     at: 2026-12-03T23:14:39Z
@@ -59,6 +59,8 @@ verified:
     at: 2026-12-22T19:28:53Z
   - by: human:spencer
     at: 2026-12-23T03:55:33Z
+  - by: human:spencer
+    at: 2026-12-24T02:21:58Z
 ---
 
 # okfit bundles settle follows each submitted pull request until it lands, repairing it by a lease-guarded rebuild and handing real conflicts to the agent
@@ -190,7 +192,9 @@ validation, commit and signing: the rest.
 6. The push is the explicit lease. A push the lease refuses is `Foreign`. A push that
    reports failure is checked against the branch read again, up to four times over a few
    seconds while that read itself fails, and counted as pushed when the tip is the
-   commit okfit made.
+   commit okfit made. The record names that commit (`attemptedCommit`) from just before
+   the push, so when the branch stays unreadable for longer, the next run that finds the
+   pull request headed at it takes it as `pushedCommit` and counts the repair.
 
 `Foreign` means the branch holds a commit okfit did not push. Nothing retries, and
 the entry is reported with a fixed reason and, for a cap or a foreign commit, the
@@ -319,8 +323,8 @@ them and that entry.
 ### The record, the lock and the printed text
 
 The in-flight record is version 2 (a version 1 file still reads): each entry adds
-`pushedCommit`, `state`, `reason`, `conflictPaths`, `repairs`, `requeues` and
-`rejections`; the file adds `conflicted` and `retired`. Two entries with one valid topic
+`pushedCommit`, `state`, `reason`, `conflictPaths`, `repairs`, `requeues`,
+`rejections` and `attemptedCommit`; the file adds `conflicted` and `retired`. Two entries with one valid topic
 fail the decode. Settle and submit each hold a lock in the git directory,
 `okfit-settle.lock`, for a whole run on one checkout; a second run is `busy`. The lock
 is the kit's `AtomicFile.withLock`: the lock file carries a token, and the CLI gives the
@@ -571,8 +575,10 @@ flow.
   the other for a leftover and remove it. That run then fails; its edits stay in its
   checkout.
 - A push whose acknowledgement is lost while the remote stays unreadable is reported as a
-  failed push, and the next run reports the branch `Foreign`. Recognising it then needs
-  the made commit in the record.
+  failed push. The next settle run recognises it by the commit in the record. A submit that
+  updates a marked pull request records no such commit: its push also holds edits that are
+  still in the checkout, and a settle that took it over could rebuild the change without
+  them. The branch is `Foreign` after that one.
 - A hook the host kills with SIGKILL can leave a foreground settle running (a TERM,
   INT or HUP stops its group and removes its output). Settle is safe to
   interrupt: each move builds to the side and switches once, and a run that stops

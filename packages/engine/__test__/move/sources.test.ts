@@ -118,4 +118,18 @@ describe("readMarkdownSources", () => {
 			assert.deepStrictEqual({ changed, unreadable }, { changed: ["README.md"], unreadable: ["README.md"] });
 		}),
 	);
+
+	it.effect("a file that became a FIFO since the load is changed, never an escape (#704)", () =>
+		Effect.gen(function* () {
+			const fs = yield* FileSystem.FileSystem;
+			const bundle = yield* Bundle.load({ root: ROOT });
+			yield* fs.remove(`${ROOT}/README.md`);
+			yield* fs.rename("/pipe", `${ROOT}/README.md`);
+			const { changed, escaped, unreadable } = yield* readMarkdownSources(bundle, { reserved: false });
+			assert.deepStrictEqual(
+				{ changed, escaped, unreadable },
+				{ changed: ["README.md"], escaped: [], unreadable: ["README.md"] },
+			);
+		}).pipe(Effect.provide(seedPlatform({ ...mountProject(SEED), "/pipe": MemoryFileSystem.special("FIFO") }))),
+	);
 });

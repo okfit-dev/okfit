@@ -1,5 +1,5 @@
 /**
- * Model Context Protocol server for okfit: eight tools (seven read-only, one that
+ * Model Context Protocol server for okfit: nine tools (eight read-only, one that
  * writes the safe migration fixes) and the
  * bundle index plus one resource per concept, over an OKF bundle, spoken
  * over stdio.
@@ -27,12 +27,19 @@ export {
 	GetConceptFound,
 	GetConceptParams,
 	GetConceptSuccess,
+	LINT_TEXT_FINDINGS,
+	LINT_TEXT_LIMIT,
+	LINT_TEXT_PATH_LIMIT,
+	LintTextFound,
+	LintTextParams,
+	LintTextSuccess,
 	ListBundlesSuccess,
 	ListConceptsFound,
 	ListConceptsParams,
 	ListConceptsSuccess,
 	ListedBundle,
 	Neighbor,
+	SecretsAnswer,
 	StaleReportFound,
 	StaleReportParams,
 	StaleReportSuccess,

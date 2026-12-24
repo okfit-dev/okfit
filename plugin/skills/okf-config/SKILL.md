@@ -105,7 +105,7 @@ validation on the file without any further setup.
   `actors.agent` is absent unless a config or profile sets it. An empty
   `humans` lets any resolved identity verify; a non-empty one is an
   allow-list that gates `okfit verify` and `--revoke`
-  (`HumanActorNotAllowedError`, exit 3). A person sets their own id with
+  (`HumanActorNotAllowedError`, exit 64). A person sets their own id with
   `git config okfit.actor human:<id>`, which is read before anything else.
 - `[lint]` -- one `LintLevel` (`off | info | warn | error`) per lint code,
   snake_case keys, sixty-three in all. The defaults, in `DEFAULT_LINT` order,
@@ -189,7 +189,8 @@ validation on the file without any further setup.
   `okfit sync --index` rewrites the file and drops the comment.
 
   `walk_unreadable` is a bundle directory the walk could not read (its
-  files are left out); a file is never `walk_unreadable`. `read_changed` is
+  files are left out), or a `.md` path that is a FIFO, a socket or a device,
+  which okfit never opens. `read_changed` is
   a file replaced or removed while it was being read, left out of that load
   and transient: read again. A load that reports it should not be used to
   write anything derived from the bundle, so `okfit sync` holds those
@@ -209,11 +210,15 @@ validation on the file without any further setup.
   they draw `config_unknown_key`, which names the table they moved to.
 - `[overrides.<id>]` -- severities for some of the files: `files` (globs from the
   project root; a `!` entry leaves files out), `kinds` (`concept`, `index`,
-  `log`, `bundle-file`) or both, and a `lint` table like `[lint]`. It beats
+  `log`, `bundle-file`, `file`) or both, and a `lint` table like `[lint]`. It beats
   `[lint]` for the files it selects; overrides apply in the order of their ids
   and the last one that sets a code wins. Write a path with no leading `./` and
   no trailing `/`. A wildcard never matches a segment that starts with a dot, so
   for a bundle at `.okf` write `.okf/**`.
+- `[markdown] files` and `exclude` -- globs from the project root of Markdown
+  files outside every bundle that `okfit lint` also judges, by the markdown
+  rules only. Without `files` none is read. Only the project's own config may
+  set them; an override reaches the files with `kinds = ["file"]`.
 - `[markdown.rules.<id>]` -- the settings of one markdown rule, also allowed
   inside an override. The rules are markdownlint's, with its setting names
   (`[markdown.rules.line-length] line_length = 100`), and all start `off`:

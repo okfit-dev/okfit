@@ -9,14 +9,14 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T04:14:14Z
+  at: 2026-12-24T01:35:58Z
 x-okfit-integrity:
   generated:
-    body: a76265861fbfec3d
+    body: 028b55eb7bbd166a
   verified:
     by: human:spencer
-    at: 2026-12-23T07:54:14Z
-    content: 73c980d35eb68d77
+    at: 2026-12-24T02:21:58Z
+    content: 78cdaca4eb4051e4
 verified:
   - by: human:spencer
     at: 2026-12-05T23:43:49Z
@@ -34,6 +34,8 @@ verified:
     at: 2026-12-23T03:55:33Z
   - by: human:spencer
     at: 2026-12-23T07:54:14Z
+  - by: human:spencer
+    at: 2026-12-24T02:21:58Z
 ---
 
 # CLI
@@ -146,11 +148,11 @@ settle` follows each submitted pull request](../decisions/bundles-settle-flow.md
 interactive terminal, prints the git diff since the bound verification and
 asks to confirm (`commands/verify-confirm.ts`); `--no-diff` skips it, and
 JSON carries only an optional `prior_integrity`. `okfit verify --revoke
-<id>` removes the current actor's own entries, exits `3` when there is
-nothing to revoke and `64` on a usage conflict (with `--all`, `--type`,
+<id>` removes the current actor's own entries, exits `64` when there is
+nothing to revoke and on a usage conflict (with `--all`, `--type`,
 `--stable`, `--draft`, `--at`, or no id). A single-id verify that would write an entry
 before the concept's `generated.at` (`--at` earlier, or a `generated.at` in
-the future) exits `3` with `VerifyNotCurrentError`, because OKF v0.3 §5.3
+the future) exits `64` with `VerifyNotCurrentError`, because OKF v0.3 §5.3
 stops counting such an entry; a batch, an id list and both pickers skip the concept as `not-current` instead, and `commands/verify-picker.ts` prints one `left out <id>: ...` line per row it dropped, each naming the next step (`render/verify.ts#notCurrentReason`, the same step as the single-id refusal; #470, #504); the confirm prose names a drift of
 `verified-before-change` as "verified before its last change". See
 [A verification is bound to the content it
@@ -213,6 +215,14 @@ omitted for a bundle outside it. The interactive screens are covered end to
 end by a pty suite (`__test__/e2e/pty.e2e.test.ts`, helper
 `__test__/e2e/utils/pty.ts`) that drives the built bin through the system
 `script` and skips where `script` is absent.
+
+## Markdown outside the bundles
+
+`internal/repository.ts` gives `okfit lint` the files of [the repository scope](../decisions/repository-scope.md): it splits the targets
+between them and the bundles, asks the engine for the findings and prints them after the bundles'. `internal/lint-fixes.ts` writes
+their fixes.
+
+A target is matched as the disk would find it (`./`, another case, another Unicode form). A failed write there is reported beside the bundles' result, not instead of it.
 
 ## Config discovery and exit codes
 

@@ -7,7 +7,7 @@ resource: ../../packages/core/src/OkfitConfig.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T21:28:30Z
+  at: 2026-12-24T00:22:20Z
 tags:
   - architecture
 verified:
@@ -53,13 +53,15 @@ verified:
     at: 2026-12-23T18:30:05Z
   - by: human:spencer
     at: 2026-12-23T22:36:54Z
+  - by: human:spencer
+    at: 2026-12-24T02:21:58Z
 x-okfit-integrity:
   generated:
-    body: e2c856f45b4fcd89
+    body: c85b778a2761ba06
   verified:
     by: human:spencer
-    at: 2026-12-23T22:36:54Z
-    content: 2fcd62a3ac6bc70e
+    at: 2026-12-24T02:21:58Z
+    content: 556cb68e5f01caec
 ---
 
 # okfit config file schema
@@ -167,7 +169,7 @@ Which file each belongs in:
 
 `bundles`, `checkouts`, `repo`, `submit`, `settle` and `profiles` in a mounted bundle's own config, and
 `bundle_set` and `contribute` outside a knowledge repository's root config, are
-ignored with `config-misplaced-key` ([which config
+ignored, as are `[markdown] files` and `exclude` in any config but the project's own and its local file, with `config-misplaced-key` ([which config
 governs](../decisions/config-authority.md)). The default `bundle.path` of `okf`
 applies only when the config declares no `[bundles]`, no `[checkouts]` and no
 `[bundle_set]`, so a knowledge repository's root config has no bundle of its own.
@@ -247,7 +249,7 @@ lower-case letters, digits or hyphens, up to 64 characters in all.
 | Key | Meaning |
 | --- | --- |
 | `files` | Globs relative to the project root of the config that holds them (for a mounted bundle's own config, that bundle's root). An entry that starts with `!` leaves files out, whatever its place in the list, and at least one entry must not. An empty entry, or a `!` alone, is refused. |
-| `kinds` | Kinds of file: `concept`, `index` (an `index.md`), `log` (a `log.md`) and `bundle-file` (a file of the bundle that is none of the others). |
+| `kinds` | Kinds of file: `concept`, `index` (an `index.md`), `log` (a `log.md`), `bundle-file` (a file of the bundle that is none of the others) and `file` (a Markdown file outside every bundle, [`[markdown] files`](#markdown-files-and-exclude)). |
 | `lint` | The same table as `[lint]`, sub-tables included. |
 | `markdown` | The same table as [`[markdown]`](#markdownrulesid). |
 
@@ -294,6 +296,25 @@ itself. The one exception is a check of the whole bundle that itself fails. When
 override turns one on, the check runs, and its failure is reported as an `error`: hiding a check that failed would be worse.
 `unknown-type` stays off while no type is declared, whatever an override says, and a conformance error has no
 severity to set.
+
+## `[markdown] files` and `exclude`
+
+`files` is a list of globs, relative to the project root, of Markdown files outside every bundle that `okfit lint` also judges, by
+the `markdown/*` rules and nothing else ([the repository scope](../decisions/repository-scope.md)). Without it no such file is
+read. `exclude` is a list of globs that take files out again.
+
+```toml
+[markdown]
+files = ["*.md", "docs/**"]
+exclude = ["docs/generated/**"]
+```
+
+- Only `.md`, `.markdown` and `.mdx` files count, and none in a bundle, in a declared checkout, in `.git`, in `node_modules` or behind a
+  link. In a git repository, an ignored file does not count either.
+- A glob that is absolute, empty or leads out of the project is refused, as is an empty `files`. No entry takes a `!`.
+- The levels are those of `[lint.markdown]`, the settings those of `[markdown.rules.<id>]`, and an override reaches these files by
+  `files` or by `kinds = ["file"]`.
+- Only the project's own config and its local file may set them; a profile may not.
 
 ## `[markdown.rules.<id>]`
 
@@ -344,7 +365,7 @@ A config that fails decode is reported as `malformed config <path>: <key>:
 
 The sixty-five default lint codes (the twenty-eight below, the ten that OKF v0.3 support added, listed after them, `non_concept_unlisted`, the three described after it, `scaffold_invalid`, `override_unmatched`, the three about a profile, the seven `shape_*` codes, the two about suppression comments, `secret_detected` and the eight bundle-set codes, all in this section): `broken_links`, `missing_index`,
 `footnote_source_unknown`, `footnote_undefined`, `log_frontmatter`, `config_unknown_key`,
-`walk_unreadable` (a directory could not be read while walking), `read_changed` (a file was replaced while it was being read, so it is left out of that load: try again; output derived from the changed file is held back), `generated_at_drift`, `source_resource_missing`, `generated_missing`,
+`walk_unreadable` (a directory could not be read while walking, or a `.md` path is not a regular file: a FIFO, a socket or a device, itself or through a link that stays inside the bundle, which okfit never opens), `read_changed` (a file was replaced while it was being read, so it is left out of that load: try again; output derived from the changed file is held back), `generated_at_drift`, `source_resource_missing`, `generated_missing`,
 `surface_unmatched`, `verified_before_change` and `verified_drift` default `warn`;
 `resource_untracked` defaults `warn` and `resource_ignored` defaults `error` (issue #279;
 see below); `unknown_type`, `required_key_missing` (a key written as null, `""` or `[]` is reported as "is empty", an unwritten one as "is missing"), `field_value_unknown` (an empty value is absent, not unknown), `require_verified_unmet` (no `verified` entry at all),

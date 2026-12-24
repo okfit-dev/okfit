@@ -12,7 +12,7 @@ import {
 import type { EntryFamily } from "../Concept.js";
 import { ATTESTED_COMPUTATION_TYPE, Concept, EntryPaths } from "../Concept.js";
 import { Generated } from "../Generated.js";
-import { INTEGRITY_KEY, Integrity } from "../Integrity.js";
+import { Digest, INTEGRITY_KEY, Integrity } from "../Integrity.js";
 import { Source, UsageWindow } from "../Source.js";
 import { Status } from "../Status.js";
 import { Timestamp } from "../Timestamp.js";
@@ -94,6 +94,21 @@ const decodeFamily = <S extends Schema.ConstraintDecoder<unknown>>(
 		issues.push({ code, family, path: [...prefix, ...leaf.path], message: leaf.message });
 	}
 	return undefined;
+};
+
+/** Report what `ResourceDigests` drops in silence: a map that is not one, and each entry whose digest is unreadable. */
+const reportResourceDigests = (block: unknown, issues: Array<FamilyIssue>): void => {
+	const verified = isMapping(block) ? block.verified : undefined;
+	const resources = isMapping(verified) ? verified.resources : undefined;
+	if (Concept.isAbsent(resources)) return;
+	const path: YamlPath = [INTEGRITY_KEY, "verified", "resources"];
+	if (!isMapping(resources)) {
+		issues.push({ code: "value-malformed", family: INTEGRITY_KEY, path, message: "expected a mapping" });
+		return;
+	}
+	for (const [cited, digest] of Object.entries(resources)) {
+		decodeFamily(Digest, INTEGRITY_KEY, [...path, cited], digest, issues);
+	}
 };
 
 /**
@@ -401,6 +416,7 @@ export const decodeConcept = (value: unknown): ConceptDecodeResult => {
 			"family-invalid",
 		);
 		if (integrity !== undefined) out.integrity = integrity;
+		reportResourceDigests(raw[INTEGRITY_KEY], issues);
 	}
 
 	if (!present("generated") && present("timestamp")) {

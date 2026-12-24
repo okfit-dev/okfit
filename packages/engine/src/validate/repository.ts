@@ -3,6 +3,7 @@ import type { DiagnosticSeverity, LoadedBundle, LoadedConcept } from "@okfit/cor
 import { Diagnostic, DiagnosticRange, OkfVersion } from "@okfit/core";
 import type { PlatformError } from "effect";
 import { Effect, FileSystem, Option, Path } from "effect";
+import type { BundleSet } from "../config/set.js";
 
 /**
  * Where a resource candidate lies: inside the bundle (OKF's own resolution) or
@@ -57,6 +58,63 @@ export const withinRoot = (root: string, absolute: string, path: PathOps): boole
 	const rel = path.relative(root, absolute);
 	return rel === "" || (rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
 };
+
+/**
+ * Whether an absolute path lies under the root of any bundle of `set`, mounted or not, or in a declared checkout, by the
+ * paths the config states and by the real ones.
+ *
+ * @internal
+ */
+export const heldBy = (
+	set: Pick<BundleSet, "bundles" | "checkouts">,
+	path: PathOps,
+): ((absolute: string) => boolean) => {
+	// Git lists the composed form of a name the disk may store decomposed, so one form is compared.
+	const roots = [
+		...set.bundles.map((b) => [b.root, b.realRoot, b.spelledRoot]),
+		...set.checkouts.map((c) => [c.path, c.real, c.spelledPath]),
+	].flatMap((spellings) => spellings.flatMap((root) => (root === undefined ? [] : [root.normalize("NFC")])));
+	return (absolute) => roots.some((root) => withinRoot(root, absolute.normalize("NFC"), path));
+};
+
+/** A name as a disk that finds it in any case and any Unicode form compares it. */
+export const foldedName = (name: string): string => name.normalize("NFC").toLowerCase();
+
+/**
+ * Answers how the disk spells a path below `base`: each name as the directory that holds it lists it, or `undefined` when
+ * that is the path as given, when it is not below `base`, or when it is not there. A name the listing lacks and the disk
+ * still finds is one it stores in another case or Unicode form. Each directory is listed once.
+ *
+ * @internal
+ */
+export const diskSpelling = Effect.fnUntraced(function* (base: string) {
+	const fs = yield* FileSystem.FileSystem;
+	const path = yield* Path.Path;
+	const listings = new Map<string, ReadonlySet<string>>();
+	const namesIn = (directory: string) =>
+		Effect.gen(function* () {
+			const names =
+				listings.get(directory) ??
+				new Set(yield* fs.readDirectory(directory).pipe(Effect.orElseSucceed((): Array<string> => [])));
+			listings.set(directory, names);
+			return names;
+		});
+	return (target: string): Effect.Effect<string | undefined> =>
+		Effect.gen(function* () {
+			if (target === base || !withinRoot(base, target, path)) return undefined;
+			let at = base;
+			for (const name of path.relative(base, target).split(path.sep)) {
+				const names = yield* namesIn(at);
+				if (!names.has(name)) {
+					if (!(yield* fs.exists(path.join(at, name)).pipe(Effect.orElseSucceed(() => false)))) return undefined;
+					const stored = [...names].find((one) => foldedName(one) === foldedName(name));
+					if (stored === undefined) return undefined;
+					at = path.join(at, stored);
+				} else at = path.join(at, name);
+			}
+			return at === target ? undefined : at;
+		});
+});
 
 /**
  * The absolute candidates a literal `resource` value may resolve to, in OKF 0.3 §6 order: a leading `/`

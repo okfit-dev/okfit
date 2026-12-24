@@ -25,6 +25,7 @@ const CALLS: ReadonlyArray<readonly [string, Record<string, unknown>]> = [
 		},
 	],
 	["validate_bundle", { all: true, now: NOW }],
+	["lint_text", { bundle: "infra", path: "decisions/shared.md", text: "# T\n\nText. \n" }],
 	["apply_migration_fixes", { bundle: "infra", target: "0.3", dry_run: true }],
 	["apply_migration_fixes", { bundle: "infra", target: "0.3" }],
 ];

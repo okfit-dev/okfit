@@ -1,23 +1,25 @@
 ---
 type: Module
 title: MCP
-description: The okfit-mcp Model Context Protocol server, exposing seven read-only tools and one that writes the safe OKF migration fixes over the bundles of the project's set, one bundle per call, with the own bundle's concept resources over stdio.
+description: The okfit-mcp Model Context Protocol server, exposing eight read-only tools and one that writes the safe OKF migration fixes over the bundles of the project's set, one bundle per call, with the own bundle's concept resources over stdio.
 status: stable
 resource: ../../packages/mcp
 x-okfit-kind: package
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T19:00:07Z
+  at: 2026-12-24T01:35:58Z
 x-okfit-integrity:
   generated:
-    body: 6f63bb233b8909d8
+    body: 3ba317473f9c6f08
   verified:
     by: human:spencer
-    at: 2026-12-23T20:32:26Z
-    content: 5462d728babfa7c2
+    at: 2026-12-24T02:21:58Z
+    content: 6fd82781e1a49380
 verified:
   - by: human:spencer
     at: 2026-12-23T20:32:26Z
+  - by: human:spencer
+    at: 2026-12-24T02:21:58Z
 ---
 
 # MCP
@@ -26,7 +28,7 @@ verified:
 
 `@okfit/mcp` is the `okfit-mcp` bin. It implements MCP tools over
 `@okfit/core` and the engine's bundle set: `list_bundles`, `list_concepts`, `get_concept`, `concept_neighbors`,
-`stale_report`, `validate_bundle`, `describe_vocabulary` and the write tool `apply_migration_fixes` — see
+`stale_report`, `validate_bundle`, `lint_text`, `describe_vocabulary` and the write tool `apply_migration_fixes` — see
 `okf/interfaces/okfit-mcp.md` for the exact contract. It gives agents
 structured access to an OKF bundle (`packages/mcp/README.md:3`). `describe_vocabulary` also returns the
 resolved profile's `docs_presets`, the `checks` that profile runs with their status and the
@@ -34,7 +36,7 @@ resolved profile's `docs_presets`, the `checks` that profile runs with their sta
 `generated-at-drift` lint's fallback tier (a concept with no recorded
 `x-okfit-integrity.generated.body` or a legacy `generated.body_sha256`), `validate_bundle` still spawns read-only `git
 log`/`git show` through its `Git`/`GitHistory` dependencies — the server's
-read-only promise of the seven read tools stands, since a read is not a write. For a
+read-only promise of the read tools stands, since a read is not a write. For a
 migrated concept the same lint now runs as pure content comparison
 through `Digest.Digest`, also part of `validate_bundle`'s platform services,
 with no git call at all — see [Every okfit digest lives in one integrity
@@ -95,7 +97,7 @@ equivalents](../decisions/effected-kit-adoption.md).
 
 The server implements MCP over stdio, on `@effected/mcp-kit`'s
 `McpStdio`/`McpToolkit` (themselves built on `effect/ai/McpServer`):
-seven read-only tools, one write tool and the own bundle's concept resources; the resources read
+eight read-only tools, one write tool and the own bundle's concept resources; the resources read
 confined to the bundle at the moment of reading (core's `readConfinedString`: open, resolve, compare identity); see
 `okf/interfaces/okfit-mcp.md`. `list_concepts`, `get_concept` and
 `concept_neighbors` delegate to [Engine](engine.md)'s `ConceptQuery`; the
@@ -129,7 +131,7 @@ on](../decisions/comparable-version.md)),
 request with their build logs on stderr; its three-adapter `protocols` list and the exported
 `SERVER_INSTRUCTIONS` string -- see [The MCP server is Effect-native and
 lists the stateless 2026-07-28 adapter
-first](../decisions/mcp-protocol-versions.md)), `toolkit.ts` (`OkfitToolkit`, the eight tools plus
+first](../decisions/mcp-protocol-versions.md)), `toolkit.ts` (`OkfitToolkit`, the nine tools plus
 handler wiring and the write tool's semaphore; tools declare no `dependencies`, because in Effect 4.1 a
 declared dependency becomes a per-request `McpRequest` requirement --
 `ToolsLayer` instead captures the platform services (the exported

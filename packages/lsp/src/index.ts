@@ -100,6 +100,8 @@ export type {
 	SetResolution,
 } from "./session/registry.js";
 export { SessionRegistry, makeSessionRegistry } from "./session/registry.js";
+export type { RepositoryDocument, RepositoryDocuments } from "./session/repository.js";
+export { makeRepositoryDocuments } from "./session/repository.js";
 export type { Scheduler, SchedulerOptions } from "./session/scheduler.js";
 export { makeScheduler } from "./session/scheduler.js";
 export type { RootOutcome, RootSession } from "./session/window.js";

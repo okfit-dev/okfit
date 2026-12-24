@@ -8,14 +8,14 @@ tags:
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-11-25T15:08:01Z
+  at: 2026-12-23T23:51:30Z
 x-okfit-integrity:
   generated:
-    body: 396488d1f7cfe25d
+    body: 0971f063173a4dda
   verified:
     by: human:spencer
-    at: 2026-11-26T03:32:38Z
-    content: 50a785657d2e0e32
+    at: 2026-12-24T02:21:58Z
+    content: 21bf93ac0e06e985
 verified:
   - by: human:spencer
     at: 2026-10-25T18:29:21Z
@@ -29,6 +29,8 @@ verified:
     at: 2026-11-25T13:30:00Z
   - by: human:spencer
     at: 2026-11-26T03:32:38Z
+  - by: human:spencer
+    at: 2026-12-24T02:21:58Z
 ---
 
 # stale --verify rolls stale_after forward, and plain verify never does
@@ -73,7 +75,7 @@ hand. Issue #228 asked for a re-verify path from the stale report itself.
   skipped as `not-current` and the rest are attested, so one such concept does
   not fail the batch; if every picked concept is skipped nothing is written
   (#470). Only a single `okfit verify <id>` still refuses it, as
-  `VerifyNotCurrentError` (exit `3`).
+  `VerifyNotCurrentError` (exit `64`).
 - A concept whose `stale_after` cannot be read is never stale, so it is
   never a candidate. `okfit stale` lists it apart, under `malformed
   stale_after`, with the value as written, and the JSON envelope carries it in

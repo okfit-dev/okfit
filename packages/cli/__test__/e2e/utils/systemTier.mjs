@@ -18,5 +18,7 @@ if (dir) {
 		const original = fs[method];
 		fs[method] = Object.assign((path, ...rest) => original(moved(path), ...rest), original);
 	}
+	const { open } = fs.promises;
+	fs.promises.open = (path, ...rest) => open(moved(path), ...rest);
 	syncBuiltinESMExports();
 }

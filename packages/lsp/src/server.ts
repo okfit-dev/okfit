@@ -34,6 +34,7 @@ import { makeCoalescer } from "./session/coalesce.js";
 import type { OpenDocuments } from "./session/documents.js";
 import type { SessionRegistryServices, SessionRegistryShape } from "./session/registry.js";
 import { makeSessionRegistry } from "./session/registry.js";
+import { makeRepositoryDocuments } from "./session/repository.js";
 import { LSP_VERSION } from "./version.js";
 
 /**
@@ -189,6 +190,8 @@ const serveUnder = (
 		const linksBox: { registry: SessionRegistryShape | undefined } = { registry: undefined };
 		// The profile watchers need the registry, built after the publisher whose callback asks them to sync.
 		const watchersBox: { sync: Effect.Effect<void> | undefined } = { sync: undefined };
+		// What moves an open document with its bundle is work like an event's, so it is queued with the events, once there is a queue.
+		const setChangedBox: { queue: Effect.Effect<void> | undefined } = { queue: undefined };
 		const serveScope = yield* Scope.Scope;
 		const publisher = yield* makeRevalidatePublisher(
 			traced,
@@ -206,20 +209,25 @@ const serveUnder = (
 		};
 		const forgetWarmup = (root: string): Effect.Effect<void> =>
 			Effect.suspend(() => conceptsBox.forgetWarmup?.(root) ?? Effect.void);
+		const outside = yield* makeRepositoryDocuments(traced, { delay, maxWait });
 		const registry = yield* makeSessionRegistry({
 			delay,
 			maxWait,
 			// A resolution may have moved the profile files; the client is asked in a fiber of its own, never in the caller's.
 			onResolve: (folder, resolution, rejections) =>
 				Effect.andThen(
-					publisher.publishSet(folder, resolution, rejections),
+					Effect.andThen(publisher.publishSet(folder, resolution, rejections), outside.onResolve(folder, resolution)),
 					Effect.forkIn(
 						Effect.suspend(() => watchersBox.sync ?? Effect.void),
 						serveScope,
 					),
 				),
-			onSetChanged: (folder) => notifyBundleChanged(traced, folder, "set"),
-			onFolderDropped: publisher.clearSet,
+			onSetChanged: (folder) =>
+				Effect.andThen(
+					notifyBundleChanged(traced, folder, "set"),
+					Effect.suspend(() => setChangedBox.queue ?? Effect.void),
+				),
+			onFolderDropped: (folder) => Effect.andThen(publisher.clearSet(folder), outside.onFolderDropped(folder)),
 			// A root whose entry changed, or whose config an event accepted, is warmed up afresh by the next `okfit/concepts`.
 			onEntryChanged: (handle) => forgetWarmup(handle.bundleRoot),
 			onConfigAccepted: (handle) => forgetWarmup(handle.bundleRoot),
@@ -231,7 +239,7 @@ const serveUnder = (
 					forgetWarmup(handle.bundleRoot),
 				),
 		});
-		const feature = yield* makeDiagnosticsFeature(registry);
+		const feature = yield* makeDiagnosticsFeature(registry, outside);
 		memoryBox.documents = feature.documents;
 		linksBox.registry = registry;
 
@@ -248,6 +256,7 @@ const serveUnder = (
 			),
 		);
 		const enqueue = (effect: Effect.Effect<void>): Effect.Effect<void> => Effect.asVoid(Queue.offer(work, effect));
+		setChangedBox.queue = enqueue(feature.onSetsChanged);
 		// The one place a notification's work is queued: the span wraps the unit, so it opens when the worker runs the
 		// work (the unit's own spans are its children) and not when the handler enqueues it. `method` is always one of
 		// the server's own literals, so the attribute's values stay a bounded set.
@@ -298,6 +307,7 @@ const serveUnder = (
 				Effect.gen(function* () {
 					yield* registry.removeFolders(pathsOf(event.removed.map((folder) => folder.uri)));
 					yield* registry.addFolders(pathsOf(event.added.map((folder) => folder.uri)));
+					yield* feature.onSetsChanged;
 				}),
 			),
 		);
@@ -334,6 +344,7 @@ const serveUnder = (
 		yield* registerBundles(traced, registry);
 		yield* registerCodeActions(traced, registry, feature.documents, {
 			disabledSupport: () => capabilityBox.disabledSupport,
+			outside,
 		});
 		yield* registerCommands(traced, registry, feature.documents);
 		yield* registerInlayHints(traced, registry, feature.documents);
@@ -349,6 +360,7 @@ const serveUnder = (
 				yield* Deferred.await(drained);
 				const handles = yield* registry.sessions;
 				yield* Effect.forEach(handles, (handle) => handle.scheduler.settle, { discard: true });
+				yield* outside.settle;
 			}),
 		);
 
