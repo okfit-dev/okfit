@@ -41,6 +41,11 @@ export interface InFlightEntry {
 	readonly requeues: number;
 	/** Consecutive rebuild attempts settle made for this entry that pushed nothing; a push resets it. */
 	readonly rejections: number;
+	/**
+	 * The commit settle last tried to push for this entry, written before the push and dropped once the push is known to
+	 * have landed. It tells a branch holding it, after a push whose answer never came, from one someone else pushed to.
+	 */
+	readonly attemptedCommit: Option.Option<string>;
 }
 
 /**
@@ -111,6 +116,8 @@ const EntryV2 = Schema.Struct({
 	requeues: Schema.Natural,
 	// Added to version 2 before its release: a record written without it reads as 0.
 	rejections: Schema.Natural.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
+	// A record written without it names no attempt.
+	attemptedCommit: Schema.OptionFromNullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 });
 
 const Envelope = Schema.fromJsonString(
@@ -209,6 +216,7 @@ export class InFlightRecord extends Context.Service<
 								repairs: 0,
 								requeues: 0,
 								rejections: 0,
+								attemptedCommit: Option.none(),
 							}),
 						),
 						conflicted: [],

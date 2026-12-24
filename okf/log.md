@@ -1,5 +1,9 @@
 # Log
 
+## 2026-12-24
+
+* Updated okfit bundles settle follows submitted pull requests until they land, repairing by lease-guarded rebuild or handing the conflict to the agent
+
 ## 2026-12-23
 
 * Updated A profile resolves from a path or a package, inside the repository that names it

@@ -24,6 +24,7 @@ const entry = {
 	repairs: 0,
 	requeues: 0,
 	rejections: 0,
+	attemptedCommit: Option.none<string>(),
 };
 
 const v1 = {
@@ -38,6 +39,7 @@ const v1 = {
 const full = {
 	...entry,
 	pushedCommit: Option.some("def456"),
+	attemptedCommit: Option.some("fed987"),
 	state: "needs-resolution" as const,
 	reason: Option.some("a person pushed a fix"),
 	conflictPaths: ["kb/a.md"],

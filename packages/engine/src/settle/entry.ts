@@ -234,6 +234,19 @@ export const settleEntry = (run: SettleRun, index: number) =>
 			if (Option.isSome(adopted)) yield* it.save({ ...it.entry, pushedCommit: adopted });
 		}
 
+		// The pull request is headed at the commit an earlier run tried to push and could not confirm: that push landed. It
+		// counts as a repair and ends the rejections, as a push that answered does. (A run that died after its push had
+		// counted it already: twice only reaches the cap sooner.)
+		if (acts && OBJECT_ID.test(info.headSha) && Option.contains(it.entry.attemptedCommit, info.headSha)) {
+			yield* it.save({
+				...it.entry,
+				pushedCommit: it.entry.attemptedCommit,
+				attemptedCommit: Option.none(),
+				repairs: it.entry.repairs + 1,
+				rejections: 0,
+			});
+		}
+
 		switch (standing) {
 			case "merged":
 				return foreground ? ({ _tag: "Land", index } satisfies Step) : it.needsForeground("land");
@@ -327,14 +340,30 @@ const repair = (run: SettleRun, it: EntryContext) =>
 		const before = it.entry;
 		yield* it.save({ ...before, repairs: before.repairs + 1 });
 		const attempt = yield* Effect.result(
-			rebuildEntry({ ...job, signing }, before, { extra: Option.none(), signTimeoutMillis: run.signTimeoutMillis }),
+			rebuildEntry({ ...job, signing }, before, {
+				extra: Option.none(),
+				signTimeoutMillis: run.signTimeoutMillis,
+				// A record that cannot be written does not hold the push back: the run is then no worse off than without it.
+				beforePush: (commit) =>
+					it
+						.save({ ...it.entry, attemptedCommit: Option.some(commit) })
+						.pipe(
+							Effect.catch((error) => Effect.logWarning(`settle could not record the commit it pushes: ${error._tag}`)),
+						),
+			}),
 		);
 		// The give-back is bookkeeping: a write that fails is logged, and never replaces the answer it was for. A
 		// `Conflict` does not raise `rejections`: the remote refused nothing, and the conflict waits for a foreground run to
 		// resolve it, which ten background runs must not put behind the rejection cap.
 		const giveBack = (rise: boolean) =>
 			it
-				.save({ ...before, rejections: before.rejections + (rise ? 1 : 0), reason: Option.none() })
+				.save({
+					...before,
+					rejections: before.rejections + (rise ? 1 : 0),
+					reason: Option.none(),
+					// Kept: a push that failed may have landed all the same.
+					attemptedCommit: it.entry.attemptedCommit,
+				})
 				.pipe(Effect.catch((error) => Effect.logWarning(`settle could not give the repair count back: ${error._tag}`)));
 		if (Result.isFailure(attempt)) {
 			yield* giveBack(true);
@@ -348,6 +377,7 @@ const repair = (run: SettleRun, it: EntryContext) =>
 			yield* it.save({
 				...it.entry,
 				pushedCommit: Option.some(rebuilt.pushedCommit),
+				attemptedCommit: Option.none(),
 				requeues: it.entry.requeues + missed,
 				rejections: 0,
 				reason: Option.none(),
