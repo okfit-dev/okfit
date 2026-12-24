@@ -79,7 +79,14 @@ describe("lint:md over the whole project", { timeout: 60_000 }, () => {
 
 describe("lint:md over the staged files", { timeout: 60_000 }, () => {
 	it("leaves alone what a run over everything does not lint", () => {
-		const left = ["CHANGELOG.md", ".changeset/a.md", ".claude/agents/x.md", ".github/a.mdx", "okf/b.mdx"];
+		const left = [
+			"CHANGELOG.md",
+			".changeset/a.md",
+			".claude/agents/x.md",
+			".github/a.mdx",
+			"okf/b.mdx",
+			"okf/.h/a.md",
+		];
 		const held = project(Object.fromEntries(left.map((file) => [file, WRONG])));
 		assert.strictEqual(held.lint().status, 0);
 		const alone = held.lint("--fix", ...left);
@@ -100,6 +107,17 @@ describe("lint:md over the staged files", { timeout: 60_000 }, () => {
 		assert.include(run.output, `${names.length} files outside it`);
 		for (const file of names) assert.strictEqual(held.read(file), RIGHT, file);
 		for (const file of ["ab.md", "x.md"]) assert.strictEqual(held.read(file), WRONG, file);
+	});
+
+	it("fixes a file named alone, though a concept has its name", () => {
+		const held = project({ "a.md": WRONG, "okf/a.md": CONCEPT.replace("# A", "# A ") });
+		const run = held.lint("--fix", "a.md");
+		assert.deepStrictEqual(run, {
+			status: 0,
+			output: "lint:md: no errors in 0 files of okf/ and 1 files outside it\n",
+		});
+		assert.strictEqual(held.read("a.md"), RIGHT);
+		assert.include(held.read("okf/a.md"), "# A \n");
 	});
 
 	it("takes a commit of a great many files", () => {
