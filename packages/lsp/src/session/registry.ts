@@ -15,7 +15,7 @@ import type {
 import { bundleForPath, describeFolderError, referenceContextFor, untrustedLine } from "@okfit/engine";
 import type { GitHistory } from "@okfit/profiles";
 import type { Duration } from "effect";
-import { Context, Effect, Equal, Exit, FileSystem, Option, Path, Ref, Scope } from "effect";
+import { Context, Effect, Equal, Exit, FileSystem, Option, Path, Ref, Scope, Semaphore } from "effect";
 import type { Digest } from "effect/crypto";
 import { logLine } from "../internal/logLine.js";
 import { holdingRoot, isConfigFileName, isUnder } from "../internal/paths.js";
@@ -233,7 +233,9 @@ export interface SessionRegistryOptions {
 	readonly resolveSet?: (folder: string) => Effect.Effect<SetResolution>;
 	/**
 	 * Called after every resolution of a folder's set, resolved or failed, with the config files the window holds a
-	 * rejection of (the set report is published from it).
+	 * rejection of (the set report is published from it). Called too for a folder that was not resolved again, with the
+	 * resolution it already had, when a rejection it shows appeared, changed or went because another folder was resolved
+	 * or removed. One call at a time, and none for a folder after `onFolderDropped`.
 	 */
 	readonly onResolve?: (
 		folder: string,
@@ -425,6 +427,10 @@ const configFilesOf = (resolution: SetResolution | undefined): ReadonlyArray<str
 	];
 };
 
+/** Whether a folder's set report shows the rejection of `file`: it is under the folder, or its set or failure names it. */
+const showsRejectionOf = (folder: string, resolution: SetResolution, file: string): boolean =>
+	isUnder(folder, file) || configFilesOf(resolution).includes(file);
+
 /**
  * Builds a {@link SessionRegistryShape}: bookkeeping over one window engine. Workspace folders map onto one handle per
  * served bundle root, lazily. Each folder's whole bundle set is resolved by the window (own bundle, mounted bundles, a
@@ -568,6 +574,47 @@ export const makeSessionRegistry = (
 		const stillHeld = (folder: string): Effect.Effect<boolean> =>
 			Effect.map(Ref.get(state), (current) => current.folders.has(folder));
 
+		/** Held while set reports are published or cleared, so of two of one folder the later is the newer. */
+		const publishTurn = yield* Semaphore.make(1);
+		/** The rejection of each config file, as text, that the published set reports were made from. */
+		let reported: ReadonlyMap<string, string> = new Map();
+		/**
+		 * Publishes the set report of each of `named`, and first that of every other folder which shows a rejection that
+		 * appeared, changed or went since the last call: what one folder comes to decides whether the file it shares with
+		 * another has a rejection to show. The rejections are read once for all of them. An event that commits meanwhile
+		 * publishes what it moved when its own turn comes.
+		 */
+		const publishSets = (named: ReadonlyArray<string>): Effect.Effect<void> => {
+			const { onResolve } = options;
+			if (onResolve === undefined) return Effect.void;
+			return Effect.uninterruptible(
+				publishTurn.withPermit(
+					Effect.gen(function* () {
+						const rejections = yield* window.rejections();
+						const now = new Map(
+							[...Map.groupBy(rejections, ({ file }) => file)].map(
+								([file, held]) => [file, JSON.stringify(held)] as const,
+							),
+						);
+						const moved = [...new Set([...reported.keys(), ...now.keys()])].filter(
+							(file) => reported.get(file) !== now.get(file),
+						);
+						reported = now;
+						const others = [...(yield* Ref.get(resolutions))].flatMap(([folder, resolution]) =>
+							!named.includes(folder) && moved.some((file) => showsRejectionOf(folder, resolution, file))
+								? [folder]
+								: [],
+						);
+						for (const folder of [...others, ...named]) {
+							const resolution = (yield* Ref.get(resolutions)).get(folder);
+							// The folder was dropped meanwhile: its report is cleared in the next turn, or was in the last.
+							if (resolution !== undefined) yield* onResolve(folder, resolution, rejections);
+						}
+					}),
+				),
+			);
+		};
+
 		/**
 		 * What a resolution leaves behind: the log line of a failure, the failed mark, the set and the set report. A folder the
 		 * registry no longer holds (removed while its resolution ran) leaves nothing behind, and is taken out of the window
@@ -596,7 +643,7 @@ export const makeSessionRegistry = (
 						];
 					},
 				);
-				if (options.onResolve !== undefined) yield* options.onResolve(folder, resolution, yield* window.rejections());
+				yield* publishSets([folder]);
 				if (setChanged && options.onSetChanged !== undefined) yield* options.onSetChanged(folder);
 			});
 
@@ -1018,8 +1065,10 @@ export const makeSessionRegistry = (
 				});
 				if (forgetInWindow) yield* Effect.forEach(dropped, (folder) => window.remove(folder), { discard: true });
 				if (options.onFolderDropped !== undefined) {
-					yield* Effect.forEach(dropped, options.onFolderDropped, { discard: true });
+					yield* publishTurn.withPermit(Effect.forEach(dropped, options.onFolderDropped, { discard: true }));
 				}
+				// A folder that failed on a config file kept the others that hold it from showing its rejection.
+				if (forgetInWindow) yield* publishSets([]);
 				// Last: the window has forgotten the folders, so a revalidate reads each root as the folder that decides now does.
 				yield* Effect.forEach(changed, announce, { discard: true });
 			});
