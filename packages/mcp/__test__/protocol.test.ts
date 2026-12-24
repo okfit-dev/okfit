@@ -50,7 +50,7 @@ describe("protocol 2026-07-28 (stateless)", () => {
 		Effect.gen(function* () {
 			const harness = yield* open("2026-07-28");
 			const tools = yield* harness.listTools;
-			assert.strictEqual(tools.length, 9);
+			assert.strictEqual(tools.length, 10);
 			assert.ok(tools.some((tool) => tool.name === "get_concept"));
 		}).pipe(Effect.scoped),
 	);

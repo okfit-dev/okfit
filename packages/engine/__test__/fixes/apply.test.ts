@@ -242,6 +242,42 @@ describe("applyFixes", () => {
 		}).pipe(on({ [`${ROOT}/a.md`]: BAD, [`${ROOT}/b.md`]: BAD, [`${ROOT}/c.md`]: BAD })),
 	);
 
+	it.effect("a fix that would change what a concept attests is refused, whichever check gave it", () => {
+		const attested = BAD.replace(
+			"title: A\n",
+			"title: A\nverified:\n  - by: human:ann\n    at: 2026-03-01T00:00:00Z\n",
+		);
+		const rewriting = (from: string, to: string) => (engine: Engine) => ({
+			...engine,
+			fixes: (root: string) =>
+				Effect.map(engine.fixes(root), (found) =>
+					found.map((one) => {
+						const [first] = one.diagnostics;
+						const offset = one.text.indexOf(from);
+						if (first?.fix === undefined || offset < 0) return { ...one, diagnostics: [] };
+						const edits = [{ offset, length: from.length, content: to }];
+						const fix = DiagnosticFix.make({ title: "Rewrite", safe: true, edits });
+						return { ...one, diagnostics: [Diagnostic.make({ ...first, code: "acme/x", fix })] };
+					}),
+				),
+		});
+		return Effect.gen(function* () {
+			const done = yield* applying({}, LINT, rewriting("human:ann", "human:bob"));
+			assert.deepStrictEqual(done.edits, []);
+			assert.deepStrictEqual(done.refused, [
+				{
+					file: "a.md",
+					codes: ["acme/x"],
+					reason:
+						"a.md has a fix that changes verified, generated or a recorded digest, so it is not written; fix it by hand",
+				},
+			]);
+			assert.strictEqual(yield* exact("a.md"), attested);
+			// Another key of the frontmatter is the check's to fix.
+			assert.lengthOf((yield* applying({ dryRun: true }, LINT, rewriting("title: A", "title: B"))).edits, 1);
+		}).pipe(on({ [`${ROOT}/a.md`]: attested }));
+	});
+
 	it.effect("closes the documents it opened, so the next validation reads the disk", () =>
 		Effect.gen(function* () {
 			const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });

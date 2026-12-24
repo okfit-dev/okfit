@@ -46,6 +46,9 @@ export const NoBundles = ToolOutcome.error("NoBundles", { bundles: Schema.Array(
 /** Two inputs of one call contradict each other; `inputs` names them. @internal */
 export const ConflictingInputs = ToolOutcome.error("ConflictingInputs", { inputs: Schema.Array(Schema.String) });
 
+/** The bundle is read-only and the call would write it: only `apply_lint_fixes` answers it. @internal */
+export const BundleReadOnly = ToolOutcome.error("BundleReadOnly", { bundle: Schema.String, ...ProjectRoot });
+
 /**
  * The members of {@link BundleRefusal}, for a tool's `ToolOutcome.envelope(found, [..., ...BundleRefusalMembers])`.
  *

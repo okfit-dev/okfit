@@ -1,16 +1,16 @@
 ---
 type: Module
 title: MCP
-description: The okfit-mcp Model Context Protocol server, exposing eight read-only tools and one that writes the safe OKF migration fixes over the bundles of the project's set, one bundle per call, with the own bundle's concept resources over stdio.
+description: The okfit-mcp Model Context Protocol server, exposing eight read-only tools, one that writes the safe OKF migration fixes and one that writes the safe lint fixes over the bundles of the project's set, one bundle per call, with the own bundle's concept resources over stdio.
 status: stable
 resource: ../../packages/mcp
 x-okfit-kind: package
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T06:21:06Z
+  at: 2026-12-24T17:44:39Z
 x-okfit-integrity:
   generated:
-    body: e258640676432eb3
+    body: 4d5e20d3943bb972
   verified:
     by: human:spencer
     at: 2026-12-24T16:11:06Z
@@ -30,7 +30,7 @@ verified:
 
 `@okfit/mcp` is the `okfit-mcp` bin. It implements MCP tools over
 `@okfit/core` and the engine's bundle set: `list_bundles`, `list_concepts`, `get_concept`, `concept_neighbors`,
-`stale_report`, `validate_bundle`, `lint_text`, `describe_vocabulary` and the write tool `apply_migration_fixes` — see
+`stale_report`, `validate_bundle`, `lint_text`, `describe_vocabulary` and the write tools `apply_migration_fixes` and `apply_lint_fixes` — see
 `okf/interfaces/okfit-mcp.md` for the exact contract. It gives agents
 structured access to an OKF bundle (`packages/mcp/README.md:3`). `describe_vocabulary` also returns the
 resolved profile's `docs_presets`, the `checks` that profile runs with their status and the
@@ -57,7 +57,7 @@ scanners the server keeps between calls). A bundle's `secrets` in its report, an
 instructions carry a trust paragraph, while the resource descriptions stay
 unchanged because a snapshot taken at registration would mislead later.
 
-`apply_migration_fixes` is the one tool that writes: the two safe OKF 0.3 fixes, inside the bundle, with refused fixes returned as data, calls serialised by one semaphore, and `generated.at`, `verified` and the config never touched. See [The MCP server writes through one tool, and only the two safe migration fixes](../decisions/mcp-writes-only-safe-fixes.md).
+Two tools write: `apply_migration_fixes` the two safe OKF 0.3 fixes, inside the bundle, and `apply_lint_fixes` the safe lint fixes, in one bundle or in the files `[markdown] files` names. Refused fixes are returned as data, the calls of both are serialised by one semaphore, and `generated.at`, `verified` and the config are never touched. See [The MCP server writes through one tool per kind of change, and only changes okfit can work out by itself](../decisions/mcp-writes-only-safe-fixes.md).
 
 `validate_bundle` runs on the engine's folder recipe, as `okfit validate` does: each call builds one
 `makeEngine({})` in its own scope, resolves the project folder once, selects the bundle, hands any
@@ -99,7 +99,7 @@ equivalents](../decisions/effected-kit-adoption.md).
 
 The server implements MCP over stdio, on `@effected/mcp-kit`'s
 `McpStdio`/`McpToolkit` (themselves built on `effect/ai/McpServer`):
-eight read-only tools, one write tool and the own bundle's concept resources; the resources read
+eight read-only tools, two write tools and the own bundle's concept resources; the resources read
 confined to the bundle at the moment of reading (core's `readConfinedString`: open, resolve, compare identity); see
 `okf/interfaces/okfit-mcp.md`. `list_concepts`, `get_concept` and
 `concept_neighbors` delegate to [Engine](engine.md)'s `ConceptQuery`; the
@@ -114,7 +114,7 @@ alone. A selection it cannot answer is data (`BundleRequired`, `UnknownBundle`,
 `BundleNotMounted`, `BundleInvalid`, `NoBundles`, `ConflictingInputs`), and a config
 that describes a set with no `[bundle]` table is served, not refused. `list_bundles`
 and `okf://bundles` say what exists and [what is checked](../interfaces/cli-commands.md#what-is-checked-and-what-is-not); `validate_bundle` and `stale_report` take
-`all: true` for the whole set; `apply_migration_fixes` refuses to write a read-only
+`all: true` for the whole set; the write tools refuse to write a read-only
 bundle. Resources are the own bundle's and follow it without a restart. The language
 server serves the set too ([decision](../decisions/lsp-one-bundle-per-document.md)); the
 [VS Code extension](vscode-extension.md) shows every declared bundle. A write that reads a file
@@ -135,8 +135,8 @@ on](../decisions/comparable-version.md)),
 request with their build logs on stderr; its three-adapter `protocols` list and the exported
 `SERVER_INSTRUCTIONS` string -- see [The MCP server is Effect-native and
 lists the stateless 2026-07-28 adapter
-first](../decisions/mcp-protocol-versions.md)), `toolkit.ts` (`OkfitToolkit`, the nine tools plus
-handler wiring and the write tool's semaphore; tools declare no `dependencies`, because in Effect 4.1 a
+first](../decisions/mcp-protocol-versions.md)), `toolkit.ts` (`OkfitToolkit`, the ten tools plus
+handler wiring and the write tools' semaphore; tools declare no `dependencies`, because in Effect 4.1 a
 declared dependency becomes a per-request `McpRequest` requirement --
 `ToolsLayer` instead captures the platform services (the exported
 `ToolServices`: FileSystem, Path, AppDirs, Xdg, Digest, Git, GitHistory)

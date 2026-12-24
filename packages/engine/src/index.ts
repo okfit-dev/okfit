@@ -125,6 +125,7 @@ export {
 export { describeFailure } from "./failureText.js";
 export type { AppliedFixes, ApplyFixesOptions } from "./fixes/apply.js";
 export { applyFixes } from "./fixes/apply.js";
+export { unknownFixCodes } from "./fixes/codes.js";
 export type { FixRounds, FixableFile, PlannedFix } from "./fixes/plan.js";
 export { planFixes } from "./fixes/plan.js";
 export type { RefusedFix } from "./fixes/write.js";

@@ -1,4 +1,6 @@
+import { FrontmatterSource } from "@effected/markdown";
 import type { Diagnostic } from "@okfit/core";
+import { Bundle, INTEGRITY_KEY } from "@okfit/core";
 import type { DateTime, FileSystem, PlatformError } from "effect";
 import { Effect, Option, Path } from "effect";
 import { guardFiles, guardWrite } from "../config/access.js";
@@ -51,6 +53,23 @@ export interface AppliedFixes {
 	readonly settled: boolean;
 }
 
+/** What a concept says about who made it and who checked it, which no fix may write. */
+const ATTESTED = ["verified", "generated", INTEGRITY_KEY] as const;
+
+/** Whether the fixes of a file change what its frontmatter attests: a profile's check may give a fix for any part of a file. */
+const attests = ({ path, before, text }: PlannedFix): boolean => {
+	const [was, is] = [before, text].map((source) => {
+		const head = FrontmatterSource.split(source).frontmatter?.value ?? "";
+		const raw = Bundle.parseFile(path, source).concept?.frontmatter.raw;
+		return { head, attested: raw && JSON.stringify(ATTESTED.map((key) => raw[key] ?? null)) };
+	});
+	if (was === undefined || is === undefined || was.head === is.head) return false;
+	// Frontmatter that cannot be read is judged by whether it names one of the keys at all.
+	return was.attested === undefined || is.attested === undefined
+		? ATTESTED.some((key) => was.head.includes(key) || is.head.includes(key))
+		: was.attested !== is.attested;
+};
+
 /**
  * Applies the safe fixes of one bundle's findings: plans them over the whole bundle ({@link planFixes}), then writes
  * each changed file.
@@ -59,7 +78,8 @@ export interface AppliedFixes {
  * A suggestion (`safe: false`) is never applied, nor is the fix of a finding that is suppressed or `off`. Each write is
  * atomic, confined to the bundle, never through a link, and refused for a file that no longer holds the text the plan
  * was made from; a refusal is reported and the other files are written. So is a file that cannot be read by then, or is
- * not UTF-8, and one whose fixes keep changing each other. A write that fails for another reason fails with
+ * not UTF-8, one whose fixes keep changing each other, and one whose fix would change `verified`, `generated` or a recorded
+ * digest. A write that fails for another reason fails with
  * {@link FixWriteError}, which names the files already written: nothing is rolled back.
  *
  * It is an ordinary content edit: `generated`, `verified` and every recorded digest stay as they are, so a verified
@@ -136,7 +156,22 @@ export const applyFixes = Effect.fn("Fixes.apply")(function* (
 		plan.edits.map((edit) => path.join(root, edit.path)),
 		dryRun,
 	);
-	const { edits, refused } = yield* writeFixes({ root, place: "bundle", plan, dryRun });
+	const attesting = plan.edits.filter(attests);
+	const kept = plan.edits.filter((edit) => !attesting.includes(edit));
+	const { edits, refused: unwritten } = yield* writeFixes({
+		root,
+		place: "bundle",
+		plan: { ...plan, edits: kept },
+		dryRun,
+	});
+	const refused = [
+		...unwritten,
+		...attesting.map((edit) => ({
+			file: edit.path,
+			codes: edit.codes,
+			reason: `${edit.path} has a fix that changes verified, generated or a recorded digest, so it is not written; fix it by hand`,
+		})),
+	].toSorted((a, b) => (a.file < b.file ? -1 : 1));
 	return {
 		edits,
 		refused,

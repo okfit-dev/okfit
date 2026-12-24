@@ -25,10 +25,10 @@ sources:
     title: The ticket for the text.
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T03:56:07Z
+  at: 2026-12-24T17:44:39Z
 x-okfit-integrity:
   generated:
-    body: 965276609d3759cc
+    body: f42c2358aee0a47b
   verified:
     by: human:spencer
     at: 2026-12-24T16:11:06Z
@@ -85,6 +85,8 @@ refusals. A file outside the scope is never written.
 
 A file that is gone by its write is refused and the rest go on. A write that fails comes after the bundles were written, so the run still reports, carries the failure in `lint_fixes.outside.failed` and exits `3`.
 
+**Over MCP `apply_lint_fixes` with `outside: true` writes the same fixes** to the same files, and no other ([one tool per kind of change](mcp-writes-only-safe-fixes.md)).
+
 **The language server judges open documents only,** as a keystroke changes them. It asks which files are in the scope on
 open, on save, on a watched change and when a folder's set is resolved, never on a keystroke. A Markdown file outside the bundles and the scope still gets nothing.
 
@@ -103,8 +105,6 @@ crossed out, and none is quoted when the scanner still finds one in that text. T
 - **A command of its own.** The rules, levels, comments and fixes are `lint`'s, and CI would need a second step.
 - **Asking git nothing under `--skip-provenance`.** The list would then hold ignored files, and the same command would judge
   other files with the flag than without.
-- **A write tool for these fixes over MCP.** [The server writes only the migration's fixes](mcp-writes-only-safe-fixes.md); an agent that
-  has the text can edit it.
 
 ## Consequences
 

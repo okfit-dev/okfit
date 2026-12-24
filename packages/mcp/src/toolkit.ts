@@ -9,6 +9,7 @@ import { Toolkit } from "effect/ai";
 import type { Digest } from "effect/crypto";
 import { ConceptRegistry } from "./internal/conceptRegistry.js";
 import { OwnBundleLoaded } from "./internal/servedSet.js";
+import { applyLintFixesTool, handleApplyLintFixes } from "./tools/applyLintFixes.js";
 import { applyMigrationFixesTool, handleApplyMigrationFixes } from "./tools/applyMigrationFixes.js";
 import { conceptNeighbors, handleConceptNeighbors } from "./tools/conceptNeighbors.js";
 import { describeVocabulary, handleDescribeVocabulary } from "./tools/describeVocabulary.js";
@@ -20,8 +21,8 @@ import { handleStaleReport, staleReport } from "./tools/staleReport.js";
 import { handleValidateBundle, validateBundle } from "./tools/validateBundle.js";
 
 /**
- * The nine tools: eight read-only (N-10) and `apply_migration_fixes`, which
- * writes the two safe OKF migration fixes. The order here is the tool set's
+ * The ten tools: eight read-only (N-10), `apply_migration_fixes`, which
+ * writes the two safe OKF migration fixes, and `apply_lint_fixes`, which writes the safe lint fixes. The order here is the tool set's
  * own order; `agents/okf-docs.md`'s `tools:` allowlist mirrors the read
  * tools.
  *
@@ -37,6 +38,7 @@ export const OkfitToolkit = Toolkit.make(
 	validateBundle,
 	lintText,
 	applyMigrationFixesTool,
+	applyLintFixesTool,
 );
 
 /**
@@ -68,7 +70,7 @@ export const ToolsLayer = (projectRoot: string, distribution?: Distribution) =>
 	OkfitToolkit.toLayer(
 		Effect.gen(function* () {
 			const services = yield* Effect.context<ToolServices>();
-			// One writer at a time: two apply_migration_fixes calls never interleave their plans and writes.
+			// One writer at a time: two calls of the tools that write never interleave their plans and writes.
 			const lock = yield* Semaphore.make(1);
 			const registry = yield* ConceptRegistry;
 			// A call that loaded the own bundle (named or by default) adds the resources of the concepts it gained once its
@@ -95,6 +97,7 @@ export const ToolsLayer = (projectRoot: string, distribution?: Distribution) =>
 				validate_bundle: (params) => provide(handleValidateBundle(projectRoot, params, distribution)),
 				lint_text: (params) => provide(handleLintText(projectRoot, params)),
 				apply_migration_fixes: (params) => provide(handleApplyMigrationFixes(projectRoot, params, lock)),
+				apply_lint_fixes: (params) => provide(handleApplyLintFixes(projectRoot, params, lock)),
 			};
 		}),
 	);
