@@ -26,15 +26,40 @@ const LIMIT = "10 seconds";
 
 const EDITED = PROJECT.replace('broken_links = "error"', 'broken_links = "off"');
 
+const counted = <A, E, R>(call: Effect.Effect<A, E, R>, count: { busy: number }): Effect.Effect<A, E, R> =>
+	Effect.suspend(() => {
+		count.busy++;
+		return Effect.ensuring(
+			call,
+			Effect.sync(() => void count.busy--),
+		);
+	});
+
+/** `fs` with every call that answers an effect counted in `count.busy` while it is under way. */
+const counting = (fs: FileSystem.FileSystem, count: { busy: number }): FileSystem.FileSystem =>
+	Object.fromEntries(
+		Object.entries(fs).map(([name, member]) => [
+			name,
+			typeof member !== "function"
+				? member
+				: (...args: ReadonlyArray<unknown>) => {
+						const call = (member as (...args: ReadonlyArray<unknown>) => unknown)(...args);
+						return Effect.isEffect(call) ? counted(call, count) : call;
+					},
+		]),
+	) as unknown as FileSystem.FileSystem;
+
 /**
- * A file whose reads do not answer while `armed`. No interrupt reaches one either, as none reaches a call the operating
+ * Files whose reads do not answer while `armed`. No interrupt reaches one either, as none reaches a call the operating
  * system is in: only `release` ends it. `begun` counts them and `over` those that ended.
+ * `busy` is how many other calls are under way.
  */
-const makeStall = (path: string) => {
+const makeStall = (...paths: ReadonlyArray<string>) => {
 	const stall = {
 		armed: false,
 		begun: 0,
 		over: 0,
+		busy: 0,
 		arrived: Deferred.makeUnsafe<void>(),
 		release: Deferred.makeUnsafe<void>(),
 	};
@@ -44,11 +69,11 @@ const makeStall = (path: string) => {
 			Effect.map(
 				FileSystem.FileSystem,
 				(fs): FileSystem.FileSystem => ({
-					...fs,
+					...counting(fs, stall),
 					readFileString: (file, encoding) =>
 						Effect.suspend(() => {
-							const read = fs.readFileString(file, encoding);
-							if (!stall.armed || file !== path) return read;
+							const read = counted(fs.readFileString(file, encoding), stall);
+							if (!stall.armed || !paths.includes(file)) return read;
 							stall.begun++;
 							return Effect.uninterruptible(
 								Deferred.succeed(stall.arrived, undefined).pipe(
@@ -66,7 +91,15 @@ const makeStall = (path: string) => {
 	return { stall, layer };
 };
 
-const build = () => makeForFolders({ disabledChecks: NO_GIT_CHECKS, configReadLimit: LIMIT });
+const build = (onLateReadEnd?: () => void) =>
+	makeForFolders({
+		disabledChecks: NO_GIT_CHECKS,
+		configReadLimit: LIMIT,
+		...(onLateReadEnd === undefined ? {} : { onLateReadEnd }),
+	});
+
+/** Node's own I/O pool has four threads: a fifth read waits for one of them. */
+const POOL = 4;
 
 /** Lets every callback and fiber that is ready run, many times over; waits on no clock. */
 const turns = Effect.gen(function* () {
@@ -75,12 +108,18 @@ const turns = Effect.gen(function* () {
 
 type Stall = ReturnType<typeof makeStall>["stall"];
 
+/** Waits until nothing reads but what is stalled: no other call is under way, many turns in a row. */
+const quiet = (stall: Stall) =>
+	Effect.gen(function* () {
+		for (let still = 0; still < 20; still = stall.busy === 0 ? still + 1 : 0) yield* Effect.promise(macrotask);
+	});
+
 /** Sends `changes`, and once a read has stalled lets the clock pass the limit, one time. */
 const sendPastLimit = (engine: FoldersEngine, stall: Stall, changes: Parameters<typeof send>[1]) =>
 	Effect.gen(function* () {
 		const sending = yield* Effect.forkChild(send(engine, changes), { startImmediately: true });
 		yield* Deferred.await(stall.arrived);
-		yield* turns;
+		yield* quiet(stall);
 		assert.isUndefined(sending.pollUnsafe(), "control: the event waits for the read");
 		yield* TestClock.adjust(LIMIT);
 		return yield* Fiber.join(sending);
@@ -223,5 +262,194 @@ describe("a folder whose config read does not answer", () => {
 				resolvedOf(yield* engine.folder(a));
 			}).pipe(Effect.scoped),
 		),
+	);
+
+	it.effect("folders that share one stalled file are waited for once, together", () =>
+		withDir("okfit-stalled-", (dir) => {
+			const file = join(dir, "okfit.toml");
+			const { stall, layer } = makeStall(file);
+			const nested = ["one", "two", "three", "four", "five"].map((name) => join(dir, name));
+			return Effect.gen(function* () {
+				yield* writeTree(dir, PROJECT_TREE);
+				for (const folder of nested) yield* writeTree(folder, { "notes.txt": "x" });
+				const engine = yield* build();
+				const folders = [dir, ...nested];
+				yield* send(
+					engine,
+					folders.map((folder) => added(folderAt(folder))),
+				);
+				for (const folder of folders) resolvedOf(yield* engine.folder(folder));
+				stall.armed = true;
+				const outcome = yield* sendPastLimit(engine, stall, [changed(file)]);
+				assert.deepStrictEqual([...outcome.stalled].sort(), [...folders].sort());
+				assert.strictEqual(stall.begun, 1);
+				// Not one of them is waited for again: the clock does not move here.
+				for (const folder of folders) {
+					assert.deepStrictEqual((yield* send(engine, [added(folderAt(folder))])).stalled, [folder]);
+				}
+				assert.strictEqual(stall.begun, 1);
+				yield* Deferred.succeed(stall.release, undefined);
+			}).pipe(Effect.scoped, Effect.provide(layer));
+		}),
+	);
+
+	it.effect("folders that share one stalled file and are asked for one by one cost one read", () =>
+		withDir("okfit-stalled-", (dir) => {
+			const { stall, layer } = makeStall(join(dir, "okfit.toml"));
+			const folders = [dir, ...["one", "two", "three", "four"].map((name) => join(dir, name))];
+			return Effect.gen(function* () {
+				yield* writeTree(dir, PROJECT_TREE);
+				for (const folder of folders) yield* writeTree(folder, { "notes.txt": "x" });
+				const engine = yield* build();
+				for (const folder of folders) yield* send(engine, [added(folderAt(folder))]);
+				stall.armed = true;
+				assert.deepStrictEqual((yield* sendPastLimit(engine, stall, [added(folderAt(dir))])).stalled, [dir]);
+				// The clock does not move here.
+				for (const folder of folders) {
+					assert.deepStrictEqual((yield* send(engine, [added(folderAt(folder))])).stalled, [folder]);
+				}
+				assert.strictEqual(stall.begun, 1);
+				yield* Deferred.succeed(stall.release, undefined);
+			}).pipe(Effect.scoped, Effect.provide(layer));
+		}),
+	);
+
+	it.effect("unrelated folders that all stall cost one limit, and leave the process threads to read with", () =>
+		withDir("okfit-stalled-", (dir) => {
+			const dead = ["a", "b", "c", "d", "e", "f"].map((name) => join(dir, name));
+			const { stall, layer } = makeStall(...dead.map((folder) => join(folder, "okfit.toml")));
+			return Effect.gen(function* () {
+				for (const folder of dead) yield* writeTree(folder, PROJECT_TREE);
+				const engine = yield* build();
+				stall.armed = true;
+				const outcome = yield* sendPastLimit(
+					engine,
+					stall,
+					dead.map((folder) => added(folderAt(folder))),
+				);
+				assert.deepStrictEqual([...outcome.stalled].sort(), dead);
+				for (const folder of dead)
+					assert.strictEqual(failedOf(yield* engine.folder(folder)).error._tag, "PlatformError");
+				// Each asked for by an event of its own, as the language server does: at most one limit each, and none at the cap.
+				for (const folder of dead) {
+					const sending = yield* Effect.forkChild(send(engine, [added(folderAt(folder))]), { startImmediately: true });
+					yield* quiet(stall);
+					if (sending.pollUnsafe() === undefined) yield* TestClock.adjust(LIMIT);
+					assert.deepStrictEqual((yield* Fiber.join(sending)).stalled, [folder]);
+				}
+				assert.isBelow(stall.begun, POOL);
+				assert.strictEqual(stall.over, 0, "control: every read is still under way");
+				const last = yield* Effect.forkChild(send(engine, [added(folderAt(dead[5] ?? ""))]), {
+					startImmediately: true,
+				});
+				yield* turns;
+				assert.isDefined(last.pollUnsafe(), "at the cap an event waits for nothing");
+
+				stall.armed = false;
+				yield* Deferred.succeed(stall.release, undefined);
+				let next = yield* send(
+					engine,
+					dead.map((folder) => added(folderAt(folder))),
+				);
+				while (next.stalled.length > 0) {
+					yield* Effect.promise(macrotask);
+					next = yield* send(
+						engine,
+						dead.map((folder) => added(folderAt(folder))),
+					);
+				}
+				for (const folder of dead) resolvedOf(yield* engine.folder(folder));
+			}).pipe(Effect.scoped, Effect.provide(layer));
+		}),
+	);
+
+	it.effect("a changed file that stalls leaves time to read the folder of another that changed", () =>
+		twoProjects(({ a, b, file, stall }) =>
+			Effect.gen(function* () {
+				const engine = yield* build();
+				yield* send(engine, [added(folderAt(a)), added(folderAt(b))]);
+				stall.armed = true;
+				yield* writeTree(b, { "okfit.toml": EDITED });
+				const sending = yield* Effect.forkChild(send(engine, [changed(file), changed(join(b, "okfit.toml"))]), {
+					startImmediately: true,
+				});
+				yield* Deferred.await(stall.arrived);
+				yield* quiet(stall);
+				yield* TestClock.adjust("5 seconds");
+				const outcome = yield* Fiber.join(sending);
+				assert.deepStrictEqual(outcome.stalled, [a]);
+				assert.strictEqual(resolvedOf(yield* engine.folder(b)).resolved.config.lint?.broken_links, "off");
+				yield* Deferred.succeed(stall.release, undefined);
+			}).pipe(Effect.scoped),
+		),
+	);
+
+	it.effect("says once when a read that ran over has ended, and nothing of one in time or once closed", () =>
+		twoProjects(({ a, b, stall }) =>
+			Effect.gen(function* () {
+				let ended = 0;
+				const scope = yield* Scope.make();
+				const engine = yield* Scope.provide(
+					build(() => void ended++),
+					scope,
+				);
+				yield* send(engine, [added(folderAt(b))]);
+				stall.armed = true;
+				yield* sendPastLimit(engine, stall, [added(folderAt(a))]);
+				yield* turns;
+				assert.strictEqual(ended, 0);
+				stall.armed = false;
+				yield* Deferred.succeed(stall.release, undefined);
+				while (ended === 0) yield* Effect.promise(macrotask);
+				yield* turns;
+				assert.strictEqual(ended, 1);
+
+				stall.armed = true;
+				stall.arrived = Deferred.makeUnsafe<void>();
+				stall.release = Deferred.makeUnsafe<void>();
+				yield* sendPastLimit(engine, stall, [added(folderAt(a))]);
+				yield* Scope.close(scope, Exit.void);
+				yield* Deferred.succeed(stall.release, undefined);
+				while (stall.over < stall.begun) yield* Effect.promise(macrotask);
+				yield* turns;
+				assert.strictEqual(ended, 1);
+			}),
+		),
+	);
+
+	it.effect("asks whether paths are there within one limit, and leaves out those that did not answer", () =>
+		withDir("okfit-stalled-", (dir) => {
+			const [here, gone, dead] = [join(dir, "here"), join(dir, "gone"), join(dir, "dead")];
+			const release = Deferred.makeUnsafe<void>();
+			const layer = Layer.provideMerge(
+				Layer.effect(
+					FileSystem.FileSystem,
+					Effect.map(
+						FileSystem.FileSystem,
+						(fs): FileSystem.FileSystem => ({
+							...fs,
+							exists: (path) => (path === dead ? Effect.as(Deferred.await(release), true) : fs.exists(path)),
+						}),
+					),
+				),
+				foldersPlatform,
+			);
+			return Effect.gen(function* () {
+				yield* writeTree(here, { "notes.txt": "x" });
+				const engine = yield* build();
+				const asking = yield* Effect.forkChild(engine.present([here, gone, dead]), { startImmediately: true });
+				yield* turns;
+				yield* TestClock.adjust(LIMIT);
+				assert.deepStrictEqual(
+					yield* Fiber.join(asking),
+					new Map([
+						[here, true],
+						[gone, false],
+					]),
+				);
+				assert.deepStrictEqual([...(yield* engine.present([dead, here]))], [[here, true]]);
+				yield* Deferred.succeed(release, undefined);
+			}).pipe(Effect.scoped, Effect.provide(layer));
+		}),
 	);
 });

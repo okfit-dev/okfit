@@ -338,6 +338,7 @@ export const makeFolders = (env: FoldersEnv): FoldersShape => {
 		if (!changes.some(isFolderChange)) return Effect.succeed(NO_PLAN);
 		return Effect.gen(function* () {
 			const fs = yield* FileSystem.FileSystem;
+			const reads = yield* env.reads.begin;
 			const working = new Map(inputs);
 			const added = new Map<string, FolderInput>();
 			const removed = new Set<string>();
@@ -398,8 +399,10 @@ export const makeFolders = (env: FoldersEnv): FoldersShape => {
 					return (yield* fs.exists(file)) ? ("moved" as const) : ("gone" as const);
 					// A file that cannot be read is a file to resolve again: the resolution says why.
 				}).pipe(Effect.catch(() => Effect.succeed("moved" as const)));
-				return Effect.map(env.reads.run(fileRead(file), look), (found) => {
-					const seen = Option.getOrElse(found, () => "stalled" as const);
+				// The looks get half of the limit, so one that stalls leaves the folders it does not concern time to be read. A
+				// file there was no time or room to look at is resolved again, as one that moved is.
+				return Effect.map(reads.run(fileRead(file), look, 0.5), (found) => {
+					const seen = Option.getOrElse(found, () => (env.reads.isLate(fileRead(file)) ? "stalled" : "moved"));
 					if (seen === "gone") forget(file);
 					const answer = seen === "gone" ? "moved" : seen;
 					settledPaths.set(file, answer);
@@ -430,28 +433,40 @@ export const makeFolders = (env: FoldersEnv): FoldersShape => {
 				}
 			}
 
+			const asked = [...working].filter(([key]) => targets.has(key) && !stalled.has(key));
+			// Read a few at once, and taken in the folders' own order once all are over: which was read first decides nothing.
+			const answers = new Map<string, Effect.Success<ReturnType<typeof resolveFolder>>>();
+			yield* reads.each(asked, ([key, folder]) =>
+				Effect.gen(function* () {
+					const record = records.get(key);
+					if (record !== undefined && [...pathsOf(record)].some((file) => env.reads.isLate(fileRead(file)))) return;
+					// Folders of one project share its file: when it does not answer, one read of it stands for them all.
+					const project = Option.getOrUndefined(record?.project ?? Option.none());
+					if (
+						project !== undefined &&
+						!(yield* reads.answers(fileRead(project), Effect.exit(fs.readFileString(project))))
+					)
+						return;
+					const answer = yield* reads.run(
+						`folder:${key}`,
+						resolveFolder(view, folder, {
+							state: Option.fromNullishOr(states.get(key)),
+							lastProject: Option.fromNullishOr(lastProjects.get(key)),
+						}),
+					);
+					if (Option.isSome(answer)) answers.set(key, answer.value);
+				}),
+			);
 			const results = new Map<string, SettledFolder>();
-			for (const [key, folder] of working) {
-				if (!targets.has(key) || stalled.has(key)) continue;
-				const record = records.get(key);
-				if (record !== undefined && [...pathsOf(record)].some((file) => env.reads.isLate(fileRead(file)))) {
-					stalled.add(key);
-					continue;
-				}
-				const answer = yield* env.reads.run(
-					`folder:${key}`,
-					resolveFolder(view, folder, {
-						state: Option.fromNullishOr(states.get(key)),
-						lastProject: Option.fromNullishOr(lastProjects.get(key)),
-					}),
-				);
-				if (Option.isNone(answer)) {
+			for (const [key] of asked) {
+				const answer = answers.get(key);
+				if (answer === undefined) {
 					stalled.add(key);
 					if (!states.has(key)) results.set(key, unreadInTime(key));
 					continue;
 				}
-				actions.push(...answer.value.actions);
-				if (Option.isSome(answer.value.settled)) results.set(key, answer.value.settled.value);
+				actions.push(...answer.actions);
+				if (Option.isSome(answer.settled)) results.set(key, answer.settled.value);
 			}
 
 			// A file no folder holds any more leaves the record: one a folder stopped reading, and one only a failed attempt, or

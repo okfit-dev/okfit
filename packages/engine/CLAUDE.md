@@ -228,8 +228,9 @@ src/
                                 reads the whole bundle (`Bundle.read`); an `edit` step re-reads only the files touched since the
                                 root was last read (`Bundle.readFile`) and reads the whole bundle when it has nothing to go on.
                                 Reads go through the overlay file system
-    boundedReads.ts         -- makeBoundedReads: the wait for a folder's reads under `EngineOptions.configReadLimit`. A read that runs
-                                over is left on its own fiber, answers nothing and starts no second one while it is out; so
+    boundedReads.ts         -- makeBoundedReads: the wait for the folders' reads under `EngineOptions.configReadLimit`, one limit for a
+                                whole event (`begin`), three reads out at most. A read that runs
+                                over is left on its own fiber, answers nothing and starts no second one while it is out (its end is `onLateReadEnd`); so
                                 `folders.resolve` must write nothing but the plan it answers
     configFiles.ts          -- makeConfigFiles, stagedActions: the commit rule over config files (accepted or rejected whole).
                                 `stage` reads a file and records nothing; the ConfigActions its Fate yields are applied in the
