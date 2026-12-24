@@ -188,6 +188,8 @@ export interface ProfileSources {
  */
 export interface ProfileSourceNote extends ProfileSources {
 	readonly refusal?: string | undefined;
+	/** What the files are: a module of the project's own markdown rules (`manifest` is then the module), else a profile. */
+	readonly role?: "markdown-rules" | undefined;
 }
 
 /**
@@ -230,8 +232,12 @@ const ENTRY_EXTENSIONS: ReadonlyArray<string> = [".js", ".mjs", ".ts", ".mts"];
 /** An npm package name, scoped or not: lowercase words, so nothing that reads as a URL, a path or a specifier. */
 const PACKAGE_NAME = /^(?:@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*$/u;
 
-/** A path, a message or a thrown value from a profile's own code, as one cleaned line with no absolute path in it. */
-const cleaned = (scope: ProfileScope, known: ReadonlyArray<string>, text: string): string => {
+/** A path, a message or a thrown value from a profile's own code (or a rule module's), as one cleaned line with no absolute path in it. */
+export const cleaned = (
+	scope: Pick<ProfileScope, "projectRoot" | "confineRoot">,
+	known: ReadonlyArray<string>,
+	text: string,
+): string => {
 	const labelled = scrubText(text, {
 		paths: [
 			...[...known].sort((a, b) => b.length - a.length).map((path) => [path, "<profile>"] as const),
@@ -354,26 +360,44 @@ const locatePackage = (name: string, scope: ProfileScope) =>
 		return yield* new Stop({ message: "the package is not installed among the project's dependencies" });
 	});
 
-/** The entry module the manifest names, resolved inside the manifest's own directory. */
-const locateEntry = (named: string, manifest: string) =>
+/**
+ * The code module `named` relative to `from`, and its text: inside `base` through any link, an ES module by its name, and
+ * bounded. `words.what` names it in a refusal and `words.relative` is the refusal of a path that is not relative. Nothing is
+ * imported.
+ *
+ * @internal
+ */
+export const locateModule = (
+	named: string,
+	from: string,
+	base: string,
+	words: { readonly what: string; readonly relative: string },
+) =>
 	Effect.gen(function* () {
 		const path = yield* Path.Path;
-		const dir = path.dirname(manifest);
-		if (named === "" || path.isAbsolute(named)) {
-			return yield* new Stop({ message: "[profile] checks must be a path relative to the manifest", soft: true });
-		}
-		const real = yield* confined(dir, path.resolve(dir, named), "the code module");
+		if (named === "" || path.isAbsolute(named)) return yield* new Stop({ message: words.relative, soft: true });
+		const real = yield* confined(base, path.resolve(from, named), words.what);
 		if (!ENTRY_EXTENSIONS.includes(path.extname(real))) {
-			return yield* new Stop({ message: "the code module must be an ES module: .js, .mjs, .ts or .mts", soft: true });
+			return yield* new Stop({ message: `${words.what} must be an ES module: .js, .mjs, .ts or .mts`, soft: true });
 		}
 		if (path.extname(real).endsWith("ts") && real.split(path.sep).includes("node_modules")) {
 			return yield* new Stop({
-				message: "a TypeScript code module cannot be loaded from node_modules; ship JavaScript",
+				message: `a TypeScript ${words.what.replace(/^the /u, "")} cannot be loaded from node_modules; ship JavaScript`,
 				soft: true,
 			});
 		}
-		const text = yield* readText(dir, real, MAX_MODULE_BYTES, "the code module");
+		const text = yield* readText(base, real, MAX_MODULE_BYTES, words.what);
 		return { real, text };
+	});
+
+/** The entry module the manifest names, resolved inside the manifest's own directory. */
+const locateEntry = (named: string, manifest: string) =>
+	Effect.gen(function* () {
+		const dir = (yield* Path.Path).dirname(manifest);
+		return yield* locateModule(named, dir, dir, {
+			what: "the code module",
+			relative: "[profile] checks must be a path relative to the manifest",
+		});
 	});
 
 /** What a spec is called in a message: the text the config wrote, cleaned, and with any absolute path it holds taken out. */
@@ -444,14 +468,14 @@ const importFailureText = (error: ModuleImportError): string => {
 };
 
 /**
- * A profile code module's `register`. The version is the digest of the module's own text, so an edited module is a new
+ * What a code module exports. The version is the digest of the module's own text, so an edited module is a new
  * import and an edit of the manifest alone is not; the kit counts the versions, and one past the budget is not imported.
  */
-const importRegister = (
+const importModule = (
 	real: string,
 	moduleDigest: string,
 ): Effect.Effect<
-	| { readonly register: ProfileRegister }
+	| { readonly module: object }
 	/** `ran` says how much of the module may have run: all of it, some of it, or none because no import was started. */
 	| { readonly problem: string; readonly ran: "all" | "some" | "none" },
 	never,
@@ -463,32 +487,31 @@ const importRegister = (
 		maxModules: PROFILE_IMPORT_MODULE_LIMIT,
 		timeout: PROFILE_IMPORT_TIMEOUT,
 	}).pipe(
-		Effect.flatMap((module) =>
-			// A module namespace's binding can throw when read (a binding read before it is set).
-			Effect.try({
-				try: () => (module as { readonly default?: unknown }).default,
-				catch: (cause) => ({ threw: `importing the code module threw: ${textOf(cause)}` }),
-			}),
-		),
-		Effect.map((exported) =>
-			typeof exported === "function"
-				? { register: exported as ProfileRegister }
-				: { problem: "the code module has no default export that is a function", ran: "all" as const },
-		),
+		Effect.map((module) => ({ module: module as object })),
 		Effect.catch((error) =>
 			Effect.succeed(
-				"threw" in error
-					? { problem: error.threw, ran: "all" as const }
-					: error._tag === "ModuleImportBudgetError"
-						? { problem: importBudgetText(error.limit), ran: "none" as const }
-						: {
-								problem: importFailureText(error),
-								ran:
-									error.reason === "loadFailed" || error.reason === "timedOut" ? ("some" as const) : ("none" as const),
-							},
+				error._tag === "ModuleImportBudgetError"
+					? { problem: importBudgetText(error.limit), ran: "none" as const }
+					: {
+							problem: importFailureText(error),
+							ran: error.reason === "loadFailed" || error.reason === "timedOut" ? ("some" as const) : ("none" as const),
+						},
 			),
 		),
 	);
+
+/** The `register` a profile's code module exports, or what is wrong with it. */
+const registerOf = (module: object): { readonly register: ProfileRegister } | { readonly problem: string } => {
+	try {
+		// A module namespace's binding can throw when read (a binding read before it is set).
+		const exported = (module as { readonly default?: unknown }).default;
+		return typeof exported === "function"
+			? { register: exported as ProfileRegister }
+			: { problem: "the code module has no default export that is a function" };
+	} catch (cause) {
+		return { problem: `importing the code module threw: ${textOf(cause)}` };
+	}
+};
 
 /**
  * What this process knows of each version of a code module it imported, by real path and digest: `same` when the file still
@@ -509,12 +532,18 @@ const stillHolds = (dir: string, entry: { readonly real: string; readonly text: 
  * Imports the code module and then reads the file again: the import reads it by itself, so a file that was swapped after the
  * read that was judged runs text nobody judged. That cannot be undone, only told, and nothing more of the module is used. What
  * the file held in between is not known: a swap that is taken back before the second read is not seen.
+ *
+ * @internal
  */
-const importChecked = (dir: string, entry: { readonly real: string; readonly text: string }, moduleDigest: string) =>
+export const importChecked = (
+	dir: string,
+	entry: { readonly real: string; readonly text: string },
+	moduleDigest: string,
+) =>
 	Effect.gen(function* () {
 		const version = `${entry.real}\0${moduleDigest}`;
 		if (imported.get(version) === "changed") return { changed: "all" } as const;
-		const answer = yield* importRegister(entry.real, moduleDigest);
+		const answer = yield* importModule(entry.real, moduleDigest);
 		// No import was started, or this version was imported before and is answered from memory.
 		if (("ran" in answer && answer.ran === "none") || imported.get(version) === "same") return answer;
 		if (!(yield* stillHolds(dir, entry))) {
@@ -564,9 +593,12 @@ export const loadTexts = (
 		if (texts.entry !== undefined && scope.code === "run") {
 			const path = yield* Path.Path;
 			const answer = yield* importChecked(path.dirname(texts.manifestReal), texts.entry, moduleDigest);
-			if ("changed" in answer) changed = changedHold(profileNameOf(texts), answer.changed === "all");
-			else if ("problem" in answer) return refuse("profile-unloadable", answer.problem);
-			else register = answer.register;
+			if ("changed" in answer) changed = changedHold(`profile "${profileNameOf(texts)}"`, answer.changed === "all");
+			else {
+				const found = "problem" in answer ? answer : registerOf(answer.module);
+				if ("problem" in found) return refuse("profile-unloadable", found.problem);
+				register = found.register;
+			}
 		}
 		const withheld =
 			changed !== undefined ? "untrusted" : texts.entry !== undefined && scope.code !== "run" ? scope.code : undefined;
@@ -670,7 +702,7 @@ export const profileNameOf = (texts: ProfileTexts): string => {
 };
 
 /** The sha256 of `text`, in hex. */
-const digestOf = (text: string) =>
+export const digestOf = (text: string) =>
 	Digest.Digest.use((digest) => digest.digestHex(Digest.sha256, new TextEncoder().encode(text)));
 
 /** The revision of a profile read from `manifestText` and `moduleText`: their digest, the one a load is cached under. */

@@ -42,13 +42,16 @@ export const trustErrorOf = (error: GrantStoreError): TrustError =>
 	});
 
 /**
- * One profile the grant would cover: the bundle whose config names it, the profile's name, the manifest and module as paths
+ * One piece of code the grant would cover. With `kind` `markdown-rules`, a module of the project's own markdown rules: `name` is
+ * its id, `manifest` and `module` are both the module, and `bundle` is empty, since it is the project's. With `kind` `profile`,
+ * a profile: the bundle whose config names it, the profile's name, the manifest and module as paths
  * relative to the repository (the pins the grant records, `null` for one outside the repository, which cannot be pinned), the
  * digest of what was read and the sizes of the two files.
  *
  * @public
  */
 export interface TrustProfile {
+	readonly kind: "profile" | "markdown-rules";
 	readonly bundle: string;
 	readonly name: string;
 	readonly manifest: string;
@@ -68,6 +71,7 @@ export interface TrustProfile {
 export interface TrustPlan {
 	readonly root: string;
 	readonly profiles: ReadonlyArray<TrustProfile>;
+	/** The profiles and the rule modules left out, with why; `bundle` is empty for a rule module, which `because` names. */
 	readonly skipped: ReadonlyArray<{ readonly bundle: string; readonly because: string }>;
 	readonly owner: number | null;
 	/** Profiles an earlier pinned grant of this root pins that this one does not name: kept unchanged (a grant made from a subdirectory drops none). */
@@ -104,6 +108,10 @@ const CODE_UNSET_BECAUSE = "[profiles] allow_code is not set in the project's co
 /** Why a profile that lies outside the repository is left out of a pinned grant. */
 const OUTSIDE_REPOSITORY_BECAUSE =
 	"the profile lies outside the repository, so it cannot be pinned; only okfit trust --track can grant it";
+
+/** The same for a module of markdown rules. */
+const MODULE_OUTSIDE_BECAUSE =
+	"the module lies outside the repository, so it cannot be pinned; only okfit trust --track can grant it";
 
 /** Why a bundle's profile did not load, from the refusal its sources carry or the finding on its config; `undefined` when none was named. */
 const unloadedBecause = (entry: BundleEntry): string | undefined =>
@@ -187,6 +195,7 @@ export const planTrust = Effect.fn("ProfileGrants.plan")(function* (input: Trust
 			// A bundle's own config names its profile: another user's file is not trusted to name code (`readGoverning` judges it).
 			if (entry.configPath !== undefined) files.add(entry.configPath);
 			profiles.push({
+				kind: "profile",
 				bundle: entry.name,
 				name: untrustedLine(name),
 				// Shown relative to the repository, never as an absolute path (a track grant covers it without pinning it).
@@ -197,6 +206,40 @@ export const planTrust = Effect.fn("ProfileGrants.plan")(function* (input: Trust
 				bytes,
 			});
 		}
+	}
+
+	// The project's own rule modules, pinned as a profile is: by path and digest of the text that was read, which nothing imported.
+	for (const { id, state, held, refusal, source } of set.ruleModules ?? []) {
+		const leave = (because: string) =>
+			skipped.push({ bundle: "", because: `markdown rules "${untrustedLine(id)}": ${because}` });
+		if (state === "unloadable") leave(`the module did not load: ${refusal ?? ""}`);
+		if (held === undefined || source === undefined) continue;
+		if (held.reason !== "ungranted" && held.reason !== "owner") {
+			leave(held.because);
+			continue;
+		}
+		const pin = pinKeyOf(root, source.manifest, path);
+		if (pin === undefined && input.mode === "pinned") {
+			unpinned += 1;
+			leave(MODULE_OUTSIDE_BECAUSE);
+			continue;
+		}
+		const bytes = yield* fs.stat(source.manifest).pipe(
+			Effect.map(({ size }) => Number(size)),
+			Effect.orElseSucceed(() => 0),
+		);
+		files.add(source.manifest);
+		const shown = pin ?? path.relative(root, source.manifest);
+		profiles.push({
+			kind: "markdown-rules",
+			bundle: "",
+			name: untrustedLine(id),
+			manifest: shown,
+			module: shown,
+			pin: pin === undefined ? null : { manifest: pin, module: pin },
+			digest: source.digest,
+			bytes,
+		});
 	}
 
 	// Ownership: every file the grant rests on and the repository's own marker must be the user's, or one other user's, named.
@@ -216,7 +259,7 @@ export const planTrust = Effect.fn("ProfileGrants.plan")(function* (input: Trust
 	if (other !== undefined && !input.foreignOwner) {
 		return yield* new TrustError({
 			reason: "owner",
-			message: `the repository or a file of its profile is owned by another user (uid ${other})${FOREIGN_OWNER_HINT}`,
+			message: `the repository or a file of its code is owned by another user (uid ${other})${FOREIGN_OWNER_HINT}`,
 		});
 	}
 	const sortedProfiles = profiles.toSorted(byManifest);

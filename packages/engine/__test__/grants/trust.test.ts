@@ -9,6 +9,7 @@ import { resolveFound, resolveUnder } from "../utils/grantRun.js";
 import { grantNoneValue, grantPinnedValue, grantsUnreadableValue } from "../utils/grants.js";
 import { entryNamed as named, ownedByAnother, testOwner } from "../utils/owner.js";
 import { PlainPlatform } from "../utils/platform.js";
+import { loadsOf, oneRule, ruleRepo, uniqueKey } from "../utils/ruleModules.js";
 import { entryNamed as bundleNamed, writeTree } from "../utils/set.js";
 
 // What `okfit trust` plans and records, over a real temporary repository and the resolution under no grants.
@@ -393,6 +394,56 @@ describe("planTrust", { timeout: 60_000 }, () => {
 				const read = yield* readGrants(file).pipe(Effect.provide(PlainPlatform));
 				assert.strictEqual(read._tag === "Read" ? read.file.grants[0]?.mode : undefined, "pinned");
 				assert.strictEqual(read._tag === "Read" ? read.file.grants[0]?.profiles.length : undefined, 1);
+			}),
+		),
+	);
+});
+
+describe("a module of markdown rules", { timeout: 60_000 }, () => {
+	it.effect("is planned, listed by path and digest, recorded like a profile, and never imported while it is", () =>
+		withDir("okfit-trust-", (dir) =>
+			Effect.gen(function* () {
+				const key = uniqueKey();
+				const text = oneRule(key, "no-foo");
+				yield* writeTree(dir, ruleRepo(text));
+				const plan = yield* planOver(dir);
+				const [module, ...rest] = plan.profiles;
+				assert.lengthOf(rest, 0);
+				assert.deepInclude(module, {
+					kind: "markdown-rules",
+					bundle: "",
+					name: "house",
+					manifest: "rules/house.js",
+					module: "rules/house.js",
+					pin: { manifest: "rules/house.js", module: "rules/house.js" },
+					bytes: text.length,
+				});
+				assert.include(plan.judged.ownedFiles, join(dir, "rules/house.js"));
+				const file = join(dir, "data", "profile-grants.json");
+				yield* applyTrust(file, plan, "pinned").pipe(Effect.provide(PlainPlatform));
+				const read = yield* readGrants(file).pipe(Effect.provide(PlainPlatform));
+				const pins = read._tag === "Read" ? (read.file.grants[0]?.profiles ?? []) : [];
+				assert.deepStrictEqual(
+					pins.map(({ manifest, digest }) => [manifest, digest]),
+					[["rules/house.js", module?.digest ?? ""]],
+				);
+				assert.strictEqual(loadsOf(key), 0);
+				const seams = { grants: grantPinnedValue(dir, { [pins[0]?.manifest ?? ""]: pins[0]?.digest ?? "" }) };
+				const { set } = yield* resolveUnder(dir, seams);
+				assert.strictEqual(set.ruleModules?.[0]?.state, "loaded");
+			}),
+		),
+	);
+
+	it.effect("that cannot be read is left out, with why", () =>
+		withDir("okfit-trust-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, ruleRepo(""));
+				yield* Effect.promise(() => rm(join(dir, "rules/house.js")));
+				const plan = yield* planOver(dir);
+				assert.lengthOf(plan.profiles, 0);
+				assert.strictEqual(plan.skipped[0]?.bundle, "");
+				assert.include(plan.skipped[0]?.because, 'markdown rules "house": the module did not load');
 			}),
 		),
 	);

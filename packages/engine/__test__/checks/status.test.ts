@@ -257,6 +257,8 @@ describe("the status list", () => {
 			"disabled-by-front-end",
 			"profile-code-disallowed",
 			"checkout-untrusted",
+			"rule-code-disallowed",
+			"rule-code-untrusted",
 		]);
 	});
 

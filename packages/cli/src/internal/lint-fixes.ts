@@ -26,12 +26,16 @@ type RepositoryFixes = NonNullable<JsonLintFixes["outside"]>;
 
 /**
  * Refuses a `--code` that names no lint code and no namespace of one: core's, or one the loaded profile of any of
- * `entries` declares.
+ * `entries` declares, or one of the project's own markdown rules.
  *
  * @internal
  */
-export const checkCodes = (codes: ReadonlyArray<string>, entries: ReadonlyArray<BundleEntry>) => {
-	const unknown = unknownFixCodes(codes, entries);
+export const checkCodes = (
+	codes: ReadonlyArray<string>,
+	entries: ReadonlyArray<BundleEntry>,
+	ruleModules?: BundleSet["ruleModules"],
+) => {
+	const unknown = unknownFixCodes(codes, entries, ruleModules);
 	return unknown.length === 0
 		? Effect.void
 		: Effect.fail(

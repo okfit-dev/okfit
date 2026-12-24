@@ -154,6 +154,7 @@ export const handleDescribeVocabulary = (projectRoot: string, params: DescribeVo
 			config: entry.config,
 			profile: entry.profile,
 			secretsPolicy: entry.secretsPolicy,
+			ruleModules: entry.ruleModules,
 			secrets: Option.getOrUndefined(yield* describeSecrets(entry)),
 		});
 		// Every config file this call read is committed (a rejected one fails the call); a profile whose current text was refused is listed rejected.

@@ -224,6 +224,7 @@ export type {
 export { ProfileRejected, loadProfile } from "./profiles/load.js";
 export type { BuiltinProfile, ProfileResolverShape } from "./profiles/resolver.js";
 export { ProfileResolver } from "./profiles/resolver.js";
+export type { RuleModule } from "./profiles/ruleModule.js";
 export type {
 	BundleConcept,
 	ConceptFilter,

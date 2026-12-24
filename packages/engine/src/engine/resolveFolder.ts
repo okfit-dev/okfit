@@ -493,9 +493,14 @@ export const resolveFolder = (
 						});
 					const config = yield* resolveProjectConfigFrom(resolveInput, project, local);
 					const set = yield* resolveBundleSetWith(config, reader);
-					// One note per manifest, whichever bundles name it; the project's own profile first.
+					// One note per manifest, whichever bundles name it; the project's own profile first, its rule modules last.
 					const noted = new Map<string, ProfileSourceNote>();
-					for (const note of [...config.profileSources, ...set.bundles.flatMap((entry) => entry.profileSources)]) {
+					const rules = (set.ruleModules ?? []).flatMap(({ source }) => (source === undefined ? [] : [source]));
+					for (const note of [
+						...config.profileSources,
+						...set.bundles.flatMap((entry) => entry.profileSources),
+						...rules,
+					]) {
 						if (!noted.has(note.manifest)) noted.set(note.manifest, note);
 					}
 					return { resolved: config, set, reads, profiles: [...noted.values()] } satisfies Made;

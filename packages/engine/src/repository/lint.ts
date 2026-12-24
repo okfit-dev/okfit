@@ -17,6 +17,7 @@ import { BUILTIN_CHECKS } from "../checks/registry.js";
 import { configuredScope, kindOf } from "../checks/severity.js";
 import type { BundleEntry, BundleSet } from "../config/set.js";
 import type { LoadedProfile } from "../profiles/load.js";
+import { missesRules, ruleChecksOf } from "../profiles/ruleModule.js";
 import { insidePrefix } from "../targets/inside.js";
 
 /** The checks that also judge a document of no bundle. */
@@ -34,8 +35,8 @@ const factsOf = (markdown: MarkdownFile, settings: MarkdownSettings): ReadonlyMa
 /** What the time is to a check that must not read it. */
 const EPOCH = DateTime.makeUnsafe(0);
 
-/** The codes a finding of such a check may have. */
-const CODES: ReadonlySet<string> = new Set(CHECKS.flatMap((check) => check.codes));
+/** What of a set judges a text of no bundle. */
+type LinterSet = Pick<BundleSet, "config" | "own" | "ruleModules" | "projectRoot">;
 
 /**
  * Why a text could not be judged: it does not parse as Markdown, or a check failed on it. A report says so, since no
@@ -69,11 +70,15 @@ export type RepositoryLinter = (
  *
  * @public
  */
-export const repositoryLinter = (set: Pick<BundleSet, "config" | "own">): RepositoryLinter =>
-	makeTextLinter(repositoryRules(set)).lint;
+export const repositoryLinter = (
+	set: Pick<BundleSet, "config" | "own" | "ruleModules" | "projectRoot">,
+): RepositoryLinter => makeTextLinter(repositoryRules(set)).lint;
 
-const repositoryRules = ({ config, own }: Pick<BundleSet, "config" | "own">): TextRules => ({
+const repositoryRules = ({ config, own, ruleModules, projectRoot }: LinterSet): TextRules => ({
 	config,
+	ruleModules,
+	projectRoot,
+	prefix: "",
 	profile: Option.flatMap(own, ({ profile }) => profile),
 	at: (file) => ({ path: file, kind: "file" }),
 });
@@ -83,6 +88,10 @@ interface TextRules {
 	readonly config: OkfitConfig;
 	readonly profile: Option.Option<LoadedProfile>;
 	readonly at: (file: string, text: string) => FileSubject;
+	readonly ruleModules: BundleSet["ruleModules"];
+	readonly projectRoot: string;
+	/** What the path of a text takes in front to be relative to `projectRoot`. */
+	readonly prefix: string;
 }
 
 /** Judges a Markdown text that need be no file: what {@link textLinter} answers. @public */
@@ -100,15 +109,18 @@ export interface TextLinter {
  * @public
  */
 export const textLinter = (
-	set: Pick<BundleSet, "config" | "own">,
+	set: Pick<BundleSet, "config" | "own" | "ruleModules" | "projectRoot">,
 	path: Path.Path,
-	entry?: Pick<BundleEntry, "config" | "profile" | "projectRoot" | "root">,
+	entry?: Pick<BundleEntry, "config" | "profile" | "projectRoot" | "root" | "ruleModules">,
 ): TextLinter => {
 	if (entry === undefined) return makeTextLinter(repositoryRules(set));
 	const prefix = insidePrefix(path, entry.projectRoot, entry.root) ?? "";
 	return makeTextLinter({
 		config: entry.config,
 		profile: entry.profile,
+		ruleModules: entry.ruleModules,
+		projectRoot: entry.projectRoot,
+		prefix,
 		at: (file, text) => ({
 			path: `${prefix}${file}`,
 			kind: kindOf(file, Bundle.parseFile(file, text).concept !== undefined),
@@ -118,6 +130,8 @@ export const textLinter = (
 
 const makeTextLinter = (rules: TextRules): TextLinter => {
 	const { config } = rules;
+	const checks = [...CHECKS, ...ruleChecksOf(rules.ruleModules, rules.projectRoot, rules.prefix)];
+	const codes = new Set(checks.flatMap((check) => check.codes));
 	const manifest = Option.getOrUndefined(rules.profile)?.manifest;
 	const scopes = new Map<string, ScopedSeverity | undefined>();
 	const levelAt = (code: string, at: FileSubject) => {
@@ -129,6 +143,7 @@ const makeTextLinter = (rules: TextRules): TextLinter => {
 	const known = new Set<string>([
 		...LintCode.literals,
 		...CoreChecks.markdown.codes,
+		...codes,
 		...Object.keys(manifest?.codes ?? {}).map((name) => Profile.qualify(manifest?.profile.name ?? "", name)),
 	]);
 	const leveled = (found: ReadonlyArray<Diagnostic>, at: FileSubject): ReadonlyArray<Diagnostic> =>
@@ -146,7 +161,7 @@ const makeTextLinter = (rules: TextRules): TextLinter => {
 			const at = rules.at(file, text);
 			const facts = factsOf({ text, document }, markdownSettingsAt(settings, at));
 			const found: Array<Diagnostic> = [];
-			for (const check of CHECKS) {
+			for (const check of checks) {
 				const off = new Set(check.codes.filter((code) => levelAt(code, at) === "off"));
 				if (off.size === check.codes.length) continue;
 				const values = Object.fromEntries(Object.entries(check.reads).map(([name, key]) => [name, facts.get(key)]));
@@ -166,8 +181,9 @@ const makeTextLinter = (rules: TextRules): TextLinter => {
 				codes: known,
 				isOff: (code) => levelAt(code, at) === "off",
 				// A code of a check that never runs here is not one a comment was written for in vain.
-				isSettled: (code) => CODES.has(code),
+				isSettled: (code) => codes.has(code),
 				profileMissing: manifest === undefined && config.bundle?.profile !== "none",
+				rulesMissing: missesRules(rules.ruleModules),
 			});
 			return placed([
 				...own.filter((entry) => !suppressed.has(entry)),
@@ -192,7 +208,7 @@ const makeTextLinter = (rules: TextRules): TextLinter => {
 			),
 		rulesOn: (file, text) => {
 			const at = rules.at(file, text);
-			return [...CODES].filter((code) => levelAt(code, at) !== "off").length;
+			return [...codes].filter((code) => levelAt(code, at) !== "off").length;
 		},
 	};
 };

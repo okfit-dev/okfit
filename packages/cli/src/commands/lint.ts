@@ -144,7 +144,7 @@ export const lintCommand = Command.make(
 				};
 				const { resolved, set } = yield* resolveFolderSet(engine, folder, { now, tier });
 				const project = yield* selectSet(resolved, set, { bundle: input.bundle, cwd, noLocal: input.noLocal });
-				yield* checkCodes(input.code, project.selected);
+				yield* checkCodes(input.code, project.selected, project.set.ruleModules);
 				if (input.verbose) yield* printSources(set);
 				const ask = yield* asked(project);
 				const run = ask.only

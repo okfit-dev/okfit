@@ -114,7 +114,7 @@ describe("the profile-code grant action", () => {
 
 	it("offers the action for a held diagnostic, carrying the allow-listed key and the folder, never the command text", () => {
 		const [action] = provide(diagnostic("okfit trust"));
-		expect(action?.title).toBe("Review and allow this repository's okfit profile code in a terminal...");
+		expect(action?.title).toBe("Review and allow this repository's okfit code in a terminal...");
 		expect(action?.command).toMatchObject({ command: GRANT_COMMAND_ID });
 		expect(action?.command?.arguments).toEqual(["trust", "file:///work/repo"]);
 	});

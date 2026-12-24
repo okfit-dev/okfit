@@ -6,6 +6,7 @@ const plan: TrustPlan = {
 	root: "/work/repo",
 	profiles: [
 		{
+			kind: "profile",
 			bundle: "okf",
 			name: "acme",
 			manifest: "prof/okfit-profile.toml",
@@ -37,12 +38,41 @@ describe("trustPlanLines, pinned", () => {
 	});
 });
 
+describe("trustPlanLines, a module of markdown rules", () => {
+	const own = {
+		kind: "markdown-rules",
+		bundle: "",
+		name: "house",
+		manifest: "rules/house.js",
+		module: "rules/house.js",
+		pin: { manifest: "rules/house.js", module: "rules/house.js" },
+		digest: "b".repeat(64),
+		bytes: 40,
+	} as const;
+
+	it("shows its one file and its digest, and never calls it a profile", () => {
+		const lines = trustPlanLines({ ...plan, profiles: [own] }, "pinned").join("\n");
+		assert.include(lines, 'markdown rules "house" (the project\'s): 40 bytes of code');
+		assert.include(lines, "code module: rules/house.js");
+		assert.include(lines, "bbbbbbbb");
+		assert.notInclude(lines, 'profile "house"');
+	});
+
+	it("names no bundle when it is left out", () => {
+		const lines = trustPlanLines(
+			{ ...plan, profiles: [], skipped: [{ bundle: "", because: 'markdown rules "house": why' }] },
+			"pinned",
+		).join("\n");
+		assert.include(lines, 'left out: markdown rules "house": why');
+	});
+});
+
 const text = (doc: ReturnType<typeof humanTrustDoc>): string => JSON.stringify(doc);
 
 describe("humanTrustDoc, nothing to grant", () => {
 	it("says no profile needs a grant only when none was left out", () => {
 		const doc = humanTrustDoc({ action: "nothing", plan: { ...plan, profiles: [] }, mode: "pinned" });
-		assert.include(text(doc), "no profile of /work/repo needs a grant");
+		assert.include(text(doc), "no profile or rule module of /work/repo needs a grant");
 	});
 
 	it("lists what was left out and does not say none needs a grant when one did not load", () => {
@@ -56,7 +86,7 @@ describe("humanTrustDoc, nothing to grant", () => {
 			mode: "pinned",
 		});
 		assert.notInclude(text(doc), "needs a grant");
-		assert.include(text(doc), "nothing can be granted in /work/repo: the profiles found there are left out, below");
+		assert.include(text(doc), "nothing can be granted in /work/repo: what was found there is left out, below");
 		assert.include(text(doc), "left out (bundle okf): the profile did not load: manifest-invalid");
 	});
 });
@@ -67,7 +97,7 @@ describe("trustPlanLines, track", () => {
 		assert.include(mode, "mode: track");
 		assert.include(
 			mode,
-			"covers every profile under /work/repo now and later, whatever its code becomes, and nothing is checked again",
+			"covers every profile and rule module under /work/repo now and later, whatever its code becomes, and nothing is checked again",
 		);
 	});
 });

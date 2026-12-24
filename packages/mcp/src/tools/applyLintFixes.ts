@@ -186,7 +186,7 @@ export const handleApplyLintFixes = (
 			const entry: BundleEntry | undefined = chosen;
 			const own = entry === undefined || ownNameOf(set) === entry.name;
 			const judging = entry === undefined ? Option.toArray(set.own) : [entry];
-			const unknown = unknownFixCodes(params.codes ?? [], judging);
+			const unknown = unknownFixCodes(params.codes ?? [], judging, own ? set.ruleModules : undefined);
 			if (unknown.length > 0) {
 				return yield* ToolRefusal.refuse(`No lint code or namespace is named ${echoed(unknown)}. No file was written`, {
 					hint: 'A code is written as validate_bundle or lint_text prints it, a namespace as "markdown".',

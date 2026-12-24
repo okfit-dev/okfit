@@ -40,6 +40,7 @@ import type { BundleInputs } from "../engine/events.js";
 import { identical } from "../engine/same.js";
 import { fileOfKey, memberKey, rootOfKey } from "../facts/keys.js";
 import { scrubText, scrubbedFailureText } from "../failureText.js";
+import { missesRules, ruleChecksOf, rulesInForce, sameRules } from "../profiles/ruleModule.js";
 import { plainLine } from "../render/plainLine.js";
 import type { Secrets, SecretsStatus } from "../secrets/scanner.js";
 import type { RevalidateTier } from "../session/tier.js";
@@ -576,9 +577,35 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 	const builtinChecks: ReadonlySet<AnyCheck> = new Set(env.checks);
 	/** One registry per list of profile checks (a profile's list is a constant), validated when it is first seen. */
 	const registries = new WeakMap<ReadonlyArray<AnyCheck>, RootChecks>();
+	/** The registry of each root whose project has markdown rules of its own, for the modules and the profile it was made from. */
+	const withRules = new Map<
+		string,
+		{
+			readonly own: ReadonlyArray<AnyCheck>;
+			readonly modules: BundleInputs["ruleModules"];
+			readonly prefix: string;
+			readonly made: RootChecks;
+		}
+	>();
 	const checksOf = (root: string): RootChecks => {
 		const inputs = facts.current(env.inputsOf(root));
 		const own = Option.isSome(inputs) ? profileChecksOf(inputs.value.profile) : [];
+		if (Option.isSome(inputs) && rulesInForce(inputs.value.ruleModules).length > 0) {
+			const { projectRoot, ruleModules: modules } = inputs.value;
+			const prefix = prefixOf(projectRoot, root);
+			const held = withRules.get(root);
+			// A check is what a stored result is kept under, so one whose rules are the same stays the same.
+			if (held?.own === own && held.prefix === prefix && sameRules(held.modules, modules)) return held.made;
+			const all = [
+				...env.checks,
+				...withoutDisabled([...own, ...ruleChecksOf(modules, projectRoot, prefix)], env.disabledChecks),
+			];
+			validateRegistry(all);
+			const made = rootChecks(all);
+			withRules.set(root, { own, modules, prefix, made });
+			return made;
+		}
+		withRules.delete(root);
 		if (own.length === 0) return builtin;
 		const held = registries.get(own);
 		if (held !== undefined) return held;
@@ -1558,6 +1585,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		const codes = new Set<string>([
 			...LintCode.literals,
 			...CoreChecks.markdown.codes,
+			...rulesInForce(inputs?.ruleModules).flatMap(({ rules }) => rules.map(({ code }) => code)),
 			...(manifest === undefined
 				? []
 				: Object.keys(manifest.codes ?? {}).map((local) => Profile.qualify(manifest.profile.name, local))),
@@ -1580,6 +1608,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 				return !moved(file, code) && rc.all.every((check) => !check.codes.includes(code) || isJudged(check));
 			},
 			profileMissing: manifest === undefined && named !== undefined && named !== "none",
+			rulesMissing: missesRules(inputs?.ruleModules),
 		});
 	};
 
@@ -1789,6 +1818,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			outsideHeld?.release(root);
 			env.secrets?.release(root);
 			references.remove(root);
+			withRules.delete(root);
 			for (const check of registry)
 				for (const code of configurableCodesOf(check)) severities.remove(severityKey(root, code));
 		},

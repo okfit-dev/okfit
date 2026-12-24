@@ -6,6 +6,7 @@ import type { ResolveProjectConfigInput, ResolvedProjectConfig } from "../config
 import type { BundleEntry, BundleSet, BundleSetConfigError } from "../config/set.js";
 import type { ConfigMalformedError, ConfigPathNotFoundError } from "../errors.js";
 import type { LoadedProfile } from "../profiles/load.js";
+import type { RuleModule } from "../profiles/ruleModule.js";
 import type { RenderedDiagnostic } from "../render/sort.js";
 import type { SecretsPolicy } from "../secrets/policy.js";
 import type { DiagnosticsByFile } from "../session/diff.js";
@@ -47,6 +48,8 @@ export interface BundleInputs {
 	 * own bundle: its own config is then the only one.
 	 */
 	readonly secretsPolicy?: SecretsPolicy | undefined;
+	/** The modules of the project's own markdown rules that judge the bundle (`BundleEntry.ruleModules`). Omit for none. */
+	readonly ruleModules?: ReadonlyArray<RuleModule> | undefined;
 	/**
 	 * How many findings of the bundle's own entry (`config-misplaced-key`) the caller adds to `report.lint` once the run
 	 * is over. The run does not hold them, so the bundle's `Validate.run` span counts them here, and its

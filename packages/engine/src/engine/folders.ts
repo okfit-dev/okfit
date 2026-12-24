@@ -343,6 +343,7 @@ export const makeFolders = (env: FoldersEnv): FoldersShape => {
 		migrationTarget: env.migrationTarget,
 		checkout: entry.checkout,
 		secretsPolicy: entry.secretsPolicy,
+		ruleModules: entry.ruleModules,
 		entryIssues: entry.issues.length,
 	});
 
@@ -556,7 +557,7 @@ export const makeFolders = (env: FoldersEnv): FoldersShape => {
 					? Option.none<Rejection>()
 					: Option.some<Rejection>({
 							path: manifest,
-							role: "profile",
+							role: note.role ?? "profile",
 							text: "",
 							message: note.refusal,
 							location: Option.none(),
