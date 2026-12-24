@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T00:22:20Z
+  at: 2026-12-24T01:35:58Z
 tags:
   - architecture
 verified:
@@ -79,7 +79,7 @@ verified:
     at: 2026-12-23T22:36:54Z
 x-okfit-integrity:
   generated:
-    body: a6b9ff4502a8a80d
+    body: 40dd1829de88acb9
   verified:
     by: human:spencer
     at: 2026-12-23T22:36:54Z
@@ -842,8 +842,11 @@ files, by the `markdown/*` rules ([the repository scope](../decisions/repository
   They count toward the exit code. stderr says how many files were linted.
 - A file over 1 MiB, or one that cannot be read or parsed, is named on stderr as not linted; the exit code does not change.
 - A target may be the path or a glob of such a file. When every target is one, no bundle is run. `--bundle` leaves the files out.
-- A list of files that git or the walk cannot give is an error, exit `3`.
-- `--fix` writes them too, confined to the project root, and never a file the config does not name.
+- A target may begin with `./`, and may spell a file in another case or Unicode form when the disk finds the file by it. A target that is in no bundle and is not one of these files is a usage error that names `[markdown] files`, exit `64`.
+- A list of files that git or the walk cannot give is an error, exit `3`. So are globs that cannot be compiled together.
+- When git ignores the project's own directory there are no files, and stderr says so.
+- `--fix` writes them too, confined to the project root, and never a file the config does not name. When a write fails the run still reports what is there and exits `3`; JSON has the failure in `lint_fixes.outside.failed`.
+- They are not checked for secrets. `--require-secrets` with only these files in the run is a usage error, exit `64`; with a bundle too, stderr says they were not checked.
 
 ### okfit lint --fix
 
@@ -864,7 +867,7 @@ then reports what remains and exits with the code of what remains. Only safe fix
 - Over several bundles it acts on
   [every writable one](../decisions/cli-acts-on-every-writable-bundle.md): a read-only bundle gets a note on stderr, and one whose
   write fails is reported there and sets the exit code while the others go on. A read-only bundle named with `--bundle` is exit
-  `64`, except for a dry run. A write that fails exits `3` and names the files already written; nothing is rolled back.
+  `64`, except for a dry run. A write that fails exits `3` and names the files already written (the first three and how many, in the message); nothing is rolled back.
 - `validate --fix` is the OKF migration and nothing else.
 
 ### Secrets that were not checked
@@ -1669,7 +1672,7 @@ it has `lint_fixes`: `dry_run`, and `bundles`, one entry per bundle the run cove
 (`path`, `codes`), `refused` (`file`, `codes`, `reason`), `drifts`, `settled` (`false` when a file in `refused` is one whose fixes keep changing each other), and `failed` (`message`, `exit_code`, `written`) or
 `skipped: "read-only"` when it was not fixed. When the run covered [Markdown outside the bundles](#markdown-outside-the-bundles) it
 has `outside` (`files`, how many were linted, and `unread`, each with `file` and `reason`), their findings carry no `bundle`, and
-`lint_fixes.outside` holds `applied`, `refused` and `settled`. `okfit graph
+`lint_fixes.outside` holds `applied`, `refused`, `settled` and, when a write failed, `failed`. `okfit graph
 --format json` prints a distinct `GraphEnvelope` with `schema`,
 `okfit_version`, `engine_version`, `producer`, `distribution`,
 `okf_version`, `root`, `profile`, `summary` (`nodes`, `edges`), `nodes`,

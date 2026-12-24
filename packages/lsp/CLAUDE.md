@@ -27,7 +27,8 @@ src/
                      import them from their src/ paths
   internal/
     paths.ts       -- isUnder(root, path): whether path is root itself or
-                      under it; respellUnder; isConfigFileName(path): whether
+                      under it; holdingRoot and respellUnder: the spelling of a
+                      bundle's root that holds a path; isConfigFileName(path): whether
                       a path is named like a config file okfit reads
                       (`okfit.toml`, `.okfit.toml` and their `.local`
                       overlays). Shared by session/registry.ts,

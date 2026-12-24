@@ -25,10 +25,10 @@ sources:
     title: The ticket for the text.
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T23:54:21Z
+  at: 2026-12-24T01:35:58Z
 x-okfit-integrity:
   generated:
-    body: dc448af92a594d19
+    body: 7db2f419d1adeb69
 ---
 
 # Markdown outside the bundles is linted only where the project's config asks
@@ -52,6 +52,10 @@ bundle root, in a declared checkout, in `.git` or in `node_modules`. In a reposi
 but not ignored. Elsewhere a walk does, entering only a directory a glob can match and stopping with a failure at a depth cap.
 No link is followed or listed. A listing that fails ends the run with exit `3`: a shorter list would read as a clean report.
 
+The walk is also what a project gets when git is not installed and no `.git` is above it. It enters neither a directory that one glob of `exclude` leaves out whole nor another repository. With a `.git` above, a missing git is a failure, since what is ignored cannot be known. Globs that cannot be compiled together are a failure too. A project directory that git ignores gives no file, and the report says that this is why.
+
+A bundle's root is known on disk by its own spelling as well as the config's, so on a disk that ignores case `path = "KB"` still holds the files of `kb`, and a read-only one is never written.
+
 **Every such file is of kind `file`,** an `index.md` included, so `[overrides.<id>] kinds = ["file"]` sets levels and rule
 settings for all of them. The levels are the project's config's.
 
@@ -66,16 +70,22 @@ heading of their own after the bundles, and in JSON without a `bundle`, with an 
 read and which could not be. A file that is over 1 MiB, unreadable or unparsable is named and does not change the exit code.
 A target may be a path or a glob of such files; when all are, no bundle is run. `--bundle` leaves the scope out.
 
+**`--require-secrets` never passes for these files.** It asks that everything was checked for secrets, and they are not. With only such files in the run it is a usage error, before anything is written. Beside a bundle, stderr says that they were not checked.
+
 **`--fix` writes them with [the one writer](fixes-on-diagnostics.md),** confined to the project root instead of a bundle's, with the same
 refusals. A file outside the scope is never written.
+
+A file that is gone by its write is refused and the rest go on. A write that fails comes after the bundles were written, so the run still reports, carries the failure in `lint_fixes.outside.failed` and exits `3`.
 
 **The language server judges open documents only,** as a keystroke changes them. It asks which files are in the scope on
 open, on save, on a watched change and when a folder's set is resolved, never on a keystroke. A Markdown file outside the bundles and the scope still gets nothing.
 
+Of several workspace folders over a file, the bundle of any wins, then the nearest project whose scope takes the file in. A document that comes into a bundle, or leaves one, has the findings of its new place without an edit. A buffer over the size the command line reads is left alone, as the file would be. The VS Code client attaches to `.mdx` and `.markdown` files by name, since an editor may give them another language.
+
 **`lint_text` takes a text and gives findings.** `path` says which file it is meant for and picks the rules; it is never read. The
 text has a size limit, as has the number of findings. The answer says how many rules are on, since no finding from no rule is
 no news. A message can quote the text, so when the text holds a secret the messages come from a run over the text with the secret
-crossed out. The path need not be in the scope: asking for a text is asking for it to be judged.
+crossed out, and none is quoted when the scanner still finds one in that text. The path has a length limit, and may not hold a `..` between slashes or backslashes. The path need not be in the scope: asking for a text is asking for it to be judged.
 
 ## Alternatives rejected
 

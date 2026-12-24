@@ -22,6 +22,7 @@
 * Updated okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale
 * Updated okfit config file schema
 * Updated okfit-mcp — MCP tool and resource contract
+* Updated VS Code Extension
 
 ## 2026-12-23
 

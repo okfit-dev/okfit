@@ -10,10 +10,10 @@ tags:
   - release
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T18:06:58Z
+  at: 2026-12-24T01:35:58Z
 x-okfit-integrity:
   generated:
-    body: 1cd087986a212b90
+    body: 94130e28d693f87a
 ---
 
 # VS Code Extension
@@ -86,6 +86,7 @@ methods).
   (`okfit.local.toml` and its two other spellings): `client.ts` watches it too, so
   the language server reloads when it changes, but it is not an activation event,
   since a project with only a local file has no config to activate on.
+  `MARKDOWN_GLOB` names `.md`, `.markdown` and `.mdx` files: the client attaches to and watches them by name, because an editor may give the last two another language. The server says nothing of one that no config takes in.
 - `src/resolve-server.ts` -- `resolveServer`: the pure, priority-ordered
   candidate-list builder plus the bundled launch's own host-Node check
   (Server resolution below).
@@ -337,7 +338,7 @@ free it.
   tree and status item; an older server that does not advertise it falls
   back to the refresh-only behaviour (`vscode/src/commands.ts`'s
   `useCommand("okfit.validateBundle", ...)`). The client also watches
-  every markdown file and the okfit config glob
+  every markdown file (`.md`, `.markdown`, `.mdx`) and the okfit config glob
   (`vscode/src/client.ts`'s `synchronize.fileEvents`) and forwards both as
   `didChangeWatchedFiles`, so the server already revalidates on document
   changes and on markdown/config changes made outside an editor. Pull

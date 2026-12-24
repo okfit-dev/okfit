@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T00:22:20Z
+  at: 2026-12-24T01:35:58Z
 x-okfit-integrity:
   generated:
-    body: cd0cb21f87056c1c
+    body: 028b55eb7bbd166a
   verified:
     by: human:spencer
     at: 2026-12-23T07:54:14Z
@@ -219,6 +219,8 @@ end by a pty suite (`__test__/e2e/pty.e2e.test.ts`, helper
 `internal/repository.ts` gives `okfit lint` the files of [the repository scope](../decisions/repository-scope.md): it splits the targets
 between them and the bundles, asks the engine for the findings and prints them after the bundles'. `internal/lint-fixes.ts` writes
 their fixes.
+
+A target is matched as the disk would find it (`./`, another case, another Unicode form). A failed write there is reported beside the bundles' result, not instead of it.
 
 ## Config discovery and exit codes
 

@@ -7,10 +7,10 @@ resource: ../../packages/mcp
 x-okfit-kind: package
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T23:37:37Z
+  at: 2026-12-24T01:35:58Z
 x-okfit-integrity:
   generated:
-    body: 27ef56941ee932f1
+    body: 3ba317473f9c6f08
   verified:
     by: human:spencer
     at: 2026-12-23T20:32:26Z
@@ -34,7 +34,7 @@ resolved profile's `docs_presets`, the `checks` that profile runs with their sta
 `generated-at-drift` lint's fallback tier (a concept with no recorded
 `x-okfit-integrity.generated.body` or a legacy `generated.body_sha256`), `validate_bundle` still spawns read-only `git
 log`/`git show` through its `Git`/`GitHistory` dependencies — the server's
-read-only promise of the seven read tools stands, since a read is not a write. For a
+read-only promise of the read tools stands, since a read is not a write. For a
 migrated concept the same lint now runs as pure content comparison
 through `Digest.Digest`, also part of `validate_bundle`'s platform services,
 with no git call at all — see [Every okfit digest lives in one integrity

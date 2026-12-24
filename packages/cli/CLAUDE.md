@@ -235,7 +235,7 @@ src/
                                       line, `escape: "invisible"`): a bidi, zero-width or other invisible character in a path, title or
                                       config value is written as `\uXXXX`, and parses back to the same value
     repository.ts                 -- askRepository, printRepository: the Markdown files outside every bundle that `lint` covers
-                                      (`okf/decisions/repository-scope.md`): which targets are theirs, their findings, their text
+                                      (`okf/decisions/repository-scope.md`): which targets are theirs, their findings, their text; namingScope: the refusal of a target that is in neither
     lint-fixes.ts                 -- fixOutside: the same `--fix` over the files outside the bundles; fixLint: `lint --fix` over one bundle or a set (the engine's `applyFixes` per bundle, the text, the `lint_fixes` data); checkCodes: the `--code` refusal
     print-set.ts                  -- printSetText: validate/lint text over a set (a heading per bundle, the set's own
                                       findings under `project`, one line per not-mounted bundle); one bundle prints as before

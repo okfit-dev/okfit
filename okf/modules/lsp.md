@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T23:37:37Z
+  at: 2026-12-24T01:35:58Z
 x-okfit-integrity:
   generated:
-    body: 1ca8355c03fc8467
+    body: a783a300c42540e4
 ---
 
 # LSP
@@ -451,7 +451,7 @@ seam](../decisions/lsp-reference-transport.md).
   publishes nothing.
 - An open document of [the repository scope](../decisions/repository-scope.md) publishes the `markdown/*` findings of its buffer
   (`session/repository.ts`) and `[]` when it is closed or leaves the scope; it has the fix and suppress actions too. The scope is asked for on open,
-  on save, on a watched change and when a folder resolves, never on a keystroke.
+  on save, on a watched change and when a folder resolves, never on a keystroke. Every workspace folder over the path is asked, the nearest first. A change of a folder or its set places the open documents again, and a buffer past `isRepositoryFileTooLarge` gets nothing.
 - A non-`file:` URI, and any other document outside every discovered bundle
   root, is ignored; a folder added later serves the next event for it.
 - Notification work runs on one queue drained by a single fiber, in

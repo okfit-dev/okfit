@@ -2,17 +2,18 @@ import type { GitCommandError } from "@effected/git";
 import { Git } from "@effected/git";
 import type { GlobPatternError } from "@effected/glob";
 import { GlobPattern, GlobSet } from "@effected/glob";
-import { Walker, descend } from "@effected/walker";
+import { descend } from "@effected/walker";
 import type { OkfitConfig } from "@okfit/core";
 import { Effect, FileSystem, Option, Path, Result, Runtime, Schema } from "effect";
 import type { BundleSet } from "../config/set.js";
+import { repositoryAbove } from "../config/workingRepository.js";
 import { classifyLink } from "../confinement.js";
 import { describeFailure } from "../failureText.js";
 import { heldBy, realOrAbsent, withinRoot } from "../validate/repository.js";
 
 /**
  * The Markdown files outside every bundle could not be listed: git answered with an error, or the walk of a project that
- * has no repository reached its depth cap. Never a shorter list, which would read as a clean report.
+ * has no repository reached its depth cap, or its globs cannot be compiled together. Never a shorter list, which would read as a clean report.
  *
  * @public
  */
@@ -126,13 +127,12 @@ const isIgnored = (root: string) =>
 
 /** Whether git is missing on this machine and no repository holds `root`, so there is nothing it could have said. */
 const isWithoutGit = (root: string, error: GitCommandError) =>
-	Effect.gen(function* () {
-		if (error.kind !== "failed" || error.exitCode !== undefined) return false;
-		const fs = yield* FileSystem.FileSystem;
-		const path = yield* Path.Path;
-		const chain = yield* Walker.ascendToMarker(root, [".git"]);
-		return !(yield* fs.exists(path.join(chain.at(-1) ?? root, ".git")));
-	}).pipe(Effect.orElseSucceed(() => false));
+	error.kind !== "failed" || error.exitCode !== undefined
+		? Effect.succeed(false)
+		: repositoryAbove(root).pipe(
+				Effect.map((above) => above === undefined),
+				Effect.orElseSucceed(() => false),
+			);
 
 /**
  * The files under `root` the globs match, by a walk that enters neither {@link PRUNED} nor a directory `isLeftOut` names,

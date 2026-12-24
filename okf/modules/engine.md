@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T00:22:20Z
+  at: 2026-12-24T01:35:58Z
 x-okfit-integrity:
   generated:
-    body: 64c7479f718ccc63
+    body: c53022189e9a7321
   verified:
     by: human:spencer
     at: 2026-12-23T22:36:54Z
@@ -461,6 +461,8 @@ the evaluator: `repositoryLinter` judges a text as a file outside the bundles, a
 bundle. Both run core's `documents: "all"` checks over the text with no graph, disk or git. `repository/run.ts` (`lintRepository`)
 reads the files, each confined to the project root, and `repository/fix.ts` (`fixRepository`) plans with `planFixes` and writes with
 the bundles' writer.
+
+The walk serves a project that no repository holds, also when git is not installed, and enters no excluded directory and no other repository. Globs that cannot be compiled together fail the listing. `BundleEntry.spelledRoot` and `CheckoutEntry.spelledPath` hold the disk's own spelling of a root that the config spells in another case, and every test of what a bundle holds reads them. `writeFixes` reads and writes at most eight files at once, keeps the plan's order in its report, refuses a file that is gone and starts no write after one that failed.
 
 ## Unknown status and `superseded_by` in the engine
 
