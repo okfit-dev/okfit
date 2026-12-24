@@ -33,6 +33,8 @@
 * Updated An unknown status is not current knowledge
 * Updated Exit codes are a fixed six-value total order
 * Updated stale --verify rolls stale_after forward, and plain verify never does
+* Updated An @okfit/lsp language server and a VS Code extension over the shared engine
+* Updated Workspace
 
 ## 2026-12-23
 

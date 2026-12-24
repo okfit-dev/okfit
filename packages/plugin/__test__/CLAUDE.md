@@ -10,7 +10,7 @@ __test__/
   utils/              # Shared mocks, helpers, and type utilities for unit tests
   fixtures/           # Static test data and fixture files for unit tests
   *.test.ts           # Unit tests (testTiers.test.ts and testBuilds.test.ts pin the root
-                      # lib/scripts/test-tiers.ts and test-builds.ts; builtSiblings.test.ts
+                      # lib/scripts/test-tiers.ts and test-builds.ts; lintMarkdown.test.ts holds what lib/lint-md.mjs skips; builtSiblings.test.ts
                       # pins lib/test/built-siblings.mjs against a fake repository;
                       # builtSiblings.e2e.test.ts, also at this level, runs the same hook
                       # against the real @okfit/core and @okfit/profiles builds)
