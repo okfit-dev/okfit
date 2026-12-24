@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T23:37:37Z
+  at: 2026-12-24T19:23:53Z
 x-okfit-integrity:
   generated:
-    body: 4152cc2bf6ac2ce4
+    body: bc78508d54a6ba5d
   verified:
     by: human:spencer
     at: 2026-12-24T02:21:58Z
@@ -172,7 +172,7 @@ Settle reaches the agent three ways, all through `okfit bundles settle` and none
 printing text the knowledge repository controls. Session start runs it (a
 foreground run for source `startup`, `--remote-only` for every other source, under
 an 8-second bound) and adds one fixed-text line per checkout that needs the agent
-or whose pull request landed or was withdrawn.
+or whose pull request landed or was withdrawn, and names the backups that run kept.
 The `Stop` reminder, which stays off the network, also names an entry settle marked
 `needs-resolution` whose conflicted paths no longer hold more marker lines than
 their baseline (resolved, not yet submitted) and an unfinished checkout move. The
@@ -182,7 +182,7 @@ record holds an entry or a retired commit and prints one fixed-text line per cha
 of state (a repair, a needed resolution, a failure, a wait for review, or work for a foreground run). The bundled script never runs git; its launcher runs `git rev-parse
 --show-toplevel` once at start, only when `CLAUDE_PROJECT_DIR` is unset. The
 `okf-finalize` skill says what to do with a `needs-resolution` or `needs-foreground`
-outcome. Every line for an entry whose next step is a drop advises it as the user's
+outcome, and that `--confirm-removed` needs the user's answer first. Every line for an entry whose next step is a drop advises it as the user's
 call and never orders it, in the hook, the monitor and the `Stop` reminder alike. See [the settle Decision](../decisions/bundles-settle-flow.md).
 
 ## Distribution, MCP and LSP

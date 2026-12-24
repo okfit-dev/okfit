@@ -43,6 +43,7 @@
 * Updated A PreToolUse guard denies agent writes into a read-only checkout, from a bundled Node script that caches the CLI's answer
 * Updated Access is read or read-write, and okfit's own writers refuse a read-only bundle
 * Updated Agent plugin hooks contract
+* Updated okfit bundles submit carries a checkout's edits to its knowledge repository by the flow it declares, one pull request in flight per checkout
 
 ## 2026-12-23
 

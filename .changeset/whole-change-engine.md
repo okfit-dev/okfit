@@ -1,0 +1,17 @@
+---
+"@okfit/engine": minor
+---
+
+## Breaking Changes
+
+* An update of a marked pull request is refused as `change-incomplete` when the checkout lacks a part of what the pull request changes. Nothing is pushed. The same update used to go out and take that part out of the pull request without a word.
+* `InFlightFile` gains an optional `carried`, `SettleOutcome` gains `Restored`, `SubmitRefusalCode` gains `change-incomplete`, and `SettleDropRefusalCode` gains `restore-needs-foreground` and `restore-needs-one-checkout`.
+
+## Features
+
+* `SettleOptions.restore` puts back into the working files what a marked pull request changes and they lack. It keeps every edit already there.
+* `SubmitOptions.confirmRemoved` lets the listed changes leave the pull request. `Updated.removed` names every file it happened to.
+
+## Bug Fixes
+
+* A checkout move that is stopped between its switch and the edits it puts back is finished by the next foreground settle or submit, which reports the files as `putBack`. The edits used to stay in a backup file only.

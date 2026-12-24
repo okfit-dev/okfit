@@ -37,11 +37,11 @@ sources:
     title: The consumer trailer only for a public consumer, and submit carrying only files under bundle roots.
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T13:47:22Z
+  at: 2026-12-24T19:23:53Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 43df2877241aaa63
+    body: 37d55916e0292c7c
   verified:
     by: human:spencer
     at: 2026-12-23T07:54:14Z
@@ -197,7 +197,7 @@ These are the settled calls.
   pull request number, local commit, paths, the time, the commit okfit pushed, a
   state (`open` or `needs-resolution`), the reason and conflicted paths of a mark,
   and the repair, re-request and rejection counts; beside the entries it lists the
-  conflicted paths and the retired local commits. A version 1 file still reads. It
+  conflicted paths and the retired local commits, and, while a checkout move is being made or after one that stopped, the commit that holds the working edits it set aside (`carried`). A version 1 file still reads. It
   is read without the network. A submit to a pull-request checkout with something in flight runs a foreground
   `settle` for it first, inside the command and over the submit's own GitHub session
   (one token, one client), and never prunes an entry itself: an entry whose pull request merged or
@@ -225,12 +225,12 @@ These are the settled calls.
   `read-only`, `unmanaged`, `not-present`, `invalid`, `no-contribute`,
   `invalid-contribute`, `untrusted-config`, `signing-not-set-up`, `no-token`,
   `rules-mismatch`, `origin-mismatch`, `mid-operation`, `invalid-topic`,
-  `not-github`, `needs-approval`, `local-remote`, `checkout-moved`, and the six
+  `not-github`, `needs-approval`, `local-remote`, `checkout-moved`, and the seven
   settle added: `busy` (another run holds the checkout's lock), `unsettled`,
   `unresolved-conflict` (a path settle wrote markers into still holds more marker
   lines than before), `foreign-commit`, `in-merge-queue` and
-  `pull-request-not-open` (the last three when an update finds the branch not
-  okfit's, queued or no longer open). With no
+  `pull-request-not-open` (these three when an update finds the branch not
+  okfit's, queued or no longer open), and `change-incomplete` (the files lack a part of what the pull request changes, so an update would take it out; [settle's Decision](bundles-settle-flow.md) says how it is told and what `--confirm-removed` does). With no
   checkout named, a checkout that is `invalid`, `not-present`, `unmanaged` or
   `read-only` is skipped rather than refused.
 - **Outcomes**, one per checkout: `Submitted` (pull request number and URL, or the

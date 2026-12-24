@@ -17,6 +17,14 @@ sources:
     title: rebuildCheckout, the build-to-the-side checkout switch and the backups.
   - resource: ../../packages/engine/src/settle/moves.ts
     title: The Land, Withdraw, Resolve and drop moves and the unfinished-move gate.
+  - resource: ../../packages/engine/src/settle/carried.ts
+    title: The commit that holds the working edits while a move is made, and its private ref.
+  - resource: ../../packages/engine/src/settle/putBack.ts
+    title: How a stopped move's edits are put back.
+  - resource: ../../packages/engine/src/settle/restore.ts
+    title: What `--restore` writes.
+  - resource: ../../packages/engine/src/submit/whole.ts
+    title: How an update tells that a file lacks a part of the pull request's change.
   - resource: ../../packages/engine/src/settle/trust.ts
     title: Which recorded commits are held or okfit's own, adoption, and the split of retired commits.
   - resource: ../../packages/engine/src/submit/markers.ts
@@ -41,11 +49,11 @@ sources:
     title: The five calls this Decision records, and the reason for background signing.
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T00:04:43Z
+  at: 2026-12-24T19:23:53Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 14581cbb12c46b82
+    body: 3663dd6c0732ca41
   verified:
     by: human:spencer
     at: 2026-12-24T02:21:58Z
@@ -284,13 +292,29 @@ in `leftover` each file that still has the line while the working tree does not 
 exactly the edits it lists. An update's outcome names no backup, so a backup an update
 kept is named the same way. This is a notice and no more: nothing is refused, no
 command is printed for the file, okfit never deletes it, and the notice can be needless
-once the files are edited further.
+once the files are edited further. It is what a stop leaves when nothing is recorded to put back: one of an older okfit, or one whose commit git no longer has.
+
+A move that is stopped is finished, not only reported. Before the switch of every move that carries working edits, okfit writes them into the repository as one commit, points the private ref `refs/worktree/okfit/carried` at it and names it in the record as `carried`. Once the edits are back and the record is written, the record lets go of the commit and the ref is removed. While `carried` is set, the next foreground settle, the one each submit runs first included, puts back what the files lack before it does anything else. It needs no network and no token for that. Each edit is merged three-way into the file as it is, so an edit made since the stop stays. A clash gets listed conflict markers. An edit no file can hold (one side deletes the file, a link, binary content) stays in the backup, which that one report names. A stop in the middle of this is finished by the next run, and a second settle then changes nothing. When it fails, the submit is refused `unsettled`. A background run, a remote-only run and a check only report `finish`, and touch nothing.
+
+The commit holds untracked, deleted, binary and executable files and links as they are. An ignored file is not in it, since no move touches one, nor is an edit to a generated file. It is unsigned, no hook runs for it, and the user's index, stash and branches do not change. Its ref is outside `refs/heads`, so no branch list shows it, and every push okfit makes names its own refspec, so none sends it. The record is a file, so a commit it names is used only when the private ref names it too and it has the shape okfit gives it.
 
 A foreground settle also puts back a recorded, trusted local commit that neither `HEAD`
 nor `okf/local` holds, by one rebuild, when no other move of the run rebuilt the
 checkout. It does not under `--drop`, while an entry is invalid, or in the settle step
 a submit runs: the submit refuses a lost commit itself and, on `okf/local` too, names
 this foreground settle as the way to put it back.
+
+### An update never takes a part of the change out unasked
+
+An entry with no local commit has its whole change in the working files, so an update replaces the pull request with what they hold. Before it pushes, submit compares the two file by file, against the last commit okfit pushed. For each file that commit changes, generated ones aside, the change is applied three-way to what the update would push. When that changes the file, the file lacks a part of the change. When it changes nothing, the change is there. A clash means that someone edited those lines, which is a resolution or a fix, so it counts as there too, unless the file is exactly the followed branch's. A rename is a deletion and a new file, each compared on its own. A followed branch that moved is no difference, since changes are compared and not files.
+
+When a file lacks a part, submit refuses with `change-incomplete`, pushes nothing and leaves the files alone. The message lists the files and gives both readings: the edits were lost, or the followed branch's version was kept on purpose. It asks for the list to be checked with the user first, since okfit cannot tell the two apart, and prints a command for each.
+
+`okfit bundles settle <checkout> --restore <topic>` puts the missing part back. It is foreground only and needs exactly one named checkout. It writes only the files the refusal lists, merges into each what it holds now, and saves the edits of those files as a patch first. A clash gets listed markers. Where no file with markers can be written, the file gets the pull request's version, which only happens to a file that held no edit. It does nothing else for that entry, since landing or resolving it would move the change it puts back.
+
+`okfit bundles submit <checkout> --topic <topic> --title <text> --confirm-removed` lets the listed changes go. One flag covers the whole list, and also a file lost after the refusal was read, so the outcome names every file whose change left the pull request. The new commit is the one the next update is compared with, so nothing is asked twice. An agent must not add the flag without the user's answer.
+
+A marked entry with a clean checkout names the restore beside the drop. An entry whose pull request somebody else pushed to is still refused as `foreign-commit`, with or without the flag.
 
 ### The unfinished-move gate
 
@@ -461,7 +485,7 @@ okfit's fixed phrases plus validated values: a topic, a pull request number, a
 sanitized one-line check name, and paths made printable and relative to the
 checkout. The session-start line, the Stop reminder and the monitor print fixed
 phrases plus a checkout name, a topic and a pull request number only: no check name,
-reason or path. A line for an entry whose next step is a drop advises it: dropping is
+reason or path. The session-start line also names the backup files a settle kept, by the one shape okfit gives them, since that settle may be the only run that names them. A line for an entry whose next step is a drop advises it: dropping is
 the user's call, so the line names the command and never orders it. Diagnostic text goes to the CLI's stderr, never into JSON, and no
 hook or monitor relays it. `settle` is a reserved
 checkout name.
@@ -485,22 +509,11 @@ flow.
   content is); a same-size, same-inode write that restores an older mtime within
   the second of the file's previous ctime; and an ignored file at a path expected
   absent. Hooks, fsmonitor and repository filters never run.
-- An update pushes the working edits as the whole change of an entry that has no local
-  commit. When a stopped move left part of them only in its backup, or the user
-  discarded them, the update replaces the full pull request with a partial one. A
-  foreground settle names the backup, but nothing holds the update back, and discarded
-  edits are not noticed at all. Nor is a resolution that is in a stash, or on a branch
-  that is neither `HEAD` nor `okf/local`: an update from a checkout without it takes the
-  whole original change, and whatever later updates had pushed, out of the pull request.
-  When `HEAD` holds commits okfit did not record, the refusal says so beside its way
-  out, but the submit after it goes through whether or not the user brought the change
-  back; without such commits nothing says it. The same happens to an entry whose commit
-  was never recorded and cannot be adopted, once the user has followed the printed way
-  out (save the commit on a branch, delete `okf/local`, settle again): no settle puts
-  that commit back, so the change is only on the pull request and the user's own branch.
-  If a required check fails later, an update with only the fix takes the rest of the
-  change out of the pull request. Bring the change back from that branch before
-  submitting.
+- What an update compares is only what okfit pushed. A fix that was never pushed and is discarded is not noticed, and neither is one a stopped move of an older okfit left in its backup, when the user has edited the same lines again. The backup is still named.
+- An edit on the same lines counts as a resolution. When a file is taken back to the followed branch's version and those same lines are then edited, the update goes out without the pull request's text there, and nothing is asked. The same goes for a file whose change clashes and that holds only a part of it.
+- When the commit okfit pushed cannot be read or fetched, an update of such an entry pushes nothing.
+- An edit made after a stopped move, right beside a line the followed branch changed, can come back with conflict markers although neither side is wrong.
+- A move cannot confirm a link it carried, so a link's edit is reported as `unapplied` with its backup although it is back.
 - Nothing checks that the user took a removed part of okfit's own commit out again on the
   longer way out. A user who skips that step gets an `Updated` that still pushes it.
 - When only `okf/local` holds commits okfit did not record, and `HEAD` did not lose a recorded
@@ -514,12 +527,12 @@ flow.
   change into the files, also a part the user had removed and not committed. That change's
   pull request held the part all along. The same holds for a settle run by hand.
 - A submit does not look for stopped backups. It lists earlier ones only when its
-  settle step moved the checkout.
+  settle step moved the checkout, and the one of a move that step finished.
 - When an update finds that the base moved again, it pushes nothing and resolves the
   checkout onto the new base. When that Resolve fails, submit says that the checkout was
   left as it is only when it reads the same as before. Otherwise part of the edits may
   be only in the backup, so submit says that the files may have changed and sends the
-  user to a foreground settle, which names the backup. A rebuild or Resolve that fails
+  user to a foreground settle, which puts them back and names a backup of any it cannot. A rebuild or Resolve that fails
   after an update's push says the checkout was left as it is. When the update retired a
   local commit, the next settle finishes the move from it. When the entry had none (the
   conflict route) and the switch was not made, no settle does: submit says that the edits
