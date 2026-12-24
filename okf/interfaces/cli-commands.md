@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T21:18:32Z
+  at: 2026-12-24T23:21:17Z
 tags:
   - architecture
 verified:
@@ -83,7 +83,7 @@ verified:
     at: 2026-12-24T16:11:06Z
 x-okfit-integrity:
   generated:
-    body: b52e72d168359c41
+    body: 656362b6e1b04b39
   verified:
     by: human:spencer
     at: 2026-12-24T16:11:06Z

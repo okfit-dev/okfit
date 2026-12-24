@@ -7,7 +7,7 @@ resource: ../../plugin/pluginfinity.config.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T19:23:53Z
+  at: 2026-12-24T23:21:17Z
 tags:
   - architecture
 verified:
@@ -47,7 +47,7 @@ verified:
     at: 2026-12-24T16:11:06Z
 x-okfit-integrity:
   generated:
-    body: ab190073d0fccefe
+    body: 3f7748f335538b7f
   verified:
     by: human:spencer
     at: 2026-12-24T16:11:06Z
