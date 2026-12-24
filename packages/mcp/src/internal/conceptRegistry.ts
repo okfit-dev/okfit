@@ -13,7 +13,7 @@ import type { Digest } from "effect/crypto";
 import { answeredRoots } from "./answeredRoots.js";
 import { readResourceText } from "./confinedText.js";
 import { maskText, secretsNoteOf } from "./secretMask.js";
-import { loadOwnContext } from "./servedSet.js";
+import { loadOwnContext, namingRoots } from "./servedSet.js";
 
 /**
  * The `okf://concept/<id>` resources the server lists, and the one way to change them.
@@ -69,9 +69,7 @@ export const conceptRegistryLayer = (
 			const content = (id: string, uri: string) =>
 				Effect.gen(function* () {
 					const unreadable = `no readable concept file at ${id}.md`;
-					const own = yield* loadOwnContext(projectRoot).pipe(
-						Effect.mapError((refusal) => new McpSchema.InternalError({ message: refusal.message })),
-					);
+					const own = yield* loadOwnContext(projectRoot);
 					if (Option.isNone(own)) {
 						return yield* new McpSchema.InternalError({ message: unreadable });
 					}
@@ -103,7 +101,7 @@ export const conceptRegistryLayer = (
 							...(note === undefined ? [] : [{ uri: `${uri}#okfit-secrets`, mimeType: "text/plain", text: note }]),
 						],
 					};
-				}).pipe(Effect.provide(services));
+				}).pipe(namingRoots(projectRoot), Effect.provide(services));
 
 			/**
 			 * One entry per concept. `name` and `description` are handed over exactly as the own bundle holds them, the same

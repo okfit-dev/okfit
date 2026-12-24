@@ -30,7 +30,9 @@ import {
 
 import type { DateTime, FileSystem, Path } from "effect";
 import { Context, Effect, Option } from "effect";
+import { McpSchema } from "effect/ai";
 import type { Digest } from "effect/crypto";
+import { answeredRoots } from "./answeredRoots.js";
 
 import type { BundleRefusalEnvelope } from "./bundleRefusal.js";
 import { isBundleRefusal, refusalFor, toToolRefusal } from "./bundleRefusal.js";
@@ -295,6 +297,29 @@ export const loadContextWithReferences = (
 			references: referenceContextFor(entry, loaded),
 		};
 	});
+
+/**
+ * Ends the message of a failed resource read with the roots it was made for, which a result has in its `_meta`: the
+ * server passes on no other part of a resource's error. The set is resolved again to say so, and one that does not
+ * resolve names none.
+ *
+ * @internal
+ */
+export const namingRoots =
+	(projectRoot: string) =>
+	<A, R>(read: Effect.Effect<A, ToolRefusal | McpSchema.InternalError, R>) =>
+		Effect.catch(read, ({ message }) =>
+			Effect.flatMap(Effect.option(resolveSet(projectRoot)), (resolved) => {
+				if (Option.isNone(resolved)) return Effect.fail(new McpSchema.InternalError({ message }));
+				const own = Option.getOrNull(Option.map(resolved.value.own, ({ root }) => root));
+				const { project_root, bundle_root } = answeredRoots(resolved.value, own);
+				return Effect.fail(
+					new McpSchema.InternalError({
+						message: `${message} (project_root: ${project_root}, bundle_root: ${bundle_root ?? "none"})`,
+					}),
+				);
+			}),
+		);
 
 /**
  * The project's own bundle, loaded: `None` when the config describes none. An own bundle that is declared but not

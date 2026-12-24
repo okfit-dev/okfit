@@ -58,7 +58,16 @@ describe("SERVER_INSTRUCTIONS", () => {
 	it("says where an answer names the root it was read from, and what to do in another worktree", () => {
 		at("Every answer names the root it was read from");
 		at("project_root and bundle_root");
+		at("_meta");
 		at("run okfit validate in your worktree instead");
+	});
+
+	it("grew by nothing, and still says how to apply a migration before the point where a client cuts it", () => {
+		// 5370 characters was its length before it named the roots; Claude Code shows the first 2048.
+		assert.isAtMost(SERVER_INSTRUCTIONS.length, 5370);
+		for (const early of ["run okfit validate in your worktree instead", "read-only and answers", "dry_run: true)"]) {
+			assert.isBelow(at(early) + early.length, 2048, early);
+		}
 	});
 
 	it("no longer claims the server serves one bundle", () => {

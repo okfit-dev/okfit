@@ -7,7 +7,7 @@ import { McpServer } from "effect/ai";
 import type { Digest } from "effect/crypto";
 import { answeredRoots } from "../internal/answeredRoots.js";
 import { readResourceText } from "../internal/confinedText.js";
-import { loadOwnContext, resolveSet } from "../internal/servedSet.js";
+import { loadOwnContext, namingRoots, resolveSet } from "../internal/servedSet.js";
 
 /**
  * `okf://index` — the project's own bundle's root `index.md`, read from disk. A project with no bundle of its own
@@ -90,5 +90,5 @@ const indexResource = (
 			const text = yield* readResourceText(ctx.bundleRoot, indexPath, "index.md", "no readable index.md");
 			const _meta = answeredRoots(ctx, ctx.bundleRoot);
 			return { contents: [{ uri: "okf://index", mimeType: "text/markdown", text, _meta }] };
-		}).pipe(Effect.provide(services)),
+		}).pipe(namingRoots(projectRoot), Effect.provide(services)),
 	});

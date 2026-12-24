@@ -38,7 +38,12 @@ const opened = (root: string) =>
 			});
 		const read = (uri: string) =>
 			Effect.map(harness.sendRequest("resources/read", { uri }), (message) => message.result as Read);
-		return { answer, read };
+		const failed = (uri: string) =>
+			Effect.map(
+				harness.sendRequest("resources/read", { uri }),
+				({ error }) => (error as { readonly message: string } | undefined)?.message ?? "no error",
+			);
+		return { answer, read, failed };
 	});
 
 /** A server started in `main`, and the worktree `linked` of the same repository, where the agent wrote `metrics/draft`. */
@@ -90,6 +95,23 @@ describe("the root an answer was read from (#686)", () => {
 				assert.deepStrictEqual(rootsOf(contents[0]?._meta ?? {}), own, uri);
 			}
 			assert.strictEqual(JSON.parse((yield* read("okf://bundles")).contents[0]?.text ?? "").project_root, main);
+		}).pipe(Effect.scoped),
+	);
+
+	it.effect("a resource read that fails names it after its message", () =>
+		Effect.gen(function* () {
+			const { failed, main, own } = yield* twoWorktrees;
+			const named = ` (project_root: ${own.project_root}, bundle_root: ${own.bundle_root})`;
+			rmSync(join(main, "bundle", "metrics", "revenue.md"));
+			rmSync(join(main, "bundle", "index.md"));
+			for (const uri of ["okf://concept/metrics/revenue", "okf://index"]) {
+				assert.isTrue((yield* failed(uri)).endsWith(named), uri);
+			}
+			// An own bundle that is declared and not there is still the root that was looked for.
+			rmSync(join(main, "bundle"), { recursive: true });
+			for (const uri of ["okf://concept/metrics/revenue", "okf://index"]) {
+				assert.isTrue((yield* failed(uri)).endsWith(named), uri);
+			}
 		}).pipe(Effect.scoped),
 	);
 

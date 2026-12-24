@@ -35,6 +35,14 @@ const open = (fixture: "project" | "missing-bundle" = "project") =>
 		return { root, harness };
 	});
 
+/** The message of a failed read without the roots it ends with, which are the one place it names an absolute path. */
+const messageBeforeRoots = ({ error }: { readonly error?: unknown }): string => {
+	const { message } = error as { readonly message: string };
+	const roots = message.lastIndexOf(" (project_root: ");
+	assert.isAtLeast(roots, 0, message);
+	return message.slice(0, roots);
+};
+
 describe("resources", () => {
 	it.effect("lists a static resource for every fixture concept, plus okf://index and okf://bundles", () =>
 		Effect.gen(function* () {
@@ -90,7 +98,7 @@ describe("resources", () => {
 			const message = yield* harness.sendRequest("resources/read", { uri: "okf://index" });
 			assert.ok(message.error !== undefined);
 			assert.include(JSON.stringify(message), "no readable index.md");
-			assert.notInclude(JSON.stringify(message), root);
+			assert.notInclude(messageBeforeRoots(message), root);
 		}).pipe(Effect.scoped),
 	);
 
@@ -273,7 +281,7 @@ describe("resources", () => {
 				);
 				assert.ok(refused.error !== undefined);
 				assert.include(JSON.stringify(refused), "no readable concept file at metrics/revenue.md");
-				assert.notInclude(JSON.stringify(refused), root);
+				assert.notInclude(messageBeforeRoots(refused), root);
 			}).pipe(Effect.scoped),
 		);
 
