@@ -840,9 +840,7 @@ one above:
 }
 ```
 
-Every field is present, even when unset (`config_path`, `profile`,
-`profile_requested`, and `actors.agent` are `null`, never an omitted key) --
-unlike `JsonDiagnostic`'s `range`, this envelope has no optional keys at all.
+Every top-level field is present, even when unset (`config_path`, `profile`, `profile_requested` and `actors.agent` are `null`, never an omitted key), except `style`: it is left out when the bundle selects no writing style.
 
 `profile_requested` is the profile name the config asked for after the
 default rule, and is `null` only when no config file was found at all.
