@@ -13,6 +13,7 @@ import type { BundleSet, RepositoryLinter } from "@okfit/engine";
 import {
 	collect,
 	describeFailure,
+	isRepositoryFileTooLarge,
 	lintsRepositoryFiles,
 	repositoryCandidate,
 	repositoryFiles,
@@ -80,6 +81,8 @@ interface Held {
 	judged: { readonly text: string; readonly lint: RepositoryLinter } | undefined;
 	/** Findings are published for it. */
 	shown: boolean;
+	/** It is larger than the command line reads, so nothing is said of it here either. */
+	tooLarge: boolean;
 }
 
 /**
@@ -138,7 +141,7 @@ export const makeRepositoryDocuments = (
 
 		const judge = (at: string, held: Held) =>
 			Effect.gen(function* () {
-				const place = placeOf(at);
+				const place = held.tooLarge ? undefined : placeOf(at);
 				if (place === undefined) return yield* takeBack(at, held);
 				const { lint } = place.scope;
 				const { text } = held;
@@ -208,11 +211,9 @@ export const makeRepositoryDocuments = (
 			record: (at, text, version) =>
 				Effect.suspend(() => {
 					const held = open.get(at);
-					if (held === undefined) open.set(at, { text, version, judged: undefined, shown: false });
-					else {
-						held.text = text;
-						held.version = version;
-					}
+					const tooLarge = isRepositoryFileTooLarge(text);
+					if (held === undefined) open.set(at, { text, version, judged: undefined, shown: false, tooLarge });
+					else Object.assign(held, { text, version, tooLarge });
 					if (!isSelected(at)) return Effect.void;
 					return scheduler.schedule(held === undefined ? "full" : "edit");
 				}),
@@ -226,7 +227,7 @@ export const makeRepositoryDocuments = (
 			at: (at) =>
 				Effect.sync(() => {
 					const held = open.get(at);
-					const place = held === undefined ? undefined : placeOf(at);
+					const place = held === undefined || held.tooLarge ? undefined : placeOf(at);
 					return held === undefined || place === undefined
 						? Option.none()
 						: Option.some({

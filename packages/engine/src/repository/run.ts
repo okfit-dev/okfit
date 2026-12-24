@@ -12,6 +12,15 @@ import { repositoryLinter } from "./lint.js";
 const MAX_FILE_BYTES = 1024 * 1024;
 
 /**
+ * Whether a file of this text is larger than {@link lintRepository} reads: an editor leaves such a buffer alone too.
+ *
+ * @public
+ */
+export const isRepositoryFileTooLarge = (text: string): boolean =>
+	// No character takes more than three bytes a code unit, so the bytes of most texts need no counting.
+	text.length * 3 > MAX_FILE_BYTES && new TextEncoder().encode(text).length > MAX_FILE_BYTES;
+
+/**
  * What {@link lintRepository} found.
  *
  * @public

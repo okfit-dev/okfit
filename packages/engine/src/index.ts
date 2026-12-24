@@ -302,7 +302,7 @@ export { fixRepository } from "./repository/fix.js";
 export type { RepositoryLinter, TextLinter, UnjudgedText } from "./repository/lint.js";
 export { repositoryLinter, textLinter } from "./repository/lint.js";
 export type { RepositoryRun } from "./repository/run.js";
-export { lintRepository } from "./repository/run.js";
+export { isRepositoryFileTooLarge, lintRepository } from "./repository/run.js";
 export { betterleaksLayer } from "./secrets/betterleaks.js";
 export type { SecretsConfigProblem } from "./secrets/config.js";
 export type { DescribeSecretsInput } from "./secrets/describe.js";

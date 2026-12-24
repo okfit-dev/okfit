@@ -190,6 +190,8 @@ const serveUnder = (
 		const linksBox: { registry: SessionRegistryShape | undefined } = { registry: undefined };
 		// The profile watchers need the registry, built after the publisher whose callback asks them to sync.
 		const watchersBox: { sync: Effect.Effect<void> | undefined } = { sync: undefined };
+		// What moves an open document with its bundle is work like an event's, so it is queued with the events, once there is a queue.
+		const setChangedBox: { queue: Effect.Effect<void> | undefined } = { queue: undefined };
 		const serveScope = yield* Scope.Scope;
 		const publisher = yield* makeRevalidatePublisher(
 			traced,
@@ -220,7 +222,11 @@ const serveUnder = (
 						serveScope,
 					),
 				),
-			onSetChanged: (folder) => notifyBundleChanged(traced, folder, "set"),
+			onSetChanged: (folder) =>
+				Effect.andThen(
+					notifyBundleChanged(traced, folder, "set"),
+					Effect.suspend(() => setChangedBox.queue ?? Effect.void),
+				),
 			onFolderDropped: (folder) => Effect.andThen(publisher.clearSet(folder), outside.onFolderDropped(folder)),
 			// A root whose entry changed, or whose config an event accepted, is warmed up afresh by the next `okfit/concepts`.
 			onEntryChanged: (handle) => forgetWarmup(handle.bundleRoot),
@@ -250,6 +256,7 @@ const serveUnder = (
 			),
 		);
 		const enqueue = (effect: Effect.Effect<void>): Effect.Effect<void> => Effect.asVoid(Queue.offer(work, effect));
+		setChangedBox.queue = enqueue(feature.onSetsChanged);
 		// The one place a notification's work is queued: the span wraps the unit, so it opens when the worker runs the
 		// work (the unit's own spans are its children) and not when the handler enqueues it. `method` is always one of
 		// the server's own literals, so the attribute's values stay a bounded set.
@@ -300,6 +307,7 @@ const serveUnder = (
 				Effect.gen(function* () {
 					yield* registry.removeFolders(pathsOf(event.removed.map((folder) => folder.uri)));
 					yield* registry.addFolders(pathsOf(event.added.map((folder) => folder.uri)));
+					yield* feature.onSetsChanged;
 				}),
 			),
 		);
