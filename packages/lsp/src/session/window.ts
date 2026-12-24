@@ -109,8 +109,10 @@ export type RootOutcome =
  * @remarks
  * `resolve`, `remove` and `configChanged` are the window's folder operations. They take one turn at a time, each for its
  * whole body (the event and the reads that answer it), so another operation of the window never commits between the two,
- * and none is interrupted part-way, the wait for its turn included. `revalidate`, the session's members, `folder` and
- * `rejections` take no turn.
+ * and none is interrupted part-way, the wait for its turn included. The one place an interrupt stops one is while it waits
+ * for a folder's files, before anything is applied: the operation then did nothing. That wait is also bounded
+ * ({@link CONFIG_READ_LIMIT}), so a read that never answers holds no other operation for longer, nor a shutdown.
+ * `revalidate`, the session's members, `folder` and `rejections` take no turn.
  *
  * @internal
  */
@@ -118,8 +120,10 @@ export interface WindowEngine {
 	/**
 	 * Adds or re-resolves a workspace folder from disk in one event that validates nothing, and answers what the folder
 	 * resolved to with the config files that event accepted and rejected. `state` is the one this event resolved the folder
-	 * to, else the one it kept; a `remove` of the window waits its turn, so it cannot drop the folder in between. Never
-	 * interrupted part-way: an interrupt that arrives while it waits or runs waits for it to finish. `order` is the folder's
+	 * to, else the one it kept; a `remove` of the window waits its turn, so it cannot drop the folder in between.
+	 * `stalled` is whether the folder's files could not be read in time: `state` is then the one it had, or a failure for a
+	 * folder that had none. An interrupt that arrives while the files are read ends it with nothing applied, and one that
+	 * arrives later waits for it to finish. `order` is the folder's
 	 * place among the workspace folders, which decides whose entry a root several of them hold is validated with.
 	 * `sequence` numbers this answer among those of `resolve` and `configChanged`: a higher one is of a later event.
 	 */
@@ -128,6 +132,7 @@ export interface WindowEngine {
 		order?: number,
 	) => Effect.Effect<{
 		readonly sequence: number;
+		readonly stalled: boolean;
 		readonly state: FolderState;
 		readonly accepted: ReadonlyArray<string>;
 		readonly rejected: ReadonlyArray<string>;
@@ -144,8 +149,8 @@ export interface WindowEngine {
 	/**
 	 * Config files changed or vanished on disk: one event, validating nothing; answers the folders that resolved to a new
 	 * state, what each of `asked` that the engine knows resolves to after the event, and the config files it accepted and
-	 * rejected. `sequence` is as {@link WindowEngine.resolve} has it. Takes its turn after a running folder operation; never
-	 * interrupted part-way.
+	 * rejected. `stalled` is those of `asked` whose files could not be read in time; `sequence` and an interrupt are as
+	 * {@link WindowEngine.resolve} has them. Takes its turn after a running folder operation.
 	 */
 	readonly configChanged: (
 		changed: ReadonlyArray<string>,
@@ -154,6 +159,7 @@ export interface WindowEngine {
 	) => Effect.Effect<{
 		readonly sequence: number;
 		readonly states: ReadonlyMap<string, FolderState>;
+		readonly stalled: ReadonlySet<string>;
 		readonly folders: ReadonlyMap<string, FolderState>;
 		readonly accepted: ReadonlyArray<string>;
 		readonly rejected: ReadonlyArray<string>;
@@ -179,6 +185,15 @@ export interface WindowEngine {
 	 */
 	readonly profileFiles: () => Effect.Effect<ReadonlyArray<string>>;
 }
+
+/**
+ * How long one folder operation waits for a folder's config files (and what else its resolution reads) before the window
+ * goes on without them. A local project resolves in milliseconds, and a cold network mount, a disk that has to spin up or
+ * a large profile module in a few seconds, so ten seconds is past every read that is only slow. It is also the longest the
+ * other folders ever wait for one that does not answer: they wait once, since the folder is not waited for again while
+ * that read is under way.
+ */
+export const CONFIG_READ_LIMIT = "10 seconds";
 
 /**
  * The clock of an event that validates nothing: a folder or buffer change reads no time, and the engine never reads a
@@ -211,7 +226,11 @@ const inputOf = (folder: string, order: number | undefined): FolderInput => ({
 export const makeWindowEngine = (): Effect.Effect<WindowEngine, never, EngineFolderServices | Scope.Scope> =>
 	Effect.gen(function* () {
 		const path = yield* Path.Path;
-		const engine: Engine = yield* makeEngine({ disabledChecks: LOCAL_CHECKS, migrationTarget: OKF_SPEC_VERSION });
+		const engine: Engine = yield* makeEngine({
+			disabledChecks: LOCAL_CHECKS,
+			migrationTarget: OKF_SPEC_VERSION,
+			configReadLimit: CONFIG_READ_LIMIT,
+		});
 
 		/** One event that validates nothing, on the `edit` tier, so no step runs and no diagnostics move. */
 		const commit = (changes: ReadonlyArray<EngineChange>) =>
@@ -230,7 +249,10 @@ export const makeWindowEngine = (): Effect.Effect<WindowEngine, never, EngineFol
 		 * and `rejections` never take it.
 		 */
 		const folderTurn = yield* Semaphore.make(1);
-		/** One folder operation: one turn at a time, and never interrupted part-way, the wait for the turn included. */
+		/**
+		 * One folder operation: one turn at a time, and never interrupted part-way, the wait for the turn included. The
+		 * engine's wait for a folder's files is the exception it makes itself: an interrupt ends that wait, and the event.
+		 */
 		const exclusive = <A>(body: Effect.Effect<A>): Effect.Effect<A> =>
 			Effect.uninterruptible(folderTurn.withPermit(body));
 
@@ -269,7 +291,8 @@ export const makeWindowEngine = (): Effect.Effect<WindowEngine, never, EngineFol
 						return yield* Effect.die(new Error("the engine holds no state for a folder this window just resolved"));
 					}
 					yield* forgetLeft;
-					return { sequence: outcome.sequence, state, accepted: outcome.accepted, rejected: outcome.rejected };
+					const { sequence, accepted, rejected } = outcome;
+					return { sequence, stalled: outcome.stalled.includes(key), state, accepted, rejected };
 				}),
 			);
 
@@ -345,7 +368,8 @@ export const makeWindowEngine = (): Effect.Effect<WindowEngine, never, EngineFol
 							if (Option.isSome(held)) states.set(folder, held.value);
 						}
 						const { sequence, folders, accepted, rejected } = outcome;
-						return { sequence, states, folders, accepted, rejected };
+						const stalled = new Set(asked.filter((folder) => outcome.stalled.includes(path.resolve(folder))));
+						return { sequence, states, stalled, folders, accepted, rejected };
 					}),
 				),
 			revalidate,

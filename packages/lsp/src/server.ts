@@ -22,6 +22,7 @@ import { OKFIT_CODE_ACTION_KINDS, OKFIT_COMMANDS } from "./features/names.js";
 import { registerNavigation } from "./features/navigation.js";
 import { makeProfileWatchers } from "./features/profileWatchers.js";
 import { registerWorkspaceSymbols } from "./features/symbols.js";
+import { logLine } from "./internal/logLine.js";
 import type { ListenOutcome, LspTransportShape } from "./protocol/LspTransport.js";
 import { withMessageSpans } from "./protocol/messageSpans.js";
 import type {
@@ -35,6 +36,7 @@ import type { OpenDocuments } from "./session/documents.js";
 import type { SessionRegistryServices, SessionRegistryShape } from "./session/registry.js";
 import { makeSessionRegistry } from "./session/registry.js";
 import { makeRepositoryDocuments } from "./session/repository.js";
+import { CONFIG_READ_LIMIT } from "./session/window.js";
 import { LSP_VERSION } from "./version.js";
 
 /**
@@ -73,6 +75,19 @@ const initialFolders = (params: InitializeParams): ReadonlyArray<string> => {
 	}
 	return params.rootUri === null ? [] : pathsOf([params.rootUri]);
 };
+
+/** `MessageType.Warning`; the enum lives in the library, which features never import. */
+const MESSAGE_WARNING = 2;
+
+/** What the user is told, once, of a folder whose files do not answer. */
+const stalledMessage = (folder: string, kept: boolean): string =>
+	logLine(
+		`okfit could not read the config of ${folder} within ${CONFIG_READ_LIMIT}. ${
+			kept
+				? "It goes on with the config it read last, and the findings of that folder may be out of date."
+				: "It shows no findings for that folder until it can."
+		} It tries again when you open or save a document there, or when a config file changes.`,
+	);
 
 const DID_CHANGE_WORKSPACE_FOLDERS = "workspace/didChangeWorkspaceFolders";
 const DID_CHANGE_WATCHED_FILES = "workspace/didChangeWatchedFiles";
@@ -122,7 +137,8 @@ const INITIALIZE_RESULT: InitializeResult = {
  * the queue keeps draining. `shutdown` first waits for the queue to drain
  * up to its own arrival, then for every session's scheduler to settle, so
  * work the client sent before `shutdown` is revalidated and published
- * before the response.
+ * before the response. It waits for that work no longer than for a
+ * folder's files (`CONFIG_READ_LIMIT`), then answers without it.
  *
  * Every request and notification runs under one `LspTrace` span naming its
  * method and nothing from its params: a request's handler (`withMessageSpans`),
@@ -227,6 +243,13 @@ const serveUnder = (
 					notifyBundleChanged(traced, folder, "set"),
 					Effect.suspend(() => setChangedBox.queue ?? Effect.void),
 				),
+			onStalled: (folder, kept) => {
+				const message = stalledMessage(folder, kept);
+				return Effect.andThen(
+					Effect.logWarning(`okfit-lsp: ${message}`),
+					traced.sendNotification("window/showMessage", { type: MESSAGE_WARNING, message }),
+				);
+			},
 			onFolderDropped: (folder) => Effect.andThen(publisher.clearSet(folder), outside.onFolderDropped(folder)),
 			// A root whose entry changed, or whose config an event accepted, is warmed up afresh by the next `okfit/concepts`.
 			onEntryChanged: (handle) => forgetWarmup(handle.bundleRoot),
@@ -357,10 +380,14 @@ const serveUnder = (
 				// A marker unit: once it runs, every unit queued before shutdown has run and scheduled its revalidate.
 				const drained = yield* Deferred.make<void>();
 				yield* enqueue(Deferred.succeed(drained, undefined));
-				yield* Deferred.await(drained);
-				const handles = yield* registry.sessions;
-				yield* Effect.forEach(handles, (handle) => handle.scheduler.settle, { discard: true });
-				yield* outside.settle;
+				const settled = Effect.gen(function* () {
+					yield* Deferred.await(drained);
+					const handles = yield* registry.sessions;
+					yield* Effect.forEach(handles, (handle) => handle.scheduler.settle, { discard: true });
+					yield* outside.settle;
+				});
+				// The client is answered whatever a unit or a revalidate waits for: a disk that does not answer ends neither.
+				yield* Effect.timeoutOption(settled, CONFIG_READ_LIMIT);
 			}),
 		);
 

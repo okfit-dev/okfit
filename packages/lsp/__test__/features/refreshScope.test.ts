@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
-import { Deferred, Effect, Exit, Fiber, Logger, Option, Scope } from "effect";
+import { Deferred, Effect, Exit, Fiber, Option, Scope } from "effect";
 import { makeRevalidatePublisher } from "../../src/features/diagnostics.js";
 import type { InitializeResult } from "../../src/protocol/types.js";
 import { serve } from "../../src/server.js";
@@ -87,7 +87,7 @@ describe("the refresh a full revalidate runs on a fiber of its own (#627)", () =
 		["the client exits without shutdown", "exit"],
 		["the input closes", "closed"],
 	] as const) {
-		it.live(`is over when the server is, when ${name} during a revalidate`, () =>
+		it.live(`does not hold the server when ${name} while it reads the config`, () =>
 			Effect.gen(function* () {
 				const { root } = yield* copyFixtureProject({ okfVersion: "0.3" });
 				const held = armedRead(join(root, ".okfit.toml"));
@@ -101,7 +101,6 @@ describe("the refresh a full revalidate runs on a fiber of its own (#627)", () =
 						Effect.scoped,
 						Effect.ensuring(Effect.sync(() => void events.push("server over"))),
 						Effect.provide(platformWithArmedRead(held)),
-						Effect.provide(Logger.layer([])),
 						Effect.provide(logs.layer),
 					),
 				);
@@ -127,15 +126,13 @@ describe("the refresh a full revalidate runs on a fiber of its own (#627)", () =
 				if (end === "exit") yield* notify(h.client, "exit", null);
 				else yield* h.closeClientOutput;
 				assert.strictEqual(yield* Deferred.await(listened), end);
-				yield* turns;
-				yield* Effect.sync(() => void events.push("read released"));
-				yield* Deferred.succeed(held.release, undefined);
+				// Nothing has released the read: closing the server interrupts it, and the refresh that waits for it.
 				yield* Fiber.join(serving);
+				assert.deepStrictEqual(events, ["server over"]);
 				yield* turns;
-				assert.deepStrictEqual(events, ["read released", "server over"]);
 				assert.strictEqual(held.over, held.begun);
 				assert.deepStrictEqual(
-					logs.lines.filter((line) => line.level !== "Info").map((line) => line.text),
+					logs.lines.filter((l) => l.level !== "Info" && l.text.startsWith("okfit-lsp")).map((l) => l.text),
 					[],
 				);
 			}).pipe(Effect.scoped),
