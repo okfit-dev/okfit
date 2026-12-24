@@ -514,6 +514,14 @@ export const LintTable = Schema.Struct({
 			default: "warn",
 		}),
 	),
+	path_hidden_character: Schema.optionalKey(
+		LintLevel.annotate({
+			title: "path-hidden-character",
+			description:
+				'The name of a file or a directory in the bundle holds a character a reader cannot see (a zero-width space, a direction override, a joiner, a control character), so it can look the same as another name. A directory is reported once, not once per file in it. Default "warn".',
+			default: "warn",
+		}),
+	),
 	suppression_unused: Schema.optionalKey(
 		LintLevel.annotate({
 			title: "suppression-unused",
@@ -619,6 +627,7 @@ export const PROFILE_MAY_DEFAULT: Readonly<Record<LintKey, boolean>> = Object.fr
 	frontmatter_missing: false,
 	type_missing: false,
 	non_concept_unlisted: false,
+	path_hidden_character: false,
 	// The config itself.
 	config_unknown_key: false,
 	config_okf_version_stale: false,

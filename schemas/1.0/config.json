@@ -1926,6 +1926,28 @@
 						}
 					}
 				},
+				"path_hidden_character": {
+					"type": "string",
+					"enum": [
+						"off",
+						"info",
+						"warn",
+						"error"
+					],
+					"title": "path-hidden-character",
+					"description": "The name of a file or a directory in the bundle holds a character a reader cannot see (a zero-width space, a direction override, a joiner, a control character), so it can look the same as another name. A directory is reported once, not once per file in it. Default \"warn\".",
+					"default": "warn",
+					"x-taplo": {
+						"docs": {
+							"enumValues": [
+								"Never reported.",
+								"Reported as information.",
+								"Reported as a warning.",
+								"Reported as an error."
+							]
+						}
+					}
+				},
 				"suppression_unused": {
 					"type": "string",
 					"enum": [
@@ -3528,6 +3550,28 @@
 								],
 								"title": "override-unmatched",
 								"description": "A glob in the `files` of an [overrides.<id>] matches no file, or the override has neither `files` nor `kinds`, so it applies to nothing. A glob is judged against the files of the bundle, so one written for a file outside the bundle is reported too. An override that comes from the profile alone is not reported. Default \"warn\".",
+								"default": "warn",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"path_hidden_character": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "path-hidden-character",
+								"description": "The name of a file or a directory in the bundle holds a character a reader cannot see (a zero-width space, a direction override, a joiner, a control character), so it can look the same as another name. A directory is reported once, not once per file in it. Default \"warn\".",
 								"default": "warn",
 								"x-taplo": {
 									"docs": {

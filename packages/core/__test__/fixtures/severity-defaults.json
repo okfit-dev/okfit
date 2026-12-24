@@ -61,6 +61,7 @@
  "shape-lead-missing": "warning",
  "shape-section-words": "warning",
  "override-unmatched": "warning",
+ "path-hidden-character": "warning",
 	"suppression-invalid": "warning",
 	"suppression-unused": "warning",
 	"secret-detected": "error"

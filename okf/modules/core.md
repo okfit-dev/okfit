@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T00:22:20Z
+  at: 2026-12-24T03:27:45Z
 x-okfit-integrity:
   generated:
-    body: 73a78ebbc25fb09a
+    body: e06f34f94774318f
 ---
 
 # Core
@@ -400,13 +400,13 @@ and the engine reruns it by what it read](../decisions/engine-check-contract.md)
   `generated-missing`, `generated-at-future`, `stale`, and `shape`, one check for the six
   live `shape-*` codes, beside the planned `shape-words`), the bundle-level ones
   (`config-unknown-key`, `config-okf-version-stale`, `override-unmatched`, `scaffold-invalid`, `actor-email` in two halves,
-  `missing-index`) and the two load-time ones, `load-walk` and `load-document`. `profile-unloadable` and `profile-contract-unsupported` are lint codes about the config with no check of their own: the engine's set step reports them on the config file that names a profile by table.
+  `missing-index`, `path-hidden-character`) and the two load-time ones, `load-walk` and `load-document`. `profile-unloadable` and `profile-contract-unsupported` are lint codes about the config with no check of their own: the engine's set step reports them on the config file that names a profile by table.
   Each body is a `*Findings` function in `internal/checks/` that the check calls,
   and `LINT_CODE_ORDER` is the order the codes report in. Core exports no
   function that runs every lint; `Validate.conformance` is the conformance tier
   (conformance is not a check), `loadTimeLint` answers the load-time findings for a caller with a
   bundle in hand, and `isLintCode` is the one guard for a lint code.
-  `Derive.layout(bundle)` builds the layout `missing-index` reads.
+  `Derive.layout(bundle)` builds the layout `missing-index` and `path-hidden-character` read.
 - **`Bundle.load` is split.** `Bundle.read` does the walk, the link checks and
   one confined read per Markdown file and returns a `BundleRead` (the files, the
   walk's findings, and one `BundleReadEntry` per `.md` file: its text, or the

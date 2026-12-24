@@ -39,6 +39,7 @@ export const LINT_CODE_ORDER: ReadonlyArray<LintCode> = [
 	"superseded-by-orphan",
 	"superseded-by-unresolved",
 	"missing-index",
+	"path-hidden-character",
 	"stale",
 	"shape-section-missing",
 	"shape-section-order",

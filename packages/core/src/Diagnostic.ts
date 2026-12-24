@@ -89,6 +89,7 @@ export const LintCode = Schema.Literals([
 	"shape-lead-missing",
 	"shape-section-words",
 	"override-unmatched",
+	"path-hidden-character",
 	"suppression-unused",
 	"suppression-invalid",
 	"secret-detected",

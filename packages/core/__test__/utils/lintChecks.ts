@@ -47,6 +47,7 @@ export const CORE_LINT_CHECKS: ReadonlyArray<AnyCheck> = [
 	CoreChecks.supersededByOrphan,
 	CoreChecks.supersededByUnresolved,
 	CoreChecks.missingIndex,
+	CoreChecks.pathHiddenCharacter,
 	CoreChecks.stale,
 	CoreChecks.shape,
 	CoreChecks.shapeWords,

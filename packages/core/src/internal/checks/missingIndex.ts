@@ -1,4 +1,5 @@
 import type { BundleLayout } from "../../Facts.js";
+import { named } from "../unsafeText.js";
 import type { Located } from "./located.js";
 
 /** One `missing-index` finding: the `index.md` path that is owed and the message. */
@@ -21,6 +22,6 @@ export const missingIndexFindings = (layout: BundleLayout): ReadonlyArray<Missin
 	return [...layout.indexDirs].flatMap((dir) => {
 		const file = indexPathOf(dir);
 		if (files.has(file) || layout.readChangedIndexes.has(file)) return [];
-		return [{ file, range: undefined, message: `Directory "${dir === "" ? "." : dir}" has no index.md` }];
+		return [{ file, range: undefined, message: `Directory "${dir === "" ? "." : named(dir)}" has no index.md` }];
 	});
 };

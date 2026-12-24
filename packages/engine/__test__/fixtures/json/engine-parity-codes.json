@@ -12,7 +12,7 @@
 				"access": "read-write",
 				"state": "present",
 				"declared_in": "project",
-				"concepts": 28,
+				"concepts": 31,
 				"okf_version": "0.3",
 				"profile": null,
 				"secrets": {
@@ -32,11 +32,11 @@
 		"summary": {
 			"conformance_errors": 0,
 			"lint_errors": 13,
-			"lint_warnings": 36,
-			"lint_info": 5,
+			"lint_warnings": 38,
+			"lint_info": 6,
 			"profile_errors": 0,
 			"migration_findings": 0,
-			"concepts": 28
+			"concepts": 31
 		},
 		"diagnostics": [
 			{
@@ -61,6 +61,22 @@
 				"code": "config-unknown-key",
 				"severity": "warning",
 				"message": "Unknown config key \"mystery_key\"",
+				"bundle": "okf"
+			},
+			{
+				"source": "core.lint",
+				"file": "",
+				"code": "path-hidden-character",
+				"severity": "warning",
+				"message": "The directory name \"rtl<U+202E>dir\" holds a character a reader cannot see, so it can look the same as another name; rename it",
+				"bundle": "okf"
+			},
+			{
+				"source": "core.lint",
+				"file": "",
+				"code": "path-hidden-character",
+				"severity": "warning",
+				"message": "The file name \"zero<U+200B>width.md\" holds a character a reader cannot see, so it can look the same as another name; rename it",
 				"bundle": "okf"
 			},
 			{
@@ -597,6 +613,14 @@
 					"line": 6,
 					"character": 6
 				},
+				"bundle": "okf"
+			},
+			{
+				"source": "core.lint",
+				"file": "rtl‮dir/index.md",
+				"code": "missing-index",
+				"severity": "info",
+				"message": "Directory \"rtl<U+202E>dir\" has no index.md",
 				"bundle": "okf"
 			},
 			{
@@ -2635,6 +2659,33 @@
 			"severity": "info",
 			"offset": null,
 			"message": "Directory \"loose\" has no index.md"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "rtl‮dir/index.md",
+			"code": "missing-index",
+			"severity": "info",
+			"offset": null,
+			"message": "Directory \"rtl<U+202E>dir\" has no index.md"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "",
+			"code": "path-hidden-character",
+			"severity": "warning",
+			"offset": null,
+			"message": "The directory name \"rtl<U+202E>dir\" holds a character a reader cannot see, so it can look the same as another name; rename it"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "",
+			"code": "path-hidden-character",
+			"severity": "warning",
+			"offset": null,
+			"message": "The file name \"zero<U+200B>width.md\" holds a character a reader cannot see, so it can look the same as another name; rename it"
 		},
 		{
 			"bundle": "okf",
