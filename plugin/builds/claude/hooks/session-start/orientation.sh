@@ -507,11 +507,11 @@ if [ -n "$bundle_root" ] && [ "$bundle_state" = ok ]; then
 	tool_prefix=$(hook_tool_prefix mcp 2>/dev/null || true)
 	tool_naming=""
 	[ -n "$tool_prefix" ] && tool_naming="; in this host a tool is named ${tool_prefix}<tool>"
-	instructions="How to work in this bundle (tools of the okfit MCP server \"mcp\"${tool_naming}; if they are deferred, load their schemas first):
-- Before writing or editing a concept, call describe_vocabulary: the type's required fields and authoring guidance, which the list below leaves out.
-- To read, prefer list_concepts, get_concept and concept_neighbors over opening files; with several bundles call list_bundles first and pass bundle; okf://index is the bundle's map.
-- After editing, call validate_bundle.
-- stale_report lists what needs re-verifying; only a human verifies."
+	instructions="How to work in this bundle (tools of the okfit MCP server \"mcp\"${tool_naming}; if deferred, load their schemas first):
+- Before writing or editing a concept, call describe_vocabulary (or run \`okfit context --format json\`): the type's required fields and authoring guidance.
+- To read, prefer list_concepts, get_concept and concept_neighbors (or \`okfit query list|get|neighbors\`) over opening files; with several bundles call list_bundles first and pass bundle; okf://index is its map.
+- After editing, call validate_bundle (or \`okfit validate\`).
+- stale_report (or \`okfit stale\`) lists what needs re-verifying; only a human verifies."
 elif [ -n "$bundle_root" ]; then
 	case "$bundle_state" in
 		missing)
@@ -540,13 +540,13 @@ fi
 # devDependency the bare word is not on PATH, so skills and agents defer to this line.
 if run_as=$(okfit_run_command "$project_dir"); then
 	instructions="${instructions}
-- Run okfit as: \`${run_as}\` (for example \`${run_as} validate\`); every \`okfit <command>\` in this context and in skills means this."
+- Run okfit as: \`${run_as}\` (for example \`${run_as} validate\`); every \`okfit <command>\` here and in skills means this."
 else
 	run_as=okfit
 fi
 # A command handed to the user (verify above all: only a human verifies) goes in a block they can edit and run with `!`.
 instructions="${instructions}
-- When the user is to run okfit themselves (verify, which only a human runs; or sync, validate), give the commands in a \`\`\`bash code block, one complete command per line, never in prose, for example a block holding \`${run_as} verify <id>\` (\`--stable\` would also promote a draft)."
+- When the user is to run okfit themselves (verify, only a human's to run; or sync, validate), give the commands in a \`\`\`bash code block, one complete command per line, never in prose, for example \`${run_as} verify <id>\` (\`--stable\` would also promote a draft)."
 
 # --- the notes that close the block (kept whole, bounded by their own sources) -----
 # C-6.7/C-6.8: appended (not substituted — branch 5 still has a vocabulary,

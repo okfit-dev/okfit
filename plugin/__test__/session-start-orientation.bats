@@ -937,6 +937,23 @@ _full_envelope() {
 	done
 }
 
+@test "a usable bundle's instructions name the CLI command that stands in for each MCP step" {
+	printf '# Index\n' >"$PROJECT_DIR/okf/index.md"
+	_stub_json_file "$(_full_envelope '[]' '[]')"
+	local target ctx step
+	for target in $TARGETS; do
+		_run "$target"
+		assert_hook_exit 0
+		ctx="$(context_text)"
+		for step in 'describe_vocabulary (or run `okfit context --format json`)' 'concept_neighbors (or `okfit query list|get|neighbors`)' 'validate_bundle (or `okfit validate`)' 'stale_report (or `okfit stale`)'; do
+			[[ "$ctx" == *"$step"* ]] || {
+				echo "$target: the instructions lack $step" >&2
+				return 1
+			}
+		done
+	done
+}
+
 @test "the whole block stays under 6000 bytes for 60 types, 40 tags, a large index and many checkouts, and every cut is announced" {
 	local types tags index cs i
 	types="$(jq -nc '[range(0; 60) | {name:("Type"+(. + 100 | tostring)),description:("A long description of this type, repeated to run past the cap. " * 4),guidance:("g" * 500),required:["a","b"],require_verified:true,fields:[]}]')"
@@ -2059,7 +2076,7 @@ _expect_run_as() {
 	local target
 	for target in $TARGETS; do
 		_run "$target"
-		[[ "$(context_text)" == *"Run okfit as: \`$1\` (for example \`$1 validate\`); every \`okfit <command>\` in this context and in skills means this."* ]]
+		[[ "$(context_text)" == *"Run okfit as: \`$1\` (for example \`$1 validate\`); every \`okfit <command>\` here and in skills means this."* ]]
 	done
 }
 

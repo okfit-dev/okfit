@@ -92,7 +92,7 @@ of writing the file: it fills the type's scaffold (the frontmatter, body and
 file name the bundle's config declares for it), so the file starts with the
 right keys, a `status: draft` and a `generated` block, and lands in the
 directory the layout gives the type. Call `mcp-describe_vocabulary`
-first: each type lists its scaffold's options (`--set` names), which are
+(or run `<okfit> context --format json`) first: each type lists its scaffold's options (`--set` names), which are
 required, and the values an option takes. Then run it, one `--set` per option:
 
 ```bash
@@ -141,7 +141,10 @@ satisfy it: say what is missing in your report.
    `mcp-get_concept`, and
    `mcp-concept_neighbors` for the relationships
    grep cannot show); in a project with several bundles call
-   `mcp-list_bundles` first and pass `bundle`; grep the bundle only when the server is not connected.
+   `mcp-list_bundles` first and pass `bundle`. When
+   you cannot reach those tools, `okfit query list`, `okfit query get <id>`,
+   `okfit query neighbors <id>` and `okfit context --format json` answer the
+   same; grep the bundle only when neither works.
 2. Never add or edit `verified` or any `x-okfit-integrity` key; editing a verified
    concept is fine, and the edit surfaces as `verified-drift` for a human.
 3. Stamp `generated.by` on meaningful changes; never the legacy
