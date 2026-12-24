@@ -51,6 +51,7 @@ const lint = (sandbox: Sandbox) =>
 	runOkfit(["lint", "--format", "json"], sandbox).pipe(
 		Effect.map((result) => (JSON.parse(result.stdout) as Report).diagnostics),
 	);
+/** The findings of the project's rules: a file of the bundle by its path in it, another by its path in the project. */
 const own = (found: Report["diagnostics"]) =>
 	found.filter(({ code }) => code.startsWith("markdown/")).map(({ code, file }) => `${code} ${file}`);
 
@@ -85,7 +86,7 @@ describe("a project's own markdown rules, through the built bin", () => {
 				after.map(({ code }) => code),
 				"markdown-rules-skipped",
 			);
-			assert.sameMembers(own(after), ["markdown/no-foo okf/a.md", "markdown/no-bar docs/guide.md"]);
+			assert.sameMembers(own(after), ["markdown/no-foo a.md", "markdown/no-bar docs/guide.md"]);
 
 			yield* Effect.promise(() => appendFile(join(sandbox.cwd, "rules", "house.mjs"), "// edited\n"));
 			const edited = yield* lint(sandbox);
