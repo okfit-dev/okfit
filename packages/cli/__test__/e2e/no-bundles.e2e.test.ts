@@ -82,6 +82,11 @@ describe("a bundle set with no bundle at all", () => {
 					NO_BUNDLES,
 					`config: ${result.root}/okfit.toml`,
 					"agent: (unset)",
+					"security:",
+					"  secrets: no bundle to check",
+					"  profile code: held (config-unset)",
+					"  plugin hooks: not turned off by OKFIT_HOOKS (a hook's own switch is not read)",
+					"  local config: none",
 					"",
 				].join("\n"),
 			);

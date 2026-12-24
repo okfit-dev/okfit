@@ -200,7 +200,7 @@ src/
                                     @okfit/engine's ContextEnvelope/contextEnvelope; prints a `check <id>: <status>`
                                     line per check that is not implemented, a `config rejected` line per rejected
                                     source and `checks: <n> implemented`; `profile source:`/`profile description:`,
-                                    a `codes:` block and a `scaffold:` line per type, every string through `oneLine`)
+                                    a `security:` block, a `codes:` block and a `scaffold:` line per type, every string through `oneLine`)
     human.ts                     -- Counts, line, human, humanDoc (the Doc form, with
                                     GitHub annotations), annotationDir, summary
     sync.ts                       -- humanSync (human half of @okfit/engine's SyncEnvelope), humanClockWarning (the one stderr line for

@@ -12,14 +12,15 @@ import {
 	describeChecks,
 	describeConfigStates,
 	describeProfile,
-	describeSecrets,
 	describesOwnBundle,
 	enclosingCheckout,
 	jsonError,
+	openSecrets,
 	provideConfig,
 	runContext,
 	runContextSet,
 	runContextTrust,
+	securityStatus,
 	setDiagnostics,
 } from "@okfit/engine";
 import { Console, Effect, Layer, Option, Path, Schema } from "effect";
@@ -198,6 +199,8 @@ export const contextCommand = Command.make(
 					profileProse: primary === undefined ? resolved.profileProse : primary.profileProse,
 					...(primary === undefined ? {} : { standing: { held: primary.held, grant: primary.grant } }),
 				});
+				// One place makes the scanners, so what the checks and the security status share is made once.
+				const secrets = yield* openSecrets;
 				const envelope = contextEnvelope({
 					cliVersion: CLI_VERSION,
 					projectRoot,
@@ -228,10 +231,11 @@ export const contextCommand = Command.make(
 								profile,
 								secretsPolicy: primary?.secretsPolicy,
 								secrets: Option.getOrUndefined(
-									yield* describeSecrets({
+									yield* secrets({
 										projectRoot: primary?.projectRoot ?? projectRoot,
 										config: merged,
 										secretsPolicy: primary?.secretsPolicy,
+										root: primary?.root,
 									}),
 								),
 							}),
@@ -241,6 +245,7 @@ export const contextCommand = Command.make(
 						[...resolved.profileSources, ...set.bundles.flatMap((entry) => entry.profileSources)],
 					),
 					profileDescription,
+					security: yield* securityStatus({ set, resolved, secrets }),
 					...(trust === undefined ? {} : { trust }),
 				});
 
@@ -276,7 +281,7 @@ export const contextCommand = Command.make(
 						for (const text of unavailableLines(set, primary)) yield* Console.log(text);
 					}
 				}
-			}).pipe(provideConfig({ explicitConfigPath: input.config, discoveryCwd }));
+			}).pipe(Effect.scoped, provideConfig({ explicitConfigPath: input.config, discoveryCwd }));
 
 			// K-22: under --format json, an infrastructure failure ALSO gets a stdout
 			// envelope, reusing @okfit/engine's render/json.ts#jsonError unchanged (K-22) — context

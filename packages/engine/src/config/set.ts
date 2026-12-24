@@ -738,7 +738,7 @@ const readGoverning = (
 			// The consumer decides how loudly a mounted bundle's profile problems are told: a checkout's own `[lint]` must not
 			// be able to silence the note that its code did not run, or that its profile did not load.
 			...profileIssues(options.issueConfig, file, merged.profileFindings),
-			...skippedIssues(options.issueConfig, file, merged.profile, hold?.because ?? ""),
+			...skippedIssues(options.issueConfig, file, merged.profile, hold),
 		];
 		const standing = standingOf({
 			profile: merged.profile,
@@ -798,24 +798,29 @@ const profileFileOf = (
 
 /**
  * The `profile-code-skipped` finding for a profile whose manifest loaded and whose code did not run, on the config file
- * that names it: why, and how many declared checks did not run. None for a profile whose code ran, has none, or is built in.
+ * that names it: why, and how many declared checks did not run. A profile whose code module changed while it was loading is
+ * `profile-unloadable` instead, because code from it did run. None for a profile whose code ran, has none, or is built in.
  */
 const skippedIssues = (
 	config: OkfitConfig,
 	file: string | undefined,
 	profile: Option.Option<LoadedProfile>,
-	because: string,
+	hold: ProfileHeld | undefined,
 ): ReadonlyArray<Diagnostic> =>
 	Option.match(profile, {
 		onNone: () => [],
 		onSome: ({ code, manifest }) => {
 			if (code !== "disallowed" && code !== "untrusted") return [];
 			const declared = Object.keys(manifest.checks ?? {}).length;
+			const unrun = `${declared} declared ${declared === 1 ? "check does" : "checks do"} not run (okfit context lists ${declared === 1 ? "it" : "them"})`;
+			if (hold?.reason === "changed-while-loading") {
+				return severityIssue(config, "profile-unloadable", file ?? "", `${hold.because}; ${unrun}`);
+			}
 			return severityIssue(
 				config,
 				"profile-code-skipped",
 				file ?? "",
-				`the code of profile "${untrustedLine(manifest.profile.name)}" did not run: ${because}; ${declared} declared ${declared === 1 ? "check does" : "checks do"} not run (okfit context lists ${declared === 1 ? "it" : "them"})`,
+				`the code of profile "${untrustedLine(manifest.profile.name)}" did not run: ${hold?.because ?? ""}; ${unrun}`,
 			);
 		},
 	});
@@ -1809,12 +1814,7 @@ export const resolveBundleSetWith = (
 					issues: [
 						...(Option.isSome(draft.blocked) ? draft.blocked.value.issues : []),
 						...profileIssues(resolved.config, profileFileOf(resolved), resolved.profileFindings),
-						...skippedIssues(
-							resolved.config,
-							profileFileOf(resolved),
-							resolved.profile,
-							resolved.codeHold?.because ?? "",
-						),
+						...skippedIssues(resolved.config, profileFileOf(resolved), resolved.profile, resolved.codeHold),
 					],
 				};
 				bundles.push(ownEntry);

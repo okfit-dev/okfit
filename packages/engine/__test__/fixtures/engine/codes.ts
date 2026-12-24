@@ -139,6 +139,10 @@ export const BUNDLE_TREE: CodesProject = {
 		// missing-index: `loose` and `deep` and `deep/inner` have no index.md.
 		"okf/loose/inner.md": note(),
 		"okf/deep/inner/x.md": note(),
+		// path-hidden-character: a file name, and a directory name over two files.
+		"okf/zero\u200bwidth.md": note(),
+		"okf/rtl\u202edir/a.md": note(),
+		"okf/rtl\u202edir/b.md": note(),
 		// required-key-missing (missing and empty) and field-value-unknown, in two files.
 		"okf/strict-a.md": concept("Strict", "status: stable\nkind: gamma\n"),
 		"okf/strict-b.md": concept("Strict", 'status: stable\nowner: ""\nkind: delta\n'),

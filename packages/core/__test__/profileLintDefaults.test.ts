@@ -54,6 +54,7 @@ describe("which core codes a profile may default", () => {
 			"actor_email",
 			"scaffold_invalid",
 			"override_unmatched",
+			"path_hidden_character",
 			"suppression_unused",
 			"suppression_invalid",
 			"secret_detected",

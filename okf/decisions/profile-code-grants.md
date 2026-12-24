@@ -23,11 +23,11 @@ sources:
     title: The allow-list behind the editor's quick fix that opens a terminal with okfit trust typed.
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T03:58:47Z
+  at: 2026-12-24T03:39:01Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 06eef69148bdf3ba
+    body: f9bb138cb920e89b
   verified:
     by: human:spencer
     at: 2026-12-23T07:54:14Z
@@ -71,7 +71,7 @@ repository's module with the user's permissions. The only way to close that is a
   without it and without a terminal the command refuses (exit 64) rather than grant unasked.
 - **A held profile says why, as a word a program can match.** `held.reason` is one of `host`, `config-false`, `config-unset`,
   `not-project`, `outside-repository`, `grants-unreadable`, `repository-marker` (the `.git` is a link or cannot be inspected, so
-  no grant lifts it), `owner`, `checkout`, `nested-repository`, `ungranted` and `grant-stale`, with `held.remedy` the exact command or the config edit (`null` when the user has none to run). It reaches
+  no grant lifts it), `owner`, `checkout`, `nested-repository`, `ungranted`, `grant-stale` and `changed-while-loading`, with `held.remedy` the exact command or the config edit (`null` when the user has none to run). It reaches
   `okfit context` (`profile_source.held`, and `grant` with its state, time and whether the digest still matches),
   `describe_vocabulary` and the language server's `profile-code-skipped` diagnostic (`data.held`). No new code state and no new
   lint code: `untrusted` already means the source is not trusted to run.
@@ -130,6 +130,8 @@ limits, not bugs:
   on disk after a pull. Bundle the module, or keep it self-contained.
 - **Check, then import.** The digest judged is of the text read; the import reads the file again. A process that can write the
   module in between runs its code, which needs write access to a file the user owns (or to a group- or world-writable one).
+- **What changed in between is told, not prevented.** Once the import finishes, the loader reads the module again, by the same confined read, and compares it with the text that was judged. A different text, or a file that cannot be read again, holds the code as `changed-while-loading`: nothing the module exports is called, no check of the profile runs, and the config file that names the profile gets a `profile-unloadable` finding saying that the file changed while it was loading and that code from it has already run (or may have, when the import failed). It is never `profile-code-skipped`, whose words are that the code did not run. There is no command to run, and nothing is recorded in the grants file. The version stays held for the life of the process even when the read text is put back, because the runtime answers an import it has made from memory. Later resolutions judge what the file says then: under a pinned grant a new text is `grant-stale`; under `--track`, or in a root the job trusts, it runs, as any later edit does.
+- **A swap that is taken back is not seen.** A module that ran can write the judged text back before the second read, and so can whoever swapped it. The files the module imports are not read again either. This check finds an edit that landed at a bad moment and a careless swap, and is no barrier to a process that can write the file.
 - **Only the leaf files, `.git` and the grants file are owner-checked.** A directory others can write above the root can swap the
   tree between the check and the import, as before.
 - **The grants file's mode is set at creation, not repaired.** It is created with mode 0600 in a directory made with mode 0700,

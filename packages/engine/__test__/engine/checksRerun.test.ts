@@ -63,13 +63,14 @@ const ENGINE_ON_DISK = ["resources", "surfaces", "references"];
  */
 const ENGINE_PER_DOCUMENT = [...ENGINE_ON_DISK, "secrets"];
 
-/** The ones that run once for the bundle: the walk's findings, the config's three, `scaffold-invalid` and `actor-email`'s config half. `missing-index` is off in the session config. */
+/** The ones that run once for the bundle: the walk's findings, the config's three, `scaffold-invalid`, `path-hidden-character` and `actor-email`'s config half. `missing-index` is off in the session config. */
 const PER_BUNDLE = [
 	"load-walk",
 	"config-unknown-key",
 	"config-okf-version-stale",
 	"override-unmatched",
 	"scaffold-invalid",
+	"path-hidden-character",
 	"actor-email-config",
 ];
 

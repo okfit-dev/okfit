@@ -210,11 +210,18 @@ export class ProfileResolver extends Context.Service<ProfileResolver, ProfileRes
 								loadTexts(scope, texts, moduleDigest).pipe(Effect.provideContext(services)),
 							);
 							if (outcome._tag === "Loaded") {
-								remember(scope.code, { profile: outcome.profile, sources });
+								const { profile, changed } = outcome;
+								// A profile whose module changed while it was loading has no code: it is no good load to serve later under `run`.
+								if (changed === undefined) remember(scope.code, { profile, sources });
 								return {
-									...outcome,
+									_tag: "Loaded",
+									profile,
 									sources,
-									...(heldBecause === undefined ? {} : { heldBecause, heldReason }),
+									...(changed !== undefined
+										? { heldBecause: changed.because, heldReason: changed.reason }
+										: heldBecause === undefined
+											? {}
+											: { heldBecause, heldReason }),
 									...(cover === undefined ? {} : { digestMatches: cover.matches }),
 								} as const;
 							}

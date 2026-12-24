@@ -10,10 +10,10 @@ tags:
   - config
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T22:14:04Z
+  at: 2026-12-24T03:39:01Z
 x-okfit-integrity:
   generated:
-    body: c32fc8a346c3fe2e
+    body: 1d3377011fc00b47
 ---
 
 # The profile contract
@@ -141,7 +141,7 @@ Three core lint codes, each with a `[lint]` key (`profile_unloadable`, `profile_
 
 - `profile-unloadable` (default `error`): the manifest, module, path or package was refused; one cleaned line, never
   an absolute path. The bundle validates against the defaults, or against the last good profile when a language
-  server holds one.
+  server holds one. Also a code module that changed while it was loading: the manifest is kept, code from the module has already run, and none of its checks does.
 - `profile-contract-unsupported` (default `error`): names the profile, its contract and the supported range.
 - `profile-code-skipped` (default `info`): the profile has code that did not run; says why and how many checks.
 

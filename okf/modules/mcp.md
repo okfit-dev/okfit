@@ -7,10 +7,10 @@ resource: ../../packages/mcp
 x-okfit-kind: package
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T03:53:34Z
+  at: 2026-12-24T06:21:06Z
 x-okfit-integrity:
   generated:
-    body: 261e5a211bb8c8cd
+    body: e258640676432eb3
   verified:
     by: human:spencer
     at: 2026-12-24T02:21:58Z
@@ -111,7 +111,7 @@ named bundle, else the project's own, else the only present one) and loads that 
 alone. A selection it cannot answer is data (`BundleRequired`, `UnknownBundle`,
 `BundleNotMounted`, `BundleInvalid`, `NoBundles`, `ConflictingInputs`), and a config
 that describes a set with no `[bundle]` table is served, not refused. `list_bundles`
-and `okf://bundles` say what exists; `validate_bundle` and `stale_report` take
+and `okf://bundles` say what exists and [what is checked](../interfaces/cli-commands.md#what-is-checked-and-what-is-not); `validate_bundle` and `stale_report` take
 `all: true` for the whole set; `apply_migration_fixes` refuses to write a read-only
 bundle. Resources are the own bundle's and follow it without a restart. The language
 server serves the set too ([decision](../decisions/lsp-one-bundle-per-document.md)); the

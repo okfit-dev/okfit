@@ -1,4 +1,10 @@
-import type { ContextEnvelope, ContextScaffoldOption, ContextShapeSection, ContextType } from "@okfit/engine";
+import type {
+	ContextEnvelope,
+	ContextScaffoldOption,
+	ContextShapeSection,
+	ContextType,
+	SecurityStatus,
+} from "@okfit/engine";
 import { oneLine } from "./text.js";
 
 /** `kind (a | b)` for an enum field, `resource (path)` for a path field, bare `layer` for free text. */
@@ -201,6 +207,49 @@ const checkLines = (envelope: ContextEnvelope): ReadonlyArray<string> => {
 	];
 };
 
+const SECRETS_STATE: Readonly<Record<SecurityStatus["secrets"]["state"], string>> = {
+	running: "checked",
+	partial: "not checked in every bundle, see each one",
+	unavailable: "not checked",
+	off: "off in every bundle's config",
+	none: "no bundle to check",
+};
+
+const bundleSecretsText = ({ state, reason }: SecurityStatus["bundles"][number]["secrets"]): string =>
+	`${state.replace("-", " ")}${reason === null ? "" : ` (${oneLine(reason)})`}`;
+
+const trackedText = (tracked: boolean | null): string =>
+	tracked === null ? "git could not say whether it is tracked" : tracked ? "tracked by git" : "not tracked by git";
+
+/**
+ * The `security:` block: what is checked in the project and what is not, then one line per bundle with its access, its trust,
+ * whether it is checked for secrets, whether a Betterleaks config of its own runs, and which of its text an agent gets as written. Nothing for an envelope
+ * without the status.
+ */
+const securityLines = (envelope: ContextEnvelope): ReadonlyArray<string> => {
+	const status = envelope.security;
+	if (status === undefined) return [];
+	const { secrets, profile_code: code, local_config: local } = status;
+	const rules =
+		secrets.state === "off" || secrets.state === "none"
+			? ""
+			: secrets.config === null
+				? "built-in rules"
+				: `rules of ${secrets.config}`;
+	const about = [...(secrets.reason === null ? [] : [oneLine(secrets.reason)]), ...(rules === "" ? [] : [rules])];
+	return [
+		"security:",
+		`  secrets: ${SECRETS_STATE[secrets.state]}${about.length === 0 ? "" : ` (${about.join("; ")})`}`,
+		`  profile code: ${code.may_run ? "may run" : "held"} (${code.decided_by}${code.covers === "profile" ? ", this project's profile only" : ""})`,
+		`  plugin hooks: ${status.hooks.turned_off_by_okfit_hooks ? "all turned off by OKFIT_HOOKS" : "not turned off by OKFIT_HOOKS (a hook's own switch is not read)"}`,
+		`  local config: ${local.exists ? trackedText(local.tracked) : "none"}`,
+		...status.bundles.map(
+			(b) =>
+				`  ${oneLine(b.name)}  ${b.state}  ${b.access}  ${b.trust}; secrets: ${bundleSecretsText(b.secrets)}; own Betterleaks config: ${b.own_secrets_config}; text given as written: ${b.unfiltered_text.length === 0 ? "none" : b.unfiltered_text.join(", ")}`,
+		),
+	];
+};
+
 /** One line per config source that is rejected; nothing when every source is committed, which is every run of `context` today. */
 const rejectedConfigLines = (envelope: ContextEnvelope): ReadonlyArray<string> =>
 	envelope.config_states
@@ -248,6 +297,7 @@ const humanBundleSet = (envelope: ContextEnvelope, unloadable?: string, noBundle
 	// An empty list is the `no bundles` line above; a heading over nothing says the same twice.
 	...((envelope.bundles ?? []).length === 0 ? [] : bundleListLines(envelope)),
 	...checkoutLines(envelope),
+	...securityLines(envelope),
 ];
 
 const humanBundle = (envelope: ContextEnvelope, bundleRoot: string, notMounted?: string): ReadonlyArray<string> => [
@@ -267,6 +317,7 @@ const humanBundle = (envelope: ContextEnvelope, bundleRoot: string, notMounted?:
 	...trustLines(envelope),
 	...bundleLines(envelope),
 	...checkoutLines(envelope),
+	...securityLines(envelope),
 	...rejectedConfigLines(envelope),
 	...checkLines(envelope),
 	...codeLines(envelope),

@@ -34,6 +34,10 @@
 * Updated Exit codes are a fixed six-value total order
 * Updated stale --verify rolls stale_after forward, and plain verify never does
 * Updated The language server keeps serving from the last good config, and the CLI and the MCP server fail on a config that does not load
+* Updated Profile code also needs a grant the user made on this machine, and an agent cannot make one
+* Updated Profile code runs only where the consumer's own config lets it, and false wins
+* Updated The profile contract
+* Updated Agent plugin hooks contract
 
 ## 2026-12-23
 

@@ -272,6 +272,17 @@ export {
 	toConceptSummary,
 	toTrustDrift,
 } from "./render/query.js";
+export type { SecurityStatusInput } from "./render/security.js";
+export {
+	PluginHooks,
+	SecurityBundle,
+	SecurityBundleSecrets,
+	SecurityProfileCode,
+	SecuritySecrets,
+	SecurityStatus,
+	pluginHooksOf,
+	securityStatus,
+} from "./render/security.js";
 export type { CollectedSet } from "./render/set.js";
 export { collectSet, describeBundle, setEnvelope, setLevelFindings } from "./render/set.js";
 export type { RenderedDiagnostic } from "./render/sort.js";
@@ -305,8 +316,8 @@ export type { RepositoryRun } from "./repository/run.js";
 export { isRepositoryFileTooLarge, lintRepository } from "./repository/run.js";
 export { betterleaksLayer } from "./secrets/betterleaks.js";
 export type { SecretsConfigProblem } from "./secrets/config.js";
-export type { DescribeSecretsInput } from "./secrets/describe.js";
-export { describeSecrets, secretsNote, secretsReason } from "./secrets/describe.js";
+export type { AskSecrets, DescribeSecretsInput } from "./secrets/describe.js";
+export { describeSecrets, openSecrets, secretsNote, secretsReason } from "./secrets/describe.js";
 export type {
 	EngineFinding,
 	EngineScan,

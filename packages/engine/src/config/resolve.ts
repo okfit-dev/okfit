@@ -98,7 +98,7 @@ export interface ResolvedProjectConfig {
 	 * - where the config sits and who owns it (`project`, `untrusted`): `outside-repository`, `repository-marker` or `owner`, with
 	 *   `grants-unreadable` in place of an `owner` hold a grant that cannot be believed would have lifted;
 	 * - the grants (`project`, `untrusted`): `grants-unreadable` or `ungranted`;
-	 * - the files of the profile it names (`profile`, `untrusted`): `owner` or `grant-stale`. This one says nothing about another
+	 * - the files of the profile it names (`profile`, `untrusted`): `owner`, `grant-stale` or `changed-while-loading`. This one says nothing about another
 	 *   bundle's profile.
 	 *
 	 * It is judged whether or not the config names a profile with code: a bundle's own `held` says what was in fact held.

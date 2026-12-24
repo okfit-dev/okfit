@@ -168,6 +168,7 @@ validation on the file without any further setup.
   | `shape_lead_missing` | `warn` |
   | `shape_section_words` | `warn` |
   | `override_unmatched` | `warn` |
+  | `path_hidden_character` | `warn` |
   | `suppression_unused` | `warn` |
   | `suppression_invalid` | `warn` |
 
@@ -175,7 +176,8 @@ validation on the file without any further setup.
   `shape_section_words` is not checked yet. The software-project profile
   sets the other six to `off`. `override_unmatched` reports a glob
   in an override's `files` that matches no file of the bundle, and an override
-  with neither `files` nor `kinds`.
+  with neither `files` nor `kinds`. `path_hidden_character` reports a file or
+  directory name that holds a character a reader cannot see: rename it.
 
   A comment in a file suppresses a lint finding there:
   `<!-- okfit-disable-next-line broken-links, markdown/line-length -- why -->`

@@ -167,6 +167,7 @@ describe("Diagnostic", () => {
 				"shape-lead-missing",
 				"shape-section-words",
 				"override-unmatched",
+				"path-hidden-character",
 				"suppression-unused",
 				"suppression-invalid",
 				"secret-detected",

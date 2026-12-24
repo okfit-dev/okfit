@@ -65,10 +65,10 @@ src/
     `Facts.Suppressions`; its run answers nothing, the engine's runner gives both codes with `Suppressions.apply`). The bundle-scope checks:
     configUnknownKey (`ConfigFile`, `UnknownLintKeys`; `unknownConfigKeys` in internal/checks/config.ts gives the same messages for a whole config, for the engine's config with no bundle),
     overrideUnmatched (`OverrideSelectors`, `Layout`; internal/checks/overrides.ts), configOkfVersionStale (`ConfigFile`, `DeclaredVersion`), actorEmailConfig (id `actor-email-config`, the config half of
-    `actor-email`; `Actors`), missingIndex (`Layout`), loadWalk (id `load-walk`: `walk-unreadable`, `symlink-escape`, `read-changed`; `Walk`) and, document scope,
+    `actor-email`; `Actors`), missingIndex (`Layout`), pathHiddenCharacter (`Layout`; internal/checks/hiddenPaths.ts: one finding per file or directory name `unsafePathProblem` refuses, about no file, the character written as a marker; `hiddenPathMessages`, `@public`, the messages of one path, by which a run over named files keeps its own), loadWalk (id `load-walk`: `walk-unreadable`, `symlink-escape`, `read-changed`; `Walk`) and, document scope,
     loadDocument (id `load-document`: the lint-coded findings of one file's parse, `family-invalid` ... `entry-ignored`; `Document`). The conformance-coded
     load findings are no check's (the conformance tier stays `Validate.conformance`). Each check calls a `*Findings` function
-    from internal/checks/*.ts, the one body of its lint (brokenLinks, typeRules, verification, actors, computation, footnotes, supersession, nonConcept, config, overrides, missingIndex,
+    from internal/checks/*.ts, the one body of its lint (brokenLinks, typeRules, verification, actors, computation, footnotes, supersession, nonConcept, config, overrides, missingIndex, hiddenPaths,
     load (LOAD_WALK_CODES, LOAD_DOCUMENT_CODES, `loadFindings`: what `loadTimeLint` and the two load checks share);
     located.ts: `Located`, `atPath`); no lint runs outside a check)
   OkfVersion.ts (OkfVersion.parse/compare/declared/legacyFallbacks: the one declared-version gate)

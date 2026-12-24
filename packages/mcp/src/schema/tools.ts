@@ -10,6 +10,7 @@ import {
 	JsonDiagnostic,
 	JsonEnvelope,
 	JsonFixes,
+	SecurityStatus,
 	StaleEnvelope,
 	TrustDrift,
 } from "@okfit/engine";
@@ -493,6 +494,8 @@ export const ListBundlesSuccess = Schema.Struct({
 	project_root: Schema.String,
 	own: Schema.NullOr(Schema.String),
 	bundles: Schema.Array(ListedBundle),
+	/** What okfit checks in the project and what it does not: the object `okfit context` reports. */
+	security: SecurityStatus,
 });
 /** @public */
 export type ListBundlesSuccess = typeof ListBundlesSuccess.Type;

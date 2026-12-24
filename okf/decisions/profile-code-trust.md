@@ -17,11 +17,11 @@ sources:
     title: The per-user grant that a project's own allow_code = true now also needs.
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T07:03:45Z
+  at: 2026-12-24T03:39:01Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 20be992e60f1c844
+    body: 744a799b104853c3
   verified:
     by: human:spencer
     at: 2026-12-23T07:54:14Z
@@ -192,7 +192,7 @@ and it does not claim more than it checks:
 - Parent directories and mode bits are not checked. A file the user owns inside a directory another user can write
   (or with a mode that lets another user change it) is still the user's by this check.
 - A file can change between the check, the read and the import. A swap between `stat`, read and import is possible
-  in a directory that others can write; the digest names what was read, and the import reads again.
+  in a directory that others can write; the digest names what was read, and the import reads again. After the import the module is read once more, and one that changed is held as `changed-while-loading` and reported, though its code has run by then ([what that finds and what it does not](profile-code-grants.md)).
 - An archive the user extracted is user-owned, whoever wrote it. Ownership says who put the file on this disk, not
   who authored it; a repository the user cloned is the user's by this measure, which is what the default of off and
   `allow_code` are for.

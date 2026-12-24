@@ -52,10 +52,12 @@ export const main = (options: MainOptions = {}): Promise<void> =>
 			const {
 				GrantOverride,
 				OkfitPlatform,
+				PluginHooks,
 				ProcessOwner,
 				betterleaksLayer,
 				ignoredRootsNote,
 				parseTrustedRoots,
+				pluginHooksOf,
 				processOwnerOf,
 				profileGrantsLayer,
 				telemetryRequested,
@@ -85,6 +87,8 @@ export const main = (options: MainOptions = {}): Promise<void> =>
 				Layer.provide(OkfitPlatform),
 				Layer.provideMerge(owner),
 				Layer.provideMerge(grants),
+				// The switch as this server's environment has it, which is the host's that started it.
+				Layer.provideMerge(Layer.succeed(PluginHooks, pluginHooksOf(process.env.OKFIT_HOOKS))),
 				Layer.provideMerge(betterleaksLayer),
 			);
 			// Export spans over OTLP only when the standard `OTEL_*` variables ask for it. The exporter module

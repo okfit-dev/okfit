@@ -281,6 +281,7 @@ describe("okfitConfigDocumentFields", () => {
 				["shape_lead_missing", "shape-lead-missing"],
 				["shape_section_words", "shape-section-words"],
 				["override_unmatched", "override-unmatched"],
+				["path_hidden_character", "path-hidden-character"],
 				["suppression_unused", "suppression-unused"],
 				["suppression_invalid", "suppression-invalid"],
 				["secret_detected", "secret-detected"],
