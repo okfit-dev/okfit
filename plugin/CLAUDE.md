@@ -149,7 +149,7 @@ committed. The test helper `__test__/guard/build-bundle.ts` rebuilds when a file
 `src/`, the tsdown config, `package.json` or the lockfile is newer than a bundle, and
 publishes each bundle by rename from a private directory (`OKFIT_HOOKS_OUT`). Unlike the other hooks it caches the CLI's answer
 across calls (one file per project under `<tmpdir>/okfit-guard-<uid>`, valid while
-the config files' and the project's own `okfit` link's modification times match), has no switch of its own beyond `OKFIT_HOOKS=off`, and fails open
+the config files', each listed bundle's `okfit.toml`'s and the project's own `okfit` link's modification times and inodes match and no `okfit.toml` it does not know lies above the target), has no switch of its own beyond `OKFIT_HOOKS=off`, and fails open
 with one `okfit:` line on stderr. It acts only on the tools above (Copilot's
 `apply_patch` as `Patch`, `str_replace_editor` as `Edit` except a `view`); PowerShell
 and input to a running shell are not read (`okf/limitations/guard-unread-host-tools.md`);

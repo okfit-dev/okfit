@@ -69,6 +69,18 @@ export const MAX_PATH_BYTES = 4096;
 export const tooLong = (target: string, cwd: string): boolean =>
 	Buffer.byteLength(isAbsolute(target) ? target : join(cwd, target)) > MAX_PATH_BYTES;
 
+/** Where a target is: its absolute path as written, and the real path of its deepest existing ancestor plus the rest. */
+export const placesOf = (
+	target: string,
+	cwd: string,
+	real: RealPath,
+	readLink: ReadLink = nodeReadLink,
+	check: Deadline = noDeadline,
+): ReadonlyArray<string> => {
+	const written = resolve(isAbsolute(target) ? target : join(cwd, target));
+	return [written, realWithRemainder(written, real, readLink, MAX_LINK_HOPS, check)];
+};
+
 /**
  * The root a target falls under, or `undefined`. A target matches when its absolute path as written, or its real
  * path (the real path of its deepest existing ancestor plus the remainder), is the root's path or real path, or
@@ -82,8 +94,7 @@ export const rootOf = (
 	readLink: ReadLink = nodeReadLink,
 	check: Deadline = noDeadline,
 ): ReadOnlyRoot | undefined => {
-	const written = resolve(isAbsolute(target) ? target : join(cwd, target));
-	const candidates = [written, realWithRemainder(written, real, readLink, MAX_LINK_HOPS, check)];
+	const candidates = placesOf(target, cwd, real, readLink, check);
 	for (const root of roots) {
 		const realRoot = real(root.path);
 		if (realRoot === undefined) continue;
@@ -114,8 +125,7 @@ export const globRootOf = (
 	readLink: ReadLink = nodeReadLink,
 	check: Deadline = noDeadline,
 ): ReadOnlyRoot | undefined => {
-	const written = resolve(isAbsolute(dir) ? dir : join(cwd, dir));
-	const candidates = [written, realWithRemainder(written, real, readLink, MAX_LINK_HOPS, check)];
+	const candidates = placesOf(dir, cwd, real, readLink, check);
 	for (const root of roots) {
 		const realRoot = real(root.path);
 		if (realRoot === undefined) continue;

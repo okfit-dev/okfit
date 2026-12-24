@@ -265,7 +265,7 @@ src/
                        window's rejections of config files under (or named by) the folder's
                        set, grouped by the file each is published on (the config file when
                        none is named)
-    refusals.ts     -- writeRefusal, readOnlyReason (@internal): the typed `LspError`
+    refusals.ts     -- writeRefusal, fileRefusal, heldReason, readOnlyReason (@internal; the two file ones also hold a file of a read-only bundle inside a writable one): the typed `LspError`
                        (code -32803, data `{ _tag, bundle?, bundles }`) a command answers for a file
                        in no bundle, in an invalid or not-mounted bundle, or in a read-only one
     crossBundle.ts  -- following a named reference into another bundle for hover and definition

@@ -16,7 +16,15 @@ export {
 	describeChecks,
 	describeConfigStates,
 } from "./checks/status.js";
-export { assertWritable, readOnlySource, writableOf } from "./config/access.js";
+export type { ReadOnlySource } from "./config/access.js";
+export {
+	READ_ONLY_BY_CONFIG,
+	assertFilesWritable,
+	assertWritable,
+	readOnlyNames,
+	readOnlySource,
+	writableOf,
+} from "./config/access.js";
 export type { DiscoveredConfig } from "./config/anchor.js";
 export { resolveBundleRoot, resolveProjectRoot } from "./config/anchor.js";
 export { escapeText } from "./config/boundary.js";
@@ -45,10 +53,21 @@ export { isProfileProse } from "./config/prose.js";
 export { repositoryTrustFor } from "./config/repositoryTrust.js";
 export type { ResolveProjectConfigInput, ResolvedProjectConfig } from "./config/resolve.js";
 export { profileLabel, resolveProjectConfig } from "./config/resolve.js";
-export type { BundleEntry, BundleSet, BundleState, CheckoutEntry, PathPlacement, ReferenceRoot } from "./config/set.js";
+export type {
+	BundleCeiling,
+	BundleEntry,
+	BundleSet,
+	BundleState,
+	CeilingHeld,
+	CeilingScope,
+	CheckoutEntry,
+	PathPlacement,
+	ReferenceRoot,
+} from "./config/set.js";
 export {
 	BundleSetConfigError,
 	UnknownBundleError,
+	ceilingOver,
 	describesOwnBundle,
 	ownNameFromDirectory,
 	placePaths,

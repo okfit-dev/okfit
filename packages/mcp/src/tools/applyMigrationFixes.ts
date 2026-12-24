@@ -100,7 +100,12 @@ export const handleApplyMigrationFixes = (
 				Effect.mapError((cause) =>
 					cause._tag === "BundleReadOnlyError"
 						? ToolRefusal.refuse(`${bundleText(cause.message, ctx.own).replace(/\.$/, "")}; no file was written`, {
-								hint: "Run apply_migration_fixes with dry_run: true to see the plan, or change the checkout's access.",
+								hint:
+									cause.ceiling === undefined
+										? "Run apply_migration_fixes with dry_run: true to see the plan, or change the checkout's access."
+										: cause.ceiling === "unread"
+											? "Run apply_migration_fixes with dry_run: true to see the plan. Whether this project may write the bundle is not known until its own config can be read, so ask the user to have it repaired."
+											: "Run apply_migration_fixes with dry_run: true to see the plan. The bundle's own config makes it read-only, so the fixes belong in the repository that holds it.",
 							})
 						: ToolRefusal.refuse(
 								// `ToolFailure` ends the reason with a period where the hint follows it.

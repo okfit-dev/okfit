@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T06:21:06Z
+  at: 2026-12-24T06:39:47Z
 x-okfit-integrity:
   generated:
-    body: 31c0af1e768cd152
+    body: ad6cf5d2f1cb312d
   verified:
     by: human:spencer
     at: 2026-12-24T02:21:58Z
@@ -551,7 +551,7 @@ Read-only git inside a bundle's repository runs in `@effected/git`'s untrusted m
 `config/choose.ts#chooseBundle` is the pure rule for the one bundle a call acts on (`name` exactly, else the own bundle when `preferOwn`, else the only present one) and returns a `BundleChoice` (`Chosen`, `Unknown`, `NotPresent`, `Ambiguous` or `None`) that the MCP server maps to refusals as data. `selectBundles` applies `--bundle` and fails `UnknownBundleError`; a duplicate name, a shared real directory or one bundle inside another fails `BundleSetConfigError` (both exit 64). `config/access.ts`
 holds `assertWritable`, `writableOf` and the `guardWrite` each writer (`sync`,
 `verify`, `migrate/fix.ts`, `move/run.ts`, `new/run.ts`) runs on its `entry`, failing
-`BundleReadOnlyError` (exit 64) before any write. `config/localTracked.ts` produces
+`BundleReadOnlyError` (exit 64) before any write. `BundleEntry.ceiling` (`declared` or `unread`) says that [the bundle's own config](../decisions/bundle-access.md#a-bundles-own-ceiling) made it read-only, `readOnlyNames` is what `read_only_by` lists, and `ceilingOver` answers the same question for a directory `okfit init` is about to write. `config/ceiling.ts` holds the one walk behind them, and every writer runs `assertFilesWritable` over the files it is about to write. `config/localTracked.ts` produces
 `config-local-tracked`, `validate/privateNames.ts` produces `private-concept-named`
 ([what marks a bundle private](../decisions/private-bundles.md)), and `config/contextBundles.ts#runContextSet` lists the bundles
 for `context`. `config/enclosing.ts#enclosingCheckout` (with its path, access, the files read and every checkout the same project mounts read-only) finds the declared checkout a project root
@@ -1002,8 +1002,8 @@ The phase is the step, not the owner of the file: a project file that decodes
 alone and fails once the local override is merged fails in `local-config` with the
 project file as its path. A declared checkout, or a bundle in one, that cannot be
 read is no folder failure: it is `invalid`, with its own finding, and the folder
-resolves. A bundle in no declared checkout is the consumer's own, so a config of it
-that cannot be read fails the folder in `bundle-set`. What does fail in `bundle-set`
+resolves. So is a bundle in no declared checkout whose directory or config cannot be
+read; only a path to it that cannot be looked at fails the folder in `bundle-set`. What does fail in `bundle-set`
 can still quote a checkout's files, so its text is untrusted, while the text of the
 other two phases is the project's own.
 `describeFolderError(error, phase)` leads a read that failed with its phase; the

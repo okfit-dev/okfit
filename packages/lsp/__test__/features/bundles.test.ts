@@ -103,12 +103,13 @@ describe("okfit/bundles", () => {
 						["infra", false, "read", "present", 2],
 						["ghost", false, "read", "not-mounted", null],
 						["api", false, "read-write", "present", 2],
-						["broken", false, "read-write", "invalid", null],
+						["broken", false, "read", "invalid", null],
 					],
 				);
 				// The checkout is a `path` one okfit does not manage, so there is no mount to offer.
 				assert.isUndefined(named(bundles, "ghost").mount);
 				assert.isUndefined(named(bundles, "okf").readOnlyReason);
+				assert.include(named(bundles, "broken").readOnlyReason, "Its own okfit.toml could not be read");
 				const concepts = yield* request<ConceptsResult>(h.client, "okfit/concepts", {});
 				assert.deepStrictEqual(
 					concepts.bundles.map((bundle) => bundle.name),

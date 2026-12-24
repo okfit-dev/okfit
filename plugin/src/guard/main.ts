@@ -3,11 +3,11 @@ import { isAbsolute, resolve } from "node:path";
 import { stdin, stdout } from "node:process";
 import { fileURLToPath } from "node:url";
 import type { Snapshot } from "./cache.js";
-import { CLI_TIMEOUT_MS, defaultCacheDir, loadSnapshot, runContext } from "./cache.js";
+import { CLI_TIMEOUT_MS, defaultCacheDir, loadSnapshot, runContext, unseenConfigs } from "./cache.js";
 import { DeadlineExceeded, TooComplex, deadlineAt } from "./deadline.js";
 import { patchTargets } from "./patch.js";
 import type { ReadLink, RealPath } from "./path.js";
-import { globRootOf, nodeReadLink, nodeRealPath, rootOf, tooLong } from "./path.js";
+import { globRootOf, nodeReadLink, nodeRealPath, placesOf, rootOf, tooLong } from "./path.js";
 import type { ReadOnlyRoot } from "./roots.js";
 import { isRecord, readEnvelope } from "./roots.js";
 import type { WriteTarget } from "./targets.js";
@@ -30,8 +30,11 @@ export interface GuardRequest {
 export type Verdict = { readonly decision: "allow" } | { readonly decision: "deny"; readonly reason: string };
 
 export interface Deps {
-	/** The snapshot, given how long a CLI call may take (what the time budget has left, at most `CLI_TIMEOUT_MS`). */
-	readonly snapshot: (projectDir: string, timeoutMs: number) => Snapshot | undefined;
+	/**
+	 * The snapshot, given how long a CLI call may take (what the time budget has left, at most `CLI_TIMEOUT_MS`). With
+	 * `unseen`, configs the last one does not know, the CLI is asked again.
+	 */
+	readonly snapshot: (projectDir: string, timeoutMs: number, unseen?: ReadonlyArray<string>) => Snapshot | undefined;
 	readonly real: RealPath;
 	readonly readLink?: ReadLink;
 	readonly targets?: (command: string, cwd: string) => ReadonlyArray<{ path: string; cwd: string }>;
@@ -51,15 +54,31 @@ const CLI_FAILED = "okfit: could not ask the okfit CLI what is read-only; allowi
 
 const ALLOW: Verdict = { decision: "allow" };
 
-/** The exact refusal text: three lines joined by a newline, no trailing newline. */
-export const denyReason = (path: string, root: ReadOnlyRoot): string =>
+/** The refusal for a bundle its own config makes read-only, or whose config cannot be read: what else holds it is named. */
+const ceilingReason = (path: string, root: ReadOnlyRoot, ceiling: NonNullable<ReadOnlyRoot["ceiling"]>): string =>
 	[
+		`okfit: refusing to write ${path}.`,
+		`It is inside bundle "${root.name}", ${
+			ceiling.state === "read"
+				? 'which its own okfit.toml makes read-only wherever it is mounted (access = "read" under [bundle])'
+				: "whose own okfit.toml could not be read, so whether this project may write it is not known"
+		}${ceiling.also.length === 0 ? "" : `; this project mounts it read-only too (${ceiling.also.join(", ")}, in ${root.where})`}.`,
+		ceiling.state === "read"
+			? "Make the change in the repository that holds the bundle: no setting of this project can lift this."
+			: "Ask the user, or a session in the repository that holds the bundle, to repair that file; then try again.",
+	].join("\n");
+
+/** The exact refusal text: three lines joined by a newline, no trailing newline. */
+export const denyReason = (path: string, root: ReadOnlyRoot): string => {
+	if (root.ceiling !== undefined) return ceilingReason(path, root, root.ceiling);
+	return [
 		`okfit: refusing to write ${path}.`,
 		`It is inside ${root.kind} "${root.name}", which ${root.enclosing === true ? "the project around it" : "this project"} mounts read-only (access = "read" in ${root.where}).`,
 		root.enclosing === true
 			? 'Make the change in a separate clone of that repository, or ask the user to set access = "read-write" for it there if it should be edited in place.'
 			: 'Make the change in that repository itself, or ask the user to set access = "read-write" for it if this project should write there.',
 	].join("\n");
+};
 
 /** The refusal for a command the guard could neither parse nor scan within its budget. */
 export const TOO_COMPLEX_REASON = [
@@ -139,9 +158,11 @@ export const decide = (input: unknown, deps: Deps): Verdict => {
 			if (finding !== undefined) return { decision: "deny", reason: trustDenyReason(finding) };
 		}
 		const snapshot = deps.snapshot(request.project_dir, Math.min(left, CLI_TIMEOUT_MS));
-		const roots = snapshot?.envelope.roots ?? [];
-		if (roots.length === 0) return ALLOW;
-		const check = deadlineAt(Math.min(now() + GUARD_BUDGET_MS, hardCap), now);
+		if (snapshot === undefined) return ALLOW;
+		let { roots } = snapshot.envelope;
+		// Nothing is read-only and nothing else is mounted that could become so.
+		if (roots.length === 0 && (snapshot.envelope.mounts ?? []).length === 0) return ALLOW;
+		let check = deadlineAt(Math.min(now() + GUARD_BUDGET_MS, hardCap), now);
 		check();
 		let targets: ReadonlyArray<WriteTarget>;
 		if (isBash) {
@@ -157,6 +178,20 @@ export const decide = (input: unknown, deps: Deps): Verdict => {
 		// Each directory a target passes through is resolved once, however many targets share it.
 		const real = memo(deps.real);
 		const readLink = memo(deps.readLink ?? nodeReadLink);
+		// A bundle that appeared since the CLI was asked has a config the snapshot does not know, at or above the target.
+		const reached = function* () {
+			for (const target of targets) {
+				if (tooLong(target.path, target.cwd)) continue;
+				yield* placesOf(target.path, target.cwd, real, readLink, check);
+			}
+		};
+		const unseen = unseenConfigs(snapshot, reached());
+		if (unseen.length > 0) {
+			const again = hardCap - now();
+			if (again <= 0) return { decision: "deny", reason: TOO_COMPLEX_REASON };
+			roots = deps.snapshot(request.project_dir, Math.min(again, CLI_TIMEOUT_MS), unseen)?.envelope.roots ?? roots;
+			check = deadlineAt(Math.min(now() + GUARD_BUDGET_MS, hardCap), now);
+		}
 		for (const target of targets) {
 			check();
 			if (tooLong(target.path, target.cwd)) return { decision: "deny", reason: TOO_COMPLEX_REASON };
@@ -186,8 +221,11 @@ const run = async (): Promise<void> => {
 		const input: unknown = JSON.parse(await readStdin());
 		// Say so on stderr only when this call itself ran the CLI and got no usable answer.
 		let cliFailed = false;
-		const snapshot = (projectDir: string, timeoutMs: number): Snapshot | undefined =>
+		const started = Date.now();
+		const snapshot = (projectDir: string, timeoutMs: number, unseen?: ReadonlyArray<string>): Snapshot | undefined =>
 			loadSnapshot(projectDir, {
+				...(unseen === undefined ? {} : { unseen }),
+				since: started,
 				cacheDir: defaultCacheDir(),
 				context: () => {
 					const asked = Date.now();

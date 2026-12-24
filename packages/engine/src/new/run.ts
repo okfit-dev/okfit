@@ -4,7 +4,7 @@ import type { OkfitConfig, ScaffoldError } from "@okfit/core";
 import { Scaffold } from "@okfit/core";
 import type { DateTime, PlatformError } from "effect";
 import { Effect, FileSystem, Option, Path, Result } from "effect";
-import { guardWrite } from "../config/access.js";
+import { guardFiles, guardWrite } from "../config/access.js";
 import { scaffoldOf } from "../config/scaffolds.js";
 import type { BundleEntry } from "../config/set.js";
 import type { LinkClassification } from "../confinement.js";
@@ -214,6 +214,7 @@ export const runNew = Effect.fn("New.run")(function* (
 	const plan = yield* planNew(options);
 	if (!options.dryRun) {
 		const { type, file } = plan;
+		yield* guardFiles(options.entry, [plan.path], false);
 		yield* AtomicFile.makeParents(plan.path, { confineTo: options.bundleRoot }).pipe(
 			Effect.mapError((error) => refusalOf(type, file, error) ?? error),
 		);

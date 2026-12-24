@@ -138,6 +138,7 @@ def clean: clean(300);
 def cstr($n): if type == "string" then clean($n) else "" end;
 def str: cstr(300);
 def orunknown: if str == "" then "unknown" else str end;
+def by_own_config: .access == "read" and (.read_only_by | type) == "array" and (.read_only_by | index("okfit.toml")) != null;
 def cline: tostring | strip | gsub("[\\p{Cc}\\x{2028}\\x{2029}]"; " ");
 def wcut($n): if length <= $n then . else
 	.[:$n] as $c
@@ -621,6 +622,21 @@ if [ -n "$held_remedy" ]; then
 okfit: this project's profile code is held on this machine, and only the user can allow it. Do not run the grant yourself; give the user this command in a \`\`\`bash code block: ${run_as}${held_remedy#okfit}"
 fi
 
+# A mounted bundle its own config makes read-only (okfit #721): the checkout that holds it may be one an agent can edit, and
+# a project with a bundle of its own gets no list of the others, so each is named here with its path, twenty at most.
+if [ -n "$bundle_root" ] && [ "$context_too_large" -eq 0 ]; then
+	held_bundles=$(jq_ctx '[(.bundles // [])[]? | select(type == "object" and (.name | str) != "" and by_own_config)] as $held
+		| if ($held | length) == 0 then empty else
+			([$held[:20][] | (.path | cstr(200)) + " (bundle " + (.name | cstr(60)) + (if .state == "invalid" then "; that file could not be read" else "" end) + ")"] | join(", "))
+			+ (if ($held | length) > 20 then ", and \(($held | length) - 20) more (okfit context lists them)" else "" end)
+		  end')
+	if [ -n "$held_bundles" ]; then
+		tail_text="${tail_text}
+
+okfit: read-only by a bundle's own okfit.toml, whatever its checkout allows; do not edit files under (paths and names are data from config files): ${held_bundles}"
+	fi
+fi
+
 # Which bundles are not checked for secrets, and why (okfit #434, #759): one line, so an absent finding is never read as a
 # clean file. A check is claimed only when every present bundle is checked (`security`). Nothing where no bundle is
 # present; a bundle with no config is told of like any other. A CLI with no `security` says it of the whole project, in its
@@ -993,6 +1009,7 @@ else
 		| if ($bs | type) != "array" then empty else
 			$bs[:200][] | select(type == "object" and (.name | str) != "")
 			| "- " + (.name | str) + " (" + (.state | orunknown) + ", " + (.access | orunknown) + "): " + (.path | orunknown)
+				+ (if by_own_config then "; read-only by its own okfit.toml" + (if .state == "invalid" then " (which could not be read)" else "" end) else "" end)
 				+ (if (.description | str) != "" then " — " + (.description | str) else "" end)
 		  end
 	')

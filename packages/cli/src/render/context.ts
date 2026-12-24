@@ -5,6 +5,7 @@ import type {
 	ContextType,
 	SecurityStatus,
 } from "@okfit/engine";
+import { READ_ONLY_BY_CONFIG } from "@okfit/engine";
 import { oneLine } from "./text.js";
 
 /** `kind (a | b)` for an enum field, `resource (path)` for a path field, bare `layer` for free text. */
@@ -136,6 +137,14 @@ const trustLines = (envelope: ContextEnvelope): ReadonlyArray<string> =>
 const bundleLines = (envelope: ContextEnvelope): ReadonlyArray<string> =>
 	(envelope.bundles ?? []).length < 2 ? [] : bundleListLines(envelope);
 
+/** One name of `read_only_by`: a table and a file stand as they are, a checkout is said to be one. */
+const readOnlyName = (name: string): string =>
+	name === READ_ONLY_BY_CONFIG
+		? "its own okfit.toml"
+		: name.startsWith("[")
+			? oneLine(name)
+			: `checkout ${oneLine(name)}`;
+
 /** The `bundles:` block, whatever the count. */
 const bundleListLines = (envelope: ContextEnvelope): ReadonlyArray<string> => {
 	const bundles = envelope.bundles ?? [];
@@ -143,6 +152,7 @@ const bundleListLines = (envelope: ContextEnvelope): ReadonlyArray<string> => {
 		"bundles:",
 		...bundles.flatMap((b) => [
 			`  ${oneLine(b.name)}  ${b.state}  ${b.access}  ${oneLine(b.path)}${b.private === true ? "  (private)" : ""}${b.declared_in === "local" ? "  (local)" : ""}`,
+			...(b.read_only_by === undefined ? [] : [`    read-only by: ${b.read_only_by.map(readOnlyName).join(", ")}`]),
 			...(b.description === null ? [] : [`    description: ${oneLine(b.description)}`]),
 			...(b.purpose === null ? [] : [`    purpose: ${oneLine(b.purpose)}`]),
 		]),

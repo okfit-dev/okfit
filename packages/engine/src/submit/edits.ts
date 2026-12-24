@@ -2,6 +2,7 @@ import { join, relative, sep } from "node:path";
 import { Git, GitRef } from "@effected/git";
 import { refusedRepositoryKeys } from "@okfit/profiles";
 import { Effect, FileSystem, Option, Path, Schema } from "effect";
+import { heldFiles } from "../config/access.js";
 import type { BundleSet, CheckoutEntry } from "../config/set.js";
 import { escapesRoot } from "../confinement.js";
 import { scrubbedFailureText } from "../failureText.js";
@@ -104,7 +105,7 @@ export const isGenerated = (path: string, roots: ReadonlyArray<string>): boolean
  * staged rename are listed. `index.md` and `log.md` at any depth inside a bundle root the consumer may write are
  * generated and left out. Of the rest, only a path under the root of a bundle the consumer may write (as the boundary
  * resolver placed it) that does not leave that root through a symbolic link ({@link escapesRoot}, the bundle
- * confinement rule) is carried (`paths`); every other one, a generated file of a read-only bundle included, is
+ * confinement rule), and that lies in no bundle whose own config makes it read-only, is carried (`paths`); every other one, a generated file of a read-only bundle included, is
  * `notCarried`. `bundles` names the writable root directories of the set's bundles in this checkout that hold a
  * carried path.
  *
@@ -124,12 +125,27 @@ export const collectEdits = (
 		});
 	const writable = bundleRootsOf(checkout, set, { writable: true });
 	/** Under a writable root, and not out of it through a link: the root's directory is the checkout's real one joined. */
-	const carried = (path: string) =>
+	const carried = (path: string, held: ReadonlySet<string>) =>
 		Effect.gen(function* () {
 			const root = writable.find((candidate) => within(candidate, path));
-			if (root === undefined) return false;
+			if (root === undefined || held.has(path)) return false;
 			const inside = root === "" ? path : path.slice(root.length + 1);
 			return !(yield* escapesRoot(join(dir, root), inside.replace(/\/$/, "")));
+		});
+
+	/** The changed paths that lie in a bundle whose own config makes it read-only, inside one the consumer may write. */
+	const heldIn = (changed: ReadonlyArray<string>) =>
+		Effect.gen(function* () {
+			const held = new Set<string>();
+			for (const entry of set.bundles) {
+				const [root] = bundleRootsOf(checkout, { bundles: [entry] }, { writable: true });
+				if (root === undefined) continue;
+				const files = new Map(
+					changed.filter((path) => within(root, path)).map((path) => [join(dir, path), path] as const),
+				);
+				for (const file of (yield* heldFiles(entry, [...files.keys()])).keys()) held.add(files.get(file) ?? "");
+			}
+			return held;
 		});
 
 	return Effect.gen(function* () {
@@ -147,8 +163,9 @@ export const collectEdits = (
 		const changed = yield* git
 			.workingChanges(dir, { relative: true, renames: false })
 			.pipe(Effect.mapError(fail("edits")));
-		const edited = changed.filter((path) => !isGenerated(path, writable)).sort();
-		const verdicts = yield* Effect.forEach(edited, carried);
+		const held = yield* heldIn(changed);
+		const edited = changed.filter((path) => held.has(path) || !isGenerated(path, writable)).sort();
+		const verdicts = yield* Effect.forEach(edited, (path) => carried(path, held));
 		const paths = edited.filter((_, index) => verdicts[index]);
 		const notCarried = edited.filter((_, index) => !verdicts[index]);
 		const bundles = writable.filter((root) => paths.some((path) => within(root, path))).sort();

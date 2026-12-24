@@ -1,4 +1,4 @@
-import { appendFileSync, mkdirSync, readFileSync, symlinkSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, PlatformError } from "effect";
@@ -249,6 +249,33 @@ describe("apply_migration_fixes on a chosen bundle", () => {
 			assert.isTrue(data.dry_run);
 			assert.deepStrictEqual(data.applied.find((a) => a.path === MOUNTED_ROOTED.infra)?.fixes, ["root-relative-path"]);
 			assert.strictEqual(yield* treeDigest(`${root}/mounts/knowledge`), before);
+		}).pipe(Effect.scoped),
+	);
+
+	it.effect("refuses a bundle only its own config makes read-only, names that config, and lists it so", () =>
+		Effect.gen(function* () {
+			const { root, harness } = yield* open;
+			const config = `${root}/mounts/notes/api/okfit.toml`;
+			writeFileSync(config, read(config).replace("[bundle]\n", '[bundle]\naccess = "read"\n'));
+			const before = yield* treeDigest(`${root}/mounts/notes`);
+			const write = yield* harness.callTool("apply_migration_fixes", { bundle: "api", target: "0.3" });
+			assert.isTrue(write.isError);
+			const text = write.content[0]?.text ?? "";
+			assert.include(text, 'Its own okfit.toml sets access = "read"');
+			assert.include(text, "no file was written");
+			assert.include(text, "the repository that holds it");
+			assert.strictEqual(yield* treeDigest(`${root}/mounts/notes`), before);
+			const listed = (yield* harness.callTool("list_bundles", {})).structuredContent as {
+				readonly bundles: ReadonlyArray<{ name: string; access: string; read_only_by?: ReadonlyArray<string> }>;
+			};
+			const by = (name: string) => {
+				const row = listed.bundles.find((bundle) => bundle.name === name);
+				return [row?.access, row?.read_only_by];
+			};
+			assert.deepStrictEqual(by("api"), ["read", ["okfit.toml"]]);
+			assert.deepStrictEqual(by("infra"), ["read", ["knowledge"]]);
+			assert.deepStrictEqual(by("broken"), ["read", ["okfit.toml"]]);
+			assert.deepStrictEqual(by("okf"), ["read-write", undefined]);
 		}).pipe(Effect.scoped),
 	);
 

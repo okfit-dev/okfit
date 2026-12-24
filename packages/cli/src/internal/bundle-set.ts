@@ -289,12 +289,20 @@ export const printSkipped = (skipped: ReadonlyArray<BundleEntry>) =>
 		skipped,
 		(entry) => {
 			const source = readOnlySource(entry);
-			const where =
-				source.checkouts !== undefined
-					? ` (checkouts ${source.checkouts.map((name) => `"${oneLine(name)}"`).join(", ")})`
+			const reasons = [
+				...(source.checkouts !== undefined
+					? [`checkouts ${source.checkouts.map((name) => `"${oneLine(name)}"`).join(", ")}`]
 					: source.checkout !== undefined
-						? ` (checkout "${oneLine(source.checkout)}")`
-						: "";
+						? [`checkout "${oneLine(source.checkout)}"`]
+						: []),
+				...(source.table === true ? [`[bundles.${oneLine(entry.name)}]`] : []),
+				...(source.ceiling === undefined
+					? []
+					: [
+							`${source.ceilingRoot === undefined ? "its own okfit.toml" : `the okfit.toml in ${oneLine(source.ceilingRoot)}`}${source.ceiling === "declared" ? "" : ", which could not be read"}`,
+						]),
+			];
+			const where = reasons.length === 0 ? "" : ` (${reasons.join(" and ")})`;
 			return Console.error(`note: skipped bundle "${oneLine(entry.name)}": read-only${where}`);
 		},
 		{ discard: true },

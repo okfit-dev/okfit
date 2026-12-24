@@ -24,6 +24,7 @@ import { ProfileResolver } from "../profiles/resolver.js";
 import { untrustedLine } from "../render/plainLine.js";
 import type { DiscoveredConfig } from "./anchor.js";
 import { resolveBundleRoot, resolveProjectRoot } from "./anchor.js";
+import { diskIdentity } from "./identity.js";
 import { machineConfigLayer } from "./layer.js";
 import type { ConfigSourceInfo } from "./local.js";
 import { localConfigPath, tierOfResolver } from "./local.js";
@@ -337,18 +338,10 @@ const MACHINE_TIERS = machineConfigLayer();
  */
 const otherFiles = (governing: string, below: ReadonlyArray<string>) =>
 	Effect.gen(function* () {
-		const fs = yield* FileSystem.FileSystem;
-		const identityOf = (file: string) =>
-			fs.stat(file).pipe(
-				Effect.flatMap(({ dev, ino }) =>
-					Option.isSome(ino) ? Effect.succeed(`${dev}:${ino.value}`) : fs.realPath(file),
-				),
-				Effect.orElseSucceed(() => file),
-			);
-		const seen = new Set([yield* identityOf(governing)]);
+		const seen = new Set([yield* diskIdentity(governing)]);
 		const others: Array<string> = [];
 		for (const file of below) {
-			const identity = yield* identityOf(file);
+			const identity = yield* diskIdentity(file);
 			if (seen.has(identity)) continue;
 			seen.add(identity);
 			others.push(file);

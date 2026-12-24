@@ -2,6 +2,7 @@ import { UntrustedText } from "@effected/kit";
 import { GENERATED_AT_TOLERANCE_TEXT, INTEGRITY_KEY, changedWhileRead } from "@okfit/core";
 import { Runtime, Schema } from "effect";
 import { describeConfigCause } from "./config/issues.js";
+import { untrustedLine } from "./render/plainLine.js";
 import { LEGACY_INTEGRITY_KEY } from "./sync/legacyKeys.js";
 
 /**
@@ -696,8 +697,8 @@ export class NewError extends Schema.TaggedError<NewError>()("NewError", {
 /**
  * okfit's own writers (`sync`, `verify`, the migration fixes, `mv`) were asked to write into a bundle whose access is
  * `read`. Raised before any file changes. `checkout` names the checkout whose `access = "read"` made it read-only (the
- * first of `checkouts` when several did), else the checkout it came from, when it came from one; `root` is the
- * absolute bundle root. A refused request, so exit 64.
+ * first of `checkouts` when several did), else the checkout it came from, when it came from one and its own config is not
+ * the reason; `ceiling` says that its own config is one. `root` is the absolute bundle root. A refused request, so exit 64.
  *
  * @public
  */
@@ -707,16 +708,47 @@ export class BundleReadOnlyError extends Schema.TaggedError<BundleReadOnlyError>
 	checkout: Schema.optionalKey(Schema.String),
 	/** Every declared checkout whose `access = "read"` made the bundle read-only, when more than one did. */
 	checkouts: Schema.optionalKey(Schema.Array(Schema.String)),
+	/**
+	 * The bundle's own `okfit.toml` makes it read-only: it says so (`declared`), or it could not be read and so may say so
+	 * (`unread`). Absent when it does neither.
+	 */
+	ceiling: Schema.optionalKey(Schema.Literals(["declared", "unread"])),
+	/**
+	 * The directory whose `okfit.toml` gives `ceiling`, by real path, when that is not the bundle's own root: the bundle around
+	 * it (`place` absent), or one that lies inside it and holds a file the refused write would have changed (`place` `inside`).
+	 */
+	ceilingRoot: Schema.optionalKey(Schema.String),
+	place: Schema.optionalKey(Schema.Literal("inside")),
+	/** The project's `[bundles.<name>]` table narrowed the bundle too; set only beside `ceiling`. */
+	table: Schema.optionalKey(Schema.Literal(true)),
 }) {
 	override readonly [Runtime.errorExitCode] = 64;
 	override get message(): string {
 		const several = this.checkouts !== undefined && this.checkouts.length > 1 ? this.checkouts : undefined;
-		const where =
+		const config =
+			this.ceilingRoot === undefined ? "Its own okfit.toml" : `The okfit.toml in ${untrustedLine(this.ceilingRoot)}`;
+		const own =
+			this.ceiling === undefined
+				? []
+				: [
+						this.ceiling === "declared"
+							? `${config} sets access = "read" under [bundle], which a project that mounts it cannot raise.`
+							: `${config} could not be read, so whether this project may write it is not known. Ask the user, or a session in the repository that holds it, to repair that file.`,
+					];
+		if (this.place === "inside") {
+			return [
+				`Bundle "${this.bundle}" holds files of another bundle, which is read-only in this repository, so they were not written.`,
+				...own,
+			].join(" ");
+		}
+		const here =
 			several !== undefined
-				? `Its access comes from checkouts ${several.map((name) => `"${name}"`).join(", ")}.`
-				: this.checkout === undefined
-					? `Its access is set by "access" under [bundles.${this.bundle}] in the config.`
-					: `It comes from checkout "${this.checkout}".`;
-		return `Bundle "${this.bundle}" is read-only in this repository. ${where}`;
+				? [`Its access comes from checkouts ${several.map((name) => `"${name}"`).join(", ")}.`]
+				: this.checkout !== undefined
+					? [`It comes from checkout "${this.checkout}".`]
+					: this.ceiling === undefined || this.table === true
+						? [`Its access is set by "access" under [bundles.${this.bundle}] in the config.`]
+						: [];
+		return [`Bundle "${this.bundle}" is read-only in this repository.`, ...here, ...own].join(" ");
 	}
 }

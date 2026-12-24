@@ -44,6 +44,25 @@ export const unreadableFolders = (blocked: ReadonlySet<string>): typeof foldersP
 	);
 };
 
+/** {@link foldersPlatform} where a path in `blocked` cannot be looked at (`lstat` fails with `PermissionDenied`). */
+export const unseenFolders = (blocked: ReadonlySet<string>): typeof foldersPlatform =>
+	Layer.provideMerge(
+		MemoryFileSystem.layerFaulty({
+			lstat: (path) =>
+				blocked.has(path)
+					? Effect.fail(
+							PlatformError.systemError({
+								_tag: "PermissionDenied",
+								module: "FileSystem",
+								method: "lstat",
+								pathOrDescriptor: path,
+							}),
+						)
+					: undefined,
+		}),
+		foldersPlatform,
+	);
+
 /**
  * {@link foldersPlatform} where a read the `gate` holds stops at it, then carries on once the gate is released. The gate
  * is on `readFileString`, the member the config reads go through: build it with `MemoryFileSystem.gate({ when })`, the

@@ -1,5 +1,5 @@
 import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { dirname, isAbsolute, join, posix, relative, resolve as resolve$1, sep } from "node:path";
+import { basename as basename$1, dirname, isAbsolute, join, posix, relative, resolve as resolve$1, sep } from "node:path";
 import { stdin, stdout } from "node:process";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
@@ -13,6 +13,7 @@ const deadlineAt = (at, now) => () => {
 	if (now() > at) throw new DeadlineExceeded();
 };
 // src/guard/roots.ts
+const OWN_CONFIG = "okfit.toml";
 const isRecord = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 const asArray = (value) => Array.isArray(value) ? value : [];
 const readSource = (value) => isRecord(value) && typeof value.path === "string" && typeof value.tier === "string" ? {
@@ -23,7 +24,9 @@ const readEntry = (value) => isRecord(value) && typeof value.name === "string" &
 	name: value.name,
 	path: value.path,
 	access: value.access,
-	declaredIn: typeof value.declared_in === "string" ? value.declared_in : "project"
+	declaredIn: typeof value.declared_in === "string" ? value.declared_in : "project",
+	state: typeof value.state === "string" ? value.state : "",
+	readOnlyBy: asArray(value.read_only_by).filter((name) => typeof name === "string")
 } : void 0;
 const defined = (value) => value !== void 0;
 const MERGED_TIERS = [
@@ -72,63 +75,138 @@ const readEnvelope = (value) => {
 			where: whereText(checkout.declaredIn, sources)
 		});
 	}
+	const held = [];
+	const bundleConfigs = [];
 	for (const bundle of asArray(value.bundles).map(readEntry).filter(defined)) {
-		if (bundle.access !== "read") continue;
 		const path = resolve$1(projectRoot, bundle.path);
+		bundleConfigs.push(join(path, OWN_CONFIG));
+		if (bundle.access !== "read") continue;
+		const where = whereText(bundle.declaredIn, sources);
+		if (bundle.readOnlyBy.includes(OWN_CONFIG)) {
+			const also = bundle.readOnlyBy.filter((name) => name !== OWN_CONFIG).map((name) => name.startsWith("[") ? name : `checkout "${name}"`);
+			held.push({
+				path,
+				kind: "bundle",
+				name: bundle.name,
+				where,
+				ceiling: {
+					state: bundle.state === "invalid" ? "unread" : "read",
+					also
+				}
+			});
+			continue;
+		}
 		if (readCheckoutPaths.some((root) => isInside(path, root))) continue;
 		roots.push({
 			path,
 			kind: "bundle",
 			name: bundle.name,
-			where: whereText(bundle.declaredIn, sources)
+			where
 		});
 	}
+	roots.unshift(...held);
 	const ownConfig = sources.some((source) => source.tier === "project" || source.tier === "local");
 	const enclosing = ownConfig ? void 0 : readEnclosing(value.enclosing_checkout);
 	roots.push(...enclosing?.roots ?? []);
+	const checkoutDirs = asArray(value.checkouts).map(readEntry).filter(defined).map(({ path }) => resolve$1(projectRoot, path));
+	const alone = checkoutDirs.length === 0 && bundleConfigs.length <= 1 && typeof value.bundle_root === "string";
 	return {
 		projectRoot,
 		writableCheckouts: asArray(value.checkouts).filter((entry) => isRecord(entry) && entry.access === "read-write" && entry.managed === true && entry.state === "present").length,
 		cliVersion: typeof value.cli_version === "string" ? value.cli_version : "",
 		roots,
 		configFiles: [...sources.map((source) => source.path), ...enclosing?.sources ?? []],
+		bundleConfigs,
+		checkoutDirs,
+		mounts: alone ? [] : [
+			projectRoot,
+			...checkoutDirs,
+			...bundleConfigs.map((file) => dirname(file))
+		],
 		...ownConfig ? {} : { expires: true }
 	};
 };
 // src/guard/cache.ts
 const TTL_MS = 6e4;
 const isStringArray = (value) => Array.isArray(value) && value.every((item) => typeof item === "string");
-const isEnvelope = (value) => isRecord(value) && typeof value.projectRoot === "string" && typeof value.cliVersion === "string" && isStringArray(value.configFiles) && Array.isArray(value.roots) && value.roots.every((root) => isRecord(root) && typeof root.path === "string" && (root.kind === "checkout" || root.kind === "bundle") && typeof root.name === "string" && typeof root.where === "string");
-const isStored = (value) => isRecord(value) && value.version === 2 && typeof value.at === "number" && (value.envelope === null || isEnvelope(value.envelope)) && Array.isArray(value.stamps) && value.stamps.every((stamp) => isRecord(stamp) && typeof stamp.path === "string" && (stamp.mtimeMs === null || typeof stamp.mtimeMs === "number"));
-const mtimeOf = (path, link = false) => {
+const isEnvelope = (value) => isRecord(value) && typeof value.projectRoot === "string" && typeof value.cliVersion === "string" && isStringArray(value.configFiles) && isStringArray(value.bundleConfigs) && isStringArray(value.mounts) && isStringArray(value.checkoutDirs) && Array.isArray(value.roots) && value.roots.every((root) => isRecord(root) && typeof root.path === "string" && (root.kind === "checkout" || root.kind === "bundle") && typeof root.name === "string" && typeof root.where === "string");
+const isStored = (value) => isRecord(value) && value.version === 2 && typeof value.at === "number" && (value.envelope === null || isEnvelope(value.envelope)) && Array.isArray(value.stamps) && value.stamps.every((stamp) => isRecord(stamp) && typeof stamp.path === "string" && (stamp.mtimeMs === null || typeof stamp.mtimeMs === "number") && (stamp.id === null || typeof stamp.id === "string"));
+const CONFIG = "okfit.toml";
+const stampOf = (path, link = false) => {
+	const by = (stat) => {
+		const info = stat(path);
+		return {
+			path,
+			mtimeMs: info.mtimeMs,
+			id: `${info.dev}:${info.ino}`,
+			...link ? { link: true } : {}
+		};
+	};
 	try {
-		return (link ? lstatSync(path) : statSync(path)).mtimeMs;
+		return by(link ? lstatSync : statSync);
 	} catch {
-		return null;
+		try {
+			return by(lstatSync);
+		} catch {
+			return {
+				path,
+				mtimeMs: null,
+				id: null,
+				...link ? { link: true } : {}
+			};
+		}
 	}
 };
-const stampsFor = (projectDir, envelope) => {
-	const paths = /* @__PURE__ */ new Set([projectDir, join(projectDir, ".config")]);
+const stampsFor = (projectDir, envelope, seen = []) => {
+	const paths = /* @__PURE__ */ new Set([
+		projectDir,
+		join(projectDir, ".config"),
+		...seen
+	]);
 	if (envelope !== null) {
 		paths.add(envelope.projectRoot);
+		for (const file of envelope.bundleConfigs ?? []) paths.add(file);
+		for (const dir of envelope.checkoutDirs ?? []) paths.add(dir).add(join(dir, CONFIG));
 		for (const file of envelope.configFiles) {
 			paths.add(file);
 			paths.add(dirname(file));
 		}
 	}
 	const bin = join(projectDir, "node_modules", ".bin", "okfit");
-	return [...[...paths].map((path) => ({
-		path,
-		mtimeMs: mtimeOf(path)
-	})), {
-		path: bin,
-		mtimeMs: mtimeOf(bin, true),
-		link: true
-	}];
+	return [...[...paths].map((path) => stampOf(path)), stampOf(bin, true)];
+};
+const unseenConfigs = (snapshot, targets, noted = /* @__PURE__ */ new Map()) => {
+	const mounts = snapshot.envelope.mounts ?? [];
+	if (mounts.length === 0) return [];
+	const real = (path) => {
+		try {
+			return realpathSync.native(path);
+		} catch {
+			return path;
+		}
+	};
+	const bases = [...new Set(mounts.flatMap((path) => [path, real(path)]))];
+	const known = new Set(snapshot.stamps.flatMap(({ path, id }) => id === null ? [] : [path, id]));
+	const unseen = /* @__PURE__ */ new Set();
+	for (const target of targets) for (let at = target; bases.some((base) => isInside(at, base)); at = dirname(at)) {
+		if (!noted.has(at)) {
+			const file = join(at, CONFIG);
+			const { id } = stampOf(file);
+			noted.set(at, id === null || known.has(file) || known.has(id) ? void 0 : file);
+		}
+		const file = noted.get(at);
+		if (file !== void 0) unseen.add(file);
+		if (dirname(at) === at) break;
+	}
+	return [...unseen];
 };
 const isFresh = (stored, now) => {
 	if (!stored.stamps.some((stamp) => stamp.link === true)) return false;
-	if (!stored.stamps.every((stamp) => mtimeOf(stamp.path, stamp.link === true) === stamp.mtimeMs)) return false;
+	const same = (stamp) => {
+		const now = stampOf(stamp.path, stamp.link === true);
+		return now.mtimeMs === stamp.mtimeMs && now.id === stamp.id;
+	};
+	if (!stored.stamps.every(same)) return false;
 	return !(stored.envelope === null || stored.envelope.expires === true || stored.envelope.configFiles.length === 0) || now >= stored.at && now - stored.at < TTL_MS;
 };
 const fileFor = (cacheDir, projectDir) => join(cacheDir, `${createHash("sha256").update(projectDir).digest("hex").slice(0, 32)}.json`);
@@ -175,27 +253,33 @@ const loadSnapshot = (projectDir, deps) => {
 	const now = (deps.now ?? Date.now)();
 	const usable = prepareCacheDir(deps.cacheDir);
 	const file = fileFor(deps.cacheDir, projectDir);
-	if (usable) {
-		const cached = readCached(file);
-		if (cached !== void 0 && isFresh(cached, now)) return cached.envelope === null ? void 0 : {
-			version: 2,
-			envelope: cached.envelope,
-			stamps: cached.stamps,
-			at: cached.at
-		};
-	}
+	const read = usable ? readCached(file) : void 0;
+	const cached = read !== void 0 && isFresh(read, now) ? read : void 0;
+	const { unseen = [] } = deps;
+	if (cached !== void 0 && unseen.length === 0) return cached.envelope === null ? void 0 : {
+		version: 2,
+		envelope: cached.envelope,
+		stamps: cached.stamps,
+		at: cached.at
+	};
+	const answered = cached !== void 0 && cached.envelope !== null && cached.at >= (deps.since ?? Number.POSITIVE_INFINITY);
 	let envelope;
 	try {
-		envelope = readEnvelope(deps.context());
+		envelope = answered ? cached.envelope ?? void 0 : readEnvelope(deps.context());
 	} catch (error) {
 		if (error instanceof DeadlineExceeded) throw error;
 		envelope = void 0;
 	}
+	if (envelope === void 0 && unseen.length > 0 && cached !== void 0 && cached.envelope !== null) envelope = {
+		...cached.envelope,
+		expires: true
+	};
+	const seen = unseen.length === 0 ? [] : [...unseen, ...(cached?.stamps ?? []).flatMap(configOf)];
 	const stored = {
 		version: 2,
 		envelope: envelope ?? null,
-		stamps: stampsFor(projectDir, envelope ?? null),
-		at: now
+		stamps: stampsFor(projectDir, envelope ?? null, seen),
+		at: answered ? cached.at : now
 	};
 	if (usable) store(file, stored);
 	return envelope === void 0 ? void 0 : {
@@ -205,6 +289,7 @@ const loadSnapshot = (projectDir, deps) => {
 		at: now
 	};
 };
+const configOf = ({ path, id }) => id !== null && basename$1(path) === CONFIG ? [path] : [];
 const defaultCacheDir = () => {
 	let who;
 	try {
@@ -320,9 +405,12 @@ const realWithRemainder = (absolute, real, readLink, hops, check) => {
 };
 const MAX_PATH_BYTES = 4096;
 const tooLong = (target, cwd) => Buffer.byteLength(isAbsolute(target) ? target : join(cwd, target)) > MAX_PATH_BYTES;
-const rootOf = (target, cwd, roots, real, readLink = nodeReadLink, check = noDeadline) => {
+const placesOf = (target, cwd, real, readLink = nodeReadLink, check = noDeadline) => {
 	const written = resolve$1(isAbsolute(target) ? target : join(cwd, target));
-	const candidates = [written, realWithRemainder(written, real, readLink, MAX_LINK_HOPS, check)];
+	return [written, realWithRemainder(written, real, readLink, MAX_LINK_HOPS, check)];
+};
+const rootOf = (target, cwd, roots, real, readLink = nodeReadLink, check = noDeadline) => {
+	const candidates = placesOf(target, cwd, real, readLink, check);
 	for (const root of roots) {
 		const realRoot = real(root.path);
 		if (realRoot === void 0) continue;
@@ -331,8 +419,7 @@ const rootOf = (target, cwd, roots, real, readLink = nodeReadLink, check = noDea
 	}
 };
 const globRootOf = (dir, cwd, glob, roots, real, readLink = nodeReadLink, check = noDeadline) => {
-	const written = resolve$1(isAbsolute(dir) ? dir : join(cwd, dir));
-	const candidates = [written, realWithRemainder(written, real, readLink, MAX_LINK_HOPS, check)];
+	const candidates = placesOf(dir, cwd, real, readLink, check);
 	for (const root of roots) {
 		const realRoot = real(root.path);
 		if (realRoot === void 0) continue;
@@ -11128,11 +11215,19 @@ const WRITE_TOOLS = [
 const FAILED_UNEXPECTEDLY = "okfit: the access guard failed unexpectedly; allowing this call.\n";
 const CLI_FAILED = "okfit: could not ask the okfit CLI what is read-only; allowing this call.\n";
 const ALLOW = { decision: "allow" };
-const denyReason = (path, root) => [
+const ceilingReason = (path, root, ceiling) => [
 	`okfit: refusing to write ${path}.`,
-	`It is inside ${root.kind} "${root.name}", which ${root.enclosing === true ? "the project around it" : "this project"} mounts read-only (access = "read" in ${root.where}).`,
-	root.enclosing === true ? "Make the change in a separate clone of that repository, or ask the user to set access = \"read-write\" for it there if it should be edited in place." : "Make the change in that repository itself, or ask the user to set access = \"read-write\" for it if this project should write there."
+	`It is inside bundle "${root.name}", ${ceiling.state === "read" ? "which its own okfit.toml makes read-only wherever it is mounted (access = \"read\" under [bundle])" : "whose own okfit.toml could not be read, so whether this project may write it is not known"}${ceiling.also.length === 0 ? "" : `; this project mounts it read-only too (${ceiling.also.join(", ")}, in ${root.where})`}.`,
+	ceiling.state === "read" ? "Make the change in the repository that holds the bundle: no setting of this project can lift this." : "Ask the user, or a session in the repository that holds the bundle, to repair that file; then try again."
 ].join("\n");
+const denyReason = (path, root) => {
+	if (root.ceiling !== void 0) return ceilingReason(path, root, root.ceiling);
+	return [
+		`okfit: refusing to write ${path}.`,
+		`It is inside ${root.kind} "${root.name}", which ${root.enclosing === true ? "the project around it" : "this project"} mounts read-only (access = "read" in ${root.where}).`,
+		root.enclosing === true ? "Make the change in a separate clone of that repository, or ask the user to set access = \"read-write\" for it there if it should be edited in place." : "Make the change in that repository itself, or ask the user to set access = \"read-write\" for it if this project should write there."
+	].join("\n");
+};
 const TOO_COMPLEX_REASON = [
 	"okfit: refusing to run this command unchecked.",
 	"The access guard could not check it against what this project mounts read-only in time: it is too long or too complex to read, or names a path too long to resolve.",
@@ -11195,9 +11290,11 @@ const decide = (input, deps) => {
 				reason: trustDenyReason(finding)
 			};
 		}
-		const roots = deps.snapshot(request.project_dir, Math.min(left, 8e3))?.envelope.roots ?? [];
-		if (roots.length === 0) return ALLOW;
-		const check = deadlineAt(Math.min(now() + GUARD_BUDGET_MS, hardCap), now);
+		const snapshot = deps.snapshot(request.project_dir, Math.min(left, CLI_TIMEOUT_MS));
+		if (snapshot === void 0) return ALLOW;
+		let { roots } = snapshot.envelope;
+		if (roots.length === 0 && (snapshot.envelope.mounts ?? []).length === 0) return ALLOW;
+		let check = deadlineAt(Math.min(now() + GUARD_BUDGET_MS, hardCap), now);
 		check();
 		let targets;
 		if (isBash) {
@@ -11216,6 +11313,22 @@ const decide = (input, deps) => {
 		}];
 		const real = memo(deps.real);
 		const readLink = memo(deps.readLink ?? nodeReadLink);
+		const reached = function* () {
+			for (const target of targets) {
+				if (tooLong(target.path, target.cwd)) continue;
+				yield* placesOf(target.path, target.cwd, real, readLink, check);
+			}
+		};
+		const unseen = unseenConfigs(snapshot, reached());
+		if (unseen.length > 0) {
+			const again = hardCap - now();
+			if (again <= 0) return {
+				decision: "deny",
+				reason: TOO_COMPLEX_REASON
+			};
+			roots = deps.snapshot(request.project_dir, Math.min(again, 8e3), unseen)?.envelope.roots ?? roots;
+			check = deadlineAt(Math.min(now() + GUARD_BUDGET_MS, hardCap), now);
+		}
 		for (const target of targets) {
 			check();
 			if (tooLong(target.path, target.cwd)) return {
@@ -11248,7 +11361,10 @@ const run = async () => {
 	try {
 		const input = JSON.parse(await readStdin());
 		let cliFailed = false;
-		const snapshot = (projectDir, timeoutMs) => loadSnapshot(projectDir, {
+		const started = Date.now();
+		const snapshot = (projectDir, timeoutMs, unseen) => loadSnapshot(projectDir, {
+			...unseen === void 0 ? {} : { unseen },
+			since: started,
 			cacheDir: defaultCacheDir(),
 			context: () => {
 				const asked = Date.now();

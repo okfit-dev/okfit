@@ -9,7 +9,7 @@ import type { DateTime, PlatformError } from "effect";
 import { Effect, FileSystem, Option, Path } from "effect";
 import type { Digest } from "effect/crypto";
 import { changedFiles } from "../changedDuringLoad.js";
-import { guardWrite } from "../config/access.js";
+import { guardFiles, guardWrite } from "../config/access.js";
 import type { BundleEntry, BundleSet } from "../config/set.js";
 import { classifyLink } from "../confinement.js";
 import type { BundleReadOnlyError, TargetResolutionError } from "../errors.js";
@@ -437,6 +437,21 @@ export const runMove = Effect.fn("Move.run")(function* (
 	yield* guardWrite(options.entry, options.dryRun);
 	const { plan, sources } = yield* planWithSources(options);
 	if (!options.dryRun) {
+		// Every file of every bundle the move writes, asked before the first of them is.
+		yield* guardFiles(
+			options.entry,
+			[plan.fromPath, plan.toPath, ...plan.edits.map((edit) => path.join(options.bundleRoot, edit.path))],
+			false,
+		);
+		for (const other of plan.others) {
+			const entry = options.set.bundles.find(({ name }) => name === other.bundle);
+			if (entry === undefined) continue;
+			yield* guardFiles(
+				entry,
+				other.edits.map((edit) => path.join(entry.root, edit.path)),
+				false,
+			);
+		}
 		const written: Array<string> = [];
 		const refuse = (file: string) =>
 			new MoveError({ reason: "write-refused", detail: MoveError.list([file, ...written]) });
