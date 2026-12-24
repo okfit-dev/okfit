@@ -174,6 +174,22 @@ export const resolveToken = (
 	});
 
 /**
+ * The checks classic branch protection requires on `branch`, which the rules API leaves out. Read from the branch
+ * itself, since the protection endpoints need an administrator. A branch that cannot be read names none.
+ */
+const classicChecks = (branch: string) =>
+	Effect.gen(function* () {
+		const { owner, repo } = yield* Repo;
+		const data = yield* (yield* GitHubClient).request("GET /repos/{owner}/{repo}/branches/{branch}", {
+			owner,
+			repo,
+			branch,
+		});
+		// GitHub's description says `protection` is always there; an unprotected branch may come without it.
+		return (data.protection as typeof data.protection | undefined)?.required_status_checks?.contexts ?? [];
+	}).pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []));
+
+/**
  * How a submit reaches GitHub: the client and pull request services for a token. The live layer authenticates
  * `GitHubClient` with the token; a test swaps the whole service for recorded or in-memory doubles.
  *
@@ -185,7 +201,7 @@ export class SubmitGitHub extends Context.Service<
 		/** The client and pull request services for `token`. Build it once per run. */
 		readonly connect: (token: Redacted.Redacted<string>) => Layer.Layer<GitHubClient | PullRequest>;
 		/**
-		 * The required checks of pull request `pr` whose latest run on `headSha` failed, timed out, was cancelled or needs
+		 * The required checks of pull request `pr` (by a ruleset or by classic branch protection) whose latest run on `headSha` failed, timed out, was cancelled or needs
 		 * an action, as sanitized names. Runs with the services `connect` built and a `Repo`. Never fails: a typed read
 		 * failure, or no answer within ten seconds, is `{ failedRequired: [] }`. A defect is a bug and is not hidden.
 		 */
@@ -204,9 +220,12 @@ export class SubmitGitHub extends Context.Service<
 			),
 		headChecks: (pr, headSha) =>
 			Effect.gen(function* () {
-				// The required names come from the rules of the pull request's base branch.
+				// The required names come from the pull request's base branch: its rulesets, and its classic protection.
 				const { base } = yield* (yield* PullRequest).get(pr);
-				const required = BranchRulesSummary.fromRules(yield* (yield* Ruleset).branchRules(base)).requiredChecks;
+				const [rules, classic] = yield* Effect.all([(yield* Ruleset).branchRules(base), classicChecks(base)], {
+					concurrency: 2,
+				});
+				const required = [...BranchRulesSummary.fromRules(rules).requiredChecks, ...classic];
 				if (required.length === 0) return { failedRequired: [] };
 				const runs = yield* (yield* CheckRun).list(headSha, { filter: "latest" });
 				const failed = runs

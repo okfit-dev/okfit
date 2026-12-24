@@ -187,8 +187,8 @@ describe("planVerifySet", () => {
 				assert.strictEqual(only?._tag, "Refused");
 				if (only?._tag !== "Refused") return;
 				assert.strictEqual(only.reason, "actor-not-allowed");
-				// the code `okfit verify` exits with today for this failure: the CLI's typed-failure fallback
-				assert.strictEqual(only.exitCode, 3);
+				// the code `okfit verify` exits with for this failure: a refused request
+				assert.strictEqual(only.exitCode, 64);
 				assert.include(only.message, "human:ada is not in [actors].humans");
 				assert.isUndefined(only.pending);
 			}).pipe(Effect.provide(gitOf({ [root as string]: ada }))),

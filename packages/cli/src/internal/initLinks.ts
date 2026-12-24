@@ -4,8 +4,8 @@ import { Effect, FileSystem, Path, Runtime, Schema } from "effect";
 /**
  * `okfit init` found a link at one of the files it would write, or at a directory above one that leaves the project
  * or dangles. Nothing was written: a scaffold file is never written through a link, so a repository that carries one cannot point the
- * scaffold at a file elsewhere. `path` is the absolute target; `renderFailure` relativises it to `cwd`. A refused
- * target, like an existing one, exits 3.
+ * scaffold at a file elsewhere. `path` is the absolute target; `renderFailure` relativises it to `cwd`. Exit 64,
+ * like a target that already exists: the request is refused.
  *
  * @public
  */
@@ -13,7 +13,7 @@ export class InitLinkError extends Schema.TaggedError<InitLinkError>()("InitLink
 	path: Schema.String,
 	cwd: Schema.String,
 }) {
-	override readonly [Runtime.errorExitCode] = 3;
+	override readonly [Runtime.errorExitCode] = 64;
 	override get message(): string {
 		return "refusing to write through a symbolic link";
 	}

@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T22:14:04Z
+  at: 2026-12-23T23:51:30Z
 tags:
   - architecture
 verified:
@@ -79,7 +79,7 @@ verified:
     at: 2026-12-23T22:36:54Z
 x-okfit-integrity:
   generated:
-    body: e137aac0d9d00639
+    body: 131d49822db7bbbf
   verified:
     by: human:spencer
     at: 2026-12-23T22:36:54Z
@@ -369,9 +369,9 @@ Scaffolds a fresh bundle — config, `index.md`/`log.md`/`project.md` — then
 self-validates the result and exits with `validate`'s own exit code, so a
 scaffold that does not validate clean is treated as a defect. It never
 overwrites: if any target path already exists, nothing is written and it
-exits `3`. It never writes through a link either: a target that is itself a link, dangling or not, or that sits under
+exits `64`. It never writes through a link either: a target that is itself a link, dangling or not, or that sits under
 a link that leaves the project or dangles, is refused on one `error:` line naming the path, with nothing written, exit
-`3` (a directory that is a link to another directory of the project is still followed). A check that fails for a reason
+`64` (a directory that is a link to another directory of the project is still followed). A check that fails for a reason
 other than "nothing is there yet" (a directory okfit may not search, a name too long) refuses the same way, with nothing
 written. The check and the writes are not one step: a link swapped in between them, by another process on the same
 machine, can still redirect a write. `--profile <name>` picks the profile to scaffold; an
@@ -395,8 +395,8 @@ ignored, and warns on stderr (`warning: skipped <path>: <reason>`) when the
 `.gitignore` is a link, a directory or cannot be read or written; the step never
 fails `init`.
 
-`init` and `init --knowledge-repo` refuse to start below an existing project (exit `64`, nothing written, before any prompt, after the flag-conflict check). Discovery runs from the working directory (or from `--root`); when it finds a PROJECT-tier config (`okfit.toml`, `.okfit.toml` or `.config/okfit.toml`, never a personal XDG or system config) that anchors a different directory than the one being initialised, a run with no `--root` and no `--config` fails naming that config and the project root it anchors. The message says to run `init` from that root (or, when that config is a knowledge repository, to add a bundle with `okfit init --add-bundle <name>`) or to pass `--root <dir>` to nest deliberately. A config in the directory itself is not nesting: the overwrite refusal (exit `3`) is unchanged. A directory that is its own git repository is a separate project and is not refused: discovery stops at the repository root, so with a `.git` entry (a directory, or a file as a submodule or worktree has; existence only, no git command, nothing read) at the directory being initialised, or at any directory between it and the existing project's root (exclusive; the project's own repository is not a boundary), the existing config is not found, and `init` proceeds with no shadow note (inside a declared checkout it prints the note every command prints there, naming the checkout and the config that declares it; the motivating case is a freshly mounted, still-empty knowledge repository checkout inside a consumer). When that checkout is mounted read-only and has no config of its own, a run with no `--root` and no `--config` is refused instead (exit `64`, nothing written): the message names the checkout and the config that declares it, and `--root <dir>` says the write is deliberate. With `--root <dir>`, `init` proceeds as before (same stdout). Whenever the config `init` just wrote shadows a PROJECT-tier config found above its directory, it prints one stderr line after the success lines, once: `note: the new config in <dir> shadows <config> for commands run under it`. That covers `--root` and `--config <file>`: `--config` is as deliberate as `--root`, so it never refuses, but it does no upward discovery of its own, so what the config it implies shadows is found by a discovery from that directory. Paths in the note and the refusal are real paths. `--add-bundle` writes a bundle's own config inside a knowledge repository by design and is exempt. A directory inside a declared checkout of the project, or a bundle directory of a knowledge repository, is below that project's config and is refused the same way unless it holds a `.git`.
-`okfit init --knowledge-repo` scaffolds the root config of a knowledge repository (a repository that holds several bundles, one top-level directory each, and none of its own; see [A knowledge repository is flat](../decisions/knowledge-repository-layout.md)): it writes `okfit.toml` at the project root, with the `#:schema` directive, `[bundle_set] discover = ["*/okfit.toml"]`, no `[bundle]` table and a commented `[contribute]` block (`flow`, `branch`, `merge`, `signed`, `needs_approval`, one realistic value each, so uncommenting it decodes). It creates no bundle directory, `index.md` or `log.md`, never prompts, refuses to overwrite as `init` does (exit `3`, naming each existing config), still keeps `.gitignore` ignoring the local config names, and does not self-validate (there is no bundle). It is exclusive with `--profile`, `--bundle`, `--config-location`, `--add-bundle` and `--config` (`--config` cannot place the file): the combination is exit `64`, naming both flags.
+`init` and `init --knowledge-repo` refuse to start below an existing project (exit `64`, nothing written, before any prompt, after the flag-conflict check). Discovery runs from the working directory (or from `--root`); when it finds a PROJECT-tier config (`okfit.toml`, `.okfit.toml` or `.config/okfit.toml`, never a personal XDG or system config) that anchors a different directory than the one being initialised, a run with no `--root` and no `--config` fails naming that config and the project root it anchors. The message says to run `init` from that root (or, when that config is a knowledge repository, to add a bundle with `okfit init --add-bundle <name>`) or to pass `--root <dir>` to nest deliberately. A config in the directory itself is not nesting: the overwrite refusal (exit `64`) is unchanged. A directory that is its own git repository is a separate project and is not refused: discovery stops at the repository root, so with a `.git` entry (a directory, or a file as a submodule or worktree has; existence only, no git command, nothing read) at the directory being initialised, or at any directory between it and the existing project's root (exclusive; the project's own repository is not a boundary), the existing config is not found, and `init` proceeds with no shadow note (inside a declared checkout it prints the note every command prints there, naming the checkout and the config that declares it; the motivating case is a freshly mounted, still-empty knowledge repository checkout inside a consumer). When that checkout is mounted read-only and has no config of its own, a run with no `--root` and no `--config` is refused instead (exit `64`, nothing written): the message names the checkout and the config that declares it, and `--root <dir>` says the write is deliberate. With `--root <dir>`, `init` proceeds as before (same stdout). Whenever the config `init` just wrote shadows a PROJECT-tier config found above its directory, it prints one stderr line after the success lines, once: `note: the new config in <dir> shadows <config> for commands run under it`. That covers `--root` and `--config <file>`: `--config` is as deliberate as `--root`, so it never refuses, but it does no upward discovery of its own, so what the config it implies shadows is found by a discovery from that directory. Paths in the note and the refusal are real paths. `--add-bundle` writes a bundle's own config inside a knowledge repository by design and is exempt. A directory inside a declared checkout of the project, or a bundle directory of a knowledge repository, is below that project's config and is refused the same way unless it holds a `.git`.
+`okfit init --knowledge-repo` scaffolds the root config of a knowledge repository (a repository that holds several bundles, one top-level directory each, and none of its own; see [A knowledge repository is flat](../decisions/knowledge-repository-layout.md)): it writes `okfit.toml` at the project root, with the `#:schema` directive, `[bundle_set] discover = ["*/okfit.toml"]`, no `[bundle]` table and a commented `[contribute]` block (`flow`, `branch`, `merge`, `signed`, `needs_approval`, one realistic value each, so uncommenting it decodes). It creates no bundle directory, `index.md` or `log.md`, never prompts, refuses to overwrite as `init` does (exit `64`, naming each existing config), still keeps `.gitignore` ignoring the local config names, and does not self-validate (there is no bundle). It is exclusive with `--profile`, `--bundle`, `--config-location`, `--add-bundle` and `--config` (`--config` cannot place the file): the combination is exit `64`, naming both flags.
 `okfit init --add-bundle <name>` adds a bundle to a knowledge repository, and only to one: the bundle is its own project in the top-level directory `<name>` (the root's child), with `<name>/okfit.toml` (`[bundle] path = "."`), `<name>/index.md`, `log.md`, `project.md` and the profile's directories. Before anything is written it refuses, exit `64` and nothing written, when there is no root config (run `okfit init --knowledge-repo` first; a personal XDG or system config is not a root config), when the root config describes a bundle of its own (a `[bundle]` table, or no `[bundle_set]`, `[bundles]` or `[checkouts]` at all, in which case okfit reads it as an ordinary project whose bundle defaults to `okf`; the message names the file and the cause), when no `bundle_set.discover` pattern of it matches `<name>/okfit.toml` (matched with the resolver's own glob matcher; the message names the patterns, and for a nested layout such as `bundles/*/okfit.toml` it adds that `--add-bundle` adds a bundle only as a direct child of the repository root, so the directory is created by hand, naming the concrete path when it can be derived and holds no glob metacharacter), when `<name>` starts with a dot (such a directory is never discovered; this covers `.git`), when `<name>` is not one top-level directory name, and when `<name>` exists and is not a directory. A `<name>` that is a symbolic link the repository itself holds is followed, as `--bundle` follows one: a link outside a declared checkout belongs to the consumer. `--config` is accepted and must name the knowledge repository's root config (the same checks apply to it, so a bundle's own config is refused). `--profile` still applies (prompted for when interactive and more than one profile exists); `--bundle` and `--config-location` are fixed by the flag, so combining them is exit `64`, naming both flags. The bundle is placed under the directory the root config anchors (its own directory, or the parent of `.config/`), wherever the command runs: from `sub/deep` of a knowledge repository it is written at `<root>/<name>`, and the success line prints that path (absolute, since it lies outside the working directory, as `--root` prints today). The `.gitignore` step runs in `<name>`.
 
 ## okfit context
@@ -496,13 +496,13 @@ not shown here: `context` lists what the CLI runs.
 by: human:<id>, at: <now> }`, to a concept's `verified` list and writes the
 file back, binding it in the same write with `x-okfit-integrity.verified { by, at,
 content }` (see [integrity frontmatter](integrity-frontmatter.md)). A concept still carrying the old `integrity` block is refused with a pointer to `okfit sync`. A `<target>` is a concept id (a leading slash and a trailing `.md` are tolerated) or a path to a concept file, absolute or relative to the working directory; ids and paths mix freely and flags may follow them (`okfit verify decisions/a okf/decisions/b.md --dry-run`). Every target resolves before anything runs: one bad target means every bad one is listed, nothing is written, and the exit is `64`. One target keeps the single-concept behaviour (drift diff and confirm, `--stable`/`--draft`, the `VerifyEnvelope`); two or more are verified as one batch with no prompt (a concept that cannot be verified now is skipped, see below) and a `VerifyBatchEnvelope`. To re-verify everything drifted: `okfit verify $(okfit query list --drifted | cut -d' ' -f1)`. The actor is always your own git identity, resolved from `git config okfit.actor` first, then `[actors].humans`, the email local part and the `user.name` slug; there is no
-`--by`. When `[actors].humans` is non-empty it is an allow-list, and an unlisted identity fails with `HumanActorNotAllowedError` (exit 3), including for `--revoke`. Existing entries by others are never touched or replaced; a repeat by the
+`--by`. When `[actors].humans` is non-empty it is an allow-list, and an unlisted identity fails with `HumanActorNotAllowedError` (exit `64`), including for `--revoke`. Existing entries by others are never touched or replaced; a repeat by the
 same person appends, except that the refresh path overwrites that actor's
 own `at` and rewrites the binding to match. `--at <iso>` records a different
 instant, but never one more than five minutes later than now (exactly five minutes is accepted), and never a value that is not a timestamp: both are a `VerifySelectionError`, exit `64`, raised before the config is read and before any picker opens, with `--dry-run` and in `--format json` too (the one check that comes first is an explicit `--config` file that does not exist, which is `ConfigPathNotFoundError`, exit `3`); the message for a value that is not a timestamp names the expected form (an ISO 8601 timestamp with an explicit offset, or a `YYYY-MM-DD` date). Nor one before the concept's `generated.at`: OKF v0.3 §5.3
 counts only a verification at or after the last change, so a write that would
 not be current (`--at` earlier, or a `generated.at` in the future from clock
-skew) fails with `VerifyNotCurrentError`, exit `3`, naming the fix, when it is a single id: beyond five minutes ahead the message says to run `okfit sync` (which re-stamps it to now, after any edits to it are committed, unless that would make a verification count; when it would, the message says sync will not re-stamp it and names the verification), within five minutes it says to check the clock, and when `generated.at` is not later than now (only `--at` is early) it says to verify at or after `generated.at`. A batch (`--all`, `--type`), a list of several targets, a picker and `okfit stale --verify` instead skip such a concept with the reason `not-current` (`VerifyBatchEnvelope.skipped[].reason`) and verify the rest; a list where every concept is not current writes nothing and exits `0`. The skip line (`skipped <id>: ...`) names the same next step the single-id refusal names for that concept: run `okfit sync` (after committing any edits to it), check the clock, a human must correct `generated.at` or a verification, or verify at or after `generated.at` or omit `--at`. Both pickers leave such a concept out and print one `left out <id>: ...` line per concept with that same step, and when every row is left out they print `nothing to verify now: every candidate was left out, for the reason on its line above`. `VerifyBatchEnvelope.skipped[]` stays `{ id, reason }`; the step is human output only. `--dry-run` prints what would be written and writes nothing.
+skew) fails with `VerifyNotCurrentError`, exit `64`, naming the fix, when it is a single id: beyond five minutes ahead the message says to run `okfit sync` (which re-stamps it to now, after any edits to it are committed, unless that would make a verification count; when it would, the message says sync will not re-stamp it and names the verification), within five minutes it says to check the clock, and when `generated.at` is not later than now (only `--at` is early) it says to verify at or after `generated.at`. A batch (`--all`, `--type`), a list of several targets, a picker and `okfit stale --verify` instead skip such a concept with the reason `not-current` (`VerifyBatchEnvelope.skipped[].reason`) and verify the rest; a list where every concept is not current writes nothing and exits `0`. The skip line (`skipped <id>: ...`) names the same next step the single-id refusal names for that concept: run `okfit sync` (after committing any edits to it), check the clock, a human must correct `generated.at` or a verification, or verify at or after `generated.at` or omit `--at`. Both pickers leave such a concept out and print one `left out <id>: ...` line per concept with that same step, and when every row is left out they print `nothing to verify now: every candidate was left out, for the reason on its line above`. `VerifyBatchEnvelope.skipped[]` stays `{ id, reason }`; the step is human output only. `--dry-run` prints what would be written and writes nothing.
 `--all` attests every concept whose type sets `require_verified`, plus every
 drifted concept of any other type, that does not hold the current binding by
 you (a drifted concept is re-offered); `--type <Type>` (repeatable) narrows or
@@ -514,7 +514,7 @@ unsupported `verified` shape fails the whole batch with nothing written.
 `--stable` or `--draft` sets `status` in the same write as the attestation,
 so settling a reviewed draft is `okfit verify <id> --stable`; a concept
 already at the target gets no status edit. Passing both flags, or either with
-`--all`/`--type`, with no target, or with targets that name more than one concept (one concept named twice, by id and by path, counts once), is exit `64`; the batch and no-target refusals come before config is read, the several-concepts one after the targets resolve. A concept whose `status` is outside `draft`, `stable` and `deprecated` is not current knowledge and cannot be attested: `okfit verify <id>` fails with exit `3` (`VerifyStatusUnknownError`, which names the raw value), before the drift diff and the confirm prompt, while an explicit id list of two or more or an `--all`/`--type` batch skips it with the reason `unknown-status` and still attests the rest, printing `skipped <id>: status "<raw>" is not draft, stable or deprecated, so it cannot be verified; set its status in the frontmatter, or verify it on its own with okfit verify <id> --stable or --draft`; a skipped concept is never written, and a list of only such concepts writes nothing and exits `0`. The suggested `--stable` command works unless the concept is also not current, in which case that command says what to do. The one exception is `--stable` or `--draft`, because the same write replaces the status; the human names the flag, and the envelope's `status.from` is the raw string. The batch, the picker and `stale --verify` never offer an unknown-status concept ([An unknown status is not current knowledge](../decisions/unknown-status-is-not-current.md)). The human line carries `; status A -> B`,
+`--all`/`--type`, with no target, or with targets that name more than one concept (one concept named twice, by id and by path, counts once), is exit `64`; the batch and no-target refusals come before config is read, the several-concepts one after the targets resolve. A concept whose `status` is outside `draft`, `stable` and `deprecated` is not current knowledge and cannot be attested: `okfit verify <id>` fails with exit `64` (`VerifyStatusUnknownError`, which names the raw value), before the drift diff and the confirm prompt, while an explicit id list of two or more or an `--all`/`--type` batch skips it with the reason `unknown-status` and still attests the rest, printing `skipped <id>: status "<raw>" is not draft, stable or deprecated, so it cannot be verified; set its status in the frontmatter, or verify it on its own with okfit verify <id> --stable or --draft`; a skipped concept is never written, and a list of only such concepts writes nothing and exits `0`. The suggested `--stable` command works unless the concept is also not current, in which case that command says what to do. The one exception is `--stable` or `--draft`, because the same write replaces the status; the human names the flag, and the envelope's `status.from` is the raw string. The batch, the picker and `stale --verify` never offer an unknown-status concept ([An unknown status is not current knowledge](../decisions/unknown-status-is-not-current.md)). The human line carries `; status A -> B`,
 `; status already X` or `; status (absent) -> X` (before the dry-run note), and a dry run adds `would
 set status:` with the fragment. A concept with no `status` reads as `stable`, so `--stable` on one still writes an explicit `status: stable` line (reported `(absent) -> stable`, `from: null`). Giving both targets and `--all`/`--type`, or an undeclared type, is exit `64`.
 Giving neither opens a picker when the run is interactive (a human audience
@@ -600,17 +600,17 @@ an `unbound` concept has no baseline, so it says so instead. `--no-diff`
 skips the diff and the confirm. Non-interactive and JSON runs carry no diff;
 the single-concept envelope gains an optional `prior_integrity`. When it showed
 what changed and asked, and the concept changed or was removed before the write, it
-fails with exit `3` (`VerifyConceptNotFoundError` reason `changed-since-shown`), names the
+fails with exit `64` (`VerifyConceptNotFoundError` reason `changed-since-shown`), names the
 concept and says to run `okfit verify` again. A run that showed nothing (`--no-diff`, a
 pipe) compares only the load with the write, and an edit or a deletion in between is the
-exit `3` of `changed-during-read`.
+exit `64` of `changed-during-read`.
 
 `okfit verify --revoke <target>...` removes every `verified` entry by the resolved
 current actor, so it can never remove someone else's attestation. When the
 bound entry is among them it clears `x-okfit-integrity.verified` too (and
 `x-okfit-integrity` when empty); remaining human entries become `unbound`. The JSON
-envelope carries `removed`, `binding_cleared` and `revoked_by`; several targets print an array of those envelopes, and every target is planned before the first write (one target with nothing to revoke fails the call and writes none). A file that becomes a link, or changes, between the plan and its write is left alone and named on stderr (`skipped <id>: ...`); the other targets are still revoked and printed, and the exit code is unchanged. A link swapped in between the kit's last check and its rename call can still redirect that one call. Exit `3`
-when the actor has no entries to revoke, `64` when combined with `--all`,
+envelope carries `removed`, `binding_cleared` and `revoked_by`; several targets print an array of those envelopes, and every target is planned before the first write (one target with nothing to revoke fails the call and writes none). A file that becomes a link, or changes, between the plan and its write is left alone and named on stderr (`skipped <id>: ...`); the other targets are still revoked and printed, and the exit code is unchanged. A link swapped in between the kit's last check and its rename call can still redirect that one call. Exit `64`
+when the actor has no entries to revoke, when combined with `--all`,
 `--type`, `--stable`, `--draft` or `--at`, or when no target is given. An unknown or reserved target is `64` too.
 `--dry-run` and `--format json` are supported.
 
@@ -758,16 +758,16 @@ bundle (a dangling link included) is never read or written: it is listed in
 No write goes through a link: a concept, a root or subdirectory `index.md` or the root `log.md` that is, or sits under,
 a link that stays inside the bundle (an alias of another file) is not read or written either, and is listed in
 `skipped` with the reason `symlinked`, in plain, dry-run and `--staged` runs (the file it points to is synced under its
-own name), and the exit code is unchanged. `okfit verify` refuses an alias the same way (exit `3` for one id,
+own name), and the exit code is unchanged. `okfit verify` refuses an alias the same way (exit `64` for one id,
 `verify --revoke` included; a `symlinked` skip in a batch or an id list), and `sync --publication` refuses a Publication
-that is a link (exit `3` for both, `symlinked` or `symlink-escape`: the file exists and okfit refuses to touch it, so it is not a usage error; `PublicationNotFoundError` is `64` for every other reason). Verify and `sync --publication` tell a link out of the bundle from an alias as sync does: the verify
+that is a link (exit `64` for both, `symlinked` or `symlink-escape`, as for every other reason of `PublicationNotFoundError`). Verify and `sync --publication` tell a link out of the bundle from an alias as sync does: the verify
 error (`VerifyConceptNotFoundError`), the batch and revoke skips and the `sync --publication` error
 (`PublicationNotFoundError`) carry the reason `symlink-escape` for a link that leaves the bundle or cannot be
 resolved, and `symlinked` for one that stays inside; the `symlink-escape` text does not tell you to verify, revoke or
 name the file the link points to. Each write is confined to the bundle root. A link swapped in after the plan is met first by the stale
 check, which reads every target as it now stands, following the link: when the link's destination holds different text
-than the plan was built from, sync fails `SyncPlanStaleError` (exit `3`, nothing written, re-run sync; the check opens
-the destination, so a FIFO or device there can block it). When the destination holds the very text the plan was built
+than the plan was built from, sync fails `SyncPlanStaleError` (exit `3`, nothing written, re-run sync; a FIFO or a
+device there is refused, not waited on). When the destination holds the very text the plan was built
 from, the write itself is refused and the file moves from `written` to `skipped` (`symlink-escape`, or `symlinked` for a
 link that stays inside), with the file it points to unchanged. A link swapped in between the kit's last check and its
 rename call can still redirect that one call, as for `mv`, `verify` and `sync --publication`.
@@ -810,7 +810,7 @@ an unknown id or a non-Publication also gets a hint to run `okfit query list --t
 A Publication or render source that changed while the load read it is the same
 exit `64` with the transient message "changed while it was read; try again" and no hint;
 run the command again. An `x-okfit-renders` value that
-is not a block-style list of entries fails exit `3`, like any other
+is not a block-style list of entries fails exit `64`, like any other
 unsupported frontmatter shape. Success exits `0`. Plain `okfit sync` never
 restamps Publications. In the JSON envelope the three modes are all
 `selected: false` and an extra `publication` member carries `id`,
@@ -1070,7 +1070,7 @@ holds a control, bidi or invisible character, a `/` in a value placed in the fil
 `kind = "path"`, a file name that is absolute, climbs with `..`, holds a NUL or a Windows device name, or is
 `index.md` or `log.md` in any letter case); a link at the destination or in a directory above it
 (`symlinked` inside the bundle, `symlink-escape` out of it); a file already there, or a path that cannot be made on this file system (`path-unusable`: a regular file stands where a directory is needed, or the path is longer than the file system allows), or a file in the destination directory whose name differs from the new one only in letter case or Unicode form (`name-clash`: NFC-normalized, then lower-cased, so `Use-Effect.md` beside `use-effect.md` and an NFD `café.md` beside an NFC one; only the destination directory is read, and a case-folded twin of a directory further up is not looked for). A refusal the plan finds writes nothing at all, not a directory. A link or file swapped in
-after the plan is refused when the write reaches it, and no file is written, but directories made before that refusal stay. A file system failure that is none of these refusals (a directory okfit may not write, a file system with no hard links) is exit `3` with the platform error's own message, not `64`. The commands differ on a link: `okfit new` and `okfit mv` refuse it with exit `64`, `okfit init` with exit `3`. The kit publishes
+after the plan is refused when the write reaches it, and no file is written, but directories made before that refusal stay. A file system failure that is none of these refusals (a directory okfit may not write, a file system with no hard links) is exit `3` with the platform error's own message, not `64`. Every command that refuses to write through a link does so with exit `64` (see [Exit codes](#exit-codes)). The kit publishes
 the file with a hard link, so the file system must support them. A link swapped in between the kit's last check and
 its write call can still redirect that one call.
 
@@ -1521,11 +1521,31 @@ not exist is a hard failure, exit `3` (the Config discovery section of
 | Code | Meaning |
 | --- | --- |
 | `130` | Interrupted (Ctrl-C), or the user declined the question `okfit trust` asks |
-| `64` | Usage error |
-| `3` | Infrastructure failure; for `okfit trust` and `okfit untrust`, a grants file that cannot be trusted |
+| `64` | Usage error, or a refused request: okfit could read what it needed and declines to do what was asked |
+| `3` | Infrastructure failure: a file, the config or git could not be read or written; for `okfit trust` and `okfit untrust`, a grants file that cannot be trusted |
 | `2` | One or more conformance errors |
 | `1` | One or more lint or profile errors; for `okfit bundles`, a git failure on a checkout (an invalid checkout is `64`); for `okfit bundles submit`, a conflict, an invalid edited tree or a failed step; for `okfit lint` and `okfit validate` with `--require-secrets`, a bundle that was not checked for secrets |
 | `0` | Otherwise |
+
+A command that refuses a write exits `64`, and one that could not read or
+write exits `3`, so a caller can tell a refused request from a broken disk.
+Refused requests are a link `init`, `new`, `mv`, `verify` or `sync --publication`
+will not write through, a file `init` or `new` would overwrite, a bundle that is
+read-only, and every refusal of `verify` and `verify --revoke`: a target that is
+no concept or that changed since it was read, an identity `[actors].humans` does
+not list, a status or a `generated.at` that keeps a verification from counting,
+nothing to revoke, and frontmatter or content okfit cannot edit or hash. Nothing
+is written to a refused target. `3` stays the code of a config that is missing or
+malformed, a git identity that is missing or malformed, a file that is not valid
+UTF-8, a failed write, and a plain `sync` whose files changed under its plan.
+`okfit query get` and `query neighbors` write nothing and keep `3` for an unknown id.
+
+okfit reads regular files only. A FIFO, a socket or a device at a path a command
+reads, itself or behind a link, never holds the command up. At a `.md` path of a
+bundle it is the finding `walk-unreadable` (`symlink-escape` when a link leads to
+it outside the bundle) and the file is left out; at a file the command cannot do
+without, such as the config or an index `sync` would write, the command ends
+with exit `3` and a message that names the file.
 
 A usage error (`64`) prints its help and parse errors on stderr and leaves
 stdout empty, so a hook that parses stdout as JSON never sees help text;

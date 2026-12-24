@@ -6,7 +6,7 @@ import type { PlatformError } from "effect";
 import { Effect, FileSystem, Option, Path, Result, Schema } from "effect";
 import { Concept } from "./Concept.js";
 import { ConceptId } from "./ConceptId.js";
-import { readConfinedString } from "./ConfinedRead.js";
+import { notRegularFile, readConfinedString } from "./ConfinedRead.js";
 import type { DiagnosticCode, DiagnosticSeverity } from "./Diagnostic.js";
 import { Diagnostic, DiagnosticRange } from "./Diagnostic.js";
 import { IndexDocument } from "./IndexDocument.js";
@@ -354,19 +354,28 @@ const readEntry = Effect.fnUntraced(function* (root: string, file: string, realR
 								"warning",
 								`file "${file}" changed while it was read; try again. It is not part of this load`,
 							)
-						: diagnostic(
-								file,
-								"symlink-escape",
-								"warning",
-								`symbolic link ${
-									error.reason === "outside" ? RESOLVES_OUTSIDE : COULD_NOT_RESOLVE
-								}; it is not read and not part of the bundle`,
-							),
+						: error.reason === "not-regular"
+							? diagnostic(
+									file,
+									"walk-unreadable",
+									"warning",
+									`${notRegularFile(file)}; it is not read and not part of the bundle`,
+								)
+							: diagnostic(
+									file,
+									"symlink-escape",
+									"warning",
+									`symbolic link ${
+										error.reason === "outside" ? RESOLVES_OUTSIDE : COULD_NOT_RESOLVE
+									}; it is not read and not part of the bundle`,
+								),
 			}),
 		),
 		Effect.mapError((cause) => new BundleReadError({ root, path: file, cause })),
 	);
 });
+
+const isHidden = (file: string): boolean => file.slice(file.lastIndexOf("/") + 1).startsWith(".");
 
 /** The walk, the link checks and one confined read per Markdown file; no span, so `Bundle.load` keeps its own. */
 const readBundle = Effect.fnUntraced(function* (options: BundleLoadOptions) {
@@ -439,9 +448,15 @@ const readBundle = Effect.fnUntraced(function* (options: BundleLoadOptions) {
 		prune,
 	});
 	for (const link of links) walkDiagnostics.push(diagnostic(link.file, "symlink-escape", "warning", link.message));
-	const entries: Array<BundleReadEntry> = [];
 	// The root's real path is the same for every read of this load: resolve it once.
 	const realRoot = yield* fs.realPath(root).pipe(Effect.orElseSucceed(() => root));
+	// A FIFO, a socket or a device at a Markdown path is never opened: the read refuses it, and that refusal is the finding.
+	for (const file of walked.specials) {
+		if (!file.endsWith(".md") || (options.includeHidden !== true && isHidden(file))) continue;
+		const entry = yield* readEntry(root, file, realRoot);
+		if ("refused" in entry) walkDiagnostics.push(entry.refused);
+	}
+	const entries: Array<BundleReadEntry> = [];
 	for (const file of files) {
 		if (file.endsWith(".md")) entries.push(yield* readEntry(root, file, realRoot));
 	}

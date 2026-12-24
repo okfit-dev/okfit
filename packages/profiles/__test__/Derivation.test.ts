@@ -2,7 +2,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, describe, it } from "@effect/vitest";
 import { Git, NotARepositoryError } from "@effected/git";
 import { Actor, ActorPattern, OkfitConfig } from "@okfit/core";
-import { Cause, DateTime, Duration, Effect, Exit, FileSystem, Layer, Option, Path, Schema } from "effect";
+import { Cause, DateTime, Duration, Effect, Exit, FileSystem, Layer, Option, Path, Runtime, Schema } from "effect";
 import type { Digest } from "effect/crypto";
 import {
 	ActorConfigInvalidError,
@@ -573,6 +573,7 @@ describe("Derivation.verifier (allow-list)", () => {
 				),
 			);
 			assert.instanceOf(error, HumanActorNotAllowedError);
+			assert.strictEqual(error[Runtime.errorExitCode], 64);
 			assert.strictEqual(error.actor, "human:grace");
 			assert.include(error.message, "human:grace");
 			assert.include(error.message, "git config --global okfit.actor human:<id>");

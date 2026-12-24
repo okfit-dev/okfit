@@ -553,7 +553,7 @@ describe("okfit verify (e2e)", () => {
 		}
 	});
 
-	it("refuses an --at before generated.at (exit 3, file unchanged); --at equal to it exits 0 and writes", async () => {
+	it("refuses an --at before generated.at (exit 64, file unchanged); --at equal to it exits 0 and writes", async () => {
 		const { sandbox, cwd, env } = await seeded();
 		try {
 			const generated = "generated:\n  by: process:sync\n  at: 2026-09-07T12:00:00Z\n";
@@ -563,7 +563,7 @@ describe("okfit verify (e2e)", () => {
 			const before = await readProject(cwd);
 
 			const refused = await withServices(runOkfit(["verify", "project", "--at", "2026-09-07T11:59:59Z"], { cwd, env }));
-			assert.strictEqual(refused.exitCode, 3, refused.stderr);
+			assert.strictEqual(refused.exitCode, 64, refused.stderr);
 			assert.include(
 				refused.stderr,
 				"was last changed at 2026-09-07T12:00:00Z, after the verification time 2026-09-07T11:59:59Z; a verification before the last change does not count (OKF 0.3 §5.3)",
@@ -593,7 +593,7 @@ describe("okfit verify (e2e)", () => {
 			const refused = await withServices(
 				runOkfit(["verify", "project", "--at", "2026-09-07T13:59:59+02:00"], { cwd, env }),
 			);
-			assert.strictEqual(refused.exitCode, 3, refused.stderr);
+			assert.strictEqual(refused.exitCode, 64, refused.stderr);
 			assert.include(refused.stderr, "was last changed at 2026-09-07T12:00:00Z");
 			assert.strictEqual(await readProject(cwd), before);
 			const ok = await withServices(runOkfit(["verify", "project", "--at", "2026-09-07T14:00:00+02:00"], { cwd, env }));
@@ -689,7 +689,7 @@ describe("okfit verify (e2e)", () => {
 			];
 			for (const [id, step] of steps) {
 				const alone = await withServices(runOkfit(["verify", id, ...at], { cwd, env: runEnv }));
-				assert.strictEqual(alone.exitCode, 3, `${id}: ${alone.stderr}`);
+				assert.strictEqual(alone.exitCode, 64, `${id}: ${alone.stderr}`);
 				assert.include(alone.stderr.toLowerCase(), step, id);
 			}
 		} finally {
@@ -697,7 +697,7 @@ describe("okfit verify (e2e)", () => {
 		}
 	});
 
-	it("--format json reports VerifyNotCurrentError in the error envelope, exit 3, nothing written", async () => {
+	it("--format json reports VerifyNotCurrentError in the error envelope, exit 64, nothing written", async () => {
 		const { sandbox, cwd, env } = await seeded();
 		try {
 			const original = await readProject(cwd);
@@ -710,9 +710,9 @@ describe("okfit verify (e2e)", () => {
 			const failed = await withServices(
 				runOkfit(["verify", "project", "--at", "2026-09-07T11:59:59Z", "--format", "json"], { cwd, env }),
 			);
-			assert.strictEqual(failed.exitCode, 3, failed.stderr);
+			assert.strictEqual(failed.exitCode, 64, failed.stderr);
 			const envelope = JSON.parse(failed.stdout) as { exit_code: number; error: { tag: string; message: string } };
-			assert.strictEqual(envelope.exit_code, 3);
+			assert.strictEqual(envelope.exit_code, 64);
 			assert.strictEqual(envelope.error.tag, "VerifyNotCurrentError");
 			assert.strictEqual(
 				envelope.error.message,
@@ -822,7 +822,7 @@ describe("okfit verify (e2e)", () => {
 		}
 	});
 
-	it("refuses an alias with exit 3 and leaves the link and the file it points to alone (#534)", async () => {
+	it("refuses an alias with exit 64 and leaves the link and the file it points to alone (#534)", async () => {
 		const { sandbox, cwd, env } = await seeded();
 		try {
 			// `okf/linked.md` is a symlink to a real file INSIDE the bundle: it loads as the concept "linked", and okfit
@@ -837,7 +837,7 @@ describe("okfit verify (e2e)", () => {
 				runOkfit(["verify", "linked"], { cwd, env: { ...env, OKFIT_NOW: "2026-09-07T00:00:00.000Z" } }),
 			);
 
-			assert.strictEqual(run.exitCode, 3, run.stderr);
+			assert.strictEqual(run.exitCode, 64, run.stderr);
 			assert.match(run.stderr, /"linked" is, or sits under, a symbolic link, so okfit never writes through it/);
 			const { lstatSync } = await import("node:fs");
 			assert.isTrue(lstatSync(linkPath).isSymbolicLink());
@@ -1129,7 +1129,7 @@ describe("okfit verify (e2e)", () => {
 				assert.strictEqual(await readProject(cwd), before);
 
 				const again = await withServices(runOkfit(["verify", "project", "--revoke"], { cwd, env }));
-				assert.strictEqual(again.exitCode, 3);
+				assert.strictEqual(again.exitCode, 64);
 				// one line, no class name (#511)
 				assert.strictEqual(again.stderr, 'error: "project" has no verified entry by human:ada to revoke\n');
 			} finally {
@@ -1163,13 +1163,13 @@ describe("okfit verify (e2e)", () => {
 	const allowOnly = (cwd: string, humans: string): Promise<void> =>
 		appendFile(join(cwd, ".config", "okfit.toml"), `\n[actors]\nhumans = ${humans}\n`, "utf8");
 
-	it("refuses an unlisted human with exit 3 and writes nothing (allow-list)", async () => {
+	it("refuses an unlisted human with exit 64 and writes nothing (allow-list)", async () => {
 		const { sandbox, cwd, env } = await seeded();
 		try {
 			await allowOnly(cwd, '["human:grace"]');
 			const before = await readProject(cwd);
 			const run = await withServices(runOkfit(["verify", "project"], { cwd, env }));
-			assert.strictEqual(run.exitCode, 3);
+			assert.strictEqual(run.exitCode, 64);
 			assert.include(run.stderr, "HumanActorNotAllowedError");
 			assert.include(run.stderr, "human:ada is not in [actors].humans");
 			assert.include(run.stderr, "git config --global okfit.actor human:<id>");
@@ -1187,7 +1187,7 @@ describe("okfit verify (e2e)", () => {
 			await allowOnly(cwd, '["human:grace"]');
 			const before = await readProject(cwd);
 			const run = await withServices(runOkfit(["verify", "--revoke", "project"], { cwd, env }));
-			assert.strictEqual(run.exitCode, 3);
+			assert.strictEqual(run.exitCode, 64);
 			assert.include(run.stderr, "HumanActorNotAllowedError");
 			assert.strictEqual(await readProject(cwd), before);
 		} finally {
@@ -1267,12 +1267,12 @@ describe("okfit verify on a status outside the vocabulary (e2e, OKF 0.3 5.4, R7/
 		return { sandbox, cwd: sandbox.cwd, env: baseEnv(sandbox.env) };
 	};
 
-	it("exits 3 naming bogus and writes nothing", async () => {
+	it("exits 64 naming bogus and writes nothing", async () => {
 		const { sandbox, cwd, env } = await seededUnknown();
 		try {
 			const before = await readFile(margin(cwd), "utf8");
 			const run = await withServices(runOkfit(["verify", "metrics/margin"], { cwd, env }));
-			assert.strictEqual(run.exitCode, 3, run.stderr);
+			assert.strictEqual(run.exitCode, 64, run.stderr);
 			assert.include(
 				run.stderr,
 				'error: "metrics/margin" has status "bogus", which is not draft, stable or deprecated',
@@ -1378,7 +1378,7 @@ describe("okfit verify on a status outside the vocabulary (e2e, OKF 0.3 5.4, R7/
 				"utf8",
 			);
 			const run = await withServices(runOkfit(["verify", "decisions/c"], { cwd, env }));
-			assert.strictEqual(run.exitCode, 3, run.stderr);
+			assert.strictEqual(run.exitCode, 64, run.stderr);
 			const lines = run.stderr.split("\n").filter((line) => line !== "");
 			assert.strictEqual(lines.length, 1, run.stderr);
 			assert.isTrue(lines[0]?.startsWith('error: "decisions/c" has status "wip X error: forged"'), run.stderr);
@@ -1437,7 +1437,7 @@ describe("okfit verify on a status outside the vocabulary (e2e, OKF 0.3 5.4, R7/
 			await appendFile(file, "\nAn edit that is not committed yet.\n", "utf8");
 
 			const refused = await withServices(runOkfit(["verify", "decisions/a"], { cwd, env }));
-			assert.strictEqual(refused.exitCode, 3);
+			assert.strictEqual(refused.exitCode, 64);
 			assert.include(
 				refused.stderr,
 				"Run okfit sync, which re-stamps it to now (commit any edits to it first), then verify again",
@@ -1465,7 +1465,7 @@ describe("okfit verify on a status outside the vocabulary (e2e, OKF 0.3 5.4, R7/
 		const { sandbox, cwd, env, file } = await seededFutureStamp();
 		try {
 			const refused = await withServices(runOkfit(["verify", "decisions/a"], { cwd, env }));
-			assert.strictEqual(refused.exitCode, 3);
+			assert.strictEqual(refused.exitCode, 64);
 			assert.include(refused.stderr, "Run okfit sync, which re-stamps it to now (commit any edits to it first)");
 
 			const synced = await withServices(runOkfit(["sync", "--only", "generated"], { cwd, env }));

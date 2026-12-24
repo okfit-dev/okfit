@@ -105,7 +105,7 @@ validation on the file without any further setup.
   `actors.agent` is absent unless a config or profile sets it. An empty
   `humans` lets any resolved identity verify; a non-empty one is an
   allow-list that gates `okfit verify` and `--revoke`
-  (`HumanActorNotAllowedError`, exit 3). A person sets their own id with
+  (`HumanActorNotAllowedError`, exit 64). A person sets their own id with
   `git config okfit.actor human:<id>`, which is read before anything else.
 - `[lint]` -- one `LintLevel` (`off | info | warn | error`) per lint code,
   snake_case keys, sixty-three in all. The defaults, in `DEFAULT_LINT` order,
@@ -189,7 +189,8 @@ validation on the file without any further setup.
   `okfit sync --index` rewrites the file and drops the comment.
 
   `walk_unreadable` is a bundle directory the walk could not read (its
-  files are left out); a file is never `walk_unreadable`. `read_changed` is
+  files are left out), or a `.md` path that is a FIFO, a socket or a device,
+  which okfit never opens. `read_changed` is
   a file replaced or removed while it was being read, left out of that load
   and transient: read again. A load that reports it should not be used to
   write anything derived from the bundle, so `okfit sync` holds those

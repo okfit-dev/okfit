@@ -63,6 +63,7 @@ export const submittedEntry = (world: SettleWorld, github: SettleGitHub, topic =
 			repairs: 0,
 			requeues: 0,
 			rejections: 0,
+			attemptedCommit: Option.none(),
 		};
 		return entry;
 	});
@@ -257,6 +258,7 @@ export const entryOf = (
 	repairs: 0,
 	requeues: 0,
 	rejections: 0,
+	attemptedCommit: Option.none(),
 });
 
 const recordedBy = new WeakMap<SettleWorld, ReadonlyArray<string>>();

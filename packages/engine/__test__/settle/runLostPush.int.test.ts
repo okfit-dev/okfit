@@ -3,12 +3,15 @@
  */
 
 // settleCheckouts, a push that landed but whose acknowledgement was lost: the branch is read again a bounded number of
-// times. Only a read that fails is retried, and a remote that stays unreadable is a failed push, never a repair.
+// times. Only a read that fails is retried, and a remote that stays unreadable is a failed push, never a repair; the next
+// run then finds the commit the record says that push sent.
 import { assert, layer } from "@effect/vitest";
 import { GitFixture } from "@effected/git/testing";
+import { PullRequestInfo } from "@effected/github";
 import { Effect, Option } from "effect";
 import type { ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
+import { REASONS } from "../../src/settle/index.js";
 import { lostAck, lostAckPlatform } from "../utils/settleFollowups.js";
 import type { SettleGitHub, SettleWorld } from "../utils/settleWorld.js";
 import { onlyOutcome, pullOf, pushOnBranch, readRecord, recordedEntry, settleIn } from "../utils/settleWorld.js";
@@ -75,6 +78,47 @@ layer(lostAckPlatform)("settleCheckouts: a lost push acknowledgement", (it) => {
 			assert.strictEqual(outcome._tag, "Failed", JSON.stringify(outcome));
 			if (outcome._tag === "Failed") assert.strictEqual(outcome.operation, "push");
 			assert.strictEqual(lostAck.reads, 4);
+			assert.deepStrictEqual((yield* readRecord(world)).entries[0]?.pushedCommit, entry.pushedCommit);
+		}).pipe(Effect.provide(github.layer));
+	});
+
+	it.effect("the remote answers again after that run: the next one knows the commit as okfit's own", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const { world, entry } = yield* dirtyEntry(github);
+			assert.strictEqual(onlyOutcome(yield* settleLosing(world, github, Number.POSITIVE_INFINITY))._tag, "Failed");
+			const landed = yield* world.remote.head(entry.branch);
+			assert.isFalse(Option.contains(entry.pushedCommit, landed), "control: the push did land");
+			const pull = pullOf(github);
+			pull.info = PullRequestInfo.make({ ...pull.info, headSha: landed });
+			// The base moves again, so the branch must be rebuilt: only a lease on the commit that landed can push it.
+			yield* upstreamAdds(world, { "alpha/index.md": "# changed upstream again\n" });
+			assert.deepStrictEqual(onlyOutcome(yield* settleIn(world, github, "remote-only")), {
+				_tag: "Repaired",
+				topic: "fix-a",
+				pr: 1,
+			});
+			const after = (yield* readRecord(world)).entries[0];
+			assert.deepStrictEqual(after?.pushedCommit, Option.some(yield* world.remote.head(entry.branch)));
+			assert.deepStrictEqual(after?.attemptedCommit, Option.none());
+			// The push that landed counts as a repair, like the one after it.
+			assert.deepStrictEqual([after?.repairs, after?.rejections], [2, 0]);
+		}).pipe(Effect.provide(github.layer));
+	});
+
+	it.effect("someone else's commit on top of the one that landed is still not okfit's", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const { world, entry } = yield* dirtyEntry(github);
+			assert.strictEqual(onlyOutcome(yield* settleLosing(world, github, Number.POSITIVE_INFINITY))._tag, "Failed");
+			yield* pushOnBranch(world, entry.branch, { "beta/fix.md": "# mine\n" });
+			const theirs = yield* world.remote.head(entry.branch);
+			const pull = pullOf(github);
+			pull.info = PullRequestInfo.make({ ...pull.info, headSha: theirs });
+			const outcome = onlyOutcome(yield* settleIn(world, github, "remote-only"));
+			assert.strictEqual(outcome._tag, "NeedsResolution", JSON.stringify(outcome));
+			if (outcome._tag === "NeedsResolution") assert.strictEqual(outcome.reason, REASONS.foreign);
+			assert.strictEqual(yield* world.remote.head(entry.branch), theirs, "not pushed over");
 			assert.deepStrictEqual((yield* readRecord(world)).entries[0]?.pushedCommit, entry.pushedCommit);
 		}).pipe(Effect.provide(github.layer));
 	});

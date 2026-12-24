@@ -5,6 +5,7 @@
 * Updated Code that changed since a concept was verified is its own quiet signal, apart from drift
 * Updated integrity frontmatter family
 * Added Every paragraph and list item is one source line
+* Updated okfit bundles settle follows submitted pull requests until they land, repairing by lease-guarded rebuild or handing the conflict to the agent
 
 ## 2026-12-23
 
@@ -97,6 +98,9 @@
 * Added The config marks a bundle private, and okfit never looks its visibility up
 * Added Code that changed since a concept was verified is its own quiet signal, apart from drift
 * Updated integrity frontmatter family
+* Updated A verification is bound to the content it covered
+* Updated An unknown status is not current knowledge
+* Updated stale --verify rolls stale_after forward, and plain verify never does
 
 ## 2026-12-22
 

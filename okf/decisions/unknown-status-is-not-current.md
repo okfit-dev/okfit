@@ -15,11 +15,11 @@ sources:
     title: The editor's derived status and its refusal.
 generated:
   by: okfit/claude-code
-  at: 2026-11-25T15:19:00Z
+  at: 2026-12-23T23:51:30Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 3a11c640ca6775dd
+    body: 5c3ef841425886ff
   verified:
     by: human:spencer
     at: 2026-11-26T03:32:38Z
@@ -63,7 +63,7 @@ An unknown status is not current knowledge, and no surface reads it as
   these concepts, and `--current` excludes them.
 - **`okfit verify` refuses it.** Attesting a concept says its content is
   right; with an unknown status nobody can say what that content claims.
-  `prepareVerify` fails with `VerifyStatusUnknownError` (exit `3`) before the
+  `prepareVerify` fails with `VerifyStatusUnknownError` (exit `64`) before the
   drift diff and the confirm prompt. Batch selection, the picker and `stale
   --verify` skip such a concept (`unknown-status` is a batch skip reason), and
   so does an id list that holds one: it is skipped, checked before the

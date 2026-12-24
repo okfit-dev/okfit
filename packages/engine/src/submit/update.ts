@@ -507,6 +507,7 @@ export const updateMarked = (input: UpdateInput) =>
 					repairs: 0,
 					requeues: 0,
 					rejections: 0,
+					attemptedCommit: Option.none(),
 				};
 				// Recorded before the checkout moves: with no local commit the entry's change reads from the pushed commit, and
 				// its old local commit stays recorded (retired) until the finishing rebuild has made the new one.

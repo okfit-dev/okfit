@@ -1,4 +1,5 @@
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
@@ -126,6 +127,19 @@ describe("resources", () => {
 				assert.ok(message.error !== undefined);
 				assert.include(JSON.stringify(message), "links out of the bundle");
 			}),
+		);
+
+		it.effect("refuses an index.md that is a FIFO, and says so, instead of waiting on it (#704)", () =>
+			Effect.gen(function* () {
+				const { root, harness } = yield* open();
+				const index = join(root, "bundle", "index.md");
+				rmSync(index);
+				assert.strictEqual(spawnSync("mkfifo", [index]).status, 0);
+				const message = yield* harness.sendRequest("resources/read", { uri: "okf://index" });
+				assert.ok(message.error !== undefined);
+				assert.include(JSON.stringify(message), "is not a regular file");
+				assert.notInclude(JSON.stringify(message), "links out of the bundle");
+			}).pipe(Effect.scoped),
 		);
 
 		it.effect("still serves an index.md linked to another file inside the bundle (control)", () =>

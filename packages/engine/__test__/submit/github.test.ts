@@ -149,6 +149,13 @@ describe("SubmitGitHub.headChecks", () => {
 			required_status_checks: contexts.map((context) => ({ context })),
 		},
 	});
+	const BRANCH = "GET /repos/{owner}/{repo}/branches/{branch}";
+	/** A branch as GitHub answers it: with classic protection requiring `contexts`, or with none. */
+	const branch = (...contexts: ReadonlyArray<string>) => ({
+		name: "main",
+		protected: contexts.length > 0,
+		protection: { enabled: contexts.length > 0, required_status_checks: { contexts, checks: [] } },
+	});
 	const run = (name: string, conclusion: string | null) => ({
 		id: 1,
 		name,
@@ -160,6 +167,7 @@ describe("SubmitGitHub.headChecks", () => {
 	const read = (
 		paginate: NonNullable<Parameters<typeof GitHubClient.layerFixture>[0]["paginate"]>,
 		pullsLayer?: Layer.Layer<PullRequest>,
+		request: Readonly<Record<string, unknown>> = { [BRANCH]: branch() },
 	) => {
 		const pulls = fakePulls();
 		pulls.pulls.set(1, { info: pullRequest({ number: 1, base: "main" }), standing: {} });
@@ -169,7 +177,7 @@ describe("SubmitGitHub.headChecks", () => {
 		}).pipe(
 			Effect.provide(SubmitGitHub.layer),
 			Effect.provide(pullsLayer ?? pulls.layer),
-			Effect.provide(GitHubClient.layerFixture({ paginate })),
+			Effect.provide(GitHubClient.layerFixture({ paginate, request })),
 			Repo.provide(RepoRef.make({ owner: "o", repo: "kb" })),
 		);
 	};
@@ -187,6 +195,40 @@ describe("SubmitGitHub.headChecks", () => {
 				],
 			});
 			assert.deepStrictEqual(checks, { failedRequired: ["Validate", "Lint?line"] });
+		}),
+	);
+
+	it.effect("a check only classic branch protection requires counts, once with one a ruleset requires too", () =>
+		Effect.gen(function* () {
+			const checks = yield* read(
+				{
+					[RULES]: [required("Validate")],
+					[RUNS]: [run("Validate", "failure"), run("Classic", "failure"), run("Docs", "failure")],
+				},
+				undefined,
+				{ [BRANCH]: branch("Classic", "Validate") },
+			);
+			assert.deepStrictEqual(checks, { failedRequired: ["Validate", "Classic"] });
+		}),
+	);
+
+	it.effect("a branch that cannot be read leaves the checks the rulesets require", () =>
+		Effect.gen(function* () {
+			const checks = yield* read(
+				{ [RULES]: [required("Validate")], [RUNS]: [run("Validate", "failure"), run("Classic", "failure")] },
+				undefined,
+				{ [BRANCH]: GitHubFixtures.failure({ status: 403, body: { message: "Resource not accessible" } }) },
+			);
+			assert.deepStrictEqual(checks, { failedRequired: ["Validate"] });
+		}),
+	);
+
+	it.effect("a branch answer with no protection in it requires nothing", () =>
+		Effect.gen(function* () {
+			const checks = yield* read({ [RULES]: [], [RUNS]: [run("Classic", "failure")] }, undefined, {
+				[BRANCH]: { name: "main", protected: false },
+			});
+			assert.deepStrictEqual(checks, { failedRequired: [] });
 		}),
 	);
 

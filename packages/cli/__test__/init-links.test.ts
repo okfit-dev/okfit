@@ -2,7 +2,7 @@ import { lstat, mkdir, readFile, readdir, symlink, writeFile } from "node:fs/pro
 import { assert, describe, it } from "@effect/vitest";
 import { CliTheme } from "@effected/cli-kit";
 import { OkfitPlatform } from "@okfit/engine";
-import { Effect, FileSystem, PlatformError } from "effect";
+import { Effect, FileSystem, PlatformError, Runtime } from "effect";
 import { InitLinkError, refuseLinkedTargets } from "../src/internal/initLinks.js";
 import { renderTyped } from "./utils/failureDetails.js";
 import type { InitProject } from "./utils/initHarness.js";
@@ -52,6 +52,7 @@ describe("okfit init refuses to write a scaffold file through a link", () => {
 			({ failure, project, outside }) =>
 				Effect.gen(function* () {
 					assert.instanceOf(failure, InitLinkError);
+					assert.strictEqual(failure[Runtime.errorExitCode], 64);
 					assert.deepStrictEqual(renderTyped(failure), [
 						"error: okf/index.md is, or sits under, a symbolic link, so okfit init writes nothing through it; nothing was written",
 					]);

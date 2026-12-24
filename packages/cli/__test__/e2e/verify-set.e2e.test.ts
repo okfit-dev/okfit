@@ -78,7 +78,7 @@ describe("verify --all and --type over several bundles", () => {
 				Effect.gen(function* () {
 					const before = yield* read(sandbox, "team/same.md");
 					const result = yield* run(sandbox, ["verify", "--all"]);
-					assert.strictEqual(result.exitCode, 3, result.stderr);
+					assert.strictEqual(result.exitCode, 64, result.stderr);
 					assert.include(yield* read(sandbox, "okf/same.md"), "human:ada");
 					assert.strictEqual(yield* read(sandbox, "team/same.md"), before);
 					assert.include(result.stderr, "bundle team (team)  cannot verify: human:ada is not in [actors].humans");
@@ -100,7 +100,7 @@ describe("verify --all and --type over several bundles", () => {
 				Effect.gen(function* () {
 					const before = yield* Effect.all([read(sandbox, "okf/same.md"), read(sandbox, "team/same.md")]);
 					const result = yield* run(sandbox, ["verify", "--all"]);
-					assert.strictEqual(result.exitCode, 3, result.stderr);
+					assert.strictEqual(result.exitCode, 64, result.stderr);
 					assert.include(result.stderr, "bundle okf (okf)  cannot verify:");
 					assert.include(result.stderr, "bundle team (team)  cannot verify:");
 					assert.deepStrictEqual(
@@ -115,7 +115,7 @@ describe("verify --all and --type over several bundles", () => {
 		within(twoBundles(TEAM_REFUSES), (sandbox) =>
 			Effect.gen(function* () {
 				const result = yield* run(sandbox, ["verify", "--all", "--format", "json"]);
-				assert.strictEqual(result.exitCode, 3, result.stderr);
+				assert.strictEqual(result.exitCode, 64, result.stderr);
 				const envelopes = JSON.parse(result.stdout) as ReadonlyArray<Record<string, unknown>>;
 				assert.deepStrictEqual(
 					envelopes.map((envelope) => envelope.bundle),
@@ -129,7 +129,7 @@ describe("verify --all and --type over several bundles", () => {
 				assert.notProperty(refused ?? {}, "verified_at");
 				assert.deepStrictEqual(Object.keys(refused?.refused ?? {}), ["reason", "message"]);
 				assert.strictEqual((refused?.refused as { reason: string } | undefined)?.reason, "actor-not-allowed");
-				assert.strictEqual(refused?.exit_code, 3);
+				assert.strictEqual(refused?.exit_code, 64);
 			}),
 		),
 	);
@@ -354,7 +354,7 @@ describe("a bundle whose write fails after the plan accepted it", () => {
 
 	it.effect("the exit is the highest code of the bundles that were acted on, whichever comes first", () =>
 		Effect.gen(function* () {
-			// `team` does not declare Scrap, so `--type Scrap` skips it. A refusal is exit 3.
+			// `team` does not declare Scrap, so `--type Scrap` skips it. A refusal is exit 64.
 			const failsFirst = threeBundles({ "vendor/okfit.toml": `${DECLARES_SCRAP}${ACTORS_REFUSE_ADA}` });
 			const refusesFirst = threeBundles({
 				"okfit.toml": `[bundle]\npath = "okf"\nprofile = "none"\n${REQUIRE_VERIFIED}\n[types.Scrap]\nrequire_verified = true\n${ACTORS_REFUSE_ADA}`,
@@ -363,11 +363,11 @@ describe("a bundle whose write fails after the plan accepted it", () => {
 				yield* within(seed, (sandbox) =>
 					Effect.gen(function* () {
 						const human = yield* run(sandbox, ["verify", "--type", "Scrap"]);
-						assert.strictEqual(human.exitCode, 3, human.stderr);
+						assert.strictEqual(human.exitCode, 64, human.stderr);
 						assert.include(human.stderr, "cannot verify:");
 						assert.include(human.stderr, 'note: skipped bundle "team": type "Scrap" is not declared');
 						const json = yield* run(sandbox, ["verify", "--type", "Scrap", "--format", "json"]);
-						assert.strictEqual(json.exitCode, 3, json.stderr);
+						assert.strictEqual(json.exitCode, 64, json.stderr);
 						const envelopes = JSON.parse(json.stdout) as ReadonlyArray<{
 							readonly bundle: string;
 							readonly exit_code: number;
@@ -377,7 +377,10 @@ describe("a bundle whose write fails after the plan accepted it", () => {
 							envelopes.map((envelope) => envelope.bundle),
 							"team",
 						);
-						assert.deepStrictEqual(envelopes.map((envelope) => envelope.exit_code).sort(), [0, 3]);
+						assert.deepStrictEqual(
+							envelopes.map((envelope) => envelope.exit_code).sort((a, b) => a - b),
+							[0, 64],
+						);
 					}),
 				);
 			}

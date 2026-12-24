@@ -1177,7 +1177,7 @@ describe("okfit sync --publication", () => {
 		}
 	});
 
-	it("exits 3 for a Publication that is a link, in the bundle or out of it, and writes nothing (#534)", async () => {
+	it("exits 64 for a Publication that is a link, in the bundle or out of it, and writes nothing (#534)", async () => {
 		const { sandbox, cwd, env, pubPath } = await seededPublication();
 		try {
 			const outside = join(cwd, "outside-pub.md");
@@ -1185,10 +1185,10 @@ describe("okfit sync --publication", () => {
 			symlinkSync("pr.md", join(cwd, "okf", "publications", "alias.md"));
 			symlinkSync(outside, join(cwd, "okf", "publications", "out.md"));
 			const alias = await withServices(runOkfit(["sync", "--publication", "publications/alias"], { cwd, env }));
-			assert.strictEqual(alias.exitCode, 3, alias.stderr);
+			assert.strictEqual(alias.exitCode, 64, alias.stderr);
 			assert.match(alias.stderr, /"publications\/alias" is, or sits under, a symbolic link, so okfit never writes/);
 			const out = await withServices(runOkfit(["sync", "--publication", "publications/out"], { cwd, env }));
-			assert.strictEqual(out.exitCode, 3, out.stderr);
+			assert.strictEqual(out.exitCode, 64, out.stderr);
 			assert.match(out.stderr, /"publications\/out" is, or sits under, a symbolic link that leaves the bundle/);
 			assert.strictEqual(await readFile(outside, "utf8"), PUBLICATION);
 			assert.strictEqual(await readFile(pubPath, "utf8"), PUBLICATION);
@@ -1197,7 +1197,7 @@ describe("okfit sync --publication", () => {
 		}
 	});
 
-	it("exits 3 for a malformed renders list (UnsupportedFrontmatterError), writing nothing", async () => {
+	it("exits 64 for a malformed renders list (UnsupportedFrontmatterError), writing nothing", async () => {
 		const { sandbox, cwd, env, pubPath } = await seededPublication();
 		try {
 			const malformed = PUBLICATION.replace(
@@ -1207,7 +1207,7 @@ describe("okfit sync --publication", () => {
 			assert.notStrictEqual(malformed, PUBLICATION);
 			await writeFile(pubPath, malformed, "utf8");
 			const run = await withServices(runOkfit(["sync", "--publication", "publications/pr"], { cwd, env }));
-			assert.strictEqual(run.exitCode, 3, run.stderr);
+			assert.strictEqual(run.exitCode, 64, run.stderr);
 			assert.match(run.stderr, /x-okfit-renders/);
 			assert.strictEqual(await readFile(pubPath, "utf8"), malformed);
 		} finally {

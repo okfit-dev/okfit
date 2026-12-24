@@ -31,6 +31,7 @@ const VALUES = [
 	"Concept",
 	"ConceptId",
 	"changedWhileRead",
+	"notRegularFile",
 	"ConfinementError",
 	"readConfinedBytes",
 	"readConfinedPrefix",

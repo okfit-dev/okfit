@@ -14,7 +14,7 @@ export const indexPathOf = (dir: string): string => (dir === "" ? "index.md" : `
  * (`layout.indexDirs`, sorted) whose index is not among the walked files. An `index.md` that is in the bundle but did not
  * load (unclosed or unparseable frontmatter) is not missing: its own error reports it, and a second "has no index.md"
  * would be false (#512). One that changed under the read was refused (`read-changed`) and left out of the files:
- * transient, and that diagnostic is the only report.
+ * transient, and that diagnostic is the only report. One that is a FIFO, a socket or a device is `walk-unreadable`, the same way.
  */
 export const missingIndexFindings = (layout: BundleLayout): ReadonlyArray<MissingIndexFinding> => {
 	const files = new Set(layout.files);
