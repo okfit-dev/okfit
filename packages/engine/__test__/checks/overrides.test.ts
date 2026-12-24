@@ -194,6 +194,19 @@ describe("an override, through the engine", () => {
 		}).pipe(Effect.provide(enginePlatform(SEED))),
 	);
 
+	it.effect("reports a glob that matches nothing, but for one of the files the project lints outside the bundle", () =>
+		Effect.gen(function* () {
+			const config = configOf({ gen: { files: ["docs/**", "okf/nowhere/**"], lint: { broken_links: "off" } } });
+			for (const [markdown, unmatched] of [
+				[undefined, 2],
+				[{ files: ["docs/**"] }, 1],
+			] as const) {
+				const engine = yield* started(markdown === undefined ? config : { ...config, markdown });
+				assert.lengthOf(yield* found(engine, "override-unmatched"), unmatched);
+			}
+		}).pipe(Effect.provide(enginePlatform(SEED))),
+	);
+
 	it.effect("follows a file that stops being a concept, though the check read nothing that moved", () =>
 		Effect.gen(function* () {
 			const about = probe({

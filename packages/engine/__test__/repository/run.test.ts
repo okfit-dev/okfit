@@ -1,11 +1,17 @@
-import { rmSync, symlinkSync } from "node:fs";
-import { join } from "node:path";
+import { execFileSync } from "node:child_process";
+import { realpathSync, rmSync, symlinkSync } from "node:fs";
+import { join, relative } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { Git, GitCommandError } from "@effected/git";
 import { GitFixture } from "@effected/git/testing";
-import { Effect, Layer } from "effect";
+import { Effect, Layer, Option, Path } from "effect";
 import { BUILTIN_CHECKS } from "../../src/checks/registry.js";
+import { buildConfigLayer } from "../../src/config/layer.js";
+import { resolveProjectConfig } from "../../src/config/resolve.js";
+import { resolveBundleSet } from "../../src/config/set.js";
+import { repositoryCandidate } from "../../src/repository/files.js";
 import { lintRepository } from "../../src/repository/run.js";
+import { machineEnv } from "../utils/configEnv.js";
 import { git, initRepo, withDir } from "../utils/git.js";
 import { TestPlatform } from "../utils/platform.js";
 import { recordingPlatform } from "../utils/references.js";
@@ -113,6 +119,70 @@ describe("lintRepository", () => {
 		),
 	);
 
+	it.effect("never takes an ignored file for the untracked one whose path from the git root it has", () =>
+		withDir("okfit-repo-", (dir) =>
+			Effect.gen(function* () {
+				const project = join(dir, "pkg");
+				yield* writeTree(project, {
+					...BASE,
+					"okfit.toml": config(ALL),
+					"docs/new.md": DIRTY,
+					"pkg/docs/new.md": DIRTY,
+				});
+				yield* writeTree(dir, { ".gitignore": "/pkg/pkg/\n" });
+				initRepo(dir);
+				yield* sameFiles(["README.md", "docs/new.md"])(yield* lint(project));
+			}),
+		),
+	);
+
+	it.effect("says why there is no file when git ignores the project's own directory", () =>
+		withDir("okfit-repo-", (dir) =>
+			Effect.gen(function* () {
+				const project = join(dir, "out/project");
+				yield* writeTree(project, { ...BASE, "okfit.toml": config(ALL) });
+				yield* writeTree(dir, { ".gitignore": "out/\n" });
+				initRepo(dir);
+				const run = yield* lint(project);
+				assert.deepStrictEqual(run.files, []);
+				assert.deepStrictEqual(run.unread, [{ file: ".", reason: "git ignores the project's directory" }]);
+				// A project with nothing to list is no news.
+				yield* writeTree(dir, { "plain/okfit.toml": config(ALL), "plain/okf/index.md": DIRTY });
+				assert.deepStrictEqual((yield* lint(join(dir, "plain"))).unread, []);
+			}),
+		),
+	);
+
+	it.effect("fails when the globs together are more than can be compiled, and gives no empty list", () =>
+		withDir("okfit-repo-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, {
+					...BASE,
+					"okfit.toml": config(
+						// Each compiles alone: a class of this kind costs a regular expression of its own.
+						`files = ${JSON.stringify(["**/*.md", ...Array.from({ length: 3000 }, (_, at) => `d${at}/[[:alpha:]]x${at}*.md`)])}`,
+					),
+				});
+				initRepo(dir);
+				const error = yield* Effect.flip(lint(dir));
+				if (error._tag !== "RepositoryFilesError") return assert.fail(error._tag);
+				assert.include(error.message, "[markdown] files");
+				// The path test of the editor says yes, so that the listing is asked and its failure told.
+				const set = yield* setAt(dir);
+				const path = yield* Path.Path.pipe(Effect.provide(TestPlatform));
+				assert.strictEqual(repositoryCandidate(set, path)(join(dir, "README.md")), "README.md");
+			}),
+		),
+	);
+
+	it.effect("is not stopped by a FIFO whose name a glob selects", () =>
+		over(
+			{ "okfit.toml": config(ALL) },
+			(run) => Effect.sync(() => assert.deepStrictEqual(run.files, ["README.md"])),
+			(dir) => execFileSync("mkfifo", [join(dir, "pipe.md")]),
+		),
+	);
+
 	it.effect("leaves out a link, a file behind one, and a tracked file that is gone", () =>
 		over(
 			{ "okfit.toml": config(ALL), "gone.md": DIRTY, "docs/a.md": DIRTY },
@@ -172,6 +242,66 @@ describe("lintRepository", () => {
 						);
 				}),
 			none,
+		),
+	);
+
+	/** The directories a walk over `files` lists, relative to the project. */
+	const walkedIn = (files: Readonly<Record<string, string>>) =>
+		withDir("okfit-repo-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, { ...BASE, ...files });
+				const set = yield* setAt(dir);
+				const calls: Array<string> = [];
+				const run = yield* lintRepository(set).pipe(
+					Effect.provide(Layer.merge(recordingPlatform(calls), Git.layer.pipe(Layer.provide(TestPlatform)))),
+				);
+				const root = realpathSync(dir);
+				const listed = calls.flatMap((call) =>
+					call.startsWith("readDirectory ") ? [relative(root, call.slice("readDirectory ".length))] : [],
+				);
+				return { run, listed: listed.toSorted() };
+			}),
+		);
+
+	it.effect(
+		"a walk reads no directory that is a bundle, that exclude leaves out whole, or below another repository",
+		() =>
+			Effect.gen(function* () {
+				const { listed, run } = yield* walkedIn({
+					"okfit.toml": config('files = ["**/*.md"]\nexclude = ["docs/gen/**", "**/vendor/**", "docs/*.md"]'),
+					"docs/a.md": DIRTY,
+					"docs/keep/a.md": DIRTY,
+					"docs/gen/deep/c.md": DIRTY,
+					"docs/keep/vendor/deep/c.md": DIRTY,
+					"clone/.git/HEAD": "ref: refs/heads/main\n",
+					"clone/README.md": DIRTY,
+					"clone/deep/README.md": DIRTY,
+				});
+				assert.deepStrictEqual(run.files, ["README.md", "docs/keep/a.md"]);
+				// The other repository is known by what its own directory holds, so that one is read and nothing below it.
+				assert.deepStrictEqual(listed, ["", "clone", "docs", "docs/keep"]);
+			}),
+	);
+
+	it.effect("walks where git is not installed and no repository is above, and fails below one", () =>
+		withDir("okfit-repo-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, { ...BASE, "okfit.toml": config(ALL) });
+				const set = yield* setAt(dir);
+				const missing = new GitCommandError({
+					kind: "failed",
+					args: ["ls-files"],
+					cwd: dir,
+					stderr: "",
+					detail: "git is not installed (or the working directory does not exist)",
+				});
+				const run = lintRepository(set).pipe(
+					Effect.provide(Layer.merge(TestPlatform, Git.layerTest({ lsFiles: () => Effect.fail(missing) }))),
+				);
+				assert.deepStrictEqual((yield* run).files, ["README.md"]);
+				initRepo(dir);
+				assert.include((yield* Effect.flip(run)).message, "git is not installed");
+			}),
 		),
 	);
 
@@ -285,6 +415,32 @@ describe("lintRepository", () => {
 				assert.include(more.issues[0]?.message, "markdown.files");
 				assert.deepStrictEqual(Object.keys(more.config.markdown ?? {}), ["rules"]);
 				assert.deepStrictEqual((yield* lint(dir)).files, []);
+			}),
+		),
+	);
+
+	it.effect("takes no scope from a user-level config, and says the key is misplaced", () =>
+		withDir("okfit-repo-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, { ...BASE, "xdg/okfit/config.toml": config(ALL) });
+				initRepo(dir);
+				const resolved = yield* resolveProjectConfig({
+					pathArg: Option.some(dir),
+					explicitConfigPath: Option.none(),
+					cwd: dir,
+				}).pipe(
+					Effect.provide(buildConfigLayer({ explicitConfigPath: Option.none(), discoveryCwd: dir })),
+					Effect.provide(machineEnv(dir)),
+				);
+				// Control: the file is the one in force.
+				assert.strictEqual(resolved.config.bundle?.profile, "none");
+				const set = yield* resolveBundleSet(resolved).pipe(Effect.provide(platform));
+				assert.isUndefined(set.config.markdown?.files);
+				assert.deepStrictEqual(
+					set.issues.map(({ code }) => code),
+					["config-misplaced-key"],
+				);
+				assert.deepStrictEqual((yield* lintRepository(set).pipe(Effect.provide(platform))).files, []);
 			}),
 		),
 	);

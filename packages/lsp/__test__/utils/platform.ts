@@ -238,6 +238,7 @@ export const testPlatformListing = (
 			configGet: () => Effect.succeed(Option.none()),
 			lsFiles: () => Effect.succeed([]),
 			untrackedFiles: () => Effect.succeed([...files]),
+			checkIgnore: () => Effect.succeed([]),
 		}),
 		gitHistoryTest,
 	);

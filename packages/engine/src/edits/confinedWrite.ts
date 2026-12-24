@@ -4,6 +4,11 @@ import { Effect, Path, Result } from "effect";
 import { classifyLink } from "../confinement.js";
 import { stripBom } from "../verify/locate.js";
 
+const isGone = ({ reason }: PlatformError.PlatformError): boolean => reason._tag === "NotFound";
+
+/** The reason a file that is there no more is not written: a write would bring it back. */
+export const goneReason = (file: string) => `${file} is not there any more, so it is not written`;
+
 /** What the root of a write is, for the words of a refusal. */
 export type WritePlace = "bundle" | "project";
 
@@ -107,8 +112,8 @@ export interface FailedWrite {
  * checked again before the temp is opened and just before the rename).
  *
  * `write` answers why the edit was not written, `undefined` when it was: the file is a link or under one, leaves the
- * bundle through one (`escaped` names those the load already found), or no longer holds the text the edit was built
- * from. Any other failure is `failed`'s error, which names what was already written: nothing is rolled back.
+ * bundle through one (`escaped` names those the load already found), is gone, or no longer holds the text the edit was
+ * built from. Any other failure is `failed`'s error, which names what was already written: nothing is rolled back.
  * `written` holds each edit written so far.
  */
 export const makeConfinedWriter = <Edit extends PlannedText, E>(options: {
@@ -133,7 +138,9 @@ export const makeConfinedWriter = <Edit extends PlannedText, E>(options: {
 			if (options.escaped(edit.path)) return linksOut(edit.path, place);
 			const linked = yield* anyLinkReason(root, edit.path, place);
 			if (linked !== undefined) return linked;
-			const current = yield* readKeepingBom(root, edit.path, place);
+			const current = yield* readKeepingBom(root, edit.path, place).pipe(
+				Effect.catchIf(isGone, () => Effect.succeed({ reason: goneReason(edit.path) })),
+			);
 			if ("reason" in current) return current.reason;
 			// A file already holding the intended text (a link inside the bundle names it twice) is not a lost update.
 			const now = stripBom(current.text).text;

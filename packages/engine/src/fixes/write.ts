@@ -1,7 +1,7 @@
 import type { PlatformError } from "effect";
-import { Effect } from "effect";
+import { Effect, Result } from "effect";
 import type { WritePlace } from "../edits/confinedWrite.js";
-import { makeConfinedWriter, readKeepingBom } from "../edits/confinedWrite.js";
+import { goneReason, makeConfinedWriter, readKeepingBom } from "../edits/confinedWrite.js";
 import { FixWriteError } from "../errors.js";
 import type { FixRounds, PlannedFix } from "./plan.js";
 
@@ -18,20 +18,23 @@ export const selects = (codes: ReadonlyArray<string>, code: string): boolean =>
 
 const BOM = "\uFEFF";
 
+/** How many files are read, and then written, at once. */
+const CONCURRENCY = 8;
+
 /** Why a file that could not be read again before its write is not written. */
 const unreadable = (file: string, { reason }: PlatformError.PlatformError): string => {
-	const why =
-		reason._tag === "NotFound"
-			? "is not there any more"
-			: reason._tag === "InvalidData"
-				? "is not UTF-8 text"
-				: `cannot be read (${reason._tag})`;
+	if (reason._tag === "NotFound") return goneReason(file);
+	const why = reason._tag === "InvalidData" ? "is not UTF-8 text" : `cannot be read (${reason._tag})`;
 	return `${file} ${why}, so it is not written`;
 };
 
 /**
  * Writes the plan of a set of files under `root`, or with `dryRun` says what it would write: each write atomic, confined to
  * `root`, never through a link, and refused for a file that no longer holds the text the plan was made from.
+ *
+ * @remarks
+ * The files are written a few at a time; what is answered is in the plan's order. After a write that fails none begins, and
+ * the error names every file written by then, those that were under way included.
  */
 export const writeFixes = (options: {
 	readonly root: string;
@@ -54,22 +57,42 @@ export const writeFixes = (options: {
 		});
 		for (const edit of plan.unsettled)
 			refuse(edit, `${edit.path} has fixes that keep changing each other, so it is not written; fix it by hand`);
-		for (const edit of plan.edits) {
-			// The confined read refuses a link, so a dry run says what a write would. A plan is over texts without their byte
-			// order mark, which the write gives back.
-			const onDisk = yield* readKeepingBom(root, edit.path, place).pipe(
-				Effect.catch((error) => Effect.succeed({ reason: unreadable(edit.path, error) })),
-			);
-			if ("reason" in onDisk) refuse(edit, onDisk.reason);
-			else ready.push(onDisk.bom ? { ...edit, text: `${BOM}${edit.text}` } : edit);
+		const onDisk = yield* Effect.forEach(
+			plan.edits,
+			(edit) =>
+				// The confined read refuses a link, so a dry run says what a write would. A plan is over texts without their byte
+				// order mark, which the write gives back.
+				readKeepingBom(root, edit.path, place).pipe(
+					Effect.catch((error) => Effect.succeed({ reason: unreadable(edit.path, error) })),
+					Effect.map((read) => ({ edit, read })),
+				),
+			{ concurrency: CONCURRENCY },
+		);
+		for (const { edit, read } of onDisk) {
+			if ("reason" in read) refuse(edit, read.reason);
+			else ready.push(read.bom ? { ...edit, text: `${BOM}${edit.text}` } : edit);
 		}
+		let failure: FixWriteError | undefined;
 		if (!dryRun)
-			for (const edit of ready) {
-				const reason = yield* writer.write(edit);
-				if (reason !== undefined) refuse(edit, reason);
-			}
+			yield* Effect.forEach(
+				ready,
+				(edit) =>
+					Effect.gen(function* () {
+						if (failure !== undefined) return;
+						// Kept as a value: a failure here must not cut off a write under way, which would go unnamed.
+						const written = yield* Effect.result(writer.write(edit));
+						if (Result.isFailure(written)) failure ??= written.failure;
+						else if (written.success !== undefined) refuse(edit, written.success);
+					}),
+				{ concurrency: CONCURRENCY, discard: true },
+			);
+		const done = new Set(writer.written.map((edit) => edit.path));
+		if (failure !== undefined) {
+			const { file, reason } = failure;
+			return yield* new FixWriteError({ file, reason, written: [...done].sort() });
+		}
 		return {
-			edits: dryRun ? ready : [...writer.written],
+			edits: dryRun ? ready : ready.filter((edit) => done.has(edit.path)),
 			refused: refused.toSorted((a, b) => (a.file < b.file ? -1 : 1)),
 		};
 	});

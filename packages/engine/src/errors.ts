@@ -490,8 +490,8 @@ export class MigrationWriteError extends Schema.TaggedError<MigrationWriteError>
 
 /**
  * `okfit lint --fix` failed on the file system while its plan was being written. `written` lists the bundle-relative
- * files already replaced (empty when nothing landed), `file` the one that failed, `reason` the underlying message.
- * Nothing is rolled back. Exit 3, as for {@link MigrationWriteError}.
+ * files already replaced (empty when nothing landed), `file` the one that failed, `reason` the underlying message. The
+ * message names the first three and how many there are. Nothing is rolled back. Exit 3, as for {@link MigrationWriteError}.
  *
  * @public
  */
@@ -502,8 +502,14 @@ export class FixWriteError extends Schema.TaggedError<FixWriteError>()("FixWrite
 }) {
 	override readonly [Runtime.errorExitCode] = 3;
 	override get message(): string {
+		const { length } = this.written;
+		const some = this.written.slice(0, 3).join(", ");
 		const done =
-			this.written.length === 0 ? "no file was written before it" : `already written: ${this.written.join(", ")}`;
+			length === 0
+				? "no file was written before it"
+				: length <= 3
+					? `already written: ${some}`
+					: `already written: ${length} files (${some}, ...)`;
 		return `could not write ${this.file}: ${this.reason}; ${done}`;
 	}
 }

@@ -253,7 +253,7 @@
 			"file": "wrong.md",
 			"code": "suppression-invalid",
 			"severity": "warning",
-			"message": "okfit-disable names \"nope/*\", which is no lint code of this bundle",
+			"message": "okfit-disable names \"nope/*\", which is no lint code here",
 			"range": {
 				"offset": 263,
 				"length": 6,

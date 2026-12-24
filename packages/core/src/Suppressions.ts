@@ -197,9 +197,7 @@ const problemOf = (target: string, rules: SuppressionRules): string | undefined 
 	if ([...rules.codes].some((code) => names(target, code))) return undefined;
 	if (rules.profileMissing && isForeign(target)) return undefined;
 	const spelling = respelt(target, rules.codes);
-	return spelling === undefined
-		? "which is no lint code of this bundle"
-		: `which is no lint code; write it "${spelling}"`;
+	return spelling === undefined ? "which is no lint code here" : `which is no lint code; write it "${spelling}"`;
 };
 
 const canCover = (code: string): boolean => !CONFORMANCE.has(code) && !UNCOVERABLE.has(code);

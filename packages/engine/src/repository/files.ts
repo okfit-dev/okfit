@@ -1,6 +1,8 @@
+import type { GitCommandError } from "@effected/git";
 import { Git } from "@effected/git";
+import type { GlobPatternError } from "@effected/glob";
 import { GlobPattern, GlobSet } from "@effected/glob";
-import { descend } from "@effected/walker";
+import { Walker, descend } from "@effected/walker";
 import type { OkfitConfig } from "@okfit/core";
 import { Effect, FileSystem, Option, Path, Result, Runtime, Schema } from "effect";
 import type { BundleSet } from "../config/set.js";
@@ -45,15 +47,32 @@ const PRUNED: ReadonlySet<string> = new Set([".git", "node_modules"]);
 
 const NO_FILES: RepositoryFiles = { files: [], unread: [] };
 
-/** Which paths, relative to the project root, `[markdown] files` and `exclude` select; `undefined` when `files` is not set. */
-const selectedBy = ({ markdown }: OkfitConfig): ((file: string) => boolean) | undefined => {
-	if (markdown?.files === undefined) return undefined;
-	const compiled = GlobSet.compileResult([...markdown.files, ...(markdown.exclude ?? []).map((glob) => `!${glob}`)]);
-	// Decode refuses an entry that does not compile alone; the whole list shares one expansion budget.
-	if (Result.isFailure(compiled)) return () => false;
-	const globs = compiled.success;
-	return (file) =>
-		MARKDOWN_NAME.test(file) && !file.split("/").some((segment) => PRUNED.has(segment)) && globs.matches(file);
+const mayBeListed = (file: string): boolean =>
+	MARKDOWN_NAME.test(file) && !file.split("/").some((segment) => PRUNED.has(segment));
+
+/**
+ * Which paths, relative to the project root, `[markdown] files` and `exclude` select, or why that cannot be told: decode
+ * refuses an entry that does not compile alone, and the whole list shares one expansion budget. `undefined` when `files`
+ * is not set.
+ */
+const selectedBy = ({
+	markdown,
+}: OkfitConfig): Result.Result<(file: string) => boolean, GlobPatternError> | undefined =>
+	markdown?.files === undefined
+		? undefined
+		: Result.map(
+				GlobSet.compileResult([...markdown.files, ...(markdown.exclude ?? []).map((glob) => `!${glob}`)]),
+				(globs) => (file) => mayBeListed(file) && globs.matches(file),
+			);
+
+/** Whether everything below a directory, relative to the project root, is left out by one glob of `exclude`. */
+const leftOutWhole = ({ markdown }: OkfitConfig): ((directory: string) => boolean) => {
+	const directories = (markdown?.exclude ?? []).flatMap((glob) => {
+		if (!glob.endsWith("/**")) return [];
+		const compiled = GlobPattern.compileResult(glob.slice(0, -"/**".length));
+		return Result.isFailure(compiled) ? [] : [compiled.success];
+	});
+	return (directory) => directories.some((glob) => glob.matches(directory));
 };
 
 /**
@@ -68,7 +87,8 @@ export const lintsRepositoryFiles = (set: Pick<BundleSet, "config">): boolean =>
 /**
  * Whether the path of a file could be one {@link repositoryFiles} lists, by the config alone: answers it relative to the
  * project root when `[markdown] files` selects it and no bundle or checkout holds it, and `undefined` otherwise. Neither git
- * nor the disk is asked, so an ignored file, a link and one that is not there are answered too.
+ * nor the disk is asked, so an ignored file, a link and one that is not there are answered too. Where the globs cannot be
+ * compiled together every Markdown file is answered, so that a caller asks {@link repositoryFiles}, which fails with why.
  *
  * @public
  */
@@ -76,8 +96,9 @@ export const repositoryCandidate = (
 	set: Pick<BundleSet, "bundles" | "checkouts" | "config" | "projectRoot">,
 	path: Path.Path,
 ): ((absolute: string) => string | undefined) => {
-	const selects = selectedBy(set.config);
-	if (selects === undefined) return () => undefined;
+	const selected = selectedBy(set.config);
+	if (selected === undefined) return () => undefined;
+	const selects = Result.getOrElse(selected, () => mayBeListed);
 	const held = heldBy(set, path);
 	return (absolute) => {
 		if (!withinRoot(set.projectRoot, absolute, path) || held(absolute)) return undefined;
@@ -97,11 +118,27 @@ const listed = (root: string) =>
 		return [...tracked.filter(({ mode }) => mode.startsWith("100")).map(({ path }) => path), ...untracked];
 	});
 
+/** Whether git ignores the directory itself, so that it lists nothing in it. */
+const isIgnored = (root: string) =>
+	Effect.gen(function* () {
+		return (yield* (yield* Git).checkIgnore(root, [root])).length > 0;
+	}).pipe(Effect.orElseSucceed(() => false));
+
+/** Whether git is missing on this machine and no repository holds `root`, so there is nothing it could have said. */
+const isWithoutGit = (root: string, error: GitCommandError) =>
+	Effect.gen(function* () {
+		if (error.kind !== "failed" || error.exitCode !== undefined) return false;
+		const fs = yield* FileSystem.FileSystem;
+		const path = yield* Path.Path;
+		const chain = yield* Walker.ascendToMarker(root, [".git"]);
+		return !(yield* fs.exists(path.join(chain.at(-1) ?? root, ".git")));
+	}).pipe(Effect.orElseSucceed(() => false));
+
 /**
- * The files under `root` the globs match, by a walk that enters neither {@link PRUNED} nor a directory `isHeld` names,
- * follows no link and reads only the directories a match can lie in.
+ * The files under `root` the globs match, by a walk that enters neither {@link PRUNED} nor a directory `isLeftOut` names,
+ * nor one below another repository, follows no link and reads only the directories a match can lie in.
  */
-const walked = (root: string, globs: ReadonlyArray<string>, isHeld: (absolute: string) => boolean) =>
+const walked = (root: string, globs: ReadonlyArray<string>, isLeftOut: (absolute: string) => boolean) =>
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
@@ -109,9 +146,11 @@ const walked = (root: string, globs: ReadonlyArray<string>, isHeld: (absolute: s
 		const guarded: FileSystem.FileSystem = {
 			...fs,
 			readDirectory: (directory, options) =>
-				isHeld(directory) || !withinRoot(root, directory, path)
+				isLeftOut(directory) || !withinRoot(root, directory, path)
 					? Effect.succeed([])
-					: fs.readDirectory(directory, options),
+					: Effect.map(fs.readDirectory(directory, options), (names) =>
+							directory !== root && names.includes(".git") ? [] : names,
+						),
 		};
 		const files = new Set<string>();
 		const unread = new Map<string, UnreadRepositoryFile>();
@@ -140,7 +179,8 @@ const walked = (root: string, globs: ReadonlyArray<string>, isHeld: (absolute: s
  *
  * @remarks
  * Of the files git lists for the project root (tracked, and untracked but not ignored); where there is no repository, of
- * a walk with the walker's own depth cap. A file under the root of any bundle of the set, present or not, or in a declared
+ * a walk with the walker's own depth cap, which enters no other repository. A project directory git ignores has no files
+ * and is the one entry of `unread`. A file under the root of any bundle of the set, present or not, or in a declared
  * checkout is never one, nor is one in `.git` or `node_modules`, a link, or a file behind one. With no `files` in the
  * config neither git nor the disk is asked. The set's config is the project's, so a mounted bundle's own config has no say.
  *
@@ -149,8 +189,13 @@ const walked = (root: string, globs: ReadonlyArray<string>, isHeld: (absolute: s
 export const repositoryFiles = Effect.fn("Repository.files")(function* (
 	set: BundleSet,
 ): Effect.fn.Return<RepositoryFiles, RepositoryFilesError, Git | FileSystem.FileSystem | Path.Path> {
-	const selects = selectedBy(set.config);
-	if (selects === undefined) return NO_FILES;
+	const selected = selectedBy(set.config);
+	if (selected === undefined) return NO_FILES;
+	if (Result.isFailure(selected))
+		return yield* new RepositoryFilesError({
+			reason: `its globs and those of exclude cannot be compiled together (${selected.failure.message})`,
+		});
+	const selects = selected.success;
 	const path = yield* Path.Path;
 	const { projectRoot } = set;
 	const real = Option.getOrElse(
@@ -160,13 +205,27 @@ export const repositoryFiles = Effect.fn("Repository.files")(function* (
 	const held = heldBy(set, path);
 	const isHeld = (file: string): boolean => held(path.join(projectRoot, file)) || held(path.join(real, file));
 	const failed = (error: unknown) => new RepositoryFilesError({ reason: describeFailure(error) });
+	const isLeftOut = leftOutWhole(set.config);
+	const walk = Effect.suspend(() =>
+		walked(real, set.config.markdown?.files ?? [], (directory) => {
+			const relative = path.relative(real, directory);
+			return isHeld(relative) || isLeftOut(relative.split(path.sep).join("/"));
+		}),
+	);
 	const { files, unread } = yield* listed(projectRoot).pipe(
 		Effect.map((found) => ({ files: found, unread: [] as ReadonlyArray<UnreadRepositoryFile> })),
-		Effect.catchTag("NotARepositoryError", () =>
-			walked(real, set.config.markdown?.files ?? [], (directory) => isHeld(path.relative(real, directory))),
-		),
+		Effect.catchTags({
+			NotARepositoryError: () => walk,
+			GitCommandError: (error) =>
+				Effect.gen(function* () {
+					return yield* (yield* isWithoutGit(real, error)) ? walk : Effect.fail(error);
+				}),
+		}),
 		Effect.mapError(failed),
 	);
+	if (files.length === 0 && unread.length === 0 && (yield* isIgnored(projectRoot))) {
+		return { files: [], unread: [{ file: ".", reason: "git ignores the project's directory" }] };
+	}
 	const wanted = [...new Set(files)].filter((file) => selects(file) && !isHeld(file)).toSorted();
 	const confined = yield* Effect.filter(
 		wanted,
