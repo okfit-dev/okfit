@@ -10,6 +10,7 @@ import {
 	DeclareCheckoutError,
 	DocumentPathError,
 	InitOverwriteError,
+	MarkdownImportError,
 	MoveError,
 	MoveWriteError,
 	NewError,
@@ -366,6 +367,7 @@ describe("renderFailure cleans every branch of what a bundle or a repository cou
 			new QueryUnknownVocabularyError({ kind: "type", requested: hostile, valid: [hostile] }),
 		],
 		["DocumentPathError", new DocumentPathError({ path: hostile, reason: "not-markdown" })],
+		["MarkdownImportError", new MarkdownImportError({ path: hostile, reason: "malformed" })],
 		["DocumentStdinIsTerminalError", new DocumentStdinIsTerminalError({ path: hostile })],
 		["InitOverwriteError", new InitOverwriteError({ cwd: "/p", paths: [`/p/${hostile}`] })],
 		["InitLinkError", new InitLinkError({ cwd: "/p", path: `/p/${hostile}` })],
@@ -577,6 +579,7 @@ describe("renderFailure: no refusal starts a line from a break inside a value (#
 		QueryConceptNotFoundError: (v) => new QueryConceptNotFoundError({ id: v("a"), reason: "not-a-concept" }),
 		QuerySelectionError: () => new QuerySelectionError({ reason: "verified-conflict" }),
 		DocumentPathError: (v) => new DocumentPathError({ path: v("a"), reason: "not-markdown" }),
+		MarkdownImportError: (v) => new MarkdownImportError({ path: v("a"), reason: "malformed" }),
 		DocumentStdinIsTerminalError: (v) => new DocumentStdinIsTerminalError({ path: v("a") }),
 		TargetResolutionError: (v) =>
 			new TargetResolutionError({

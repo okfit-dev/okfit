@@ -9,6 +9,7 @@ import {
 	DeclareCheckoutError,
 	DocumentPathError,
 	InitOverwriteError,
+	MarkdownImportError,
 	MoveError,
 	MoveWriteError,
 	NewError,
@@ -266,6 +267,8 @@ export const renderFailure = (error: unknown, details: FailureDetails): Readonly
 	if (error instanceof MoveWriteError) return [`error: ${oneLine(error.message)}`];
 	// `new` refusals: one line each; the message already quotes the type, the file and the option cleaned.
 	if (error instanceof NewError) return [`error: ${oneLine(error.message)}`];
+	// `markdown import` refused a file (exit 64 for a program, else 3): the message names the path and none of the text.
+	if (error instanceof MarkdownImportError) return [`error: ${oneLine(error.message)}`];
 	if (error instanceof DocumentStdinIsTerminalError) return [`error: ${oneLine(error.message)}`];
 	// The kit's untrusted mode refused a repository's own git config: the engine's error names the keys redacted, and a
 	// raw kit refusal that reached here anyway is rebuilt the same way, so neither the kit's text nor a credential prints.

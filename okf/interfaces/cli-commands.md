@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T06:39:47Z
+  at: 2026-12-24T17:57:31Z
 tags:
   - architecture
 verified:
@@ -83,19 +83,19 @@ verified:
     at: 2026-12-24T16:11:06Z
 x-okfit-integrity:
   generated:
-    body: 28a7a967ba4a7b9e
+    body: 8dc21c66f88aa99a
   verified:
     by: human:spencer
     at: 2026-12-24T16:11:06Z
     content: 02a93bb5d459315d
 ---
 
-# okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale, mv, bundles, new, trust, untrust
+# okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale, mv, bundles, new, trust, untrust, markdown
 
 ## Subcommands and --root
 
-`okfit` has fourteen subcommands: `validate`, `init`, `context`, `verify`,
-`query`, `sync`, `lint`, `graph`, `stale`, `mv`, `bundles`, `new`, `trust`, `untrust`. `--root <dir>` (every command): the
+`okfit` has fifteen subcommands: `validate`, `init`, `context`, `verify`,
+`query`, `sync`, `lint`, `graph`, `stale`, `mv`, `bundles`, `new`, `trust`, `untrust`, `markdown`. `--root <dir>` (every command but `markdown`): the
 project root config discovery starts from. It replaced the `[path]` positional
 in phase 4 so positionals are concept targets everywhere. The **project
 root** is never the bundle root (`<project root>/<bundle.path>`, `okf` by
@@ -1176,6 +1176,17 @@ none, exit `0`); `--all` removes every grant on the machine and `--prune` the gr
 together are exit `64`. It never grants anything, so the plugin's guard allows it. A grants file that cannot be trusted is exit `3`
 and is not rewritten, and a lock held by another run is exit `1`. `--format json` prints the same `TrustEnvelope` with
 `command` `untrust` and `action` `removed`, `absent` or `pruned`, `removed` listing the roots.
+
+## okfit markdown import
+
+`okfit markdown import <path>` reads one markdownlint or `markdownlint-cli2` options file and prints the `okfit.toml` tables that lint Markdown the same way: `[lint.markdown]`, `[markdown] files` and `exclude`, and one `[markdown.rules.<rule>]` for each rule with settings. It takes no other flag, resolves no config and writes nothing. It is the only place okfit reads a markdownlint file: linting never does.
+
+- The file is parsed as data, by its extension: JSONC for `.json` and `.jsonc`, YAML for `.yaml` and `.yml`, and either for any other name. A `.js`, `.cjs`, `.mjs` or TypeScript config is a program: it is refused with exit `64` before it is read, and never run. A file that cannot be read, is over 1 MiB or holds no table is exit `3`; the message repeats none of its text.
+- It is read as an options file of `markdownlint-cli2` when its name or one of its keys (`config`, `globs`, `ignores`, `customRules`, `overrides`, `markdownItPlugins`) says so, else as a rule object. A rule is found by its number or any of its names, in any case, and the last key to name it wins, as in markdownlint. With no `default` every rule is on.
+- `no_invisible_characters`, which markdownlint does not have, is printed at okfit's own default, `warn`.
+- Each pattern of `ignores` that may name a directory also leaves out what the directory holds, since `markdownlint-cli2` enters none of them.
+- What has no equivalent is named in a comment, never guessed: `extends`, a key that is a tag (the comment lists the rules it stands for), a rule okfit does not have, `customRules`, `overrides` (the comment says how to write one), a glob or a setting okfit's config refuses, and every other key.
+- Text from the file is untrusted. In a comment it is one line with no hidden character; in a value every control, line-break and hidden character is a TOML escape, so what a terminal shows is what the config says.
 
 ## okfit bundles
 

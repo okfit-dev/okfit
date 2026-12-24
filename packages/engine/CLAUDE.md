@@ -411,6 +411,8 @@ src/
                                 a file of a bundle, and says how many rules are on
     run.ts                  -- lintRepository: read confined, bounded at 1 MiB, and judged; what was not read is named. isRepositoryFileTooLarge: the bound, for a text in hand
     fix.ts                  -- fixRepository: the safe fixes, confined to the project root
+    importMarkdownlint.ts   -- markdownlintToToml (pure), importMarkdownlint, MarkdownImportError: a markdownlint options file as okfit's tables; the only
+                                place one is read, as data, and a config that is a program is refused unread
   migrate/
     findings.ts             -- MigrationCode, MigrationFixKind, MigrationFinding, migrationFindings: what reads
                                 differently under a target OKF version (pure); `validate --target` tags them

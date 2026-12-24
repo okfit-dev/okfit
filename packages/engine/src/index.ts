@@ -330,6 +330,7 @@ export {
 } from "./repository/files.js";
 export type { FixRepositoryOptions, RepositoryFixes } from "./repository/fix.js";
 export { fixRepository } from "./repository/fix.js";
+export { MarkdownImportError, importMarkdownlint, markdownlintToToml } from "./repository/importMarkdownlint.js";
 export type { RepositoryLinter, TextLinter, UnjudgedText } from "./repository/lint.js";
 export { repositoryLinter, textLinter } from "./repository/lint.js";
 export type { RepositoryRun } from "./repository/run.js";
