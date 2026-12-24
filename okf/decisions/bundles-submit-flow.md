@@ -37,11 +37,11 @@ sources:
     title: The consumer trailer only for a public consumer, and submit carrying only files under bundle roots.
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T19:23:53Z
+  at: 2026-12-24T21:18:32Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 37d55916e0292c7c
+    body: 46e9a2c628c6613f
   verified:
     by: human:spencer
     at: 2026-12-23T07:54:14Z
@@ -196,7 +196,7 @@ These are the settled calls.
   `okfit-submit.json`,** version 2, one entry per open pull request: topic, branch,
   pull request number, local commit, paths, the time, the commit okfit pushed, a
   state (`open` or `needs-resolution`), the reason and conflicted paths of a mark,
-  and the repair, re-request and rejection counts; beside the entries it lists the
+  the commits its own updates replaced (`replaced`, the last 20), and the repair, re-request and rejection counts; beside the entries it lists the
   conflicted paths and the retired local commits, and, while a checkout move is being made or after one that stopped, the commit that holds the working edits it set aside (`carried`). A version 1 file still reads. It
   is read without the network. A submit to a pull-request checkout with something in flight runs a foreground
   `settle` for it first, inside the command and over the submit's own GitHub session

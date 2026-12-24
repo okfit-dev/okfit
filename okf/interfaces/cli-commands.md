@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T20:09:42Z
+  at: 2026-12-24T21:18:32Z
 tags:
   - architecture
 verified:
@@ -83,7 +83,7 @@ verified:
     at: 2026-12-24T16:11:06Z
 x-okfit-integrity:
   generated:
-    body: 78002ad18e9b9065
+    body: b52e72d168359c41
   verified:
     by: human:spencer
     at: 2026-12-24T16:11:06Z
@@ -1545,7 +1545,7 @@ directory above leads them out of the checkout, and the human output says so on 
 dropped only when git does not track it and no `needs-resolution` entry names it; otherwise the submit is refused
 `unresolved-conflict` and asks for the directory to be put back. `settled.put_back`, present only when it names something, lists the files a stopped run's edits were put back into.
 
-`change-incomplete` is for a marked pull request whose change is working edits, with no local commit. The files lack a part of what the pull request changes, so an update would take it out of it. Nothing is pushed and no file is touched. The message lists the files, says that either the edits were lost or the followed branch's version was kept on purpose, asks to check the list with the user, and prints two commands: `okfit bundles settle <checkout> --restore <topic>`, and the same submit with `--confirm-removed`. Both work as printed: a title or a name a shell would split is quoted. How a file is judged is in [the settle Decision](../decisions/bundles-settle-flow.md).
+`change-incomplete` is for a marked pull request whose change is working edits, with no local commit. The files lack a part of what the pull request changes, so an update would take it out of it. Nothing is pushed and no file is touched. The message lists the files, says that either the edits were lost or the followed branch's version, or an earlier one of the change, was kept on purpose, asks to check the list with the user, and prints two commands: `okfit bundles settle <checkout> --restore <topic>`, and the same submit with `--confirm-removed`. Both work as printed: a title or a name a shell would split is quoted. How a file is judged is in [the settle Decision](../decisions/bundles-settle-flow.md).
 
 ## Config discovery
 

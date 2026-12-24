@@ -79,6 +79,7 @@ export const restoreEntry = (run: SettleRun, index: number) =>
 				(rel) => now.get(rel)?.at,
 				base,
 				(rel) => !now.has(rel),
+				entry.replaced,
 			);
 			const writes: Array<Write> = [];
 			const conflicts: Array<ConflictedPath> = [];

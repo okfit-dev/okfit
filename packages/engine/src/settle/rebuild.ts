@@ -355,6 +355,7 @@ export const rebuildEntry = (
 										(path) => files.get(path),
 										from,
 										(path) => isGenerated(path, writable),
+										entry.replaced,
 									);
 								}).pipe(inCheckout, Effect.mapError(inTree("compare")))
 							: [];

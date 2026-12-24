@@ -1,8 +1,10 @@
 import { join } from "node:path";
+import type { LsFilesEntry } from "@effected/git";
 import { Git } from "@effected/git";
 import { Effect, FileSystem, Option } from "effect";
 import { MountGitError } from "../mounts/plumbing.js";
-import { filesOf, mergeAt, pathsBetween, sameAt } from "../submit/blobs.js";
+import type { At } from "../submit/blobs.js";
+import { filesOf, mergeAt, pathsBetween, plumb, sameAt } from "../submit/blobs.js";
 import { failWith, inCheckout, printable } from "../submit/edits.js";
 import type { CarriedEdits, ConflictedPath, InFlightRecordError } from "../submit/inflight.js";
 import type { Write } from "../submit/writeBack.js";
@@ -60,22 +62,68 @@ const wasSwitched = (dir: string, aside: SetAside, head: string, recorded: boole
 	});
 
 /**
+ * Takes out of the index what a stopped re-apply staged, so that it reads as `head` again. A path that holds anything
+ * else was staged by the user since, and stays as they staged it.
+ */
+const unstage = (
+	dir: string,
+	head: string,
+	entries: ReadonlyArray<LsFilesEntry>,
+	aside: {
+		readonly from: ReadonlyMap<string, At>;
+		readonly edited: ReadonlyMap<string, At>;
+		readonly onto: ReadonlyMap<string, At>;
+		/** Whether the switch itself wrote the index, and `HEAD` never followed. */
+		readonly half: boolean;
+	},
+) =>
+	Effect.gen(function* () {
+		const git = yield* Git;
+		const committed = yield* filesOf(dir, head);
+		const unmerged = new Set(entries.flatMap(({ path, stage }) => (stage === 0 ? [] : [path])));
+		const index = new Map(entries.map(({ path, mode, oid }): [string, At] => [path, { mode, oid }]));
+		const ours: Array<string> = [];
+		let users = 0;
+		for (const path of new Set([...unmerged, ...pathsBetween(committed, index)])) {
+			const at = index.get(path);
+			const [base, edit, onto] = [aside.from.get(path), aside.edited.get(path), aside.onto.get(path)];
+			const applied = Effect.gen(function* () {
+				if (sameAt(base, edit)) return false;
+				return sameAt(at, edit) || sameAt(at, (yield* mergeAt(dir, { base, ours: onto, theirs: edit })).at);
+			});
+			const written = aside.half && sameAt(at, onto);
+			if (unmerged.has(path) || written || (yield* applied)) ours.push(path);
+			else users++;
+		}
+		if (users === 0) return yield* git.reset(dir, { mode: "mixed", ref: head });
+		const none = "0".repeat(head.length);
+		const lines = ours.flatMap((path) => {
+			const at = committed.get(path);
+			return [`0 ${none}\t${path}\0`, ...(at === undefined ? [] : [`${at.mode} ${at.oid}\t${path}\0`])];
+		});
+		if (lines.length > 0) yield* plumb(dir, ["update-index", "-z", "--index-info"], lines.join(""));
+	});
+
+/**
  * Puts back the edits a stopped move set aside, and forgets them: each one the checkout lacks is merged three-way into
  * the file as it is now, so an edit made since stays. No network, no switch.
  *
  * @remarks
- * Where the stopped run left the checkout decides what a file lacks:
+ * What each file holds decides, never only where `HEAD` is: the user can have gone back to the old commit since. A file
+ * that has the edit, whole or among later ones, is not written, so a run stopped half way through this one is finished
+ * by the next. One that lacks it gets it. An edit the user took out on purpose after the stop therefore comes back.
  *
- * - The switch was made: a file that does not hold the edit gets it, as the change against the commit it was made on.
- * - The switch failed after git wrote the files and the index, `HEAD` still where it was: the files are taken back to
- *   what they were, the switch's own changes included, or they would read as the user's edits.
- * - It never began: a file is written only where it holds exactly what the switch would have put there, which git does
- *   when it is killed between two files. Every other file is the user's, edited on or not.
+ * - An edit that clashes is written with conflict markers, listed in the record first, but only where the switch is
+ *   known to have been made. Elsewhere the user may have typed over it, so the file stays and the backup is named.
+ * - One no file can hold (deleted on one side, a link, binary content, a file that has markers of settle's already, a
+ *   path outside a sparse checkout) stays in the backup. An untracked file the switch left alone is the user's: edited
+ *   since, it stays, and so does the backup.
+ * - While `HEAD` is not at the new commit, a file that holds exactly what the switch writes goes back to what it was,
+ *   or the switch's own change would read as the user's. When git had also written the whole index, so does a file
+ *   edited since.
  *
- * A file that holds the edit is not written, so a run stopped half way through this one is finished by the next. An
- * edit that clashes is written with conflict markers, listed in the record first; one no file can hold (deleted on one
- * side, a link, binary content, a file that has markers of settle's already) stays in the backup. An untracked file the
- * switch left alone is the user's: edited since, it stays, and so does the backup. Last the index goes back to `HEAD`, the record lets go of the commit, and the ref.
+ * Last the index goes back to `HEAD`, but for a path the user staged since, the record lets go of the commit, and the
+ * ref.
  *
  * The commit is let go only once every edit no file has whole is in a backup that is named: where the move's own is gone,
  * or no longer holds the edit, a new one is written from the commit before any file is. When that fails nothing is
@@ -118,70 +166,60 @@ export const putBackCarried = (
 		const [edited, from, onto] = trees.value;
 		const switched = yield* wasSwitched(dir, aside, head, carried.switched);
 		const between = pathsBetween(from, onto);
-		const indexed = new Map((yield* git.lsFiles(dir)).map(({ path, mode, oid }) => [path, { mode, oid }]));
+		const entries = yield* git.lsFiles(dir);
+		const indexed = new Map(entries.map(({ path, mode, oid }) => [path, { mode, oid }]));
+		// Outside a sparse checkout: the file is not there because git was told to leave it out, not because it is gone.
+		const leftOut = new Set(entries.flatMap(({ path, skipWorktree }) => (skipWorktree ? [path] : [])));
 		const half =
 			!switched &&
 			(between.length === 0 ? carried.switched : between.every((path) => sameAt(indexed.get(path), onto.get(path))));
-		const start = switched ? from : onto;
 		const listed = new Map(ledger.file().conflicted.map((item) => [item.path, item.baseline]));
 
 		const writes: Array<Write> = [];
 		const conflicts: Array<ConflictedPath> = [];
 		const unapplied: Array<string> = [];
-		const since: Array<string> = [];
-		let differs = false;
-		for (const rel of pathsBetween(start, edited)) {
+		/** The edits that are not in their file exactly as they were set aside, `writes` made. */
+		const differing = new Set<string>();
+		const edits = pathsBetween(from, edited);
+		for (const rel of switched ? edits : new Set([...edits, ...between])) {
 			const now = yield* readForWrite(dir, rel);
 			const theirs = edited.get(rel);
+			const isEdit = !sameAt(theirs, from.get(rel));
 			if (now !== undefined && sameAt(now.at, theirs)) continue;
-			differs = true;
-			if (!switched && !half) {
-				if (now !== undefined && sameAt(now.at, onto.get(rel))) writes.push({ rel, held: now.held, to: theirs });
-				else since.push(rel);
+			if (leftOut.has(rel) && !isEdit) continue;
+			// `HEAD` is not at the new commit, so what the switch wrote goes back to what was there, the user's edit or not.
+			const written = !switched && now !== undefined && sameAt(now.at, onto.get(rel));
+			if (written && !leftOut.has(rel)) {
+				writes.push({ rel, held: now.held, to: theirs });
 				continue;
 			}
-			if (now === undefined) {
+			if (!isEdit && !half) continue;
+			if (isEdit) differing.add(rel);
+			if (now === undefined || leftOut.has(rel)) {
 				unapplied.push(rel);
 				continue;
 			}
-			// A file neither commit has is one the switch leaves where it is: what is there now is the user's.
-			if (start.get(rel) === undefined && onto.get(rel) === undefined && now.at !== undefined) {
-				unapplied.push(rel);
-				continue;
-			}
-			if (listed.has(rel) && markersOf(now.held) > (listed.get(rel) ?? 0)) {
-				unapplied.push(rel);
-				continue;
-			}
-			const merged = yield* mergeAt(dir, { base: start.get(rel), ours: now.at, theirs });
+			const merged = yield* mergeAt(dir, { base: half ? onto.get(rel) : from.get(rel), ours: now.at, theirs });
 			if (merged.how === "ours") continue;
-			if (merged.how === "clash") {
+			// Three that stay as they are, the edit in the backup: a file neither commit has, which the switch leaves where it
+			// is, so what is there now is the user's; one that has markers of settle's already; and one no file can be made of.
+			const own = from.get(rel) === undefined && onto.get(rel) === undefined && now.at !== undefined;
+			const marked = listed.has(rel) && markersOf(now.held) > (listed.get(rel) ?? 0);
+			// Markers are written only where the switch is known to have taken the edit out: elsewhere the user may have
+			// typed over it, or taken it back.
+			if (own || marked || merged.how === "clash" || (merged.how === "conflict" && !switched && !half)) {
 				unapplied.push(rel);
 				continue;
 			}
 			if (merged.how === "conflict") conflicts.push(yield* listedAs(dir, rel, now.held, merged.at));
 			writes.push({ rel, held: now.held, to: merged.at });
-		}
-		// Git was killed between two files when one of them is as the switch writes it. A file edited since may then have
-		// been edited without the edit set aside; where it does not hold it, the backup is all that says so.
-		if (since.length > 0 && !switched && !half) {
-			const written = Effect.fnUntraced(function* (rel: string) {
-				const now = yield* readForWrite(dir, rel);
-				return now !== undefined && sameAt(now.at, onto.get(rel));
-			});
-			if (writes.length > 0 || (yield* Effect.filter(between, written)).length > 0) {
-				for (const rel of since) {
-					const now = yield* readForWrite(dir, rel);
-					const versions = { base: from.get(rel), ours: now?.at, theirs: edited.get(rel) };
-					if (now === undefined || (yield* mergeAt(dir, versions)).how !== "ours") unapplied.push(rel);
-				}
-			}
+			if (sameAt(merged.at, theirs)) differing.delete(rel);
 		}
 
 		// The backup of the same move, and one more for each edit that is whole in no file and that it does not hold.
 		const backups = yield* stoppedFor(job, aside.onto, edited);
 		const unsaved = [...unapplied, ...conflicts.map(({ path }) => path)].filter(
-			(rel) => !backups.some(({ paths }) => paths.has(rel)),
+			(rel) => differing.has(rel) && !backups.some(({ paths }) => paths.has(rel)),
 		);
 		const names = backups.map(({ name }) => name);
 		if (unsaved.length > 0) {
@@ -200,15 +238,12 @@ export const putBackCarried = (
 		}
 		yield* ledger.dropConflicted(clear);
 		// A stopped re-apply leaves its files staged, or unmerged; before a switch the index is the user's.
-		if (switched || half) yield* git.reset(dir, { mode: "mixed", ref: head });
+		if (switched || half) yield* unstage(dir, head, entries, { from, edited, onto, half });
 
-		// The backup is gone when every edit is in its file as it was, else kept and named.
-		const whole =
-			switched || half
-				? unapplied.length === 0 && writes.every(({ rel, to }) => sameAt(to, edited.get(rel)))
-				: !differs;
-		// Where no switch began the edits never left the checkout, so there is no backup to name.
-		const stayed = !switched && !half && unapplied.length === 0;
+		// The backup is gone when every edit is in its file as it was, else kept and named: unless no edit had to be written
+		// and the switch is not known to have been made, where the user edited on from what was set aside.
+		const whole = differing.size === 0;
+		const stayed = !whole && !switched && !half && unapplied.length === 0 && writes.length === 0;
 		yield* forget;
 		if (whole) for (const name of names) yield* fs.remove(join(gitDir, name)).pipe(Effect.ignore);
 		else if (stayed) yield* finishBackups(gitDir, names);

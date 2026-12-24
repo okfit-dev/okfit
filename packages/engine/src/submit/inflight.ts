@@ -46,6 +46,11 @@ export interface InFlightEntry {
 	 * have landed. It tells a branch holding it, after a push whose answer never came, from one someone else pushed to.
 	 */
 	readonly attemptedCommit: Option.Option<string>;
+	/**
+	 * The commits an update of okfit's replaced on the pull request, the oldest first, the last 20: what a file that holds
+	 * the change as it was before an update is told by. Absent for none.
+	 */
+	readonly replaced?: ReadonlyArray<string>;
 }
 
 /**
@@ -132,6 +137,11 @@ const EntryV2 = Schema.Struct({
 	rejections: Schema.Natural.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
 	// A record written without it names no attempt.
 	attemptedCommit: Schema.OptionFromNullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	replaced: Schema.optionalKey(
+		Schema.Array(
+			Schema.String.check(Schema.makeFilter((text) => OBJECT_ID.test(text), { expected: "a full object id" })),
+		),
+	),
 });
 
 const Envelope = Schema.fromJsonString(

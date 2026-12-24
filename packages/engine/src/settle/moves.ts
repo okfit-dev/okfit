@@ -13,8 +13,9 @@ import { awaitsMove, heldBeyondBase, latestLocal, namesEntry, okfitMade } from "
 
 /**
  * How one entry is rebuilt by a `rebuild` move: `as` (the entry with its pushed commit as `localCommit`, the change its
- * new local commit is built from) and `from`, the retired commit holding the change the checkout had before the push,
- * which a Resolve carries back when `as` no longer carries (its fixes are working edits already).
+ * new local commit is built from) and `from`, the commit holding the change as the checkout's commits have it, which a
+ * Resolve carries back when `as` no longer carries: the retired one while the checkout has it, the fixes being working
+ * edits then, and the pushed one once a switch put the fixes into a commit.
  */
 interface Rebuilt {
 	readonly as: InFlightEntry;
@@ -409,6 +410,12 @@ export const checkoutMoves = (
 				);
 				return;
 			}
+			// Only one move's edits can be set aside: another would take the place of ones that are not back yet.
+			if (ledger.file().carried !== undefined) {
+				stopped = true;
+				failMove(move, "checkout", NOT_BACK);
+				return;
+			}
 			const leaving = move.kind === "rebuild" ? move.drops : indexesOf(move);
 			const keep = ledger.live().filter((index) => !leaving.includes(index));
 			const sources = new Map<number, DropSources>();
@@ -604,7 +611,11 @@ export const checkoutMoves = (
 					const index = ledger.live().find((at) => entryAt(at).topic === item.topic && entryAt(at).localCommit === "");
 					const pushed = index === undefined ? undefined : Option.getOrUndefined(entryAt(index).pushedCommit);
 					if (index === undefined || pushed === undefined || !OBJECT_ID.test(pushed)) return false;
-					replace.set(index, { as: { ...entryAt(index), localCommit: pushed }, from: Option.some(item.commit) });
+					// A run stopped after its switch left the retired commit behind: the fix is in no working edit then, and the
+					// retired commit's change alone would take it back out. One that cannot be told counts as left behind.
+					const held = yield* heldBeyondBase(job, item.commit).pipe(Effect.orElseSucceed(() => false));
+					const from = Option.some(held ? item.commit : pushed);
+					replace.set(index, { as: { ...entryAt(index), localCommit: pushed }, from });
 				}
 				const now = drops.filter((index) => !replace.has(index));
 				const leaving = new Set(drops.filter((index) => replace.has(index)));
@@ -633,6 +644,9 @@ export const checkoutMoves = (
 		},
 	};
 };
+
+const NOT_BACK =
+	"the working edits an earlier checkout move set aside are not all back yet, so okfit moves nothing more; run settle again, which puts them back first";
 
 /** What a drop that switches nothing records from: no new local commit, nothing conflicted. */
 const emptyResult: CheckoutResult = {

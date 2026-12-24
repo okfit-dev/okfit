@@ -74,7 +74,10 @@ layer(switchFlakyPlatform)("submitCheckouts: a change that is not whole", (it) =
 			const before = yield* remoteGit(world, ["rev-parse", "okf/fix-a"]);
 			const record = yield* readRecord(world);
 			const message = refusedOver(yield* submitFixA(world, false, "It's a $(fix)"), "beta/idea.md");
-			assert.include(message, "Either the edits were lost, or the followed branch's version was kept on purpose");
+			assert.include(
+				message,
+				"Either the edits were lost, or the followed branch's version, or an earlier one of this change, was kept",
+			);
 			assert.include(message, "check the list with the user first");
 			assert.include(message, "okfit bundles settle kb --restore fix-a,");
 			assert.include(message, `okfit bundles submit kb --topic fix-a --title 'It'\\''s a $(fix)' --confirm-removed`);
