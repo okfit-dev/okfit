@@ -1,8 +1,9 @@
 /**
- * `registerCommands`: `workspace/executeCommand` for the six okfit commands
+ * `registerCommands`: `workspace/executeCommand` for the seven okfit commands
  * `features/names.ts`'s `OKFIT_COMMANDS` advertises -- `okfit.lsp.setStatus`,
  * `okfit.lsp.markVerified`, `okfit.lsp.verifyAndMarkStable`,
- * `okfit.lsp.revalidate`, `okfit.lsp.refresh`, `okfit.lsp.applyMigrationFix`.
+ * `okfit.lsp.revalidate`, `okfit.lsp.refresh`, `okfit.lsp.applyMigrationFix`,
+ * `okfit.lsp.applyMigrationFixes`.
  *
  * `okfit.lsp.setStatus`, `okfit.lsp.markVerified` and `okfit.lsp.verifyAndMarkStable`
  * (a draft's verify-and-promote, one edit) compute a `TextEdit` with
@@ -21,7 +22,8 @@
  *
  * `okfit.lsp.applyMigrationFix` runs one at a time per server, from its revalidate through the client's
  * `workspace/applyEdit` answer, so two fixes on an unopened file (which carries no version for the client to check)
- * never insert the same `/` twice.
+ * never insert the same `/` twice. `okfit.lsp.applyMigrationFixes` takes its turn in the same line: it plans every safe
+ * fix of the bundle a file is in and sends them as one `workspace/applyEdit`, the version declaration last.
  *
  * Every command's arguments are decoded through a small `Schema.Tuple`; a
  * decode failure fails as an `LspError` naming the expected shape. An
@@ -36,13 +38,15 @@ import { AtomicFile } from "@effected/files";
 import type { Git } from "@effected/git";
 import { LspEdit, LspUri } from "@effected/lsp";
 import { Status } from "@okfit/core";
-import { classifyLink } from "@okfit/engine";
-import type { FileSystem, Path } from "effect";
-import { DateTime, Effect, Option, Result, Schema, Semaphore } from "effect";
+import type { MigrationFixPlan } from "@okfit/engine";
+import { classifyLink, migrationRefusalText, untrustedLine } from "@okfit/engine";
+import type { FileSystem } from "effect";
+import { DateTime, Effect, Option, Path, Result, Schema, Semaphore } from "effect";
 import type { Digest } from "effect/crypto";
 import { hasBom, withoutBom } from "../convert/bom.js";
 import { URI_OPTIONS } from "../convert/platform.js";
 import { LspError } from "../errors.js";
+import { logLine } from "../internal/logLine.js";
 import type { LspTransportShape } from "../protocol/LspTransport.js";
 import type {
 	ApplyWorkspaceEditParams,
@@ -52,7 +56,7 @@ import type {
 	WorkspaceEdit,
 } from "../protocol/types.js";
 import type { OpenDocuments } from "../session/documents.js";
-import type { SessionRegistryShape } from "../session/registry.js";
+import type { SessionHandle, SessionRegistryShape } from "../session/registry.js";
 import type { EditFailure, EditTarget } from "./edits.js";
 import {
 	derivedStatusOf,
@@ -65,7 +69,7 @@ import {
 	verifiedTextEdits,
 	versionedEdit,
 } from "./edits.js";
-import { MIGRATION_TITLES } from "./names.js";
+import { MIGRATE_BUNDLE_TITLE, MIGRATION_TITLES } from "./names.js";
 import { fileRefusal } from "./refusals.js";
 
 /** `[uri, status]` for `okfit.lsp.setStatus`. */
@@ -76,6 +80,8 @@ const MarkVerifiedArgs = Schema.Tuple([Schema.String]);
 const VerifyAndMarkStableArgs = Schema.Tuple([Schema.String]);
 /** `[uri, kind]` for `okfit.lsp.applyMigrationFix`. */
 const ApplyMigrationFixArgs = Schema.Tuple([Schema.String, Schema.Literals(["okf-version", "root-relative-path"])]);
+/** `[uri]` for `okfit.lsp.applyMigrationFixes`. */
+const ApplyMigrationFixesArgs = Schema.Tuple([Schema.String]);
 /** `[rootUri?]` for `okfit.lsp.revalidate` and `okfit.lsp.refresh`: the array may be empty. */
 const RevalidateArgs = Schema.Tuple([Schema.optionalKey(Schema.String)]);
 
@@ -263,6 +269,17 @@ const refusedReadReason = (root: string, relative: string) =>
 		Effect.orElseSucceed(() => `${relative} changed while it was read; try again`),
 	);
 
+/** Why the unopened file at `path` is not the one a fix was planned from (its text was `before`), or `undefined` when it is. */
+const movedOnDisk = (handle: SessionHandle, path: string, relative: string, before: string) =>
+	AtomicFile.readText(path, { confineTo: handle.bundleRoot }).pipe(
+		Effect.map((onDisk) =>
+			withoutBom(onDisk.text) === before ? undefined : "the file changed on disk while the fix was planned; try again",
+		),
+		Effect.catchTag("AtomicFileReadError", (error) =>
+			error.isConfinementRefusal ? refusedReadReason(handle.bundleRoot, relative) : Effect.succeed(error.cause.message),
+		),
+	);
+
 /**
  * `okfit.lsp.applyMigrationFix [uri, kind]`: plan one fix kind for one file over the editor's buffers and send it as
  * one versioned `workspace/applyEdit`. The session revalidates and settles first (the plan runs against the last
@@ -297,7 +314,7 @@ const handleApplyMigrationFix = (
 			.pipe(Effect.mapError((error) => new LspError({ code: -32803, message: error.message })));
 		if (Option.isNone(planned)) return yield* failWith("the bundle already reads as OKF 0.3; nothing to migrate");
 		const refusals = planned.value.refused.filter((entry) => entry.file === relative);
-		if (refusals.length > 0) return yield* failWith(refusals.map((entry) => entry.reason).join("; "));
+		if (refusals.length > 0) return yield* failWith(refusals.map(migrationRefusalText).join("; "));
 		const edit = planned.value.edits.find((entry) => entry.path === relative);
 		if (edit === undefined) return yield* failWith("nothing left to fix");
 		const current = yield* documents.get(path.value);
@@ -311,16 +328,8 @@ const handleApplyMigrationFix = (
 		// refuses a link at the file or above it (the plan never edits one) and checks again after the read. A refusal
 		// is sorted by what stands at the path now.
 		if (Option.isNone(current)) {
-			const onDisk = yield* AtomicFile.readText(path.value, { confineTo: handle.bundleRoot }).pipe(
-				Effect.catchTag("AtomicFileReadError", (error) =>
-					error.isConfinementRefusal
-						? refusedReadReason(handle.bundleRoot, relative).pipe(Effect.flatMap((message) => failWith(message)))
-						: failWith(error.cause.message),
-				),
-			);
-			if (withoutBom(onDisk.text) !== edit.before) {
-				return yield* failWith("the file changed on disk while the fix was planned; try again");
-			}
+			const moved = yield* movedOnDisk(handle, path.value, relative, edit.before);
+			if (moved !== undefined) return yield* failWith(moved);
 		}
 		// The buffer as the client holds it, else the file as the plan read it (no BOM). The plan's text restores a file's
 		// BOM from its raw bytes, so both texts are put on the same BOM footing and the edit never covers it.
@@ -337,6 +346,116 @@ const handleApplyMigrationFix = (
 			label: title,
 			edit: workspaceEdit,
 		});
+	});
+
+/** `MessageType.Warning` and `MessageType.Info`; the enum lives in the library, which features never import. */
+const MESSAGE_WARNING = 2;
+const MESSAGE_INFO = 3;
+
+/** How many refusals a message to the user spells out. */
+const REFUSALS_SHOWN = 5;
+
+/** `refused` as one line, each with its file; only the first few when there are many. */
+const refusalLine = (refused: ReadonlyArray<{ readonly file: string; readonly text: string }>): string => {
+	const rest = refused.length - REFUSALS_SHOWN;
+	const shown = refused.slice(0, REFUSALS_SHOWN).map(({ file, text }) => untrustedLine(`${file}: ${text}`));
+	return [...shown, ...(rest > 0 ? [`and ${rest} more`] : [])].join("; ");
+};
+
+/**
+ * `okfit.lsp.applyMigrationFixes [uri]`: every safe migration fix of the bundle `uri` is in, planned from the bundle
+ * loaded fresh over the editor's buffers and sent as one `workspace/applyEdit`.
+ *
+ * @remarks
+ * The guards are those of `okfit validate --fix`. The plan refuses a file that is a link or links out. A read-only
+ * bundle, or a planned file inside a read-only bundle nested in this one, stops the whole run. A file whose buffer or
+ * disk text is no longer what the plan read is left out, and then the version is not declared, since a reference may
+ * still resolve only from the bundle root. The version's edit is the last of the list, so a client that stops at a
+ * failed edit does not declare it. What was refused is shown to the user, since the command's own answer is the client's.
+ */
+const handleApplyMigrationFixes = (
+	registry: SessionRegistryShape,
+	documents: OpenDocuments,
+	transport: LspTransportShape,
+	args: ReadonlyArray<unknown> | undefined,
+): Effect.Effect<ApplyWorkspaceEditResult, LspError, FileSystem.FileSystem | Path.Path> =>
+	Effect.gen(function* () {
+		const [uri] = yield* decodeArgs(ApplyMigrationFixesArgs, args, "okfit.lsp.applyMigrationFixes expects [uri]");
+		const failWith = (message: string) => Effect.fail(new LspError({ code: -32803, message }));
+		yield* guardWrite(registry, uri);
+		const path = LspUri.toPath(uri, URI_OPTIONS);
+		if (Option.isNone(path)) return yield* Effect.fail(notAConcept);
+		const lookup = yield* registry.sessionFor(path.value, { resolve: true });
+		if (Option.isNone(lookup.handle)) return yield* failWith("the file is not in a bundle");
+		const handle = lookup.handle.value;
+		yield* Effect.andThen(handle.scheduler.schedule("edit"), handle.scheduler.settle);
+		const planned = yield* handle.session
+			.planMigration({ now: yield* DateTime.now })
+			.pipe(Effect.mapError((error) => new LspError({ code: -32803, message: error.message })));
+		if (Option.isNone(planned)) return yield* failWith("the bundle already reads as OKF 0.3; nothing to migrate");
+		const plan = planned.value;
+		const { join } = yield* Path.Path;
+		for (const edit of plan.edits) {
+			const held = yield* fileRefusal(lookup, join(handle.bundleRoot, edit.path));
+			if (held !== null) return yield* Effect.fail(held);
+		}
+
+		const refused = plan.refused.map((refusal) => ({ file: refusal.file, text: migrationRefusalText(refusal) }));
+		const isVersion = (edit: MigrationFixPlan["edits"][number]) => edit.fixes.includes("okf-version");
+		const changes: Array<ReturnType<typeof LspEdit.workspace>["documentChanges"][number]> = [];
+		let left = 0;
+		for (const edit of [...plan.edits.filter((entry) => !isVersion(entry)), ...plan.edits.filter(isVersion)]) {
+			if (isVersion(edit) && left > 0) {
+				refused.push({
+					file: edit.path,
+					text: `${left} file(s) were not fixed, so references may still resolve only from the bundle root; the version is not declared; fix them first`,
+				});
+				continue;
+			}
+			const file = join(handle.bundleRoot, edit.path);
+			// An open buffer is what the user sees, so it is what must still be the text the plan read.
+			const open = Option.getOrUndefined(yield* documents.get(file));
+			const moved =
+				open === undefined
+					? yield* movedOnDisk(handle, file, edit.path, edit.before)
+					: withoutBom(open.text) === edit.before
+						? undefined
+						: "the document changed while the fix was planned; try again";
+			if (moved !== undefined) {
+				refused.push({ file: edit.path, text: moved });
+				left += 1;
+				continue;
+			}
+			const before = open?.text ?? edit.before;
+			const after = `${hasBom(before) ? "\uFEFF" : ""}${withoutBom(edit.text)}`;
+			changes.push(
+				...LspEdit.workspace(
+					LspUri.fromPath(file, URI_OPTIONS),
+					open?.version ?? null,
+					Option.toArray(LspEdit.replacement(before, after)),
+				).documentChanges,
+			);
+		}
+		if (changes.length === 0) {
+			return yield* failWith(refused.length === 0 ? "nothing left to fix" : refusalLine(refused));
+		}
+		const answer = yield* transport.sendRequest<ApplyWorkspaceEditParams, ApplyWorkspaceEditResult>(
+			"workspace/applyEdit",
+			{ label: MIGRATE_BUNDLE_TITLE, edit: { documentChanges: changes } },
+		);
+		if (answer.applied && (refused.length > 0 || plan.drifts.length > 0)) {
+			const parts = [
+				...(refused.length > 0 ? [`Not fixed: ${refusalLine(refused)}.`] : []),
+				...(plan.drifts.length > 0
+					? [`${plan.drifts.length} concept(s) changed since they were verified and need a human to verify them again.`]
+					: []),
+			];
+			yield* transport.sendNotification("window/showMessage", {
+				type: refused.length > 0 ? MESSAGE_WARNING : MESSAGE_INFO,
+				message: logLine(`okfit fixed ${changes.length} file(s) of the bundle. ${parts.join(" ")}`),
+			});
+		}
+		return answer;
 	});
 
 /** `LspError` naming an unrecognized command id. */
@@ -364,13 +483,15 @@ const dispatch = (
 			// One at a time, from the revalidate through the client's applyEdit answer: a second fix on an unopened file
 			// (no version to check) would otherwise be planned from the same text and insert its `/` again.
 			return migrationLock.withPermits(1)(handleApplyMigrationFix(registry, documents, transport, params.arguments));
+		case "okfit.lsp.applyMigrationFixes":
+			return migrationLock.withPermits(1)(handleApplyMigrationFixes(registry, documents, transport, params.arguments));
 		default:
 			return Effect.fail(unknownCommand(params.command));
 	}
 };
 
 /**
- * Wires `workspace/executeCommand` onto `transport` for the five okfit
+ * Wires `workspace/executeCommand` onto `transport` for the okfit
  * commands, computing edits against `documents`' open buffers. See the file
  * header for each command's argument shape, result and failure mapping.
  *

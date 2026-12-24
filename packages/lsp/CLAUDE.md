@@ -732,7 +732,7 @@ re-checks through `writeRefusal` before it computes an edit.
 ## Commands
 
 `registerCommands` (`src/features/commands.ts`) wires `workspace/
-executeCommand` onto the transport for the six ids `features/names.ts`'s
+executeCommand` onto the transport for the seven ids `features/names.ts`'s
 `OKFIT_COMMANDS` advertises. The ids live under `okfit.lsp.` on purpose:
 `vscode-languageclient` registers every advertised id as a VS Code command,
 so an id a client extension also contributes (the okfit extension's own
@@ -779,7 +779,7 @@ naming it (`-32601`).
   revalidate and settles it (`RootSession.planMigration` loads its own bundle
   afresh through the overlay, so it does not depend on that revalidate), then
   plans that one file and kind over the open buffers. The command runs one at a
-  time per server, from that revalidate through the client's applyEdit answer. A refusal for the file fails with the engine's own text (a link out
+  time per server, from that revalidate through the client's applyEdit answer. A refusal for the file fails with the engine's reason through `migrationRefusalText`, which names no CLI flag (a link out
   of the bundle, a file changed since the load, the version fix withheld while a
   root-only reference remains), "nothing left to fix" fails when the plan has no
   edit, and a bundle that already reads as OKF 0.3 fails "the bundle already
@@ -791,7 +791,7 @@ naming it (`-32601`).
   footing, so a BOM is neither covered nor doubled. The quick fix is offered in
   any bundle file, a concept or not, and a concept whose integrity is `current`
   gets `(then re-verify)` in the title, since rooting a link changes content a
-  human verified. There is no bundle-wide action: it is per file.
+  human verified. It is per file; the bundle-wide one is `applyMigrationFixes`, below.
   The editor applies only the plan-time guards: the client performs the write,
   so the engine's write-time recheck does not run. An open buffer is protected
   by the versioned edit (a stale version is refused by the client). An unopened
@@ -799,6 +799,7 @@ naming it (`-32601`).
   planning and refuses with "the file changed on disk while the fix was planned;
   try again" if it differs from the text the plan used. The version fix is
   refused at plan time until every path fix has landed.
+- **`okfit.lsp.applyMigrationFixes`** -- args `[uri]`, any file of the bundle. Every safe fix of the bundle as one `workspace/applyEdit`, the version's entry last, in the same one-at-a-time line. Behind the source action of kind `source.okfit.migrate` (`migrateBundleActions` in `actions.ts`), offered only when `context.only` names it. Each planned file goes through `fileRefusal` first (one held file stops the run, as `guardFiles` does in the engine), then its buffer or disk text must equal the plan's `before`; a file that differs is left out and the version with it. What was left out goes to `window/showMessage`; with nothing to send the command fails with those reasons.
 - **`okfit.lsp.revalidate`** -- args `[rootUri?]`, an optional single-string
   tuple (`Schema.Tuple([Schema.optionalKey(Schema.String)])`) so the client
   may send `[]` or omit `arguments` entirely. `rootUri` present: schedules a

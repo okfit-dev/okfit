@@ -145,6 +145,8 @@ file of a bundle: most `markdown/<rule>` findings have one, and so may a
 profile's. An editor that runs `source.fixAll.okfit` (on save, for example)
 applies every safe fix of the document in one edit.
 
+In a bundle that reads as older than OKF 0.3, the source action `Apply every safe OKF 0.3 fix in this bundle` (kind `source.okfit.migrate`, command `okfit.lsp.applyMigrationFixes [uri]`) makes the two fixes of `okfit validate --target 0.3 --fix` over the whole bundle as one edit. It leaves out a file that changed meanwhile or is a link, declares the version only when every other fix is in the edit, and says what it left out.
+
 A `shape-section-missing` diagnostic carries an `Insert section "<Name>"` quick
 fix. It adds the empty section where the type's shape orders it, and leaves the
 text to you: a section left empty is what `shape-section-content` reports, and

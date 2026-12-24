@@ -272,7 +272,7 @@ export const validateCommand = Command.make(
 							}),
 							(plan): BundleFixes => ({
 								applied: plan.edits.map((edit) => ({ path: edit.path, fixes: edit.fixes })),
-								refused: plan.refused,
+								refused: plan.refused.map(({ file, code, reason }) => ({ file, code, reason })),
 								drifts: plan.drifts,
 								dry_run: input.dryRun,
 							}),

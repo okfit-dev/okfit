@@ -3,7 +3,7 @@ import { UntrustedText } from "@effected/kit";
 import { ToolRefusal } from "@effected/mcp-kit";
 import type { AppDirs, Xdg } from "@effected/xdg";
 import type { ProfileResolver } from "@okfit/engine";
-import { TargetResolutionError, Targets, applyMigrationFixes } from "@okfit/engine";
+import { TargetResolutionError, Targets, applyMigrationFixes, migrationRefusalText } from "@okfit/engine";
 
 import type { FileSystem, Path, Semaphore } from "effect";
 import { Effect } from "effect";
@@ -128,10 +128,10 @@ export const handleApplyMigrationFixes = (
 				target: params.target,
 				applied: plan.edits.map((edit) => ({ path: UntrustedText.verbatim(edit.path), fixes: edit.fixes })),
 				refused: plan.refused.map((refusal) => ({
-					...refusal,
+					code: refusal.code,
 					file: UntrustedText.verbatim(refusal.file),
 					// A reason can name the file (a link, a change during the read).
-					reason: bundleText(refusal.reason, ctx.own),
+					reason: bundleText(migrationRefusalText(refusal), ctx.own),
 				})),
 				drifts: plan.drifts.map(UntrustedText.verbatim),
 				dry_run: dryRun,

@@ -40,6 +40,10 @@
  * - **Fix all** (kind `source.fixAll.okfit`), only when `context.only` names the kind: every safe fix over the current
  *   text (`features/fixActions.ts`).
  *
+ * - **Migrate the bundle** (kind `source.okfit.migrate`), only when `context.only` names the kind, in any Markdown file of a
+ *   loaded bundle that reads as older than OKF 0.3: a command that applies every safe migration fix of the bundle as one
+ *   edit.
+ *
  * When the client sent `textDocument.codeAction.disabledSupport: true`
  * ({@link CodeActionOptions.disabledSupport}), a verify action that would be
  * offered but for an unknown status or a `generated.at` the entry would not
@@ -60,7 +64,7 @@
 
 import type { Git } from "@effected/git";
 import { LspUri } from "@effected/lsp";
-import { ConceptId, Profile, Status, Suppressions, coreNamespaceOf, isLintCode } from "@okfit/core";
+import { ConceptId, OkfVersion, Profile, Status, Suppressions, coreNamespaceOf, isLintCode } from "@okfit/core";
 import type { FileSystem, Path } from "effect";
 import { DateTime, Effect, Option, Result } from "effect";
 import type { Digest } from "effect/crypto";
@@ -85,7 +89,7 @@ import {
 	versionedEdit,
 } from "./edits.js";
 import { fixActions, named } from "./fixActions.js";
-import { MIGRATION_TITLES } from "./names.js";
+import { MIGRATE_BUNDLE_KIND, MIGRATE_BUNDLE_TITLE, MIGRATION_TITLES } from "./names.js";
 import { heldReason, readOnlyReason } from "./refusals.js";
 import { suppressInFile, suppressOnLine } from "./suppressEdits.js";
 
@@ -267,6 +271,32 @@ export const registerCodeActions = (
 				});
 			});
 
+		/** The source action that migrates the whole bundle, when the request names its kind and the bundle reads as older. */
+		const migrateBundleActions = (
+			params: CodeActionParams,
+			uri: string,
+			path: string,
+			disabledSupport: boolean,
+		): Effect.Effect<ReadonlyArray<CodeAction>> =>
+			Effect.gen(function* () {
+				const { only } = params.context;
+				if (only === undefined || !named(only, MIGRATE_BUNDLE_KIND) || !path.endsWith(".md")) return [];
+				const owner = Option.getOrUndefined(yield* registry.sessionAt(path));
+				if (owner === undefined) return [];
+				const bundle = Option.getOrUndefined(yield* owner.session.bundle());
+				if (bundle === undefined || !OkfVersion.legacyFallbacks(bundle)) return [];
+				const action = { title: MIGRATE_BUNDLE_TITLE, kind: MIGRATE_BUNDLE_KIND };
+				if (owner.access === "read") {
+					return disabledSupport ? [{ ...action, disabled: { reason: readOnlyReason(owner) } }] : [];
+				}
+				return [
+					{
+						...action,
+						command: { title: action.title, command: "okfit.lsp.applyMigrationFixes", arguments: [uri] },
+					},
+				];
+			});
+
 		/**
 		 * The suppress quick fixes for the lint diagnostics of the request: one for each code and line, then one for each code
 		 * over the file. They are computed from the open buffer alone, so a file that is no concept gets them too.
@@ -353,7 +383,10 @@ export const registerCodeActions = (
 			disabledSupport: boolean,
 		): Effect.Effect<ReadonlyArray<CodeAction>, never, Git | Digest.Digest> =>
 			Effect.gen(function* () {
-				const migration = yield* migrationActions(params, uri, path, disabledSupport);
+				const migration = [
+					...(yield* migrationActions(params, uri, path, disabledSupport)),
+					...(yield* migrateBundleActions(params, uri, path, disabledSupport)),
+				];
 				const found = yield* editTarget(registry, documents, path);
 				const fixes = yield* fixActions({
 					registry,

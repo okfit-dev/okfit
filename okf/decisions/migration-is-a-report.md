@@ -16,11 +16,11 @@ sources:
     title: The exit-code tally that skips migrate entries.
 generated:
   by: okfit/claude-code
-  at: 2026-11-28T19:42:29Z
+  at: 2026-12-24T18:58:48Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: b2ea6929ea72a7f0
+    body: a2c725a4c785efbf
   verified:
     by: human:spencer
     at: 2026-12-23T07:54:14Z
@@ -156,4 +156,4 @@ which is a human act. okfit writes one digest outside `sync`, the generated
 body digest (`x-okfit-integrity.generated.body`), a derived value and never an
 attestation. MCP `validate_bundle` takes `target` for the report, and
 the write tool `apply_migration_fixes` makes the same two fixes (see
-[the write tool's Decision](mcp-writes-only-safe-fixes.md)). The editor shows the same report for a bundle that reads as older than 0.3 and never for a current one, with no toggle (see [the LSP module](../modules/lsp.md)).
+[the write tool's Decision](mcp-writes-only-safe-fixes.md)). The editor shows the same report for a bundle that reads as older than 0.3 and never for a current one, with no toggle, and has one source action that makes the same fixes over the whole bundle as one edit (see [the LSP module](../modules/lsp.md)). A refusal carries its cause as data, so the editor and the MCP tool word it without the flags of the command line.

@@ -1,4 +1,5 @@
 import { FrontmatterSource, MarkdownEdit } from "@effected/markdown";
+import type { YamlParseError } from "@effected/yaml";
 import type { LoadedBundle, LoadedConcept, OkfitConfig } from "@okfit/core";
 import { OkfVersion } from "@okfit/core";
 import { Trust } from "@okfit/profiles";
@@ -19,6 +20,7 @@ import { detectNewline, documentNewline, locateTopLevelScalar, stripBom } from "
 import { quoteLike } from "../verify/splice.js";
 import type { MigrationCode, MigrationFinding, MigrationFixKind } from "./findings.js";
 import { ROOT_INDEX, migrationFindings, rootIndexUnclosed } from "./findings.js";
+import type { MigrationRefusal, MigrationRefusalCause } from "./refusals.js";
 
 /**
  * What to fix and how far. `files` are bundle-relative paths already resolved by the caller (absent: the whole
@@ -49,7 +51,7 @@ export interface ApplyMigrationFixesOptions extends MigrationFixOptions {
 /**
  * The fixes {@link planMigrationFixes} would write. `edits` holds each changed file's bundle-relative path, its full
  * new text and the fix kinds applied (one entry per fixed finding); `refused` lists a finding whose fix was not
- * planned, with the reason (including a selected reference the plan could not locate); `drifts` lists the sorted ids
+ * planned, with the reason and its cause as data (including a selected reference the plan could not locate); `drifts` lists the sorted ids
  * whose human integrity was `current` and whose authored content changes, and the ids whose recorded
  * `x-okfit-integrity.generated.body` went stale because the `integrity` block has a layout the plan will not edit (never
  * repaired, only listed).
@@ -64,18 +66,8 @@ export interface MigrationFixPlan {
 		readonly before: string;
 		readonly fixes: ReadonlyArray<MigrationFixKind>;
 	}>;
-	readonly refused: ReadonlyArray<{
-		readonly file: string;
-		readonly code: MigrationCode;
-		readonly reason: string;
-	}>;
+	readonly refused: ReadonlyArray<MigrationRefusal>;
 	readonly drifts: ReadonlyArray<string>;
-}
-
-interface Refusal {
-	file: string;
-	code: MigrationCode;
-	reason: string;
 }
 
 /** The first line of a parser message, trimmed and capped, so a refusal reason stays one short line. */
@@ -84,15 +76,27 @@ const shortDetail = (message: string): string => {
 	return first.length > 80 ? `${first.slice(0, 77)}...` : first;
 };
 
+/** Why the version cannot be declared in the root index. */
+interface VersionRefusal {
+	readonly reason: string;
+	readonly cause: MigrationRefusalCause;
+}
+
 /** Splice the declaration into the root index's real text, or say why it cannot be done in place. */
-const declareVersion = Effect.fn("Migrate.declareVersion")(function* (source: string, target: string) {
+const declareVersion = Effect.fn("Migrate.declareVersion")(function* (
+	source: string,
+	target: string,
+): Effect.fn.Return<{ readonly text: string } | VersionRefusal, YamlParseError> {
 	const { text, bom } = stripBom(source);
 	const split = FrontmatterSource.split(text).frontmatter;
 	if (split === undefined) {
 		// A first line of `---` plus spaces or tabs is a fence the splitter rejects: prepending a block would leave two
 		// declarations in one file, so leave it to the author.
 		if (/^---[ \t]+(?:\r?\n|$)/.test(text)) {
-			return { reason: 'the opening fence is not exactly "---"; fix it by hand' };
+			return {
+				reason: 'the opening fence is not exactly "---"; fix it by hand',
+				cause: { _tag: "NotEditable" } as const,
+			};
 		}
 		const newline = detectNewline(text);
 		return { text: `${bom}---${newline}okf_version: "${target}"${newline}---${newline}${text}` };
@@ -109,7 +113,12 @@ const declareVersion = Effect.fn("Migrate.declareVersion")(function* (source: st
 		located._tag === "insertAfterKey" ||
 		located.shape === "no-anchor-key" ||
 		(located.shape === "not-a-mapping" && split.value.trim() === "");
-	if (!absent) return { reason: `okf_version cannot be edited in place (${located.shape}); edit it by hand` };
+	if (!absent) {
+		return {
+			reason: `okf_version cannot be edited in place (${located.shape}); edit it by hand`,
+			cause: { _tag: "NotEditable" } as const,
+		};
+	}
 	const at = 3 + newline.length;
 	const edit = MarkdownEdit.make({ offset: at, length: 0, content: `okf_version: "${target}"${newline}` });
 	return { text: bom + MarkdownEdit.applyAll(text, [edit]) };
@@ -176,6 +185,7 @@ export const planMigrationFixes = Effect.fn("Migrate.plan")(function* (
 				file: finding.file,
 				code: finding.code,
 				reason: `a file changed while the bundle was being read (${changed.join(", ")}), so this plan may be incomplete; run it again`,
+				cause: { _tag: "BundleChanged", files: changed },
 			})),
 			drifts: [],
 		};
@@ -184,7 +194,7 @@ export const planMigrationFixes = Effect.fn("Migrate.plan")(function* (
 	const allPathFindings = all.filter((finding) => finding.code === "root-relative-path").length;
 
 	const edits: Array<{ path: string; text: string; before: string; fixes: Array<MigrationFixKind> }> = [];
-	const refused: Array<Refusal> = [];
+	const refused: Array<MigrationRefusal> = [];
 	// Files that leave the bundle through a link: never read as sources, never written.
 	const escapedFiles = new Set<string>(escaped);
 	const drifts = new Set<string>();
@@ -199,10 +209,12 @@ export const planMigrationFixes = Effect.fn("Migrate.plan")(function* (
 	for (const [file, found] of byFile) {
 		const concept: LoadedConcept | undefined = [...bundle.concepts.values()].find((c) => c.path === file);
 		const other = concept === undefined ? sources.find((candidate) => candidate.path === file) : undefined;
-		const refuse = (finding: MigrationFinding, reason: string) =>
-			refused.push({ file: finding.file, code: finding.code, reason });
+		const refuse = (finding: MigrationFinding, reason: string, cause: MigrationRefusalCause) =>
+			refused.push({ file: finding.file, code: finding.code, reason, cause });
 		if (concept === undefined && other === undefined) {
-			for (const finding of found) refuse(finding, "the concept is not loaded, so the reference cannot be rewritten");
+			for (const finding of found) {
+				refuse(finding, "the concept is not loaded, so the reference cannot be rewritten", { _tag: "NotLoaded" });
+			}
 			continue;
 		}
 		if (concept !== undefined && legacyIntegrity(concept, renames) !== undefined) {
@@ -212,6 +224,7 @@ export const planMigrationFixes = Effect.fn("Migrate.plan")(function* (
 				refuse(
 					finding,
 					"the concept still uses okfit's old key names, so its recorded digest cannot be kept current; run `okfit sync` first, then fix again",
+					{ _tag: "LegacyKeys" },
 				);
 			}
 			continue;
@@ -220,7 +233,7 @@ export const planMigrationFixes = Effect.fn("Migrate.plan")(function* (
 		// links resolve from the link's directory); the finding stays unfixed, so it holds the version fix too.
 		const linked = yield* linkedReason(bundle.root, file);
 		if (linked !== undefined) {
-			for (const finding of found) refuse(finding, linked);
+			for (const finding of found) refuse(finding, linked, { _tag: "Linked" });
 			continue;
 		}
 		const document = (concept ?? (other as ReferenceSource)).document;
@@ -229,7 +242,7 @@ export const planMigrationFixes = Effect.fn("Migrate.plan")(function* (
 		const applied: Array<MigrationFixKind> = [];
 		for (const finding of found) {
 			if (finding.range === undefined) {
-				refuse(finding, "the reference has no located range, so it cannot be rewritten");
+				refuse(finding, "the reference has no located range, so it cannot be rewritten", { _tag: "NoRange" });
 				continue;
 			}
 			// The range covers the raw value; the path part starts after any leading whitespace.
@@ -245,7 +258,7 @@ export const planMigrationFixes = Effect.fn("Migrate.plan")(function* (
 		const onDisk = yield* readKeepingBom(bundle.root, file);
 		if ("reason" in onDisk) {
 			if (onDisk.escaped) escapedFiles.add(file);
-			for (const finding of found) refuse(finding, onDisk.reason);
+			for (const finding of found) refuse(finding, onDisk.reason, { _tag: onDisk.escaped ? "Linked" : "Unread" });
 			continue;
 		}
 		const bom = onDisk.bom ? "\uFEFF" : "";
@@ -272,7 +285,8 @@ export const planMigrationFixes = Effect.fn("Migrate.plan")(function* (
 
 	const version = selected.find((finding) => finding.fix === "okf-version");
 	if (version !== undefined) {
-		const refuseVersion = (reason: string) => refused.push({ file: version.file, code: version.code, reason });
+		const refuseVersion = (reason: string, cause: MigrationRefusalCause) =>
+			refused.push({ file: version.file, code: version.code, reason, cause });
 		// A computation the target would not read stays lost once the version is declared, and the locator finding
 		// stops being reported then, so the version waits for the author: wherever the concept is, whatever is selected.
 		const lost = [
@@ -286,25 +300,54 @@ export const planMigrationFixes = Effect.fn("Migrate.plan")(function* (
 		// An unclosed root index has no closing fence to splice before, so it gets its own reason instead of the generic one.
 		const unclosedRoot = rootIndexUnclosed(bundle);
 		const unreadableHere = unclosedRoot ? unreadable.filter((file) => file !== ROOT_INDEX) : unreadable;
-		const causes = [
-			remaining > 0
-				? `${remaining} reference(s) still resolve only from the bundle root; fix them first or run without --only/targets`
-				: undefined,
-			lost.length > 0
-				? `${lost.length} Attested Computation(s) would have no computation under OKF ${target} (§10.3): ${lost.join(", ")}; put each computation in a fenced block or set computation, then fix again. To keep a prose-only Computation section anyway, set okf_version: "${target}" in index.md by hand; the lint computation-missing then reports each one`
-				: undefined,
+		const causes: ReadonlyArray<readonly [string, MigrationRefusalCause]> = [
+			...(remaining > 0
+				? [
+						[
+							`${remaining} reference(s) still resolve only from the bundle root; fix them first or run without --only/targets`,
+							{
+								_tag: "ReferencesRemain",
+								count: remaining,
+								narrowed: files !== undefined || only !== undefined,
+							},
+						] as const,
+					]
+				: []),
+			...(lost.length > 0
+				? [
+						[
+							`${lost.length} Attested Computation(s) would have no computation under OKF ${target} (§10.3): ${lost.join(", ")}; put each computation in a fenced block or set computation, then fix again. To keep a prose-only Computation section anyway, set okf_version: "${target}" in index.md by hand; the lint computation-missing then reports each one`,
+							{ _tag: "ComputationsLost", files: lost },
+						] as const,
+					]
+				: []),
 			// A Markdown file whose links could not be scanned may hold a root-only link the report never saw.
-			unreadableHere.length > 0
-				? `${unreadableHere.length} Markdown file(s) could not be read to check their links (unclosed or unparseable frontmatter): ${unreadableHere.join(", ")}; fix them first`
-				: undefined,
-			escapedFiles.size > 0
-				? `${escapedFiles.size} Markdown file(s) link out of the bundle, so they are neither read nor written, and any reference in them is unchecked: ${[...escapedFiles].sort().join(", ")}; the version is not declared while a link leaves the bundle`
-				: undefined,
-			unclosedRoot
-				? "the root index frontmatter opens with --- but never closes; add the closing --- by hand, then fix again"
-				: undefined,
-		].filter((cause) => cause !== undefined);
-		for (const cause of causes) refuseVersion(cause);
+			...(unreadableHere.length > 0
+				? [
+						[
+							`${unreadableHere.length} Markdown file(s) could not be read to check their links (unclosed or unparseable frontmatter): ${unreadableHere.join(", ")}; fix them first`,
+							{ _tag: "FilesUnchecked", files: unreadableHere },
+						] as const,
+					]
+				: []),
+			...(escapedFiles.size > 0
+				? [
+						[
+							`${escapedFiles.size} Markdown file(s) link out of the bundle, so they are neither read nor written, and any reference in them is unchecked: ${[...escapedFiles].sort().join(", ")}; the version is not declared while a link leaves the bundle`,
+							{ _tag: "FilesLinkOut", files: [...escapedFiles].sort() },
+						] as const,
+					]
+				: []),
+			...(unclosedRoot
+				? [
+						[
+							"the root index frontmatter opens with --- but never closes; add the closing --- by hand, then fix again",
+							{ _tag: "IndexUnclosed" },
+						] as const,
+					]
+				: []),
+		];
+		for (const [reason, cause] of causes) refuseVersion(reason, cause);
 		if (causes.length === 0) {
 			const rootLinked = yield* linkedReason(bundle.root, ROOT_INDEX);
 			// A frontmatter the loader already could not read (malformed YAML, a duplicate key) is never edited: a splice
@@ -313,20 +356,25 @@ export const planMigrationFixes = Effect.fn("Migrate.plan")(function* (
 			const unparseable = (detail: string) =>
 				`the root index frontmatter does not parse (${shortDetail(detail)}); fix it by hand`;
 			if (loadError !== undefined) {
-				refuseVersion(unparseable(loadError.message));
+				refuseVersion(unparseable(loadError.message), { _tag: "IndexUnparseable" });
 			} else if (rootLinked !== undefined) {
-				refuseVersion(rootLinked);
+				refuseVersion(rootLinked, { _tag: "Linked" });
 			} else {
 				// Read confined and keep the BOM: `readFileString` may drop it, and the write must give it back.
 				const root = yield* readKeepingBom(bundle.root, ROOT_INDEX);
-				const declared =
+				const declared: { readonly text: string; readonly before: string } | VersionRefusal =
 					"reason" in root
-						? root
+						? { reason: root.reason, cause: { _tag: root.escaped ? "Linked" : "Unread" } as const }
 						: yield* declareVersion(root.text, target).pipe(
 								Effect.map((made) => ({ ...made, before: stripBom(root.text).text })),
-								Effect.catchTag("YamlParseError", (error) => Effect.succeed({ reason: unparseable(error.message) })),
+								Effect.catchTag("YamlParseError", (error) =>
+									Effect.succeed({
+										reason: unparseable(error.message),
+										cause: { _tag: "IndexUnparseable" } as const,
+									}),
+								),
 							);
-				if ("reason" in declared) refuseVersion(declared.reason);
+				if ("reason" in declared) refuseVersion(declared.reason, declared.cause);
 				else edits.push({ path: ROOT_INDEX, text: declared.text, before: declared.before, fixes: ["okf-version"] });
 			}
 		}
@@ -342,6 +390,7 @@ export const planMigrationFixes = Effect.fn("Migrate.plan")(function* (
 				file,
 				code: "markdown-links-out",
 				reason: `${linksOut(file)}, and any reference in it is unchecked`,
+				cause: { _tag: "Linked" },
 			});
 		}
 	}
@@ -386,7 +435,7 @@ export const writeMigrationPlan = Effect.fn("Migrate.writePlan")(function* (
 		failed: (failure) => new MigrationWriteError(failure),
 	});
 	const refuse = (edit: MigrationFixPlan["edits"][number], reason: string) => {
-		refused.push({ file: edit.path, code: codeOf(edit), reason });
+		refused.push({ file: edit.path, code: codeOf(edit), reason, cause: { _tag: "NotWritten" } });
 		unwritten.add(edit.path.slice(0, -3));
 	};
 	// The version edit goes last and only if every other edit was written: a refused path fix leaves a root-relative
@@ -406,6 +455,7 @@ export const writeMigrationPlan = Effect.fn("Migrate.writePlan")(function* (
 				file: edit.path,
 				code: codeOf(edit),
 				reason: `${refusedAtWrite} fix(es) were refused when they were written, so references may still resolve only from the bundle root; the version is not declared; fix them first`,
+				cause: { _tag: "FixesRefused", count: refusedAtWrite },
 			});
 			continue;
 		}

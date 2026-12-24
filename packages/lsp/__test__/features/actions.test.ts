@@ -942,3 +942,41 @@ describe("registerCodeActions: the migrate quick fixes (#489)", () => {
 		}).pipe(Effect.scoped),
 	);
 });
+
+describe("registerCodeActions: the source action that migrates a bundle (#535)", () => {
+	const KIND = "source.okfit.migrate";
+	const at = (h: ServeHarness, only?: ReadonlyArray<string>) =>
+		Effect.map(
+			requestCodeAction(h.client, h.uriOf("okf/modules/alpha.md"), {
+				diagnostics: [],
+				...(only === undefined ? {} : { only: [...only] }),
+			}),
+			(actions) => actions.filter(({ kind }) => kind === KIND),
+		);
+
+	it.live("is offered by name or as a source action, in a bundle that reads as older than OKF 0.3 only", () =>
+		Effect.gen(function* () {
+			const h = yield* makeServeHarness({ platform: noIdentityPlatform, okfVersion: "0.2" });
+			yield* h.initialize;
+			yield* h.open("okf/modules/alpha.md");
+			yield* h.nextPublish();
+			const title = "Apply every safe OKF 0.3 fix in this bundle";
+			const action = {
+				title,
+				kind: KIND,
+				command: { title, command: "okfit.lsp.applyMigrationFixes", arguments: [h.uriOf("okf/modules/alpha.md")] },
+			};
+			assert.deepStrictEqual(yield* at(h, ["source"]), [action]);
+			assert.deepStrictEqual(yield* at(h, [KIND]), [action]);
+			// Not in the light bulb's list, and not what a fix-all on save asks for.
+			assert.deepStrictEqual(yield* at(h), []);
+			assert.deepStrictEqual(yield* at(h, ["source.fixAll"]), []);
+
+			const current = yield* makeServeHarness({ platform: noIdentityPlatform, okfVersion: "0.3" });
+			yield* current.initialize;
+			yield* current.open("okf/modules/alpha.md");
+			yield* request(current.client, "workspace/executeCommand", { command: "okfit.lsp.revalidate", arguments: [] });
+			assert.deepStrictEqual(yield* at(current, ["source"]), []);
+		}).pipe(Effect.scoped),
+	);
+});

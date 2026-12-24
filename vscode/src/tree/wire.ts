@@ -99,8 +99,8 @@ export const BUNDLE_CHANGED_NOTIFICATION = "okfit/bundleChanged";
  * that the extension calls, copied from `packages/lsp/src/features/names.ts`'s
  * `OKFIT_COMMANDS` (Task 6) -- same rationale as this file's own header: the
  * extension never imports `@okfit/lsp`. The server's list also holds
- * `okfit.lsp.applyMigrationFix`, which only the server's own code action
- * reaches, so the extension keeps no copy of it. The `okfit.lsp.` namespace is
+ * `okfit.lsp.applyMigrationFix` and `okfit.lsp.applyMigrationFixes`, which only
+ * the server's own code actions reach, so the extension keeps no copy of them. The `okfit.lsp.` namespace is
  * load-bearing: `vscode-languageclient` registers every advertised id as a
  * VS Code command, so an id the extension also contributes in `package.json`
  * (`okfit.setStatus`, `okfit.markVerified`) would throw "command already
