@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T17:46:59Z
+  at: 2026-12-24T18:16:01Z
 x-okfit-integrity:
   generated:
-    body: 206f2bfffd5a7c65
+    body: 485b00d842081e51
   verified:
     by: human:spencer
     at: 2026-12-24T16:11:06Z
@@ -588,8 +588,7 @@ path](../decisions/refused-link-classes.md)).
 project's file with its local overlay over it. `mergeWithProfile` (every bundle's config) and `okfit init` reach it through
 `mergeResolvedConfig`, and `describeProfile` calls it for the profile's own share, so `okfit context` and a run cannot disagree.
 
-A `SeverityLayer` gives default levels to the codes it lists when something in the config selects it, which is what a
-posture or a style will be. The built-in list is empty, so today the merge is `DEFAULTS < profile < file`. The rules:
+A `SeverityLayer` gives default levels to the codes it lists when something in the config selects it. The built-in list has one, the writing style: it gives `style-avoid` and `style-sentence-length` the levels of the [style](../interfaces/okfit-config-schema.md#stylesname-and-bundle-style) that `[bundle] style` selects, and nothing when none is selected, so the merge is then `DEFAULTS < profile < file`. The rules:
 
 - A code's level, highest first: an override that selects the file, the project's `[lint]`, the layer, the profile's `[lint]`,
   the code's default. The layer ends up in the merged `[lint]` table, so `OkfitConfig.severityFor` needs no knowledge of it.
@@ -599,7 +598,7 @@ posture or a style will be. The built-in list is empty, so today the merge is `D
   levels. A bundle mounted from elsewhere is judged by the layers its own config selects.
 - Two layers that list one code, or a layer that sets a code outside its list (a family's `default` included), is a defect that
   names the layer.
-- A layer is okfit's own. `SeverityLayers` is an internal `Context.Reference` that only a test provides: no front end names
+- A layer is okfit's own. `SeverityLayers` is an internal `Context.Reference` that only a test replaces: no front end names
   it, no config key or variable reaches it, and a profile cannot add one.
 
 ## Mounts
@@ -1168,6 +1167,8 @@ reruns no reader, and a heading or a kind of block that comes or goes reruns the
 reads it yet.
 
 `prose[root\0file]` (`Facts.Prose`) is a concept's `DocumentProse`, also made from its parse, released before it and equal only to itself. The value is lazy: making it reads nothing, and the paragraphs and sentences are built when a check first looks at them, once. So a check that has nothing to look for costs no prose, in any bundle.
+
+`style[root]` (`Facts.Style`) is the writing style the bundle's config selects, resolved, `undefined` for none. The two style checks read it and the prose of their document, so a bundle that selects no style builds no prose even when the project turns their codes on. A file outside the bundles is judged by neither.
 
 `markdown[root\0file]` (`Facts.Markdown`) holds the text and the parse of any Markdown file the walk loads, not only a
 concept's. It is made on first read, so a bundle with no reader of it parses nothing more. A concept's document is the

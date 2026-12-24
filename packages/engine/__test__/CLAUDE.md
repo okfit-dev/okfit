@@ -79,9 +79,10 @@ __test__/
                         # engine/markdown.test.ts: `Facts.Markdown`: what it holds for every kind of file, a file nested too deeply and a refused
                         # read, its equality by text (an `okf_version` edit reruns its reader for the root index only) and its release;
                         # engine/prose.test.ts: `Facts.Prose` (its readers, what an edit rebuilds) and `shape-section-words` in a run;
+                        # engine/style.test.ts: what a writing style costs: no prose is built with none selected, nor for a file outside the bundles;
                         # engine/shapes.test.ts: `Facts.Shapes`: a shape edit moves it and no `TypeRules` reader, so its readers rerun for every
                         # document, and an unrelated or equal config edit reruns none; it moves `Facts.Scaffolds` only when a derived body changes;
-                        # engine/parity.int.test.ts pins the engine's validate report to runSet's, with stored reports that raise every lint code (`SHAPES_TREE` has its own, `fixtures/json/engine-parity-shapes.json`, and so do the overrides, `engine-parity-overrides.json`)
+                        # engine/parity.int.test.ts pins the engine's validate report to runSet's, with stored reports that raise every lint code (`SHAPES_TREE` has its own, `fixtures/json/engine-parity-shapes.json`, and so do the overrides, `engine-parity-overrides.json`, and a bundle that selects `plain`, `engine-parity-style.json`)
                         # engine/parityRepository.int.test.ts smoke-tests this repository's own bundle (no conformance error, at least one concept); it is in `OKF_TESTS`, so only the `okf` tier runs it
                         # (fixtures/engine/codes.ts: the trees, and UNCOVERED_CODES for the two a fixture cannot raise; the coverage test
                         # fails when a code is in no stored report; `OKFIT_WRITE_SNAPSHOT=1` rewrites them, only ever once per slice);

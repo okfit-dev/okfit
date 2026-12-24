@@ -1,0 +1,150 @@
+import { assert, describe, it, vi } from "@effect/vitest";
+import { MarkdownProse } from "@effected/markdown";
+import { OkfitConfig } from "@okfit/core";
+import { Effect, Option, Result, Schema } from "effect";
+import { mergeResolvedConfig } from "../../src/config/severityLayers.js";
+import type { EngineShape } from "../../src/engine/Engine.js";
+import { make as makePinned } from "../../src/engine/Engine.js";
+import type { EventOutcome } from "../../src/engine/events.js";
+import { repositoryLinter } from "../../src/repository/lint.js";
+import { ROOT } from "../utils/bundle.js";
+import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, inputsAt, opened, pinned } from "../utils/engine.js";
+
+// What a writing style costs: nothing while none is selected or every code of it is off, and one document's prose per edit
+// of that document when one is. A build of the prose view is counted at the kit's own entry.
+
+const A = `${ROOT}/a.md`;
+const doc = (title: string, body: string) => `---\ntype: Note\ntitle: ${title}\n---\n\n# ${title}\n\n${body}\n`;
+const SEED = {
+	[A]: doc("A", "Do it in order to win."),
+	[`${ROOT}/b.md`]: doc("B", "One two three four five six."),
+	[`${ROOT}/c.md`]: doc("C", "Fine."),
+	[`${ROOT}/index.md`]: "# Index\n\n* [A](a.md) - In order to test.\n",
+};
+const STYLES = {
+	own: {
+		rules: { "sentence-length": { max_words: 5 }, avoid: { phrases: { "in order to": { use: "to" } } } },
+	},
+};
+
+/** The config the project's file `raw` gives, through the merge every front end uses. */
+const configOf = (raw: Record<string, unknown>) =>
+	mergeResolvedConfig(undefined, Schema.decodeUnknownSync(OkfitConfig)(raw));
+
+const started = (raw: Record<string, unknown>) =>
+	Effect.gen(function* () {
+		const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
+		yield* committing(engine, [pinned(inputsAt(ROOT, { config: yield* configOf(raw) }))]);
+		yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
+		return engine;
+	});
+const edit = (engine: EngineShape, text: string) =>
+	engine.dispatch(eventOf([opened(A, text)], { validate: [ROOT], tier: "edit" }));
+const found = (engine: EngineShape) =>
+	Effect.map(engine.bundleDiagnostics(ROOT), (byFile) =>
+		[...byFile.entries()]
+			.flatMap(([file, list]) =>
+				list.filter(({ code }) => code.startsWith("style-")).map(({ code, severity }) => `${file} ${code} ${severity}`),
+			)
+			.sort(),
+	);
+const styleRuns = (outcome: EventOutcome) =>
+	outcome.checkRuns.filter(({ id }) => id.startsWith("style-")).map(({ id, file }) => `${id} ${file}`);
+
+/** Runs `body` with a count of the prose views built so far. */
+const counting = <A, E, R>(body: (builds: () => number) => Effect.Effect<A, E, R>) =>
+	Effect.acquireUseRelease(
+		Effect.sync(() => vi.spyOn(MarkdownProse, "of")),
+		(spy) => body(() => spy.mock.calls.length),
+		(spy) => Effect.sync(() => spy.mockRestore()),
+	);
+
+describe("the cost of a writing style", () => {
+	for (const [name, raw] of [
+		["no style is selected", { styles: STYLES }],
+		["the selection is none", { styles: STYLES, bundle: { style: "none" } }],
+		[
+			"none is selected and both codes are on",
+			{ styles: STYLES, lint: { style_avoid: "warn", style_sentence_length: "warn" } },
+		],
+		[
+			"one is selected and every code of it is off",
+			{ styles: STYLES, bundle: { style: "own" }, lint: { style_avoid: "off", style_sentence_length: "off" } },
+		],
+		["the selected style has nothing to check", { styles: { own: {} }, bundle: { style: "own" } }],
+	] as const) {
+		it.effect(`no prose is built when ${name}, at the start or on an edit`, () =>
+			counting((builds) =>
+				Effect.gen(function* () {
+					const engine = yield* started(raw);
+					yield* edit(engine, doc("A", "Done in order to win again."));
+					assert.deepStrictEqual(yield* found(engine), []);
+					assert.strictEqual(builds(), 0);
+				}),
+			).pipe(Effect.provide(enginePlatform(SEED))),
+		);
+	}
+
+	it.effect("with one selected each concept's prose is built once, and an edit rebuilds that document's alone", () =>
+		counting((builds) =>
+			Effect.gen(function* () {
+				const engine = yield* started({ styles: STYLES, bundle: { style: "own" } });
+				assert.deepStrictEqual(yield* found(engine), [
+					"a.md style-avoid warning",
+					"a.md style-sentence-length info",
+					"b.md style-sentence-length info",
+				]);
+				// Three concepts; both checks share one view, and the index is no concept.
+				assert.strictEqual(builds(), 3);
+				const outcome = yield* edit(engine, doc("A", "Do it to win."));
+				assert.deepStrictEqual(styleRuns(outcome), ["style-avoid a.md", "style-sentence-length a.md"]);
+				assert.strictEqual(builds(), 4);
+				assert.deepStrictEqual(yield* found(engine), ["b.md style-sentence-length info"]);
+			}),
+		).pipe(Effect.provide(enginePlatform(SEED))),
+	);
+
+	it.effect("a file outside the bundles has no prose built and no style finding, whatever is selected", () =>
+		counting((builds) =>
+			Effect.gen(function* () {
+				for (const bundle of [{}, { style: "own" }]) {
+					const config = yield* configOf({ styles: STYLES, bundle });
+					const outside = repositoryLinter({ config, own: Option.none() });
+					const linted = yield* outside("README.md", "# T\n\nDo it in order to win this one.\n");
+					assert.deepStrictEqual(linted, Result.succeed([]));
+				}
+				assert.strictEqual(builds(), 0);
+			}),
+		),
+	);
+});
+
+describe("a style in the engine", () => {
+	it.effect("a changed phrase or selection reruns its checks, and an unrelated config edit does not", () =>
+		Effect.gen(function* () {
+			const raw = { styles: STYLES, bundle: { style: "own" } };
+			const engine = yield* started(raw);
+			const reconfigure = (next: Record<string, unknown>) =>
+				Effect.flatMap(configOf(next), (config) =>
+					engine.dispatch(eventOf([pinned(inputsAt(ROOT, { config }))], { validate: [ROOT], tier: "edit" })),
+				);
+			assert.deepStrictEqual(styleRuns(yield* reconfigure({ ...raw, tags: { x: {} } })), []);
+			const other = { own: { rules: { avoid: { phrases: { fine: { use: "good" } } } } } };
+			yield* reconfigure({ ...raw, styles: other });
+			assert.deepStrictEqual(yield* found(engine), ["c.md style-avoid warning"]);
+			yield* reconfigure({ styles: other });
+			assert.deepStrictEqual(yield* found(engine), []);
+		}).pipe(Effect.provide(enginePlatform(SEED))),
+	);
+
+	it.effect("a selection no style has is a config-unknown-key finding", () =>
+		Effect.gen(function* () {
+			const engine = yield* started({ styles: STYLES, bundle: { style: "plane" } });
+			const all = [...(yield* engine.bundleDiagnostics(ROOT)).values()].flat();
+			assert.deepStrictEqual(
+				all.filter(({ code }) => code === "config-unknown-key").map(({ message }) => message),
+				['Unknown style "plane" in bundle.style: no [styles] table declares it'],
+			);
+		}).pipe(Effect.provide(enginePlatform(SEED))),
+	);
+});

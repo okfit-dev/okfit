@@ -4,6 +4,7 @@ import type {
 	OverrideSelectors,
 	ResolvedShape,
 	ResolvedShapes,
+	ResolvedStyle,
 	Scaffolds,
 	ScopedMarkdownSettings,
 	TagRules,
@@ -11,7 +12,7 @@ import type {
 	TypeRules,
 	UnknownLintKey,
 } from "@okfit/core";
-import { OkfitConfig, Shape, TYPE_RULE_KEYS, unknownFamilyKeys } from "@okfit/core";
+import { OkfitConfig, Shape, Style, TYPE_RULE_KEYS, unknownFamilyKeys } from "@okfit/core";
 import { Equal, Option } from "effect";
 import { scaffoldsOf } from "../config/scaffolds.js";
 import type { BundleInputs } from "../engine/events.js";
@@ -38,6 +39,8 @@ export interface ConfigFacts {
 	readonly typeRules: (root: string) => Fact<TypeRules>;
 	/** `Facts.Shapes`: the resolved shape of every type that declares one. */
 	readonly shapes: (root: string) => Fact<ResolvedShapes>;
+	/** `Facts.Style`: the writing style the config selects, resolved. */
+	readonly style: (root: string) => Fact<ResolvedStyle | undefined>;
 	/** `Facts.Tags`: the tag definitions and the required tags. */
 	readonly tags: (root: string) => Fact<TagRules>;
 	/** `Facts.Scaffolds`: each declared type's scaffold, resolved. */
@@ -46,7 +49,7 @@ export interface ConfigFacts {
 	readonly actors: (root: string) => Fact<OkfitConfig["actors"]>;
 	/** `Facts.ConfigFile`: the unknown top-level keys and ignored nested ones, the stated `okf_version` and the config file's path. */
 	readonly configFile: (root: string) => Fact<ConfigFileFacts>;
-	/** `Facts.UnknownLintKeys`: the lint keys that set nothing under the bundle's profile. */
+	/** `Facts.UnknownLintKeys`: the lint keys that set nothing under the bundle's profile, and a `[bundle] style` no style has. */
 	readonly unknownLintKeys: (root: string) => Fact<ReadonlyArray<UnknownLintKey>>;
 	/** `Facts.OverrideSelectors`: what each override selects, but for one whose `files` are the profile's. */
 	readonly overrideSelectors: (root: string) => Fact<OverrideSelectors>;
@@ -133,6 +136,7 @@ export const makeConfigFacts = (
 		concepts: config.concepts,
 	}));
 	const shapes = projection<ResolvedShapes>("shapes", NO_SHAPES, ({ config }) => resolvedShapesOf(config.types));
+	const style = projection<ResolvedStyle | undefined>("style", undefined, ({ config }) => Style.resolve(config));
 	const tags = projection<TagRules>("tags", { tags: undefined, required: undefined }, ({ config }) => ({
 		tags: config.tags,
 		required: config.concepts?.tags?.required,
@@ -147,9 +151,10 @@ export const makeConfigFacts = (
 		okfVersion: config.okf_version,
 		path: configPath,
 	}));
-	const unknownLintKeys = projection<ReadonlyArray<UnknownLintKey>>("unknownLintKeys", [], ({ config, profile }) =>
-		unknownFamilyKeys(config, lintProfileOf(profile)),
-	);
+	const unknownLintKeys = projection<ReadonlyArray<UnknownLintKey>>("unknownLintKeys", [], ({ config, profile }) => [
+		...unknownFamilyKeys(config, lintProfileOf(profile)),
+		...Style.unknown(config),
+	]);
 	const overrideSelectors = projection<OverrideSelectors>("overrideSelectors", NO_OVERRIDES, (inputs) => {
 		const entries = selectorsOf(inputs);
 		if (entries.length === 0) return NO_OVERRIDES;
@@ -176,6 +181,7 @@ export const makeConfigFacts = (
 		projectRoot: (root) => projectRoot.get(root),
 		typeRules: (root) => typeRules.get(root),
 		shapes: (root) => shapes.get(root),
+		style: (root) => style.get(root),
 		tags: (root) => tags.get(root),
 		scaffolds: (root) => scaffolds.get(root),
 		actors: (root) => actors.get(root),
@@ -188,6 +194,7 @@ export const makeConfigFacts = (
 			for (const family of [
 				typeRules,
 				shapes,
+				style,
 				tags,
 				scaffolds,
 				actors,

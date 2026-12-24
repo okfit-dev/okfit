@@ -44,6 +44,7 @@
 * Updated Access is read or read-write, and okfit's own writers refuse a read-only bundle
 * Updated Agent plugin hooks contract
 * Updated The software-project profile ships ten document shapes with their lints off
+* Updated Profiles
 
 ## 2026-12-23
 

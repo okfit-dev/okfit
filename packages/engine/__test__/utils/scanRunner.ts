@@ -237,6 +237,7 @@ export const makeScanRunner = (env: RunnerEnv): Runner => {
 		[Facts.Now, () => clock],
 		[Facts.TypeRules, (root) => configFacts.typeRules(root)],
 		[Facts.Shapes, (root) => configFacts.shapes(root)],
+		[Facts.Style, (root) => configFacts.style(root)],
 		[Facts.Scaffolds, (root) => configFacts.scaffolds(root)],
 		[Facts.Actors, (root) => configFacts.actors(root)],
 		[Facts.ConfigFile, (root) => configFacts.configFile(root)],

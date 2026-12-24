@@ -92,6 +92,16 @@
 					"description": "The profile merged under `DEFAULTS < profile < file`: a built-in profile's name, \"none\" to disable profile merging, or a table naming a `path` or a `package`.",
 					"default": "software-project"
 				},
+				"style": {
+					"type": "string",
+					"title": "Writing style",
+					"description": "The `[styles.<name>]` this bundle's concepts are written in, or \"none\". A selected style turns its rules on at the levels it gives them, above the profile's `[lint]` and below the project's. It is this bundle's alone: a bundle mounted from elsewhere follows its own config.",
+					"default": "none",
+					"examples": [
+						"plain"
+					],
+					"pattern": "^[a-z][a-z0-9-]{0,63}$"
+				},
 				"non_concepts": {
 					"type": "array",
 					"title": "Non-concept Markdown",
@@ -1915,6 +1925,50 @@
 						}
 					}
 				},
+				"style_avoid": {
+					"type": "string",
+					"enum": [
+						"off",
+						"info",
+						"warn",
+						"error"
+					],
+					"title": "style-avoid",
+					"description": "A concept uses a phrase the bundle's writing style avoids, as whole words outside code. The phrases are those of the `[styles.<name>]` that `[bundle] style` selects, which also sets the level; with none selected nothing is reported whatever this key says. Default \"off\".",
+					"default": "off",
+					"x-taplo": {
+						"docs": {
+							"enumValues": [
+								"Never reported.",
+								"Reported as information.",
+								"Reported as a warning.",
+								"Reported as an error."
+							]
+						}
+					}
+				},
+				"style_sentence_length": {
+					"type": "string",
+					"enum": [
+						"off",
+						"info",
+						"warn",
+						"error"
+					],
+					"title": "style-sentence-length",
+					"description": "A sentence of a concept holds more words than the `max_words` of the bundle's writing style. Headings, tables, code blocks and blockquotes are not measured. The level comes from the selected style as for style-avoid. Default \"off\".",
+					"default": "off",
+					"x-taplo": {
+						"docs": {
+							"enumValues": [
+								"Never reported.",
+								"Reported as information.",
+								"Reported as a warning.",
+								"Reported as an error."
+							]
+						}
+					}
+				},
 				"hard_wrapped_paragraph": {
 					"type": "string",
 					"enum": [
@@ -3573,6 +3627,50 @@
 									}
 								}
 							},
+							"style_avoid": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "style-avoid",
+								"description": "A concept uses a phrase the bundle's writing style avoids, as whole words outside code. The phrases are those of the `[styles.<name>]` that `[bundle] style` selects, which also sets the level; with none selected nothing is reported whatever this key says. Default \"off\".",
+								"default": "off",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"style_sentence_length": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "style-sentence-length",
+								"description": "A sentence of a concept holds more words than the `max_words` of the bundle's writing style. Headings, tables, code blocks and blockquotes are not measured. The level comes from the selected style as for style-avoid. Default \"off\".",
+								"default": "off",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
 							"hard_wrapped_paragraph": {
 								"type": "string",
 								"enum": [
@@ -3827,6 +3925,114 @@
 			},
 			"title": "Overrides",
 			"description": "Severities and rule settings for some of the files, keyed by an id of your choice. An override beats the base tables for the files it selects; when several select a file they apply in the order of their ids, and the last one that sets a code wins. An override's `[lint.markdown] default` sets every code of the family that the same override does not name, even one that an earlier override or the base table names. Tables with the same id in several config layers merge."
+		},
+		"styles": {
+			"type": "object",
+			"additionalProperties": {
+				"type": "object",
+				"properties": {
+					"description": {
+						"type": "string",
+						"description": "Whom the style is for and what it asks, in one sentence."
+					},
+					"rules": {
+						"type": "object",
+						"properties": {
+							"sentence-length": {
+								"type": "object",
+								"properties": {
+									"level": {
+										"type": "string",
+										"enum": [
+											"info",
+											"warn"
+										],
+										"description": "The severity of the rule's findings under this style. `[lint]` and an override can still change it.",
+										"default": "info"
+									},
+									"max_words": {
+										"type": "integer",
+										"minimum": 1,
+										"maximum": 9007199254740991,
+										"description": "The most words a sentence may hold. A code span, a path and a hyphenated compound count as one word each. Absent: sentences are not measured.",
+										"examples": [
+											40
+										]
+									}
+								},
+								"additionalProperties": false,
+								"title": "Sentence length",
+								"description": "What `style-sentence-length` reports."
+							},
+							"avoid": {
+								"type": "object",
+								"properties": {
+									"level": {
+										"type": "string",
+										"enum": [
+											"info",
+											"warn"
+										],
+										"description": "The severity of the rule's findings under this style. `[lint]` and an override can still change it.",
+										"default": "warn"
+									},
+									"phrases": {
+										"type": "object",
+										"additionalProperties": {
+											"anyOf": [
+												{
+													"type": "boolean",
+													"enum": [
+														false
+													]
+												},
+												{
+													"type": "object",
+													"properties": {
+														"use": {
+															"type": "string",
+															"description": "What to write in its place. An empty text says to leave the phrase out.",
+															"examples": [
+																"to",
+																""
+															]
+														}
+													},
+													"required": [
+														"use"
+													],
+													"additionalProperties": false
+												}
+											]
+										},
+										"description": "The words to avoid, each a phrase with what to write in its place. A phrase is found as whole words in any letter case, outside code. Config layers merge phrase by phrase.",
+										"examples": [
+											{
+												"in order to": {
+													"use": "to"
+												}
+											}
+										]
+									}
+								},
+								"additionalProperties": false,
+								"title": "Words to avoid",
+								"description": "What `style-avoid` reports."
+							}
+						},
+						"additionalProperties": false
+					}
+				},
+				"additionalProperties": false,
+				"title": "Writing style",
+				"description": "One `[styles.<name>]` declaration."
+			},
+			"propertyNames": {
+				"type": "string",
+				"title": "Style name",
+				"description": "A style's name: a lower-case letter, then lower-case letters, digits or hyphens, up to 64 characters in all.",
+				"pattern": "^[a-z][a-z0-9-]{0,63}$"
+			}
 		},
 		"types": {
 			"type": "object",

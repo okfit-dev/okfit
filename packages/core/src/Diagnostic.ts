@@ -88,6 +88,8 @@ export const LintCode = Schema.Literals([
 	"shape-section-duplicate",
 	"shape-lead-missing",
 	"shape-section-words",
+	"style-avoid",
+	"style-sentence-length",
 	"hard-wrapped-paragraph",
 	"override-unmatched",
 	"path-hidden-character",

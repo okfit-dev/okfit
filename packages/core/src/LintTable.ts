@@ -506,6 +506,22 @@ export const LintTable = Schema.Struct({
 			default: "warn",
 		}),
 	),
+	style_avoid: Schema.optionalKey(
+		LintLevel.annotate({
+			title: "style-avoid",
+			description:
+				'A concept uses a phrase the bundle\'s writing style avoids, as whole words outside code. The phrases are those of the `[styles.<name>]` that `[bundle] style` selects, which also sets the level; with none selected nothing is reported whatever this key says. Default "off".',
+			default: "off",
+		}),
+	),
+	style_sentence_length: Schema.optionalKey(
+		LintLevel.annotate({
+			title: "style-sentence-length",
+			description:
+				'A sentence of a concept holds more words than the `max_words` of the bundle\'s writing style. Headings, tables, code blocks and blockquotes are not measured. The level comes from the selected style as for style-avoid. Default "off".',
+			default: "off",
+		}),
+	),
 	hard_wrapped_paragraph: Schema.optionalKey(
 		LintLevel.annotate({
 			title: "hard-wrapped-paragraph",
@@ -601,6 +617,8 @@ export const PROFILE_MAY_DEFAULT: Readonly<Record<LintKey, boolean>> = Object.fr
 	shape_section_duplicate: true,
 	shape_lead_missing: true,
 	shape_section_words: true,
+	style_avoid: true,
+	style_sentence_length: true,
 	hard_wrapped_paragraph: true,
 	// Trust and provenance: who verified what, and what the stamps say.
 	require_verified_unmet: false,

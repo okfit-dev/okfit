@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T17:46:59Z
+  at: 2026-12-24T18:16:01Z
 tags:
   - architecture
 verified:
@@ -83,7 +83,7 @@ verified:
     at: 2026-12-24T16:11:06Z
 x-okfit-integrity:
   generated:
-    body: de0df110b04d9939
+    body: 7dbd97af2cf87025
   verified:
     by: human:spencer
     at: 2026-12-24T16:11:06Z
@@ -485,7 +485,7 @@ not the config turns the `shape` check on; that check's entry in `checks` says s
 words in these fields (`version`, `description`, a code's description, a scaffold option's description, and a section's
 heading and aliases) come back
 as one plain line of at most 500 characters in both formats, whichever bundle they are shown for; the project's own
-scaffold and shape text is printed as written in JSON. The human output adds `profile source:` and `profile description:`
+scaffold and shape text is printed as written in JSON. When the bundle selects a [writing style](okfit-config-schema.md#stylesname-and-bundle-style) the envelope also has `style`, `{ name, description, guidance }`: `description` is `null` when the style has none, and `guidance` is a list with what the style asks for, one line per rule and per phrase. The key is left out otherwise. Every text in it comes from a config, so each is one plain line of at most 500 characters in both formats, the project's own included. The human output prints it last, as a `style:` block. The human output adds `profile source:` and `profile description:`
 lines under `profile:`, a `codes:` block after the checks, and a `scaffold: <file> (<option>*, ...)` line under each
 type (`*` marks a required option, and every string is one plain line), then for a type with a shape a
 `shape: <heading>*, <heading> (<what it must hold>)` line (`*` marks a required section) and a `shape note:` line for each note; a type or tag the project's files declare or

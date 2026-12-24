@@ -248,6 +248,7 @@ export {
 	ContextScaffoldOption,
 	ContextShape,
 	ContextShapeSection,
+	ContextStyle,
 	ContextTag,
 	ContextTrust,
 	ContextType,

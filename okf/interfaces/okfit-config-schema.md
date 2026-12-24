@@ -7,7 +7,7 @@ resource: ../../packages/core/src/OkfitConfig.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T17:46:59Z
+  at: 2026-12-24T18:16:01Z
 tags:
   - architecture
 verified:
@@ -59,7 +59,7 @@ verified:
     at: 2026-12-24T16:11:06Z
 x-okfit-integrity:
   generated:
-    body: 5dc50561728e2f92
+    body: fa61b04cdbafca43
   verified:
     by: human:spencer
     at: 2026-12-24T16:11:06Z
@@ -167,7 +167,7 @@ Which file each belongs in:
 | --- | --- |
 | The consumer's config (committed) | `repo`, `[bundle]`, `[bundles]`, `[checkouts]` (`trusted` included), `[bundle_set]` (a knowledge repository also keeps it in its root config), `[submit]`, `[settle]`, `[profiles]` |
 | The local file (ignored) | any key, `[submit]` and `[settle]` included; typically a checkout or bundle private to one machine |
-| A mounted bundle's own `okfit.toml` | `[bundle]` (`path = "."`, `profile`, `non_concepts`, `access`), `[lint]`, `[markdown]`, `[overrides]`, `[types]`, `[tags]`, `[actors]`, `[lifecycle]`, `[concepts]`, `[references]` |
+| A mounted bundle's own `okfit.toml` | `[bundle]` (`path = "."`, `profile`, `non_concepts`, `access`, `style`), `[lint]`, `[markdown]`, `[styles]`, `[overrides]`, `[types]`, `[tags]`, `[actors]`, `[lifecycle]`, `[concepts]`, `[references]` |
 | A knowledge repository's root `okfit.toml` | `[bundle_set]`, `[contribute]` |
 
 `bundles`, `checkouts`, `repo`, `submit`, `settle` and `profiles` in a mounted bundle's own config, and
@@ -243,6 +243,37 @@ A misspelt key of a shape table or of a section is ignored and reported as
 from whichever config file holds it; a misspelt table is named once, without what
 is under it. A profile manifest may carry a `shape` too, and there an unknown key
 refuses the manifest.
+
+## `[styles.<name>]` and `[bundle] style`
+
+A writing style is how a bundle's prose is to be written, as data. A config or a profile's manifest declares it as `[styles.<name>]`, and it does nothing until a bundle's config selects it with `[bundle] style = "<name>"`. Core ships no style. The software-project profile declares one, `plain`, and selects none; its manifest cannot, since a profile sets nothing in `[bundle]` but `non_concepts`.
+
+```toml
+[bundle]
+path = "okf"
+style = "plain"
+
+[styles.plain.rules.sentence-length]
+max_words = 30
+
+[styles.plain.rules.avoid.phrases]
+simply = false
+utilise = { use = "use" }
+```
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `description` | none | Whom the style is for and what it asks. |
+| `rules.sentence-length.max_words` | none | The most words a sentence may hold, at least 1. Without it sentences are not measured. |
+| `rules.sentence-length.level` | `"info"` | The severity of `style-sentence-length` under this style, `"info"` or `"warn"`. |
+| `rules.avoid.phrases` | none | A table of phrases. `{ use = "to" }` says what to write in place of one, `{ use = "" }` says to leave it out, and `false` switches off a phrase another layer lists. |
+| `rules.avoid.level` | `"warn"` | The severity of `style-avoid` under this style, `"info"` or `"warn"`. |
+
+A name is lower-case letters, digits and hyphens, starting with a letter; `none` is reserved, because `[bundle] style = "none"` selects no style. Layers merge key by key and phrase by phrase, so a project can add one phrase to a profile's style or switch one off. A phrase must hold a letter or a digit, and neither a phrase nor its `use` may hold a control or invisible character. A misspelt key of a style is `config-unknown-key` with its dotted path, and so is a `[bundle] style` that names no declared style, which then selects nothing.
+
+The selected style gives its two codes their level, for a rule that has something to check, above the profile's `[lint]` and below the project's `[lint]` and the overrides ([severity layers](../modules/engine.md#severity-layers)). A mounted bundle's style is the one its own config selects. It is never the consumer's, and it changes no other bundle.
+
+`okfit context` prints the selected style and what it asks for, one line per rule and per phrase.
 
 ## `[overrides.<id>]`
 
@@ -366,7 +397,7 @@ A config that fails decode is reported as `malformed config <path>: <key>:
 
 ## Lint severities
 
-The sixty-seven default lint codes (the twenty-eight below, the ten that OKF v0.3 support added, listed after them, `non_concept_unlisted`, the three described after it, `scaffold_invalid`, `override_unmatched`, `path_hidden_character`, the three about a profile, the seven `shape_*` codes, `hard_wrapped_paragraph`, the two about suppression comments, `secret_detected` and the eight bundle-set codes, all in this section): `broken_links`, `missing_index`,
+The sixty-nine default lint codes (the twenty-eight below, the ten that OKF v0.3 support added, listed after them, `non_concept_unlisted`, the three described after it, `scaffold_invalid`, `override_unmatched`, `path_hidden_character`, the three about a profile, the seven `shape_*` codes, the two `style_*` codes, `hard_wrapped_paragraph`, the two about suppression comments, `secret_detected` and the eight bundle-set codes, all in this section): `broken_links`, `missing_index`,
 `footnote_source_unknown`, `footnote_undefined`, `log_frontmatter`, `config_unknown_key`,
 `walk_unreadable` (a directory could not be read while walking, or a `.md` path is not a regular file: a FIFO, a socket or a device, itself or through a link that stays inside the bundle, which okfit never opens), `read_changed` (a file was replaced while it was being read, so it is left out of that load: try again; output derived from the changed file is held back), `generated_at_drift`, `source_resource_missing`, `generated_missing`,
 `surface_unmatched`, `verified_before_change` and `verified_drift` default `warn`;
@@ -439,6 +470,8 @@ one was found, if any. `shape_section_order` (`info`): a section sits out of the
 title where `lead = "required"`. `shape_section_words` (`warn`): a section holds fewer words than its `min_words`.
 A missing section or lead is reported at the title's heading and the others at the heading they are about. Drafts are
 checked like any other concept.
+
+`style_avoid` and `style_sentence_length` (both default `off`, a profile may set them) judge the prose of a concept by the [style its bundle selects](#stylesname-and-bundle-style), which turns them on; a key set here changes their level, and with no style selected it reports nothing. Both read paragraphs, list items and, for the phrases, headings. Tables, blockquotes, footnote definitions, images and code blocks are not judged, and neither is any file that is no concept. `style_avoid` finds a phrase as whole words in any letter case, over markup and line endings but never in a code span. `style_sentence_length` counts a code span, a path and a hyphenated compound as one word each. A sentence does not end at an abbreviation (`e.g.`, `Dr.`), an initial, a version, a decimal or a file name. Neither code has a fix.
 
 `suppression_unused` and `suppression_invalid` (both default `warn`, never a profile's to default) are about
 [okfit's suppression comments](../decisions/suppressions.md). The first reports a code a comment names that suppressed

@@ -10,10 +10,10 @@ tags:
   - config
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T03:39:01Z
+  at: 2026-12-24T18:16:01Z
 x-okfit-integrity:
   generated:
-    body: 1d3377011fc00b47
+    body: b5fb088c6086fa87
 ---
 
 # The profile contract
@@ -35,6 +35,7 @@ manifest whose body this okfit cannot decode. The file must be called exactly `o
 | --- | --- |
 | `[profile]` | `name` (required: the namespace of the profile's codes and check ids), `contract` (required: the contract major it was written for), `version` and `description` (informational, shown by `okfit context`), `checks` (the code module, a path relative to the manifest; absent means no code) |
 | `[concepts]`, `[types.<Name>]`, `[tags.<name>]` | The same definition tables `okfit.toml` has, merged `DEFAULTS < profile < file`; a type may carry a `scaffold` and a [`shape`](okfit-config-schema.md#typesnameshape) (the sections of its concepts' bodies), which core's own `shape` check reads, so it is checked with the profile's code withheld |
+| `[styles.<name>]` | [Writing styles](okfit-config-schema.md#stylesname-and-bundle-style) a bundle on this profile can select. The manifest cannot select one |
 | `[bundle] non_concepts` | The only `[bundle]` key a profile contributes; the bundle's `name`, `path` and `profile` belong to the project |
 | `[lint]` | A core code's default severity under this profile, restricted by `PROFILE_MAY_DEFAULT`: a key about a trust, provenance, confinement or config code is refused, naming the code |
 | `[overrides.<id>]` | [Severities for some of the files](okfit-config-schema.md#overridesid), relative to the project root of the config that uses the profile. Its `lint` is held to `PROFILE_MAY_DEFAULT` as `[lint]` is, and it must have `files`, `kinds` or both. It beats a general `[lint]` key of the project, which changes it by writing the same id |
@@ -90,7 +91,7 @@ Several inserts at one offset are written in the order they are listed, before a
 `api.Facts` is `ProfileFacts`, a frozen object of fourteen facts and not every fact core has: `Document`,
 `LinkTargets`, `SupersededByTarget`, `Bundle`, `Now`, `TypeRules`, `Tags`, `Scaffolds`, `Actors`, `ConfigFile`,
 `NonConcepts`, `Layout`, `DeclaredVersion` and `Walk`. A fact core adds for its own checks (`Outline`, `OutlineShape`,
-`Markdown`, `MarkdownSettings`, `Shapes`, `OverrideSelectors` and `UnknownLintKeys` today) is not in it and is no part of the contract until it is added on purpose
+`Markdown`, `MarkdownSettings`, `Shapes`, `Prose`, `Style`, `OverrideSelectors` and `UnknownLintKeys` today) is not in it and is no part of the contract until it is added on purpose
 ([why](../decisions/profile-contract.md)).
 
 ## The contract version

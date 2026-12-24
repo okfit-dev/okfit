@@ -48,6 +48,7 @@ import { LOCAL_NAME_PATTERN } from "./ProfileCode.js";
 import { Reference } from "./Reference.js";
 import { RepoIdentity } from "./RepoIdentity.js";
 import { ShapeDeclaration } from "./Shape.js";
+import { StyleSelection, StyleTables } from "./Style.js";
 
 // `LintLevel`, `LintTable` and the rest of the `[lint]` schemas live in ./LintTable.js; they stay reachable from this module.
 export { LintConfig, LintLevel, LintNamespaceTable, LintTable };
@@ -771,6 +772,7 @@ export const okfitConfigFields = Schema.Struct({
 					default: "software-project",
 				}),
 			),
+			style: Schema.optionalKey(StyleSelection),
 			non_concepts: Schema.optionalKey(
 				Schema.Array(Schema.String.check(Schema.makeFilter((value: string) => globProblem(value) ?? true))).annotate({
 					title: "Non-concept Markdown",
@@ -852,6 +854,7 @@ export const okfitConfigFields = Schema.Struct({
 					"Severities and rule settings for some of the files, keyed by an id of your choice. An override beats the base tables for the files it selects; when several select a file they apply in the order of their ids, and the last one that sets a code wins. An override's `[lint.markdown] default` sets every code of the family that the same override does not name, even one that an earlier override or the base table names. Tables with the same id in several config layers merge.",
 			}),
 	),
+	styles: Schema.optionalKey(StyleTables),
 	types: Schema.optionalKey(
 		Schema.Record(Schema.String, TypeDeclaration)
 			// A type name is not refused for a hidden character: #581 declares one on purpose, and every front end cleans a name it shows.
@@ -1189,6 +1192,7 @@ export const okfitConfigDocumentFields = Schema.StructWithRest(
 		lint: okfitConfigFields.fields.lint,
 		markdown: okfitConfigFields.fields.markdown,
 		overrides: okfitConfigFields.fields.overrides,
+		styles: okfitConfigFields.fields.styles,
 		types: okfitConfigFields.fields.types,
 		tags: okfitConfigFields.fields.tags,
 	}),
@@ -1365,6 +1369,8 @@ const LINT_KEY: Record<LintCode, LintTableKey> = {
 	"shape-section-duplicate": "shape_section_duplicate",
 	"shape-lead-missing": "shape_lead_missing",
 	"shape-section-words": "shape_section_words",
+	"style-avoid": "style_avoid",
+	"style-sentence-length": "style_sentence_length",
 	"hard-wrapped-paragraph": "hard_wrapped_paragraph",
 	"override-unmatched": "override_unmatched",
 	"path-hidden-character": "path_hidden_character",
@@ -1436,6 +1442,8 @@ const DEFAULT_LINT: Required<typeof LintTable.Type> = {
 	shape_section_duplicate: "warn",
 	shape_lead_missing: "warn",
 	shape_section_words: "warn",
+	style_avoid: "off",
+	style_sentence_length: "off",
 	hard_wrapped_paragraph: "off",
 	override_unmatched: "warn",
 	path_hidden_character: "warn",

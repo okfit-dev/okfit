@@ -207,6 +207,8 @@ export type {
 export { Shape } from "./Shape.js";
 export { Source, UsageWindow } from "./Source.js";
 export { DerivedStatus, Status } from "./Status.js";
+export type { ResolvedStyle, StyleConfig, StyleFinding } from "./Style.js";
+export { Style, StyleDeclaration, StylePhrase } from "./Style.js";
 export type {
 	Suppression,
 	SuppressionIssue,

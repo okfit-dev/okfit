@@ -331,6 +331,7 @@ export const ProfileManifest = Schema.Struct({
 	),
 	types: okfitConfigFields.fields.types,
 	tags: okfitConfigFields.fields.tags,
+	styles: okfitConfigFields.fields.styles,
 	lint: okfitConfigFields.fields.lint,
 	markdown: Schema.optionalKey(MarkdownTable),
 	overrides: okfitConfigFields.fields.overrides,

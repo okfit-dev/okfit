@@ -163,6 +163,8 @@ validation on the file without any further setup.
   | `shape_section_duplicate` | `warn` |
   | `shape_lead_missing` | `warn` |
   | `shape_section_words` | `warn` |
+  | `style_avoid` | `off` |
+  | `style_sentence_length` | `off` |
   | `hard_wrapped_paragraph` | `off` |
   | `override_unmatched` | `warn` |
   | `path_hidden_character` | `warn` |
@@ -176,6 +178,8 @@ validation on the file without any further setup.
   in an override's `files` that matches no file of the bundle, and an override
   with neither `files` nor `kinds`. `path_hidden_character` reports a file or
   directory name that holds a character a reader cannot see: rename it.
+
+  The `style_*` keys judge a concept's prose by the writing style the bundle selects with `[bundle] style`, and report nothing with none selected. The style itself turns them on, at the levels its `[styles.<name>.rules]` give; a key in `[lint]` changes that. The software-project profile declares the style `plain` and selects none. `okfit context` prints what the selected style asks for.
 
   `hard_wrapped_paragraph` reports a paragraph broken over several source lines, in a bundle and in the files of `[markdown] files`; `okfit lint --fix` joins the lines where nothing is known to read them otherwise, and leaves the rest reported with no fix. A joined verified concept reads as changed.
 

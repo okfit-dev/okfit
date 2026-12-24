@@ -60,6 +60,8 @@
  "shape-section-duplicate": "warning",
  "shape-lead-missing": "warning",
  "shape-section-words": "warning",
+ "style-avoid": "off",
+ "style-sentence-length": "off",
  "hard-wrapped-paragraph": "off",
  "override-unmatched": "warning",
  "path-hidden-character": "warning",

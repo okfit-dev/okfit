@@ -11,6 +11,7 @@ import type { OkfitConfig } from "./OkfitConfig.js";
 import type { DocumentProse } from "./Prose.js";
 import type { ScaffoldDefinition, ScaffoldOptionUnknown } from "./Scaffold.js";
 import type { ResolvedShape } from "./Shape.js";
+import type { ResolvedStyle } from "./Style.js";
 import type { Suppression } from "./Suppressions.js";
 
 /**
@@ -202,6 +203,8 @@ export const Facts = {
 	 * {@link ProfileFacts}.
 	 */
 	Prose: key<DocumentProse | undefined>("Prose", "document"),
+	/** The writing style the bundle's own config selects ({@link Style}), `undefined` for none. Core's own, as `Prose` is. */
+	Style: key<ResolvedStyle | undefined>("Style", "bundle"),
 	/** What every document's links resolve against: the bundle's files, concept ids and heading slugs. */
 	LinkTargets: key<LinkTargets>("LinkTargets", "bundle"),
 	/**

@@ -865,6 +865,8 @@ for a type with no shape), and each entry of `tags` an `origin`. A profile's own
 aliases) is one plain line of at most 500 characters; the human format adds a `profile source:` line,
 a `codes:` block, and a `scaffold:` and a `shape:` line under each type.
 
+`style` (`{ name, description, guidance }`) is there only when the bundle selects a writing style with `[bundle] style`. `guidance` is what the style asks of a writer, one line per rule and per phrase; the human format prints it as a `style:` block at the end.
+
 ## Message conventions
 
 Every message `okfit` prints is lowercase, starts `error:` or `warning:`,

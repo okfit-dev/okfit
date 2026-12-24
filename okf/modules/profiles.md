@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T21:03:12Z
+  at: 2026-12-24T18:16:01Z
 x-okfit-integrity:
   generated:
-    body: f2eecd03ea5ef588
+    body: 22b36f5301aaed11
 ---
 
 # Profiles
@@ -39,6 +39,8 @@ a project opts in by setting a `shape_*` key, as this repository does. `okfit ne
 gives a concept of these types the headings its shape requires whether or not the
 codes are on; see [the
 Decision](../decisions/profile-shapes.md).
+
+It also declares the writing style `plain` ([the keys](../interfaces/okfit-config-schema.md#stylesname-and-bundle-style)) and selects it for nobody: a sentence of at most 40 words, reported at `info`, and four phrases to avoid, reported at `warn`. The style is this repository's own advice, in its own words, and claims to follow no published standard. A project turns it on with `[bundle] style = "plain"`.
 
 The `software-project` profile is written on core's public profile contract
 (see [the profile contract](../interfaces/profile-contract.md) and [Core](core.md)): `src/software-project/manifest.ts` is its manifest (types,

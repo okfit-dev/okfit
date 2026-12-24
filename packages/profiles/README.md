@@ -25,6 +25,22 @@ shape_section_unexpected = "off"
 shape_section_duplicate = "off"
 shape_lead_missing = "off"
 
+[styles.plain]
+description = "Plain technical English for a developer who was not there when the text was written and may not have English as a first language."
+
+[styles.plain.rules.sentence-length]
+level = "info"
+max_words = 40
+
+[styles.plain.rules.avoid]
+level = "warn"
+
+[styles.plain.rules.avoid.phrases]
+"in order to" = { use = "to" }
+"due to the fact that" = { use = "because" }
+"at this point in time" = { use = "now" }
+simply = { use = "" }
+
 [types.Project]
 description = "The repository's root concept: its purpose, boundaries, and non-goals."
 guidance = "Exactly one Project exists and it lives at the bundle root as the project file. State the purpose in one paragraph and list what is deliberately out of scope so a reader never infers boundaries from silence."
@@ -452,6 +468,24 @@ shape_section_order = "info"
 ```
 
 A shape you declare yourself needs the same under this profile. A project can change one key of a section and keep the rest (`[types.Decision.shape.sections.consequences]` with `required = false`), or drop a type's shape (`[types.Decision]` with `shape = false`). The shapes are drawn from okfit's own bundle, so when you opt in expect to relax or drop the ones your concepts do not follow, most likely `Convention`, `Module` and `Limitation`. The six keys are `shape_section_missing`, `shape_section_order`, `shape_section_content`, `shape_section_unexpected`, `shape_section_duplicate` and `shape_lead_missing`.
+
+## Writing style
+
+The profile declares one writing style, `plain`: a sentence of at most 40 words, reported at `info`, and four phrases to avoid, reported at `warn`. It is okfit's own advice and claims to follow no published standard. It does nothing until a bundle selects it:
+
+```toml
+[bundle]
+style = "plain"
+
+[styles.plain.rules.sentence-length]
+max_words = 30
+
+[styles.plain.rules.avoid.phrases]
+simply = false
+utilise = { use = "use" }
+```
+
+The tables merge key by key, as above, so a project changes the limit, adds a phrase or switches one off. `okfit context` prints what the selected style asks for.
 
 ## Layout
 
