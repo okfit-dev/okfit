@@ -1,5 +1,128 @@
 # @okfit/core
 
+## 0.22.0
+
+### Breaking Changes
+
+- `DiagnosticCode` has a new member, `markdown/<alias>`, the codes of a family core owns, and `Profile.reportSource` and a check's `source` can be `markdown`. An exhaustive match over either needs a case for it.
+- `CheckStatus` no longer has the string `"unavailable"`. A check that cannot run now says why: `{ unavailable: "<reason>" }`, and `Check.make` refuses a reason with no visible text. Migrate by replacing `status: "unavailable"` with `status: { unavailable: "why it cannot run" }`.
+- `CheckStatus` has a new value, `disabled-by-front-end`, for a check that a front end switched off. Only a front end's switch gives it, so `Check.make` refuses a check that declares it. An exhaustive match over `CheckStatus` needs a case for it.
+- `LintCode` has a new member, `override-unmatched`, so an exhaustive match over it needs a case.
+- A top-level `[markdown]` or `[overrides]` in a config is a table okfit reads, where it was an unknown key that drew a warning. An existing one of the wrong shape (`markdown = "x"`) now fails the load of the config: correct it or rename it.
+- A `markdown/<alias>` code that nothing sets resolves to `off`, where it was `error`.
+- `ConfinementError` gains the reason `not-regular`. `readConfinedBytes`, `readConfinedPrefix` and `readConfinedString` fail with it for a FIFO, a socket or a device, which they no longer open.
+
+### Features
+
+- `[bundle] access = "read"` in a config decodes and is in the JSON schema. `read` is the only value; any other fails the load. [#790][#790]
+- `secret-detected` (`secret_detected` in `[lint]`, `error` by default) is the code for a secret in a bundle's file. An `okfit-disable` comment cannot cover it.
+- A check can declare `requires: ["secrets"]` and ask the new `SecretFacts` service for the secrets in a text. [#782][#782]
+- `IntegrityVerified` reads `resources`, an optional map from each file a concept cites to a digest of that file at the time a human verified the concept. An unreadable entry is reported as `value-malformed` and dropped alone, so it never voids the verification. No okfit command writes or checks the map yet. `ResourceDigests` is its schema. [#789][#789]
+- `CORE_CODE_NAMESPACES` lists the code families core owns, each with the report source its findings carry. Today it holds `markdown`.
+- `MarkdownCode` is the schema of a `markdown/<alias>` code.
+- `coreNamespaceOf(code)` gives the core-owned family a code belongs to, or `undefined`.
+- `CodeSource` is the type of a code's report source. `Profile.reportSource` now looks the source up where the code is defined. [#766][#766]
+- `[types.<Name>.shape]` declares the sections a concept of the type holds, their order and what each must contain; `shape = false` turns it off at that layer
+- Six lint codes report a body that departs from its shape: `shape-section-missing`, `shape-section-order`, `shape-section-content`, `shape-section-unexpected`, `shape-section-duplicate` and `shape-lead-missing`. `shape-section-words` is declared and planned: nothing raises it yet
+- `Shape` exports the schema and the pure `resolve`, `compare`, `message`, `insertion` and `fix`
+- A misspelt key of a shape table is reported as `config-unknown-key`
+- `[overrides.<id>]` sets severities for some of the files. `files` (globs, relative to the project root of the config) and `kinds` (`concept`, `index`, `log`, `bundle-file`) say which, and `lint` holds the severities. It beats `[lint]` for those files, and overrides apply in the order of their ids. A severity an existing config sets does not change. An empty glob, or a `!` alone, is refused.
+- `[lint.markdown] default` sets every code of the `markdown` family that has no key of its own.
+- `[markdown.rules.<id>]`, also inside an override, holds the settings of one markdown rule.
+- A profile manifest may carry `[overrides]` and `[markdown.rules]`. Its overrides may set only the codes its `[lint]` may, and each must have `files` or `kinds`. A profile's override beats a general `[lint]` key of the project, and the project changes it by writing the same override id.
+- `override-unmatched` (`[lint] override_unmatched`, default `warn`) reports a glob in an override's `files` that matches no file of the bundle, and an override with neither `files` nor `kinds`. An override whose `files` are the profile's is not judged.
+- `OkfitConfig.scopedSeverityFor` gives a code's base severity and the overrides that set it, and `OkfitConfig.severityFor` takes the file as an optional last argument. `severityAt`, `severitiesOf` and `selectsFile` read the scoped value.
+- `unknownFamilyKeys` lists the lint keys of a config that set nothing, those in its overrides included, and `unknownConfigKeys` gives the messages for every unknown key of a config. [#766][#766]
+- `Diagnostic.fix` is an optional `DiagnosticFix`: a title, Markdown edits, whether it is safe, and a group. The markdown rules attach the edit they know, as a suggestion where it could change what the document says or its code holds, and `shape-section-missing` attaches the insert of the section as a suggestion.
+- `ProfileApi` gains `DiagnosticFix`, so a profile's check can offer a fix.
+- `DiagnosticFix.fits`, `ordered` and `applyAll` say whether a fix fits a text and apply its edits.
+- `MarkdownFixes` puts the fixes of the markdown rules together. [#785][#785]
+- `hard_wrapped_paragraph` in `[lint]` (code `hard-wrapped-paragraph`, default `off`) reports a paragraph broken over several source lines where its reader sees no break. Its safe fix joins the lines. A paragraph gets none where GitHub, markdown-it, a linter's comment or a script without spaces between words is known to tell the lines apart. [#790][#790]
+- `markdown/no-invisible-characters` is the first rule okfit adds to the `markdown` family. It reports zero-width spaces, control characters, characters that change the order text is shown in and other characters a reader cannot see. It is `warn` where nothing sets it. [#781][#781]
+- `CoreChecks.markdown` runs markdownlint's rules over one Markdown file, one `markdown/<alias>` code per rule, each under its settings from `[markdown.rules.<rule>]`. [#778][#778]
+- `Facts.Markdown` names the text and the parse of any Markdown file of a bundle, concept or not, for a document-scope check. Its value is a `MarkdownFile`. It is not among the facts a profile's code may read [#766][#766]
+- `[markdown.custom_rules.<id>]` names a module of the project's own markdown rules and the files they judge. A finding is `markdown/<alias>`, with levels, overrides and suppression comments as for a built-in rule.
+- `readCustomMarkdownRules` reads the rules a module exports, and `customMarkdownCheck` makes the check that runs them.
+- `markdown_rules_skipped` (default `info`) says that such a module was not allowed to run, and `markdown_rules_unloadable` (default `error`) that it did not load. [#806][#806]
+- `path-hidden-character` (`[lint] path_hidden_character`, default `warn`) reports a file or directory name that holds a character a reader cannot see, such as a zero-width space or a direction override. It shows the character as `<U+200B>` and reports a directory once; a directory with no file in it is not seen.
+- `hiddenPathMessages` gives what the check says of one path.
+- `LintCode` has a new member, `path-hidden-character`, so an exhaustive match over it needs a case.
+- `Facts.MarkdownSettings` names the settings of each markdown rule for one file: `[markdown.rules.<rule>]` with the matching overrides merged over it. It is not among the facts a profile's code may read
+- `OkfitConfig.scopedMarkdownSettings` and `markdownSettingsAt` resolve those settings from a config [#774][#774]
+- `[bundles.<name>]` and `[checkouts.<name>]` take `private = true`, which says that a public file of the project must not name the concepts of that bundle, or of any bundle in that checkout. `private-concept-named` is a new lint code, `warn` by default, set in `[lint]` as `private_concept_named`. [#785][#785]
+- `frontmatter-missing`, `type-missing` and `non-concept-unlisted` have a `range`: the start of the file, or its frontmatter, or a `type` that is not text. The text and JSON reports of `okfit validate` show the line, and an editor marks the place. [#806][#806]
+- `[markdown] files` and `exclude` in the config name Markdown files outside every bundle, relative to the project root.
+- `file` is a new kind for `[overrides.<id>] kinds`: a Markdown file outside every bundle.
+- A document check may declare `documents: "all"` when it is true of any Markdown file.
+- An `okfit-disable` comment that names an unknown code is reported as naming "no lint code here", since the comment may stand in a file outside every bundle. [#789][#789]
+- A type with no scaffold body of its own takes one from its shape: `Scaffold.of` writes the title, then the heading of each section the shape requires, in order. A declared `body` still wins, and a type with no shape keeps the title alone. [#785][#785]
+- `notRegularFile` gives the one wording for a path that is not a regular file.
+- `Suppressions` reads the `okfit-disable` comments of a document and says which findings they cover. `Facts.Suppressions` holds the comments of one file.
+- `[lint]` takes `suppression_unused` and `suppression_invalid`, both `warn` by default. [#780][#780]
+- `[styles.<name>]` declares a writing style as data: the most words a sentence may hold (`rules.sentence-length`) and phrases to avoid with what to write in place of each (`rules.avoid`). `[bundle] style` selects one. A profile's manifest can declare styles and cannot select one. Core declares none.
+- `style-sentence-length` and `style-avoid` report a sentence over the limit and an avoided phrase in a concept, each at its exact range. Both are `off` by default, so a bundle that selects no style reports nothing new.
+- A misspelt key of a style, and a `[bundle] style` that names no declared style, is `config-unknown-key`.
+- `shape-section-words` is now reported, for a section of a concept that has fewer words than the `min_words` its type's shape sets. Until now the key was read and did nothing.
+- `Prose` reads a concept as sentences with a name, their words and their range. `Style` resolves a style, renders its guidance and finds what breaks it. `Facts.Prose` and `Facts.Style` are the facts behind the checks, and are no part of what a profile gets. [#806][#806]
+
+### Bug Fixes
+
+- `missing-index` shows a hidden character of the directory's name as a marker in its message. [#790][#790]
+- `Bundle.load` reports a FIFO, a socket or a device at a `.md` path as `walk-unreadable`, itself or behind a link inside the bundle, and as `symlink-escape` behind a link that leaves it. Such a file used to be left out without a word. An `index.md` like that is not also reported as missing. [#789][#789]
+- Front matter with misplaced YAML, such as a first line indented further than the lines after it, is reported as `frontmatter-unparseable`. The indented line was dropped without a word before, so an indented `type` was reported as missing [#790][#790]
+- The config schema's description of `reference_undeclared` says that it also covers a Publication's render source. [#766][#766]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/config-file | peerDependency | updated | ^0.43.0 | ^0.46.0 |
+| @effected/files | peerDependency | updated | ^0.15.0 | ^0.17.0 |
+| @effected/git | peerDependency | updated | ^0.49.0 | ^0.50.0 |
+| @effected/markdown | peerDependency | updated | ^0.43.0 | ^0.45.0 |
+| @effected/toml | peerDependency | updated | ^0.24.0 | ^0.25.0 |
+| @effected/walker | peerDependency | updated | ^0.38.0 | ^0.40.0 |
+| @effected/yaml | peerDependency | updated | ^0.34.0 | ^0.35.0 |
+| @effected/markdown-lint | peerDependency | added | — | ^0.5.0 |
+
+[#768][#768]
+
+### Maintenance
+
+- The repository moved to `okfit-dev/okfit`: the `repository`, `homepage` and `bugs` links in `package.json` now point at the new home [#761][#761]
+
+### Other
+
+- A profile's code module receives `ProfileFacts`, the fourteen facts it had before, as a frozen object. Facts added for core's own checks are not part of the profile contract [#766][#766]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#761]: https://github.com/okfit-dev/okfit/pull/761
+
+[#766]: https://github.com/okfit-dev/okfit/pull/766
+
+[#768]: https://github.com/okfit-dev/okfit/pull/768
+
+[#774]: https://github.com/okfit-dev/okfit/pull/774
+
+[#778]: https://github.com/okfit-dev/okfit/pull/778
+
+[#780]: https://github.com/okfit-dev/okfit/pull/780
+
+[#781]: https://github.com/okfit-dev/okfit/pull/781
+
+[#782]: https://github.com/okfit-dev/okfit/pull/782
+
+[#785]: https://github.com/okfit-dev/okfit/pull/785
+
+[#789]: https://github.com/okfit-dev/okfit/pull/789
+
+[#790]: https://github.com/okfit-dev/okfit/pull/790
+
+[#806]: https://github.com/okfit-dev/okfit/pull/806
+
 ## 0.21.0
 
 ### Breaking Changes
@@ -28,15 +151,18 @@ publication_drift = "off"
 ### Features
 
 - `Graph.supersededBy(concept, targets)` resolves a deprecated concept's `superseded_by` the way the check judges it: `undefined` for a concept that is not deprecated or sets none. `targets` is a thunk, asked only when there is a value to resolve.
+
 - `Facts.SupersededByTarget` is the document-scope fact that holds that resolution. `CoreChecks.supersededByUnresolved` reads it, so the check reruns when its own document's resolution moves and not for a heading or a file it does not name.
+
 - A memoized check may now require `Path.Path` beside `Digest`, so a check joins paths with the `Path` service instead of importing `node:path`. `EngineFactServices` includes it. `Path` is pure and fixed for the life of the engine, so a result kept until a fact moves cannot go stale on it. `FileSystem` and an undeclared `GitFacts` or `DiskFacts` are still refused.
+
 - `MemoizedInput` gains an optional `off`: the codes of the check that are configured `off` for the root, so a check that weighs a code at a cost can skip it. The runner reruns the check when a code's severity changes. [#687][#687]
 
-* `DiagnosticRange.fromIndex(index, offset, length)` builds a range from a line index you already hold, so many ranges over one text share a single scan. It takes the kit's structural `SourceIndex`, so an index from another installed copy of `@effected/source` type-checks.
+- `DiagnosticRange.fromIndex(index, offset, length)` builds a range from a line index you already hold, so many ranges over one text share a single scan. It takes the kit's structural `SourceIndex`, so an index from another installed copy of `@effected/source` type-checks.
 
-* `DiagnosticRange.fromDocument(document, offset, length)` builds a range through a parsed document's own line index, the call for any check that holds a `MarkdownDocument` and builds many ranges over it.
+- `DiagnosticRange.fromDocument(document, offset, length)` builds a range through a parsed document's own line index, the call for any check that holds a `MarkdownDocument` and builds many ranges over it.
 
-* Both answer exactly what `DiagnosticRange.fromOffset` answers over the same text, and `fromOffset` is unchanged.
+- Both answer exactly what `DiagnosticRange.fromOffset` answers over the same text, and `fromOffset` is unchanged.
 
 #### The public profile contract
 
@@ -455,8 +581,7 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 #### New exports
 
 - `Access`, `Reference` (with the `NamedReference` type) and `RepoIdentity` are exported. `LintLevel` and `LintTable` move into their own module and are still exported from the package.
-
-* Part of [#443][#443]; delivers [#447][#447].
+- Part of [#443][#443]; delivers [#447][#447].
 
 #### Fetch URL and branch for a checkout
 
@@ -520,10 +645,8 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 #### New `read-changed` lint
 
 - The `read-changed` code (lint key `read_changed`, default `warn`) reports a file that changed while the bundle was read. The `[lint]` table now has 44 keys.
-
-* New `DiagnosticRange.forFrontmatterKey(document, path)`, the range of a written mapping key, for an edit whose value has no text of its own (#467)
-* New `Concept.isAbsent(value)`, the OKF 0.3 rule that `undefined`, `null`, an empty string and an empty list read as absent (#466)
-
+- New `DiagnosticRange.forFrontmatterKey(document, path)`, the range of a written mapping key, for an edit whose value has no text of its own (#467)
+- New `Concept.isAbsent(value)`, the OKF 0.3 rule that `undefined`, `null`, an empty string and an empty list read as absent (#466)
 - New `GENERATED_AT_TOLERANCE_TEXT` export, the tolerance in words. Every message that names the `generated.at` tolerance now reads it from `GENERATED_AT_TOLERANCE`, so the two cannot drift apart. No message text changes (#506)
 
 ### Bug Fixes
@@ -531,9 +654,7 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 - `symlink-escape` now also covers a directory symlink that resolves out of the bundle, and any link that cannot be resolved (dangling, a loop, or unreadable). A pruned name (`node_modules` by default) is silent for a file link too: the link is never read or reported. Hidden names are reported only with `includeHidden`
 - `missing-index` no longer fires for a directory whose `index.md` exists but failed to load; the load failure is reported once instead (#512)
 - `missing-index` is not reported for a directory whose `index.md` was refused as `read-changed`; only `read-changed` reports it
-
-* The `generated-at-future` lint message and its description in `schemas/1.0/config.json` now say to run `okfit sync`, which re-stamps it to now (commit any edits to it first)
-
+- The `generated-at-future` lint message and its description in `schemas/1.0/config.json` now say to run `okfit sync`, which re-stamps it to now (commit any edits to it first)
 - A source's `usage_window` is decoded key by key, so a good `from` beside a bad `to` is kept and only the bad key is reported (#461)
 - `broken-links` now checks the `#heading` of a path field (`superseded_by`, `resource`, `sources[].resource`, `computation`, `executor.resource`, `attester.resource`) against its target concept, as it does for a body link (#463)
 - `generated-missing` now fires for a `generated` written without a readable `generated.by` (`generated: {}`, no `by`, a non-mapping) and for a concept with only a legacy `timestamp`, each with a message that says to set `generated.by` by hand, because `okfit sync` cannot fill either in (#466)
@@ -541,8 +662,7 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 - A diagnostic for a bare `key:` or a tagged empty value (`generated: !!null`) now points at the key's own line instead of the first line of the frontmatter; `DiagnosticRange.forFrontmatterPath` still returns only a value's own text
 - An unquoted root `okf_version` such as `0.10` is read as written (0.10, current) instead of as YAML's number 0.1, which kept the v0.2 fallbacks; unquoted text that is not a `<major>.<minor>` pair (`.2`, `1e1`) declares that text and reads as current; the warning shows the written value and says to quote it (#467)
 - The `broken-links` and `generated-missing` descriptions in the config JSON Schema now say what they report
-
-* A symbolic link in the bundle to a device, FIFO or socket stays silent and is never read. `@effected/walker` 0.32 now reports such links, and without this fix one that points out of the bundle (`notes.md -> /dev/null`) was misreported as a `symlink-escape` directory link.
+- A symbolic link in the bundle to a device, FIFO or socket stays silent and is never read. `@effected/walker` 0.32 now reports such links, and without this fix one that points out of the bundle (`notes.md -> /dev/null`) was misreported as a `symlink-escape` directory link.
 
 ### Refactoring
 
@@ -563,11 +683,11 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 
 - `[bundle] non_concepts` now rejects a glob whose `[` or `{` never closes. A config such as `non_concepts = ["[a-"]` that loaded before now fails to load. To match the character itself, write `'\['` in single quotes or `"\\["` in double quotes.
 
-* `OKF_SPEC_VERSION` is now `"0.3"`, and `OkfitConfig.DEFAULTS` no longer carries `okf_version`. The `okf_version` config key now only fills a root `index.md` that declares no version; a bundle's own declaration is never overwritten.
+- `OKF_SPEC_VERSION` is now `"0.3"`, and `OkfitConfig.DEFAULTS` no longer carries `okf_version`. The `okf_version` config key now only fills a root `index.md` that declares no version; a bundle's own declaration is never overwritten.
 
-* Required keys are judged more strictly: a required key written as null, an empty string or an empty list is reported by `required-key-missing` with the message "is empty". By the same alignment, `field-value-unknown` no longer fires on an empty value, and `generated-missing` now fires on `generated: ""` or `[]`. A single-mapping frontmatter family whose every key was dropped as malformed now reads as absent instead of an empty object.
+- Required keys are judged more strictly: a required key written as null, an empty string or an empty list is reported by `required-key-missing` with the message "is empty". By the same alignment, `field-value-unknown` no longer fires on an empty value, and `generated-missing` now fires on `generated: ""` or `[]`. A single-mapping frontmatter family whose every key was dropped as malformed now reads as absent instead of an empty object.
 
-* `LintCode` gains the literals `resource-outside-project`, `superseded-by-orphan` and `superseded-by-unresolved`. A consumer that holds an exhaustive `Record<LintCode, ...>` or switches over every code must add them.
+- `LintCode` gains the literals `resource-outside-project`, `superseded-by-orphan` and `superseded-by-unresolved`. A consumer that holds an exhaustive `Record<LintCode, ...>` or switches over every code must add them.
 
 - `Derive.trustTier` now follows OKF 0.3 §5.3: it counts only current verification events, for every bundle whatever `okf_version` it declares. An event is current when it is dated at or after the concept's `generated.at`, or when `generated` or `generated.at` is absent. Earlier events stay in the file as history and count for nothing, so a concept's tier can drop after its content changes. Re-run `okfit verify` on concepts that now report a lower tier or the new `verified-before-change` warning.
 
@@ -596,13 +716,16 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 #### Other behavior changes
 
 - A symbolic link that resolves outside the bundle root is not listed or read (`symlink-escape`, warn).
+
 - `UsageWindow.from` and `to`, `ComputationExecutor.resource` and `receipt`, and `ComputationAttester.resource` are now optional.
+
 - `LoadedConcept.computationBody` is, for a bundle that declares OKF 0.3 or later, the code of the first fenced block in the `Computation` section at any heading level. For 0.2 or undeclared bundles it is unchanged.
+
 - A bare link or path-field value falls back to the bundle root only for a bundle that declares 0.2 or earlier, or nothing.
 
-* okfit's integrity block moves under the OKF v0.3 producer prefix: the frontmatter key is now `x-okfit-integrity` (same shape: `generated.body`, `verified.{by,at,content}`). A concept that still carries a bare `integrity` block no longer decodes into `Concept.integrity`, so okfit does not see its recorded digests or verifications. `Concept.integrity` and the `Integrity` classes keep their names.
+- okfit's integrity block moves under the OKF v0.3 producer prefix: the frontmatter key is now `x-okfit-integrity` (same shape: `generated.body`, `verified.{by,at,content}`). A concept that still carries a bare `integrity` block no longer decodes into `Concept.integrity`, so okfit does not see its recorded digests or verifications. `Concept.integrity` and the `Integrity` classes keep their names.
 
-* Run `okfit sync` once per bundle to rename the key in place. Until then, earlier verifications report as no longer current.
+- Run `okfit sync` once per bundle to rename the key in place. Until then, earlier verifications report as no longer current.
 
 ### Features
 
@@ -611,10 +734,8 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 - New exports `GENERATED_AT_TOLERANCE`, `generatedAtIsFuture` and `verificationBlockingRestamp`.
 - `ValidateOptions` takes a `configPath`, which messages that name the config file print.
 - `OkfitConfig.read` reports every invalid key in one error, not only the first.
-
-* New lint `computation-missing` (config key `[lint] computation_missing`, default `warn`). It fires on an Attested Computation that has no `computation` key and no computation under the bundle's declared reading.
-* New lint `config-okf-version-stale` (config key `[lint] config_okf_version_stale`, default `warn`). It fires when the config sets `okf_version` and the bundle-root `index.md` declares a different one.
-
+- New lint `computation-missing` (config key `[lint] computation_missing`, default `warn`). It fires on an Attested Computation that has no `computation` key and no computation under the bundle's declared reading.
+- New lint `config-okf-version-stale` (config key `[lint] config_okf_version_stale`, default `warn`). It fires when the config sets `okf_version` and the bundle-root `index.md` declares a different one.
 - Three new lint codes: `resource-outside-project` (default `info`), `superseded-by-orphan` and `superseded-by-unresolved` (default `warn`). The config schema document gains their keys (thirty-eight in all); the schema version stays `1.0`.
 - New public API: `Graph.replacement`, `Derive.malformedStaleAfter` with the `MalformedStaleAfter` type, `RenderIndexOptions.metadata`, and `Bundle.parseDocument`, which returns a `Result` of `@effected/markdown`'s `MarkdownDocument` or `MarkdownParseError`.
 - For a bundle that declares 0.3, a computation fence nested in a list item or block quote is found.
@@ -636,11 +757,9 @@ non_concepts = ["**/README.md", "docs/notes/**"]
 
 - `Graph.resolve` takes an optional fifth argument, a `FallbackRule` (`"declared" | "legacy" | "current"`, now an exported type), to resolve a reference as an OKF 0.2 or 0.3 reader would, whatever the bundle declares. The default is unchanged.
 - `Bundle.inlineComputation(document, reading)` reads an inline computation with the v0.2 or the v0.3 locator.
-
-* New `Derive.isCurrent(concept, at)`, which answers whether a verification event at `at` is current. It reads only `generated`, so a caller without a whole concept can pass `{ generated }`.
-* New `Derive.currentVerifications(concept)`, which returns the current `verified` entries in list order.
-* New lint `verified-before-change` (default `warn`, config key `verified_before_change`; the config schema document now has thirty-nine keys, and the schema version stays `1.0`). It fires when events dated before the last change would have given a higher tier than the current ones, and names the newest event that lost its weight. Draft, deprecated and unknown-status concepts are exempt.
-
+- New `Derive.isCurrent(concept, at)`, which answers whether a verification event at `at` is current. It reads only `generated`, so a caller without a whole concept can pass `{ generated }`.
+- New `Derive.currentVerifications(concept)`, which returns the current `verified` entries in list order.
+- New lint `verified-before-change` (default `warn`, config key `verified_before_change`; the config schema document now has thirty-nine keys, and the schema version stays `1.0`). It fires when events dated before the last change would have given a higher tier than the current ones, and names the newest event that lost its weight. Draft, deprecated and unknown-status concepts are exempt.
 - New `OkfVersion` module: parse, compare, read a bundle's declared version, and the legacy gate.
 - The root `index.md` may carry `title`, `description`, `license` and extension keys. `IndexDocument` exposes them and the raw frontmatter; the `index-metadata-invalid` lint checks them.
 - `Derive.renderIndex` keeps existing root frontmatter (`RenderIndexOptions.frontmatter`).
@@ -650,16 +769,13 @@ non_concepts = ["**/README.md", "docs/notes/**"]
 - `team:` is a known actor scheme, and `actor-prefix-unknown` also checks `sources[].author`.
 - `EntryPaths` and `Concept.entryPath` give the YAML position of each kept list entry.
 - `computation-runtime-missing` also fires when `runtime` is present but unreadable.
-
-* New exports `INTEGRITY_KEY` (`"x-okfit-integrity"`) and `OKFIT_KEY_PREFIX` (`"x-okfit-"`), the single source for every reader and writer of okfit's keys.
-* Lint rule descriptions name `x-okfit-integrity` and `x-okfit-renders` in place of the old spellings.
+- New exports `INTEGRITY_KEY` (`"x-okfit-integrity"`) and `OKFIT_KEY_PREFIX` (`"x-okfit-"`), the single source for every reader and writer of okfit's keys.
+- Lint rule descriptions name `x-okfit-integrity` and `x-okfit-renders` in place of the old spellings.
 
 ### Bug Fixes
 
 - The `config-okf-version-stale` message names the config file. It no longer offers an unparsable version as the value to set.
-
-* `require-verified-unmet` on a concept with an unknown status now names a way out (set the status first, or verify with `okfit verify --stable` or `--draft`) instead of the bare "requires a verified entry" message.
-
+- `require-verified-unmet` on a concept with an unknown status now names a way out (set the status first, or verify with `okfit verify --stable` or `--draft`) instead of the bare "requires a verified entry" message.
 - The `computation-missing` messages now match how the bundle is read, as OKF 0.2 or 0.3. The description of its config key says the same.
 - When `non_concepts` is empty, the `non-concept-unlisted` message says the list allows no non-concept file.
 
@@ -1053,19 +1169,18 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 
 - `[actors].humans` entries decode as the new `ActorPattern` type instead of `Actor`, so they may be id globs such as `human:spencer*`. Code that read `config.actors.humans` as `ReadonlyArray<Actor>` now receives `ReadonlyArray<ActorPattern>`.
 
-* The `BodySha256` export is removed. Digests now live in an okfit-owned top-level `integrity` frontmatter family, modeled by the new `Integrity` and `Digest` exports.
+- The `BodySha256` export is removed. Digests now live in an okfit-owned top-level `integrity` frontmatter family, modeled by the new `Integrity` and `Digest` exports.
 
-* Migrate imports of `BodySha256` to `Digest` (a 16-hex truncated SHA-256) and read generated digests from `integrity.generated.body` instead of `generated.body_sha256`.
+- Migrate imports of `BodySha256` to `Digest` (a 16-hex truncated SHA-256) and read generated digests from `integrity.generated.body` instead of `generated.body_sha256`.
 
 ### Features
 
 - New `Integrity` frontmatter family holding `generated.body` and `verified { by, at, content }`
 - New `verified-drift` lint, registered with a default severity of `warn`, for concepts edited after they were verified [#278][#278]
-
-* New `ActorPattern` schema and the `Actor.matches`, `Actor.allowed` and `Actor.isPattern` helpers for `[actors].humans` allow-lists
-* New `actor-email` lint (default `warn`) for an actor carrying an email address in a concept or in `[actors].humans`
-* New `verified-actor-unknown` lint (default `warn`) for a human verifier that a non-empty `[actors].humans` does not list
-* The verified-drift lint also fires when the bound verifier is not in a non-empty \[actors\].humans [#281][#281]
+- New `ActorPattern` schema and the `Actor.matches`, `Actor.allowed` and `Actor.isPattern` helpers for `[actors].humans` allow-lists
+- New `actor-email` lint (default `warn`) for an actor carrying an email address in a concept or in `[actors].humans`
+- New `verified-actor-unknown` lint (default `warn`) for a human verifier that a non-empty `[actors].humans` does not list
+- The verified-drift lint also fires when the bound verifier is not in a non-empty \[actors\].humans [#281][#281]
 
 ### Dependencies
 

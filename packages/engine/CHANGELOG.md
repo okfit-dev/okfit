@@ -1,5 +1,265 @@
 # @okfit/engine
 
+## 0.33.0
+
+### Breaking Changes
+
+- `access` of a mounted bundle whose own `okfit.toml` cannot be read or decoded (state `invalid`) is `read`, where it was what the project declared: the file may say so.
+- `read_only_by` in `bundleRows` also names what is not a checkout: `[bundles.<name>]` when that table made the bundle read-only, and `okfit.toml` for the bundle's own config. A read-only bundle always has it.
+- `ResolvedProjectConfig` says why profile code is held in one field, `codeHold`, with the `reason`, `because` and `remedy` of the hold that decided. It is `undefined` when nothing holds the code. The fields it replaces are gone:
+  - `profileCode`, `profileCodeOff` and `profileCodeOffReason`: read `codeHold`. The code is switched off when its `reason` is `host`, `config-false`, `config-unset` or `not-project`.
+  - `projectTier`: it was `false` exactly when `codeHold.reason` is `not-project`.
+  - `configHeld`, `configHold` and `grantHold`: read `codeHold`.
+  - `profileHeld` and `profileHeldReason`: read `codeHold` when its `covers` is `profile`.
+
+  What is held, the reasons, the words and the remedies are the same.
+- `source` in `JsonDiagnostic`, `CheckStatusEntry` and `ContextCode` is an open string, where it was a closed list, so its decoded type widens to `string`. A consumer must accept a value it does not know. `KNOWN_SOURCES` lists the values okfit writes today and what each one holds.
+- `DiagnosticSource` has a new member, `markdown`, so an exhaustive match over it needs a case.
+- The search for a project config stops at the root of the git repository that holds the start directory: the nearest directory with a `.git` directory or file. A config above the repository is no longer found by `buildConfigLayer` or `provideConfig`. Outside a repository the search still goes up to the filesystem root. Migrate a config shared by several repositories to `$XDG_CONFIG_HOME/okfit/config.toml`, or name it with `--config`. [#770][#770]
+- The published declarations no longer offer the writers of the profile-code grants: `recordGrant`, `removeGrant`, `pruneGrants`, `removeAllGrants`, `planTrust` and `applyTrust`. They check nothing about who asks, and only the user grants profile code. Send the user to `okfit trust` and `okfit untrust` instead; `readGrants` and `profileGrantsLayer` still read the grants.
+- Every other `@internal` member is out of the published declarations too, such as `ProfileResolverShape.resolveExternal`. Get a resolver from `ProfileResolver.layer`.
+- `EngineChange` no longer has `BundlePinned` and `BundleUnpinned`. Dispatch `FolderAdded` and `FolderRemoved` with the project folder instead, or call `run` for one bundle whose config you hold in memory.
+- `EngineEvent.references` is gone. The engine builds the reference contexts of a folder's bundles from their config; to pass your own, call `run` with `references`.
+- The `BundleInputs` type is no longer exported. `RunOptions` takes the same inputs.
+- `EngineBundle.entry` is a `BundleEntry`, not an `Option`: every bundle the engine knows comes from a folder. Read it directly.
+- `site` on a `Failed` `FolderState` is a `FailureSite`, no longer an `Option` of one, and its `path` is an `Option<string>`. Every failed folder now has a site.
+
+  **Migration:** read `state.site.path` and `state.site.range` where you read `Option.map(state.site, ...)`. Drop any code that looks for a `path` on `state.error`: `site.path` holds it for every error that names one.
+- Each entry of `MigrationFixPlan.refused` is a `MigrationRefusal`, which has a required `cause`.
+- `planMove` and `runMove` require `set`, the bundle set the moved concept's bundle belongs to.
+- These refusals carry the exit code `64` instead of `3`: `InitOverwriteError`, `VerifyConceptNotFoundError`, `VerifyUnsupportedFrontmatterError`, `VerifyContentUnhashableError`, `VerifyStatusUnknownError`, `VerifyNotCurrentError`, `VerifyNothingToRevokeError`, `UnsupportedFrontmatterError`, and `PublicationNotFoundError` for a link. [#789][#789]
+- `InFlightEntry` gains `attemptedCommit`: the commit settle last tried to push for the entry. A record written without it still reads.
+- `PickerCandidate` and `DriftInspection` carry a required `source`: the text of the concept file as it was read, without a BOM.
+- `PublicationEnvelope.digests[].body` is optional. It is absent for a source that is not mounted and was never stamped, and such a row has `state: "not-mounted"`.
+- `VerifyBatchSkipReason` gains `changed-since-shown` and `content-unhashable`, `VerifyConceptNotFoundError` gains the reason `changed-since-shown`, and `PublicationNotFoundError` gains `reference-undeclared`, `reference-missing` and `reference-not-a-concept`.
+- An update of a marked pull request is refused as `change-incomplete` when the checkout lacks a part of what the pull request changes. Nothing is pushed. The same update used to go out and take that part out of the pull request without a word.
+- `InFlightFile` gains an optional `carried`, `InFlightEntry` an optional `replaced`, `SettleOutcome` gains `Restored`, `SubmitRefusalCode` gains `change-incomplete`, and `SettleDropRefusalCode` gains `restore-needs-foreground` and `restore-needs-one-checkout`.
+- `entry`, the bundle a writer writes into, is required on `runSync`, `planSync`, `stampPublication`, `runVerify`, `runVerifyBatch`, `runVerifyIds`, `runRevoke`, `runRevokeIds`, `runMove` and `runNew`. Without it a writer used to skip the access check.
+- `applyMigrationFixes` takes `ApplyMigrationFixesOptions`, which carries `entry`. `MigrationFixOptions` no longer does.
+
+### Features
+
+- A bundle whose own `okfit.toml` says `[bundle] access = "read"` is read-only wherever another project mounts it, and no `access` of that project raises it. The repository that holds the bundle is not held. The narrowest of the checkouts, the `[bundles.<name>]` table and the bundle's own config wins.
+- `BundleEntry` has `ceiling` (`declared` or `unread`) and `readOnlyTable`, `BundleReadOnlyError` has `ceiling` and `table` and says so in its message, and `readOnlyNames` gives the `read_only_by` of an entry.
+- `ceilingOver` says whether a directory about to be written lies in a mounted bundle its own config makes read-only, and which directory holds that config.
+- `assertFilesWritable` refuses files that lie in such a bundle inside the one being written. Every writer runs it just before it writes, on the configs as they are then. `BundleEntry` and `BundleReadOnlyError` have `ceilingRoot` when the config is not at the bundle's own root.
+- The context envelope's `bundles` carry `read_only_by`.
+- `[bundle] access` in a file where it does nothing (a user-level config, the local file, a config whose bundle is at another path) is reported as `config-misplaced-key`.
+- A run checks every Markdown file of a bundle for secrets with Betterleaks, in process, and reports each as `secret-detected` by its rule and place, never its value. The rules are the project's `.config/betterleaks.toml` or `betterleaks.toml`, else the built-in ones. `@betterleaks/sdk` is an optional peer dependency: install it to have the check, which has no macOS build yet.
+- A mounted bundle is checked by the project's rules. When its checkout is `trusted`, its own Betterleaks config can add findings and never remove one.
+- `Engine.secretsStatus`, `describeSecrets` and `secrets` on each bundle of the JSON report say whether a bundle was checked, and why not. A front end provides the scanner with `betterleaksLayer`. [#782][#782]
+- `CodeHold` is the type of that field. Its `covers` says whether the hold reaches every bundle the config governs (`project`) or only the profile the config names itself (`profile`). `insteadOfOwner` marks a `grants-unreadable` hold where ownership holds the code as well. [#774][#774]
+- `CheckStatusEntry` has an optional `reason`: one plain line that says why a check is `unavailable`. It is present for that status and for no other.
+- `CheckStatusName` is the schema of the statuses a check can be listed with.
+- `ReportSource` is the schema of the open `source` string.
+- An error from a code family core owns counts in `lint_errors` and sets exit code `1`, as an error from core's own lint does. [#766][#766]
+- The engine runs core's `shape` check. An edit of one document reruns it for that document only; an edit of a shape reruns it for every document of the bundle. It runs whether or not profile code is allowed
+- `okfit context` and the MCP tool `describe_vocabulary` list two more checks, `shape` and the planned `shape-words` [#766][#766]
+- `bundleRows(set)` answers one row per declared bundle, present or not: the fields of `describeBundle`, whether it is the project's own, its purpose, its description and its concept count, which is `null` for a bundle that is absent or cannot be loaded. A caller that already holds loaded bundles passes them through `load`
+- `FolderInput` takes an optional `order`, the folder's place among the workspace folders. A bundle root that several folders hold is validated with one folder's entry: the first that holds the code of its profile, else the first whose own bundle it is, else the first
+- `decidingView(views)` is that rule, for a front end that shows the same bundle [#774][#774]
+- `enclosingCheckout` also answers the checkout's `path`, its `access` for the project that declares it, every checkout that project mounts read-only (`readOnly`), whether the checkout has a config of its own (`ownConfig`), and the config files it read (`sources`). `contextEnvelope` takes it as `enclosing` and prints it as `enclosing_checkout`. [#771][#771]
+- `FailureSite.phase` (`FailurePhase`) says which step of resolving the folder failed: `project-config`, `local-config` or `bundle-set`
+- `site.path` is set for a file that could not be read and for a platform error, not only for a config that is missing or malformed
+- `site.projectConfig` is the config file the folder had found when it failed, if any: the file to show a `bundle-set` failure on
+- `describeFolderError(error, phase)` gives a folder's error as text, and leads a failed read with its phase [#768][#768]
+- A severity applies per file: `[overrides.<id>.lint]` changes, raises or turns off a code for the files it selects. A code that is `off` in `[lint]` and set in an override is checked for those files.
+- The engine runs core's `override-unmatched` check.
+- A check whose severity differs by path is listed with the severity `mixed`.
+- `applyFixes` applies the safe fixes of a bundle's findings, or plans them with `dryRun`, and `planFixes` is the planner under it. A file that cannot be written, or whose fixes keep changing each other, is refused with a reason and the others are written. A write that fails is a `FixWriteError`.
+- `Engine.fixes` answers the findings of the last validation that carry a fix, and `Engine.fixesIn` those of a text you hold, for a file the bundle loads.
+- A fix from a profile's check is cleaned as its message is, and dropped when it is ill formed.
+- The JSON report has an optional `lint_fixes` key. [#785][#785]
+- `EngineOptions.configReadLimit` bounds how long one event waits, in all, for the files its folders are resolved from. `EngineOutcome.stalled` names the folders that were not read by then: each keeps its state, or fails when it had none, and a read that ends late changes nothing. `EngineOutcome.overran` names those whose read ran over during this event, not an earlier one. At most three such reads are under way at once. Without the option an event waits as before.
+- `EngineOptions.onLateReadEnd` is called when a read that outlasted the limit has ended, so the folders can be asked for again.
+- `Engine.present` says which of a list of paths are on disk, within the same limit. [#790][#790]
+- The engine registers `hard-wrapped-paragraph` for every Markdown file of a bundle, and `lintRepository`, `repositoryLinter` and `textLinter` run it on files outside the bundles too. While it is `off` nothing runs or is parsed for it. [#790][#790]
+- A run reports `markdown/no-invisible-characters` for every Markdown file of a bundle. `[lint.markdown] default = "off"` switches it off with the rest of the family. [#781][#781]
+- `makeSecretsReader` scans a text in hand by a bundle's rules and level, `maskSecrets` replaces what it finds with `SECRET_MASK`, and `stagedSecrets` finds the secrets a commit would take in. [#784][#784]
+- okfit runs markdownlint's 53 rules over every Markdown file of a bundle: concepts, `index.md`, `log.md` and the rest. Every rule is off until you set one in `[lint.markdown]`, such as `line_length = "warn"`, or all of them with `default = "warn"`. A finding has the code `markdown/<rule>`.
+- An edit reruns the rules for the edited file only, and a config edit reruns them only for the files whose rules it changes. [#778][#778]
+- The engine supplies `Facts.Markdown` to a check that reads it. An edit of one file reruns its readers for that file only [#766][#766]
+- `unknownFixCodes` says which of a list of codes and namespaces name no lint code.
+- `importMarkdownlint` and `markdownlintToToml` turn a markdownlint or `markdownlint-cli2` options file into the `okfit.toml` tables that lint the same way. `MarkdownImportError` says why a file has none.
+- A project's own markdown rules run beside the built-in ones. Their module goes through the same gate as profile code and is never imported while it is held. `BundleSet.ruleModules` and `BundleEntry.ruleModules` hold what became of each module, `describeChecks` lists it, and `planTrust` plans it.
+- `mergeResolvedConfig` merges a project's config over the config a profile defines and okfit's defaults, as `resolveProjectConfig` does. Use it instead of calling `OkfitConfig.merge` twice, so what your program reports agrees with what `okfit validate` reports. [#774][#774]
+- `MigrationRefusalCause` says as data why a migration fix was refused, such as `ReferencesRemain` with how many, or `FilesLinkOut` with which. `migrationRefusalText` words a refusal without the flags of the command line. `reason` is unchanged. [#806][#806]
+- `runMove` rewrites the named references and relative links to the moved concept that other present, writable bundles hold. `MovePlan` gains `others`, `left` and `notMounted`.
+- Each entry of `MovePlan.edits` carries `before`, the text it was computed from.
+- `MoveEnvelope` gains the optional keys `rewritten` and `left`.
+- `resolveBundleSet` reports `config-misplaced-key` on each user-level or system config whose `[profiles] allow_code = true` a config above it overrides. The setting still grants nothing there.
+- `ResolvedProjectConfig.allowCodeIgnoredIn` lists those files, each file once and never the config that governs.
+- `ResolveProjectConfigInput` takes `systemConfigDir`, so a test can point the system config tier at a directory of its own when it names a config explicitly, as `buildConfigLayer` already allows without one. It is for tests: a front end must not take it from a user. [#774][#774]
+- The engine runs core's `path-hidden-character` check. Its findings are about the bundle and not about a file. [#790][#790]
+- The engine supplies `Facts.MarkdownSettings` to a check that reads it. An edit of the settings or of an override reruns its readers only for the files where a setting changes
+- A run over a bundle set reports `private-concept-named` when a `CLAUDE.md`, `AGENTS.md` or `README.md` outside every bundle names a concept of a private bundle: by a link, an `@path` import, a named reference or an id in a code span. The finding gives the file and the range, and never what was named. Resolved bundles and checkouts, and the context and bundles reports, carry `private` when it is true. [#785][#785]
+- A profile's code module is read again after it is imported. When it no longer holds the text that was read before, or cannot be read, the profile's code is held with the new `HeldReason` `changed-while-loading`, none of its checks runs, and a `profile-unloadable` finding says that the file changed while it was loading and that code from it has already run.
+- `HeldReason` has a new member, so an exhaustive match over it needs a case. [#790][#790]
+- `repositoryFiles`, `lintRepository` and `fixRepository` list, judge and fix the Markdown files outside every bundle that the project's config names with `[markdown] files`. Without that key nothing is listed and git is not asked.
+- `repositoryLinter` and `textLinter` judge a Markdown text by the project's or a bundle's markdown rules, with no disk or git.
+- `[markdown] files` and `exclude` in a mounted bundle's config or a user-level one are ignored and reported as `config-misplaced-key`.
+- The JSON report has an optional `outside`, and `lint_fixes` one too, when a run covered such files.
+- `isRepositoryFileTooLarge` says whether a text is past the size `lintRepository` reads.
+- `securityStatus` says what okfit checks in a project and what it does not, as a `SecurityStatus`: whether its bundles are checked for secrets and by which config, whether profile code may run and what decided it, whether `OKFIT_HOOKS` turns the agent plugin's hooks off, and whether there is a local config file and git tracks it. For each bundle it gives its access, its trust, whether a run would check it for secrets and why not, whether its own Betterleaks config runs, and which text of it reaches an agent unfiltered. It loads no bundle and scans nothing.
+- `ContextEnvelope` has an optional `security`, and `contextEnvelope` takes it.
+- `openSecrets` asks about several bundles with one set of scanners, and `PluginHooks` is where a front end says whether `OKFIT_HOOKS` turned the hooks off. [#790][#790]
+- `loadEach(set)` loads every present bundle of a set on its own and returns each bundle or its load error, where `loadSet` fails whole
+- `ContextType` carries `shape`, the sections a concept body of the type holds: `lead`, `extra_sections`, `order`, `sections` with every default filled in, and `notes` for the parts of the declaration that have no effect. It is `null` for a type with no shape. `ContextShape` and `ContextShapeSection` are the schemas. [#785][#785]
+- A comment in a file suppresses a lint finding there: `<!-- okfit-disable-next-line broken-links -- why -->`, `okfit-disable` up to `okfit-enable`, or `okfit-disable-file`. Name one or more codes, or a namespace such as `markdown/*`. Conformance errors cannot be suppressed.
+- `suppression-unused` reports a code in such a comment that suppressed nothing, and `suppression-invalid` a comment with no code or with one that cannot be suppressed. Both default to `warn`, set by `suppression_unused` and `suppression_invalid` in `[lint]`. [#780][#780]
+- `runVerifyIds` and `runVerify` take `shown`, the file text a person was shown, and write nothing to a concept whose file differs from it. A change to `status` or `stale_after` alone counts.
+- `stampPublication` takes `set` and stamps a source written `name:path` in another mounted bundle.
+- The `references` check reports `reference-undeclared` for a Publication's `name:path` render source in a bundle that declares no references.
+- `SettleOptions.restore` puts back into the working files what a marked pull request changes and they lack. It keeps every edit already there.
+- `SubmitOptions.confirmRemoved` lets the listed changes leave the pull request. `Updated.removed` names every file it happened to.
+- `enclosingCheckout` finds the declared checkout that a project root lies inside.
+- The writing style a bundle selects with `[bundle] style` sets the levels of `style-sentence-length` and `style-avoid`: above the profile's `[lint]`, below the project's `[lint]` and the overrides. Each bundle is judged by the style of its own config.
+- `shape-section-words` is reported.
+- A concept's prose is built when a check first looks at it and kept until the document changes. A bundle that selects no style and sets no `min_words` builds none.
+- The context envelope has `style` (`name`, `description`, `guidance`) when a style is selected. The type is `ContextStyle`. [#806][#806]
+- `SettleDropRefusalCode` is exported: the two refusals `--drop` can get [#766][#766]
+- A submit that updates a pull request applies its title to the new commit and to the pull request; `Updated.titleKept` says when GitHub did not confirm it
+- `AlreadyOpen` and `NothingToSubmit` carry `dropTopic` when the submit's own entry still needs resolving and there is nothing to push
+- `Updated.editsStay` says that no settle finishes the checkout's move, so the submitted edits stay working changes until the pull request is merged
+- `AlreadyOpen.unrecorded` names commits the checkout holds that okfit did not record, on `okf/local` or another branch, and how to keep their change. It is also set when `HEAD` lost the recorded commit of the change and the checkout has, or may have, uncommitted changes
+- A backup made while a conflict is resolved has its topic in its file name, and `backupTopic` reads it
+- `SubmitSettled` lists `overwrittenGenerated`, the generated files a submit's settle step replaced
+
+### Bug Fixes
+
+- An `okfit.toml` that cannot be read at the root of a `[bundles.<name>]` table's bundle makes that bundle `invalid` and no longer fails `resolveBundleSet`.
+- Two spellings of one directory on a case-insensitive disk are one bundle root. [#790][#790]
+- A profile package that pnpm's global virtual store holds is refused with that cause and the setting that turns the store off, `virtualStoreType: project` in `pnpm-workspace.yaml`. The message used to say only that the package resolves outside the repository. [#806][#806]
+- A `[lint.<namespace>]` table, or a key in one, that sets nothing is reported as `config-unknown-key`, in `[lint]` and in an override. It was silent. New warnings can appear in a project whose config did not change, and a project with `config_unknown_key = "error"` can start to fail.
+- An unknown key in a config that has no bundle of its own is reported as `config-unknown-key`, on the file that holds it. Such a config was never checked. [#766][#766]
+- A fix from a profile's check that would change `verified`, `generated` or a recorded digest is refused by `applyFixes` instead of written. [#806][#806]
+- A move no longer crashes on a link that holds an image with the same destination, such as `[![a](x.md)](x.md)`.
+- A move edits an image's own destination, also when its description holds the same link beside a bracket in raw HTML, an autolink or a title, or when the destination ends in a quote.
+- `runMove` refuses with `changed-during-read`, and writes nothing, when a file changed since it was read. It used to overwrite the change.
+- `runMove` looks at the destination again before the first write and just before the rename, and refuses or stops when it finds a file there.
+- A write that fails part way through a move fails with `MoveWriteError`, which names the files already written and how to finish. [#766][#766]
+- On a disk that ignores case, a bundle or checkout whose config path is spelled in another case than its directory now holds its files. A bundle with `access = "read"` could be written through the other spelling.
+- `lint --fix` refuses a file that is deleted before its write and goes on with the rest, and writes several files at once.
+- A write that fails names the first three files already written and how many there are, instead of all on one line. The error still carries every name. [#789][#789]
+- `runSet` and the engine load the bundles to validate and the ones their declared references point into, not every present bundle, so an unrelated bundle that cannot be read no longer fails the run
+- `runSet` reads each bundle once, where it read each one twice
+- `runSetGraph` reports a cross-bundle edge once per source, target and kind
+- `ConceptQuery.listInSet` accepts a type or tag that any of the bundles declares, also when no single bundle declares every requested name; over several bundles, `valid` on the error lists the names of all of them [#766][#766]
+- `settleCheckouts` recognises its own push when the answer to it was lost and the branch could not be read for a while. The next run used to take the commit for someone else's and left the pull request to a person.
+- `SubmitGitHub.headChecks` also counts the checks that only classic branch protection requires. It used to see those of rulesets alone, so settle kept waiting on a pull request whose required check had failed. [#789][#789]
+- The file system of `OkfitPlatform` refuses to read a FIFO, a socket or a device, itself or through a link, with an error that names the file. Opening a FIFO nobody writes to used to block the process until `SIGKILL`.
+- `runContext` with `withIndexText` reports an `index.md` that is a FIFO as present and unreadable. [#789][#789]
+- Every verify and revoke writer compares the file with the text it read, when it plans the edit and again before it writes. An edit or a deletion made in between used to be overwritten. [#766][#766]
+- A checkout move that is stopped between its switch and the edits it puts back is finished by the next foreground settle or submit, which reports the files as `putBack`. The edits used to stay in a backup file only.
+- An update that finds new conflicts with the followed branch and cannot move the checkout to show them gives the reason and what to do about it. It used to say only "submit again", which never helped.
+- A checkout move that carries an edited symbolic link no longer reports it as `unapplied`, with a backup, when the link is back as it was.
+- An update, a restore or a withdraw that needs a pushed commit git no longer has, and whose branch is gone too, fails as `pushed-commit-gone` and names the drop that goes on from there. It used to repeat git's own error. [#806][#806]
+- `runMove` makes the destination's directories one at a time, each confined to the bundle, so a link swapped in while it runs gets at most one empty directory made through it. [#766][#766]
+- `okfit validate` no longer crashes with "Maximum call stack size exceeded" on a bundle with more than about 120,000 findings. [#781][#781]
+- The limits on imported profile code count by the code module's real path instead of the manifest's, so two profiles that share a module share one count: 64 versions of a module, and 256 modules, in one process
+- The refusal of a profile manifest that is not valid TOML gives the position as `InvalidValue at 1:13` instead of `InvalidValue at line 1, column 13`
+- A profile package whose `package.json` is not valid JSON, or not valid UTF-8, is refused with that reason. A file that was not valid UTF-8 was read before, with the bad bytes replaced [#768][#768]
+- A link in a checkout that passes through a link leaving a checkout nested inside it is refused. It was followed before when it ended inside the outer checkout [#784][#784]
+- `submitCheckouts` no longer reuses the remote branch of a closed or merged pull request: the change goes to the next numbered branch, and nothing remote is deleted
+- The next submit, or the next settle that works on a pull request in flight, removes the `okfit-submit/<topic>` branch and temporary worktree a killed run left, so the topic is no longer blocked with `branch-exists`. Both stay when a person committed there, or changed or added a file beside okfit's own commit, also once the followed branch holds that commit, and when okfit cannot tell whose an uncommitted file there is; `branch-exists` then says to remove the worktree first
+- A leftover temporary worktree on no branch stays when it holds a changed or untracked file, or when its status cannot be read
+- A settle push whose acknowledgement is lost is recognised as pushed when the remote answers again within a few seconds
+- `SubmitGitHub.headChecks` no longer hides a defect as "no failed checks"
+- The reason for an update okfit could not finish says that every invalid or untrusted entry and every commit left behind has to be dropped in the same run
+- The `unsettled` refusal names the step that failed, without its raw message
+- `settleCheckouts` finishes a checkout move that stopped between two record writes, instead of reporting it unfinished on every run
+- A local commit a killed submit or update made and did not record is recorded by the next settle, so no later move loses it
+- Conflict markers settle writes are always listed in the record, also when the run is killed right after, and an index such a run left unmerged is reset by the next one
+- A listed link or a file past the read cap that holds no conflict no longer refuses every submit
+- A foreground `settleCheckouts` names in `leftover`, also with nothing in flight, a backup whose move stopped or that an update kept, while the working tree does not show its edits
+- A foreground `settleCheckouts` puts a recorded local commit back when neither `HEAD` nor `okf/local` holds it any more
+- A submit no longer builds on a commit on `okf/local` that okfit did not record
+- An in-flight entry is acted on only when its local commit is in the checkout's history or is one okfit made for it; otherwise it is reported and `--drop` is offered
+- Dropping an entry works when its commit cannot be read: the patch comes from the pushed commit, and when that cannot be read either the outcome carries `unsaved`; `from` names the commit the patch was read from when nothing shows okfit made it
+- A retired commit whose entry is gone no longer blocks a checkout for good: it leaves the record when the checkout does not hold it, and `drop` takes it out when it does
+- A worktree or side branch left by a killed settle is removed before the next move; a commit of the user's on that branch refuses the move instead
+- A listed conflict path that leads out of the checkout no longer refuses a submit when git does not track it and no entry waits for its resolution; `SubmitSettled.outside` names it [#766][#766]
+- A change that adds a conflict example to a document is no longer refused as `unresolved-conflict` once its real conflict is resolved
+- The `checkout-moved` refusal for a lost local commit names the settle that puts it back
+- The `checkout-moved` refusal of an update whose local commit the followed branch already holds names the drop, `okfit bundles settle <checkout> --drop <topic>`
+- The `checkout-moved` refusal of an update over commits okfit did not record, on `HEAD` or on an `okf/local` the checkout left, names them and a way out: a reset that makes them working edits when `HEAD` holds every recorded commit, else a return to `okf/local`, or a settle that puts the recorded commits back, and then `git cherry-pick -n` for each of the user's commits (an amended one included), so a change to the same lines as a later fix shows as a conflict; what the user removed from okfit's own commit is not brought back as a removal, so the refusal gives the `git diff` that shows it and says to take it out again by hand; when tracked files have uncommitted changes, it first asks for a commit of them, since that way back could undo a deletion without a word, and it does the same when `HEAD` only lost the recorded commit of that change, as after `git reset HEAD~1`; an earlier version okfit made is named apart, to be left out. When okfit has no local commit of the change, the refusal also says that the update replaces the pull request's change with what the files hold, and how to bring that change back; okfit does not check that it was. It no longer says to delete `okf/local` before they are saved
+- A checkout move no longer removes a leftover temporary worktree that holds a person's commit or that a person switched to a branch of their own
+- The `unresolved-conflict` refusal says what to do when the conflict is resolved and the marker lines left are an example
+- A submit no longer says the checkout was left as it is when its move stopped after the switch: it names the settle that lists the backup
+- An update that was pushed is `Updated` with `checkoutMoved` false, no longer `Failed`, when the followed branch cannot be read right after
+- A submit and its settle step share one GitHub session [#766][#766]
+- In a project that is a directory of its git repository, an untracked `README.md`, `CLAUDE.md` or `AGENTS.md` that names a private bundle's concept is now reported. The untracked files were looked up from the repository's root, so none of them was found below it. [#789][#789]
+
+### Performance
+
+- An edit of `[lint]` or `[overrides]` reruns a document check only for the files whose levels it changes. It used to rerun the check for every document. With a `kinds` override, a file that stops being a concept reruns itself only [#774][#774]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effect/platform-node | dependency | updated | 4.2.1 | 4.2.2 |
+| @effected/app | dependency | updated | 0.49.2 | 0.52.0 |
+| @effected/config-file | dependency | updated | 0.43.2 | 0.46.0 |
+| @effected/facts | dependency | updated | 0.2.1 | 0.2.2 |
+| @effected/files | dependency | updated | 0.15.1 | 0.17.0 |
+| @effected/git | dependency | updated | 0.49.4 | 0.50.1 |
+| @effected/github | dependency | updated | 0.42.0 | 0.46.0 |
+| @effected/glob | dependency | updated | 0.27.1 | 0.27.2 |
+| @effected/markdown | dependency | updated | 0.43.0 | 0.45.0 |
+| @effected/schemastore | dependency | updated | 0.38.2 | 0.38.4 |
+| @effected/store | dependency | updated | 0.27.2 | 0.27.3 |
+| @effected/toml | dependency | updated | 0.24.0 | 0.25.0 |
+| @effected/walker | dependency | updated | 0.38.1 | 0.40.0 |
+| @effected/xdg | dependency | updated | 0.36.2 | 0.39.0 |
+| @effected/yaml | dependency | updated | 0.34.2 | 0.35.0 |
+| @okfit/core | dependency | updated | 0.21.0 | 0.22.0 |
+| @okfit/profiles | dependency | updated | 0.18.0 | 0.19.0 |
+| effect | dependency | updated | 4.2.1 | 4.2.2 |
+| @effected/commands | dependency | added | — | 0.30.1 |
+| @effected/markdown-lint | dependency | added | — | 0.5.9 |
+| @effected/package-json | dependency | added | — | 0.37.0 |
+
+[#768][#768]
+
+### Maintenance
+
+- The repository moved to `okfit-dev/okfit`: the `repository`, `homepage` and `bugs` links in `package.json` now point at the new home [#761][#761]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#761]: https://github.com/okfit-dev/okfit/pull/761
+
+[#766]: https://github.com/okfit-dev/okfit/pull/766
+
+[#768]: https://github.com/okfit-dev/okfit/pull/768
+
+[#770]: https://github.com/okfit-dev/okfit/pull/770
+
+[#771]: https://github.com/okfit-dev/okfit/pull/771
+
+[#774]: https://github.com/okfit-dev/okfit/pull/774
+
+[#778]: https://github.com/okfit-dev/okfit/pull/778
+
+[#780]: https://github.com/okfit-dev/okfit/pull/780
+
+[#781]: https://github.com/okfit-dev/okfit/pull/781
+
+[#782]: https://github.com/okfit-dev/okfit/pull/782
+
+[#784]: https://github.com/okfit-dev/okfit/pull/784
+
+[#785]: https://github.com/okfit-dev/okfit/pull/785
+
+[#789]: https://github.com/okfit-dev/okfit/pull/789
+
+[#790]: https://github.com/okfit-dev/okfit/pull/790
+
+[#806]: https://github.com/okfit-dev/okfit/pull/806
+
 ## 0.32.0
 
 ### Breaking Changes
@@ -60,7 +320,7 @@
 
 - **Migration:** build the resolver layer once, provide the extra services where you resolve a config, and read a profile's findings from `profileDiagnostics`.
 
-* Every file `@okfit/engine` reads or writes under a bundle is now confined to the bundle root, so a symbolic link cannot lead a read or a write outside it. A file okfit refuses because of a link is a skip with a reason, and is never written through the link. That adds members to several unions and changes one return type, so TypeScript code that matches on them can stop compiling.
+- Every file `@okfit/engine` reads or writes under a bundle is now confined to the bundle root, so a symbolic link cannot lead a read or a write outside it. A file okfit refuses because of a link is a skip with a reason, and is never written through the link. That adds members to several unions and changes one return type, so TypeScript code that matches on them can stop compiling.
 
 #### New members of the skip and refusal reasons
 
@@ -108,8 +368,7 @@ const shown = foldCheckFailures(diagnostics);
 #### `untracked` judges files behind named references
 
 - A `name:path` resource that reaches a file in the project's own repository is now judged like any other cited path: `resource-ignored` and `resource-untracked` apply. A reference whose directory lies inside a declared checkout (a submodule or a path checkout) is skipped without asking git. `ReferenceRoot` gains an optional `own` flag that marks the first case.
-
-* `ownNameFromDirectory(bundleRoot, path)` is exported. It returns the name the project's own bundle takes from its directory when `[bundle] name` is not set, so a front end can name that bundle the way the engine does.
+- `ownNameFromDirectory(bundleRoot, path)` is exported. It returns the name the project's own bundle takes from its directory when `[bundle] name` is not set, so a front end can name that bundle the way the engine does.
 
 #### Profiles by path or package
 
@@ -159,17 +418,14 @@ const shown = foldCheckFailures(diagnostics);
 - `Validate.run` ends its span exactly once, with the outcome of the step: a failed or refused bundle ends it as a failure, and an interruption can no longer leave it open. `okfit.diagnostics.count` now includes the `config-misplaced-key` findings a caller appends after the run (set `BundleInputs.entryIssues`).
 - A failed `Validate.run` span exports only the error's tag. `describeFailure` and the other failure messages now scrub the repository and work tree paths, anything through a `.git` directory (including paths with spaces and Windows paths), and GitHub tokens wherever they sit. Git's own remedy text shows `<checkout>` where a path stood.
 - An empty project root is warned about once, and the lints that judge a file against the project (`resources`, `surfaces`, `untracked`) report nothing for it. An unknown id in `disabledChecks` is logged. [#687][#687]
-
-* The project's own bundle, when `[bundle] name` is not set, takes its directory's name without line breaks, control characters, bidi controls or TAG characters, and `okf` when nothing is left.
-* A cleaned name equal to another bundle's fails as a duplicate. The error names the own bundle as taken from its directory and says to set `[bundle] name` to choose another. [#684][#684]
-
+- The project's own bundle, when `[bundle] name` is not set, takes its directory's name without line breaks, control characters, bidi controls or TAG characters, and `okf` when nothing is left.
+- A cleaned name equal to another bundle's fails as a duplicate. The error names the own bundle as taken from its directory and says to set `[bundle] name` to choose another. [#684][#684]
 - `mergeLog` keeps what an author wrote in `log.md` that is not a dated day: the title and any text under it, and every `##` section whose heading is not a date, which stays as written right after the dated group above it. It used to drop those sections when sync rewrote the file.
 - A write or a confined read that a link refuses says whether the link leads inside the bundle (`symlinked`) or out of it (`symlink-escape`) from the refusal itself, so a link loop on such a file is a `symlink-escape` skip rather than a failure, and a link swapped away again before the refusal is reported is no longer called `changed-during-read`.
 - A link loop, and a dangling link whose text leads back to itself (`alias -> missing/../alias`), is a `symlink-escape` skip everywhere, `classifyLink` and the pre-checks that use it included: it used to fail the call with the `PlatformError` of the loop or a `NotFound`. `classifyLink` now reads the answer and the real location off one `checkConfined` call.
 - A read that would otherwise take a whole very large `index.md` into memory stops at 2,000,000 bytes.
-
-* The git revision that keys cached check results is now read whole from the repository the bundle sits in. Inside a git hook, an exported `GIT_DIR` could make `HEAD` come from another repository.
-* Switching to another branch at the same commit now reruns the checks that read git [#684][#684]
+- The git revision that keys cached check results is now read whole from the repository the bundle sits in. Inside a git hook, an exported `GIT_DIR` could make `HEAD` come from another repository.
+- Switching to another branch at the same commit now reruns the checks that read git [#684][#684]
 
 ### Performance
 
@@ -178,8 +434,7 @@ const shown = foldCheckFailures(diagnostics);
 - A bundle that declares no reference no longer reruns `references` when another bundle is edited.
 - `software-project/publication-drift` hashes no source while that code is `off`.
 - A concept's trust signal is computed once and kept, so an edit recomputes the edited concept's signal only.
-
-* Reference ranges, migration finding ranges and the fallback range given to a diagnostic without one are built from the document's line index instead of rescanning the file text per range. The ranges are identical. [#684][#684]
+- Reference ranges, migration finding ranges and the fallback range given to a diagnostic without one are built from the document's line index instead of rescanning the file text per range. The ranges are identical. [#684][#684]
 
 ### Refactoring
 
@@ -316,8 +571,7 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 
 - `YamlFrontmatter` is imported from `@effected/markdown/yaml`, where the codec moved in `@effected/markdown` 0.40
 - Failure text for kit errors that carry command output now renders through the kit's `ErrorText.withOutput`. The text consumers see is unchanged. [#678][#678]
-
-* Failure messages keep what git printed on `@effected/git` 0.47, which no longer puts git's stderr on an error's `message`. A mount, settle or submit failure, a project-root git error, the JSON error envelope and the CLI, MCP and LSP failure lines read the error's output where the kit now offers it, so they say what they said before, scrubbed as before. [#671][#671]
+- Failure messages keep what git printed on `@effected/git` 0.47, which no longer puts git's stderr on an error's `message`. A mount, settle or submit failure, a project-root git error, the JSON error envelope and the CLI, MCP and LSP failure lines read the error's output where the kit now offers it, so they say what they said before, scrubbed as before. [#671][#671]
 
 ### Thanks
 
@@ -518,8 +772,7 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 - A pull request whose head is a fork, or whose head repository was deleted, is refused instead of rebuilt
 - A conflict file that is a link counts as unresolved, so settle does not call it resolved
 - Settle refuses the move instead of losing a write made to a carried path before the switch: the checkout is switched with git's conditional checkout, which compares each carried path with what settle read, and a path it cannot hash refuses the move
-
-* A mounted checkout whose own git config names a key okfit will not run git under no longer fails the whole set run. `runSet` reports every other bundle and gives the refused bundle one `bundle-config-invalid` finding that names it and the refused keys, so `okfit validate` exits 1 (it used to exit 3) and the MCP `validate_bundle` with `all: true` reports instead of failing. The finding is always an error: setting `bundle-config-invalid` to `warn` or `off` does not turn it down [#588][#588]
+- A mounted checkout whose own git config names a key okfit will not run git under no longer fails the whole set run. `runSet` reports every other bundle and gives the refused bundle one `bundle-config-invalid` finding that names it and the refused keys, so `okfit validate` exits 1 (it used to exit 3) and the MCP `validate_bundle` with `all: true` reports instead of failing. The finding is always an error: setting `bundle-config-invalid` to `warn` or `off` does not turn it down [#588][#588]
 
 ### Refactoring
 
@@ -788,8 +1041,7 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 #### Declaring a checkout
 
 - `declareCheckout` is the edit behind `okfit bundles add`: it validates the declaration against the schema and the per-checkout rules over the set it would make, splices a `[checkouts.<name>]` table into the project config or the local file keeping every other byte, and writes atomically under one lock file per project. A project config that holds a `url` with a credential is refused. `BundlesEnvelope` and `bundlesEnvelope` render the result, `ContextCheckoutEnvelope` adds `checkouts` to the context envelope (omitted when none are declared), and `ensureConfigFileIgnored` makes a written local file git-ignored.
-
-* Part of [#443][#443]; delivers [#452][#452], [#445][#445] and [#446][#446].
+- Part of [#443][#443]; delivers [#452][#452], [#445][#445] and [#446][#446].
 
 #### The bundle set
 
@@ -864,16 +1116,13 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 
 - `SkipReason` gains `index-unparseable` and `changed-during-read`; `VerifyBatchSkipReason` gains `changed-during-read`; `MoveError`, `QueryConceptNotFoundError`, `VerifyConceptNotFoundError` and `TargetFailure` gain the reason `changed-during-read`
 - `okf-version-undeclared` now names a root index that is unclosed or unparseable, instead of reporting the version as merely missing (#512)
-
-* `BundleSession` takes an optional `migrationTarget`. While the loaded bundle reads as older than that version (a declared `okf_version` of 0.2 or earlier, or none), each revalidate adds the OKF 0.3 migration findings to its diagnostics, and `planMigration` plans the safe fixes over the open editor buffers without writing anything (#489)
-* New `markdown-links-out` migration finding, for a Markdown file that itself became a symbolic link out of the bundle after the load, so its references are unchecked
-* New exported `MigrationWriteError`, which names the files already written when a migration write fails part-way; nothing is rolled back
-* `MarkdownSources` gains `escaped`, the Markdown files that left the bundle through a link after the load; they are never read
-
+- `BundleSession` takes an optional `migrationTarget`. While the loaded bundle reads as older than that version (a declared `okf_version` of 0.2 or earlier, or none), each revalidate adds the OKF 0.3 migration findings to its diagnostics, and `planMigration` plans the safe fixes over the open editor buffers without writing anything (#489)
+- New `markdown-links-out` migration finding, for a Markdown file that itself became a symbolic link out of the bundle after the load, so its references are unchecked
+- New exported `MigrationWriteError`, which names the files already written when a migration write fails part-way; nothing is rolled back
+- `MarkdownSources` gains `escaped`, the Markdown files that left the bundle through a link after the load; they are never read
 - `VerifySelectionError` gains the public reasons `at-malformed` (an `--at` that is not a timestamp) and `status-needs-one-concept` (`--stable` or `--draft` with targets that resolve to more than one concept). A consumer that matches `reason` exhaustively must add both.
-
-* `SyncResult.clockBehind` (`now`, `latest`, `concepts`) and the optional `clock_behind` key on `SyncEnvelope` report a run that saw a `generated.at`, or a changed concept's commit date, more than the tolerance ahead of the clock (#509)
-* `ResolvedProjectConfig.configPath` carries the discovered config file's path; `RunOptions.configPath` and `BundleSessionOptions.configPath` now accept `undefined` (#506)
+- `SyncResult.clockBehind` (`now`, `latest`, `concepts`) and the optional `clock_behind` key on `SyncEnvelope` report a run that saw a `generated.at`, or a changed concept's commit date, more than the tolerance ahead of the clock (#509)
+- `ResolvedProjectConfig.configPath` carries the discovered config file's path; `RunOptions.configPath` and `BundleSessionOptions.configPath` now accept `undefined` (#506)
 
 ### Bug Fixes
 
@@ -887,22 +1136,18 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 - `PublicationNotFoundError` gains an optional `reason` of `changed-during-read`: `stampPublication` answers a Publication or render source that changed during the load with `"<path>" changed while it was read; try again` instead of "no concept"
 - `makeOverlayFileSystem` answers the read-only `open` and `realPath` a confined read needs, so unsaved overlay documents read the same way as files on disk
 - `ConceptQuery.get`, `ConceptQuery.neighbors`, `Targets.resolve` and `okfit verify <id>` answer a concept that changed during the load with `"<path>" changed while it was read; try again` (reason `changed-during-read`) instead of "no concept"
-
-* A migration fix never writes through a symbolic link, even one that stays inside the bundle: the file whose real path is not its bundle path is refused (as data, naming the file it points to) at plan time and again before the write, so a rewrite can no longer change what its target's links mean. The alias's unfixed reference still holds the version fix
-* `planMigration` loads its bundle afresh through the overlay, so a root-only link typed into another open buffer after the last revalidate holds the version fix; it no longer needs a revalidate first
-* Migration fixes read and write only inside the bundle: a path that leaves it through a link is refused, and the check runs again immediately before each write
-* Each migration write is confined to the bundle root (`AtomicFile.write` with `confineTo`): a link at the file or at a directory below the root is refused as data, checked again before the temp file opens and just before the rename. A link swapped in between that last check and the rename call itself can still redirect the rename
-* A refused write withholds the `okf_version` edit, so a bundle is never left declaring 0.3 with a root-only link still unfixed
-* A fix refuses a file that changed on disk after it was planned (every edit carries the text it was planned against), so a concurrent save is not overwritten. A link swapped in between the last check and the rename can still race (effected#1452)
-* `okfit mv` refuses when a file links out of the bundle
-* An open editor buffer, a `validate --document` text or an MCP `documents` text that starts with a BOM is read as the same file on disk would be, so it decodes as a concept (#532)
-
+- A migration fix never writes through a symbolic link, even one that stays inside the bundle: the file whose real path is not its bundle path is refused (as data, naming the file it points to) at plan time and again before the write, so a rewrite can no longer change what its target's links mean. The alias's unfixed reference still holds the version fix
+- `planMigration` loads its bundle afresh through the overlay, so a root-only link typed into another open buffer after the last revalidate holds the version fix; it no longer needs a revalidate first
+- Migration fixes read and write only inside the bundle: a path that leaves it through a link is refused, and the check runs again immediately before each write
+- Each migration write is confined to the bundle root (`AtomicFile.write` with `confineTo`): a link at the file or at a directory below the root is refused as data, checked again before the temp file opens and just before the rename. A link swapped in between that last check and the rename call itself can still redirect the rename
+- A refused write withholds the `okf_version` edit, so a bundle is never left declaring 0.3 with a root-only link still unfixed
+- A fix refuses a file that changed on disk after it was planned (every edit carries the text it was planned against), so a concurrent save is not overwritten. A link swapped in between the last check and the rename can still race (effected#1452)
+- `okfit mv` refuses when a file links out of the bundle
+- An open editor buffer, a `validate --document` text or an MCP `documents` text that starts with a BOM is read as the same file on disk would be, so it decodes as a concept (#532)
 - The message of the `future` `VerifyNotCurrentError` now says the stamp is more than 5 minutes later than now and to run `okfit sync`, which re-stamps it to now (commit any edits to it first)
 - `syncGenerated` now reports `generated-missing` before the uncommitted or untracked skip for a changed concept that has no generated block and no `actors.agent`, so the author is told the real blocker first (#515)
-
-* `okfit sync` reports a held future stamp as `verified-after-now` on the run that holds it. A changed concept is still written, so it may now appear in both `written` and `skipped` (#509)
-* A changed concept whose future stamp guards no verification dated after now is re-stamped to now on its first sync, so "commit, then run okfit sync" converges in one run (#509)
-
+- `okfit sync` reports a held future stamp as `verified-after-now` on the run that holds it. A changed concept is still written, so it may now appear in both `written` and `skipped` (#509)
+- A changed concept whose future stamp guards no verification dated after now is re-stamped to now on its first sync, so "commit, then run okfit sync" converges in one run (#509)
 - `FrontmatterEdits.rendersDigests` writes the digest as the value of a bare `body:` or a `body: !!null` in a `renders` entry, instead of adding a second `body:` line (or, for a tagged null, a digest in front of `type:`) (#467)
 
 ### Dependencies
@@ -929,20 +1174,29 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 
 - `VerifyNotCurrentError` no longer has the optional `batch` field. A batch, an id list and the pickers now skip a concept that cannot be verified, so a concept that is not current no longer stops a whole selection. The error gains an optional `kind` (`"blocked"`, `"future"` or `"near-future"`) and, for `"blocked"`, an optional `blockedBy` (the verification that stops sync re-stamping the concept), and its message is reworded. Drop any read of `batch`; read `kind` to tell how far ahead the `generated.at` is.
 
-* `loadPickerCandidates` and `loadStaleCandidates` now return `leftOut` as `ReadonlyArray<VerifySkip>`, sorted by id, instead of a sorted `ReadonlyArray<string>` of ids. Read `leftOut.map((entry) => entry.id)` to get the ids.
+- `loadPickerCandidates` and `loadStaleCandidates` now return `leftOut` as `ReadonlyArray<VerifySkip>`, sorted by id, instead of a sorted `ReadonlyArray<string>` of ids. Read `leftOut.map((entry) => entry.id)` to get the ids.
 
 - `RunOptions.projectRoot` and `BundleSessionOptions.projectRoot` are now required.
+
 - The JSON, graph and stale envelopes' `okf_version` is `string | null` and reports the bundle's own declaration.
+
 - Verifying a concept whose status is outside the vocabulary fails with `VerifyStatusUnknownError` unless the same write sets the status. Batch verify skips such a concept with reason `unknown-status`. `VerifyResult.status.from` is the raw status text.
+
 - The version-mismatch warning is removed.
+
 - `ScaffoldOptions.okfVersion` is now required: `init`'s scaffold writes that version into the root index instead of the spec constant, so a caller building `ScaffoldOptions` must pass it.
+
 - `StaleEnvelope` gains a required `malformed` array and `summary.malformed`, and the input of `staleEnvelope` requires `malformed`. `ConceptSummary` gains required `raw_status` and `staleness`, and `QueryGetEnvelope`'s concept gains a required `replacement` (`string | null`). Decoding an envelope written by an older engine with these schemas now fails.
+
 - The output unions widened: `SkipReason` gains `symlink-escape`; `VerifyBatchSkipReason` and `VerifyBatchEnvelope.skipped[].reason` gain `unknown-status`. An exhaustive `switch` over either must handle the new literal.
+
 - `VerifyEnvelope.status.from` is widened from `Status | null` to `string | null`, because the status being replaced may be outside the vocabulary.
 
-* New `VerifyNotCurrentError` (exit code 3). `verify` now refuses to write a verification dated before the concept's `generated.at`, since OKF 0.3 §5.3 would not count it. This applies on every write path, including `stale --verify`, whether the early time came from `--at` or from a clock behind a future `generated.at`. A batch fails whole. Callers that handle verify failures exhaustively must handle the new error; the fix is to verify at or after `generated.at`.
-* "Already verified" now requires a current binding, so batch verify and the interactive picker no longer skip a concept that was verified before its last change; it is selected again.
-* The drift reason in verify, query and stale envelopes may now be `verified-before-change`. An exhaustive `switch` over drift reasons must handle it.
+- New `VerifyNotCurrentError` (exit code 3). `verify` now refuses to write a verification dated before the concept's `generated.at`, since OKF 0.3 §5.3 would not count it. This applies on every write path, including `stale --verify`, whether the early time came from `--at` or from a clock behind a future `generated.at`. A batch fails whole. Callers that handle verify failures exhaustively must handle the new error; the fix is to verify at or after `generated.at`.
+
+- "Already verified" now requires a current binding, so batch verify and the interactive picker no longer skip a concept that was verified before its last change; it is selected again.
+
+- The drift reason in verify, query and stale envelopes may now be `verified-before-change`. An exhaustive `switch` over drift reasons must handle it.
 
 - okfit's frontmatter keys now carry the `x-okfit-` prefix, and the engine moves old bundles forward.
 
@@ -964,23 +1218,19 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 
 - `okfit sync` keeps a root `index.md`'s existing frontmatter and only writes `okf_version` when the block declares none.
 - `ConceptSummary.status` may be `unknown` for a concept whose status is outside the known vocabulary.
-
-* `okfit sync` re-stamps a `generated.at` more than 5 minutes later than now, and caps a changed concept's new stamp at now. It never lowers a stamp when that would make a verification count: the re-stamp is skipped with the reason `verified-after-now`, the cap is not applied, and a changed concept's stamp is never moved back below the stamp it replaces when a verification falls between the two. `SyncSkip` is exported, and `SkipReason` gains `verified-after-now`.
-* Verify skips a concept that cannot be verified at the verification time, with the skip reason `not-current`, in a batch or an id list. The picker loaders leave such rows out and return the ids as `leftOut`.
-* `VerifyBatchSkipReason` gains `not-current`, and `notCurrentAt` is a new export. `VerifyOptions`, `VerifyBatchOptions` and `VerifyIdsOptions` take an optional `now`.
-* `RunOptions.configPath` and `RunResult.legacyKeys` are new. `RevalidateResult.current` and the type `DiagnosticsByFile` are exported.
-
+- `okfit sync` re-stamps a `generated.at` more than 5 minutes later than now, and caps a changed concept's new stamp at now. It never lowers a stamp when that would make a verification count: the re-stamp is skipped with the reason `verified-after-now`, the cap is not applied, and a changed concept's stamp is never moved back below the stamp it replaces when a verification falls between the two. `SyncSkip` is exported, and `SkipReason` gains `verified-after-now`.
+- Verify skips a concept that cannot be verified at the verification time, with the skip reason `not-current`, in a batch or an id list. The picker loaders leave such rows out and return the ids as `leftOut`.
+- `VerifyBatchSkipReason` gains `not-current`, and `notCurrentAt` is a new export. `VerifyOptions`, `VerifyBatchOptions` and `VerifyIdsOptions` take an optional `now`.
+- `RunOptions.configPath` and `RunResult.legacyKeys` are new. `RevalidateResult.current` and the type `DiagnosticsByFile` are exported.
 - `validate --target 0.3` and its `--fix` cover root-relative links in every Markdown file of the bundle (index files, `log.md`, typeless and frontmatter-less files), not only concepts.
 - `--fix` holds the version change back, with one refusal per cause, while a reference still resolves only from the bundle root, while an Attested Computation would lose its computation, or while a Markdown file cannot be read.
 - A malformed config error names the failing key and the reason, for example `malformed config <path>: lint.missing_index: Expected ...`.
 - New export `readMarkdownSources` and its `MarkdownSources` type. `migrationFindings` takes an optional list of extra sources to scan for root-relative links.
-
-* New exports `futureAtRefusal`, `notCurrentDetail`, `NotCurrentDetail` and `VerifySkip`.
-* `loadPickerCandidates` accepts `now`, the instant a left-out row's not-current kind is judged against. It defaults to the clock.
-* The `skipped` entries of a batch, an id list and `selectAttestable` are `VerifySkip`. A `not-current` skip carries `notCurrent`, and an `unknown-status` skip carries the raw `status`.
-* `VerifySelectionError` gains the reason `at-future`. `runVerify`, `runVerifyBatch` and `runVerifyIds` refuse with it when given `now` and an `at` more than 5 minutes later than it.
-* `runVerifyIds` skips a concept with an unknown status, with the reason `unknown-status`, and verifies the rest. It used to fail the whole call.
-
+- New exports `futureAtRefusal`, `notCurrentDetail`, `NotCurrentDetail` and `VerifySkip`.
+- `loadPickerCandidates` accepts `now`, the instant a left-out row's not-current kind is judged against. It defaults to the clock.
+- The `skipped` entries of a batch, an id list and `selectAttestable` are `VerifySkip`. A `not-current` skip carries `notCurrent`, and an `unknown-status` skip carries the raw `status`.
+- `VerifySelectionError` gains the reason `at-future`. `runVerify`, `runVerifyBatch` and `runVerifyIds` refuse with it when given `now` and an `at` more than 5 minutes later than it.
+- `runVerifyIds` skips a concept with an unknown status, with the reason `unknown-status`, and verifies the rest. It used to fail the whole call.
 - Repository resources are checked only inside the project root. A value outside it is reported as `resource-outside-project` and is never read, stat'ed or passed to git.
 - `ConceptSummary` gains `raw_status` and `staleness`; `ConceptFilter` gains `current` and accepts the `unknown` status; `ConceptQuery.get` gains `replacement`; `rawStatusOf` is exported.
 - The stale envelope gains `malformed` and `summary.malformed`, listing unreadable `stale_after` values.
@@ -999,30 +1249,24 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 - Diagnostics have a fourth source, `"migrate"`. A migrate diagnostic never affects the exit code.
 - The JSON envelope gains optional `target` and `fixes` (type `JsonFixes`: `applied`, `refused`, `drifts`, `dry_run`), and a diagnostic may carry `fix`.
 - `summary.migration_findings` is a new field in JSON output. It is always present, and is `0` when no target was given. Code that validates the envelope against a closed shape must allow it.
-
-* `sync` now stamps `generated.at` as the earlier of the derived instant and a human verification binding that covers exactly the current content. Content that was verified and then committed keeps its verification current instead of being outdated by the commit time. The clamp never moves `generated.at` backwards: when the binding is earlier than the concept's existing `generated.at` (a revert to previously verified content, or a hand-written binding), `sync` stamps the derived instant, and a concept with no `generated.at` is still clamped.
+- `sync` now stamps `generated.at` as the earlier of the derived instant and a human verification binding that covers exactly the current content. Content that was verified and then committed keeps its verification current instead of being outdated by the commit time. The clamp never moves `generated.at` backwards: when the binding is earlier than the concept's existing `generated.at` (a revert to previously verified content, or a hand-written binding), `sync` stamps the derived instant, and a concept with no `generated.at` is still clamped.
 
 ### Bug Fixes
 
 - Resource findings are ranged correctly after an ignored `sources` entry.
-
-* The 0.3 migration no longer reports an empty Computation section, and its refusal names the hand edit.
-* A malformed config reports every invalid key, not only the first.
-* Sync keeps a byte-order mark on `index.md` and `log.md`.
-
+- The 0.3 migration no longer reports an empty Computation section, and its refusal names the hand edit.
+- A malformed config reports every invalid key, not only the first.
+- Sync keeps a byte-order mark on `index.md` and `log.md`.
 - `computation-locator` no longer requires `runtime`, and judges a CRLF Computation section the same as its LF twin.
-
-* The move planner keeps a UTF-8 byte-order mark on the files it rewrites.
-* When a move repairs links in a concept whose recorded body digest matched before, the digest is re-recorded, so the next sync keeps `generated.at`. A stale or missing digest, and a concept still on old key names, are not re-recorded.
-* If a matching digest cannot be re-recorded because of the integrity block's layout, the concept is listed in `drifts`, even if no human verified it.
-* For a root `index.md` whose frontmatter is never closed, `okf-version-undeclared` now carries a `fix`, and the migration refuses that fix with the reason.
-
+- The move planner keeps a UTF-8 byte-order mark on the files it rewrites.
+- When a move repairs links in a concept whose recorded body digest matched before, the digest is re-recorded, so the next sync keeps `generated.at`. A stale or missing digest, and a concept still on old key names, are not re-recorded.
+- If a matching digest cannot be re-recorded because of the integrity block's layout, the concept is listed in `drifts`, even if no human verified it.
+- For a root `index.md` whose frontmatter is never closed, `okf-version-undeclared` now carries a `fix`, and the migration refuses that fix with the reason.
 - `sync` skips an `index.md` or `log.md` that is a symlink out of the bundle (skip reason `symlink-escape`).
 - `sync` never stamps a version into a root index that declares none, unless the config names one.
 - `context` reports `index_exists: false` for a root `index.md` that is a symlink out of the bundle or dangling, and never reads its target (it may resolve the link's real path to decide containment). The session-start hook therefore no longer prints such a file.
 - A Surface `resource` glob with a leading `/` resolves from the bundle root, not from the Surface's directory.
-
-* `init` no longer writes root `title` and `description` into a bundle that declares OKF 0.2 or earlier, where a strict reader rejects them (#468).
+- `init` no longer writes root `title` and `description` into a bundle that declares OKF 0.2 or earlier, where a strict reader rejects them (#468).
 
 ### Dependencies
 
@@ -1058,17 +1302,14 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 ### Features
 
 - The `ContextEnvelope` schema gains a `cli_version` field (`string | null`) and `contextEnvelope` accepts an optional `cliVersion`, `null` when the envelope is built outside the CLI.
-
-* `QuerySelectionError` gains the reason `browse-needs-terminal`, used when `okfit query browse` runs without a terminal (exit 64).
-
+- `QuerySelectionError` gains the reason `browse-needs-terminal`, used when `okfit query browse` runs without a terminal (exit 64).
 - `okfit validate` and the MCP `validate_bundle` now report a `resource` or `sources[].resource` that exists locally but is gitignored (`resource-ignored`, error) or not yet tracked by git (`resource-untracked`, warning; not raised once the file is staged). A directory is tracked when the index lists a file under it, a path inside a submodule is judged against the submodule's own index, and a bundle outside a git repository is skipped.
 - `RunOptions` gains `skipUntracked`. `skipProvenance` implies it, and the language server's `BundleSession` always sets it.
 
 ### Bug Fixes
 
 - `okfit sync --staged` resolves repository-relative paths with `relativeWithin` and fails with `ConceptOutsideRepositoryError` for a concept or `log.md` that resolves outside the repository, instead of silently skipping it. Validate and session revalidate carry the new error in their failure unions.
-
-* `okfit sync --staged` in index mode now renders `index.md` from the git index instead of the working tree. An untracked concept, or one removed with `git rm --cached`, is no longer listed in the committed index, directories holding only untracked concepts are dropped, and a tracked concept with unstaged edits renders its indexed title and description (#142).
+- `okfit sync --staged` in index mode now renders `index.md` from the git index instead of the working tree. An untracked concept, or one removed with `git rm --cached`, is no longer listed in the committed index, directories holding only untracked concepts are dropped, and a tracked concept with unstaged edits renders its indexed title and description (#142).
 
 ### Dependencies
 
@@ -1384,9 +1625,8 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 ### Bug Fixes
 
 - The editor overlay (`layerOverlayFileSystem`, used by the language server and by `okfit validate --document`) now answers `lstat` for an open document as well as `stat`. `@effected/walker` 0.21 `lstat`s every entry it walks and skips one that is not found, so a new, unsaved concept was left out of the bundle and got no diagnostics until it was saved. [#334][#334]
-
-* The interactive `okfit verify` picker now offers every drifted concept, whatever its type, alongside the unattested concepts of `require_verified` types. Before, a drifted Interface, Module or other non-required type got a `verified-drift` warning telling you to re-run `okfit verify`, but the picker never listed it. A concept of such a type that nobody has verified is still left out.
-* `okfit verify --all` takes the same drifted concepts of any type. With `--type`, it still takes exactly the named types. [#334][#334]
+- The interactive `okfit verify` picker now offers every drifted concept, whatever its type, alongside the unattested concepts of `require_verified` types. Before, a drifted Interface, Module or other non-required type got a `verified-drift` warning telling you to re-run `okfit verify`, but the picker never listed it. A concept of such a type that nobody has verified is still left out.
+- `okfit verify --all` takes the same drifted concepts of any type. With `--type`, it still takes exactly the named types. [#334][#334]
 
 ### Dependencies
 
@@ -1706,10 +1946,9 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 - `QueryGetEnvelope.concept.drift` reports why a verified concept drifted
 - `ContextEnvelope.trust` carries a trust summary, built by the new `runContextTrust`
 - New `loadPreviews` loads the diff previews the verify picker shows for drifted concepts [#280][#280]
-
-* Trust signals honour the \[actors\].humans allow-list
-* okfit verify, --revoke and the picker refuse a human that a non-empty \[actors\].humans does not list (HumanActorNotAllowedError, exit 3), and honour git config okfit.actor
-* The prior_integrity and drift reason enums include actor-not-allowed [#281][#281]
+- Trust signals honour the \[actors\].humans allow-list
+- okfit verify, --revoke and the picker refuse a human that a non-empty \[actors\].humans does not list (HumanActorNotAllowedError, exit 3), and honour git config okfit.actor
+- The prior_integrity and drift reason enums include actor-not-allowed [#281][#281]
 
 #### Verify picker
 
@@ -1717,7 +1956,7 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 
 - Migration: compute signals once per bundle (`RunResult.signals` or `BundleSessionShape.signals()`) and pass them to `toConceptSummary` and `ConceptQuery.list`. Replace `verified: true` with `verified: "current"` and `verified: false` with `verified: "unverified"`.
 
-* `runVerify`, `runRevoke`, `runVerifyBatch`, `runVerifyIds`, `loadPickerCandidates` and `loadStaleCandidates` can now fail with `HumanActorNotAllowedError` and `ActorConfigInvalidError`.
+- `runVerify`, `runRevoke`, `runVerifyBatch`, `runVerifyIds`, `loadPickerCandidates` and `loadStaleCandidates` can now fail with `HumanActorNotAllowedError` and `ActorConfigInvalidError`.
 
 ### Features
 
@@ -1725,10 +1964,9 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 - Verify binds `integrity.verified { by, at, content }` to a digest of the body plus authored frontmatter
 - Batch verify and the picker re-offer concepts that drifted since verification
 - New exports: `runRevoke` (with `RevokeOptions`, `RevokeResult`), `RevokeEnvelope` and `revokeEnvelope`, `VerifyNothingToRevokeError`, `inspectDrift` (with `DriftInspection`), and `changeSince` (with `ChangeSince`) for the git diff since a concept was last verified [#278][#278]
-
-* Trust signals honour the \[actors\].humans allow-list
-* okfit verify, --revoke and the picker refuse a human that a non-empty \[actors\].humans does not list (HumanActorNotAllowedError, exit 3), and honour git config okfit.actor
-* The prior_integrity and drift reason enums include actor-not-allowed [#281][#281]
+- Trust signals honour the \[actors\].humans allow-list
+- okfit verify, --revoke and the picker refuse a human that a non-empty \[actors\].humans does not list (HumanActorNotAllowedError, exit 3), and honour git config okfit.actor
+- The prior_integrity and drift reason enums include actor-not-allowed [#281][#281]
 
 ### Dependencies
 
@@ -1883,17 +2121,15 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 
 - `validate` now runs the publication lints (`publication-drift`, `publication-orphan`), so the CLI, MCP server, and language server report them.
 - `validate` also checks each Surface's resource glob and reports `surface-unmatched` when it matches no files. [#237][#237]
-
-* Add `stampPublication`, which re-stamps one Publication's `renders` digests so a re-rendered page stops reporting `publication-drift`. `FrontmatterEdits` gains a `rendersDigests` edit to carry the new digests.
-* Add `PublicationNotFoundError`, `NotAPublicationError`, and `SyncPublicationConflictError`; all map to exit code 64.
-* The sync JSON envelope gains an optional `publication` member naming the page that was restamped. [#237][#237]
+- Add `stampPublication`, which re-stamps one Publication's `renders` digests so a re-rendered page stops reporting `publication-drift`. `FrontmatterEdits` gains a `rendersDigests` edit to carry the new digests.
+- Add `PublicationNotFoundError`, `NotAPublicationError`, and `SyncPublicationConflictError`; all map to exit code 64.
+- The sync JSON envelope gains an optional `publication` member naming the page that was restamped. [#237][#237]
 
 ### Bug Fixes
 
 - `okfit sync` now replaces a null-valued `generated` key (`generated:` alone or `generated: ~`) with the full block from `actors.agent`, instead of skipping the concept as `generated-unsupported` while `generated-missing` promised sync would create it. A tagged or anchored null (`!!null`, `&a ~`) is still skipped as unsupported. [#247][#247]
-
-* `validate` now runs the publication lints only under the `software-project` profile, so a repository using `profile = "none"` that declares its own `Publication` type no longer gets them.
-* `source-resource-missing` now treats an extglob resource such as `@(.github|docs)` as a pattern, as `surface-unmatched` does, instead of warning that the literal path does not exist.
+- `validate` now runs the publication lints only under the `software-project` profile, so a repository using `profile = "none"` that declares its own `Publication` type no longer gets them.
+- `source-resource-missing` now treats an extglob resource such as `@(.github|docs)` as a pattern, as `surface-unmatched` does, instead of warning that the literal path does not exist.
 
 ### Performance
 
@@ -2376,8 +2612,7 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 - `okfit lint [path] [--config] [--format human|json] [--skip-provenance]` runs the same engine call as `okfit validate` but drops the conformance tier from what it collects and reports: exit `1` on a lint or profile error, `0` otherwise, never `2`, and its JSON envelope's `summary.conformance_errors` is always `0`.
 - `okfit graph [path] [--config] [--format mermaid|dot|json]` renders the bundle's link graph — frontmatter path fields and body links, including dangling links — as a Mermaid flowchart (the default), GraphViz DOT, or a `GraphEnvelope` JSON document. Always exits `0`; loading never fails on content, so a bundle that fails `validate`'s conformance tier still graphs cleanly.
 - `okfit stale [path] [--config] [--format human|json]` lists every concept whose `stale_after` instant has passed as of now (honouring `OKFIT_NOW`), sorted by id, each with how many whole days past it. A report, not a check: always exits `0`, printing a `StaleEnvelope` JSON document under `--format json`. [#93][#93]
-
-* The `okfit validate --format json` envelope (and the MCP `validate_bundle` report, which reuses it) gains a `producer` field naming the package that produced the report: `okfit` from the CLI, `@okfit/mcp` from the MCP server. `okfit_version` was already that package's own version, so the two reports over one bundle legitimately differ there; `producer` labels why. [#91][#91]
+- The `okfit validate --format json` envelope (and the MCP `validate_bundle` report, which reuses it) gains a `producer` field naming the package that produced the report: `okfit` from the CLI, `@okfit/mcp` from the MCP server. `okfit_version` was already that package's own version, so the two reports over one bundle legitimately differ there; `producer` labels why. [#91][#91]
 
 ### Dependencies
 

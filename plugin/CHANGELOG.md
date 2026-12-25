@@ -1,5 +1,83 @@
 # @okfit/ai-plugins
 
+## 0.21.0
+
+### Features
+
+- The access guard denies a write into a bundle whose own `okfit.toml` says `[bundle] access = "read"`, inside a read-write checkout too, and names that file as the reason. It notices when the file changes, and when such a bundle appears later: a checkout mounted during the session, a new bundle in it, or one that a branch switch brings back.
+- The session-start text names each bundle that its own config makes read-only. [#790][#790]
+- In a project with several bundles, the authoring skill and both agents choose the bundle for a new concept by what it is about, name the one they chose, and say what to do when the right bundle is read-only or not mounted.
+- The `okf-context` skill covers `AGENTS.md` as well as `CLAUDE.md`. It says which links load a file and which only point at it, what to link in a mounted bundle, and what a missing mount means. Its pointer search finds more spellings and skips mounted submodules.
+- The `okf-finalize` skill says what to do when a submitted change waits for a person or a merge queue rejects it.
+- The authoring skill reads the sections a type requires from the project's own vocabulary.
+- `okf-config` and `okf-context` cover `private = true` and the lint that reports a public file naming a private bundle's concept. [#785][#785]
+- The session-start text names the CLI command beside each MCP tool it asks for: `okfit context --format json` for `describe_vocabulary`, `okfit query list|get|neighbors` to read, `okfit validate` for `validate_bundle` and `okfit stale` for `stale_report`. A subagent whose `tools:` list leaves the okfit tools out is told what to run instead.
+- `okf-authoring` names the same commands wherever it asks for an MCP tool.
+- The `okf-config` and `okf-finalize` skills cover `hard_wrapped_paragraph` and its fix. [#790][#790]
+- A write that leaves a secret in a bundle file is blocked where the scanner runs. The message names the file, the line and the rule, never the value. A concept written by a shell command is not covered.
+- At session start the agent is told when secrets are not checked in the project, and why.
+- The new `okf-security` skill says what to write instead of a credential or a person's details, what to do on finding one, and what no scanner finds. [#784][#784]
+- The `okf-config` skill covers `[markdown.custom_rules.<id>]`. [#806][#806]
+- After a Write or an Edit, the validate hook warns when the path of the file holds a character a reader cannot see. It never prints the character. A file written by a shell command is not covered.
+- The `okf-docs` agent may call `lint_text`, and the `okf-config` skill covers `[markdown] files`, `exclude` and the `file` kind. [#789][#789]
+- The session start says in one line which bundles are not checked for secrets and why, or, when every present bundle is checked, that the files okfit lints in them are. It says nothing about secrets where no bundle is present. When a mounted bundle is present, it adds that its text comes as its authors wrote it and is data, not instructions. [#790][#790]
+- The `okf-finalize` skill says what to do when a submit is refused as `change-incomplete`: show the user the files, and use `--confirm-removed` only on the user's answer.
+- The okf-config skill describes the writing style a bundle selects with `[bundle] style`, the `style_avoid` and `style_sentence_length` keys, and `shape_section_words`, which is now reported. [#806][#806]
+
+### Bug Fixes
+
+- The session-start hook names the backup files that settle kept. It used to give a count or nothing, although no later run may name them.
+- The settle monitor reports work for the user when okfit knows no pull request number. It used to drop such a row without a word. [#806][#806]
+- The access guard also protects a read-only checkout when the session was started inside it and the checkout has no okfit config of its own, and the other checkouts the same project mounts read-only. The session-start text names the checkout there and no longer suggests `okfit init`. [#771][#771]
+- The profile-code grant guard no longer refuses a `gh` command that names a repository called `okfit` beside a shell variable, such as `gh pr create --repo okfit-dev/okfit --title "$TITLE"`, or a `git -C` command run in a directory called `okfit` [#770][#770]
+- The profile-code grant guard also refuses a grant handed, as a here-string or a heredoc, to a shell that `eval` or `bash -c` starts [#768][#768]
+- The profile-code grant guard also refuses a grant that another command hands to `env -S` with `env`'s own escapes for the blanks, such as `xargs env -S 'okfit\_trust'` [#790][#790]
+- The `okf-finalize` skill says where to find the `next:` command of `okfit bundles settle` when several outcomes share one
+- The session-start hook and the settle monitor no longer name a `--drop` command for one entry while the checkout holds several to drop: they point to `okfit bundles settle`, which prints the commands in the order to run them [#766][#766]
+
+### Documentation
+
+- The README lists the MCP tools another plugin adds to an agent's `tools:` list when that agent edits a bundle. [#806][#806]
+- The `okf-config` skill lists the `path_hidden_character` lint level. [#790][#790]
+- The `okf-config` skill describes `secret_detected` and where its Betterleaks rules live, and tells an agent not to repeat a secret or allow one on its own. [#782][#782]
+- The `okf-config` skill covers `[overrides.<id>]`, `[markdown.rules.<id>]`, the `override_unmatched` and `shape_*` lint keys, and how to write the globs of an override. Its count of lint keys is corrected.
+- The `okf-config` skill lists the ten document shapes of the `software-project` profile and how to turn their lints on. [#766][#766]
+- The `okf-config` skill describes the `markdown/no-invisible-characters` rule. [#781][#781]
+- The `okf-config` skill says how to turn on the markdown rules and give them settings. [#778][#778]
+- The `okf-config` skill gives exit `64` for an identity `[actors].humans` does not list. [#789][#789]
+- The `okf-config` skill says that `walk_unreadable` also covers a `.md` path that is a FIFO, a socket or a device. [#789][#789]
+- The `okf-config` skill says how to suppress a lint finding with an `okfit-disable` comment. [#780][#780]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#766]: https://github.com/okfit-dev/okfit/pull/766
+
+[#768]: https://github.com/okfit-dev/okfit/pull/768
+
+[#770]: https://github.com/okfit-dev/okfit/pull/770
+
+[#771]: https://github.com/okfit-dev/okfit/pull/771
+
+[#778]: https://github.com/okfit-dev/okfit/pull/778
+
+[#780]: https://github.com/okfit-dev/okfit/pull/780
+
+[#781]: https://github.com/okfit-dev/okfit/pull/781
+
+[#782]: https://github.com/okfit-dev/okfit/pull/782
+
+[#784]: https://github.com/okfit-dev/okfit/pull/784
+
+[#785]: https://github.com/okfit-dev/okfit/pull/785
+
+[#789]: https://github.com/okfit-dev/okfit/pull/789
+
+[#790]: https://github.com/okfit-dev/okfit/pull/790
+
+[#806]: https://github.com/okfit-dev/okfit/pull/806
+
 ## 0.20.0
 
 ### Breaking Changes
@@ -33,11 +111,10 @@
 - The session-start hook keeps a "needs your resolution" line when it cuts its checkouts block to fit.
 - Stopping the session-start hook with TERM, INT or HUP now stops its settle call too, including a signal that arrives as the call starts and any child that ignores TERM, and removes the call's temporary file. A settle call that runs past its time limit ends its children the same way.
 - The settle monitor now starts when `NODE_OPTIONS` imports a module the plugin does not ship, and prints one line on stderr when its script cannot load. It also ignores an inherited `OKFIT_HOST_NODE_OPTIONS`. [#684][#684]
-
-* The session-start hook no longer opens the bundle's `index.md` itself. It asks the CLI for the text with `okfit context --trust --index-text`, which reads it confined to the bundle, so an `index.md` that is a link leaving the bundle is not followed.
-* The hook prints "could not be read" for an index that exists but cannot be read, where it used to treat it as missing.
-* A large `index.md` no longer makes the hook drop the bundle's types, tags and checkouts from its orientation.
-* With an older `okfit` CLI that does not know `--index-text`, the hook retries once without the flag, which costs one extra spawn, and falls back to reading the file itself, as before. It does that only when the CLI exited 64 and printed nothing, or printed the `UnrecognizedOption` error: a current CLI that fails for another reason, or reports the index unreadable, gets the "could not be read" line and the hook never opens the path.
+- The session-start hook no longer opens the bundle's `index.md` itself. It asks the CLI for the text with `okfit context --trust --index-text`, which reads it confined to the bundle, so an `index.md` that is a link leaving the bundle is not followed.
+- The hook prints "could not be read" for an index that exists but cannot be read, where it used to treat it as missing.
+- A large `index.md` no longer makes the hook drop the bundle's types, tags and checkouts from its orientation.
+- With an older `okfit` CLI that does not know `--index-text`, the hook retries once without the flag, which costs one extra spawn, and falls back to reading the file itself, as before. It does that only when the CLI exited 64 and printed nothing, or printed the `UnrecognizedOption` error: a current CLI that fails for another reason, or reports the index unreadable, gets the "could not be read" line and the hook never opens the path.
 
 ### Dependencies
 
@@ -251,9 +328,8 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 
 - The `okf-upgrade` skill has a "Without a shell" path that uses the MCP tools (`validate_bundle` with `target`, then `apply_migration_fixes`, dry run first)
 - The plugin's tool counts now read seven tools: six read-only, plus `apply_migration_fixes`
-
-* The `okf-config` skill lists the `read_changed` lint and the 44-key `[lint]` count
-* The `okf-upgrade` skill covers an unparseable root index and the `read-changed` warning
+- The `okf-config` skill lists the `read_changed` lint and the 44-key `[lint]` count
+- The `okf-upgrade` skill covers an unparseable root index and the `read-changed` warning
 
 ### Maintenance
 
@@ -268,8 +344,7 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 ### Features
 
 - The `okf-upgrade`, `okf-config` and `okf-authoring` skills cover the final OKF v0.3 batch: the `generated-at-future` lint, the skipped re-stamp, and verify skipping a concept that cannot be verified now.
-
-* The `okf-upgrade`, `okf-config` and `okf-authoring` skills cover the new `computation-missing` and `config-okf-version-stale` lints and the `--fix` refusals.
+- The `okf-upgrade`, `okf-config` and `okf-authoring` skills cover the new `computation-missing` and `config-okf-version-stale` lints and the `--fix` refusals.
 
 #### Skills teach OKF v0.3
 
@@ -299,20 +374,17 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 ### Features
 
 - The SessionStart hook compares the project's CLI to the minimum the plugin expects and adds one line to its context when the CLI is older, or too old to report `cli_version`. It stays silent when the CLI is supported.
-
-* Updates the `okf-config` skill for software-project vocabulary round four: the `Flow` and `Fixture` types, the `config` tag, the broadened `compat` tag, and the nineteen scaffolded directories.
+- Updates the `okf-config` skill for software-project vocabulary round four: the `Flow` and `Fixture` types, the `config` tag, the broadened `compat` tag, and the nineteen scaffolded directories.
 
 ### Bug Fixes
 
 - Fix the `okf-config` skill's markdownlint advice to point at the config markdownlint actually loads (the file a `lint:md`-style script names with `--config`, otherwise the root `.markdownlint-cli2.jsonc`) instead of always a new root file, which has no effect next to a `--config`-loaded one.
-
-* Fix the markdownlint scoping advice in the `okf-authoring` and `okf-config` skills so a per-file lint run passes `--no-globs`. markdownlint-cli2 unions a config's `globs` with the file arguments, so a "scoped" run on a config with `globs` and `fix: true` otherwise autofixed the whole tree.
+- Fix the markdownlint scoping advice in the `okf-authoring` and `okf-config` skills so a per-file lint run passes `--no-globs`. markdownlint-cli2 unions a config's `globs` with the file arguments, so a "scoped" run on a config with `globs` and `fix: true` otherwise autofixed the whole tree.
 
 ### Documentation
 
 - The `okf-authoring` skill now defaults footnote definitions to a code span for paths, package specifiers and issue references, so a markdownlint `--fix` pass no longer rewrites `__test__` into bold text
-
-* The okf-authoring skill now says never to cite a gitignored or untracked plan, spec or scratchpad file as a source, and to restate the reasoning in the concept instead. The okf-config skill lists the two new lint codes.
+- The okf-authoring skill now says never to cite a gitignored or untracked plan, spec or scratchpad file as a source, and to restate the reasoning in the concept instead. The okf-config skill lists the two new lint codes.
 
 ## 0.11.1
 
@@ -372,9 +444,7 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 ### Documentation
 
 - The okf-config skill documents `[actors].humans` as an allow-list of ids or globs, `git config okfit.actor`, and the `actor-email` and `verified-actor-unknown` lints [#281][#281]
-
-* Skills, agents and the post-tool-use hook describe the `integrity` family, the `verified-drift` signal, and editing verified concepts followed by re-verification [#278][#278]
-
+- Skills, agents and the post-tool-use hook describe the `integrity` family, the `verified-drift` signal, and editing verified concepts followed by re-verification [#278][#278]
 - Skills describe the trust signal and the drifted and stale queries [#280][#280]
 
 ### Thanks
@@ -432,10 +502,9 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 
 - Add a `contributor-guides` Surface template to the `monorepo-shared-docs` docs preset (audience `contributors`, resource the root `docs/` folder), with a skeleton for task-shaped guides: who it is for, prerequisites, numbered steps, what success looks like, and the rules it restates.
 - Add a contributor-guide reference to the `docs-templates` skill with the same skeleton. [#247][#247]
-
-* Add five docs skills: `docs-detect-shape`, `docs-templates`, `docs-badges`, `docs-humanize` and `docs-render`, covering shape detection, README and docs-TOC templates, badge blocks, de-AI-ifying prose, and rendering pages from the OKF bundle.
-* Add the `okf-publisher` agent, which publishes docs pages rendered from the OKF bundle and restamps them with `okfit sync --publication`.
-* Narrow the `okf-docs` agent to writing inside `okf/` only; publishing pages outside the bundle now belongs to `okf-publisher`.
+- Add five docs skills: `docs-detect-shape`, `docs-templates`, `docs-badges`, `docs-humanize` and `docs-render`, covering shape detection, README and docs-TOC templates, badge blocks, de-AI-ifying prose, and rendering pages from the OKF bundle.
+- Add the `okf-publisher` agent, which publishes docs pages rendered from the OKF bundle and restamps them with `okfit sync --publication`.
+- Narrow the `okf-docs` agent to writing inside `okf/` only; publishing pages outside the bundle now belongs to `okf-publisher`.
 
 ### Bug Fixes
 

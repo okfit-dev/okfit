@@ -1,5 +1,163 @@
 # @okfit/cli
 
+## 0.26.0
+
+### Breaking Changes
+
+- Every command that reads a config stops looking for it at the root of the git repository it runs in. A config above the repository, such as `~/okfit.toml`, is no longer used from inside it, and a command run in a mounted checkout with no config no longer takes the config of the project around it. Outside a repository nothing changes. Migrate a config shared by several repositories to `$XDG_CONFIG_HOME/okfit/config.toml`, or name it with `--config`.
+- `okfit init` in a repository that lies inside another project no longer prints the note that the new config shadows that project's, because it does not.
+- A config that already has a top-level `markdown` or `overrides` key of the wrong shape (`markdown = "x"`) no longer loads, and every command that reads it reports a malformed config. It was an unknown key with a warning. Correct the key or rename it.
+- The package exports `CLI_VERSION` alone, beside `main` at `@okfit/cli/main`. The command tree, the text renderers and the usage errors are internal: the interface is the command line, and the programs behind it and the schemas of its JSON output are in `@okfit/engine`. [#806][#806]
+- A command that refuses a write now exits `64` instead of `3`; `3` is left for a file, the config or git that could not be read or written. This changes `okfit init` over a link or over an existing file, every refusal of `okfit verify` and `verify --revoke` (an alias, an unknown or changed concept, an identity `[actors].humans` does not list, an unknown status, a `generated.at` that is too late, nothing to revoke, frontmatter it cannot edit), and `okfit sync --publication` over a link or a malformed `x-okfit-renders` list. A `verify` over several bundles exits `64` when one of them refuses you. The messages are unchanged; a script that tests for `3` on these must test for `64`. [#789][#789]
+- `okfit bundles submit` refuses to update a marked pull request, as `change-incomplete` with exit `64`, when the checkout lacks a part of what the pull request changes. It lists the files and prints a command to put them back and one to let them go.
+
+### Features
+
+- `sync`, `verify`, `verify --revoke`, `validate --fix`, `lint --fix`, `mv`, `new` and `init` refuse a mounted bundle whose own `okfit.toml` says `[bundle] access = "read"`, though the project mounts it read-write. `bundles submit` does not carry changes to it. The repository that holds the bundle is not stopped.
+- A project cannot get round that by declaring a directory inside the bundle, or by a link or another letter case. From a bundle it declares around a read-only one, a command that would write a file of the inner bundle is refused and `bundles submit` leaves the change in place.
+- The refusal and the `skipped bundle` note name the bundle's own `okfit.toml` when it made the bundle read-only, beside the checkout when both did.
+- `okfit context` says what made each listed bundle read-only: `read_only_by` in JSON and a `read-only by:` line in text.
+- With `@betterleaks/sdk` installed in your project, `okfit validate` and `okfit lint` report secrets in a bundle with `secret-detected`, an `error` by default, so a bundle that holds one now exits `1`. The rules are your `.config/betterleaks.toml` or `betterleaks.toml`, else Betterleaks's built-in ones.
+- `secrets: not checked (<reason>)` on stderr says when a bundle was not checked, as when the SDK is not installed, or on macOS, where Betterleaks has no build yet. `--require-secrets` makes that exit `1`, for CI. [#782][#782]
+- `okfit context` says why a check cannot run: the text prints `check <id>: unavailable (<reason>)`, and the JSON entry in `checks` carries `reason`. No built-in check is unavailable today.
+- The `source` of a finding, a check and a code in JSON output is documented as an open string. Its values today are `core.conformance`, `core.lint`, `profile`, `migrate` and `markdown`, and a script that reads the output must accept one it does not know. [#766][#766]
+- `okfit init` run inside a declared checkout says so on stderr, naming the checkout and the config that declares it, as the other commands do. [#770][#770]
+- `okfit context` says when the project lies inside a checkout that another project declares: the `enclosing_checkout` key in JSON and an `inside checkout:` line in text, with the checkout's name, its access and the config that declares it. The JSON also lists every checkout that project mounts read-only.
+- `okfit init` refuses (exit 64) inside a checkout that another project mounts read-only and that has no config yet. Pass `--root <dir>` to initialise it anyway. [#771][#771]
+- `okfit lint --fix` applies the safe fixes of what it finds and reports what remains, with the exit code of what remains. `--dry-run` prints the plan and writes nothing. `--code` keeps to one code or to a namespace such as `markdown`.
+- Over several bundles it fixes every writable one and says which it skipped. A verified concept that a fix changes is named, since a person has to verify it again. [#785][#785]
+- `okfit lint` reports hard-wrapped paragraphs once `hard_wrapped_paragraph` is set in `[lint]`, in bundles and in the files of `[markdown] files`, and `--fix` joins the lines of those that have a safe fix. A verified concept whose lines are joined reads as changed until it is verified again. [#790][#790]
+- `okfit validate` and `okfit lint` warn about invisible characters in a Markdown file with `markdown/no-invisible-characters`. A bundle that holds one gets a new warning; set `[lint.markdown] no_invisible_characters` to change its level. An `okfit-disable-file markdown/*` comment in a bundle that sets no Markdown levels can now draw `suppression-unused`, because one rule of the family is on. [#781][#781]
+- `okfit sync --staged` looks for secrets in the staged Markdown files before it writes anything. One at `error` exits `1` with nothing stamped, so a pre-commit hook that runs it stops the commit. It needs `@betterleaks/sdk`; without it the run says secrets were not checked and goes on. [#784][#784]
+- okfit runs markdownlint's 53 rules over every Markdown file of a bundle: concepts, `index.md`, `log.md` and the rest. Every rule is off until you set one in `[lint.markdown]`, such as `line_length = "warn"`, or all of them with `default = "warn"`. A finding has the code `markdown/<rule>`.
+- `[markdown.rules.<rule>]` holds a rule's settings under markdownlint's own names, and `[overrides.<id>]` changes levels and settings for some of the files.
+- markdownlint's comments, such as `<!-- markdownlint-disable-next-line MD013 -->`, are honoured. okfit reads no markdownlint config file.
+- `okfit context` lists the check, as `check markdown: disabled-by-config` while every rule is off. [#778][#778]
+- `okfit markdown import <path>` prints the `okfit.toml` tables that lint Markdown as a markdownlint or `markdownlint-cli2` options file does. A setting okfit has no equivalent of is named in a comment. It writes nothing, and never runs a `.cjs` or `.mjs` config.
+- `okfit lint`, `validate` and `context` cover the project's own markdown rules (`[markdown.custom_rules.<id>]`). `okfit trust` shows their module and pins it beside the profiles, and each entry of its JSON `profiles` has a `kind`. [#806][#806]
+- `okfit mv` rewrites references to the moved concept in the project's other writable bundles, and lists each one it left with the reason. Bundles that are not mounted get one note on stderr. Output for a project with one bundle is unchanged.
+- A `[profiles] allow_code = true` in a user-level or system config is reported as `config-misplaced-key` on that file when a project config overrides it. Until now `okfit validate` said nothing. The setting still grants nothing there: put it in the project's `okfit.toml` or `okfit.local.toml`. This holds with `--config` too. [#774][#774]
+- `okfit validate <file>` and `okfit lint <file>` report `path-hidden-character` when the path of a named file holds such a name. [#790][#790]
+- `okfit validate` and `okfit lint` warn when a public `CLAUDE.md`, `AGENTS.md` or `README.md` names a concept of a bundle the config marks `private = true`, without repeating what it named. `okfit bundles` and `okfit context` show which checkouts and bundles are private. [#785][#785]
+- `okfit validate` reports `profile-unloadable` when a profile's code module changed while it was loading, and `okfit context` gives `changed-while-loading` as the reason the code is held. [#790][#790]
+- `okfit lint` also judges the Markdown files outside every bundle that `[markdown] files` in the project's config names, by the `markdown/*` rules. `--fix` fixes them, confined to the project root. A path or a glob of such files works as a target. Without the key every report is unchanged.
+- `--require-secrets` with only such files in the run is a usage error, since they are not checked for secrets. [#789][#789]
+- `okfit context` says what is checked in the project and what is not: a `security:` block in its text and a `security` object, the last key, in its JSON. Each bundle has its own line, with whether it is checked for secrets and why not. Every other key is as it was. [#790][#790]
+- `okfit context` shows the sections a type's concepts hold: a `shape:` line under each type that declares a shape, and `types[].shape` with `--format json`
+- `okfit new` starts a concept with the headings its type's shape requires, each left empty. Under `software-project` a new `Decision` holds Context, Decision, Alternatives rejected and Consequences. [#785][#785]
+- A comment in a file suppresses a lint finding there: `<!-- okfit-disable-next-line broken-links -- why -->`, `okfit-disable` up to `okfit-enable`, or `okfit-disable-file`. Name one or more codes, or a namespace such as `markdown/*`. Conformance errors cannot be suppressed.
+- `suppression-unused` reports a code in such a comment that suppressed nothing, and `suppression-invalid` a comment with no code or with one that cannot be suppressed. Both default to `warn`, set by `suppression_unused` and `suppression_invalid` in `[lint]`. [#780][#780]
+- `okfit validate` in a repository that has no bundle and declares none says so and exits `0`, where it failed with exit `3`, so one CI job can run it everywhere. `--format json` prints a report with `bundles: []`. A declared bundle that is missing still fails, and so does a run that names a target, `--bundle`, `--document` or `--fix`. [#806][#806]
+- `okfit sync --publication` restamps a render source written `name:path` in another mounted bundle. A source that is not mounted keeps its digest and gets a note on stderr. An undeclared, missing or non-concept source is exit `64`.
+- `okfit bundles settle <checkout> --restore <topic>` puts back what the pull request changes and the files lack. It keeps every edit already there.
+- `okfit bundles submit --confirm-removed` lets the listed changes leave the pull request. The outcome names every such file, as `removed` in JSON.
+- `okfit bundles settle` finishes a checkout move an earlier run was stopped in, and lists the files whose edits it put back, as `put_back` in JSON. [#806][#806]
+- Every command that resolves the bundle set, whether it reads or writes, prints one note on stderr when the project root lies inside a checkout that another config declares: that config's `access` does not apply there. Output on stdout and exit codes are unchanged.
+- `okfit lint` and `okfit validate` report `style-sentence-length` and `style-avoid` in a bundle that selects a writing style with `[bundle] style`, for example `plain` of the software-project profile.
+- `okfit context` prints what the selected style asks for, as a `style:` block and as `style` in JSON.
+- `shape-section-words` is reported for a section with fewer words than its shape's `min_words`. [#806][#806]
+- `okfit bundles submit --title` also renames the pull request it updates, with `title_kept` in JSON when GitHub did not confirm it
+- An update that left the checkout as it is has a `remediation` in JSON: the settle that finishes the move, or, after a resolved conflict, that the submitted edits stay working changes until the pull request is merged
+- `okfit bundles submit` names the commits when a marked pull request has nothing to push because its change was committed by hand, and how to take them back as edits
+- `okfit bundles submit` names `okfit bundles settle <checkout> --drop <topic>` as the user's call when a marked pull request has nothing to push
+- `okfit bundles settle` prints the topic a backup belongs to
+- `okfit bundles submit` lists the generated files its settle step replaced (`settled.overwritten_generated`)
+
+### Bug Fixes
+
+- A bundle that is `invalid` because its own config cannot be read is listed as `read`, since that file may make it read-only.
+- A `[bundles.<name>]` table whose bundle has an `okfit.toml` that cannot be read, or that is a directory or a FIFO, makes that bundle `invalid`. It no longer fails the whole set. [#790][#790]
+- `okfit validate` and `okfit lint` report a `[lint.<namespace>]` table, or a key in one, that sets nothing: a misspelt code, or the table of a profile the bundle does not use. They also report the unknown keys of a config that only mounts bundles and has none of its own. Both were silent.
+- The unknown keys of a config with no bundle of its own are a finding of the bundle set, so `validate`, `lint`, `stale`, `sync`, `graph`, `query list` and `context` print them under `project` when they run over the set. `sync` and `stale` count them in their exit code, as `validate` and `lint` do. A command that names one bundle with `--bundle` prints none.
+- These are `config-unknown-key` warnings, so new ones can appear for a config that did not change. `[lint] config_unknown_key` sets their level. A project with `config_unknown_key = "error"` can start to fail on a typo that was silent, and `okfit bundles submit` can refuse an edit of a knowledge repository whose config is so set. [#766][#766]
+- `okfit mv` refuses to run over an edit made since it read the file. It looks at the destination again just before the rename, and refuses or stops when it finds a file there.
+- When a write fails part way, `okfit mv` names the files already written. [#766][#766]
+- A FIFO, a socket or a device where okfit reads a file no longer hangs a command. At a `.md` path of a bundle it is the finding `walk-unreadable`; at the config file, or at an index `okfit sync` would write, the command ends with exit `3` and names the file. [#789][#789]
+- The `verify` and `stale --verify` pickers skip a concept that changed or was removed since they showed it, verify the others and exit `0`.
+- `okfit verify <id>` refuses, with exit `3`, a concept that changed while its prompt was on screen.
+- `verify --all` and `--type` skip a concept that is edited while they run instead of overwriting the edit.
+- `okfit validate` no longer reports a Publication's `name:path` render source as a `publication-orphan` error. The reference lints report it, as a warning by default, so `validate` can exit `0` where it failed before. In a bundle that declares no references, `reference_undeclared` in `[lint]` sets the severity. [#766][#766]
+- `okfit mv` makes the destination's directories one at a time, each confined to the bundle. [#766][#766]
+- An unknown word with a single dash, such as `-verbose`, is a usage error. It printed the version, because it holds a `v`.
+- `--format json` output writes bidi, zero-width and other invisible characters as `\uXXXX` escapes in every command. Only `okfit trust` and `okfit untrust` did before. The parsed value is the same [#768][#768]
+- Front matter with misplaced YAML, such as a first line indented further than the lines after it, is reported as `frontmatter-unparseable`. The indented line was dropped without a word before, so an indented `type` was reported as missing [#790][#790]
+- A failing command whose output is over 64 KB prints all of it to a pipe on macOS and Windows. `okfit lint --format json | jq` got a report cut off in the middle, because the process ended before the pipe had taken the rest. Exit codes are unchanged, and a reader that stops early (`| head -1`) ends the command quietly. [#790][#790]
+- `okfit lint --bundle <name>` and `okfit validate --bundle <name>` give the same answer beside a bundle that cannot be read: to validate, both load the named bundle and the ones its references point into
+- With `--bundle` and targets, both load another bundle only to say which one holds a target the named bundle does not, and pass over one that cannot be read
+- `okfit lint` no longer reads each bundle twice to validate it
+- `okfit graph` lists a repeated link between two bundles once
+- `okfit query list` accepts `--type` and `--tag` names declared by different bundles of the run [#766][#766]
+- `okfit bundles settle` no longer reports its own repair as someone else's commit after a push whose answer was lost, and it reports a failed check that only classic branch protection requires. [#789][#789]
+- `okfit bundles settle` prints a `next:` command once per checkout when several outcomes share it, and one `--drop` command, before the others, for all invalid or untrusted entries and commits left behind by earlier updates, which settle only lets go together. The `next:` command of an update okfit could not finish names them too, since its entry cannot be dropped while one of them stays
+- The `unresolved-conflict` and `unsettled` refusals of `okfit bundles submit` say what to do once [#766][#766]
+- `okfit bundles settle --drop` also takes the topic of a commit left behind by an earlier update, and says when a dropped change could not be saved (`unsaved` in JSON) or was read from a commit okfit did not make (`from`)
+- `okfit bundles settle` says that a backup left behind may hold edits that are not in the checkout, also when nothing is in flight
+- A settle that refuses to move a checkout names, on stderr, the commits it would lose and how to go on
+- `okfit bundles submit` names a conflict path it stopped waiting for because it leads out of the checkout (`settled.outside` in JSON) [#766][#766]
+- The `in-merge-queue` hint of `okfit bundles submit` says to submit again once the pull request leaves the queue, not once it merges [#766][#766]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effect/platform-node | dependency | updated | 4.2.1 | 4.2.2 |
+| @effected/cli-kit | dependency | updated | 0.42.3 | 0.44.1 |
+| @effected/config-file | dependency | updated | 0.43.2 | 0.46.0 |
+| @effected/files | dependency | updated | 0.15.1 | 0.17.0 |
+| @effected/git | dependency | updated | 0.49.4 | 0.50.1 |
+| @effected/glob | dependency | updated | 0.27.1 | 0.27.2 |
+| @effected/markdown | dependency | updated | 0.43.0 | 0.45.0 |
+| @effected/schemastore | dependency | updated | 0.38.2 | 0.38.4 |
+| @effected/toml | dependency | updated | 0.24.0 | 0.25.0 |
+| @effected/walker | dependency | updated | 0.38.1 | 0.40.0 |
+| @effected/yaml | dependency | updated | 0.34.2 | 0.35.0 |
+| @okfit/core | dependency | updated | 0.21.0 | 0.22.0 |
+| @okfit/engine | dependency | updated | 0.32.0 | 0.33.0 |
+| @okfit/profiles | dependency | updated | 0.18.0 | 0.19.0 |
+| effect | dependency | updated | 4.2.1 | 4.2.2 |
+| @effected/markdown-lint | dependency | added | — | 0.5.9 |
+
+[#768][#768]
+
+### Maintenance
+
+- Runs on Effect 4.2.2. `--help` shows a flag's default value, such as `(default: "human")` for `--format`. [#785][#785]
+- The repository moved to `okfit-dev/okfit`: the `repository`, `homepage` and `bugs` links in `package.json` now point at the new home [#761][#761]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#761]: https://github.com/okfit-dev/okfit/pull/761
+
+[#766]: https://github.com/okfit-dev/okfit/pull/766
+
+[#768]: https://github.com/okfit-dev/okfit/pull/768
+
+[#770]: https://github.com/okfit-dev/okfit/pull/770
+
+[#771]: https://github.com/okfit-dev/okfit/pull/771
+
+[#774]: https://github.com/okfit-dev/okfit/pull/774
+
+[#778]: https://github.com/okfit-dev/okfit/pull/778
+
+[#780]: https://github.com/okfit-dev/okfit/pull/780
+
+[#781]: https://github.com/okfit-dev/okfit/pull/781
+
+[#782]: https://github.com/okfit-dev/okfit/pull/782
+
+[#784]: https://github.com/okfit-dev/okfit/pull/784
+
+[#785]: https://github.com/okfit-dev/okfit/pull/785
+
+[#789]: https://github.com/okfit-dev/okfit/pull/789
+
+[#790]: https://github.com/okfit-dev/okfit/pull/790
+
+[#806]: https://github.com/okfit-dev/okfit/pull/806
+
 ## 0.25.0
 
 ### Breaking Changes
@@ -73,8 +231,7 @@ allow_code = true
 - `okfit init` creates the directories the profile's layout names and writes `project.md` through the `Project` scaffold.
 - `okfit context` and its JSON show where the profile came from (`profile_source`: origin, path, contract, code state, `held`, `grant`), the profile's codes and core's (`codes`), and each type's origin and scaffold, with a `scaffold:` line per type in the human output.
 - A profile's own findings count in the JSON `summary` by severity: errors in `profile_errors`, warnings and info in `lint_warnings` and `lint_info`. [#691][#691]
-
-* Every file okfit reads or writes under a bundle is now confined to the bundle root, so a symbolic link cannot lead a read or a write outside it. A file the CLI refuses because of a link is a skip with a reason (`symlinked` or `symlink-escape`), and is never written through the link.
+- Every file okfit reads or writes under a bundle is now confined to the bundle root, so a symbolic link cannot lead a read or a write outside it. A file the CLI refuses because of a link is a skip with a reason (`symlinked` or `symlink-escape`), and is never written through the link.
 
 #### Link refusals in `sync`, `verify` and `mv`
 
@@ -98,11 +255,9 @@ allow_code = true
 - A dry-run `okfit sync` says `would write <id>` and `would migrate <id>` on its per-file lines, where it said `wrote` and `migrated`.
 - A refusal whose message quotes a value taken from an argument or a file name now prints on one line, and `TargetResolutionError` no longer prints its class name.
 - A link loop, or a dangling link whose text leads back to itself, at a path `okfit verify`, `okfit sync --publication` or `okfit mv` checks is refused as a link that leaves the bundle, where the check used to fail with the loop's error. `okfit init` refuses one above a file it would write, where it used to let it pass.
-
-* A check that fails the same way for every document (git unreachable, a held `index.lock`) is printed once, on the first document, with `(and N more documents)`, instead of once per document. The fold happens after `okfit validate` narrows the report to the documents you asked about, so a run on one document still shows it the failure.
-* With `--format json`, the `diagnostics` array is shorter for such a failure: the folded entry stands for every document, its `message` ends `(and N more documents)`, and the summary counts follow the folded list.
-* The check run by `okfit init` after it scaffolds a bundle folds the same way. It was the one reporting path that printed them unfolded. [#687][#687]
-
+- A check that fails the same way for every document (git unreachable, a held `index.lock`) is printed once, on the first document, with `(and N more documents)`, instead of once per document. The fold happens after `okfit validate` narrows the report to the documents you asked about, so a run on one document still shows it the failure.
+- With `--format json`, the `diagnostics` array is shorter for such a failure: the folded entry stands for every document, its `message` ends `(and N more documents)`, and the summary counts follow the folded list.
+- The check run by `okfit init` after it scaffolds a bundle folds the same way. It was the one reporting path that printed them unfolded. [#687][#687]
 - `okfit init` names the bundle in its checkout-boundary refusals the way the other commands do: its directory's name without line breaks, control characters, bidi controls or TAG characters. The name it shows is one that `--bundle` reaches. [#684][#684]
 
 ### Dependencies
@@ -661,8 +816,7 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 #### Exit 64
 
 - The usage-error exit (64) now also covers: an unknown `--bundle` (the message lists the declared bundles); a write (`sync` naming it, `verify`, `mv`, `validate --fix`) that names a read-only bundle or a file in one, refused before anything changes; a bundle set that cannot exist, naming the clashing declarations (two bundles with one name or directory, or one bundle inside another); `--bundle` disagreeing with a target that lies in another bundle; and a command that acts on one bundle (`validate --fix`, `--document`, `stale --verify`, batch `verify`, the interactive picker, `query browse`, `sync --publication`) when several are present and `--bundle` was not given.
-
-* Part of [#443][#443]; delivers [#447][#447].
+- Part of [#443][#443]; delivers [#447][#447].
 
 #### okfit bundles
 
@@ -733,19 +887,16 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 - Every `okfit verify` skip line names a next step (#517)
 - The future-stamp advice says to run `okfit sync`, which re-stamps it to now (commit any edits to it first) (#515)
 - The `not tracked by git` and `has uncommitted changes` skip lines of `okfit sync` name a next step
-
-* `okfit query get` prints `staleness:` in place of `stale:`, and `okfit query list` marks a malformed `stale_after` with `,malformed-stale_after`, so a malformed value no longer reads as fresh (#464)
-* `okfit validate --fix` refuses a fix that would write outside the bundle or over a file that changed since it was planned, and names the files already written when a write fails part-way
-
+- `okfit query get` prints `staleness:` in place of `stale:`, and `okfit query list` marks a malformed `stale_after` with `,malformed-stale_after`, so a malformed value no longer reads as fresh (#464)
+- `okfit validate --fix` refuses a fix that would write outside the bundle or over a file that changed since it was planned, and names the files already written when a write fails part-way
 - `okfit sync` explains a skipped `index.md` that cannot be parsed (`index-unparseable`) and one that changed while it was read (`changed-during-read`), each with the next step
 - `okfit verify` batch output explains a file skipped because it changed while the bundle was read
 - `okfit sync --publication` says a Publication or render source changed while it was read, with no list hint, instead of reporting it missing
 - `okfit mv` explains that it refused because files changed during the load, and that nothing was moved
 - `okfit query get`, `query neighbors` and `okfit verify <id>` say a concept "changed while it was read; try again" instead of reporting it missing
-
-* `--format` on `validate`, `context`, `lint`, `stale`, `mv`, `sync`, `verify` and `query list`, `get` and `neighbors` is now a scoped global setting. Its values and defaults are unchanged, and it now appears under GLOBAL FLAGS in those commands' help.
-* A usage error caught while parsing arguments under `--format json` prints the same JSON envelope with exit code 64, rendered through `@effected/cli-kit`.
-* `--format json` on a command that has no `--format` flag, such as `okfit init` or the bare `okfit query` group, no longer prints a JSON envelope. `okfit graph` keeps its own `--format`.
+- `--format` on `validate`, `context`, `lint`, `stale`, `mv`, `sync`, `verify` and `query list`, `get` and `neighbors` is now a scoped global setting. Its values and defaults are unchanged, and it now appears under GLOBAL FLAGS in those commands' help.
+- A usage error caught while parsing arguments under `--format json` prints the same JSON envelope with exit code 64, rendered through `@effected/cli-kit`.
+- `--format json` on a command that has no `--format` flag, such as `okfit init` or the bare `okfit query` group, no longer prints a JSON envelope. `okfit graph` keeps its own `--format`.
 
 ### Tests
 
@@ -773,19 +924,19 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 
 - Trust tiers, `--unverified` and the `verify` skip rule now follow OKF 0.3 §5.3. Only verification events dated at or after a concept's last change count, so concepts you changed after verifying them now report a lower tier, show up under `--unverified`, and are picked up again by `okfit verify --all`, `--type` and the batch commands. `okfit verify --at <time>` earlier than the concept's `generated.at` is refused with exit code 3. Re-run `okfit verify` on concepts that now warn.
 
-* okfit's own frontmatter keys now carry the `x-okfit-` prefix: `integrity` is `x-okfit-integrity`, and the built-in `software-project` profile fields are prefixed the same way.
+- okfit's own frontmatter keys now carry the `x-okfit-` prefix: `integrity` is `x-okfit-integrity`, and the built-in `software-project` profile fields are prefixed the same way.
 
-* `okfit sync` moves an old bundle: it renames the old keys in place and reports the concepts as migrated. A concept it cannot stamp is still renamed and listed as skipped with a note that its keys were renamed. Two new skip reasons are printed: a concept with both spellings of a key, and a key that cannot be renamed in place (flow style, an alias or a `<<` merge in the old integrity block, a duplicated key or an explicit `?` key).
+- `okfit sync` moves an old bundle: it renames the old keys in place and reports the concepts as migrated. A concept it cannot stamp is still renamed and listed as skipped with a note that its keys were renamed. Two new skip reasons are printed: a concept with both spellings of a key, and a key that cannot be renamed in place (flow style, an alias or a `<<` merge in the old integrity block, a duplicated key or an explicit `?` key).
 
-* `okfit verify` and `okfit validate … --fix` refuse a concept that still carries the old `integrity` block and say to run `okfit sync` first.
+- `okfit verify` and `okfit validate … --fix` refuse a concept that still carries the old `integrity` block and say to run `okfit sync` first.
 
-* Until a plain `okfit sync` runs, okfit does not see the old block: earlier verifications report as no longer current (`verified-drift`), and a `software-project` bundle reports `required-key-missing` for the prefixed fields. Renaming a profile key changes the content digest, so a verified concept that carries one needs `okfit verify` again.
+- Until a plain `okfit sync` runs, okfit does not see the old block: earlier verifications report as no longer current (`verified-drift`), and a `software-project` bundle reports `required-key-missing` for the prefixed fields. Renaming a profile key changes the content digest, so a verified concept that carries one needs `okfit verify` again.
 
-* The pre-commit hook's `sync --staged` migrates only the concepts being committed, so run a plain `okfit sync` once per bundle. On `--staged`, a rename that is the only write to a concept restages the whole file, so the first commit that touches an unmigrated concept also commits any unstaged edits to it; run a plain `okfit sync` and commit the key move on its own before other work.
+- The pre-commit hook's `sync --staged` migrates only the concepts being committed, so run a plain `okfit sync` once per bundle. On `--staged`, a rename that is the only write to a concept restages the whole file, so the first commit that touches an unmigrated concept also commits any unstaged edits to it; run a plain `okfit sync` and commit the key move on its own before other work.
 
-* A project config that names a built-in field by its bare name, in a `[types.<T>.fields.<k>]` table or in that type's `required` list, keeps `<k>` unrenamed for that type. Update the config by hand, then run `okfit sync` to rename the key.
+- A project config that names a built-in field by its bare name, in a `[types.<T>.fields.<k>]` table or in that type's `required` list, keeps `<k>` unrenamed for that type. Update the config by hand, then run `okfit sync` to rename the key.
 
-* The derived `integrity: current|drifted|none` signal keeps its name.
+- The derived `integrity: current|drifted|none` signal keeps its name.
 
 ### Features
 
@@ -794,22 +945,19 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 - `okfit verify` prints a `skipped` line for each concept a batch or id list skips because its `generated.at` is later than the verification time.
 - The `okfit verify` and `okfit stale --verify` pickers print one `left out` line naming the concepts they leave out, and "nothing to verify now" when that leaves nothing.
 - `okfit sync` prints the re-stamp it skipped, and why.
-
-* Under `--format json`, a flag the parser rejects prints one JSON error envelope on stdout with `exit_code` 64. Help still goes to stderr, and stdout stays empty without `--format json`.
-* `okfit validate --target 0.3 --fix` now covers root-relative links in every Markdown file of the bundle. It lists one refusal line per cause when it holds the version change back: a link that still resolves only from the bundle root, an Attested Computation that would lose its computation, or a Markdown file that cannot be read.
-* A malformed config error names the failing key and the reason.
-
+- Under `--format json`, a flag the parser rejects prints one JSON error envelope on stdout with `exit_code` 64. Help still goes to stderr, and stdout stays empty without `--format json`.
+- `okfit validate --target 0.3 --fix` now covers root-relative links in every Markdown file of the bundle. It lists one refusal line per cause when it holds the version change back: a link that still resolves only from the bundle root, an Attested Computation that would lose its computation, or a Markdown file that cannot be read.
+- A malformed config error names the failing key and the reason.
 - `okfit verify --at` with a time more than 5 minutes later than now is a usage error (exit `64`), also under `--dry-run`. It is refused before a picker opens or anything is written.
 - A `skipped` line for a concept that is not current or has an unknown status now names what to do next.
 - The pickers print one `left out` line per concept, with the next step, instead of one line listing them all.
 - `okfit verify` with several targets skips a concept with an unknown status and verifies the rest. It used to fail the whole list.
 - `okfit validate --target 0.3 --fix` prints one line per changed file naming its fixes, also under `--dry-run`.
 - New export `notCurrentReason`.
-
-* `okfit validate` and `okfit lint` report `resource-outside-project`; JSON envelopes may carry `okf_version: null`.
-* `okfit query list` accepts `--status unknown` and `--current`; `okfit query get` shows the replacement of a deprecated concept and its `raw_status`.
-* `okfit stale` lists unreadable `stale_after` values, and `--verify` never offers one.
-* `okfit init` writes the bundle `title` and `description`, and `--version` reports `okf 0.3`.
+- `okfit validate` and `okfit lint` report `resource-outside-project`; JSON envelopes may carry `okf_version: null`.
+- `okfit query list` accepts `--status unknown` and `--current`; `okfit query get` shows the replacement of a deprecated concept and its `raw_status`.
+- `okfit stale` lists unreadable `stale_after` values, and `--verify` never offers one.
+- `okfit init` writes the bundle `title` and `description`, and `--version` reports `okf 0.3`.
 
 #### `okfit validate --target 0.3`
 
@@ -831,25 +979,20 @@ okfit validate --target 0.3 --fix --only root-relative-path okf/notes/a.md
 - Findings never change the exit code. The human output adds a line such as `OKF 0.3: 4 finding(s), 3 fixable with --fix`, and migration findings are left out of the error, warning and info counts.
 - Every edit is planned before any file is written, so a failure while planning writes nothing. A fix that cannot be applied safely is refused on its own, listed with its reason, and the other fixes still apply; a root index whose frontmatter does not parse gets its version fix refused this way. `Integrity drifted` lists each edited concept whose okfit verification integrity was current before the edit, and each edited concept whose recorded body digest could not be re-recorded; re-verify them with `okfit verify`.
 - With `--format json`, the report gains `target`, `fixes` and a `fix` field on fixable diagnostics, and `summary.migration_findings` is a new always-present count (`0` without a target).
-
-* `okfit validate` and `okfit lint` report the new `verified-before-change` lint, which names the verifier, the verification time and the later change.
-* The `verify` confirm prompt explains a verification made before the last change.
-* Help text for `--all`, `--type`, `--at` and `--unverified` describes the current-verification rule.
+- `okfit validate` and `okfit lint` report the new `verified-before-change` lint, which names the verifier, the verification time and the later change.
+- The `verify` confirm prompt explains a verification made before the last change.
+- Help text for `--all`, `--type`, `--at` and `--unverified` describes the current-verification rule.
 
 ### Bug Fixes
 
 - A malformed config error lists every bad key, not only the first.
 - The stale-version warning names the config file.
-
-* `okfit mv` keeps a UTF-8 byte-order mark. It also re-records a body digest that matched before the move, so the next `okfit sync` keeps `generated.at`.
-* The `okfit mv` help text and drift line no longer say that every rewritten file needs a human to re-verify it.
-
+- `okfit mv` keeps a UTF-8 byte-order mark. It also re-records a body digest that matched before the move, so the next `okfit sync` keeps `generated.at`.
+- The `okfit mv` help text and drift line no longer say that every rewritten file needs a human to re-verify it.
 - `okfit verify` refuses a concept with an out-of-vocabulary status (exit 3) unless `--stable` or `--draft` is passed, and refuses before the re-verify prompt.
 - `okfit mv` works on a bundle that has non-concept markdown such as a `README.md`.
 - The `okfit stale` stderr summary appends `, K malformed` when any `stale_after` value is unreadable; `staleSummary` takes an optional fourth argument for it.
-
-* `okfit init` no longer writes root `title` and `description` into a bundle that declares OKF 0.2 or earlier (#468).
-
+- `okfit init` no longer writes root `title` and `description` into a bundle that declares OKF 0.2 or earlier (#468).
 - `verify --at` accepts a date (`YYYY-MM-DD`, read as midnight UTC) as well as a timestamp with an explicit offset, and its help text says so.
 - `validate` and `lint` no longer exit 2 for a bundle that holds a README, which is now skipped with a warning. A bundle whose only errors were `family-invalid` on spec-defined values now exits 0.
 - `query --format json` may report a `status` of `unknown` for a concept whose status is outside the known vocabulary.
@@ -894,16 +1037,13 @@ okfit validate --target 0.3 --fix --only root-relative-path okf/notes/a.md
 ### Features
 
 - `okfit context --format json` now carries `cli_version`, the running `@okfit/cli` version, so the agent plugin can tell when a project resolves a CLI older than the plugin expects.
-
-* Add `okfit query browse`, an interactive read-only browser over the bundle, and open it from bare `okfit query` on a terminal. Concepts are grouped by type and filterable by type and tag, with a Detail tab (trust fields, verified entries, scrollable body) and a Neighbours tab where Enter follows a link. Esc or `q` exits 0; a run that is not interactive exits 64 with a hint to use `okfit query list`, `get` or `neighbors`.
-
+- Add `okfit query browse`, an interactive read-only browser over the bundle, and open it from bare `okfit query` on a terminal. Concepts are grouped by type and filterable by type and tag, with a Detail tab (trust fields, verified entries, scrollable body) and a Neighbours tab where Enter follows a link. Esc or `q` exits 0; a run that is not interactive exits 64 with a hint to use `okfit query list`, `get` or `neighbors`.
 - `okfit validate` and `okfit lint` now report references to gitignored or untracked files as `resource-ignored` and `resource-untracked`. `--skip-provenance` also skips these git-backed lints, so the PostToolUse hook stays git-free.
 
 ### Bug Fixes
 
 - Fix GitHub annotation file paths on Windows runners: a bundle outside the workspace no longer yields a `..\` path, and workspace-relative paths always use forward slashes.
-
-* Interactive `okfit sync` now shows its plan as part of the confirm screen instead of printing it first, so a prompt that cannot mount no longer prints the plan twice.
+- Interactive `okfit sync` now shows its plan as part of the confirm screen instead of printing it first, so a prompt that cannot mount no longer prints the plan twice.
 
 ### Dependencies
 
@@ -1062,7 +1202,7 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 
 - To keep writing to such a file, restore its write permission with `chmod u+w <file>` first.
 
-* The `broken-links` lint now resolves a `#fragment` against `github-slugger` slugs. Each space in a heading becomes one hyphen with no trimming or collapsing, underscores and combining marks are kept, and repeated headings always get unique slugs.
+- The `broken-links` lint now resolves a `#fragment` against `github-slugger` slugs. Each space in a heading becomes one hyphen with no trimming or collapsing, underscores and combining marks are kept, and repeated headings always get unique slugs.
 
 #### Migrating
 
@@ -1079,8 +1219,7 @@ Link target "b.md#a-b" exists but has no heading "#a-b"; did you mean "#a--b"?
 ### Bug Fixes
 
 - `okfit verify` no longer leaves a stray temp file behind when writing a concept fails partway, and two concurrent runs no longer share one temp file name [#362][#362]
-
-* Usage-error help no longer writes ANSI colour into a redirected stderr while stdout is on a terminal [#362][#362]
+- Usage-error help no longer writes ANSI colour into a redirected stderr while stdout is on a terminal [#362][#362]
 
 ### Dependencies
 
@@ -1521,9 +1660,9 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 
 - Digests are 16 hex characters, and `okfit sync` migrates legacy `body_sha256` fields to the `integrity` family.
 
-* `okfit query list --verified` now means verified and still current: concepts whose content drifted since verification no longer match. Use the new `--unverified` for concepts never verified.
+- `okfit query list --verified` now means verified and still current: concepts whose content drifted since verification no longer match. Use the new `--unverified` for concepts never verified.
 
-* Migration: scripts that relied on `--verified` matching every concept ever verified should also run `okfit query list --drifted` to include drifted ones.
+- Migration: scripts that relied on `--verified` matching every concept ever verified should also run `okfit query list --drifted` to include drifted ones.
 
 ### Features
 
@@ -1551,8 +1690,7 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 #### Drift preview in the verify picker
 
 - The interactive `okfit verify` picker previews the diff of a drifted concept before you confirm re-verification. [#280][#280]
-
-* On an interactive terminal, `okfit verify <id>` on a drifted concept shows the git diff since its last verification and asks you to confirm. Pass `--no-diff` to skip the diff and the prompt. When you had verified the concept before, the output opens with `re-verifying (was drifted: <reason>)`. [#278][#278]
+- On an interactive terminal, `okfit verify <id>` on a drifted concept shows the git diff since its last verification and asks you to confirm. Pass `--no-diff` to skip the diff and the prompt. When you had verified the concept before, the output opens with `re-verifying (was drifted: <reason>)`. [#278][#278]
 
 ### Dependencies
 
