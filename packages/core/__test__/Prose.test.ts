@@ -106,7 +106,7 @@ describe("Prose.of", () => {
 		["LF", RICH],
 		["CRLF", RICH.replaceAll("\n", "\r\n")],
 		["a byte order mark", `\uFEFF${RICH}`],
-		["a list item", `- ${RICH.replace("\n", "\n  ")}`],
+		["a list item", `- ${RICH.replaceAll("\n", "\n  ")}`],
 	] as const) {
 		it(`gives exact ranges over ${name}: links, emphasis, code, an astral character and a hard wrap`, () => {
 			const view = proseOf(source);
