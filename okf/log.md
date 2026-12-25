@@ -1,5 +1,14 @@
 # Log
 
+## 2026-12-25
+
+* Updated A fix travels on its diagnostic, and one planner and one writer apply it
+* Updated Profile code also needs a grant the user made on this machine, and an agent cannot make one
+* Updated Repository resources are classified by where they resolve
+* Updated Run a review agent in CI over mounted bundles
+* Updated Time is an explicit argument, never a Clock service
+* Updated scratchpad
+
 ## 2026-12-24
 
 * Updated Code that changed since a concept was verified is its own quiet signal, apart from drift

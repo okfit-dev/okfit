@@ -23,11 +23,11 @@ sources:
     title: The allow-list behind the editor's quick fix that opens a terminal with okfit trust typed.
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T19:44:31Z
+  at: 2026-12-25T04:04:17Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: a3aafa7afa932191
+    body: 498d25aacf9fcbae
   verified:
     by: human:spencer
     at: 2026-12-24T16:11:06Z
@@ -154,7 +154,7 @@ limits, not bugs:
 - **A symlinked data directory makes the grants unusable.** The grants file is read only from a real directory the user owns: a
   data directory (`<data dir>/okfit`) that is a link, even to a directory the user owns, is refused as `grants-unreadable` whether or not a
   grants file is inside it (a data directory that exists and that others can write, owned by another user or not a directory is
-  judged the same way, and a data directory that does not exist yet is simply absent), so every profile with code stays held,
+  judged the same way, and a data directory that does not exist yet is absent), so every profile with code stays held,
   `okfit trust` and `okfit untrust` exit 3 saying so instead of writing through the link, and the user is never sent to a command
   that fails. The remedy names the
   directory: replace the link with a real directory (or point the XDG data home at one). Dotfile managers and containers that

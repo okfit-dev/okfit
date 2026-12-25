@@ -15,10 +15,10 @@ sources:
     title: What claude -p loads, and what --bare leaves out.
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T20:56:09Z
+  at: 2026-12-25T04:04:17Z
 x-okfit-integrity:
   generated:
-    body: 8eda6e0212749774
+    body: c74d12bd993c4996
 ---
 
 # Run a review agent in CI over mounted bundles
@@ -77,7 +77,7 @@ absent bundle says, does not report a link or reference into it as broken, and
 does not fail the review because of it. `reference-not-mounted` in `okfit validate`
 means "not checked", never "passed".
 
-Do not give a job that runs a fork's code the token in order to avoid this.
+Do not give a job that runs a fork's code the token to avoid this.
 
 ## Observable end state
 

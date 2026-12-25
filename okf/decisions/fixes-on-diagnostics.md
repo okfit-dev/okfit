@@ -23,10 +23,10 @@ sources:
     title: The ticket.
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T17:44:39Z
+  at: 2026-12-25T04:04:17Z
 x-okfit-integrity:
   generated:
-    body: 71b85776e008e43e
+    body: 64a43ecd4176f5a4
 ---
 
 # A fix travels on its diagnostic, and one planner and one writer apply it
@@ -127,7 +127,7 @@ the text it was made from.
 
 ## Consequences
 
-- A fix that a comment, a level or a changed text took away is simply not there, in every front end, with no code for it.
+- A fix that a comment, a level or a changed text took away is not there, in every front end, with no code for it.
 - The language server recomputes only checks that run on an edit. A fix from any other check is offered while the buffer
   is the text that check ran over.
 - The MCP server applies the safe ones with [a tool of their own](mcp-writes-only-safe-fixes.md), `apply_lint_fixes`, through the same planner and writer.
