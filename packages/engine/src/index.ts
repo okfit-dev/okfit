@@ -95,6 +95,8 @@ export type {
 	FolderState,
 } from "./engine/events.js";
 export { describeFolderError } from "./engine/failureSite.js";
+export type { ProjectFolderOptions } from "./engine/projectFolder.js";
+export { projectFolder } from "./engine/projectFolder.js";
 export { openDocuments, resolveFolderSet, runEntries } from "./engine/run.js";
 export {
 	BundleReadOnlyError,

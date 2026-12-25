@@ -1,6 +1,10 @@
 ---
-"@okfit/engine": patch
+"@okfit/engine": minor
 ---
+
+## Features
+
+* `projectFolder` builds the `FolderInput` of a directory, with the root, config, local-overlay and order options a front end passes.
 
 ## Bug Fixes
 

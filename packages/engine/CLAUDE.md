@@ -207,6 +207,7 @@ src/
                                 `Engine.dispatch` that asked for it, whatever span the engine was built in
     events.ts               -- EngineEvent, EngineChange, FolderInput (internal member `given: GivenFolder`), FolderState, FailureSite, FailurePhase, FolderError,
                                 BundleOutcome, EngineBundle, EngineOutcome (public); EventOutcome (internal: adds `recomputed`), BundleInputs (internal: what a bundle's folder entry gives its step)
+    projectFolder.ts        -- projectFolder: the FolderInput of a directory, the one place it is built; every front end and given.ts use it
     given.ts                -- givenFolder, singleBundleFolder (internal): a folder whose set the caller holds; the engine reads no config for it
     failureSite.ts          -- namedPath (internal: the one place that knows where each member of `FolderError` keeps its path),
                                 describeFolderError (public: a folder's error as text, a failed read led by its phase)

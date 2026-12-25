@@ -8,6 +8,7 @@ import {
 	jsonError,
 	lintRepository,
 	makeEngine,
+	projectFolder,
 	provideConfig,
 	resolveFolderSet,
 	runEntries,
@@ -137,11 +138,7 @@ export const lintCommand = Command.make(
 
 			const fixing = Effect.fnUntraced(function* (tier: RevalidateTier) {
 				const engine = yield* makeEngine({});
-				const folder = {
-					folder: cwd,
-					resolve: { pathArg: input.root, explicitConfigPath: input.config, cwd, noLocal: input.noLocal },
-					discoveryCwd,
-				};
+				const folder = projectFolder(cwd, { root: input.root, config: input.config, noLocal: input.noLocal });
 				const { resolved, set } = yield* resolveFolderSet(engine, folder, { now, tier });
 				const project = yield* selectSet(resolved, set, { bundle: input.bundle, cwd, noLocal: input.noLocal });
 				yield* checkCodes(input.code, project.selected, project.set.ruleModules);
