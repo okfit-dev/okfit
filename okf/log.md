@@ -9,6 +9,7 @@
 * Updated Time is an explicit argument, never a Clock service
 * Updated scratchpad
 * Updated okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale
+* Updated Engine
 
 ## 2026-12-24
 
