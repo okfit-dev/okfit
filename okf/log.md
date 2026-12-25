@@ -8,6 +8,7 @@
 * Updated Run a review agent in CI over mounted bundles
 * Updated Time is an explicit argument, never a Clock service
 * Updated scratchpad
+* Updated okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale
 
 ## 2026-12-24
 
