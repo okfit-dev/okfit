@@ -9,23 +9,20 @@ import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import { CliAudience, CliRuntime } from "@effected/cli-kit";
 import type { Distribution } from "@effected/kit";
 import {
-	GrantOverride,
 	Now,
 	PluginHooks,
-	ProcessOwner,
 	betterleaksLayer,
-	ignoredRootsNote,
-	parseTrustedRoots,
+	configServicesLayer,
 	pluginHooksOf,
-	processOwnerOf,
+	profileCodeTrust,
 	telemetryRequested,
 } from "@okfit/engine";
+import { BUILTIN_PROFILES } from "@okfit/profiles/builtin";
 import { DateTime, Effect, Option } from "effect";
 import { rootCommand } from "./commands/root.js";
 import { renderFailure } from "./errors.js";
 import { drainedTeardown } from "./internal/drained-teardown.js";
 import { Format } from "./internal/format.js";
-import { cliPlatform } from "./internal/platform.js";
 import { isGraphPath, usageEnvelope, wantsJson } from "./internal/usageEnvelope.js";
 import { versionFormatter } from "./internal/versionFormatter.js";
 import { CLI_VERSION } from "./version.js";
@@ -72,21 +69,21 @@ export interface MainOptions {
  */
 export const main = (options: MainOptions = {}): void => {
 	// `OKFIT_TRUSTED_ROOTS` is for a run no person is at (CI, a container): the roots it lists count as granted, and file ownership is not
-	// asked there. A repository cannot set it: no config key names it.
-	const { override, ignored } = parseTrustedRoots(process.env.OKFIT_TRUSTED_ROOTS, { delimiter, isAbsolute });
+	// asked there. A repository cannot set it: no config key names it. The user id is for the check that profile code comes from files
+	// the user owns; a platform with none asks for the owner of the working directory instead.
+	const trust = profileCodeTrust({
+		trustedRoots: process.env.OKFIT_TRUSTED_ROOTS,
+		uid: process.getuid?.(),
+		delimiter,
+		isAbsolute,
+	});
 	const program = Effect.gen(function* () {
 		const now = yield* nowEffect;
-		if (ignored > 0) {
-			yield* Effect.logWarning(ignoredRootsNote(override.source, ignored));
-		}
+		if (trust.note !== undefined) yield* Effect.logWarning(trust.note);
 		return yield* CliAudience.run(rootCommand, { version: CLI_VERSION }).pipe(
 			Effect.provideService(Now, now),
-			Effect.provideService(GrantOverride, override),
 			Effect.provideService(PluginHooks, pluginHooksOf(process.env.OKFIT_HOOKS)),
 			Effect.provide(betterleaksLayer),
-			// Who the user is, for the check that profile code comes from files they own (the engine reads no `process`). A
-			// platform with no user id asks, explicitly, for the owner of the working directory instead.
-			Effect.provideService(ProcessOwner, processOwnerOf(process.getuid?.())),
 		);
 	}).pipe(
 		// `CliRuntime.main` opens `effected.cli_kit.CliRuntime.main` around the run and sets its `error.type` (the
@@ -97,11 +94,11 @@ export const main = (options: MainOptions = {}): void => {
 	NodeRuntime.runMain(
 		CliRuntime.main(program, {
 			// Provided INSIDE failure reporting, so a failure while building
-			// `cliPlatform` (an `XdgEnvError` from an unset `HOME`, K-13) is
+			// the services (an `XdgEnvError` from an unset `HOME`, K-13) is
 			// itself rendered and mapped to `exitCode: 3`, rather than escaping to
 			// `NodeRuntime.runMain`'s own fatal-error path -- a stack trace on
 			// stdout and exit `1`.
-			platform: cliPlatform,
+			platform: configServicesLayer({ builtins: BUILTIN_PROFILES, trust }),
 			// The carrier the bin was installed through (null for a direct
 			// install): `main` provides it as `CurrentDistribution` around the
 			// program, for every command and the engine, and appends its

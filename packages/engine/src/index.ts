@@ -53,6 +53,8 @@ export { isProfileProse } from "./config/prose.js";
 export { repositoryTrustFor } from "./config/repositoryTrust.js";
 export type { ResolveProjectConfigInput, ResolvedProjectConfig } from "./config/resolve.js";
 export { profileLabel, resolveProjectConfig } from "./config/resolve.js";
+export type { ConfigServices, ConfigServicesOptions } from "./config/services.js";
+export { configServicesLayer } from "./config/services.js";
 export type {
 	BundleCeiling,
 	BundleEntry,
@@ -155,6 +157,8 @@ export {
 } from "./grants/store.js";
 export type { TrustInput, TrustPlan, TrustProfile } from "./grants/trust.js";
 export { TrustError, trustErrorOf } from "./grants/trust.js";
+export type { ProfileCodeTrust, ProfileCodeTrustInput } from "./grants/trustLayer.js";
+export { profileCodeTrust } from "./grants/trustLayer.js";
 /**
  * The grant writers, for the okfit CLI alone: they check nothing about who asks, so the build strips these exports from the published declarations.
  *

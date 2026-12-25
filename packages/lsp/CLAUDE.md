@@ -11,8 +11,8 @@ ever, to a bundle.
 ```text
 src/
   bin.ts         -- the shebang entry point: imports and awaits main()
-  main.ts        -- ProcessGuard.run crash guards, OkfitPlatform + Git.layer + GitHistory.layer, the profile-code grants
-                     (`profileGrantsLayer`, `GrantOverride` from `OKFIT_TRUSTED_ROOTS`),
+  main.ts        -- ProcessGuard.run crash guards, the engine's configServicesLayer + GitHistory.layer, the profile-code gate
+                     (`profileCodeTrust`: the owner, the grants, `OKFIT_TRUSTED_ROOTS`; `serve` adds `HostRestriction`),
                      LspStdio.launch/teardown under runMain; the process boundary -- owns process.stdin/stdout
                      and the exit code
   version.ts     -- LSP_VERSION, read from process.env.__PACKAGE_VERSION__, a

@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T23:21:17Z
+  at: 2026-12-25T04:19:03Z
 x-okfit-integrity:
   generated:
-    body: a595f47b6631917d
+    body: cdc4968b1ceb5a9b
   verified:
     by: human:spencer
     at: 2026-12-24T16:11:06Z
@@ -103,7 +103,7 @@ guard refuses, and every helper that leads to a write takes a required bundle en
 codes in `okf/interfaces/cli-commands.md`). Both resolve the repository under no grants (`underNoGrants`: `ProfileGrants` answers none and
 `GrantOverride` is empty), so no profile code is imported while the command reads what it would grant; the engine's `planTrust`
 builds the plan, `commands/sync-confirm.ts#planPrompt` asks (a non-interactive run without `--yes` exits 64 and never asks), and
-`applyTrust` writes. `main.ts` provides `profileGrantsLayer` and the `OKFIT_TRUSTED_ROOTS` override to every other command, which
+`applyTrust` writes. `main.ts` provides the user's grants and the `OKFIT_TRUSTED_ROOTS` override (the engine's `profileCodeTrust`) to every other command, which
 therefore judge a grant the same way. `render/trust.ts` is the human half of the envelope; every path goes through `oneLine`.
 
 ## Bundles

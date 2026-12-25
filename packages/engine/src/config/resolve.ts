@@ -34,6 +34,7 @@ import { readLocalOverlay } from "./overlay.js";
 import { HostRestriction } from "./owner.js";
 import type { ProfileProse } from "./prose.js";
 import { NO_PROFILE_PROSE, profileProseOf } from "./prose.js";
+import type { ConfigServices } from "./services.js";
 import type { BundleSetConfigError } from "./set.js";
 import { mergeResolvedConfig } from "./severityLayers.js";
 import type { WorkingRepositoryJudgement } from "./workingRepository.js";
@@ -765,7 +766,7 @@ export const resolveProjectConfig = (
 ): Effect.Effect<
 	ResolvedProjectConfig,
 	ConfigReadError | ConfigMalformedError | BundleSetConfigError | PlatformError.PlatformError,
-	OkfitConfigFile | Path.Path | FileSystem.FileSystem | Digest.Digest | ProfileResolver | AppDirs | Xdg | Git
+	OkfitConfigFile | ConfigServices
 > =>
 	Effect.gen(function* () {
 		const path = yield* Path.Path;

@@ -59,6 +59,8 @@ src/
                               `process`; the default is "not known", which holds all profile code), processOwnerOf (`@public`: the value a front end
                               provides, asking explicitly for the working directory's owner only when the platform has no uid), HostRestriction (`@public`: a host that holds all profile code, e.g. an editor in restricted mode, gives
                               a `reason()` read at each resolution), ownerOf / expectedOwner (`@internal`; the working directory's owner stands in only when `workingDirectory` was asked for)
+    services.ts            -- ConfigServices, configServicesLayer (`@public`): every service config resolution needs, on the live platform, under one
+                              profile-code gate; the three front ends run on it (`packages/plugin/__test__/frontEndServices.test.ts` holds them to it)
     workingRepository.ts   -- judgeWorkingRepository (`@internal`): whether the project's config files lie inside the git repository that holds the
                               working directory (root = the nearest `.git` entry found by `Walker.ascendToMarker`, never by running git), or in the
                               working directory itself when none does, and whether that `.git` (or the directory) and each config file are owned by the current user; real paths; fails closed. `resolveProjectConfigFrom` takes
@@ -119,7 +121,7 @@ src/
                                 store.ts (the grants file `<data dir>/profile-grants.json`: `readGrants` (never fails; an untrusted file is `Unusable`),
                                 `recordGrant`/`removeGrant`/`pruneGrants`/`removeAllGrants` (`@internal`, for the CLI alone: see below) under the kit's `AtomicFile.withLock` (a stale lock is taken over; the front end provides `CheckoutLockProcess`), `mergeGrant` (a pinned grant merges by manifest path with the root's earlier one; a mode or owner change replaces it whole), `GrantStoreError`, the strict schema and bounds),
                                 reference.ts (`ProfileGrants` and `GrantOverride` Context.References: the default grants nothing, a front end provides
-                                `profileGrantsLayer` and the override it parses from `OKFIT_TRUSTED_ROOTS` with `parseTrustedRoots`; `lookupGrant`, `grantsNothing`,
+                                both through trustLayer.ts's `profileCodeTrust`, the one place `ProcessOwner`, `OKFIT_TRUSTED_ROOTS` (`parseTrustedRoots`) and `profileGrantsLayer` are put together; `lookupGrant`, `grantsNothing`,
                                 `profileGrantsPath`), held.ts (`HeldReason`, `ProfileHeld`, `changedHold`, the hold texts and remedies, `ProfileGrantView`, `standingOf`),
                                 judge.ts (`judgeCover`/`pinKeyOf`: a pinned grant covers a profile only at the digest it recorded), trust.ts (`planTrust`,
                                 `applyTrust`, `TrustError`: what `okfit trust` plans over a resolution under no grants, and records; the plan's ownership check covers the same files the later run's does (`judgedConfigFiles`, each bundle's own `okfit.toml`, the profile files), and `applyTrust` judges the repository again under the written grant and takes the grant back, refusing, when the code would still be held). The grant decides inside
@@ -203,7 +205,7 @@ src/
                                 (both take a last `EngineExtra { checks? }` that replaces `BUILTIN_CHECKS`; only tests pass it), EngineShape (internal: Engine plus `snapshot`
                                 and a `dispatch` that answers `recomputed`): events in, two lanes (the edit lane and the step
                                 queue, one apply turn for both), queries from committed state. Both capture the building fiber's
-                                services without its `Tracer.ParentSpan` (`capturedServices`), so a step's spans sit under the
+                                services without its `Tracer.ParentSpan` and `CurrentStackFrame` (`capturedServices`), so a step's spans sit under the
                                 `Engine.dispatch` that asked for it, whatever span the engine was built in
     events.ts               -- EngineEvent, EngineChange, FolderInput (internal member `given: GivenFolder`), FolderState, FailureSite, FailurePhase, FolderError,
                                 BundleOutcome, EngineBundle, EngineOutcome (public); EventOutcome (internal: adds `recomputed`), BundleInputs (internal: what a bundle's folder entry gives its step)
@@ -627,8 +629,8 @@ Tests live in `__test__/`, never in `src/`; see `__test__/CLAUDE.md`.
   install time, not at a lint pass that can catch it.
 - **The XDG namespace literal exists exactly once.** `OKFIT_APP_NAMESPACE`
   in `platform.ts` is the only place the `"okfit"` application namespace is
-  spelled out; both `@okfit/cli` and `@okfit/mcp` provide `OkfitPlatform`
-  wholesale rather than rebuilding an `AppDirs.layer` call of their own, so
+  spelled out; every front end provides `OkfitPlatform`
+  wholesale (through `configServicesLayer`) rather than rebuilding an `AppDirs.layer` call of their own, so
   the two front ends resolve the same user config directory structurally,
   not by two copies agreeing.
 - Tests live in `__test__/`, never in `src/`.

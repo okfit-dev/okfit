@@ -12,7 +12,7 @@ import { DateTime, Effect, Fiber, Layer, Schema } from "effect";
 import { Command } from "effect/cli";
 import { verifyCommand } from "../../src/commands/verify.js";
 import { confirmReverify } from "../../src/commands/verify-confirm.js";
-import { cliPlatform } from "../../src/internal/platform.js";
+import { cliPlatform } from "../utils/cliPlatform.js";
 import { FILES, appendLine, read, withBundle } from "../utils/picker.js";
 import { TestPlatform } from "../utils/platform.js";
 

@@ -1,7 +1,6 @@
 import type { Change, Recomputed, SnapshotNode, Source } from "@effected/facts";
 import { FactGraph } from "@effected/facts";
 import type { Git } from "@effected/git";
-import type { AppDirs, Xdg } from "@effected/xdg";
 import type { AnyCheck, BundleLoadError, Diagnostic, LinkGraph, LoadedBundle } from "@okfit/core";
 import { Bundle, Graph, OkfitConfig, Profile } from "@okfit/core";
 import type { ConceptSignal, GitHistory } from "@okfit/profiles";
@@ -26,6 +25,7 @@ import { makeRunner } from "../checks/runner.js";
 import type { CheckStatusEntry } from "../checks/status.js";
 import { describeChecksOver } from "../checks/status.js";
 import { repositoryTrustFor } from "../config/repositoryTrust.js";
+import type { ConfigServices } from "../config/services.js";
 import type { BundleEntry } from "../config/set.js";
 import type { FixableFile } from "../fixes/plan.js";
 import type { MigrationFixKind } from "../migrate/findings.js";
@@ -116,8 +116,7 @@ export type EngineServices = FileSystem.FileSystem | Path.Path | Git | GitHistor
  *
  * @public
  */
-export type EngineFolderServices =
-	FileSystem.FileSystem | Path.Path | Git | GitHistory | Digest.Digest | AppDirs | Xdg | ProfileResolver;
+export type EngineFolderServices = ConfigServices | GitHistory;
 
 /**
  * The services an engine captures when it is built, minus the span the building fiber was in. A step later runs under
