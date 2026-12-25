@@ -681,6 +681,8 @@ const readGoverning = (
 		readonly profileScope: Pick<ProfileScope, "confineRoot" | "code" | "owner" | "grant">;
 		/** Why the code of a profile this bundle's config names did not run, for the finding that says so (`profileScope.code` is not `run`). */
 		readonly withheld: ProfileHeld | undefined;
+		/** The unknown profile names this set resolution has warned about. */
+		readonly warned: Set<string>;
 	},
 ): Effect.Effect<
 	Governing,
@@ -691,7 +693,7 @@ const readGoverning = (
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
 		const file = path.join(root, GOVERNING_FILE);
-		const defaults = yield* mergeWithProfile({ extensions: {} });
+		const defaults = yield* mergeWithProfile({ extensions: {} }, undefined, options.warned);
 		const absent: Governing = {
 			state: "not-mounted",
 			...defaults,
@@ -782,7 +784,7 @@ const readGoverning = (
 			...options.profileScope,
 			...(foreignHold === undefined ? {} : { code: "untrusted" as const }),
 		};
-		const merged = yield* mergeWithProfile(own, scope);
+		const merged = yield* mergeWithProfile(own, scope, options.warned);
 		const hold = foreignHold ?? options.withheld ?? merged.profileHeld;
 		const issues = [
 			...MISPLACED_KEYS.filter(([key]) => parsed[key] !== undefined).flatMap(([key, where]) =>
@@ -1910,7 +1912,12 @@ export const resolveBundleSetWith = (
 		});
 		// Read every bundle's governing config first: whether git is asked about the consumer's repository depends on them.
 		const governings = new Map<Draft, Governing>();
-		const defaultGoverning = yield* mergeWithProfile({ extensions: {} });
+		// One warning per unknown profile name in one resolution: the project's own name was told when its config was resolved.
+		const warned = new Set<string>();
+		const ownProfile = declared.bundle?.profile;
+		if (typeof ownProfile === "string" && ownProfile !== "none" && Option.isNone(resolved.profile))
+			warned.add(ownProfile);
+		const defaultGoverning = yield* mergeWithProfile({ extensions: {} }, undefined, warned);
 		const ownCode = codeFor(resolved, []);
 		for (const draft of drafts) {
 			if (draft === own) continue;
@@ -1957,6 +1964,7 @@ export const resolveBundleSetWith = (
 									grant: resolved.grant,
 								},
 								withheld: code.held,
+								warned,
 							})
 						: // A read the checkout makes fail (an unreadable directory or config) cannot be judged: the bundle is
 							// invalid with the finding and the rest of the set goes on.
@@ -1972,6 +1980,7 @@ export const resolveBundleSetWith = (
 									grant: resolved.grant,
 								},
 								withheld: code.held,
+								warned,
 							}).pipe(
 								Effect.catch(() =>
 									Effect.succeed<Governing>({

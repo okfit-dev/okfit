@@ -5,6 +5,7 @@ import type { LoadedProfile } from "../profiles/load.js";
 import type { SecretsPolicy } from "../secrets/policy.js";
 import type { ReferenceContext } from "../validate/references.js";
 import type { FolderInput, GivenFolder } from "./events.js";
+import { projectFolder } from "./projectFolder.js";
 
 /**
  * A folder whose set is already resolved: the engine validates over `given` and reads no config for it.
@@ -12,9 +13,7 @@ import type { FolderInput, GivenFolder } from "./events.js";
  * @internal
  */
 export const givenFolder = (folder: string, given: GivenFolder): FolderInput => ({
-	folder,
-	resolve: { pathArg: Option.none(), explicitConfigPath: Option.none(), cwd: folder },
-	discoveryCwd: folder,
+	...projectFolder(folder),
 	given,
 });
 

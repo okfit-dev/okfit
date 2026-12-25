@@ -12,6 +12,7 @@
 * Updated Engine
 * Updated Core
 * Updated okfit config file schema
+* Updated CLI
 
 ## 2026-12-24
 

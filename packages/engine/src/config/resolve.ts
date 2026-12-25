@@ -34,6 +34,7 @@ import { readLocalOverlay } from "./overlay.js";
 import { HostRestriction } from "./owner.js";
 import type { ProfileProse } from "./prose.js";
 import { NO_PROFILE_PROSE, profileProseOf } from "./prose.js";
+import type { ConfigServices } from "./services.js";
 import type { BundleSetConfigError } from "./set.js";
 import { mergeResolvedConfig } from "./severityLayers.js";
 import type { WorkingRepositoryJudgement } from "./workingRepository.js";
@@ -177,13 +178,15 @@ export interface ResolveProjectConfigInput {
 /**
  * `DEFAULTS < the file's profile < the severity layers < the file` (`mergeConfig`): resolves the profile the file names through the {@link ProfileResolver} (`bundle.profile`, else the
  * default; `"none"` skips it), warns about an unknown name and continues with defaults (K-4), and merges. The one
- * step `resolveProjectConfig` and a mounted bundle's governing config share.
+ * step `resolveProjectConfig` and a mounted bundle's governing config share. `warned` is the unknown names the resolution
+ * has warned about: one in it is not told again, and one told now is added.
  *
  * @internal
  */
 export const mergeWithProfile = (
 	file: OkfitConfig,
 	scope?: ProfileScope | typeof NOT_A_PROJECT_CONFIG,
+	warned: Set<string> = new Set(),
 ): Effect.Effect<
 	{
 		readonly config: OkfitConfig;
@@ -215,7 +218,8 @@ export const mergeWithProfile = (
 		if (typeof requested === "string") {
 			profileName = requested;
 			profile = requested === "none" ? Option.none() : yield* resolver.resolve(requested);
-			if (requested !== "none" && Option.isNone(profile)) {
+			if (requested !== "none" && Option.isNone(profile) && !warned.has(requested)) {
+				warned.add(requested);
 				yield* Console.error(
 					`warning: unknown profile "${UntrustedText.verbatim(requested)}"; continuing with defaults`,
 				);
@@ -762,7 +766,7 @@ export const resolveProjectConfig = (
 ): Effect.Effect<
 	ResolvedProjectConfig,
 	ConfigReadError | ConfigMalformedError | BundleSetConfigError | PlatformError.PlatformError,
-	OkfitConfigFile | Path.Path | FileSystem.FileSystem | Digest.Digest | ProfileResolver | AppDirs | Xdg | Git
+	OkfitConfigFile | ConfigServices
 > =>
 	Effect.gen(function* () {
 		const path = yield* Path.Path;

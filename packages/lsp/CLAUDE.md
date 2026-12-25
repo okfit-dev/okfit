@@ -11,8 +11,8 @@ ever, to a bundle.
 ```text
 src/
   bin.ts         -- the shebang entry point: imports and awaits main()
-  main.ts        -- ProcessGuard.run crash guards, OkfitPlatform + Git.layer + GitHistory.layer, the profile-code grants
-                     (`profileGrantsLayer`, `GrantOverride` from `OKFIT_TRUSTED_ROOTS`),
+  main.ts        -- ProcessGuard.run crash guards, the engine's configServicesLayer + GitHistory.layer, the profile-code gate
+                     (`profileCodeTrust`: the owner, the grants, `OKFIT_TRUSTED_ROOTS`; `serve` adds `HostRestriction`),
                      LspStdio.launch/teardown under runMain; the process boundary -- owns process.stdin/stdout
                      and the exit code
   version.ts     -- LSP_VERSION, read from process.env.__PACKAGE_VERSION__, a
@@ -200,8 +200,8 @@ src/
                        `onStalled` is told once of a folder whose files did not
                        answer,
                        `onFolderDropped` clears it. `referenceContext(handle)`
-                       answers what a handle's named references resolve against
-                       (the set's bundles as each was last loaded). Every
+                       asks the engine what a handle's named references resolve
+                       against (`Engine.referenceContext`). Every
                        transition is one synchronous Ref.modify: resolution,
                        `Scope.close` and `onDispose` run outside it, and a
                        replacement is swapped in before the old entry is

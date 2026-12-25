@@ -11,7 +11,6 @@ import type {
 	BundleEntry,
 	BundleSet,
 	Engine,
-	FolderInput,
 	LoadedSet,
 	ProfileResolver,
 	ReferenceContext,
@@ -22,6 +21,7 @@ import {
 	chooseBundle,
 	describeFolderError,
 	loadSet,
+	projectFolder,
 	provideConfig,
 	referenceContextFor,
 	resolveBundleSet,
@@ -126,11 +126,7 @@ export const resolveServedFolder = (
 	projectRoot: string,
 	options: { readonly now: DateTime.Utc; readonly tier: RevalidateTier },
 ) => {
-	const folder: FolderInput = {
-		folder: projectRoot,
-		resolve: { pathArg: Option.none(), explicitConfigPath: Option.none(), cwd: projectRoot },
-		discoveryCwd: projectRoot,
-	};
+	const folder = projectFolder(projectRoot);
 	return resolveFolderSet(engine, folder, options).pipe(
 		Effect.catch((cause) =>
 			Effect.gen(function* () {

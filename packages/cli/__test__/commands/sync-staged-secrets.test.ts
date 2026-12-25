@@ -5,7 +5,7 @@ import { Now, SecretEngine } from "@okfit/engine";
 import { Console, DateTime, Effect, FileSystem, Layer, Path } from "effect";
 import { Command } from "effect/cli";
 import { syncCommand } from "../../src/commands/sync.js";
-import { cliPlatform } from "../../src/internal/platform.js";
+import { cliPlatform } from "../utils/cliPlatform.js";
 import { TestPlatform } from "../utils/platform.js";
 
 const WORD = "PLANTED";

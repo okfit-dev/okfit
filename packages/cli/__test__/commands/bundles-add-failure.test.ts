@@ -5,8 +5,8 @@ import { CliExit } from "@effected/cli-kit";
 import { CliUiTest } from "@effected/cli-kit/ui/testing";
 import { ConfigProvider, Effect, Exit, Layer, Option, Schema } from "effect";
 import { BundlesAddEnvelope, handleAdd } from "../../src/commands/bundles.js";
-import { cliPlatform } from "../../src/internal/platform.js";
 import { afterRemove } from "../utils/afterRemove.js";
+import { cliPlatform } from "../utils/cliPlatform.js";
 import { hermeticEnv, makeInitProject, removeInitProject } from "../utils/initHarness.js";
 
 describe("bundles add, when the mount step fails", () => {

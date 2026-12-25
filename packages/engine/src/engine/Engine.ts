@@ -1,12 +1,23 @@
 import type { Change, Recomputed, SnapshotNode, Source } from "@effected/facts";
 import { FactGraph } from "@effected/facts";
 import type { Git } from "@effected/git";
-import type { AppDirs, Xdg } from "@effected/xdg";
 import type { AnyCheck, BundleLoadError, Diagnostic, LinkGraph, LoadedBundle } from "@okfit/core";
 import { Bundle, Graph, OkfitConfig, Profile } from "@okfit/core";
 import type { ConceptSignal, GitHistory } from "@okfit/profiles";
 import type { Duration, Graph as EffectGraph, PlatformError, Scope } from "effect";
-import { Context, DateTime, Effect, Exit, FileSystem, Option, Path, Result, Semaphore, Tracer } from "effect";
+import {
+	Context,
+	DateTime,
+	Effect,
+	Exit,
+	FileSystem,
+	Option,
+	Path,
+	References,
+	Result,
+	Semaphore,
+	Tracer,
+} from "effect";
 import type { Digest } from "effect/crypto";
 import { BUILTIN_CHECKS, unknownDisabled, withoutDisabled } from "../checks/registry.js";
 import type { RunnerStats } from "../checks/runner.js";
@@ -14,6 +25,7 @@ import { makeRunner } from "../checks/runner.js";
 import type { CheckStatusEntry } from "../checks/status.js";
 import { describeChecksOver } from "../checks/status.js";
 import { repositoryTrustFor } from "../config/repositoryTrust.js";
+import type { ConfigServices } from "../config/services.js";
 import type { BundleEntry } from "../config/set.js";
 import type { FixableFile } from "../fixes/plan.js";
 import type { MigrationFixKind } from "../migrate/findings.js";
@@ -29,6 +41,7 @@ import { makeSecrets } from "../secrets/scanner.js";
 import type { DiagnosticsByFile } from "../session/diff.js";
 import { diffDiagnostics, groupByFile } from "../session/diff.js";
 import { relativeInside } from "../targets/inside.js";
+import type { ReferenceContext } from "../validate/references.js";
 import type { RunResult } from "../validate/run.js";
 import type { SetRunResult } from "../validate/runSet.js";
 import { makeBoundedReads } from "./boundedReads.js";
@@ -104,20 +117,22 @@ export type EngineServices = FileSystem.FileSystem | Path.Path | Git | GitHistor
  *
  * @public
  */
-export type EngineFolderServices =
-	FileSystem.FileSystem | Path.Path | Git | GitHistory | Digest.Digest | AppDirs | Xdg | ProfileResolver;
+export type EngineFolderServices = ConfigServices | GitHistory;
 
 /**
  * The services an engine captures when it is built, minus the span the building fiber was in. A step later runs under
  * this context, and a context that held the builder's `ParentSpan` would put every step's spans under that span (a tool
- * call, a command) in place of the `Engine.dispatch` that asked for the step. Everything else the fiber had is kept.
+ * call, a command) in place of the `Engine.dispatch` that asked for the step. A span also leaves its stack frame in the
+ * context (`CurrentStackFrame`), so that goes too: a step's failure then renders through the span that dispatched it.
+ * Everything else the fiber had is kept.
  *
- * That includes its references: every fiber reference but the parent span (the Clock, the loggers and the minimum log
+ * That includes its references: every other fiber reference (the Clock, the loggers and the minimum log
  * level among them) is frozen at build for the engine's steps, whatever the fiber that dispatches an event has set by
  * then. This is intended: a front end builds its engine inside the services it wants every step to run under (the
  * language server's stderr logger, an MCP call's), and the engine itself reads no clock.
  */
-const capturedServices = <R>() => Effect.map(Effect.context<R>(), Context.omit(Tracer.ParentSpan));
+const capturedServices = <R>() =>
+	Effect.map(Effect.context<R>(), Context.omit(Tracer.ParentSpan, References.CurrentStackFrame));
 
 /**
  * The engine: events in, committed state out. Build one with {@link makeEngine}.
@@ -245,6 +260,14 @@ export interface Engine {
 	 * on the `edit` tier.
 	 */
 	readonly setRun: (folder: string, entries: ReadonlyArray<BundleEntry>) => Effect.Effect<Option.Option<SetRunResult>>;
+	/**
+	 * What the named references of the bundle at `root` resolve against, for a front end that follows one: the roots its
+	 * config declares and the bundles of its set those roots reach, as the folder that decides the root (`decidingView`)
+	 * holds them. A bundle that was validated is answered as its last run left it, and any other is read now, open buffers
+	 * before the disk; one that cannot be read is left out. `None` for a bundle that declares no reference and for a root no
+	 * resolved folder reaches. Waits for no event and commits nothing.
+	 */
+	readonly referenceContext: (root: string) => Effect.Effect<Option.Option<ReferenceContext>>;
 	/**
 	 * The current diagnostics of one file by absolute path: those of the nearest bundle root that encloses it (its `file`
 	 * is bundle-relative), then the rejection of a config file at that path, served only while a last good value is in
@@ -924,6 +947,7 @@ const build = (
 					);
 					return answers;
 				}),
+			referenceContext: steps.referenceContext,
 			setRun: (folder, entries) => queue.withPermit(Effect.sync(() => steps.setRun(folder, entries))),
 			diagnosticsFor: (file) =>
 				Effect.sync((): ReadonlyArray<RenderedDiagnostic> => {

@@ -6,7 +6,7 @@ import { Now } from "@okfit/engine";
 import { ConfigProvider, DateTime, Effect, Option } from "effect";
 import { initProgram } from "../../src/commands/init.js";
 import type { InitConfigLocation } from "../../src/internal/initWizard.js";
-import { cliPlatform } from "../../src/internal/platform.js";
+import { cliPlatform } from "./cliPlatform.js";
 
 /** A hermetic project directory plus the environment the platform reads (never the host's HOME/XDG). */
 export interface InitProject {
