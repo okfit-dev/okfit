@@ -1991,6 +1991,28 @@
 						}
 					}
 				},
+				"cited_concept_missing": {
+					"type": "string",
+					"enum": [
+						"off",
+						"info",
+						"warn",
+						"error"
+					],
+					"title": "cited-concept-missing",
+					"description": "A concept cites another by its id in a code span (`decisions/some-name`, with or without `.md`) and the bundle has no such file. Only a span that is exactly an id counts, and only when its first segment is a top-level directory of the bundle that holds concepts. The text of a link is broken-links' to judge. Default \"off\".",
+					"default": "off",
+					"x-taplo": {
+						"docs": {
+							"enumValues": [
+								"Never reported.",
+								"Reported as information.",
+								"Reported as a warning.",
+								"Reported as an error."
+							]
+						}
+					}
+				},
 				"override_unmatched": {
 					"type": "string",
 					"enum": [
@@ -3773,6 +3795,28 @@
 								],
 								"title": "hard-wrapped-paragraph",
 								"description": "A paragraph or list item is written over several source lines that its reader sees as one. Any Markdown file is judged, a concept or not, and the files `[markdown] files` names too. `okfit lint --fix` joins the lines where that leaves the rendered text as it is. It says nothing of how long a line is. Default \"off\".",
+								"default": "off",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"cited_concept_missing": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "cited-concept-missing",
+								"description": "A concept cites another by its id in a code span (`decisions/some-name`, with or without `.md`) and the bundle has no such file. Only a span that is exactly an id counts, and only when its first segment is a top-level directory of the bundle that holds concepts. The text of a link is broken-links' to judge. Default \"off\".",
 								"default": "off",
 								"x-taplo": {
 									"docs": {

@@ -63,6 +63,7 @@
  "style-avoid": "off",
  "style-sentence-length": "off",
  "hard-wrapped-paragraph": "off",
+ "cited-concept-missing": "off",
  "override-unmatched": "warning",
  "path-hidden-character": "warning",
 	"suppression-invalid": "warning",

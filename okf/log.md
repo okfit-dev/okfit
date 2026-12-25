@@ -10,6 +10,8 @@
 * Updated scratchpad
 * Updated okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale
 * Updated Engine
+* Updated Core
+* Updated okfit config file schema
 
 ## 2026-12-24
 

@@ -7,7 +7,7 @@ resource: ../../packages/core/src/OkfitConfig.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T19:37:33Z
+  at: 2026-12-25T04:31:07Z
 tags:
   - architecture
 verified:
@@ -59,7 +59,7 @@ verified:
     at: 2026-12-24T16:11:06Z
 x-okfit-integrity:
   generated:
-    body: 0376a877ec49969e
+    body: 861fc9e921e0c4ea
   verified:
     by: human:spencer
     at: 2026-12-24T16:11:06Z
@@ -419,7 +419,7 @@ A config that fails decode is reported as `malformed config <path>: <key>:
 
 ## Lint severities
 
-The seventy-one default lint codes (the twenty-eight below, the ten that OKF v0.3 support added, listed after them, `non_concept_unlisted`, the three described after it, `scaffold_invalid`, `override_unmatched`, `path_hidden_character`, the three about a profile, the two about a module of markdown rules, the seven `shape_*` codes, the two `style_*` codes, `hard_wrapped_paragraph`, the two about suppression comments, `secret_detected` and the eight bundle-set codes, all in this section): `broken_links`, `missing_index`,
+The seventy-two default lint codes (the twenty-eight below, the ten that OKF v0.3 support added, listed after them, `non_concept_unlisted`, the three described after it, `scaffold_invalid`, `override_unmatched`, `path_hidden_character`, the three about a profile, the two about a module of markdown rules, the seven `shape_*` codes, the two `style_*` codes, `hard_wrapped_paragraph`, `cited_concept_missing`, the two about suppression comments, `secret_detected` and the eight bundle-set codes, all in this section): `broken_links`, `missing_index`,
 `footnote_source_unknown`, `footnote_undefined`, `log_frontmatter`, `config_unknown_key`,
 `walk_unreadable` (a directory could not be read while walking, or a `.md` path is not a regular file: a FIFO, a socket or a device, itself or through a link that stays inside the bundle, which okfit never opens), `read_changed` (a file was replaced while it was being read, so it is left out of that load: try again; output derived from the changed file is held back), `generated_at_drift`, `source_resource_missing`, `generated_missing`,
 `surface_unmatched`, `verified_before_change` and `verified_drift` default `warn`;
@@ -476,6 +476,14 @@ okfit's own rule (code `hard-wrapped-paragraph`, default `off`, a profile may se
 It judges every Markdown file of the bundle, and those of [`[markdown] files`](#markdown-files-and-exclude), except `.mdx` files. A break the reader is meant to see is not reported: a hard line break, a line after `<br>`, the first line of a callout such as `> [!NOTE]`, a line that is another tool's syntax (`:::`, `!!! note`, `??? note`, `=== "Tab"`, `{: .class}`, `{% tag %}`, `: Definition`, `*[HTML]: ...`), and a paragraph with a line that is only `$$`. Tables, code and front matter are no paragraphs.
 
 `okfit lint --fix` joins the lines with one space. The finding has no fix [where something is known to tell the lines apart](../decisions/fixes-on-diagnostics.md): another renderer, a comment to a linter, or a script without spaces between words. It changes the body, so a verified concept reads as changed until a human verifies it again. Turn the rule on for one directory with an [override](#overridesid) before you turn it on for a bundle that has verified pages.
+
+### `cited_concept_missing`
+
+okfit's own rule (code `cited-concept-missing`, default `off`, a profile may set it) reports a concept that cites another by its id in a code span when the bundle has no such file. `broken_links` sees only links, so a citation without one is checked by nothing else. Each span gets one finding, on the span, which names the id and the file it would have. There is no fix.
+
+A span counts only when all of it is an id: two or more names with `/` between them, with or without `.md`, whose first name is a top-level directory of the bundle that holds concepts. A name on its own is never judged, and neither is a glob, a placeholder, a relative path, a name with another dot in it, a path with a `#heading`, or an `index` or a `log`. A file that is no concept counts as a file, and so does a directory of that path. The text of a link is left to `broken_links`. Only concepts are judged, so a log may name a concept that is gone.
+
+It is a lint of core and not a check of a profile, because what an id is and which file it names comes from OKF and holds under every profile. Put a [suppression comment](../decisions/suppressions.md) before an example id that is meant to have no file.
 
 ### markdownlint's defaults and an OKF bundle
 

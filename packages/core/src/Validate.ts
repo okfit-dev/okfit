@@ -51,6 +51,7 @@ export const LINT_CODE_ORDER: ReadonlyArray<LintCode> = [
 	"style-avoid",
 	"style-sentence-length",
 	"hard-wrapped-paragraph",
+	"cited-concept-missing",
 	"suppression-unused",
 	"suppression-invalid",
 ];

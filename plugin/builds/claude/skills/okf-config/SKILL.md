@@ -171,6 +171,7 @@ validation on the file without any further setup.
   | `style_avoid` | `off` |
   | `style_sentence_length` | `off` |
   | `hard_wrapped_paragraph` | `off` |
+  | `cited_concept_missing` | `off` |
   | `override_unmatched` | `warn` |
   | `path_hidden_character` | `warn` |
   | `suppression_unused` | `warn` |
@@ -187,6 +188,8 @@ validation on the file without any further setup.
   The `style_*` keys judge a concept's prose by the writing style the bundle selects with `[bundle] style`, and report nothing with none selected. The style itself turns them on, at the levels its `[styles.<name>.rules]` give; a key in `[lint]` changes that. The software-project profile declares the style `plain` and selects none. `okfit context` prints what the selected style asks for.
 
   `hard_wrapped_paragraph` reports a paragraph broken over several source lines, in a bundle and in the files of `[markdown] files`; `okfit lint --fix` joins the lines where nothing is known to read them otherwise, and leaves the rest reported with no fix. A joined verified concept reads as changed.
+
+  `cited_concept_missing` reports a code span that is the id of a concept with no file, such as `decisions/some-name`, where `decisions/` is a top-level directory of concepts. Write the concept, correct the id, or link it so `broken_links` checks it.
 
   A comment in a file suppresses a lint finding there:
   `<!-- okfit-disable-next-line broken-links, markdown/line-length -- why -->`

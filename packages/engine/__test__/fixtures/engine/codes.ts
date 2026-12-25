@@ -85,6 +85,7 @@ const BUNDLE_PROJECT = [
 	'actor_prefix_unknown = "warn"',
 	'legacy_timestamp = "warn"',
 	'hard_wrapped_paragraph = "info"',
+	'cited_concept_missing = "info"',
 	"",
 	"[types.Note]",
 	"",
@@ -175,6 +176,9 @@ export const BUNDLE_TREE: CodesProject = {
 		// hard-wrapped-paragraph: in a concept and in a file that `non_concepts` lists, which is silent otherwise.
 		"okf/wrapped.md": note("", "One paragraph\nover two lines."),
 		"okf/README.md": "# Readme\n\nAnother paragraph\nover two lines.\n",
+		// cited-concept-missing: ids in code spans that no file has, below a directory that holds concepts.
+		"okf/cites-a.md": note("", "See `loose/gone` and `deep/inner/gone.md`."),
+		"okf/cites-b.md": note("", "See `loose/gone`, not `loose/inner`."),
 		// family-invalid: okfit's own integrity family is not a mapping.
 		"okf/family.md": note("x-okfit-integrity: nope\n"),
 		// entry-ignored: a source with no resource; value-malformed: a tag that is not a string.
