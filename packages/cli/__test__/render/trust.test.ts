@@ -102,6 +102,19 @@ describe("trustPlanLines, track", () => {
 	});
 });
 
+describe("trustPlanLines, a profile outside the repository", () => {
+	it("says beside its digest that it cannot be pinned, and says so of no other", () => {
+		const [inside] = plan.profiles;
+		assert.isDefined(inside);
+		const outside = { ...inside, manifest: "../sib/okfit-profile.toml", pin: null, digest: "c".repeat(64) } as const;
+		const lines = trustPlanLines({ ...plan, profiles: [inside as NonNullable<typeof inside>, outside] }, "track");
+		assert.deepStrictEqual(
+			lines.filter((line) => line.startsWith("  digest:")),
+			[`  digest: ${"a".repeat(12)}`, `  digest: ${"c".repeat(12)} (outside the repository: cannot be pinned)`],
+		);
+	});
+});
+
 describe("trustPlanLines, an earlier grant of the same root", () => {
 	it("lists the entries kept unchanged", () => {
 		const lines = trustPlanLines(

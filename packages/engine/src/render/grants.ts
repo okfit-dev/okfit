@@ -30,7 +30,8 @@ export type TrustGrantRow = typeof TrustGrantRow.Type;
  * `recorded`, `unchanged` (the root already held exactly this grant), `dry-run` (a plan, nothing written), `nothing` (no profile
  * needs a grant), `listed`, `removed`, `absent` (no grant to remove) or `pruned`. `profiles` are the ones a grant covers or would
  * cover, a module of the project's own markdown rules among them (`kind` `markdown-rules`, with an empty `bundle` and the module as
- * both `manifest` and `module`), and `skipped` the ones left out, with why; `kept` the profiles of an earlier pinned grant of the root that this one leaves
+ * both `manifest` and `module`); `pinned` says whether the grant records the profile's paths and digest, which it cannot for one
+ * outside the repository (only a `track` grant lists such a one, and a `track` grant holds no code to a recorded digest). `skipped` are the ones left out, with why; `kept` the profiles of an earlier pinned grant of the root that this one leaves
  * unchanged, and `replaces` (`null` for none) why the earlier grant is replaced whole (its mode or owner differs); `grants` lists the grants a `--list` reports and `removed` the roots an
  * `untrust` took out.
  *
@@ -53,6 +54,7 @@ export const TrustEnvelope = Schema.Struct({
 			manifest: Schema.String,
 			module: Schema.String,
 			digest: Schema.String,
+			pinned: Schema.Boolean,
 			bytes: Schema.Int,
 		}),
 	),
@@ -119,6 +121,7 @@ export const trustEnvelope = (input: {
 		manifest: UntrustedText.verbatim(profile.manifest),
 		module: UntrustedText.verbatim(profile.module),
 		digest: profile.digest,
+		pinned: profile.pin !== null,
 		bytes: profile.bytes,
 	})),
 	skipped: (input.skipped ?? []).map((each) => ({

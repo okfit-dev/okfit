@@ -5,3 +5,4 @@
 ## Features
 
 * `machineConfigPaths()` names the user and system config files okfit reads below a project's config, whether they exist or not
+* Each profile in the `TrustEnvelope` has `pinned`: `false` for a profile outside the repository, whose digest no grant records

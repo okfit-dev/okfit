@@ -1,9 +1,10 @@
 import { mkdir, rm, symlink } from "node:fs/promises";
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
-import { Effect, Option } from "effect";
+import { Effect, Option, Schema } from "effect";
 import { readGrants } from "../../src/grants/store.js";
 import { TrustError, applyTrust, planTrust } from "../../src/grants/trust.js";
+import { TrustEnvelope, trustEnvelope } from "../../src/render/grants.js";
 import { withDir } from "../utils/git.js";
 import { resolveFound, resolveUnder } from "../utils/grantRun.js";
 import { grantNoneValue, grantPinnedValue, grantsUnreadableValue } from "../utils/grants.js";
@@ -302,6 +303,33 @@ describe("planTrust", { timeout: 60_000 }, () => {
 				assert.strictEqual(plan.profiles[0]?.manifest, "../sib/prof/okfit-profile.toml");
 			}),
 		),
+	);
+
+	it.effect(
+		"the envelope of a --track plan says which profiles are pinned: the one outside the repository is not",
+		() =>
+			withDir("okfit-trust-", (dir) =>
+				Effect.gen(function* () {
+					yield* writeTree(dir, outsideTree(true));
+					const { resolved, set } = yield* resolveUnder(join(dir, "repo"), { grants: grantNoneValue });
+					const plan = yield* planTrust({ resolved, set, foreignOwner: false, mode: "track", existing: [] }).pipe(
+						Effect.provide(PlainPlatform),
+					);
+					const envelope = trustEnvelope({
+						okfitVersion: "0.0.0",
+						command: "trust",
+						root: plan.root,
+						action: "dry-run",
+						mode: "track",
+						profiles: plan.profiles,
+					});
+					assert.deepStrictEqual(envelope.profiles.map(({ manifest, pinned }) => [manifest, pinned]).sort(), [
+						["../sib/prof/okfit-profile.toml", false],
+						["prof/okfit-profile.toml", true],
+					]);
+					assert.deepStrictEqual(Schema.decodeUnknownSync(TrustEnvelope)(envelope), envelope);
+				}),
+			),
 	);
 
 	it.effect("files of another user need --foreign-owner, which records that one uid", () =>
