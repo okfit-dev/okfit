@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-25T04:22:50Z
+  at: 2026-12-25T05:10:39Z
 tags:
   - architecture
 verified:
@@ -83,7 +83,7 @@ verified:
     at: 2026-12-24T16:11:06Z
 x-okfit-integrity:
   generated:
-    body: ee485734c4af7257
+    body: 6adaebf1463897ad
   verified:
     by: human:spencer
     at: 2026-12-24T16:11:06Z
@@ -577,7 +577,7 @@ The file is written whole or not at all, inside the bundle, with the kit's confi
 - A link at the destination or in a directory above it (`symlinked` inside the bundle, `symlink-escape` out of it).
 - A file already there.
 - A path that cannot be made on this file system (`path-unusable`: a regular file stands where a directory is needed, or the path is longer than the file system allows).
-- A file in the destination directory whose name differs from the new one only in letter case or Unicode form (`name-clash`: NFC-normalized, then lower-cased, so `Use-Effect.md` beside `use-effect.md` and an NFD `café.md` beside an NFC one). Only the destination directory is read, and a case-folded twin of a directory further up is not looked for.
+- A file in the destination directory whose name differs from the new one only in letter case or Unicode form (`name-clash`, so `Use-Effect.md` beside `use-effect.md` and an NFD `café.md` beside an NFC one). Letter case is folded in full, as macOS does: `ς` is `σ` and `ß` is `ss`, but a dotless `ı` is not `i`. Every directory above the file is checked for a twin too.
 
 A refusal the plan finds writes nothing at all, not a directory. A link or file swapped in after the plan is refused when the write reaches it, and no file is written, but directories made before that refusal stay. A file system failure that is none of these refusals (a directory okfit may not write, a file system with no hard links) is exit `3` with the platform error's own message, not `64`. Every command that refuses to write through a link does so with exit `64` (see [Exit codes](#exit-codes)). The kit publishes the file with a hard link, so the file system must support them. A link swapped in between the kit's last check and its write call can still redirect that one call.
 
@@ -594,7 +594,7 @@ The file is stamped by the clock and the config: with `[actors] agent` set, its 
 - `root`: the real path of the repository, `null` for a list.
 - `action`: `recorded`, `unchanged`, `dry-run`, `nothing` when no profile needs a grant, `listed`, `removed`, `absent`, `pruned`.
 - `mode`: `pinned`, `track` or `null`.
-- `profiles`: `{ kind, bundle, name, manifest, module, digest, bytes }` for each profile the grant covers or would cover, `kind` `profile`. It also has each [module of the project's own markdown rules](okfit-config-schema.md#markdowncustom_rulesid), `kind` `markdown-rules`, with an empty `bundle`, its id as `name` and its path as both `manifest` and `module`.
+- `profiles`: `{ kind, bundle, name, manifest, module, digest, pinned, bytes }` for each profile the grant covers or would cover, `kind` `profile`. `pinned` is `false` for a profile outside the repository, which only a `--track` grant lists and whose digest no grant records. It also has each [module of the project's own markdown rules](okfit-config-schema.md#markdowncustom_rulesid), `kind` `markdown-rules`, with an empty `bundle`, its id as `name` and its path as both `manifest` and `module`.
 - `skipped`: `{ bundle, because }`.
 - `kept`: `{ manifest, module, digest }` for each entry of the root's earlier pinned grant that this one leaves as it was.
 - `replaces`: `null`, or why the earlier grant is replaced whole.
@@ -807,7 +807,7 @@ Only changed files under the root of a bundle the consumer may write are carried
 
 ### okfit bundles settle
 
-`okfit bundles settle [<name>...] [--check] [--remote-only] [--drop <topic|'#n'>]... [--restore <topic>] [--format json] [--root <dir>] [--config <file>] [--no-local]` brings the pull requests okfit opened for writable checkouts up to date. A merged one is landed into the checkout, and a closed one is withdrawn (its change saved as a patch under the checkout's git directory, `okfit-settle/`). A conflict or a failed required check is repaired or marked `needs-resolution`, and an auto-merge that was dropped is asked for again. Only managed, present, `read-write` checkouts with something in flight are settled; a checkout with nothing in flight makes no network call. The GitHub token comes from `GH_TOKEN`, `GITHUB_TOKEN` or `gh auth token`, never a flag. `submit` runs the same step first.
+`okfit bundles settle [<name>...] [--check] [--remote-only] [--drop <topic|'#n'>]... [--restore <topic>] [--format json] [--root <dir>] [--config <file>] [--no-local]` brings the pull requests okfit opened for writable checkouts up to date. A merged one is landed into the checkout, and a closed one is withdrawn (its change saved as a patch under the checkout's git directory, `okfit-settle/`). A run that finds the same patch there already, byte for byte, does not write it again. A conflict or a failed required check is repaired or marked `needs-resolution`, and an auto-merge that was dropped is asked for again. Only managed, present, `read-write` checkouts with something in flight are settled; a checkout with nothing in flight makes no network call. The GitHub token comes from `GH_TOKEN`, `GITHUB_TOKEN` or `gh auth token`, never a flag. `submit` runs the same step first.
 
 - **Modes.** The default is a foreground run, which does everything. `--remote-only` (the background monitor's mode) never changes the checkout's files, index, `HEAD` or branches, but for the `okfit-submit/<topic>` branch and temporary worktree a killed run left. It removes those when it can tell they are okfit's and sees no edit of a person's beside okfit's commit there. What needs the checkout is reported `needs-foreground`. `--check` reads only: no push, no merge request, nothing written. `--check` with `--remote-only` is a usage error (`64`). `--drop <topic>` (repeatable) forgets an in-flight entry of the one named checkout and leaves its pull request open; it is foreground only and needs exactly one checkout, else `64`. An entry whose topic is not a topic is named `#<n>`, its position from 1 as a report shows it; quote it (`--drop '#2'`), since an unquoted `#` starts a shell comment. `--drop` also takes the topic (or the `#<n>` its row shows) of a commit an earlier update left in the checkout with no entry any more. Its change is saved as a patch and the commit is taken out of the checkout. Until every such commit is named in one run, settle does not move the checkout.
 - **`--restore <topic>`** puts back into the working files what the pull request of that marked entry changes and they lack: the files a `change-incomplete` refusal of `submit` lists. It is foreground only and needs exactly one checkout, else `64` (`restore-needs-foreground`, `restore-needs-one-checkout`). The change is merged into each file as it is, so no edit is overwritten, and the edits of those files are saved as a patch first. A clash gets conflict markers, listed in `conflicted`. The other entries are settled as always, and nothing else is done for this one. A topic with no entry, and an entry that is not marked or whose change is a local commit, is a `failed` row with `operation` `restore`.
