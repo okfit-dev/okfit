@@ -66,7 +66,7 @@ export type SecurityBundleSecrets = typeof SecurityBundleSecrets.Type;
  *
  * - `trust`: `own`, the project's own repository holds it; `trusted` or `untrusted`, another one does, and the project's config
  *   trusts every checkout it sits in, or does not.
- * - `secrets`: see {@link SecurityBundleSecrets}.
+ * - `secrets`: see `SecurityBundleSecrets`.
  * - `own_secrets_config`: whether a Betterleaks config of the bundle's own runs beside the project's. `project`: its root is
  *   the project's, so the project's config is its own. `runs`. `none`: it has none. `refused`: it has one that cannot be
  *   used. `not-run`: it has one, and the check is off there or no scanner can be made. `not-opened`: it was not looked for,
@@ -183,7 +183,7 @@ const configPathOf = (config: SecretsConfig): string | undefined =>
 	config._tag === "BuiltIn" ? undefined : config.path;
 
 /**
- * What okfit checks in the project of `set` and what it does not: see {@link SecurityStatus}. It reads the Betterleaks
+ * What okfit checks in the project of `set` and what it does not: see `SecurityStatus`. It reads the Betterleaks
  * configs that apply and makes their scanners. No bundle is loaded, no file of one is read or scanned, and nothing of an
  * untrusted bundle is opened.
  *

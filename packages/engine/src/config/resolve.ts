@@ -68,6 +68,8 @@ export const DEFAULT_PROFILE_NAME: string = (() => {
 export interface ResolvedProjectConfig {
 	readonly projectRoot: string;
 	readonly bundleRoot: string;
+	/** Where the code the config names resolves from and may not leave: the directory of the project that holds the config, whatever `--root` says. */
+	readonly configRoot: string;
 	readonly config: OkfitConfig;
 	readonly profile: Option.Option<LoadedProfile>;
 	readonly profileName: string;
@@ -79,8 +81,8 @@ export interface ResolvedProjectConfig {
 	readonly profileSources: ReadonlyArray<ProfileSourceNote>;
 	readonly discovered: Option.Option<DiscoveredConfig>;
 	/**
-	 * `discovered`'s path, or `undefined` when no config file was found; what `RunOptions.configPath` and
-	 * `BundleInputs.configPath` take.
+	 * `discovered`'s path, or `undefined` when no config file was found; what `RunOptions.configPath`
+	 * takes.
 	 */
 	readonly configPath: string | undefined;
 	/** Every config file that was loaded, in load order (later overrides earlier). */
@@ -675,6 +677,7 @@ export const resolveProjectConfigFrom = (
 		return {
 			projectRoot,
 			bundleRoot,
+			configRoot,
 			config: merged,
 			profile,
 			profileName,

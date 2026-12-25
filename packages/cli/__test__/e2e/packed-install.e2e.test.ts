@@ -2,6 +2,7 @@
  * @module-tag e2e
  */
 
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { NodeServices } from "@effect/platform-node";
 import { assert, describe, it, layer } from "@effect/vitest";
@@ -64,6 +65,27 @@ describe.runIf(GATE.action === "fail")("packed install (@okfit/cli) prod build",
 	});
 });
 
+/** What writes the profile-code grants, which only the CLI's trust commands may use: nothing in them checks who asks. */
+const GRANT_WRITERS = ["applyTrust", "planTrust", "pruneGrants", "recordGrant", "removeAllGrants", "removeGrant"];
+
+describe.skipIf(!RUNNABLE)("the published declarations of @okfit/engine", () => {
+	it("offer no grant writer, though the CLI imports them from the same package", () => {
+		const pkg = resolve(ROOT, "packages/engine/dist/prod/npm/pkg");
+		const exported = (file: string) => {
+			const text = readFileSync(resolve(pkg, file), "utf8");
+			return GRANT_WRITERS.filter((name) =>
+				new RegExp(`(?:\\b(?:const|function) ${name}\\b|^export (?:type )?\\{[^}]*\\b${name}\\b)`, "mu").test(text),
+			);
+		};
+		assert.deepStrictEqual(exported("index.js"), GRANT_WRITERS);
+		assert.deepStrictEqual(
+			exported("index.d.ts"),
+			[],
+			"an embedder must not be offered a way to grant profile code without the CLI's refusal of an agent: tag the export @internal in packages/engine/src/index.ts",
+		);
+	});
+});
+
 describe.skipIf(!RUNNABLE)("packed install (@okfit/cli)", () => {
 	layer(Live, { excludeTestServices: true })((it) => {
 		it.effect(
@@ -93,6 +115,15 @@ describe.skipIf(!RUNNABLE)("packed install (@okfit/cli)", () => {
 						const validate = yield* consumer.runBin("okfit", ["validate", "--format", "json"], { env, cwd });
 						const envelope = JSON.parse(validate.stdout) as { readonly distribution: unknown };
 						assert.strictEqual(envelope.distribution, null, label);
+
+						// The packed engine still exports the grant writers to the CLI (an absent export fails the whole module), and the
+						// refusal an agent gets is in force: nothing is granted, and the scratch data directory holds no grants file.
+						const agent = yield* consumer.runBin("okfit", ["trust", "--yes", "--agent"], { env, cwd });
+						assert.strictEqual(agent.exitCode, 64, `${label}: ${agent.stderr}`);
+						assert.include(agent.stderr, "only the user grants profile code", label);
+						const removed = yield* consumer.runBin("okfit", ["untrust", "--all"], { env, cwd });
+						assert.strictEqual(removed.exitCode, 0, `${label}: ${removed.stderr}`);
+						assert.isFalse(yield* fs.exists(`${env.XDG_DATA_HOME}/okfit/profile-grants.json`), label);
 
 						// The sole declarer owns the slot where a symlink is written (pnpm writes shims).
 						const provenance = yield* consumer.binProvenance("okfit");

@@ -11,8 +11,8 @@ bundle and any bundle its config mounts from another repository, one bundle per
 call. In a project with several bundles an agent calls `list_bundles` first, then
 passes `bundle` to the other tools; with no `bundle` a tool acts on the project's own
 bundle, or on the only present one when there is no bundle of its own. Eight tools and
-every resource are read-only (`lint_text` judges a text by the project's markdown rules and reads no file); the ninth, `apply_migration_fixes`, writes the two safe
-OKF 0.3 migration fixes inside one bundle (never a read-only one) and never
+every resource are read-only (`lint_text` judges a text by the project's markdown rules and reads no file); two write: `apply_migration_fixes` the two safe
+OKF 0.3 migration fixes inside one bundle, and `apply_lint_fixes` the safe lint fixes in one bundle or in the files `[markdown] files` names. Neither writes a read-only bundle,
 `generated.at`, `verified` or the config. Each file is checked just before its atomic
 write; a link swapped in between the check and the rename can still race.
 `validate_bundle` spawns read-only `git log`/`git show` calls for one lint
@@ -50,6 +50,7 @@ or `.config/okfit.toml`.
 | `stale_report` | (`bundle`, or `all: true` for the whole set) Every concept whose `stale_after` instant has passed, each with its summary and how many whole days past it, as of now or an explicit instant, plus a `drifted` array of concepts edited since a human verified them. |
 | `validate_bundle` | (`bundle`, or `all: true` for the whole set, not with `documents`) The same conformance and lint report `okfit validate --format json` produces, as the CLI's envelope: a one-bundle result carries a one-entry `bundles` and `config_sources`, and `all: true` returns the set envelope. Its `engine_version` and `okf_version` match the CLI's over one bundle; `okfit_version` is this package's own version and `producer` is `@okfit/mcp`. Optional `target: "0.3"` adds the migration findings as `migrate` diagnostics (counted in `summary.migration_findings`, never in `exit_code`). Optional `documents: [{ path, text }]` validates unsaved text (bundle-relative paths, a new file only under an existing directory) without writing it. Optional `refresh: true` is passed to the engine as a refresh request: every check that reads outside the bundle runs again (the server keeps no result between calls, so each already runs on a call). |
 | `apply_migration_fixes` | (`bundle`; a read-only bundle allows only `dry_run`) Plans and writes the two safe fixes `okfit validate --target 0.3 --fix` makes (`target: "0.3"`; optional `files`, `only`, `dry_run`, default false). Returns `bundle`, `applied`, `refused` (with reasons, as data), `drifts` and `dry_run`. Call `validate_bundle` with `target` first, then this with `dry_run: true`. |
+| `apply_lint_fixes` | (`bundle`, or `outside: true` for the files `[markdown] files` names outside every bundle) Plans and writes the safe fixes `okfit lint --fix` makes; a suggestion is never applied. Optional `files`, `codes` (a code, or a namespace such as `markdown`) and `dry_run`, default false. Returns `applied` (`{ path, codes }`), `refused` (with reasons, as data), `drifts` (the verified concepts it changed, for a human to verify again), `settled` and `dry_run`. A read-only bundle allows only `dry_run`; a write into one answers `ok: false` with `BundleReadOnly`. |
 
 ## Resources
 
@@ -62,7 +63,7 @@ Resources are the project's own bundle's; a mounted bundle is reached through to
   literal URI (no URI template, no completion). A read resolves the own bundle at that
   moment, and an edit to a listed concept is live. New concepts are listed after a tool
   call that loads the own bundle (`list_concepts`, `get_concept`, `concept_neighbors`,
-  `apply_migration_fixes`, a single-bundle `stale_report`, or `validate_bundle` without
+  `apply_migration_fixes`, `apply_lint_fixes`, a single-bundle `stale_report`, or `validate_bundle` without
   `documents`); the server sends `notifications/resources/list_changed` on the two
   stateful protocol versions, and a client on the stateless 2026-07-28 version sees
   the new concept by listing again. Effect's server cannot remove a resource, so a
@@ -83,7 +84,7 @@ An id that names no concept is not a failed call. `get_concept` and
 `concept_neighbors` answer it with `structuredContent` `{ ok: false, error:
 { _tag: "QueryConceptNotFoundError", id, reason, message, remediation } }`
 (`reason` is `empty-id` or `not-a-concept`), and a found result carries
-`ok: true`. `describe_vocabulary`, `list_concepts`, `apply_migration_fixes` and a one-bundle
+`ok: true`. `describe_vocabulary`, `list_concepts`, `apply_migration_fixes`, `apply_lint_fixes` and a one-bundle
 `stale_report` carry `ok: true` as well; `validate_bundle` and `stale_report` with `all: true`
 return the CLI's report, which has no `ok`, so a refusal of those two is `ok === false` and a report has none.
 `validate_bundle` with no `bundle` (or with `all`) also reports the findings of the set itself, such as a

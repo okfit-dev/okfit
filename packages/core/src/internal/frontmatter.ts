@@ -71,7 +71,7 @@ const toDiagnostic = (context: Context, issue: FamilyIssue): Diagnostic =>
  * Group C's seam onto group B's two-stage decoder (decision 2): adapts B3's
  * `decodeConcept(value): ConceptDecodeResult` into the `Option<Concept>` / `Diagnostic[]`
  * shape `Bundle.ts` consumes. Never fails; a `TypeMissing` envelope reports the lint `type-missing`
- * with no concept and no range, and a `NotMapping` one the conformance `frontmatter-unparseable` over the block.
+ * with no concept, over the value (the block when there is none), and a `NotMapping` one the conformance `frontmatter-unparseable` over the block.
  *
  * @public
  */
@@ -98,7 +98,13 @@ export const decodeConcept = (
 		return {
 			concept: Option.none(),
 			diagnostics: [
-				Diagnostic.make({ file: context.file, code: "type-missing", severity: "warning", message: result.message }),
+				Diagnostic.make({
+					file: context.file,
+					code: "type-missing",
+					severity: "warning",
+					message: result.message,
+					range: rangeFor(context, ["type"]),
+				}),
 			],
 		};
 	}

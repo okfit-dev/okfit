@@ -54,7 +54,7 @@ src/
                               shape that)
   grant-action.ts         -- GRANT_COMMANDS (the allow-list a diagnostic's remedy must equal: `okfit trust`, `okfit trust
                               --foreign-owner`), grantActionFor: the pure decision for the profile-code grant quick fix; the
-                              remedy in a `profile-code-skipped` diagnostic's `data.held` is matched against the two strings and
+                              remedy in a `profile-code-skipped` or `markdown-rules-skipped` diagnostic's `data.held` is matched against the two strings and
                               never used as a command. TERMINAL_COMMANDS (the fixed table of what is typed, by runner) and
                               terminalCommandFor/packageManagerOf choose a cell from the folder's lockfile and whether
                               `node_modules/.bin/okfit` exists

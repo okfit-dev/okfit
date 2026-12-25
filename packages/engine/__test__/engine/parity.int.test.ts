@@ -15,7 +15,7 @@
 // The stored reports are `fixtures/json/engine-parity-{single,set}.json` (one report each), `engine-parity-codes.json`
 // (the reports of the every-code projects of `fixtures/engine/codes.ts`, each by name, and beside each the findings in the
 // order the producers ran in, as `<name>-order`), and `engine-parity-interleaved.json`, `engine-parity-shapes.json` and
-// `engine-parity-overrides.json` (a report and its unsorted order each).
+// `engine-parity-overrides.json` (a report and its unsorted order each), and `engine-parity-style.json` (a report).
 // `OKFIT_WRITE_SNAPSHOT=1` rewrites all of them from the engine's current report; never do that to make a failing run pass.
 
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -33,6 +33,7 @@ import {
 	REFERENCES_TREE,
 	SHAPES_TREE,
 	STATE_TREE,
+	STYLE_TREE,
 	UNCOVERED_CODES,
 } from "../fixtures/engine/codes.js";
 import { PARITY_SET_FILES, PARITY_SET_LOCAL_FILE } from "../fixtures/engine/set.js";
@@ -65,6 +66,7 @@ const STORED_DIR = join(import.meta.dirname, "..", "fixtures", "json");
 const STORED_CODES = join(STORED_DIR, "engine-parity-codes.json");
 const STORED_INTERLEAVED = join(STORED_DIR, "engine-parity-interleaved.json");
 const STORED_SHAPES = join(STORED_DIR, "engine-parity-shapes.json");
+const STORED_STYLE = join(STORED_DIR, "engine-parity-style.json");
 const STORED_OVERRIDES = join(STORED_DIR, "engine-parity-overrides.json");
 
 /** The stored report at `path`, or `undefined` while the stored files are being written. */
@@ -462,6 +464,32 @@ describe("the shape check over a project that declares shapes", () => {
 						inAa.map((entry) => entry.message),
 						['Type "Runbook" requires a section "Rollback"'],
 					);
+				}),
+			).pipe(Effect.provide(realGitPlatform)),
+		FIXTURE_TIMEOUT,
+	);
+});
+
+describe("a writing style over a set of bundles", () => {
+	it.effect(
+		"style: equal, equal to the stored report, and each bundle judged by the style its own config selects",
+		() =>
+			withDir("okfit-parity-style-", (dir) =>
+				Effect.gen(function* () {
+					yield* seedProject(dir, STYLE_TREE);
+					const report = withoutRoot(yield* bothFor(dir, { now: NOW }), dir);
+					const found = unsortedFindings(yield* engineRun(dir, { now: NOW }))
+						.filter((entry) => /^style-|-words$/.test(String(entry.code)))
+						.map(({ bundle, file, code, severity, message }) => [bundle, file, code, severity, message].join(" | "))
+						.sort();
+					assert.deepStrictEqual(found, [
+						'bb | a.md | style-avoid | info | "ends": write "stops"',
+						'okf | a.md | shape-section-words | warning | Section "Why" holds 2 words; its shape asks for at least 5',
+						'okf | a.md | style-avoid | warning | "in order to": write "to"',
+						"okf | a.md | style-sentence-length | info | Sentence has 50 words; the limit is 40",
+					]);
+					rewrite(STORED_STYLE, report);
+					if (!WRITE) assert.deepStrictEqual(report, storedAt(STORED_STYLE));
 				}),
 			).pipe(Effect.provide(realGitPlatform)),
 		FIXTURE_TIMEOUT,

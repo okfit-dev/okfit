@@ -4,7 +4,7 @@ import { Facts } from "@okfit/core";
 import { DateTime, Effect, Option } from "effect";
 import { BUILTIN_CHECKS } from "../../src/checks/registry.js";
 import type { EngineExtra, EngineShape } from "../../src/engine/Engine.js";
-import { make as makePinned } from "../../src/engine/Engine.js";
+import { makeGivenEngine } from "../../src/engine/Engine.js";
 import type { EngineChange, EventOutcome } from "../../src/engine/events.js";
 import type { LoadedProfile } from "../../src/profiles/load.js";
 import { moduleConcept, sessionConfig } from "../utils/bundle.js";
@@ -17,23 +17,23 @@ import {
 	edited,
 	enginePlatform,
 	eventOf,
+	givenBundle,
 	inputsAt,
 	opened,
-	pinned,
 } from "../utils/engine.js";
 import { softwareProject } from "../utils/profiles.js";
 import { makeScanRunner } from "../utils/scanRunner.js";
 import { testDepth } from "../utils/testDepth.js";
 
 // `runnerOracle.test.ts` holds the runner to the scan over one root and a change of lint severities. This holds it to the
-// scan over two roots that an event validates in turn (both, one, or neither), where the config of a root is repinned
+// scan over two roots that an event validates in turn (both, one, or neither), where the config of a root is given again
 // to any of several projections (types, actors, the bundle table, the version, lint severities, overrides), the project root and
 // the profile change with it (a change of the registry), and the probe checks read every config projection, the walk,
 // the declared version, the superseded target, the clock and the whole bundle. A root whose inputs moved in an event that
 // did not validate it must still be owed its reruns on its next event, which a runner that marked dirty pairs only for the
 // root being synced would miss. A failure names its seed, which replays it at either depth.
 //
-// No step unpins a root: with two roots that crashes both runners identically, a fault outside what this test compares.
+// No step removes a root: with two roots that crashes both runners identically, a fault outside what this test compares.
 
 const random = (seed: number) => () => {
 	seed = (seed * 1664525 + 1013904223) % 4294967296;
@@ -153,7 +153,7 @@ const checksOf = (): ReadonlyArray<AnyCheck> => [
 	}).check,
 ];
 
-/** What a repin of a root's config can change on top of the session config. */
+/** What a regive of a root's config can change on top of the session config. */
 const CONFIGS: ReadonlyArray<Partial<OkfitConfig>> = [
 	{},
 	{ types: { Module: {}, Other: {} } },
@@ -194,7 +194,7 @@ type Step =
 	| { readonly kind: "add"; readonly root: string }
 	| { readonly kind: "close"; readonly root: string }
 	| {
-			readonly kind: "repin";
+			readonly kind: "regive";
 			readonly root: string;
 			readonly config: number;
 			readonly profile: boolean;
@@ -231,7 +231,7 @@ const stepsOf = (seed: number): ReadonlyArray<Step> => {
 			steps.push({ kind: "close", root });
 		} else if (roll < 0.9)
 			steps.push({
-				kind: "repin",
+				kind: "regive",
 				root: pick(ROOTS),
 				config: Math.floor(next() * CONFIGS.length),
 				profile: next() < 0.4,
@@ -253,7 +253,7 @@ const pinChange = (
 	profile: boolean,
 	project: number,
 ): EngineChange =>
-	pinned(
+	givenBundle(
 		inputsAt(root, {
 			config: configOf(config),
 			profile: profile ? Option.some(software) : Option.none(),
@@ -263,7 +263,7 @@ const pinChange = (
 
 const build = (extra: EngineExtra, software: LoadedProfile) =>
 	Effect.gen(function* () {
-		const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS }, { checks: checksOf(), ...extra });
+		const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS }, { checks: checksOf(), ...extra });
 		yield* committing(engine, [pinChange(software, A, 0, false, 0), pinChange(software, B, 1, true, 0)]);
 		yield* engine.dispatch(eventOf([], { validate: ROOTS, tier: "full" }));
 		return engine;
@@ -307,7 +307,7 @@ const apply = (engine: EngineShape, software: LoadedProfile, step: Step, minutes
 				return seenOf(yield* dispatch([opened(at(step.root, EXTRA), textOf(EXTRA, 0))], "edit", [step.root]));
 			case "close":
 				return seenOf(yield* dispatch([closed(at(step.root, EXTRA))], "edit", [step.root]));
-			case "repin":
+			case "regive":
 				return seenOf(
 					yield* dispatch(
 						[pinChange(software, step.root, step.config, step.profile, step.project)],

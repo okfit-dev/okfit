@@ -13,8 +13,9 @@ src/
   builtin.ts          -- `BUILTIN_PROFILES` (the subpath `@okfit/profiles/builtin`): the profiles okfit ships, each `{ manifest, register }`, which the front ends
                          (cli, mcp, lsp) hand to the engine's `ProfileResolver.layer`; the engine imports neither this subpath nor `./software-project`
   software-project/   -- the built-in profile, on core's contract (the subpath `@okfit/profiles/software-project`: `manifest` and, as the default export, `register`):
-    manifest.ts         -- `manifest`: a typed literal of core's `ProfileManifest` (`[profile]`, `[concepts]`, `[bundle] non_concepts`, `[types]` with the Project scaffold and ten document shapes (their six lint codes `off`),
+    manifest.ts         -- `manifest`: a typed literal of core's `ProfileManifest` (`[profile]`, `[concepts]`, `[bundle] non_concepts`, `[types]` with the Project scaffold and ten document shapes (their six lint codes `off`), `[styles]`,
                          `[tags]`, `[lint]`, `[codes]`, `[checks]`, `[[docs_presets]]`, `[layout]`); the README's TOML fence decodes to its definition tables
+    styles.ts           -- `PLAIN`, the writing style `plain`: declared, selected by nobody, in our own words
     register.ts         -- `register(api)`: the two checks, built from `api` (`api.Check`, `api.Facts`, `api.Diagnostic`, `api.Effect`), never core imported by value
     project.ts          -- the `software-project/project` check (bundle scope, memoized, reads `Facts.Bundle`): `project-missing`, `project-multiple`, `project-not-at-root`
     publications.ts     -- the `software-project/publications` check (bundle scope, memoized, reads `Facts.Bundle`, needs Digest): `publication-drift`, `publication-orphan` (never for a named source, `Publications.isNamedSource`: the engine's `references` check reports it);

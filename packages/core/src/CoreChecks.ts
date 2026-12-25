@@ -3,8 +3,8 @@ import type { LoadedConcept, ParsedFile } from "./Bundle.js";
 import type { CheckReads, ReadValues } from "./Check.js";
 import { Check } from "./Check.js";
 import type { MarkdownCode } from "./CoreCode.js";
-import type { DiagnosticRange, LintCode } from "./Diagnostic.js";
-import { Diagnostic } from "./Diagnostic.js";
+import type { LintCode } from "./Diagnostic.js";
+import { Diagnostic, DiagnosticRange } from "./Diagnostic.js";
 import type { DiagnosticFix } from "./DiagnosticFix.js";
 import { Facts } from "./Facts.js";
 import { Graph } from "./Graph.js";
@@ -34,7 +34,7 @@ import { missingIndexFindings } from "./internal/checks/missingIndex.js";
 import { nonConceptUnlistedFindings } from "./internal/checks/nonConcept.js";
 import { overrideUnmatchedFindings } from "./internal/checks/overrides.js";
 import { scaffoldInvalidFindings } from "./internal/checks/scaffold.js";
-import { SHAPE_CODES, shapeFindings, shapeOfType } from "./internal/checks/shape.js";
+import { SHAPE_CODES, shapeFindings, shapeOfType, shapeWordsFindings } from "./internal/checks/shape.js";
 import { supersededByOrphanFindings, supersededByUnresolvedFindings } from "./internal/checks/supersession.js";
 import {
 	fieldValueUnknownFindings,
@@ -49,6 +49,8 @@ import {
 	verifiedBeforeChangeFindings,
 } from "./internal/checks/verification.js";
 import { OkfVersion } from "./OkfVersion.js";
+import type { StyleFinding } from "./Style.js";
+import { Style } from "./Style.js";
 
 const WALK_CODES: ReadonlySet<string> = new Set(LOAD_WALK_CODES);
 const DOCUMENT_CODES: ReadonlySet<string> = new Set(LOAD_DOCUMENT_CODES);
@@ -103,6 +105,13 @@ const conceptCheck = <T extends CheckReads>(
 					: body(concept, read).map((entry) => found(concept.path, code, entry.message, entry.range));
 			}),
 	});
+
+/** The findings of a style's rule over `concept`, each at its span of the document. */
+const placed = (concept: LoadedConcept, findings: ReadonlyArray<StyleFinding>): ReadonlyArray<Located> =>
+	findings.map(({ message, range }) => ({
+		message,
+		range: DiagnosticRange.fromDocument(concept.document, range.offset, range.length),
+	}));
 
 /**
  * A memoized, bundle-scope check of one lint code that reads facts of the bundle and not a document: `body` is the
@@ -371,19 +380,36 @@ export const CoreChecks = {
 			}),
 	}),
 	/**
-	 * `shape-section-words`: a section holding fewer words than its shape asks. Planned: it waits for the prose view of the
-	 * markdown kit, so it never runs.
+	 * `shape-section-words` for one document: a section that holds fewer words than its shape's `min_words`. Reads what
+	 * `shape` reads and `Facts.Prose`, which it looks at only for a section with a minimum.
 	 */
-	shapeWords: Check.make({
-		id: "shape-words",
-		codes: ["shape-section-words"],
-		source: "core.lint",
-		scope: "document",
-		status: "planned",
-		kind: "memoized",
-		reads: { shapes: Facts.Shapes },
-		run: () => Effect.succeed([]),
-	}),
+	shapeWords: conceptCheck(
+		"shape-section-words",
+		{ outline: Facts.Outline, shapes: Facts.Shapes, prose: Facts.Prose },
+		(concept, { outline, shapes, prose }) => {
+			const shape = shapeOfType(shapes, concept.frontmatter.type);
+			return outline === undefined || shape === undefined || prose === undefined
+				? []
+				: shapeWordsFindings(concept, shape, outline, prose);
+		},
+		"shape-words",
+	),
+	/**
+	 * `style-avoid` for one concept: each phrase the bundle's writing style avoids. Reads `Facts.Style` and `Facts.Prose`, and
+	 * looks at the prose only when the style lists a phrase.
+	 */
+	styleAvoid: conceptCheck("style-avoid", { style: Facts.Style, prose: Facts.Prose }, (concept, { style, prose }) =>
+		style?.avoid === undefined || prose === undefined ? [] : placed(concept, Style.avoid(prose, style.avoid)),
+	),
+	/** `style-sentence-length` for one concept: each sentence over the style's limit. Reads what `style-avoid` reads, as lazily. */
+	styleSentenceLength: conceptCheck(
+		"style-sentence-length",
+		{ style: Facts.Style, prose: Facts.Prose },
+		(concept, { style, prose }) =>
+			style?.sentenceLength === undefined || prose === undefined
+				? []
+				: placed(concept, Style.sentenceLength(prose, style.sentenceLength)),
+	),
 	/**
 	 * `hard-wrapped-paragraph` for one Markdown file, concept or not, in a bundle or outside every one: each paragraph
 	 * written over several source lines that its reader sees as one, with the fix that joins them. Off by default.

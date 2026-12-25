@@ -91,6 +91,7 @@ const KEBAB: Readonly<Record<SettleOutcome["_tag"], string>> = {
 	NeedsForeground: "needs-foreground",
 	Failed: "failed",
 	Dropped: "dropped",
+	Restored: "restored",
 };
 
 const OutcomeRow = Schema.Struct({
@@ -108,6 +109,8 @@ const OutcomeRow = Schema.Struct({
 	unsaved: Schema.optionalKey(Schema.Boolean),
 	/** On a dropped row only: the commit the patch was read from, when okfit did not make it. */
 	from: Schema.optionalKey(Schema.String),
+	/** On a restored row only: the files of `paths` that now hold conflict markers. */
+	conflicted: Schema.optionalKey(Schema.Array(Schema.String)),
 	/** What the agent does next, one of four fixed words: `submit`, `drop`, `settle` or `none`. */
 	next: NextWord,
 });
@@ -116,9 +119,10 @@ const OutcomeRow = Schema.Struct({
  * One checkout's row of `okfit bundles settle --format json`: `status` is `settled`, `busy` or `refused`. A settled
  * row carries `outcomes` (one per in-flight entry, each with its kebab-case `status`, `topic`, `next` (what the agent
  * does next: `submit`, `drop`, `settle` or `none`) and the keys of its own kind) and the checkout's `behind`, `pin_drift`, `on_followed`, `conflicted`, `saved`, `unapplied`, `leftover` and
- * `overwritten_generated`; a refused row carries `code`. Never a free-form message.
+ * `overwritten_generated`, and `put_back` when an earlier run stopped with edits set aside and this one put them back
+ * into those files; a refused row carries `code`. Never a free-form message.
  *
- * @public
+ * @internal
  */
 export const SettleRow = Schema.Struct({
 	checkout: Schema.String,
@@ -133,20 +137,21 @@ export const SettleRow = Schema.Struct({
 	unapplied: Schema.optionalKey(Schema.Array(Schema.String)),
 	leftover: Schema.optionalKey(Schema.Array(Schema.String)),
 	overwritten_generated: Schema.optionalKey(Schema.Array(Schema.String)),
+	put_back: Schema.optionalKey(Schema.Array(Schema.String)),
 });
-/** @public */
+/** @internal */
 export type SettleRow = typeof SettleRow.Type;
 
 /**
  * The document of `okfit bundles settle --format json`.
  *
- * @public
+ * @internal
  */
 export const SettleEnvelope = Schema.Struct({
 	schema: Schema.Literal("okfit.bundles.settle/1"),
 	checkouts: Schema.Array(SettleRow),
 });
-/** @public */
+/** @internal */
 export type SettleEnvelope = typeof SettleEnvelope.Type;
 
 const outcomeRow = (outcome: SettleOutcome, at: Placed): typeof OutcomeRow.Type => {
@@ -180,6 +185,13 @@ const outcomeRow = (outcome: SettleOutcome, at: Placed): typeof OutcomeRow.Type 
 				...(outcome.unsaved === undefined ? {} : { unsaved: outcome.unsaved }),
 				...(outcome.from === undefined ? {} : { from: commitOf(outcome.from) }),
 			};
+		case "Restored":
+			return {
+				...base,
+				pr: positive(outcome.pr),
+				paths: outcome.paths.map(pathIn),
+				conflicted: outcome.conflicted.map(pathIn),
+			};
 	}
 };
 
@@ -209,6 +221,7 @@ const rowOf = (report: SettleReport, view: SettleView): SettleRow => {
 				unapplied: paths(report.unapplied),
 				leftover: patches(report.leftover),
 				overwritten_generated: paths(report.overwrittenGenerated),
+				...(report.putBack === undefined ? {} : { put_back: paths(report.putBack) }),
 			};
 		}
 	}
@@ -217,7 +230,7 @@ const rowOf = (report: SettleReport, view: SettleView): SettleRow => {
 /**
  * The JSON document for a run's reports.
  *
- * @public
+ * @internal
  */
 export const settleEnvelope = (reports: ReadonlyArray<SettleReport>, view: SettleView = {}): SettleEnvelope => ({
 	schema: "okfit.bundles.settle/1",
@@ -229,7 +242,7 @@ export const settleEnvelope = (reports: ReadonlyArray<SettleReport>, view: Settl
  * or a failed step (a `--drop` that matched nothing included), else `0`: landed, repaired, requeued, waiting,
  * withdrawn, needs-foreground, dropped, busy, and nothing in flight.
  *
- * @public
+ * @internal
  */
 export const settleExitCode = (reports: ReadonlyArray<SettleReport>): 0 | 1 | 64 => {
 	if (reports.some((report) => report._tag === "Refused")) return 64;
@@ -390,8 +403,24 @@ const humanOwn = (outcome: SettleOutcome, name: string, at: Placed): HumanSettle
 				],
 				stderr: [],
 			};
+		case "Restored":
+			return {
+				stdout: [
+					outcome.paths.length === 0
+						? head("nothing to restore", "the files hold the pull request's whole change")
+						: head(
+								"restored",
+								`what the pull request changes is back in ${outcome.paths.map(pathIn).join(", ")}; check it before you submit`,
+							),
+				],
+				stderr: [],
+			};
 	}
 };
+
+/** What a run that finished an earlier, stopped one says about the edits it put back. */
+const putBackLine = (paths: string): string =>
+	`edits an earlier run had set aside when it stopped are back in: ${paths}`;
 
 const humanSettled = (report: Extract<SettleReport, { _tag: "Settled" }>, view: SettleView): HumanSettle => {
 	const checkout = report.checkout;
@@ -416,6 +445,7 @@ const humanSettled = (report: Extract<SettleReport, { _tag: "Settled" }>, view: 
 	const behind = positive(report.behind);
 	return {
 		stdout: [
+			...(report.putBack === undefined ? [] : [`${name}${putBackLine(paths(report.putBack))}`]),
 			...parts.flatMap((part, index) => [...part.stdout, ...part.next.filter((line) => lastNext(line, index))]),
 			...(report.conflicted.length === 0 ? [] : [`${name}conflict markers in: ${paths(report.conflicted)}`]),
 			...(report.unapplied.length === 0
@@ -460,7 +490,7 @@ const humanReport = (report: SettleReport, view: SettleView): HumanSettle => {
  * The human lines of a run: okfit's own text on `stdout` (one line per outcome, then the checkout's own notes), and the
  * diagnostic detail of a failed step or a refusal on `stderr`. No report is "nothing in flight".
  *
- * @public
+ * @internal
  */
 export const humanSettle = (reports: ReadonlyArray<SettleReport>, view: SettleView = {}): HumanSettle => {
 	if (reports.length === 0) return { stdout: ["nothing in flight"], stderr: [] };
@@ -476,7 +506,7 @@ export const humanSettle = (reports: ReadonlyArray<SettleReport>, view: SettleVi
  * replaced. `outside`, only when there is one, lists the conflict paths the submit no longer waits for, since they lead
  * out of the checkout.
  *
- * @public
+ * @internal
  */
 export const SettledStep = Schema.Struct({
 	landed: Schema.Array(Schema.Struct({ topic: Schema.String, pr: Schema.Number })),
@@ -487,14 +517,16 @@ export const SettledStep = Schema.Struct({
 	conflicted: Schema.Array(Schema.String),
 	overwritten_generated: Schema.optionalKey(Schema.Array(Schema.String)),
 	outside: Schema.optionalKey(Schema.Array(Schema.String)),
+	/** Only when an earlier run stopped with edits set aside: the files the step put them back into. */
+	put_back: Schema.optionalKey(Schema.Array(Schema.String)),
 });
-/** @public */
+/** @internal */
 export type SettledStep = typeof SettledStep.Type;
 
 /**
  * The `settled` object of a submit row: the settle step's notes through the settle report's own checks.
  *
- * @public
+ * @internal
  */
 export const settledStepRow = (checkout: string, step: SubmitSettled, view: SettleView = {}): SettledStep => {
 	const { path, patch } = placed(view, checkout);
@@ -511,6 +543,7 @@ export const settledStepRow = (checkout: string, step: SubmitSettled, view: Sett
 		conflicted: step.conflicted.map(path),
 		...(step.overwrittenGenerated.length === 0 ? {} : { overwritten_generated: step.overwrittenGenerated.map(path) }),
 		...(step.outside === undefined ? {} : { outside: step.outside.map(path) }),
+		...(step.putBack === undefined ? {} : { put_back: step.putBack.map(path) }),
 	};
 };
 
@@ -530,7 +563,7 @@ const outsideLines = (checkout: string, outside: ReadonlyArray<string>, view: Se
  * replaced generated files lists, and last the conflict paths the submit no longer waits for because they lead out of
  * the checkout.
  *
- * @public
+ * @internal
  */
 export const settledStepLines = (
 	checkout: string,
@@ -553,6 +586,7 @@ export const settledStepLines = (
 			unapplied: step.unapplied,
 			leftover: step.leftover,
 			overwrittenGenerated: step.overwrittenGenerated,
+			...(step.putBack === undefined ? {} : { putBack: step.putBack }),
 		},
 		view,
 	).stdout,

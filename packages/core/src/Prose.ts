@@ -1,0 +1,125 @@
+import type { MarkdownDocument, MarkdownRange, ProseParagraph } from "@effected/markdown";
+import { MarkdownProse } from "@effected/markdown";
+
+/**
+ * What a sentence is in its document, read from the block it stands in:
+ *
+ * - `heading`: a heading.
+ * - `procedure-step`: an item of a numbered list.
+ * - `list-item`: an item of a bulleted list, one inside a numbered item too.
+ * - `explanation`: a paragraph of its own.
+ *
+ * Whether a whole section is a procedure is its shape's to say (`role`), not this.
+ *
+ * @public
+ */
+export type SentenceName = "heading" | "procedure-step" | "list-item" | "explanation";
+
+/**
+ * One sentence of a document.
+ *
+ * @public
+ */
+export interface ProseSentence {
+	readonly name: SentenceName;
+	/** The plain text: no markup, and a line ending in the source is a space. */
+	readonly text: string;
+	/** How many words it holds, a code span counted as one: a hyphenated compound, a path or a version is one too. */
+	readonly words: number;
+	/** Its place in the document's source, from its first character to its last, with the markup between them. */
+	readonly range: MarkdownRange;
+	/** The block it stands in. */
+	readonly paragraph: ProseParagraph;
+}
+
+/**
+ * The prose of one document, read when it is first asked for and once: a check that has nothing to look for pays nothing.
+ *
+ * @public
+ */
+export interface DocumentProse {
+	/** The paragraphs, list items and headings, in document order, each with its text and its way back to the source. */
+	readonly paragraphs: ReadonlyArray<ProseParagraph>;
+	/** Their sentences, in order. */
+	readonly sentences: ReadonlyArray<ProseSentence>;
+}
+
+/** A word written in lower case that may open a sentence, since it is a name: `savvy-web/systems`, `utf-8`, `md5`. */
+const isName = (word: string): boolean => /[-/#\d]/u.test(word);
+
+const nameOf = ({ kind }: ProseParagraph): SentenceName => {
+	switch (kind) {
+		case "heading":
+			return "heading";
+		case "orderedListItem":
+			return "procedure-step";
+		case "unorderedListItem":
+			return "list-item";
+		default:
+			return "explanation";
+	}
+};
+
+const sentencesOf = (paragraph: ProseParagraph): ReadonlyArray<ProseSentence> => {
+	const name = nameOf(paragraph);
+	const words = paragraph.words();
+	return paragraph.sentences.map(({ text, start, range }) => ({
+		name,
+		text,
+		words: words.filter(({ offset }) => offset >= start && offset < start + text.length).length,
+		range,
+		paragraph,
+	}));
+};
+
+class LazyProse implements DocumentProse {
+	readonly #document: MarkdownDocument;
+	#paragraphs: ReadonlyArray<ProseParagraph> | undefined;
+	#sentences: ReadonlyArray<ProseSentence> | undefined;
+
+	constructor(document: MarkdownDocument) {
+		this.#document = document;
+	}
+
+	get paragraphs(): ReadonlyArray<ProseParagraph> {
+		this.#paragraphs ??= MarkdownProse.of(this.#document, {
+			skip: ["table", "blockquote", "footnoteDefinition", "image"],
+			names: isName,
+		}).paragraphs;
+		return this.#paragraphs;
+	}
+
+	get sentences(): ReadonlyArray<ProseSentence> {
+		this.#sentences ??= this.paragraphs.flatMap(sentencesOf);
+		return this.#sentences;
+	}
+}
+
+/**
+ * A document read as prose, over the kit's `MarkdownProse`.
+ *
+ * Left out, besides the code blocks, HTML, frontmatter and link definitions that never are prose: tables, blockquotes
+ * (someone else's words), footnote definitions and images. A code span stays: a rule that counts words needs it, and one
+ * that looks for a phrase reads `codeSpans`.
+ *
+ * Sentences are split by the kit's rules for English. A sentence goes on after an abbreviation (`e.g.`, `Dr.`, `Fig. 2`), an
+ * initial, a dotted acronym and a number that opens it. A version, a decimal and a file name split nothing, since no space
+ * follows the dot. A word in lower case opens a sentence only when it is code or holds a hyphen, a slash, a `#` or a digit.
+ *
+ * @public
+ */
+export const Prose: {
+	/** The prose of `document`. Nothing is read until the value is. */
+	readonly of: (document: MarkdownDocument) => DocumentProse;
+	/**
+	 * How many words the running text inside `range` holds, headings left out: what a section says, its subsections
+	 * included, for the section's `bodyRange`.
+	 */
+	readonly wordsIn: (prose: DocumentProse, range: MarkdownRange) => number;
+} = {
+	of: (document) => new LazyProse(document),
+	wordsIn: (prose, { offset, length }) =>
+		prose.paragraphs
+			.filter(({ kind, range }) => kind !== "heading" && range.offset >= offset && range.offset < offset + length)
+			.reduce((sum, paragraph) => sum + paragraph.words().length, 0),
+};

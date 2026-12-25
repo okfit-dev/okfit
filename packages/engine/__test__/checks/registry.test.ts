@@ -58,6 +58,8 @@ describe("the registry", () => {
 			CoreChecks.stale,
 			CoreChecks.shape,
 			CoreChecks.shapeWords,
+			CoreChecks.styleAvoid,
+			CoreChecks.styleSentenceLength,
 			CoreChecks.hardWrappedParagraph,
 			CoreChecks.suppressions,
 			Provenance.bodyCheck,
@@ -111,8 +113,10 @@ describe("the registry", () => {
 		// The shape codes follow every older one.
 		assert.strictEqual(rankOf("shape-section-missing"), rankOf("stale") + 1);
 		// What is said about the comments follows what they were judged by.
-		assert.deepStrictEqual(LINT_CODE_ORDER.slice(-4), [
+		assert.deepStrictEqual(LINT_CODE_ORDER.slice(-6), [
 			"shape-section-words",
+			"style-avoid",
+			"style-sentence-length",
 			"hard-wrapped-paragraph",
 			"suppression-unused",
 			"suppression-invalid",
@@ -218,9 +222,9 @@ describe("the registry", () => {
 		const declared = BUILTIN_CHECKS;
 		const checksOf = (code: string) => declared.filter((check) => check.codes.includes(code)).map((check) => check.id);
 
-		it("every lint code is the code of a check, bar the seven findings the set and the config layer make", () => {
+		it("every lint code is the code of a check, bar the nine findings the set and the config layer make", () => {
 			// `config-misplaced-key`, `bundle-config-invalid`, `profile-unloadable`, `profile-contract-unsupported` and
-			// `profile-code-skipped` are what a config file's read finds, and `config-local-tracked` and `private-concept-named` are the set step's: findings of the front end's own, which no check of a bundle owns.
+			// `profile-code-skipped` are what a config file's read finds, as the two about a module of markdown rules are, and `config-local-tracked` and `private-concept-named` are the set step's: findings of the front end's own, which no check of a bundle owns.
 			const uncovered = LintCode.literals.filter((code) => checksOf(code).length === 0);
 			assert.deepStrictEqual(
 				uncovered,
@@ -232,6 +236,8 @@ describe("the registry", () => {
 					"profile-unloadable",
 					"profile-contract-unsupported",
 					"profile-code-skipped",
+					"markdown-rules-unloadable",
+					"markdown-rules-skipped",
 				],
 				"a new lint code needs a check that declares it, or an entry in this exception list",
 			);

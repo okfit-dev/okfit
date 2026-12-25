@@ -3,6 +3,7 @@ import type { LintProfile } from "../../FamilyConfig.js";
 import { unknownFamilyKeys } from "../../FamilyConfig.js";
 import type { OkfitConfig } from "../../OkfitConfig.js";
 import { OkfVersion } from "../../OkfVersion.js";
+import { Style } from "../../Style.js";
 import { shown } from "../unsafeText.js";
 import type { Located } from "./located.js";
 
@@ -57,7 +58,7 @@ export const unknownConfigKeys = (config: OkfitConfig, profile: LintProfile | un
 	configUnknownKeyFindings(
 		Object.keys(config.extensions),
 		Object.keys(config.unknownPaths ?? {}).sort(),
-		unknownFamilyKeys(config, profile).map(({ message }) => message),
+		[...unknownFamilyKeys(config, profile), ...Style.unknown(config)].map(({ message }) => message),
 	).map(({ message }) => message);
 
 /**

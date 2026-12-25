@@ -17,7 +17,7 @@ import { toLspRange } from "./range.js";
  * spelled out rather than imported from the library (the library entry is
  * off-limits outside the allowlisted seam files).
  *
- * @public
+ * @internal
  */
 export const SEVERITY = { error: 1, warning: 2, info: 3 } as const;
 
@@ -36,7 +36,7 @@ const ZERO_RANGE: LspDiagnostic["range"] = { start: { line: 0, character: 0 }, e
  * program can match) and the command or edit that lifts it (`remedy`); both ride in `data.held`, so an editor can offer the
  * step without reading the message.
  *
- * @public
+ * @internal
  */
 export const toLspDiagnostic = (
 	diagnostic: RenderedDiagnostic,
@@ -75,7 +75,7 @@ export const toLspDiagnostic = (
  * shared by every call, so a caller converts all of the file's diagnostics without scanning its text again. `undefined`
  * when `file` is not a concept id or is not in `bundle`.
  *
- * @public
+ * @internal
  */
 export const sourceIndexOf = (bundle: LoadedBundle, file: string): SourceIndex | undefined =>
 	Option.match(ConceptId.fromPath(file), {

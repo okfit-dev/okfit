@@ -5,6 +5,8 @@ import type { ConfigSourceInfo } from "../config/local.js";
 import type { SourceState } from "../engine/configFiles.js";
 import type { ProfileSourceNote } from "../profiles/external.js";
 import type { LoadedProfile } from "../profiles/load.js";
+import type { RuleModule } from "../profiles/ruleModule.js";
+import { ruleChecksOf } from "../profiles/ruleModule.js";
 import { untrustedLine } from "../render/plainLine.js";
 import { ReportSource } from "../render/source.js";
 import { secretsReason } from "../secrets/describe.js";
@@ -42,6 +44,8 @@ export const CheckStatusName = Schema.Literals([
 	"disabled-by-front-end",
 	"profile-code-disallowed",
 	"checkout-untrusted",
+	"rule-code-disallowed",
+	"rule-code-untrusted",
 ]);
 /** @public */
 export type CheckStatusName = typeof CheckStatusName.Type;
@@ -63,6 +67,10 @@ export type CheckStatusName = typeof CheckStatusName.Type;
  * when profile code is off (`[profiles] allow_code` is not `true` in the project's config, or a config says `false`), `checkout-untrusted` when the
  * profile's checkout is not `trusted` in the project's config. A profile in either state loads its manifest and never its
  * code, so its declared checks are listed from the manifest with that status; a built-in profile is never in either.
+ * A module of the project's own markdown rules (`[markdown.custom_rules.<id>]`) is one check, `markdown/<id>`. One that was
+ * not imported is listed with no codes, since only its code knows them: `rule-code-disallowed` when code is off,
+ * `rule-code-untrusted` when the grant, its checkout, its repository or a file's owner holds it, `disabled-by-config` when no
+ * level can switch on a rule of it, and `unavailable`, with the reason, when it did not load.
  *
  * `last_run` is present only in what an engine that has run the check reports (`Engine.checkStatus`); `okfit context`
  * and `describe_vocabulary` start no engine and never carry it.
@@ -104,6 +112,8 @@ export interface DescribeChecksInput {
 	readonly disabledChecks?: ReadonlySet<string> | undefined;
 	/** The bundle's `BundleEntry.secretsPolicy`: what the mounting project says of `secret-detected` in it. */
 	readonly secretsPolicy?: SecretsPolicy | undefined;
+	/** The bundle's `BundleEntry.ruleModules`: the project's own markdown rules, one check per module. */
+	readonly ruleModules?: ReadonlyArray<RuleModule> | undefined;
 	/** Whether the bundle is checked for secrets (`describeSecrets`, or an engine's own); one that is not lists the check as `unavailable`. */
 	readonly secrets?: SecretsStatus | undefined;
 }
@@ -174,6 +184,33 @@ const unloadedChecksOf = (
 					}),
 	});
 
+/** The modules of markdown rules with no rule in force, one entry each: which codes one has is not known without its code. */
+const unloadedRulesOf = (modules: ReadonlyArray<RuleModule> | undefined): ReadonlyArray<CheckStatusEntry> =>
+	(modules ?? []).flatMap(({ id, state, rules, refusal }): ReadonlyArray<CheckStatusEntry> => {
+		if (rules !== undefined || state === "loaded") return [];
+		return [
+			{
+				id: `markdown/${id}`,
+				source: "markdown",
+				scope: "document",
+				codes: [],
+				kind: "memoized",
+				severity: "off",
+				...(state === "unloadable"
+					? { status: "unavailable" as const, reason: untrustedLine(refusal ?? "the module did not load") }
+					: { status: UNLOADED_RULES[state] }),
+				requires: [],
+			},
+		];
+	});
+
+/** The status of a module that was not imported. */
+const UNLOADED_RULES = {
+	off: "disabled-by-config",
+	disallowed: "rule-code-disallowed",
+	untrusted: "rule-code-untrusted",
+} as const satisfies Record<"off" | "disallowed" | "untrusted", CheckStatusName>;
+
 /** What a check's own (marked) status and the severity of its codes come to. Config switches off only a check that would run. */
 const statusOf = (
 	status: CheckStatus,
@@ -194,7 +231,10 @@ export const describeChecksOver = (
 	input: DescribeChecksInput,
 ): ReadonlyArray<CheckStatusEntry> => {
 	// The runner's own marking, so a check a front end switched off is listed as the runner treats it.
-	const marked = withoutDisabled([...checks, ...profileChecksOf(input.profile)], input.disabledChecks);
+	const marked = withoutDisabled(
+		[...checks, ...profileChecksOf(input.profile), ...ruleChecksOf(input.ruleModules, "")],
+		input.disabledChecks,
+	);
 	const entries = marked.map((check): CheckStatusEntry => {
 		const severity = severityOfCodes(
 			input.config,
@@ -220,7 +260,7 @@ export const describeChecksOver = (
 			requires: [...(check.requires ?? [])],
 		};
 	});
-	return [...entries, ...unloadedChecksOf(input.config, input.profile)];
+	return [...entries, ...unloadedChecksOf(input.config, input.profile), ...unloadedRulesOf(input.ruleModules)];
 };
 
 /**

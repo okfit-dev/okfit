@@ -5,7 +5,7 @@ import { oneLine } from "./text.js";
 /**
  * Which command a report came from: the list changes nothing, `mount` and `update` start each block with what they did.
  *
- * @public
+ * @internal
  */
 export type BundlesMode = "list" | "mount" | "update";
 
@@ -13,14 +13,14 @@ export type BundlesMode = "list" | "mount" | "update";
  * Every value a report's `reason` can carry: the plumbing's skip reasons and the three the engine adds (`unmanaged`,
  * `invalid`, `config`).
  *
- * @public
+ * @internal
  */
 export type BundlesReason = Option.Option.Value<CheckoutReport["reason"]>;
 
 /**
  * What each action did, as it reads in an outcome line.
  *
- * @public
+ * @internal
  */
 export type BundlesAction = Option.Option.Value<CheckoutReport["action"]>;
 
@@ -28,7 +28,7 @@ export type BundlesAction = Option.Option.Value<CheckoutReport["action"]>;
  * One phrase per `reason`, closed over {@link BundlesReason}: a reason added to the engine fails the build here until it
  * is worded.
  *
- * @public
+ * @internal
  */
 export const REASON_WORDS: Readonly<Record<BundlesReason, string>> = {
 	dirty: "uncommitted changes",
@@ -324,7 +324,7 @@ const headerLine = (report: CheckoutReport): string => {
  * else git said, the bundles it contributes and its purpose. Every string that came from config, git or the checkout is
  * drawn on one line.
  *
- * @public
+ * @internal
  */
 export const humanBundles = (reports: ReadonlyArray<CheckoutReport>, options: { readonly mode: BundlesMode }) => {
 	if (reports.length === 0) return ["no checkouts declared"];

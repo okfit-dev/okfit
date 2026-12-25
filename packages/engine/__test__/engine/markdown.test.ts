@@ -5,10 +5,10 @@ import { Diagnostic, Facts } from "@okfit/core";
 import { Effect } from "effect";
 import { makeDocuments } from "../../src/engine/documents.js";
 import type { EngineShape } from "../../src/engine/Engine.js";
-import { make as makePinned } from "../../src/engine/Engine.js";
+import { makeGivenEngine } from "../../src/engine/Engine.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
 import { probe } from "../utils/checks.js";
-import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, inputsAt, opened, pinned } from "../utils/engine.js";
+import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, givenBundle, inputsAt, opened } from "../utils/engine.js";
 import { macrotask, snapshotNodes } from "../utils/factGraph.js";
 
 // The text and the parse of every Markdown file as a fact beside the concept's own parse: `Facts.Markdown`.
@@ -180,8 +180,11 @@ describe("a check that reads the markdown fact, as the engine runs it", () => {
 			scope: "document",
 			reads: { document: Facts.Document },
 		});
-		const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS }, { checks: [markdown.check, document.check] });
-		yield* committing(engine, [pinned(inputsAt())]);
+		const engine = yield* makeGivenEngine(
+			{ disabledChecks: NO_GIT_CHECKS },
+			{ checks: [markdown.check, document.check] },
+		);
+		yield* committing(engine, [givenBundle(inputsAt())]);
 		yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
 		const first = markdown.runs.toSorted();
 		/** What `event` reran, by reader, each as sorted files. */
@@ -200,9 +203,9 @@ describe("a check that reads the markdown fact, as the engine runs it", () => {
 	const edit = (engine: EngineShape, file: string, text: string) =>
 		engine.dispatch(eventOf([opened(at(file), text)], { validate: [ROOT], tier: "edit" }));
 
-	const repin = (engine: EngineShape, config: OkfitConfig) =>
+	const regive = (engine: EngineShape, config: OkfitConfig) =>
 		Effect.gen(function* () {
-			yield* committing(engine, [pinned(inputsAt(ROOT, { config }))]);
+			yield* committing(engine, [givenBundle(inputsAt(ROOT, { config }))]);
 			yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "edit" }));
 		});
 
@@ -263,18 +266,18 @@ describe("a check that reads the markdown fact, as the engine runs it", () => {
 				{ ...base, bundle: { ...base.bundle, non_concepts: ["notes.md"] } },
 				sessionConfig({ broken_links: "off" }),
 			];
-			for (const config of others) assert.deepStrictEqual((yield* rerunBy(repin(engine, config))).markdown, []);
+			for (const config of others) assert.deepStrictEqual((yield* rerunBy(regive(engine, config))).markdown, []);
 			// Control: `footnote-undefined` is `warn` by default.
-			const moved = yield* rerunBy(repin(engine, sessionConfig({ footnote_undefined: "error" })));
+			const moved = yield* rerunBy(regive(engine, sessionConfig({ footnote_undefined: "error" })));
 			assert.deepStrictEqual(moved.markdown, ALL);
 		}).pipe(Effect.provide(enginePlatform(SEED))),
 	);
 
 	it.effect("with the markdown family off no built-in check reads it, so no file is parsed for it", () =>
 		Effect.gen(function* () {
-			const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
+			const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS });
 			const config = { ...sessionConfig(), lint: { ...sessionConfig().lint, markdown: { default: "off" as const } } };
-			yield* committing(engine, [pinned(inputsAt(ROOT, { config }))]);
+			yield* committing(engine, [givenBundle(inputsAt(ROOT, { config }))]);
 			const outcome = yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
 			const names = new Set(outcome.recomputed.map((fact) => fact.name));
 			assert.isTrue(names.has("parsed"));

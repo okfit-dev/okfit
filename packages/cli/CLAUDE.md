@@ -125,9 +125,8 @@ src/
                             the version formatter (env.formatter), runs on @effected/cli-kit's
                             CliRuntime.main (env wiring, audienceEnvVar OKFIT_AUDIENCE, and
                             `distribution`, which provides CurrentDistribution) via CliAudience.run
-  index.ts               -- programmatic surface: rootCommand, renderFailure, humanContext,
-                             Counts, human, humanDoc, annotationDir, line, summary, VerifyLines, humanVerify*,
-                             humanStale*, CLI_VERSION
+  index.ts               -- CLI_VERSION alone (__test__/index.test.ts pins it): the interface is the command line and
+                             its JSON output, whose schemas are the engine's
   version.ts              -- CLI_VERSION, read from process.env.__PACKAGE_VERSION__ (K-32), a
                               build-time constant the bundler injects -- never a package.json
                               import, which would report engine's version for anything that
@@ -181,6 +180,7 @@ src/
     sync-confirm.ts             -- syncWithConfirm: the interactive plan-and-confirm; carries the clock warning on the screen
     mv.ts                        -- mvCommand: moves a concept and rewrites every reference, in other writable bundles too (engine's runMove)
     new.ts                       -- newCommand: makes one concept through its type's scaffold (engine's runNew); the bundle comes from creatingBundle
+    markdown.ts                  -- markdownCommand with markdownImportCommand beneath it (`markdown import <path>`): prints the engine's importMarkdownlint, writes nothing
     trust.ts                     -- trustCommand, untrustCommand: `okfit trust` (`okf/decisions/profile-code-grants.md`; plan over a resolution under no grants, confirm, record in the per-user
                                     profile-code grants file; `--yes --dry-run --track --foreign-owner --list`) and `okfit untrust` (`--prune`, `--all`); imports no profile code.
                                     `main.ts` provides the grants layer (`internal/platform.ts`) and the `OKFIT_TRUSTED_ROOTS` override
@@ -319,8 +319,8 @@ Tests live in `__test__/`, never in `src/`; see `__test__/CLAUDE.md`.
   unconfined one (no okfit link needs it).
 - Tests live in `__test__/`, never in `src/`.
 - Relative imports use `.js` extensions; built-ins use `node:`. Type imports
-  are separate `import type` statements. TSDoc `@public` on every `src/`
-  export. Tab indentation.
+  are separate `import type` statements. TSDoc on every `src/`
+  export: `@public` for what `index.ts` and `main.ts` export, `@internal` for the rest. Tab indentation.
 - There is no `effected.toml`. The bundler's default
   suppression (`ae-forgotten-export` matching `_base`) is all this package
   needs; `"Now"` moved to `@okfit/engine` with the symbol, and

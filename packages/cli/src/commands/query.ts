@@ -181,7 +181,7 @@ const distributionOf = (distribution: Option.Option<Distribution>) =>
  * `okfit query list [--root <dir>] [--type <T>]... [--tag <t>]... [--status <s>]...
  * [--verified|--unverified] [--drifted] [--stale] [--config <file>] [--format human|json]`.
  *
- * @public
+ * @internal
  */
 export const queryListCommand = Command.make(
 	"list",
@@ -269,7 +269,7 @@ export const queryListCommand = Command.make(
 /**
  * `okfit query get <targets...> [--root <dir>] [--config <file>] [--format human|json]`.
  *
- * @public
+ * @internal
  */
 export const queryGetCommand = Command.make(
 	"get",
@@ -332,7 +332,7 @@ export const queryGetCommand = Command.make(
 /**
  * `okfit query neighbors <target> [--root <dir>] [--config <file>] [--format human|json]`.
  *
- * @public
+ * @internal
  */
 export const queryNeighborsCommand = Command.make(
 	"neighbors",
@@ -541,7 +541,7 @@ const browse = (input: Omit<QueryInput, "format">) =>
  * browser over the bundle (list by type, filters, detail and neighbours
  * tabs). Needs a terminal: otherwise a usage error, exit 64.
  *
- * @public
+ * @internal
  */
 export const queryBrowseCommand = Command.make(
 	"browse",
@@ -557,7 +557,7 @@ export const queryBrowseCommand = Command.make(
  * the same `@okfit/engine` `ConceptQuery`, plus `browse`. Bare `okfit query`
  * opens the browser on a terminal; otherwise it prints help and exits 0.
  *
- * @public
+ * @internal
  */
 export const queryCommand = Command.make(
 	"query",

@@ -67,7 +67,11 @@ export interface CodeHold extends ProfileHeld {
 /** The reasons that switch profile code off, as against the ones that say it is not trusted. */
 const SWITCHED_OFF: ReadonlySet<HeldReason> = new Set(["host", "config-false", "config-unset", "not-project"]);
 
-/** What a scope lets a profile's code do under `hold`: nothing held runs, and the reason says whether it is off or not trusted. */
+/**
+ * What a scope lets a profile's code do under `hold`: nothing held runs, and the reason says whether it is off or not trusted.
+ *
+ * @internal
+ */
 export const scopeCodeOf = (hold: ProfileHeld | undefined): ProfileScope["code"] =>
 	hold === undefined ? "run" : SWITCHED_OFF.has(hold.reason) ? "disallowed" : "untrusted";
 
@@ -134,12 +138,12 @@ export const ungrantedHold = (root: string): ProfileHeld =>
 
 /**
  * The code module changed while it was loading. `ran` says the import finished; one that failed or timed out may have run a
- * part. No grant lifts it: what ran is not what was read, and the import cannot be made again in this process.
+ * part. `subject` names what the code is (`profile "x"`). No grant lifts it: what ran is not what was read, and the import cannot be made again in this process.
  */
-export const changedHold = (profile: string, ran: boolean): ProfileHeld =>
+export const changedHold = (subject: string, ran: boolean): ProfileHeld =>
 	heldFor(
 		"changed-while-loading",
-		`the code module of profile "${profile}" changed while it was loading: code from it ${ran ? "has already run" : "may already have run"} and may not be the code that was read, and nothing more of it is used; review the file, then run okfit again (restart an editor or a server)`,
+		`the code module of ${subject} changed while it was loading: code from it ${ran ? "has already run" : "may already have run"} and may not be the code that was read, and nothing more of it is used; review the file, then run okfit again (restart an editor or a server)`,
 	);
 
 /** The hold a grant alone makes (rows 6 and 9), or `undefined` when the grant lets the code reach the loader. */

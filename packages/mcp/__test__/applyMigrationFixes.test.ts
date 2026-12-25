@@ -76,7 +76,11 @@ describe("apply_migration_fixes", () => {
 			const data = result.structuredContent as Fixes;
 			const refusal = data.refused.find((r) => r.file === "index.md");
 			assert.isDefined(refusal);
-			assert.include(refusal?.reason ?? "", "root");
+			// An agent calls a tool, not a command line, so the text names none of the command's flags.
+			assert.match(
+				refusal?.reason ?? "",
+				/^\d+ reference\(s\) in the bundle still resolve only from its root, so the version is not declared; fix them first, or apply every safe fix of the bundle at once$/,
+			);
 			assert.deepStrictEqual(data.applied, []);
 			assert.strictEqual(read(`${root}/bundle/index.md`), before);
 		}).pipe(Effect.scoped),

@@ -23,7 +23,7 @@ describe("serve", () => {
 				changeNotifications: true,
 			});
 			assert.deepStrictEqual(result.capabilities.codeActionProvider, {
-				codeActionKinds: ["quickfix", "source.fixAll.okfit", "okfit.status", "okfit.verify"],
+				codeActionKinds: ["quickfix", "source.fixAll.okfit", "source.okfit.migrate", "okfit.status", "okfit.verify"],
 			});
 			assert.deepStrictEqual(result.capabilities.executeCommandProvider, {
 				commands: [
@@ -33,6 +33,7 @@ describe("serve", () => {
 					"okfit.lsp.revalidate",
 					"okfit.lsp.refresh",
 					"okfit.lsp.applyMigrationFix",
+					"okfit.lsp.applyMigrationFixes",
 				],
 			});
 			assert.strictEqual(result.capabilities.inlayHintProvider, true);
@@ -569,5 +570,30 @@ describe("serve", () => {
 				assert.deepStrictEqual(rewarmed.params, { rootUri: h.uriOf("okf"), reason: "revalidated" });
 			}).pipe(Effect.scoped),
 		30_000,
+	);
+
+	it.live("a bundle that selects a writing style gets its findings while typing; without one there are none", () =>
+		Effect.gen(function* () {
+			const typed = (style: string) =>
+				Effect.gen(function* () {
+					const h = yield* makeServeHarness();
+					const config = yield* readFixture(h.root, ".okfit.toml");
+					yield* writeFixture(h.root, ".okfit.toml", `[bundle]\n${style}\n${config}`);
+					yield* h.initialize;
+					const text = yield* readFixture(h.root, "okf/modules/alpha.md");
+					yield* h.open("okf/modules/alpha.md");
+					// The broken link is the control: it is published with or without a style.
+					const long = `Word ${Array.from({ length: 49 }, () => "word").join(" ")}. Run it in order to see.`;
+					yield* h.change("okf/modules/alpha.md", `${BROKEN(text)}\n${long}\n`, 2);
+					const published = yield* h.nextPublish("5 seconds");
+					return published.diagnostics.map(({ code, severity }) => `${code} ${severity}`).sort();
+				}).pipe(Effect.scoped);
+			assert.deepStrictEqual(yield* typed('style = "plain"'), [
+				"broken-links 2",
+				"style-avoid 2",
+				"style-sentence-length 3",
+			]);
+			assert.deepStrictEqual(yield* typed(""), ["broken-links 2"]);
+		}),
 	);
 });

@@ -8,6 +8,7 @@ import {
 	OkfitConfig,
 	Profile,
 	Shape,
+	Style,
 } from "@okfit/core";
 import { Equal, Option, Result, Schema } from "effect";
 import { CheckStatusEntry, ConfigSourceState } from "../checks/status.js";
@@ -160,6 +161,21 @@ export const ContextType = Schema.Struct({
 });
 /** @public */
 export type ContextType = typeof ContextType.Type;
+
+/**
+ * The writing style a bundle's config selects: its name, whom it is for (`null` when it does not say), and `guidance`, what it
+ * asks of a writer, one line per rule and per phrase to avoid. Description and guidance are text from a config, each cleaned
+ * to one plain line whoever wrote it.
+ *
+ * @public
+ */
+export const ContextStyle = Schema.Struct({
+	name: Schema.String,
+	description: Schema.NullOr(Schema.String),
+	guidance: Schema.Array(Schema.String),
+});
+/** @public */
+export type ContextStyle = typeof ContextStyle.Type;
 
 /** One `tags[]` entry (M-15). @public */
 export const ContextTag = Schema.Struct({
@@ -424,6 +440,8 @@ export const ContextEnvelope = Schema.Struct({
 	actors: Schema.Struct({ agent: Schema.NullOr(Schema.String) }),
 	types: Schema.Array(ContextType),
 	tags: Schema.Array(ContextTag),
+	/** The writing style the bundle selects with `[bundle] style`. Omitted when it selects none, or a name no style has. */
+	style: Schema.optionalKey(ContextStyle),
 	/** Core's lint codes (`owner` is `core`) and the profile's own, sorted by code. */
 	codes: Schema.Array(ContextCode),
 	trust: Schema.NullOr(ContextTrust),
@@ -570,6 +588,18 @@ const shapeEntry = (type: string, config: OkfitConfig, prose: ProfileProse): Con
 			notes: shape.notes.map((note) => untrustedLine(shapeNote(note))),
 		}),
 	});
+};
+
+/** The selected writing style as the envelope lists it, `undefined` for none. */
+const styleEntry = (config: OkfitConfig): ContextStyle | undefined => {
+	const style = Style.resolve(config);
+	return style === undefined
+		? undefined
+		: {
+				name: style.name,
+				description: style.description === undefined ? null : untrustedLine(style.description),
+				guidance: Style.guidance(style).map(untrustedLine),
+			};
 };
 
 /** The core lint codes, as `codes` lists them: owned by core, at the severity the config gives them. */
@@ -735,6 +765,7 @@ export const contextEnvelope = (input: {
 	const described =
 		input.profileDescription ??
 		describeProfile({ config: input.config, profile: Option.none(), profileProse: NO_PROFILE_PROSE });
+	const style = styleEntry(input.config);
 	return {
 		schema: 1,
 		config_schema_version: CONFIG_SCHEMA_VERSION,
@@ -785,6 +816,7 @@ export const contextEnvelope = (input: {
 				origin: described.tags.get(name) ?? "project",
 			}))
 			.toSorted((a, b) => byName(a.name, b.name)),
+		...(style === undefined ? {} : { style }),
 		codes: described.codes.map((code) => ({ ...code })),
 		trust: input.trust ?? null,
 		...(input.bundles === undefined

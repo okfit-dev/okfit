@@ -486,11 +486,11 @@ export const mergeGrant = <Grant extends Omit<ProfileGrant, "at">>(
  * be trusted (never overwritten), `locked` when another writer holds the lock past `lockTimeout` (five seconds by default).
  *
  * @remarks
- * Writes what lets profile code run on this machine, for the okfit CLI: its `okfit trust` and `okfit untrust` refuse an agent's
- * audience before they call this (only the user grants profile code), and nothing here checks who asks. An embedder that calls it
- * takes that decision on itself.
+ * Writes what lets profile code run on this machine, for the okfit CLI alone: its trust command refuses an agent's audience
+ * before it calls this (only the user grants profile code), and nothing here checks who asks. It is `@internal`, and the
+ * package's build strips it from the published declarations, so no embedder is offered a grant without that refusal.
  *
- * @public
+ * @internal
  */
 export const recordGrant = Effect.fn("ProfileGrants.record")(function* (
 	file: string,
@@ -529,11 +529,11 @@ export const recordGrant = Effect.fn("ProfileGrants.record")(function* (
  * unusable file is never rewritten.
  *
  * @remarks
- * Writes what lets profile code run on this machine, for the okfit CLI: its `okfit trust` and `okfit untrust` refuse an agent's
- * audience before they call this (only the user grants profile code), and nothing here checks who asks. An embedder that calls it
- * takes that decision on itself.
+ * Writes what lets profile code run on this machine, for the okfit CLI alone: its trust command refuses an agent's audience
+ * before it calls this (only the user grants profile code), and nothing here checks who asks. It is `@internal`, and the
+ * package's build strips it from the published declarations, so no embedder is offered a grant without that refusal.
  *
- * @public
+ * @internal
  */
 export const removeGrant = Effect.fn("ProfileGrants.remove")(function* (
 	file: string,
@@ -553,11 +553,11 @@ export const removeGrant = Effect.fn("ProfileGrants.remove")(function* (
  * rewritten; no file is none removed.
  *
  * @remarks
- * Writes what lets profile code run on this machine, for the okfit CLI: its `okfit trust` and `okfit untrust` refuse an agent's
- * audience before they call this (only the user grants profile code), and nothing here checks who asks. An embedder that calls it
- * takes that decision on itself.
+ * Writes what lets profile code run on this machine, for the okfit CLI alone: its trust command refuses an agent's audience
+ * before it calls this (only the user grants profile code), and nothing here checks who asks. It is `@internal`, and the
+ * package's build strips it from the published declarations, so no embedder is offered a grant without that refusal.
  *
- * @public
+ * @internal
  */
 export const pruneGrants = Effect.fn("ProfileGrants.prune")(function* (
 	file: string,
@@ -581,11 +581,11 @@ export const pruneGrants = Effect.fn("ProfileGrants.prune")(function* (
  * Removes every grant, and answers how many went. An unusable file is never rewritten; no file is none removed.
  *
  * @remarks
- * Writes what lets profile code run on this machine, for the okfit CLI: its `okfit trust` and `okfit untrust` refuse an agent's
- * audience before they call this (only the user grants profile code), and nothing here checks who asks. An embedder that calls it
- * takes that decision on itself.
+ * Writes what lets profile code run on this machine, for the okfit CLI alone: its trust command refuses an agent's audience
+ * before it calls this (only the user grants profile code), and nothing here checks who asks. It is `@internal`, and the
+ * package's build strips it from the published declarations, so no embedder is offered a grant without that refusal.
  *
- * @public
+ * @internal
  */
 export const removeAllGrants = Effect.fn("ProfileGrants.removeAll")(function* (
 	file: string,

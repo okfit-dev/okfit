@@ -58,7 +58,7 @@ const layer = TelemetryRedaction.layer(Layer.mergeAll(exporterOrOff, TraceLevel.
  * The server's `layer` (provided beneath `ServerLayer`) and the `beforeExit` hook (handed to `McpGuard.run`). Bound
  * once, at module level: a second build of `layer` dies.
  *
- * @public
+ * @internal
  */
 export const telemetry = McpTelemetry.make({
 	layer,

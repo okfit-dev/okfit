@@ -163,6 +163,8 @@ validation on the file without any further setup.
   | `shape_section_duplicate` | `warn` |
   | `shape_lead_missing` | `warn` |
   | `shape_section_words` | `warn` |
+  | `style_avoid` | `off` |
+  | `style_sentence_length` | `off` |
   | `hard_wrapped_paragraph` | `off` |
   | `override_unmatched` | `warn` |
   | `path_hidden_character` | `warn` |
@@ -170,11 +172,14 @@ validation on the file without any further setup.
   | `suppression_invalid` | `warn` |
 
   The `shape_*` keys compare a concept's body with the `shape` its type declares;
-  `shape_section_words` is not checked yet. The software-project profile
-  sets the other six to `off`. `override_unmatched` reports a glob
+  `shape_section_words` reports a section with fewer words than its `min_words`,
+  which no shape of the software-project profile sets. That profile sets the
+  other six to `off`. `override_unmatched` reports a glob
   in an override's `files` that matches no file of the bundle, and an override
   with neither `files` nor `kinds`. `path_hidden_character` reports a file or
   directory name that holds a character a reader cannot see: rename it.
+
+  The `style_*` keys judge a concept's prose by the writing style the bundle selects with `[bundle] style`, and report nothing with none selected. The style itself turns them on, at the levels its `[styles.<name>.rules]` give; a key in `[lint]` changes that. The software-project profile declares the style `plain` and selects none. `okfit context` prints what the selected style asks for.
 
   `hard_wrapped_paragraph` reports a paragraph broken over several source lines, in a bundle and in the files of `[markdown] files`; `okfit lint --fix` joins the lines where nothing is known to read them otherwise, and leaves the rest reported with no fix. A joined verified concept reads as changed.
 
@@ -227,6 +232,7 @@ validation on the file without any further setup.
   holds the severities. okfit reads no markdownlint config file. One rule is
   okfit's own and starts at `warn`: `markdown/no-invisible-characters`. Delete
   a stray one it reports; in a script that needs the character, use an override.
+- `[markdown.custom_rules.<id>]` -- a module of the project's own markdown rules: `module` (a path from the project root) and `files` (the globs its rules judge), both required. A finding is `markdown/<alias>`, and each rule is `off` until `[lint.markdown]` names it. The module is code, so it runs only as profile code does: `[profiles] allow_code = true` and the user's own grant. `markdown-rules-skipped` says it did not run and why; the grant is the user's to make, never yours.
 - Secrets: `secret_detected` (`error`) reports what Betterleaks finds. Its rules
   are not in okfit's config: they are `.config/betterleaks.toml`, else
   `betterleaks.toml`, at the project root, else built in. When it reports one,

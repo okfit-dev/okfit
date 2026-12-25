@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T06:27:53Z
+  at: 2026-12-24T23:21:17Z
 x-okfit-integrity:
   generated:
-    body: e4316a36cbcb9ea0
+    body: a595f47b6631917d
   verified:
     by: human:spencer
     at: 2026-12-24T16:11:06Z
@@ -46,7 +46,7 @@ verified:
 
 `@okfit/cli` is the `okfit` bin: `okfit validate`, `okfit init`,
 `okfit context`, `okfit verify`, `okfit query`, `okfit sync`, `okfit lint`,
-`okfit graph`, `okfit stale`, `okfit mv`, `okfit new`, `okfit trust`, `okfit untrust` and `okfit bundles` (with `add`, `mount`, `update`, `settle` and `submit`); built on
+`okfit graph`, `okfit stale`, `okfit mv`, `okfit new`, `okfit trust`, `okfit untrust`, `okfit markdown import` and `okfit bundles` (with `add`, `mount`, `update`, `settle` and `submit`); built on
 `effect/cli` for the command tree, flags, and help, and
 `@effected/cli-kit`'s `CliRuntime.main`/`CliTheme`/`CliExit` for assembly,
 failure rendering, colour, and exit codes. It
@@ -123,7 +123,7 @@ Behaviour, flags and the JSON shapes are in `okf/interfaces/cli-commands.md`; th
 reasons are in [managed checkouts](../decisions/managed-checkouts.md) and [mount
 pins](../decisions/mount-pins.md).
 
-`bundlesSubmitCommand` takes `--topic`, `--title`, `--body`, `--check` and checkout
+`bundlesSubmitCommand` takes `--topic`, `--title`, `--body`, `--check`, `--confirm-removed` and checkout
 names, refuses a non-kebab topic, and without `--check` a missing topic or title, before reading any checkout (exit `64`),
 runs the engine's `submitCheckouts` on the live git and GitHub layers and prints one
 line (or `render/submit.ts`'s `SubmitEnvelope` row) per checkout. The exit code is
@@ -131,11 +131,11 @@ the worst outcome: `64` for a refusal, `1` for a conflict, an invalid tree or a
 failure, else `0`. The reasoning is in [`okfit bundles submit` carries a checkout's
 edits to its knowledge repository](../decisions/bundles-submit-flow.md).
 
-`bundlesSettleCommand` takes checkout names, `--check`, `--remote-only` and a
+`bundlesSettleCommand` takes checkout names, `--check`, `--remote-only`, `--restore` and a
 repeatable `--drop`. `settleUsage` refuses a contradiction before any checkout is
 read (exit `64`): `--check` with `--remote-only`, `--drop` with either, `--drop`
 without exactly one checkout, or a `--drop` value that is neither a topic nor a
-`#<n>` position. The command gives the engine the real process id and a liveness
+`#<n>` position, and `--restore` on the same terms with a topic only. The command gives the engine the real process id and a liveness
 probe for the checkout lock, runs `settleCheckouts` on the live git and GitHub
 layers, and prints through `render/settle.ts`: a reason only when it is one of
 okfit's fixed ones, a topic only when it is a topic, a pull request as a number, and

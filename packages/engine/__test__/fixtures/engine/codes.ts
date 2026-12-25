@@ -42,12 +42,6 @@ export const UNCOVERED_CODES: ReadonlyArray<UncoveredCode> = [
 			"a file that changes while it is read is a race; core's test swaps the file at the moment of the read through a trap on the file system",
 	},
 	{
-		code: "shape-section-words",
-		test: "packages/core/__test__/Shape.test.ts",
-		reason:
-			"its check, `shape-words`, is planned: it waits for the prose view of the markdown kit and never runs, so no report can raise it; core's test pins the code and its default severity",
-	},
-	{
 		code: "secret-detected",
 		test: "packages/engine/__test__/checks/secrets.test.ts",
 		reason:
@@ -485,6 +479,51 @@ export const SHAPES_TREE: CodesProject = {
 		"aa/okfit.toml": SHAPES_AA,
 		"aa/index.md": "# Index\n",
 		...Object.fromEntries(Object.entries(SHAPE_OTHER_DOCUMENTS).map(([file, text]) => [`aa/${file}`, text])),
+	},
+};
+
+/** A sentence of 50 words. */
+const FIFTY_WORDS = `It ${"runs and ".repeat(24)}ends.`;
+
+/** One concept that departs from `plain` twice, and holds the same phrase in code, where it is nobody's prose. */
+const STYLE_BODY = `${FIFTY_WORDS} Run it in order\nto see. Never \`in order to\`.`;
+
+/**
+ * A bundle that selects the default profile's style `plain`, whose type `Entry` wants a section of five words. `aa` holds the
+ * same concept, is mounted and selects nothing, so nothing is reported for it; `bb` selects a style of its own, with one
+ * phrase of its own; and a README outside the bundles is no concept, so no style judges it.
+ */
+export const STYLE_TREE: CodesProject = {
+	committed: {
+		"okfit.toml": [
+			"[bundle]",
+			'path = "okf"',
+			'style = "plain"',
+			"",
+			"[bundles.aa]",
+			'path = "aa"',
+			"",
+			"[bundles.bb]",
+			'path = "bb"',
+			"",
+			"[markdown]",
+			'files = ["README.md"]',
+			"",
+			"[types.Entry.shape.sections.why]",
+			'heading = "Why"',
+			"min_words = 5",
+			"",
+		].join("\n"),
+		"README.md": `# Read me\n\n${STYLE_BODY}\n`,
+		"okf/index.md": ROOT_INDEX,
+		"okf/project.md": concept("Project", "status: stable\n"),
+		"okf/a.md": concept("Entry", "status: stable\n", `${STYLE_BODY}\n\n## Why\n\nToo short.`),
+		"aa/okfit.toml": OWN(""),
+		"aa/index.md": "# Index\n",
+		"aa/a.md": concept("Note", "status: stable\n", STYLE_BODY),
+		"bb/okfit.toml": OWN('style = "house"\n\n[styles.house.rules.avoid]\nlevel = "info"\nphrases = { ends = { use = "stops" } }\n'),
+		"bb/index.md": "# Index\n",
+		"bb/a.md": concept("Note", "status: stable\n", STYLE_BODY),
 	},
 };
 

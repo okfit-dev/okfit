@@ -15,10 +15,10 @@ sources:
     title: The six codes turned on for this repository's own bundle.
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T21:16:19Z
+  at: 2026-12-24T17:46:59Z
 x-okfit-integrity:
   generated:
-    body: e0b914e1049a4499
+    body: de4908660f09bb0e
   verified:
     by: human:spencer
     at: 2026-12-23T22:36:54Z
@@ -63,8 +63,8 @@ wrote before.
 
 **The six codes the `shape` check emits are `off` in the profile,** so a bundle reports what it reported before. A
 project opts in per code, in `[lint]` or for some files in an override, and may relax a section or switch one type's
-shape off. The profile does not set `shape_section_words`: the check behind it is planned and never runs, and a
-setting for it would say something about a finding nobody has seen.
+shape off. The profile does not set `shape_section_words`: none of its
+shapes declares a `min_words`, so the code can only report what a project's own shape asked for.
 
 ## Alternatives rejected
 

@@ -1,6 +1,7 @@
 import type { ProfileManifest } from "@okfit/core";
 import { ProfileKeys } from "../ProfileKeys.js";
 import { DOCS_PRESETS } from "./presets/index.js";
+import { PLAIN } from "./styles.js";
 
 /** The `[types.Project.scaffold]` body: the text `okfit init` writes into `project.md`, under `# {title}`. */
 const PROJECT_BODY = [
@@ -26,7 +27,7 @@ const PROJECT_BODY = [
  * names OKF 0.3 section 3.2 lists, each matched at any depth including the bundle root), `concepts`, `types`, `tags`
  * and two `lint` opinions: `status_missing = "warn"` (a software project wants every concept's status written down
  * rather than read from silence) and the six codes of core's `shape` check at `off` (ten types carry a shape drawn from
- * the bodies real concepts have, and a project opts in to the findings); `okf_version`, `bundle.path`, `bundle.profile`, `lifecycle`, `actors` and the rest of
+ * the bodies real concepts have, and a project opts in to the findings), and `styles`, which declares the writing style `plain` and selects none; `okf_version`, `bundle.path`, `bundle.profile`, `lifecycle`, `actors` and the rest of
  * `lint` are inherited from `OkfitConfig.DEFAULTS` by whoever merges. `actors.agent` is deliberately unset: which agent
  * writes is a fact about the repository, not about the software-project shape. Every string is plain text, a
  * one-sentence description and at most two-sentence guidance. No explicit `required = []` anywhere.
@@ -53,6 +54,7 @@ export const manifest: ProfileManifest = {
 		shape_section_duplicate: "off",
 		shape_lead_missing: "off",
 	},
+	styles: { plain: PLAIN },
 	types: {
 		Project: {
 			description: "The repository's root concept: its purpose, boundaries, and non-goals.",

@@ -122,6 +122,7 @@ const configOf = (manifest: ProfileManifest): OkfitConfig => ({
 	...(manifest.lint === undefined ? {} : { lint: manifest.lint }),
 	...(manifest.markdown === undefined ? {} : { markdown: manifest.markdown }),
 	...(manifest.overrides === undefined ? {} : { overrides: manifest.overrides }),
+	...(manifest.styles === undefined ? {} : { styles: manifest.styles }),
 	...(manifest.types === undefined ? {} : { types: manifest.types }),
 	...(manifest.tags === undefined ? {} : { tags: manifest.tags }),
 	extensions: {},

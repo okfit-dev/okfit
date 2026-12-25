@@ -1,5 +1,6 @@
 import { LintTable, isTable } from "../LintTable.js";
 import { ShapeSection, ShapeTable } from "../Shape.js";
+import { StyleDeclaration, StyleRules } from "../Style.js";
 
 /** A raw TOML table: what a parser hands the config wire before any schema has judged it. */
 interface RawTable {
@@ -65,7 +66,24 @@ const markdownStraysAt = (raw: RawTable, at: string, known: ReadonlyArray<string
 				.map((key) => `${at}markdown.${pathKey(key)}`)
 		: [];
 
-const markdownStrays: Walker = (raw) => markdownStraysAt(raw, "", ["rules", "files", "exclude"]);
+/** The keys of each `[markdown.custom_rules.<id>]` table that are neither `module` nor `files`. */
+const customRuleStrays = (markdown: unknown): ReadonlyArray<string> => {
+	const modules = isTable(markdown) ? (markdown as RawTable).custom_rules : undefined;
+	return isTable(modules)
+		? Object.entries(modules as RawTable).flatMap(([id, table]) =>
+				isTable(table)
+					? Object.keys(table as RawTable)
+							.filter((key) => key !== "module" && key !== "files")
+							.map((key) => `markdown.custom_rules.${pathKey(id)}.${pathKey(key)}`)
+					: [],
+			)
+		: [];
+};
+
+const markdownStrays: Walker = (raw) => [
+	...markdownStraysAt(raw, "", ["rules", "files", "exclude", "custom_rules"]),
+	...customRuleStrays(raw.markdown),
+];
 
 /** The keys an `[overrides.<id>]` table reads. */
 const OVERRIDE_KEYS: ReadonlySet<string> = new Set(["files", "kinds", "lint", "markdown"]);
@@ -169,6 +187,39 @@ const shapeStrays: Walker = (raw) =>
 			})
 		: [];
 
+/** The keys of the table `value` that `known` does not have, each path under `at`; none for what is no table. */
+const strayKeys = (value: unknown, known: object, at: string): ReadonlyArray<string> =>
+	isTable(value)
+		? Object.keys(value as RawTable)
+				.filter((key) => !Object.hasOwn(known, key))
+				.map((key) => `${at}.${pathKey(key)}`)
+		: [];
+
+/** The keys of each `[styles.<name>]` table, of its `rules` and of each rule and phrase that the schema does not declare. */
+const styleStrays: Walker = (raw) =>
+	isTable(raw.styles)
+		? Object.entries(raw.styles as RawTable).flatMap(([name, style]) => {
+				const at = `styles.${pathKey(name)}`;
+				const rules = isTable(style) ? (style as RawTable).rules : undefined;
+				return [
+					...strayKeys(style, StyleDeclaration.fields, at),
+					...strayKeys(rules, StyleRules.fields, `${at}.rules`),
+					...Object.entries(StyleRules.fields).flatMap(([id, { schema }]) => {
+						const rule = isTable(rules) ? (rules as RawTable)[id] : undefined;
+						const phrases = isTable(rule) ? (rule as RawTable).phrases : undefined;
+						return [
+							...strayKeys(rule, schema.fields, `${at}.rules.${id}`),
+							...(id === "avoid" && isTable(phrases)
+								? Object.entries(phrases as RawTable).flatMap(([phrase, entry]) =>
+										strayKeys(entry, { use: true }, `${at}.rules.avoid.phrases.${pathKey(phrase)}`),
+									)
+								: []),
+						];
+					}),
+				];
+			})
+		: [];
+
 /**
  * The walkers, one per known table that ignores a key it does not know. A table that gains one adds it here: the wire,
  * the local overlay and every other reader of a raw document then agree on what was ignored.
@@ -181,6 +232,7 @@ const WALKERS: ReadonlyArray<Walker> = [
 	profilesStrays,
 	checkoutStrays,
 	shapeStrays,
+	styleStrays,
 ];
 
 /**

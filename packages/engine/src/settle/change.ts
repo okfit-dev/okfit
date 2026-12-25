@@ -3,7 +3,15 @@ import type { Effect } from "effect";
 import { Effect as E, FileSystem, Option, Path, Result } from "effect";
 import type { BundleSet, CheckoutEntry } from "../config/set.js";
 import { MountGitError, escapePattern, refusedConfigKeys } from "../mounts/plumbing.js";
-import { OBJECT_ID, bundleRootsOf, failWith, inCheckout, untrustedConfigError } from "../submit/edits.js";
+import {
+	OBJECT_ID,
+	bundleRootsOf,
+	failWith,
+	inCheckout,
+	printable,
+	shellWord,
+	untrustedConfigError,
+} from "../submit/edits.js";
 import type { InFlightEntry } from "../submit/inflight.js";
 import type { SubmitPolicy } from "../submit/policy.js";
 import { isTopic } from "../submit/policy.js";
@@ -48,6 +56,8 @@ export const REFUSAL = {
 	invalidCommit: "entry-commit",
 	/** The entry records no commit okfit pushed (nor a local one, where one is needed). */
 	noCommit: "no-recorded-commit",
+	/** Git no longer has the commit okfit pushed, and the entry's branch did not bring it back. */
+	goneCommit: "pushed-commit-gone",
 	/** The entry records no pull request number. */
 	noPullRequest: "no-pull-request",
 	/** The pull request is not this repository's for the entry's branch into the followed one. */
@@ -61,6 +71,30 @@ export const REFUSAL = {
 /** A refusal as a `MountGitError`: a fixed message, never record or GitHub text. */
 export const refusal = (job: Pick<SettleJob, "checkout">, operation: string, message: string) =>
 	new MountGitError({ checkout: job.checkout.path, operation, message });
+
+/** Whether the checkout's git still has `commit`. */
+const hasCommit = (job: Pick<SettleJob, "checkout" | "dir">, commit: string) =>
+	E.gen(function* () {
+		const git = yield* Git;
+		return Option.isSome(yield* git.objectInfo(job.dir, commit));
+	}).pipe(inCheckout, E.mapError(failWith(job.checkout, job.dir, "", "read-commit")));
+
+/**
+ * Fails when git no longer has `pushed`, the commit okfit pushed for `topic`: nothing else tells what the change was.
+ * The way on is the user's, so the message says it whole. The caller has asked the remote for the entry's branch.
+ *
+ * @internal
+ */
+export const requirePushed = (job: Pick<SettleJob, "checkout" | "dir">, topic: string, pushed: string) =>
+	E.gen(function* () {
+		if (yield* hasCommit(job, pushed)) return;
+		const drop = `okfit bundles settle ${shellWord(printable(job.checkout.name))} --drop ${topic}`;
+		return yield* refusal(
+			job,
+			REFUSAL.goneCommit,
+			`git no longer has the commit okfit pushed for ${topic}, and its branch does not bring it back, so okfit cannot tell what the change was: it pushed nothing and left the working files as they are. If the user agrees to forget the entry, run ${drop}, then submit what the checkout holds as a new change`,
+		);
+	});
 
 /** What {@link validateEntry} vouches for. */
 export interface ValidEntry {
@@ -182,7 +216,7 @@ const generatedExcludes = (roots: ReadonlyArray<string>): ReadonlyArray<string> 
 
 /**
  * The commit an entry's change is read from: its local commit, or (for an entry whose local commit is gone) the commit
- * okfit pushed, after fetching its branch from the checkout's origin. The record's names are vetted first
+ * okfit pushed, after fetching its branch from the checkout's origin (without `fetch`, only when git no longer has it). The record's names are vetted first
  * ({@link validateEntry}).
  */
 const sourceCommit = (job: SettleJob, entry: InFlightEntry, fetch: boolean) =>
@@ -198,10 +232,12 @@ const sourceCommit = (job: SettleJob, entry: InFlightEntry, fetch: boolean) =>
 		if (Option.isNone(valid.pushed)) {
 			return yield* refuse(REFUSAL.noCommit, "the in-flight entry has no recorded commit");
 		}
-		if (!fetch) return valid.pushed.value;
+		const { value } = valid.pushed;
+		if (!fetch && (yield* hasCommit(job, value))) return value;
 		const tip = yield* fetchTip(job, job.dir, valid.branch).pipe(E.ensuring(dropTracking(job, valid.branch)));
+		yield* requirePushed(job, entry.topic, value);
 		if (Option.isNone(tip)) return yield* refuse("fetch", "the entry's branch no longer exists on the remote");
-		return valid.pushed.value;
+		return value;
 	});
 
 /**
@@ -237,7 +273,7 @@ export const entryPatch = (
  *
  * @internal
  */
-export const detachedTree = (job: SettleJob, ref: string) =>
+export const detachedTree = (job: Pick<SettleJob, "checkout" | "dir">, ref: string) =>
 	E.gen(function* () {
 		const git = yield* Git;
 		const fs = yield* FileSystem.FileSystem;
@@ -262,6 +298,20 @@ const patchAt = (job: SettleJob, commit: string) =>
 		const exclude = generatedExcludes(bundleRootsOf(job.checkout, job.set, { writable: true }));
 		return yield* git
 			.workTreePatch(tree, `${commit}^1`, { exclude })
+			.pipe(inCheckout, E.mapError(failWith(job.checkout, job.dir, tree, "entry-patch")));
+	}).pipe(E.scoped);
+
+/**
+ * What `commit` changes in `paths` against its first parent, as a patch: for the working edits set aside as a commit.
+ *
+ * @internal
+ */
+export const pathsPatch = (job: Pick<SettleJob, "checkout" | "dir">, commit: string, paths: ReadonlyArray<string>) =>
+	E.gen(function* () {
+		const git = yield* Git;
+		const tree = yield* detachedTree(job, commit);
+		return yield* git
+			.workTreePatch(tree, `${commit}^1`, { include: [...paths] })
 			.pipe(inCheckout, E.mapError(failWith(job.checkout, job.dir, tree, "entry-patch")));
 	}).pipe(E.scoped);
 

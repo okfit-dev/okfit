@@ -118,7 +118,7 @@ const noDiffFlag = Flag.Boolean("no-diff").pipe(
  * the kit's `Cancelled` (the picker quit on Esc, `q`, Ctrl-C or a "no"
  * answer, or the re-verify prompt quit on Esc or Ctrl-C), `3` for the rest.
  *
- * @public
+ * @internal
  */
 export const verifyCommand = Command.make(
 	"verify",

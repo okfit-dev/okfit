@@ -9,12 +9,20 @@ import { Trust } from "@okfit/profiles";
 import { Effect, FileSystem, Graph, Layer, Option } from "effect";
 import { Digest } from "effect/crypto";
 import type { EngineShape } from "../../src/engine/Engine.js";
-import { make as makePinned } from "../../src/engine/Engine.js";
+import { makeGivenEngine } from "../../src/engine/Engine.js";
 import type { EventOutcome } from "../../src/engine/events.js";
 import { ownParse } from "../../src/engine/reportFacts.js";
 import type { LoadedProfile } from "../../src/profiles/load.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
-import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, inputsAt, pinned } from "../utils/engine.js";
+import {
+	NO_GIT_CHECKS,
+	bundleDropped,
+	committing,
+	enginePlatform,
+	eventOf,
+	givenBundle,
+	inputsAt,
+} from "../utils/engine.js";
 import { macrotask, snapshotNodes } from "../utils/factGraph.js";
 import { softwareProject } from "../utils/profiles.js";
 import { boundText, boundTo } from "../utils/signals.js";
@@ -71,10 +79,10 @@ const NO_DRIFT_LINT: ReadonlySet<string> = new Set([...NO_GIT_CHECKS, "verified-
 const started = (roots: ReadonlyArray<string> = [ROOT]) =>
 	Effect.gen(function* () {
 		const software = yield* softwareProject;
-		const engine = yield* makePinned({ disabledChecks: NO_DRIFT_LINT });
+		const engine = yield* makeGivenEngine({ disabledChecks: NO_DRIFT_LINT });
 		yield* committing(
 			engine,
-			roots.map((root) => pinned(inputsAt(root, { config: sessionConfig(), profile: Option.some(software) }))),
+			roots.map((root) => givenBundle(inputsAt(root, { config: sessionConfig(), profile: Option.some(software) }))),
 		);
 		const first = yield* engine.dispatch(eventOf([], { validate: [...roots], tier: "full" }));
 		return { engine, first, software };
@@ -201,7 +209,7 @@ describe("a concept's trust signal is a fact of its own", () => {
 	);
 });
 
-// The tests above bind a digest that matches nothing, so they pin what is hashed and recomputed. These bind a concept to
+// The tests above bind a digest that matches nothing, so they show what is hashed and recomputed. These bind a concept to
 // the digest of its own bytes (what `okfit verify` writes), so a signal served with a digest of other bytes reads wrong.
 
 const R = `${ROOT}/r.md`;
@@ -221,9 +229,9 @@ const resultOf = (engine: EngineShape) => Effect.map(engine.result(ROOT), Option
 /** The signal of `r` in the engine's last result for the bundle. */
 const signalOfR = (engine: EngineShape) => Effect.map(resultOf(engine), (result) => result.signals.get("r"));
 
-const repin = (engine: EngineShape, software: LoadedProfile, config: ReturnType<typeof sessionConfig>) =>
+const regive = (engine: EngineShape, software: LoadedProfile, config: ReturnType<typeof sessionConfig>) =>
 	engine.dispatch(
-		eventOf([pinned(inputsAt(ROOT, { config, profile: Option.some(software) }))], {
+		eventOf([givenBundle(inputsAt(ROOT, { config, profile: Option.some(software) }))], {
 			validate: [ROOT],
 			tier: "full",
 		}),
@@ -283,13 +291,13 @@ describe("a signal over a real digest", () => {
 			const { engine, software } = yield* started();
 			assert.strictEqual((yield* signalOfR(engine))?.integrity, "current");
 			const afterFull = state.digests;
-			yield* repin(engine, software, humansOf("human:other"));
+			yield* regive(engine, software, humansOf("human:other"));
 			const refused = yield* signalOfR(engine);
 			assert.strictEqual(refused?.integrity, "drifted");
 			assert.strictEqual(refused?.drift?.reason, "actor-not-allowed");
 			assert.strictEqual(state.digests, afterFull, "no digest is needed for a human the list refuses");
 			// The list admits the human again: the digest the step kept answers, no second hash.
-			yield* repin(engine, software, humansOf("human:spencer"));
+			yield* regive(engine, software, humansOf("human:spencer"));
 			assert.strictEqual((yield* signalOfR(engine))?.integrity, "current");
 			assert.strictEqual(state.digests, afterFull);
 		}).pipe(Effect.provide(layer));
@@ -299,14 +307,14 @@ describe("a signal over a real digest", () => {
 		const { state, layer } = counted(REAL_SEED);
 		return Effect.gen(function* () {
 			const software = yield* softwareProject;
-			const engine = yield* makePinned({ disabledChecks: NO_DRIFT_LINT });
+			const engine = yield* makeGivenEngine({ disabledChecks: NO_DRIFT_LINT });
 			const config = humansOf("human:other");
-			yield* committing(engine, [pinned(inputsAt(ROOT, { config, profile: Option.some(software) }))]);
+			yield* committing(engine, [givenBundle(inputsAt(ROOT, { config, profile: Option.some(software) }))]);
 			yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
 			const unbound = yield* signalOfR(engine);
 			assert.strictEqual(unbound?.drift?.reason, "actor-not-allowed");
 			const hashedBefore = state.digests;
-			const widened = yield* repin(engine, software, humansOf());
+			const widened = yield* regive(engine, software, humansOf());
 			const now = yield* signalOfR(engine);
 			assert.strictEqual(now?.integrity, "current");
 			assert.isAbove(state.digests, hashedBefore, "the concept is hashed now that a human entry binds");
@@ -319,7 +327,7 @@ describe("a signal over a real digest", () => {
 			);
 			// And back: the list refuses the human again, with nothing hashed and the digest kept for the next change.
 			const hashed = state.digests;
-			yield* repin(engine, software, humansOf("human:other"));
+			yield* regive(engine, software, humansOf("human:other"));
 			assert.strictEqual((yield* signalOfR(engine))?.drift?.reason, "actor-not-allowed");
 			assert.strictEqual(state.digests, hashed);
 		}).pipe(Effect.provide(layer));
@@ -369,7 +377,7 @@ describe("a signal over a real digest", () => {
 	);
 
 	it.effect(
-		"unpinning a bundle releases its signals, inputs and allow-list, and a bundle of another root keeps its own",
+		"removing a bundle's folder releases its signals, inputs and allow-list, and a bundle of another root keeps its own",
 		() =>
 			Effect.gen(function* () {
 				const { engine } = yield* started([ROOT, OTHER]);
@@ -382,7 +390,7 @@ describe("a signal over a real digest", () => {
 					);
 				assert.isAbove((yield* held(ROOT)).length, 0);
 				assert.isAbove((yield* held(OTHER)).length, 0);
-				yield* engine.dispatch(eventOf([{ _tag: "BundleUnpinned", root: ROOT }], { validate: "none" }));
+				yield* engine.dispatch(eventOf([bundleDropped()], { validate: "none" }));
 				yield* Effect.promise(macrotask);
 				assert.deepStrictEqual(yield* held(ROOT), []);
 				assert.isAbove((yield* held(OTHER)).length, 0);

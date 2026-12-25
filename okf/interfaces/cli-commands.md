@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T06:39:47Z
+  at: 2026-12-24T23:21:17Z
 tags:
   - architecture
 verified:
@@ -83,19 +83,19 @@ verified:
     at: 2026-12-24T16:11:06Z
 x-okfit-integrity:
   generated:
-    body: 28a7a967ba4a7b9e
+    body: 656362b6e1b04b39
   verified:
     by: human:spencer
     at: 2026-12-24T16:11:06Z
     content: 02a93bb5d459315d
 ---
 
-# okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale, mv, bundles, new, trust, untrust
+# okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale, mv, bundles, new, trust, untrust, markdown
 
 ## Subcommands and --root
 
-`okfit` has fourteen subcommands: `validate`, `init`, `context`, `verify`,
-`query`, `sync`, `lint`, `graph`, `stale`, `mv`, `bundles`, `new`, `trust`, `untrust`. `--root <dir>` (every command): the
+`okfit` has fifteen subcommands: `validate`, `init`, `context`, `verify`,
+`query`, `sync`, `lint`, `graph`, `stale`, `mv`, `bundles`, `new`, `trust`, `untrust`, `markdown`. `--root <dir>` (every command but `markdown`): the
 project root config discovery starts from. It replaced the `[path]` positional
 in phase 4 so positionals are concept targets everywhere. The **project
 root** is never the bundle root (`<project root>/<bundle.path>`, `okf` by
@@ -212,6 +212,8 @@ Per command, over several bundles:
 - **Text output for a bundle that cannot be read** is `bundle <name> (<path>): not mounted`, or for an `invalid` one `bundle <name> (<path>): invalid` followed by its findings, in `validate`, `lint`, `stale`, `graph` and `query list` alike. `context` never stats or loads such a bundle: named, it reports `index_exists: false`, no trust and no vocabulary, with its state in `bundles`.
 
 - **A set that holds no bundle at all** (a knowledge repository whose root config declares or discovers none, as right after `init --knowledge-repo`) says so, in the one line `no bundles: <config> declares none and its discovery patterns "<glob>" match nothing`. The tail follows the cause: `sets no discovery patterns` when the config names none, `its checkouts hold none` when it declares checkouts that hold no bundle. The line is built in one place (`describeNoBundles`, `noBundlesLine` in `internal/bundle-set.ts`) and goes to stdout in human output of `validate`, `lint`, `sync`, `stale`, `query list` and `context`, as a comment inside an otherwise empty graph in `graph` (`flowchart TD` then `%% no bundles: ...`, or `digraph "G" {`, `// no bundles: ...`, `}`), and in `context` directly under the "no bundle of its own" sentence; it is not a finding and the exit code stays `0`. A JSON envelope carries `bundles: []` and no note. A command that needs one bundle (`verify <path>`, `mv`, `query get`, `query neighbors`, `sync --publication`) or acts on the bundles that are present (`verify`, `stale --verify`, `validate --fix`, `query browse`) is a usage error, exit `64`, saying there is no bundle to resolve the target in (or act on) and why. A set whose bundles are all declared and not mounted is not this case: each keeps its `not mounted` line.
+- **A repository with no bundle is nothing to check.** `okfit validate` over a whole project (no targets, `--document`, `--bundle` or `--fix`) in one that declares no bundle and no set, and has nothing at the default path, prints `no bundles: this project declares none and has no okf directory` (or names the config file that declares none) and exits `0`; the JSON envelope has `bundles: []`. So one CI job can run it in every repository. A declared bundle that is missing, and a default path that holds a file or a broken link, still exit `3`, as every other command does without a bundle.
+- **Every finding in the JSON report names its `file`, and its `range` when it is about a place.** A finding has no `range` when there is no text to point into: a rule about the whole bundle (`file` is `""`), a file that is not there (`missing-index`), a missing `okf_version`, a config finding or a secret scan that did not finish. A consumer that annotates lines falls back to the file, or to the bundle.
 - **`context` says what made a listed bundle read-only**: `read_only_by` in JSON, a `read-only by:` line in text, with the checkouts by name, `[bundles.<name>]` for the project's table and `okfit.toml` for [the bundle's own config](../decisions/bundle-access.md). It is left out for a read-write bundle.
 - **`context`** lists the declared bundles with their `description` (the root
   `index.md`'s) and `purpose` (the checkout's). The single-bundle fields
@@ -452,14 +454,14 @@ profile, in report order: per check `id`, `source` (an open string: today `core.
 `mixed` when its codes differ or an `[overrides.<id>]` gives one of them another severity for some files, `off` when all are off everywhere), `status` (`implemented`,
 `planned`, `unavailable` for a check that cannot run, `disabled-by-config` when every code is `off`, and, for a check a profile's
 manifest declares whose code module was not loaded, `profile-code-disallowed` when profile code is off (`[profiles] allow_code` is not `true` in the project's config, or a config says `false`) or `checkout-untrusted` when the profile's checkout is not `trusted` in the project's config; such a check is listed from the
-manifest, so the reason is visible (its manifest is read, its code never runs, and one `profile-code-skipped` info finding on the config file that names the profile says why and how many checks do not run); a built-in profile is never in either state), `reason` (one plain line that says why, present when `status` is `unavailable` and never otherwise) and `requires` (`git`, `disk`). `config_states` lists each config file the command read as `{ path, tier,
+manifest, so the reason is visible (its manifest is read, its code never runs, and one `profile-code-skipped` info finding on the config file that names the profile says why and how many checks do not run); a built-in profile is never in either state; the check of a [module of the project's own markdown rules](okfit-config-schema.md#markdowncustom_rulesid), `markdown/<id>`, has no `codes` while its module is not loaded, and is then `rule-code-disallowed` when code is off, `rule-code-untrusted` when the grant, its checkout, its repository or a file's owner holds it, or `unavailable` when it did not load), `reason` (one plain line that says why, present when `status` is `unavailable` and never otherwise) and `requires` (`git`, `disk`). `config_states` lists each config file the command read as `{ path, tier,
 state, reason }`, `state` being `committed` or `rejected`; a malformed config file stops `context`
 before it can print, so every config file is `committed`. A path or package profile whose current text was refused
 (a manifest that is not valid, a module that does not load) is listed `rejected` with tier `profile`, its manifest's
 path (cleaned of control characters and line breaks as the MCP server cleans every path it prints, because a profile's directory is another party's name; the paths of the other tiers are the project's own and are printed as read) and the reason as one plain line. `codes` lists core's lint codes (`owner: "core"`, `source: "core.lint"`, with their default
 and description) beside the profile's own (the human output prints only the profile's). A set with no bundle of its own,
 or an invalid bundle, answers `checks: []`. The human output prints one line `check <id>: <status>`
-(`check <id>: unavailable (<reason>)` for an unavailable one) for each check that does not run as implemented (`check shape-words: planned`, or `check markdown: disabled-by-config` while every markdown rule is `off`), a `config rejected (<tier>): <path>: <reason>` line per rejected
+(`check <id>: unavailable (<reason>)` for an unavailable one) for each check that does not run as implemented (`check markdown: disabled-by-config` while every markdown rule is `off`), a `config rejected (<tier>): <path>: <reason>` line per rejected
 source, and `checks: <n> implemented`. The SessionStart hook reads the JSON and picks its fields,
 so it is unaffected.
 
@@ -485,7 +487,7 @@ not the config turns the `shape` check on; that check's entry in `checks` says s
 words in these fields (`version`, `description`, a code's description, a scaffold option's description, and a section's
 heading and aliases) come back
 as one plain line of at most 500 characters in both formats, whichever bundle they are shown for; the project's own
-scaffold and shape text is printed as written in JSON. The human output adds `profile source:` and `profile description:`
+scaffold and shape text is printed as written in JSON. When the bundle selects a [writing style](okfit-config-schema.md#stylesname-and-bundle-style) the envelope also has `style`, `{ name, description, guidance }`: `description` is `null` when the style has none, and `guidance` is a list with what the style asks for, one line per rule and per phrase. The key is left out otherwise. Every text in it comes from a config, so each is one plain line of at most 500 characters in both formats, the project's own included. The human output prints it last, as a `style:` block. The human output adds `profile source:` and `profile description:`
 lines under `profile:`, a `codes:` block after the checks, and a `scaffold: <file> (<option>*, ...)` line under each
 type (`*` marks a required option, and every string is one plain line), then for a type with a shape a
 `shape: <heading>*, <heading> (<what it must hold>)` line (`*` marks a required section) and a `shape note:` line for each note; a type or tag the project's files declare or
@@ -1136,14 +1138,14 @@ must already be set; this never turns it on, and a project that has not set it i
 The command resolves the repository under no grants, so nothing it reads is imported: it reads each held profile's manifest
 and code module as text and shows the bundle, the profile, the manifest and module paths, the digest it would pin and the size,
 then asks "Allow this repository's profile code to run on this machine?", with No chosen, so a bare Enter declines. The grant is `pinned` (the digest of the manifest and the entry module it showed; files the entry module imports are not checked, and the prompt and `--dry-run` say so) unless
-`--track` follows later edits instead (the prompt and `--dry-run` then say it covers every profile under the root now and later, whatever its code becomes). Only the user grants: when the run's audience is an agent (`--agent`, `OKFIT_AUDIENCE=agent`, or detected, in that order) every `okfit trust` that would record a grant is refused with exit `64` before anything is read, `--yes` and `--track` included, and the words say only the user grants profile code and to give the user the command to run in their own terminal. `--list` and `--dry-run` stay allowed, and so does `okfit untrust` (it only removes privilege). A person who runs it from a shell an agent host was detected in says who they are with `--human` or `OKFIT_AUDIENCE=human`; the audience is the CLI's own one, so an agent with a shell can say it too, which is why this refusal is a second layer behind the plugin's guard and not a boundary. `--yes` grants without asking; without it and without a terminal the command asks nothing
+`--track` follows later edits instead (the prompt and `--dry-run` then say it covers every profile and rule module under the root now and later, whatever its code becomes). Only the user grants: when the run's audience is an agent (`--agent`, `OKFIT_AUDIENCE=agent`, or detected, in that order) every `okfit trust` that would record a grant is refused with exit `64` before anything is read, `--yes` and `--track` included, and the words say only the user grants profile code and to give the user the command to run in their own terminal. `--list` and `--dry-run` stay allowed, and so does `okfit untrust` (it only removes privilege). A person who runs it from a shell an agent host was detected in says who they are with `--human` or `OKFIT_AUDIENCE=human`; the audience is the CLI's own one, so an agent with a shell can say it too, which is why this refusal is a second layer behind the plugin's guard and not a boundary. `--yes` grants without asking; without it and without a terminal the command asks nothing
 and exits `64` (`okfit trust asks before it grants and there is no terminal to ask in`), and an answer of no is exit `130`.
 `--dry-run` prints the plan and writes nothing, and `--list` prints every grant on the machine (root, mode, time, the uid a
 `--foreign-owner` grant accepts, and each pinned manifest with a short digest) and reads no repository. `--foreign-owner`
 accepts a repository whose files another user owns and records that user's id in the grant; two other owners are refused (`64`).
 A profile that lies outside the repository cannot be pinned and is left out of a pinned grant, listed under `skipped` with why: only `--track` covers it, and a track plan shows its paths relative to the repository, never absolute. When that leaves nothing to pin and nothing kept from an earlier grant, the command is refused (exit `64`, nothing written) and says so. Also listed under `skipped` are a profile that did not load (its manifest or module is refused) and a bundle whose code a grant cannot lift (a checkout
 that is not `trusted`, a nested repository no checkout declares, a config above the repository): none of them is pinned, and
-`okfit trust` says "no profile ... needs a grant" only when nothing was left out. A bundle in an undeclared nested repository is
+`okfit trust` says "no profile or rule module ... needs a grant" only when nothing was left out. A bundle in an undeclared nested repository is
 held as `nested-repository` before the repository is granted, not as `ungranted`. When `OKFIT_TRUSTED_ROOTS` is set the command says so and records the grant all the same. Granting a root that already
 holds exactly this grant changes nothing (`unchanged`). A pinned grant on a root that already holds a pinned grant of the same
 owner is merged by manifest path: the profiles the run reviewed replace their earlier entries and every other earlier entry is
@@ -1154,8 +1156,8 @@ whole earlier grant, keeping none of it, and the prompt and the envelope's `repl
 `--format json` prints a `TrustEnvelope` (schema 1; a failure prints its own error envelope instead, as the other commands do):
 `schema`, `okfit_version`, `engine_version`, `distribution`, `command` (`trust` or `untrust`), `root` (the real path of the
 repository, `null` for a list), `action` (`recorded`, `unchanged`, `dry-run`, `nothing` when no profile needs a grant, `listed`,
-`removed`, `absent`, `pruned`), `mode` (`pinned`, `track` or `null`), `profiles` (`{ bundle, name, manifest, module, digest, bytes }`
-for each profile the grant covers or would cover), `skipped` (`{ bundle, because }`), `kept` (`{ manifest, module, digest }` for each entry of the root's earlier pinned grant that this one leaves as it was), `replaces` (`null`, or why the earlier grant is replaced whole), `grants` (the `--list` rows: `{ root, at, mode,
+`removed`, `absent`, `pruned`), `mode` (`pinned`, `track` or `null`), `profiles` (`{ kind, bundle, name, manifest, module, digest, bytes }`
+for each profile the grant covers or would cover, `kind` `profile`, and each [module of the project's own markdown rules](okfit-config-schema.md#markdowncustom_rulesid), `kind` `markdown-rules`, with an empty `bundle`, its id as `name` and its path as both `manifest` and `module`), `skipped` (`{ bundle, because }`), `kept` (`{ manifest, module, digest }` for each entry of the root's earlier pinned grant that this one leaves as it was), `replaces` (`null`, or why the earlier grant is replaced whole), `grants` (the `--list` rows: `{ root, at, mode,
 owner, profiles: [{ manifest, module, digest }] }`), `removed` (roots an `untrust` took out) and `exit_code` `0`. A root (`root`, a `grants` row's `root`, each of `removed`) is the exact stored path, with no character removed (the rule of an own-machine path a program
 reads back; JSON escapes a control character itself, so a root with an escape character in its name is still one JSON string and still one root); the
 human output cleans every path and writes each hidden or control character of a root as a visible marker (`<U+001B>`), so two roots that differ only by such a
@@ -1176,6 +1178,17 @@ none, exit `0`); `--all` removes every grant on the machine and `--prune` the gr
 together are exit `64`. It never grants anything, so the plugin's guard allows it. A grants file that cannot be trusted is exit `3`
 and is not rewritten, and a lock held by another run is exit `1`. `--format json` prints the same `TrustEnvelope` with
 `command` `untrust` and `action` `removed`, `absent` or `pruned`, `removed` listing the roots.
+
+## okfit markdown import
+
+`okfit markdown import <path>` reads one markdownlint or `markdownlint-cli2` options file and prints the `okfit.toml` tables that lint Markdown the same way: `[lint.markdown]`, `[markdown] files` and `exclude`, and one `[markdown.rules.<rule>]` for each rule with settings. It takes no other flag, resolves no config and writes nothing. It is the only place okfit reads a markdownlint file: linting never does.
+
+- The file is parsed as data, by its extension: JSONC for `.json` and `.jsonc`, YAML for `.yaml` and `.yml`, and either for any other name. A `.js`, `.cjs`, `.mjs` or TypeScript config is a program: it is refused with exit `64` before it is read, and never run. A file that cannot be read, is over 1 MiB or holds no table is exit `3`; the message repeats none of its text.
+- It is read as an options file of `markdownlint-cli2` when its name or one of its keys (`config`, `globs`, `ignores`, `customRules`, `overrides`, `markdownItPlugins`) says so, else as a rule object. A rule is found by its number or any of its names, in any case, and the last key to name it wins, as in markdownlint. With no `default` every rule is on.
+- `no_invisible_characters`, which markdownlint does not have, is printed at okfit's own default, `warn`.
+- Each pattern of `ignores` that may name a directory also leaves out what the directory holds, since `markdownlint-cli2` enters none of them.
+- What has no equivalent is named in a comment, never guessed: `extends`, a key that is a tag (the comment lists the rules it stands for), a rule okfit does not have, `customRules`, `overrides` (the comment says how to write one), a glob or a setting okfit's config refuses, and every other key.
+- Text from the file is untrusted. In a comment it is one line with no hidden character; in a value every control, line-break and hidden character is a TOML escape, so what a terminal shows is what the config says.
 
 ## okfit bundles
 
@@ -1379,7 +1392,7 @@ the local file" and `add` always reads it.
 
 ### okfit bundles submit
 
-`okfit bundles submit [<name>...] --topic <slug> --title <text> [--body <text>] [--check] [--root <dir>]
+`okfit bundles submit [<name>...] --topic <slug> --title <text> [--body <text>] [--check] [--confirm-removed] [--root <dir>]
 [--config <file>] [--no-local] [--format human|json]` sends the finished edits of writable, mounted checkouts to
 their knowledge repositories: one pull request per checkout, or a direct push when the repository's `[contribute]`
 says `flow = "push"`. The change is built off to the side (a temporary worktree), so the checkout is never reset or
@@ -1405,6 +1418,7 @@ is kept through it.
   is read. `--body` is the pull request body. A submit that updates a marked pull request (`updated`, below) applies
   `--title` to the new commit and to the pull request, and ignores `--body`: the body stays as it is. A submit with
   nothing to push sends no title.
+- **`--confirm-removed`** is the user's answer to a `change-incomplete` refusal (below): the changes it lists may leave the pull request. It covers the whole list, and a file lost since the refusal was read, so the outcome names every one. Without such a file it changes nothing. An agent asks the user first and never adds it as a retry.
 - **`--check`** runs the local checks only (no network, no token, nothing written, the in-flight record read but not
   refreshed) and says what a submit would do: `<name>: would submit <n> file(s)`.
   In check mode a would-submit outcome has no `pr` and no `branch`, so a caller tells check mode from a real submit
@@ -1454,7 +1468,7 @@ is kept through it.
   branch already holds, `already_on` (`branch`, `paths`) and `remediation` (discard them; the human line says the same
   in parentheses). An `already-open` or `nothing-to-submit` whose own entry settle marked `needs-resolution` has a
   `remediation` too, which the human line adds in parentheses: edit the files and submit the topic again, look first
-  at the patches saved under `okfit-settle/`, or, as the user's call, give the change up with `okfit bundles settle
+  at the patches saved under `okfit-settle/`, put back what the files lack with `okfit bundles settle <checkout> --restore <topic>`, or, as the user's call, give the change up with `okfit bundles settle
   <checkout> --drop <topic>`. A failure that is not an outcome (an unknown name, the usage errors, a config that
   cannot be read) prints the error envelope instead.
 - **Exit codes.** `0` when every checkout is `submitted`, `already-open`, `held` or `nothing-to-submit`; `1` for a
@@ -1463,7 +1477,7 @@ is kept through it.
 
 ### okfit bundles settle
 
-`okfit bundles settle [<name>...] [--check] [--remote-only] [--drop <topic|'#n'>]... [--format json] [--root <dir>]
+`okfit bundles settle [<name>...] [--check] [--remote-only] [--drop <topic|'#n'>]... [--restore <topic>] [--format json] [--root <dir>]
 [--config <file>] [--no-local]` brings the pull requests okfit opened for writable checkouts up to date: a merged one is
 landed into the checkout, a closed one is withdrawn (its change saved as a patch under the checkout's git directory,
 `okfit-settle/`), a conflict or a failed required check is repaired or marked `needs-resolution`, and an auto-merge that
@@ -1482,6 +1496,8 @@ token`, never a flag. `submit` runs the same step first.
   `--drop` also takes the topic (or the `#<n>` its row shows) of a commit an earlier update left in the checkout with no
   entry any more: its change is saved as a patch and the commit is taken out of the checkout. Until every such commit is
   named in one run, settle does not move the checkout.
+- **`--restore <topic>`** puts back into the working files what the pull request of that marked entry changes and they lack: the files a `change-incomplete` refusal of `submit` lists. It is foreground only and needs exactly one checkout, else `64` (`restore-needs-foreground`, `restore-needs-one-checkout`). The change is merged into each file as it is, so no edit is overwritten, and the edits of those files are saved as a patch first. A clash gets conflict markers, listed in `conflicted`. The other entries are settled as always, and nothing else is done for this one. A topic with no entry, and an entry that is not marked or whose change is a local commit, is a `failed` row with `operation` `restore`.
+- **A stopped move is finished first.** When an earlier run stopped after it took working edits out of the checkout, a foreground run puts them back before anything else, with no token and no network, and lists the files in `put_back`. An edit made since stays. What cannot go back is in `unapplied`, and its backup in `saved`, once. When the backup is gone, a new one is written first. The other modes report `needs-foreground` with action `finish` and change nothing.
 - **Lock.** A checkout is settled under a lock in its git directory. The CLI gives the engine this process's id and a
   probe (`process.kill(pid, 0)`: `EPERM` is running, `ESRCH` is gone), so a lock whose holder died is taken over at once,
   for `settle` and `submit` alike; a lock held by a running process is `busy`.
@@ -1489,7 +1505,7 @@ token`, never a flag. `submit` runs the same step first.
   `approval`), `needs-resolution` (`reason`, `paths`, and a failed `check`), `withdrawn` (`patch`), `needs-foreground`
   (`action`), `failed` (`operation`), `dropped` (`patch` when one was saved; `unsaved`: `true`, only when the entry had a
   commit and none of its commits could be read, so nothing was saved; `from`, only when the patch was read from a commit
-  nothing shows okfit made: that commit's id). A commit left in the checkout with no entry has a row of its own after the
+  nothing shows okfit made: that commit's id), `restored` (`paths`, the files written, empty when nothing was missing; `conflicted`, the ones of them that hold markers). A commit left in the checkout with no entry has a row of its own after the
   entries', with `pr` `0`. A checkout is `settled`, `busy` or `refused` (`code`).
 - **Output.** Human: one line per outcome, `kb: landed fix-a (#12): ...`. A `needs-resolution` entry adds the reason
   and the files. An outcome whose `next` (below) asks for a step adds it as `next: <command>`: `submit` is `okfit
@@ -1512,25 +1528,25 @@ token`, never a flag. `submit` runs the same step first.
   is a topic, paths relative to the checkout.
 - **`--format json`** prints `{ "schema": "okfit.bundles.settle/1", "checkouts": [...] }`: per checkout `checkout`,
   `status`, and for a settled one `outcomes` (each `status` the kebab-case word, `topic`, `pr`, `next`, and its own keys),
-  `behind`, `pin_drift`, `on_followed`, `conflicted`, `saved`, `unapplied`, `leftover`, `overwritten_generated`. No
+  `behind`, `pin_drift`, `on_followed`, `conflicted`, `saved`, `unapplied`, `leftover`, `overwritten_generated`, and `put_back` when a stopped run's edits were put back. No
   free-form message is in the document. `next` is one fixed word okfit decides: `submit` (fix the files and submit the
   same topic, which updates the pull request: only for an entry settle marked for a conflict, a failed required check, a
-  rebuild that does not validate, or edits that no longer apply on the followed branch), `drop` (no submit can fix it: a
+  rebuild that does not validate, or edits that no longer apply on the followed branch; and after a restore), `drop` (no submit can fix it: a
   cap, a commit okfit did not push, a pull request that is not okfit's, no recorded commit, an unfinished update move, an invalid entry, an entry whose local commit is
   neither in the checkout nor one okfit made for it, a commit in the checkout whose entry is gone), `settle` (run a
   foreground settle) or `none`.
-- **Exit codes.** `0` for landed, repaired, requeued, waiting, withdrawn, needs-foreground, dropped, busy and nothing in
-  flight; `1` for `needs-resolution` or a failed step (a `--drop` that matched nothing included); `64` for a refusal,
+- **Exit codes.** `0` for landed, repaired, requeued, waiting, withdrawn, needs-foreground, dropped, restored, busy and nothing in
+  flight; `1` for `needs-resolution` or a failed step (a `--drop` or `--restore` that matched nothing included); `64` for a refusal,
   which wins over `1`; `3` for a config that cannot be read.
 
 `okfit bundles submit` also reports what settle added: `updated` (a marked pull request updated: `pr`, `branch`,
 `paths`, `checkout_moved`; when the checkout was left as it is the next `okfit bundles settle <checkout>` finishes it,
 except after a conflict was resolved, where the submitted edits stay working changes until the pull request is merged;
 `title_kept`: `true`, only when GitHub did not confirm the pull request's new title, which the pushed commit has and
-which changes no exit code; `remediation`: what to do about either, as the human line says), a `held` that names
+which changes no exit code; `removed`, only under `--confirm-removed`: every file whose change left the pull request, which the human line names too; `remediation`: what to do about either, as the human line says), a `held` that names
 `resolve_topic` when the change waits behind a `needs-resolution` entry, and the refusal codes `busy`, `unsettled`,
-`unresolved-conflict`, `foreign-commit`, `in-merge-queue` and `pull-request-not-open` (all `64`). `submit --check` is
-refused `unsettled` while an update's move is unfinished; a plain `submit` finishes that move in its own settle step
+`unresolved-conflict`, `change-incomplete`, `foreign-commit`, `in-merge-queue` and `pull-request-not-open` (all `64`). `submit --check` is
+refused `unsettled` while an update's move is unfinished, or while the edits of a stopped move are still set aside; a plain `submit` finishes that move in its own settle step
 first, and is refused only when that step could not. Both are refused `unsettled` while the checkout holds a commit
 whose entry is gone. When the settle step a submit runs first did something to the checkout, the outcome carries
 `settled` in JSON (`landed` and `withdrawn`, each `topic` and `pr`, a withdrawn one's `patch`; `saved`, `unapplied`,
@@ -1540,7 +1556,9 @@ it names something, lists the generated files whose local content the settle ste
 present only when it names something, lists the conflict paths the submit stopped waiting for because a link in a
 directory above leads them out of the checkout, and the human output says so on a line of its own. Such a path is
 dropped only when git does not track it and no `needs-resolution` entry names it; otherwise the submit is refused
-`unresolved-conflict` and asks for the directory to be put back.
+`unresolved-conflict` and asks for the directory to be put back. `settled.put_back`, present only when it names something, lists the files a stopped run's edits were put back into.
+
+`change-incomplete` is for a marked pull request whose change is working edits, with no local commit. The files lack a part of what the pull request changes, so an update would take it out of it. Nothing is pushed and no file is touched. The message lists the files, says that either the edits were lost or the followed branch's version, or an earlier one of the change, was kept on purpose, asks to check the list with the user, and prints two commands: `okfit bundles settle <checkout> --restore <topic>`, and the same submit with `--confirm-removed`. Both work as printed: a title or a name a shell would split is quoted. How a file is judged is in [the settle Decision](../decisions/bundles-settle-flow.md).
 
 ## Config discovery
 

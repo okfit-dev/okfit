@@ -1,7 +1,7 @@
 import { cp, readFile, rm, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
-import { Deferred, Effect, Fiber, Option } from "effect";
+import { Deferred, Effect, Fiber, Option, Queue } from "effect";
 import { TestClock } from "effect/testing";
 import { makeSessionRegistry } from "../../src/session/registry.js";
 import { CONFIG_READ_LIMIT } from "../../src/session/window.js";
@@ -21,14 +21,17 @@ const setup = Effect.gen(function* () {
 
 const registryOver = Effect.gen(function* () {
 	const told: Array<readonly [string, boolean]> = [];
+	/** Holds one entry for each read that ran over the limit and has ended since: its folder can be read again. */
+	const readsOver = yield* Queue.unbounded<void>();
 	const registry = yield* makeSessionRegistry({
 		delay: "10 millis",
 		maxWait: "10 seconds",
 		onRevalidate: () => Effect.void,
 		onDispose: () => Effect.void,
 		onStalled: (folder, kept) => Effect.sync(() => void told.push([folder, kept])),
+		onLateReadEnd: Effect.asVoid(Queue.offer(readsOver, undefined)),
 	});
-	return { told, registry };
+	return { told, registry, readsOver };
 });
 
 /** Runs `work`, and once it waits for a held read lets the clock pass the limit. */
@@ -150,7 +153,7 @@ describe("a folder whose config read does not answer (#623)", () => {
 			const { a, b, held } = yield* setup;
 			const other = armedRead(join(b, ".okfit.toml"));
 			yield* Effect.gen(function* () {
-				const { registry } = yield* registryOver;
+				const { registry, readsOver } = yield* registryOver;
 				yield* registry.setFolders([a, b]);
 				yield* registry.warm(a, b);
 				held.armed = true;
@@ -158,23 +161,19 @@ describe("a folder whose config read does not answer (#623)", () => {
 				const first = yield* Effect.forkChild(registry.refreshFolders([a, b]), { startImmediately: true });
 				yield* Deferred.await(other.arrived);
 				yield* pastLimit(held, Fiber.join(first));
-				const turns = Effect.gen(function* () {
-					for (let turn = 0; turn < 50; turn++)
-						yield* Effect.promise(() => new Promise<void>((resolve) => setImmediate(resolve)));
-				});
 				for (let again = 0; again < 3; again++) {
 					yield* letGoAndRearm(held);
-					yield* turns;
+					yield* Queue.take(readsOver);
 					assert.deepStrictEqual(yield* pastLimit(held, registry.refreshStalled), [a, b]);
 				}
 				yield* letGoAndRearm(held);
-				yield* turns;
+				yield* Queue.take(readsOver);
 				assert.deepStrictEqual(yield* registry.refreshStalled, [a, b]);
 				assert.deepStrictEqual([held.begun, other.begun], [4, 1]);
 
 				other.armed = false;
 				yield* Deferred.succeed(other.release, undefined);
-				yield* turns;
+				yield* Queue.take(readsOver);
 				assert.deepStrictEqual(yield* registry.refreshStalled, [a], "the other folder is read again");
 				assert.strictEqual(held.begun, 4, "the one that was always late is not");
 				held.armed = false;

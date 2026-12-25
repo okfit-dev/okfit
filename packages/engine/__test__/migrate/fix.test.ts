@@ -140,6 +140,7 @@ describe("migration fixes", () => {
 					plan.refused.map((r) => [r.file, r.code, r.reason]),
 					[["index.md", "okf-version-older", reason]],
 				);
+				assert.deepStrictEqual(plan.refused[0]?.cause, { _tag: "ReferencesRemain", count: 2, narrowed: true });
 				assert.strictEqual(yield* read(INDEX), V02_PROJECT[INDEX]);
 				assert.strictEqual(yield* read(COMPUTATION), V02_PROJECT[COMPUTATION]);
 			}
@@ -412,6 +413,7 @@ describe("migration fixes", () => {
 					code: "okf-version-undeclared",
 					reason:
 						"the root index frontmatter opens with --- but never closes; add the closing --- by hand, then fix again",
+					cause: { _tag: "IndexUnclosed" },
 				},
 			]);
 			assert.notInclude(

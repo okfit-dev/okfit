@@ -42,13 +42,16 @@ export const trustErrorOf = (error: GrantStoreError): TrustError =>
 	});
 
 /**
- * One profile the grant would cover: the bundle whose config names it, the profile's name, the manifest and module as paths
+ * One piece of code the grant would cover. With `kind` `markdown-rules`, a module of the project's own markdown rules: `name` is
+ * its id, `manifest` and `module` are both the module, and `bundle` is empty, since it is the project's. With `kind` `profile`,
+ * a profile: the bundle whose config names it, the profile's name, the manifest and module as paths
  * relative to the repository (the pins the grant records, `null` for one outside the repository, which cannot be pinned), the
  * digest of what was read and the sizes of the two files.
  *
  * @public
  */
 export interface TrustProfile {
+	readonly kind: "profile" | "markdown-rules";
 	readonly bundle: string;
 	readonly name: string;
 	readonly manifest: string;
@@ -68,6 +71,7 @@ export interface TrustProfile {
 export interface TrustPlan {
 	readonly root: string;
 	readonly profiles: ReadonlyArray<TrustProfile>;
+	/** The profiles and the rule modules left out, with why; `bundle` is empty for a rule module, which `because` names. */
 	readonly skipped: ReadonlyArray<{ readonly bundle: string; readonly because: string }>;
 	readonly owner: number | null;
 	/** Profiles an earlier pinned grant of this root pins that this one does not name: kept unchanged (a grant made from a subdirectory drops none). */
@@ -75,7 +79,7 @@ export interface TrustPlan {
 	/** Set when the root's earlier grant is replaced whole, because its mode or owner differs: why, and the two values in words. */
 	readonly replaces: MergedGrant["replaces"];
 	/**
-	 * The files the plan judged, which {@link applyTrust} judges again once the grant is written, as a later run will: the config
+	 * The files the plan judged, which `applyTrust` judges again once the grant is written, as a later run will: the config
 	 * files the working-repository judgement covers, and every file ownership is checked on (those, each bundle's own config and
 	 * each planned profile's manifest and module).
 	 */
@@ -105,6 +109,10 @@ const CODE_UNSET_BECAUSE = "[profiles] allow_code is not set in the project's co
 const OUTSIDE_REPOSITORY_BECAUSE =
 	"the profile lies outside the repository, so it cannot be pinned; only okfit trust --track can grant it";
 
+/** The same for a module of markdown rules. */
+const MODULE_OUTSIDE_BECAUSE =
+	"the module lies outside the repository, so it cannot be pinned; only okfit trust --track can grant it";
+
 /** Why a bundle's profile did not load, from the refusal its sources carry or the finding on its config; `undefined` when none was named. */
 const unloadedBecause = (entry: BundleEntry): string | undefined =>
 	entry.profileSources.find((source) => source.refusal !== undefined)?.refusal ??
@@ -116,10 +124,10 @@ const unloadedBecause = (entry: BundleEntry): string | undefined =>
  * place already: this never turns it on. Imports nothing and writes nothing.
  *
  * @remarks
- * Reads for the okfit CLI's trust flow, which refuses an agent's audience before it plans or records a grant (only the user grants
- * profile code); the grant writers it feeds ({@link applyTrust}, `recordGrant`) check nothing about who asks.
+ * Reads for the okfit CLI's trust flow alone, which refuses an agent's audience before it plans or records a grant (only the
+ * user grants profile code). `@internal` with the writers it feeds, `applyTrust` and `recordGrant`.
  *
- * @public
+ * @internal
  */
 export const planTrust = Effect.fn("ProfileGrants.plan")(function* (input: TrustInput) {
 	const { resolved, set } = input;
@@ -187,6 +195,7 @@ export const planTrust = Effect.fn("ProfileGrants.plan")(function* (input: Trust
 			// A bundle's own config names its profile: another user's file is not trusted to name code (`readGoverning` judges it).
 			if (entry.configPath !== undefined) files.add(entry.configPath);
 			profiles.push({
+				kind: "profile",
 				bundle: entry.name,
 				name: untrustedLine(name),
 				// Shown relative to the repository, never as an absolute path (a track grant covers it without pinning it).
@@ -197,6 +206,40 @@ export const planTrust = Effect.fn("ProfileGrants.plan")(function* (input: Trust
 				bytes,
 			});
 		}
+	}
+
+	// The project's own rule modules, pinned as a profile is: by path and digest of the text that was read, which nothing imported.
+	for (const { id, state, held, refusal, source } of set.ruleModules ?? []) {
+		const leave = (because: string) =>
+			skipped.push({ bundle: "", because: `markdown rules "${untrustedLine(id)}": ${because}` });
+		if (state === "unloadable") leave(`the module did not load: ${refusal ?? ""}`);
+		if (held === undefined || source === undefined) continue;
+		if (held.reason !== "ungranted" && held.reason !== "owner") {
+			leave(held.because);
+			continue;
+		}
+		const pin = pinKeyOf(root, source.manifest, path);
+		if (pin === undefined && input.mode === "pinned") {
+			unpinned += 1;
+			leave(MODULE_OUTSIDE_BECAUSE);
+			continue;
+		}
+		const bytes = yield* fs.stat(source.manifest).pipe(
+			Effect.map(({ size }) => Number(size)),
+			Effect.orElseSucceed(() => 0),
+		);
+		files.add(source.manifest);
+		const shown = pin ?? path.relative(root, source.manifest);
+		profiles.push({
+			kind: "markdown-rules",
+			bundle: "",
+			name: untrustedLine(id),
+			manifest: shown,
+			module: shown,
+			pin: pin === undefined ? null : { manifest: pin, module: pin },
+			digest: source.digest,
+			bytes,
+		});
 	}
 
 	// Ownership: every file the grant rests on and the repository's own marker must be the user's, or one other user's, named.
@@ -216,7 +259,7 @@ export const planTrust = Effect.fn("ProfileGrants.plan")(function* (input: Trust
 	if (other !== undefined && !input.foreignOwner) {
 		return yield* new TrustError({
 			reason: "owner",
-			message: `the repository or a file of its profile is owned by another user (uid ${other})${FOREIGN_OWNER_HINT}`,
+			message: `the repository or a file of its code is owned by another user (uid ${other})${FOREIGN_OWNER_HINT}`,
 		});
 	}
 	const sortedProfiles = profiles.toSorted(byManifest);
@@ -265,11 +308,11 @@ const grantOf = (
  * cannot be pinned and is left out of a pinned grant.
  *
  * @remarks
- * Writes what lets profile code run on this machine, for the okfit CLI: its `okfit trust` and `okfit untrust` refuse an agent's
- * audience before they call this (only the user grants profile code), and nothing here checks who asks. An embedder that calls it
- * takes that decision on itself.
+ * Writes what lets profile code run on this machine, for the okfit CLI alone: its trust command refuses an agent's audience
+ * before it calls this (only the user grants profile code), and nothing here checks who asks. It is `@internal`, and the
+ * package's build strips it from the published declarations, so no embedder is offered a grant without that refusal.
  *
- * @public
+ * @internal
  */
 export const applyTrust = Effect.fn("ProfileGrants.apply")(function* (
 	file: string,

@@ -378,6 +378,8 @@ describe("humanContext check block", () => {
 				"check disabled-by-front-end: disabled-by-front-end",
 				"check profile-code-disallowed: profile-code-disallowed",
 				"check checkout-untrusted: checkout-untrusted",
+				"check rule-code-disallowed: rule-code-disallowed",
+				"check rule-code-untrusted: rule-code-untrusted",
 			],
 		);
 		assert.include(lines, "checks: 1 implemented");
@@ -435,4 +437,35 @@ describe("humanContext check block", () => {
 			assert.strictEqual(lines.filter((line) => line.startsWith("config rejected")).length, 1);
 		}),
 	);
+});
+
+describe("the style: block", () => {
+	const linesFor = (bundle: NonNullable<OkfitConfig["bundle"]>) =>
+		humanContext(
+			contextEnvelope({
+				...baseInput,
+				config: {
+					...fullConfig,
+					bundle,
+					styles: {
+						own: {
+							description: "Short\nwords.",
+							rules: { "sentence-length": { max_words: 40 }, avoid: { phrases: { "in order to": { use: "to" } } } },
+						},
+					},
+				},
+			}),
+		);
+
+	it("prints the selected style last, and nothing for a bundle that selects none", () => {
+		const plain = linesFor({});
+		assert.deepStrictEqual(linesFor({ style: "own" }), [
+			...plain,
+			"",
+			"style: own  Short words.",
+			"  Keep a sentence to at most 40 words.",
+			'  Avoid "in order to": write "to".',
+		]);
+		assert.isFalse(plain.some((line) => line.startsWith("style")));
+	});
 });

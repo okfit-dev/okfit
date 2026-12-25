@@ -99,14 +99,28 @@
 	"exit_code": 1,
 	"summary": {
 		"conformance_errors": 0,
-		"lint_errors": 3,
+		"lint_errors": 4,
 		"lint_warnings": 5,
-		"lint_info": 1,
+		"lint_info": 2,
 		"profile_errors": 0,
 		"migration_findings": 0,
 		"concepts": 4
 	},
 	"diagnostics": [
+		{
+			"source": "core.lint",
+			"file": "<root>/okfit.toml",
+			"code": "markdown-rules-skipped",
+			"severity": "info",
+			"message": "the markdown rules \"held\" (rules/held.js) did not run: [profiles] allow_code is false in okfit.toml"
+		},
+		{
+			"source": "core.lint",
+			"file": "<root>/okfit.toml",
+			"code": "markdown-rules-unloadable",
+			"severity": "error",
+			"message": "markdown rules \"gone\" (rules/gone.js): the rule module does not exist; none of its rules run"
+		},
 		{
 			"source": "core.lint",
 			"file": "okfit.local.toml",

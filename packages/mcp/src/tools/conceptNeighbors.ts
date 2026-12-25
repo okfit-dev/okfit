@@ -38,7 +38,7 @@ const DESCRIPTION =
  * the handler needs are captured once when `ToolsLayer` builds instead
  * (`toolkit.ts`), so the handler's own requirement channel is `never`.
  *
- * @public
+ * @internal
  */
 export const conceptNeighbors = Tool.make("concept_neighbors", {
 	description: DESCRIPTION,
@@ -58,7 +58,7 @@ export const conceptNeighbors = Tool.make("concept_neighbors", {
  * remediation from `structuredContent`. Infrastructure failures (no config,
  * an unreadable bundle) stay declared `McpToolError` refusals.
  *
- * @public
+ * @internal
  */
 export const handleConceptNeighbors = (projectRoot: string, params: Params) =>
 	Effect.gen(function* () {

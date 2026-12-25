@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T23:37:37Z
+  at: 2026-12-24T23:21:17Z
 x-okfit-integrity:
   generated:
-    body: 4152cc2bf6ac2ce4
+    body: c6d16b69a2164d09
   verified:
     by: human:spencer
     at: 2026-12-24T02:21:58Z
@@ -172,7 +172,7 @@ Settle reaches the agent three ways, all through `okfit bundles settle` and none
 printing text the knowledge repository controls. Session start runs it (a
 foreground run for source `startup`, `--remote-only` for every other source, under
 an 8-second bound) and adds one fixed-text line per checkout that needs the agent
-or whose pull request landed or was withdrawn.
+or whose pull request landed or was withdrawn, and names the backups that run kept.
 The `Stop` reminder, which stays off the network, also names an entry settle marked
 `needs-resolution` whose conflicted paths no longer hold more marker lines than
 their baseline (resolved, not yet submitted) and an unfinished checkout move. The
@@ -182,7 +182,7 @@ record holds an entry or a retired commit and prints one fixed-text line per cha
 of state (a repair, a needed resolution, a failure, a wait for review, or work for a foreground run). The bundled script never runs git; its launcher runs `git rev-parse
 --show-toplevel` once at start, only when `CLAUDE_PROJECT_DIR` is unset. The
 `okf-finalize` skill says what to do with a `needs-resolution` or `needs-foreground`
-outcome. Every line for an entry whose next step is a drop advises it as the user's
+outcome, and that `--confirm-removed` needs the user's answer first. Every line for an entry whose next step is a drop advises it as the user's
 call and never orders it, in the hook, the monitor and the `Stop` reminder alike. See [the settle Decision](../decisions/bundles-settle-flow.md).
 
 ## Distribution, MCP and LSP
@@ -192,7 +192,7 @@ registers `mcpServers.mcp`, running `bin/start-mcp.sh`, which resolves the
 consuming repo's own `node_modules/.bin/okfit-mcp` and falls back to `npx
 --yes @okfit/mcp`; the build writes it inline into the Claude Code `plugin.json` (a root
 `.mcp.json` is commonly gitignored, so it would never be committed) and
-into `mcp.json` for Copilot. The nine tools it exposes are eight read tools and the write tool `apply_migration_fixes`; the eight read tools are named
+into `mcp.json` for Copilot. The ten tools it exposes are eight read tools and the write tools `apply_migration_fixes` and `apply_lint_fixes`; the eight read tools are named
 explicitly in `agents/okf-docs.md`'s `tools:` block and reach an agent as
 `mcp__plugin_okfit_mcp__<tool>` on Claude Code and `mcp/<tool>` on Copilot
 (`plugin/CLAUDE.md:88-97`; see `okf/interfaces/okfit-mcp.md`). Copilot gives

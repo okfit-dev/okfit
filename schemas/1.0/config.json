@@ -92,6 +92,16 @@
 					"description": "The profile merged under `DEFAULTS < profile < file`: a built-in profile's name, \"none\" to disable profile merging, or a table naming a `path` or a `package`.",
 					"default": "software-project"
 				},
+				"style": {
+					"type": "string",
+					"title": "Writing style",
+					"description": "The `[styles.<name>]` this bundle's concepts are written in, or \"none\". A selected style turns its rules on at the levels it gives them, above the profile's `[lint]` and below the project's. It is this bundle's alone: a bundle mounted from elsewhere follows its own config.",
+					"default": "none",
+					"examples": [
+						"plain"
+					],
+					"pattern": "^[a-z][a-z0-9-]{0,63}$"
+				},
 				"non_concepts": {
 					"type": "array",
 					"title": "Non-concept Markdown",
@@ -1902,8 +1912,52 @@
 						"error"
 					],
 					"title": "shape-section-words",
-					"description": "A section holds fewer words than its shape's min_words. Planned: nothing raises it until the kit's prose view lands. Default \"warn\".",
+					"description": "A section holds fewer words than the min_words its shape declares for it. Nothing is reported for a section that holds nothing at all, which shape-section-content covers. Default \"warn\".",
 					"default": "warn",
+					"x-taplo": {
+						"docs": {
+							"enumValues": [
+								"Never reported.",
+								"Reported as information.",
+								"Reported as a warning.",
+								"Reported as an error."
+							]
+						}
+					}
+				},
+				"style_avoid": {
+					"type": "string",
+					"enum": [
+						"off",
+						"info",
+						"warn",
+						"error"
+					],
+					"title": "style-avoid",
+					"description": "A concept uses a phrase the bundle's writing style avoids, as whole words outside code. The phrases are those of the `[styles.<name>]` that `[bundle] style` selects, which also sets the level; with none selected nothing is reported whatever this key says. Default \"off\".",
+					"default": "off",
+					"x-taplo": {
+						"docs": {
+							"enumValues": [
+								"Never reported.",
+								"Reported as information.",
+								"Reported as a warning.",
+								"Reported as an error."
+							]
+						}
+					}
+				},
+				"style_sentence_length": {
+					"type": "string",
+					"enum": [
+						"off",
+						"info",
+						"warn",
+						"error"
+					],
+					"title": "style-sentence-length",
+					"description": "A sentence of a concept holds more words than the `max_words` of the bundle's writing style. Headings, tables, code blocks and blockquotes are not measured. The level comes from the selected style as for style-avoid. Default \"off\".",
+					"default": "off",
 					"x-taplo": {
 						"docs": {
 							"enumValues": [
@@ -2047,6 +2101,50 @@
 						}
 					}
 				},
+				"markdown_rules_unloadable": {
+					"type": "string",
+					"enum": [
+						"off",
+						"info",
+						"warn",
+						"error"
+					],
+					"title": "markdown-rules-unloadable",
+					"description": "A module named by [markdown.custom_rules.<id>] did not load, so none of its rules run: it is missing or outside the project, it threw or did not finish importing, it changed while it was loading, it exports no rule, or a rule has the name of a built-in rule or of another module's. Default \"error\".",
+					"default": "error",
+					"x-taplo": {
+						"docs": {
+							"enumValues": [
+								"Never reported.",
+								"Reported as information.",
+								"Reported as a warning.",
+								"Reported as an error."
+							]
+						}
+					}
+				},
+				"markdown_rules_skipped": {
+					"type": "string",
+					"enum": [
+						"off",
+						"info",
+						"warn",
+						"error"
+					],
+					"title": "markdown-rules-skipped",
+					"description": "A module named by [markdown.custom_rules.<id>] was not imported, because [profiles] allow_code is not true, the user has not granted the repository or the module changed since, the checkout that holds it is not trusted, or a file is owned by another user. Default \"info\".",
+					"default": "info",
+					"x-taplo": {
+						"docs": {
+							"enumValues": [
+								"Never reported.",
+								"Reported as information.",
+								"Reported as a warning.",
+								"Reported as an error."
+							]
+						}
+					}
+				},
 				"markdown": {
 					"type": "object",
 					"properties": {
@@ -2178,11 +2276,59 @@
 					"items": {
 						"type": "string"
 					}
+				},
+				"custom_rules": {
+					"type": "object",
+					"additionalProperties": {
+						"type": "object",
+						"properties": {
+							"module": {
+								"type": "string",
+								"title": "Rule module",
+								"description": "The ES module (.js, .mjs, .ts or .mts) that exports the rules: a path relative to the project root, which must resolve, through any link, inside the project. Each export that is a `LintRule` of @effected/markdown-lint, or an array of them, is a rule.",
+								"examples": [
+									"lint/changeset-rules.mjs"
+								]
+							},
+							"files": {
+								"type": "array",
+								"title": "Files of the rules",
+								"description": "Globs of the Markdown files these rules judge, relative to the project root, among those okfit lints: the files of the project's own bundle and the ones `[markdown] files` selects. An entry that starts with `!` leaves files out, whatever its place in the list.",
+								"examples": [
+									[
+										".changeset/*.md"
+									]
+								],
+								"minItems": 1,
+								"items": {
+									"type": "string"
+								}
+							}
+						},
+						"required": [
+							"module",
+							"files"
+						],
+						"additionalProperties": false,
+						"title": "Custom rule module",
+						"description": "One module of the project's own markdown rules."
+					},
+					"propertyNames": {
+						"type": "string",
+						"title": "Rule module id",
+						"description": "The id of a rule module: a lower-case letter, then lower-case letters, digits or hyphens, up to 64 characters in all.",
+						"examples": [
+							"changesets"
+						],
+						"pattern": "^[a-z][a-z0-9-]{0,63}$"
+					},
+					"title": "The project's own markdown rules",
+					"description": "Modules of markdown rules the project supplies, one table each: [markdown.custom_rules.changesets]. A rule reports as `markdown/<name>` and is off until [lint.markdown] sets its level; it may not take a built-in rule's name. A module is code: it is imported only when `[profiles] allow_code = true` is set and the user has granted the repository with `okfit trust` (or `OKFIT_TRUSTED_ROOTS` in CI), and one in a declared checkout only when that checkout is `trusted` too. Only the project's own config sets it: the key is ignored in the config of a mounted bundle."
 				}
 			},
 			"additionalProperties": false,
 			"title": "Markdown rules",
-			"description": "How the markdown rules judge a file, and which files outside every bundle they judge. Their severities are in [lint.markdown]."
+			"description": "How the markdown rules judge a file, which files outside every bundle they judge, and the project's own rules. Their severities are in [lint.markdown]."
 		},
 		"overrides": {
 			"type": "object",
@@ -3560,8 +3706,52 @@
 									"error"
 								],
 								"title": "shape-section-words",
-								"description": "A section holds fewer words than its shape's min_words. Planned: nothing raises it until the kit's prose view lands. Default \"warn\".",
+								"description": "A section holds fewer words than the min_words its shape declares for it. Nothing is reported for a section that holds nothing at all, which shape-section-content covers. Default \"warn\".",
 								"default": "warn",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"style_avoid": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "style-avoid",
+								"description": "A concept uses a phrase the bundle's writing style avoids, as whole words outside code. The phrases are those of the `[styles.<name>]` that `[bundle] style` selects, which also sets the level; with none selected nothing is reported whatever this key says. Default \"off\".",
+								"default": "off",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"style_sentence_length": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "style-sentence-length",
+								"description": "A sentence of a concept holds more words than the `max_words` of the bundle's writing style. Headings, tables, code blocks and blockquotes are not measured. The level comes from the selected style as for style-avoid. Default \"off\".",
+								"default": "off",
 								"x-taplo": {
 									"docs": {
 										"enumValues": [
@@ -3705,6 +3895,50 @@
 									}
 								}
 							},
+							"markdown_rules_unloadable": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "markdown-rules-unloadable",
+								"description": "A module named by [markdown.custom_rules.<id>] did not load, so none of its rules run: it is missing or outside the project, it threw or did not finish importing, it changed while it was loading, it exports no rule, or a rule has the name of a built-in rule or of another module's. Default \"error\".",
+								"default": "error",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"markdown_rules_skipped": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "markdown-rules-skipped",
+								"description": "A module named by [markdown.custom_rules.<id>] was not imported, because [profiles] allow_code is not true, the user has not granted the repository or the module changed since, the checkout that holds it is not trusted, or a file is owned by another user. Default \"info\".",
+								"default": "info",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
 							"markdown": {
 								"type": "object",
 								"properties": {
@@ -3827,6 +4061,114 @@
 			},
 			"title": "Overrides",
 			"description": "Severities and rule settings for some of the files, keyed by an id of your choice. An override beats the base tables for the files it selects; when several select a file they apply in the order of their ids, and the last one that sets a code wins. An override's `[lint.markdown] default` sets every code of the family that the same override does not name, even one that an earlier override or the base table names. Tables with the same id in several config layers merge."
+		},
+		"styles": {
+			"type": "object",
+			"additionalProperties": {
+				"type": "object",
+				"properties": {
+					"description": {
+						"type": "string",
+						"description": "Whom the style is for and what it asks, in one sentence."
+					},
+					"rules": {
+						"type": "object",
+						"properties": {
+							"sentence-length": {
+								"type": "object",
+								"properties": {
+									"level": {
+										"type": "string",
+										"enum": [
+											"info",
+											"warn"
+										],
+										"description": "The severity of the rule's findings under this style. `[lint]` and an override can still change it.",
+										"default": "info"
+									},
+									"max_words": {
+										"type": "integer",
+										"minimum": 1,
+										"maximum": 9007199254740991,
+										"description": "The most words a sentence may hold. A code span, a path and a hyphenated compound count as one word each. Absent: sentences are not measured.",
+										"examples": [
+											40
+										]
+									}
+								},
+								"additionalProperties": false,
+								"title": "Sentence length",
+								"description": "What `style-sentence-length` reports."
+							},
+							"avoid": {
+								"type": "object",
+								"properties": {
+									"level": {
+										"type": "string",
+										"enum": [
+											"info",
+											"warn"
+										],
+										"description": "The severity of the rule's findings under this style. `[lint]` and an override can still change it.",
+										"default": "warn"
+									},
+									"phrases": {
+										"type": "object",
+										"additionalProperties": {
+											"anyOf": [
+												{
+													"type": "boolean",
+													"enum": [
+														false
+													]
+												},
+												{
+													"type": "object",
+													"properties": {
+														"use": {
+															"type": "string",
+															"description": "What to write in its place. An empty text says to leave the phrase out.",
+															"examples": [
+																"to",
+																""
+															]
+														}
+													},
+													"required": [
+														"use"
+													],
+													"additionalProperties": false
+												}
+											]
+										},
+										"description": "The words to avoid, each a phrase with what to write in its place. A phrase is found as whole words in any letter case, outside code. Config layers merge phrase by phrase.",
+										"examples": [
+											{
+												"in order to": {
+													"use": "to"
+												}
+											}
+										]
+									}
+								},
+								"additionalProperties": false,
+								"title": "Words to avoid",
+								"description": "What `style-avoid` reports."
+							}
+						},
+						"additionalProperties": false
+					}
+				},
+				"additionalProperties": false,
+				"title": "Writing style",
+				"description": "One `[styles.<name>]` declaration."
+			},
+			"propertyNames": {
+				"type": "string",
+				"title": "Style name",
+				"description": "A style's name: a lower-case letter, then lower-case letters, digits or hyphens, up to 64 characters in all.",
+				"pattern": "^[a-z][a-z0-9-]{0,63}$"
+			}
 		},
 		"types": {
 			"type": "object",
@@ -4113,7 +4455,7 @@
 													"minimum": 1,
 													"maximum": 9007199254740991,
 													"title": "Minimum words",
-													"description": "How many words the section must hold. Declared now; nothing checks it until the prose view of the kit lands."
+													"description": "How many words the section must hold, itself or in its subsections: the words of its paragraphs and list items, a code span counted as one. Headings, tables, code blocks, blockquotes and images hold none. A section with nothing in it is `allow_empty`'s to judge."
 												},
 												"role": {
 													"type": "string",

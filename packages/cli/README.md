@@ -840,9 +840,7 @@ one above:
 }
 ```
 
-Every field is present, even when unset (`config_path`, `profile`,
-`profile_requested`, and `actors.agent` are `null`, never an omitted key) --
-unlike `JsonDiagnostic`'s `range`, this envelope has no optional keys at all.
+Every top-level field is present, even when unset (`config_path`, `profile`, `profile_requested` and `actors.agent` are `null`, never an omitted key), except `style`: it is left out when the bundle selects no writing style.
 
 `profile_requested` is the profile name the config asked for after the
 default rule, and is `null` only when no config file was found at all.
@@ -864,6 +862,8 @@ for a type with no shape), and each entry of `tags` an `origin`. A profile's own
 (`version`, `description`, a code's and a scaffold option's description, a section's heading and
 aliases) is one plain line of at most 500 characters; the human format adds a `profile source:` line,
 a `codes:` block, and a `scaffold:` and a `shape:` line under each type.
+
+`style` (`{ name, description, guidance }`) is there only when the bundle selects a writing style with `[bundle] style`. `guidance` is what the style asks of a writer, one line per rule and per phrase; the human format prints it as a `style:` block at the end.
 
 ## Message conventions
 

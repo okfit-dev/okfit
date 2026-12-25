@@ -8,7 +8,7 @@ import { Effect, FileSystem, Option, Path, Runtime, Schema } from "effect";
  * stored in a declared checkout that leaves it (or a path inside a checkout that cannot be read), or a config or
  * `.gitignore` path a `read` checkout contains. Nothing was written. A refused request, so exit 64.
  *
- * @public
+ * @internal
  */
 export class InitBoundaryError extends Schema.TaggedError<InitBoundaryError>()("InitBoundaryError", {
 	/** The bundle's name when the refused path is the bundle's directory or under it, else the path itself. */

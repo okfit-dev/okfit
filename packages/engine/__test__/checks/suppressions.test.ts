@@ -4,7 +4,7 @@ import { DiagnosticRange, Facts } from "@okfit/core";
 import type { Layer, Scope } from "effect";
 import { Duration, Effect, Option } from "effect";
 import { BUILTIN_CHECKS } from "../../src/checks/registry.js";
-import { make as makePinned } from "../../src/engine/Engine.js";
+import { makeGivenEngine } from "../../src/engine/Engine.js";
 import type { EngineChange } from "../../src/engine/events.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
 import { finding, probe } from "../utils/checks.js";
@@ -14,9 +14,9 @@ import {
 	edited,
 	enginePlatform,
 	eventOf,
+	givenBundle,
 	inputsAt,
 	opened,
-	pinned,
 	validatedOf,
 } from "../utils/engine.js";
 
@@ -39,12 +39,12 @@ interface Options {
 /** An engine over `a.md` with `body`, validated once; what it answers after more changes, as `file code` and the text named. */
 const started = (body: string, tables: Tables = { lint: ON }, options: Options = {}) =>
 	Effect.gen(function* () {
-		const engine = yield* makePinned(
+		const engine = yield* makeGivenEngine(
 			{ disabledChecks: new Set([...NO_GIT_CHECKS, ...(options.disabled ?? [])]) },
 			options.checks === undefined ? {} : { checks: options.checks },
 		);
 		const inputs = (with_: Tables) =>
-			pinned(inputsAt(ROOT, { config: { ...sessionConfig(), ...with_ }, projectRoot: "/repo" }));
+			givenBundle(inputsAt(ROOT, { config: { ...sessionConfig(), ...with_ }, projectRoot: "/repo" }));
 		const text = { now: moduleConcept("A", body) };
 		yield* committing(engine, [inputs(tables), opened(A, text.now)]);
 		const after = (changes: ReadonlyArray<EngineChange>, tier: "edit" | "full" = "full") =>
@@ -58,7 +58,7 @@ const started = (body: string, tables: Tables = { lint: ON }, options: Options =
 			text.now = moduleConcept("A", next);
 			return after([edited(A, text.now)], tier);
 		};
-		return { after, edit, repin: (next: Tables) => after([inputs(next)]), first: yield* after([], options.tier) };
+		return { after, edit, regive: (next: Tables) => after([inputs(next)]), first: yield* after([], options.tier) };
 	});
 
 const SEED = { [A]: moduleConcept("A"), [`${ROOT}/index.md`]: "# Index\n" };
@@ -108,18 +108,18 @@ describe("suppression comments, through the engine", () => {
 		scoped(
 			Effect.gen(function* () {
 				const body = "<!-- okfit-disable frontmatter-unclosed, nope, stale, broken-links -->";
-				const { first, repin } = yield* started(body, { lint: { stale: "off" } });
+				const { first, regive } = yield* started(body, { lint: { stale: "off" } });
 				assert.deepStrictEqual(first, [
 					"suppression-invalid warning frontmatter-unclosed",
 					"suppression-invalid warning nope",
 					"suppression-unused warning broken-links",
 				]);
 				assert.deepStrictEqual(
-					yield* repin({ lint: { suppression_unused: "off", suppression_invalid: "error", stale: "off" } }),
+					yield* regive({ lint: { suppression_unused: "off", suppression_invalid: "error", stale: "off" } }),
 					["suppression-invalid error frontmatter-unclosed", "suppression-invalid error nope"],
 				);
 				const gone = { files: ["okf/a.md"], lint: { suppression_unused: "off", suppression_invalid: "off" } } as const;
-				assert.deepStrictEqual(yield* repin({ overrides: { gone } }), []);
+				assert.deepStrictEqual(yield* regive({ overrides: { gone } }), []);
 			}),
 		),
 	);

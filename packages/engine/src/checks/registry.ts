@@ -9,7 +9,7 @@ import { ENGINE_CHECKS } from "./engineChecks.js";
  * The checks every engine runs, in registration order: the two load-time checks (the walk's findings, then each
  * document's parse findings), core's checks in `LINT_CODE_ORDER` (the per-document lints, `broken-links`, the bundle
  * ones: the config's three, `scaffold-invalid`, `actor-email`'s two halves, `missing-index` and `path-hidden-character`; last `shape`, a body
- * against the shape its type declares, the planned `shape-words`, `hard-wrapped-paragraph`, and `suppressions`, which runs to nothing: the runner
+ * against the shape its type declares, `shape-words`, `style-avoid`, `style-sentence-length`, `hard-wrapped-paragraph`, and `suppressions`, which runs to nothing: the runner
  * gives its codes when it puts a report together), then provenance's two `generated-at-drift`
  * checks (the body digest per document, then git history per document, served by `GitFacts`), then profiles'
  * `verified-drift` (`Trust.check`, one per document, under every profile), then the engine's own lints: `resources`,
@@ -51,6 +51,8 @@ export const BUILTIN_CHECKS: ReadonlyArray<AnyCheck> = [
 	CoreChecks.stale,
 	CoreChecks.shape,
 	CoreChecks.shapeWords,
+	CoreChecks.styleAvoid,
+	CoreChecks.styleSentenceLength,
 	CoreChecks.hardWrappedParagraph,
 	CoreChecks.suppressions,
 	Provenance.bodyCheck,
@@ -71,6 +73,9 @@ const NONE: ReadonlyArray<AnyCheck> = [];
 export const profileChecksOf = (profile: Option.Option<LoadedProfile>): ReadonlyArray<AnyCheck> =>
 	Option.getOrUndefined(profile)?.checks ?? NONE;
 
+/** Whether the check is that of a module of the project's own markdown rules, which goes with the `markdown` check. */
+const isRuleCheck = ({ id }: AnyCheck): boolean => id.startsWith("markdown/");
+
 /**
  * `checks` with each one whose id is in `disabled` marked `disabled-by-front-end`: a front end switched it off, so the
  * runner does not run it and its findings are never reported. One that does not run anyway (`planned`, unavailable) keeps
@@ -86,7 +91,7 @@ export const withoutDisabled = (
 		? checks
 		: checks.map(
 				(check): AnyCheck =>
-					check.status === "implemented" && disabled.has(check.id)
+					check.status === "implemented" && (disabled.has(check.id) || (isRuleCheck(check) && disabled.has("markdown")))
 						? { ...check, status: "disabled-by-front-end" }
 						: check,
 			);

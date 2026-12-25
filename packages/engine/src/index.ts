@@ -83,7 +83,6 @@ export type { ConfigLocation, ConfigRole, Rejection, SourceState } from "./engin
 export type { Engine, EngineFolderServices, EngineOptions, EngineServices } from "./engine/Engine.js";
 export { makeEngine } from "./engine/Engine.js";
 export type {
-	BundleInputs,
 	BundleOutcome,
 	EngineBundle,
 	EngineChange,
@@ -125,6 +124,7 @@ export {
 export { describeFailure } from "./failureText.js";
 export type { AppliedFixes, ApplyFixesOptions } from "./fixes/apply.js";
 export { applyFixes } from "./fixes/apply.js";
+export { unknownFixCodes } from "./fixes/codes.js";
 export type { FixRounds, FixableFile, PlannedFix } from "./fixes/plan.js";
 export { planFixes } from "./fixes/plan.js";
 export type { RefusedFix } from "./fixes/write.js";
@@ -149,14 +149,23 @@ export {
 	MAX_GRANTS_BYTES,
 	MAX_GRANT_PROFILES,
 	ProfileGrant,
-	pruneGrants,
 	readGrants,
+} from "./grants/store.js";
+export type { TrustInput, TrustPlan, TrustProfile } from "./grants/trust.js";
+export { TrustError, trustErrorOf } from "./grants/trust.js";
+/**
+ * The grant writers, for the okfit CLI alone: they check nothing about who asks, so the build strips these exports from the published declarations.
+ *
+ * @internal
+ */
+export {
+	applyTrust,
+	planTrust,
+	pruneGrants,
 	recordGrant,
 	removeAllGrants,
 	removeGrant,
-} from "./grants/store.js";
-export type { TrustInput, TrustPlan, TrustProfile } from "./grants/trust.js";
-export { TrustError, applyTrust, planTrust, trustErrorOf } from "./grants/trust.js";
+} from "./grants/writers.js";
 export type { ConceptRef, SetGraph, SetGraphEdge, SetGraphOptions, SetGraphResult } from "./graph/runSet.js";
 export { runSetGraph } from "./graph/runSet.js";
 export type { GitignoreStep } from "./init/gitignore.js";
@@ -173,6 +182,8 @@ export {
 export type { MigrationCode, MigrationFinding, MigrationFixKind } from "./migrate/findings.js";
 export type { ApplyMigrationFixesOptions, MigrationFixOptions, MigrationFixPlan } from "./migrate/fix.js";
 export { applyMigrationFixes, planMigrationFixes } from "./migrate/fix.js";
+export type { MigrationRefusal, MigrationRefusalCause } from "./migrate/refusals.js";
+export { migrationRefusalText } from "./migrate/refusals.js";
 export type { CheckoutDeclaration } from "./mounts/declare.js";
 export {
 	CheckoutConfigChangedError,
@@ -223,6 +234,7 @@ export type {
 export { ProfileRejected, loadProfile } from "./profiles/load.js";
 export type { BuiltinProfile, ProfileResolverShape } from "./profiles/resolver.js";
 export { ProfileResolver } from "./profiles/resolver.js";
+export type { RuleModule } from "./profiles/ruleModule.js";
 export type {
 	BundleConcept,
 	ConceptFilter,
@@ -248,6 +260,7 @@ export {
 	ContextScaffoldOption,
 	ContextShape,
 	ContextShapeSection,
+	ContextStyle,
 	ContextTag,
 	ContextTrust,
 	ContextType,
@@ -329,6 +342,7 @@ export {
 } from "./repository/files.js";
 export type { FixRepositoryOptions, RepositoryFixes } from "./repository/fix.js";
 export { fixRepository } from "./repository/fix.js";
+export { MarkdownImportError, importMarkdownlint, markdownlintToToml } from "./repository/importMarkdownlint.js";
 export type { RepositoryLinter, TextLinter, UnjudgedText } from "./repository/lint.js";
 export { repositoryLinter, textLinter } from "./repository/lint.js";
 export type { RepositoryRun } from "./repository/run.js";
@@ -374,6 +388,7 @@ export {
 export type { StaleRunOptions, StaleRunResult } from "./stale/run.js";
 export { runStale } from "./stale/run.js";
 export type {
+	CarriedEdits,
 	ConflictedPath,
 	ContributionRulesOptions,
 	HeadChecks,

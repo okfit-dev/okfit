@@ -7,7 +7,7 @@ resource: ../../plugin/pluginfinity.config.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T06:39:47Z
+  at: 2026-12-24T23:21:17Z
 tags:
   - architecture
 verified:
@@ -47,7 +47,7 @@ verified:
     at: 2026-12-24T16:11:06Z
 x-okfit-integrity:
   generated:
-    body: 5d59d00d8ba6bf57
+    body: 3f7748f335538b7f
   verified:
     by: human:spencer
     at: 2026-12-24T16:11:06Z
@@ -106,7 +106,7 @@ checkouts, declared bundles, types, index, tags):
    `concept_neighbors` over opening files, with a clause that a project with several
    bundles calls `list_bundles` first and passes `bundle`, and `okf://index` as the
    bundle's map; after editing, `validate_bundle`; `stale_report` for what needs
-   re-verifying, and only a human verifies. It names the server (`mcp`) once and
+   re-verifying, and only a human verifies. Each of those steps also names the CLI command that stands in for its tool (`okfit context --format json`, `okfit query list|get|neighbors`, `okfit validate`, `okfit stale`), because a subagent with a `tools:` list reaches only the MCP tools the list names. It names the server (`mcp`) once and
    gives this host's spelling of a tool name, read from the pluginfinity hook
    library's `hook_tool_prefix` (Claude Code `mcp__plugin_okfit_mcp__<tool>`,
    Copilot `mcp-<tool>`), so the sentence is true on both builds, and says the
@@ -199,11 +199,11 @@ its own 8-second limit, polled in bash because macOS has no `timeout`: past it t
 print one; a `64` that refused one checkout still carries the others' rows, and a refused
 row adds no line); any other exit, a timeout, non-JSON or another schema adds nothing and never
 fails the hook, and the CLI's stderr is discarded. Each line is composed in the hook
-from fixed phrases and five validated values: a row's `status` and `next` (fixed words;
+from fixed phrases and six validated values: a row's `status` and `next` (fixed words;
 a `next` that is not `submit`, `drop`, `settle` or `none` reads as `settle`), its
 `checkout` (a name `context` reported for a writable checkout, of the shape
 `[a-z][a-z0-9-]{1,31}`, else the row is skipped; every shape test is anchored `\A...\z`, so a valid shape plus a trailing newline is invalid), a `topic` (okfit's slug shape, else
-left out) and a `pr` (digits only). No `reason`, `check`, path, `operation`, `code` or
+left out), a `pr` (digits only) and the file names of kept backups (`okfit-settle/<slug>.patch`, from `saved` and `leftover`, at most three, the rest counted). No `reason`, `check`, path, `operation`, `code` or
 other string of the document reaches the context. A checkout gets at most one line, the
 first that applies, placed in its entry so the 2,000-byte checkouts cap holds it. A dropped entry is advice, never an order: dropping is the user's call, as the `okf-finalize` skill says. Every drop line, in the hook and the monitor, first says how to see why (`run okfit bundles settle <checkout> to see why, or`), since the hook and the monitor cannot tell an unfinished checkout move from any other reason for a drop. While a checkout has two or more outcomes to drop, neither names a drop command: one drop alone may be refused, and `okfit bundles settle <checkout>` prints the commands in the order to run them: when one is refused, the next names what has to go with it. When the document or the checkouts block is cut, a checkout whose line says a pull request needs the user's resolution comes first (the settle rows are chosen before the cap of 200, and the entries before the byte cap, with the others keeping their order), so a late checkout never loses that line to an earlier one:
 
@@ -214,12 +214,14 @@ first that applies, placed in its entry so the 2,000-byte checkouts cap holds it
 | a `needs-resolution` outcome, any other `next`, no valid topic, or a `drop` beside another `drop` of the checkout | `okfit settle: <checkout> has a pull request (#<pr>) that needs your resolution; run okfit bundles settle <checkout>` (with `for <topic>` when the topic is valid) |
 | a `needs-foreground` outcome | `okfit settle: <checkout> needs a foreground update; run okfit bundles settle <checkout>` |
 | a `failed` outcome | `okfit settle: <checkout> could not update a pull request; run okfit bundles settle <checkout> to see why` |
-| `saved` or `unapplied` paths | `okfit settle: okfit saved edits it could not carry (<count>); run okfit bundles settle <checkout>` |
+| `saved` or `unapplied` paths, with no backup name the hook can print | `okfit settle: okfit saved edits it could not carry (<count>); run okfit bundles settle <checkout>` |
 | `conflicted` paths | `okfit settle: <checkout> has files with conflict markers; run okfit bundles settle <checkout>` |
 | a `landed` outcome | `okfit settle: the pull request (#<pr>) for <topic> landed` |
 | a `withdrawn` outcome | `okfit settle: the pull request for <topic> was withdrawn (closed)` |
 
-`waiting`, `repaired`, `requeued`, `dropped`, `busy`, `refused` and `leftover` alone add no line.
+`waiting`, `repaired`, `requeued`, `dropped`, `restored`, `busy` and `refused` alone add no line.
+
+A backup in `saved` or `leftover` is named whatever other line the checkout gets, after it and a semicolon: `edits that may not be back in the files are saved in the git directory of <checkout>: <files>; tell the user, a later run may not name them`. The settle the hook runs may be the one run that names the file, so a count would lose it. A checkout with such a line comes first when the block is cut, as one that needs a resolution does.
 
 **Held profile code.** When `context` reports `profile_source.held.remedy` equal to exactly `okfit trust` or `okfit trust
 --foreign-owner` (any other value, a reason, a profile name and a path are never printed), the hook adds one fixed line to the
@@ -754,7 +756,7 @@ fails validation prints nothing. Every line names the checkout in its command.
 | `failed` (a position topic `#<n>`) | `okfit: okfit could not settle entry <n> in <checkout>; run okfit bundles settle <checkout>` |
 | `failed` (no topic: the failure is the checkout's own, such as its fetch) | `okfit: okfit could not settle <checkout>; run okfit bundles settle <checkout>` (state key `<checkout>/`) |
 
-A position topic is read only for `needs-resolution` and `failed`, and an empty one only for `failed`: no other status is about an entry that has none. Nothing for any other `waiting`, `requeued`, `landed`, `withdrawn`, `dropped`, an unknown `needs-foreground` action, a
+A `pr` of `0` is what settle writes when it knows no number, as for a commit whose entry is gone. A `needs-resolution` or `needs-foreground` row then gets its line without the bracketed `#<pr>`, since it still needs the user; any other row with it prints nothing. A position topic is read only for `needs-resolution`, `failed` and `needs-foreground` with action `finish`, and an empty one only for `failed`: no other status is about an entry that has none. Nothing for any other `waiting`, `requeued`, `landed`, `withdrawn`, `dropped`, `restored`, an unknown `needs-foreground` action, a
 `busy` or `refused` checkout, or the checkout's `saved`, `unapplied`, `leftover` and `conflicted` lists (a remote-only
 run never produces them).
 

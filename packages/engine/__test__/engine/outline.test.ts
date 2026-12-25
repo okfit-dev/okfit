@@ -5,10 +5,10 @@ import { Diagnostic, Facts } from "@okfit/core";
 import { Effect, Equal } from "effect";
 import { makeDocuments } from "../../src/engine/documents.js";
 import type { EngineShape } from "../../src/engine/Engine.js";
-import { make as makePinned } from "../../src/engine/Engine.js";
+import { makeGivenEngine } from "../../src/engine/Engine.js";
 import { ROOT } from "../utils/bundle.js";
 import { probe } from "../utils/checks.js";
-import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, inputsAt, opened, pinned } from "../utils/engine.js";
+import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, givenBundle, inputsAt, opened } from "../utils/engine.js";
 import { macrotask, snapshotNodes } from "../utils/factGraph.js";
 
 // The heading outline as a fact beside the parse: `Facts.Outline` holds the ranged outline and `Facts.OutlineShape` its
@@ -152,8 +152,8 @@ describe("a check that reads the outline, as the engine runs it", () => {
 			scope: "document",
 			reads: { outline: Facts.Outline },
 		});
-		const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS }, { checks: [shape.check, ranged.check] });
-		yield* committing(engine, [pinned(inputsAt())]);
+		const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS }, { checks: [shape.check, ranged.check] });
+		yield* committing(engine, [givenBundle(inputsAt())]);
 		yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
 		return { engine, shape, ranged };
 	});

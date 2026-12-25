@@ -52,9 +52,9 @@ src/
                               `noLocal` is not set (with `noLocal`, `readWithheldLocalFile`), then `resolveProjectConfigFrom`, which reads no config file but asks where the config sits; all `@internal`)
     severityLayers.ts      -- mergeConfig (`@internal`, pure): the one merge of a config, DEFAULTS < profile < layers < file; mergeResolvedConfig
                               (`@public`): the same under the layers in force, for `mergeWithProfile` and `okfit init`. Do not merge a profile
-                              under a file anywhere else. SeverityLayer / SeverityLayers (`@internal` Context.Reference, empty by default): a
+                              under a file anywhere else. SeverityLayer / SeverityLayers (`@internal` Context.Reference, by default the writing style's layer alone): a
                               layer sets levels for the codes it lists, above the profile's `[lint]` and below the project's; only a test puts
-                              one in place, and a test pins that no front end names it
+                              others in place, and a test pins that no front end names it
     owner.ts               -- ProcessOwner (`@public` Context.Reference: the uid a front end provides from `process.getuid?.()`; the engine reads no
                               `process`; the default is "not known", which holds all profile code), processOwnerOf (`@public`: the value a front end
                               provides, asking explicitly for the working directory's owner only when the platform has no uid), HostRestriction (`@public`: a host that holds all profile code, e.g. an editor in restricted mode, gives
@@ -111,9 +111,13 @@ src/
                                 project file and the local overlay; a user-level or system config can only withhold, through `refusedBy` (its `true` is reported from `allowCodeIgnoredIn`, never obeyed); a `HostRestriction` holds it too) into `ResolvedProjectConfig.codeHold` (the one hold that decided:
                                 switch, then place and owner, then grant, then the profile's own files; `covers: "profile"` for the last, which must never hold another bundle's profile),
                                 and `set.ts`'s `codeFor` adds the checkouts' `trusted` (`trustedCheckouts`, read from the two files only; every checkout containing the bundle must be trusted) and holds the code of a config that is held (outside the working repository, or a file owned by another user) and of a bundle in a nested repository no trusted checkout holds; `--no-local` reads the overlay for what it withholds only (`readWithheldLocalFile`); `disallowed`/`untrusted` load the manifest and never import the module
+    ruleModule.ts           -- RuleModule (`@public`), makeRuleModules (behind `ProfileResolver.resolveRules`): a `[markdown.custom_rules.<id>]` module through the gate of profile code (located and read as text, judged by path and digest, then imported by `external.ts`'s `importChecked`), with the last good rules kept while the grant covers their text;
+                                mayRunCustomRules (no level can switch one on: nothing is read), ruleChecksOf (the checks the runner and `repository/lint.ts` add), sameRules. `set.ts` resolves them into `BundleSet.ruleModules`
+    pnpmStore.ts            -- inGlobalVirtualStore (`@internal`): whether pnpm's own record (`node_modules/.modules.yaml`) puts a package that resolves
+                                outside the repository in the global virtual store, so the refusal names that and the setting that turns it off
   grants/                   -- the per-user profile-code grants (`okf/decisions/profile-code-grants.md`):
                                 store.ts (the grants file `<data dir>/profile-grants.json`: `readGrants` (never fails; an untrusted file is `Unusable`),
-                                `recordGrant`/`removeGrant`/`pruneGrants`/`removeAllGrants` under the kit's `AtomicFile.withLock` (a stale lock is taken over; the front end provides `CheckoutLockProcess`), `mergeGrant` (a pinned grant merges by manifest path with the root's earlier one; a mode or owner change replaces it whole), `GrantStoreError`, the strict schema and bounds),
+                                `recordGrant`/`removeGrant`/`pruneGrants`/`removeAllGrants` (`@internal`, for the CLI alone: see below) under the kit's `AtomicFile.withLock` (a stale lock is taken over; the front end provides `CheckoutLockProcess`), `mergeGrant` (a pinned grant merges by manifest path with the root's earlier one; a mode or owner change replaces it whole), `GrantStoreError`, the strict schema and bounds),
                                 reference.ts (`ProfileGrants` and `GrantOverride` Context.References: the default grants nothing, a front end provides
                                 `profileGrantsLayer` and the override it parses from `OKFIT_TRUSTED_ROOTS` with `parseTrustedRoots`; `lookupGrant`, `grantsNothing`,
                                 `profileGrantsPath`), held.ts (`HeldReason`, `ProfileHeld`, `changedHold`, the hold texts and remedies, `ProfileGrantView`, `standingOf`),
@@ -121,6 +125,9 @@ src/
                                 `applyTrust`, `TrustError`: what `okfit trust` plans over a resolution under no grants, and records; the plan's ownership check covers the same files the later run's does (`judgedConfigFiles`, each bundle's own `okfit.toml`, the profile files), and `applyTrust` judges the repository again under the written grant and takes the grant back, refusing, when the code would still be held). The grant decides inside
                                 `judgeWorkingRepository`, `resolveProjectConfigFrom` and `set.ts`'s `codeFor`, and again in `ProfileResolver.resolveExternal`
                                 by the digest the loader read; `BundleEntry.held`/`grant` and `ContextProfileSource.held`/`grant` report it
+                                The four writers, `planTrust` and `applyTrust` leave through writers.ts, one `@internal` export in `index.ts`, and `stripInternal` in `tsconfig.json` keeps every
+                                `@internal` export and member out of the published declarations. A declaration that names an `@internal` type must be
+                                `@internal` too, or `effected package build` fails with `MISSING_EXPORT`
   mounts/
     plumbing.ts             -- MountPlumbing (Context.Service: inspect/mount/update), MountSpec, MountState, MountOutcome, MountGitError:
                                 the only code that runs git commands which change a checkout (clone, submodule add/update --init,
@@ -191,15 +198,16 @@ src/
                                 (`FactGraph.make()`, `FactGraph.set`, `family.peek` answering an `Option`), not code in this
                                 package: it is internal here, `src/index.ts` names nothing from it, and no file in the
                                 workspace imports `effect/reactivity` (see `okf/decisions/fact-graph-on-effect-reactivity.md`)
-    Engine.ts               -- makeEngine (public; `makeForFolders` under its public name), Engine, EngineOptions,
-                                EngineFolderServices (includes ProfileResolver), EngineServices (public); make (internal, pins only: the engine's own tests build it), makeForFolders
+    Engine.ts               -- makeEngine (public; `makeEngineWith` with no test extras), Engine, EngineOptions,
+                                EngineFolderServices (includes ProfileResolver), EngineServices (public); makeGivenEngine (internal: takes only folders given with their set, so no discovery services; `run`, `runSet` and most engine tests), makeEngineWith (internal: the engine's own tests)
                                 (both take a last `EngineExtra { checks? }` that replaces `BUILTIN_CHECKS`; only tests pass it), EngineShape (internal: Engine plus `snapshot`
                                 and a `dispatch` that answers `recomputed`): events in, two lanes (the edit lane and the step
                                 queue, one apply turn for both), queries from committed state. Both capture the building fiber's
                                 services without its `Tracer.ParentSpan` (`capturedServices`), so a step's spans sit under the
                                 `Engine.dispatch` that asked for it, whatever span the engine was built in
-    events.ts               -- EngineEvent, EngineChange, BundleInputs (`profile: Option<LoadedProfile>`), FolderInput, FolderState, FailureSite, FailurePhase, FolderError,
-                                BundleOutcome, EngineBundle, EngineOutcome (public); EventOutcome (internal: adds `recomputed`)
+    events.ts               -- EngineEvent, EngineChange, FolderInput (internal member `given: GivenFolder`), FolderState, FailureSite, FailurePhase, FolderError,
+                                BundleOutcome, EngineBundle, EngineOutcome (public); EventOutcome (internal: adds `recomputed`), BundleInputs (internal: what a bundle's folder entry gives its step)
+    given.ts                -- givenFolder, singleBundleFolder (internal): a folder whose set the caller holds; the engine reads no config for it
     failureSite.ts          -- namedPath (internal: the one place that knows where each member of `FolderError` keeps its path),
                                 describeFolderError (public: a folder's error as text, a failed read led by its phase)
     run.ts                  -- resolveFolderSet, openDocuments, runEntries: the folder run recipe the CLI and the MCP server
@@ -217,7 +225,7 @@ src/
                                 bundle's `signals[root]` with the staleness at `now`; `ownParse` takes the documents fact's parse only when it is the bundle's own document and frontmatter) and `migration[root\0target]` (`migrationFindings`)
                                 source families the step commits; all compared structurally, so a prose keystroke moves none of them
     setStep.ts              -- makeSetSteps: the set step (once per folder per event; loads the bundles to validate and those
-                                their references point into), loadPinned (the same load for an event with a `pinnedSet`),
+                                their references point into),
                                 reference contexts, refused checkouts, setRun
     documents.ts            -- makeDocuments, makeDocumentReads (internal): each bundle's walk and each Markdown file's text are
                                 sources (`walk[root]`, `text[root\0file]`), each parse is a fact (`parsed`, which also reads
@@ -225,7 +233,7 @@ src/
                                 `bundle[root]` fact assembled from them, and `linkTargets[root]`, `layout[root]` (what `missing-index`
                                 reads), `walkFindings[root]` (what `load-walk` reads: the walk's findings, then each refused read's) and `declaredVersion[root]` project it; so does `conceptPaths[root]`, which files are concepts, equal as a set, read only for an override with `kinds`. `outline[root\0file]` (`Facts.Outline`: a concept's `MarkdownOutline`, a new value on every reparse,
                                 never cut off because it holds its document) and `outlineShape[root\0file]` (`Facts.OutlineShape`: its offset-free
-                                `shape` under `Equal.equals`, so a prose or offset-only edit leaves it and the checks that read it) are made on
+                                `shape` under `Equal.equals`, so a prose or offset-only edit leaves it and the checks that read it) and `prose[root\0file]` (`Facts.Prose`: core's lazy `Prose.of`, equal only to itself) are made on
                                 first read, from the parse, and released before it. `markdown[root\0file]` (`Facts.Markdown`: the text and the parse of
                                 any Markdown file, concept or not) is made on first read from the text, reuses a concept's own document, is
                                 equal while the text is, and is released before the parse and the text. `suppressions[root\0file]` (`Facts.Suppressions`) is the `okfit-disable*` comments
@@ -287,13 +295,13 @@ src/
                                 runner sweeps the ones no result is made from, of those made or left by a pair since the last sweep; `Runner.stats().held.fileFacts` counts them),
                                 registry.ts (BUILTIN_CHECKS: the two load-time checks (`load-walk`, `load-document`), then core's checks in `LINT_CODE_ORDER` (`broken-links`, the
                                 per-document lints, the bundle-level ones: `config-unknown-key`, `config-okf-version-stale`, `override-unmatched`, `scaffold-invalid` (reads `Facts.Scaffolds`), both halves of `actor-email`,
-                                `missing-index`, `path-hidden-character`; last `stale`, `shape`, the planned `shape-words`, `hard-wrapped-paragraph` and `suppressions`, whose codes the runner gives) and profiles' two `generated-at-drift` checks, `Provenance.bodyCheck` and `Provenance.gitCheck`, then profiles' `Trust.check` (`verified-drift`), then engineChecks.ts's four (see below), last core's `markdown`; a root's checks are these plus its loaded profile's `checks` (`profileChecksOf`; software-project's `publications`), validated when first seen (an id in both lists is a defect), pruned and released with the root's other results when the profile changes;
+                                `missing-index`, `path-hidden-character`; last `stale`, `shape`, `shape-words`, `style-avoid`, `style-sentence-length`, `hard-wrapped-paragraph` and `suppressions`, whose codes the runner gives) and profiles' two `generated-at-drift` checks, `Provenance.bodyCheck` and `Provenance.gitCheck`, then profiles' `Trust.check` (`verified-drift`), then engineChecks.ts's four (see below), last core's `markdown`; a root's checks are these plus its loaded profile's `checks` (`profileChecksOf`; software-project's `publications`), validated when first seen (an id in both lists is a defect), pruned and released with the root's other results when the profile changes;
                                 PRODUCER_ORDER: core's LINT_CODE_ORDER then `generated-at-drift`, the order of a file's findings in a report;
                                 rankOf(code, checkId): the load-time codes all rank -1, ahead of every producer, so a file's load findings lead
                                 it in the load's order; core's codes (and `generated-at-drift`) rank by code; the trailing checks (`verified-drift`,
                                 `resources`, `untracked`, `publications`, `surfaces`, `references`: TRAILING_ORDER) rank by the check that reported,
                                 so `resource-outside-project`, which two checks report, sits in each one's own place; a core-owned family's code ranks after all of those, in the families' order),
-                                configFacts.ts (makeConfigFacts: `Facts.TypeRules` (REC-8: only `concepts` and, per type, `required`, `require_verified`, `fields` (core's `TYPE_RULE_KEYS`; a description edit reruns no reader), an allow-list, so a later `[types.<Name>]` key is left out until it has a projection), `Shapes` (every type's `Shape.resolve`d shape in one map for the bundle; a type with none, or `false`, has no entry), `Tags` (the tag definitions and `[concepts.tags] required`), `Scaffolds` (each type's `Scaffold.of` Result, held as a failure rather than reported: a finding for a bad scaffold is the new-codes work, so it waits for a new lint code), `Actors`, `ConfigFile` (its `extensionKeys`, the top-level unknown keys, and its `unknownPaths`, the keys of `OkfitConfig.unknownPaths` sorted: the dotted keys the config wire ignored under a known table, from any config file; `config-unknown-key` reports the top-level ones first), `UnknownLintKeys` (core's `unknownFamilyKeys` under the bundle's profile), `OverrideSelectors` (without an override whose `files` and `kinds` are the profile's own) and `NonConcepts`, each a
+                                configFacts.ts (makeConfigFacts: `Facts.TypeRules` (REC-8: only `concepts` and, per type, `required`, `require_verified`, `fields` (core's `TYPE_RULE_KEYS`; a description edit reruns no reader), an allow-list, so a later `[types.<Name>]` key is left out until it has a projection), `Shapes` (every type's `Shape.resolve`d shape in one map for the bundle; a type with none, or `false`, has no entry), `Style` (the writing style the config selects, `Style.resolve`), `Tags` (the tag definitions and `[concepts.tags] required`), `Scaffolds` (each type's `Scaffold.of` Result, held as a failure rather than reported: a finding for a bad scaffold is the new-codes work, so it waits for a new lint code), `Actors`, `ConfigFile` (its `extensionKeys`, the top-level unknown keys, and its `unknownPaths`, the keys of `OkfitConfig.unknownPaths` sorted: the dotted keys the config wire ignored under a known table, from any config file; `config-unknown-key` reports the top-level ones first), `UnknownLintKeys` (core's `unknownFamilyKeys` under the bundle's profile), `OverrideSelectors` (without an override whose `files` and `kinds` are the profile's own) and `NonConcepts`, each a
                                 family fact over the root's inputs source holding only its part of the config, under structural
                                 equality, so another key's change does not move it),
                                 runner.ts (makeRunner: `due` the runs a check owes a root, `run` them (each inside the bundle's `repositoryTrustFor`, which
@@ -320,7 +328,7 @@ src/
                                   check that fails the same way for several documents leaves one diagnostic per document; the CLI and the MCP
                                   `validate_bundle` fold them with `foldCheckFailures` (render/failures.ts) after their own scope is applied
                                 - `EngineOptions.disabledChecks` ids that name no check (of the registry, of any named profile, or the set step's
-                                  `config-local-tracked` and `private-concept-named`) are logged once as a warning when the engine is built (`unknownDisabled`; the profile check ids come from the resolver's `checkIds` when one is provided: always for a folder engine, optionally (`Effect.serviceOption`) for a pinned one)
+                                  `config-local-tracked` and `private-concept-named`) are logged once as a warning when the engine is built (`unknownDisabled`; the profile check ids come from the resolver's `checkIds` when one is provided: always for a folder engine, optionally (`Effect.serviceOption`) for one of given folders)
                                 - a refresh request on a `full` event also owes every memoized check that requires `git` or `disk`,
                                   and drops what `GitFacts`/`DiskFacts` kept for the root, so each asks afresh
                                 - a result stamped after the event's `now` is owed without asking the policy; a `check`
@@ -356,13 +364,13 @@ src/
   validate/
     run.ts                 -- Now (Context.Service), RunOptions (projectRoot required; optional `tier` (`full` by default, `edit` is
                                 `--skip-provenance`: no git command), `target`, `bundleName`, `references`; internal `disabledChecks`),
-                                RunResult (`migration`), run: one batch on a fresh engine (`make`, pins only) that pins the bundle and
+                                RunResult (`migration`), run: one batch on a fresh engine (`makeGivenEngine`) given a folder of the bundle alone, which
                                 validates it at the tier; the engine reads the bundle itself
     neededBundles.ts       -- neededBundles, narrowedTo (internal): which present bundles a selection needs (itself and those its
                                 declared reference roots overlap; not followed further); the one rule of runSet and the set step
-    runSet.ts              -- runSet: pins each present requested bundle on one fresh engine and validates them in one event at
-                                `tier`, handing it the set (`pinnedSet`) so the engine reads each needed bundle once; adds each entry's issues and, on the `full` tier, `gitFindingsOf`
-                                (engine/setStep.ts): the set's `config-local-tracked` and `private-concept-named`, less those in `disabledChecks`
+    runSet.ts              -- runSet: gives the set to one fresh engine as a folder and validates the requested present entries in one event at
+                                `tier`, so the engine reads each needed bundle once and the set is resolved once, by the caller; answers `Engine.setRun`: each entry's issues and, on the `full` tier,
+                                the set's `config-local-tracked` and `private-concept-named`, less those in `disabledChecks`
     privateNames.ts        -- privateNameFindings: `private-concept-named`, a CLAUDE.md, AGENTS.md or README.md outside every bundle that names a
                                 concept of a private bundle (`BundleEntry.private`); its message, spans and logs never hold what was named
     repository.ts           -- withinRoot, resourceCandidates, locateResource: a repository `resource` is
@@ -411,6 +419,8 @@ src/
                                 a file of a bundle, and says how many rules are on
     run.ts                  -- lintRepository: read confined, bounded at 1 MiB, and judged; what was not read is named. isRepositoryFileTooLarge: the bound, for a text in hand
     fix.ts                  -- fixRepository: the safe fixes, confined to the project root
+    importMarkdownlint.ts   -- markdownlintToToml (pure), importMarkdownlint, MarkdownImportError: a markdownlint options file as okfit's tables; the only
+                                place one is read, as data, and a config that is a program is refused unread
   migrate/
     findings.ts             -- MigrationCode, MigrationFixKind, MigrationFinding, migrationFindings: what reads
                                 differently under a target OKF version (pure); `validate --target` tags them
@@ -418,6 +428,8 @@ src/
                                 `readsOlderThan` (`@internal`, not in the barrel): whether a bundle reads as older
                                 than a target (equals `OkfVersion.legacyFallbacks` for 0.3; an unparsable declaration
                                 reads as current)
+    refusals.ts             -- MigrationRefusal, MigrationRefusalCause (why a fix was refused, as data), migrationRefusalText: the reason
+                                without the CLI's flags, for the editor and MCP; `reason` itself is what the CLI prints
     fix.ts                  -- MigrationFixOptions, ApplyMigrationFixesOptions, MigrationFixPlan, planMigrationFixes, applyMigrationFixes: the two safe
                                 fixes (declare `okf_version`, root a root-fallback-only reference); plan reads the root
                                 `index.md` itself and the non-concept Markdown (`readMarkdownSources`), writes nothing; apply writes atomically after the whole plan; the version
@@ -526,7 +538,16 @@ src/
                                   left, only those it can tell are okfit's, and never one with a file not committed beside okfit's own
                                   commit; submit and settle call it under the lock before they push
                                   or move anything) (all `@internal`)
+    blobs.ts                   -- a file as mode and blob id (`At`), filesOf (a tree's), treeWith (a tree with edits, over a temporary
+                                  index), mergeAt (one file merged three-way), plumb (all `@internal`)
+    writeBack.ts               -- readForWrite, writeFiles (files written into the checkout, each checked to be what was read),
+                                  listedAs (a file's marker baseline) (all `@internal`)
+    whole.ts                   -- missingFrom: the files whose change by a pushed commit is not in what an update would push (`@internal`)
   settle/
+    carried.ts                 -- the working edits as a commit under `refs/worktree/okfit/carried` while a move is made: setAside, pin,
+                                  unpin, readSetAside (all `@internal`)
+    putBack.ts                 -- putBackCarried: a stopped move's edits back into the files (`@internal`)
+    restore.ts                 -- restoreEntry: `settle --restore` (`@internal`)
     trust.ts                   -- which commits of the in-flight record the checkout holds and which okfit made (all `@internal`): readHeld,
                                   heldBy, heldBeyondBase (a failed git read is a typed failure, never "not held"), okfitMade, namesEntry,
                                   hasTrailers, untrustedIndexes, awaitsMove, splitRetired, strandedBuilt, goneBuilt, retiredLeft,

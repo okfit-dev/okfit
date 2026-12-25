@@ -20,6 +20,7 @@ import { LOCAL_BRANCH } from "../submit/publish.js";
 import { githubRepoRef } from "../submit/rules.js";
 import type { Signing } from "../submit/signing.js";
 import { resolveSigning } from "../submit/signing.js";
+import { CARRIED_REF, unpin } from "./carried.js";
 import type { SettleJob } from "./change.js";
 import { fetchTip } from "./change.js";
 import type { BackupJob, ReportedBackups } from "./checkout.js";
@@ -31,6 +32,10 @@ import type { CheckoutMoves, Orphan } from "./moves.js";
 import { checkoutMoves } from "./moves.js";
 import type { SettleOptions, SettleOutcome, SettleRefusalCode, SettleReport } from "./outcome.js";
 import { REASONS } from "./outcome.js";
+import type { PutBack } from "./putBack.js";
+import { putBackCarried } from "./putBack.js";
+import type { RestoreResult } from "./restore.js";
+import { restoreEntry } from "./restore.js";
 import type { RetiredSplit, TrustJob } from "./trust.js";
 import { goneBuilt, heldBy, readAdoption, readHeld, splitRetired, strandedBuilt, untrustedIndexes } from "./trust.js";
 
@@ -113,6 +118,16 @@ export const settleWithSession = Effect.fnUntraced(function* (
 			} satisfies SettleReport,
 		];
 	}
+	if (options.restore !== undefined && options.names.length !== 1) {
+		return [
+			{
+				_tag: "Refused",
+				checkout: "",
+				code: "restore-needs-one-checkout",
+				message: REASONS.restoreNeedsOne,
+			} satisfies SettleReport,
+		];
+	}
 	const declared = set.checkouts.map((entry) => entry.name);
 	for (const name of options.names) {
 		if (!declared.includes(name)) return yield* new UnknownCheckoutError({ name, declared });
@@ -124,6 +139,16 @@ export const settleWithSession = Effect.fnUntraced(function* (
 				checkout: options.names[0] ?? "",
 				code: "drop-needs-foreground",
 				message: "dropping an in-flight entry changes the checkout, so it runs only in a foreground settle",
+			} satisfies SettleReport,
+		];
+	}
+	if (options.restore !== undefined && options.mode !== "foreground") {
+		return [
+			{
+				_tag: "Refused",
+				checkout: options.names[0] ?? "",
+				code: "restore-needs-foreground",
+				message: "restoring edits writes the checkout's files, so it runs only in a foreground settle",
 			} satisfies SettleReport,
 		];
 	}
@@ -169,9 +194,13 @@ export const settleWithSession = Effect.fnUntraced(function* (
 			const scrub = (text: string) => scrubber(dir, tokenValue)(text.split(gitDir).join("<git-dir>"));
 			// From the record on, one place adds the backups whose move stopped to whatever a foreground run answers. Submit's
 			// own settle step (`lockHeld`) reports only what it moved.
+			let back: PutBack | undefined;
 			return yield* Effect.gen(function* () {
 				const offline = yield* record.read(gitDir);
-				if (offline.entries.length + offline.retired.length + offline.built.length === 0) {
+				const empty = offline.entries.length + offline.retired.length + offline.built.length === 0;
+				const foreground = options.mode === "foreground";
+				if (empty && !(foreground && offline.carried !== undefined)) {
+					if (foreground && options.lockHeld !== true) yield* dropPin(dir, gitDir);
 					return nothingInFlight(name, options);
 				}
 				if (Result.isFailure(decided)) return refused(decided.failure.code, decided.failure.message);
@@ -183,10 +212,6 @@ export const settleWithSession = Effect.fnUntraced(function* (
 				}
 				const policy = decided.success;
 				const url = origin.success;
-				const repo = githubRepoRef(checkout.repo);
-				if (Option.isNone(repo)) {
-					return refused("not-github", `${checkout.repo} is not on github.com, so settle has no pull request to read`);
-				}
 				/** `body` under the checkout's lock, which a submit may hold already; none when another run holds it. */
 				const underLock = <A, E, R>(body: Effect.Effect<A, E, R>) =>
 					options.lockHeld === true
@@ -196,6 +221,17 @@ export const settleWithSession = Effect.fnUntraced(function* (
 								Effect.catchTag("CheckoutBusy", () => Effect.succeedNone),
 							);
 				const busy = Option.some<SettleReport>({ _tag: "Busy", checkout: name });
+				// First of all, and with no token or network: the edits a stopped move left out of the checkout.
+				if (foreground && offline.carried !== undefined) {
+					const done = yield* underLock(putBackStopped({ checkout, dir, gitDir }, options.lockHeld === true));
+					if (Option.isNone(done)) return busy;
+					back = done.value;
+					if (empty) return nothingInFlight(name, options);
+				}
+				const repo = githubRepoRef(checkout.repo);
+				if (Option.isNone(repo)) {
+					return refused("not-github", `${checkout.repo} is not on github.com, so settle has no pull request to read`);
+				}
 				// With no entry, only a commit the checkout still holds is left to settle: a record naming none is cleared here,
 				// before a token is asked for.
 				if (offline.entries.length === 0) {
@@ -215,6 +251,7 @@ export const settleWithSession = Effect.fnUntraced(function* (
 				return Option.getOrElse(yield* underLock(body), () => busy);
 			}).pipe(
 				Effect.catch(asOutcome(checkout)),
+				Effect.map((report) => (back === undefined ? report : withPutBack(name, report, back))),
 				Effect.flatMap((report) =>
 					options.mode === "foreground" && options.lockHeld !== true
 						? withStopped({ checkout, dir, gitDir }, report)
@@ -242,12 +279,16 @@ export const settleWithSession = Effect.fnUntraced(function* (
  *
  * @remarks
  * A run with `drop` set is refused before anything else unless it names exactly one checkout (a single `Refused`
- * report, `drop-needs-one-checkout`, checkout `""`), and unless it is a foreground run (`drop-needs-foreground`).
+ * report, `drop-needs-one-checkout`, checkout `""`), and unless it is a foreground run (`drop-needs-foreground`). A run
+ * with `restore` set likewise (`restore-needs-one-checkout`, `restore-needs-foreground`); it settles every other entry
+ * and then puts that one's lost edits back.
  *
  * Per checkout, never failing the run for one checkout: the policy (`policyOf`; with no names a checkout that is not a
  * candidate is skipped), the checkout's own gates (its git config against the allow-list, its origin as written, a
  * local origin, an operation in progress); then the in-flight record, read offline, and a checkout with nothing in
- * flight yields no report and makes no network call. Then a GitHub repository and a token (else `Refused` with
+ * flight yields no report and makes no network call. A foreground run then puts back the working edits an earlier move
+ * set aside and stopped before it brought back (`putBack`; any other mode reports `finish` and touches nothing), under
+ * the lock and before a token is asked for: when that fails, nothing else is done. Then a GitHub repository and a token (else `Refused` with
  * submit's code), the checkout's lock in every mode (`Busy` when another run holds it; not taken when `lockHeld`),
  * the record read again, the followed branch fetched into `refs/remotes/origin/<followed>` and read by that full ref
  * as the base. A local commit okfit made and a stopped run never recorded is recorded next; several for one entry are a
@@ -271,16 +312,24 @@ export const settleCheckouts = Effect.fn("Settle.settleCheckouts")(function* (se
 	return yield* settleWithSession(set, options, session);
 }, Effect.scoped);
 
+/** A `restore` topic that matched no entry: reported, never echoed. */
+const RESTORE_MISS: SettleOutcome = {
+	_tag: "Failed",
+	topic: "",
+	operation: "restore",
+	message: REASONS.restoreMiss,
+};
+
 /** A `drop` name that matched no entry: reported, never echoed. */
 const dropMiss = (): SettleOutcome => ({ _tag: "Failed", topic: "", operation: "drop", message: REASONS.dropMiss });
 
 /**
- * A checkout with nothing in flight: no report, and no network call; under a `drop` (one named checkout), each name
- * is a miss.
+ * A checkout with nothing in flight: no report, and no network call; under a `drop` or a `restore` (one named
+ * checkout), each name is a miss.
  */
 const nothingInFlight = (checkout: string, options: SettleOptions): Option.Option<SettleReport> => {
-	const names = options.drop ?? [];
-	return names.length === 0 ? Option.none() : Option.some(settledWith(checkout, names.map(dropMiss)));
+	const misses = [...(options.drop ?? []).map(dropMiss), ...(options.restore === undefined ? [] : [RESTORE_MISS])];
+	return misses.length === 0 ? Option.none() : Option.some(settledWith(checkout, misses));
 };
 
 /**
@@ -303,6 +352,50 @@ const withStopped = (job: BackupJob, report: Option.Option<SettleReport>) =>
 		const names = new Set([...settled.leftover, ...read.success.filter((name) => !settled.saved.includes(name))]);
 		return Option.some<SettleReport>({ ...settled, leftover: [...names].sort() });
 	});
+
+/**
+ * {@link putBackCarried} for a foreground run, over the record read again under the lock: nothing to do when another run
+ * did it meanwhile. A submit's own settle step names no leftover backup, so there an unreadable commit stays recorded.
+ */
+const putBackStopped = (job: BackupJob, inSubmit: boolean) =>
+	Effect.gen(function* () {
+		const file = yield* (yield* InFlightRecord).read(job.gitDir);
+		if (file.carried === undefined) return undefined;
+		const ledger = yield* makeLedger(job.gitDir, file, true);
+		return yield* putBackCarried(job, ledger, file.carried, { keepUnreadable: inSubmit });
+	});
+
+/** The ref a run killed between its last record write and the ref's removal left: removed under the lock. Best effort. */
+const dropPin = (dir: string, gitDir: string) =>
+	Effect.gen(function* () {
+		const git = yield* Git;
+		if (!(yield* git.refExists(dir, CARRIED_REF).pipe(inCheckout))) return;
+		const free = Effect.gen(function* () {
+			const file = yield* (yield* InFlightRecord).read(gitDir);
+			if (file.carried === undefined) yield* unpin(dir);
+		});
+		yield* withCheckoutLock(gitDir, free);
+	}).pipe(Effect.ignore);
+
+/** `report` with what was put back before the rest of the run; a report of its own when the run had none. */
+const withPutBack = (
+	checkout: string,
+	report: Option.Option<SettleReport>,
+	back: PutBack,
+): Option.Option<SettleReport> => {
+	if (back.putBack.length + back.unapplied.length + back.saved.length === 0) return report;
+	const settled = Option.getOrElse(report, () => settledWith(checkout, []));
+	if (settled._tag !== "Settled") return report;
+	const both = (a: ReadonlyArray<string>, b: ReadonlyArray<string>) => [...new Set([...a, ...b])].sort();
+	return Option.some<SettleReport>({
+		...settled,
+		...(back.putBack.length === 0 ? {} : { putBack: back.putBack }),
+		conflicted: both(settled.conflicted, back.conflicted),
+		saved: both(settled.saved, back.saved),
+		unapplied: both(settled.unapplied, back.unapplied),
+		leftover: settled.leftover.filter((name) => !back.saved.includes(name)),
+	});
+};
 
 /**
  * What the commits the record names are to the checkout: the held ids, the retired ones split, and every held one whose
@@ -509,12 +602,16 @@ const settleLocked = (set: BundleSet, checkout: CheckoutEntry, prepared: Prepare
 		const fail = (operation: string, message: string) =>
 			Option.some(settledFailure(checkout.name, { _tag: "Failed", topic: "", operation, message }));
 		if (options.mode === "foreground" && read.conflicted.length > 0) yield* clearUnmerged(dir, read);
+		if (options.mode === "foreground" && read.carried === undefined) yield* unpin(dir).pipe(Effect.ignore);
 		// Which recorded commits the checkout still holds: a git failure here fails the run, and nothing is pruned.
 		const { held: recordedHeld, split, orphans: heldOrphans } = yield* readCommits({ checkout, dir }, read);
 		// An unfinished one means an update pushed and its checkout move did not finish, and an orphan would be lost by a
 		// move: nothing else may happen to the checkout until a foreground run finishes or drops it, so any other mode
 		// reports that and touches nothing (no fetch, no push, no record write).
-		if (split.unfinished.length + heldOrphans.length > 0 && options.mode !== "foreground") {
+		if (
+			(read.carried !== undefined || split.unfinished.length + heldOrphans.length > 0) &&
+			options.mode !== "foreground"
+		) {
 			return Option.some(
 				settledWith(
 					checkout.name,
@@ -624,7 +721,14 @@ const settleLocked = (set: BundleSet, checkout: CheckoutEntry, prepared: Prepare
 		const missed = (options.drop ?? []).filter(
 			(name) => matchesOf(name).length === 0 && !orphans.some(({ shown }) => shown === name),
 		).length;
-		const misses = Array.from({ length: missed }, dropMiss);
+		// The entry to restore; one this run drops is gone, so its name matches nothing.
+		const restoring = file.entries.findIndex(
+			(entry, index) => options.restore !== undefined && entry.topic === options.restore && !drops.has(index),
+		);
+		const misses = [
+			...Array.from({ length: missed }, dropMiss),
+			...(options.restore !== undefined && restoring < 0 ? [RESTORE_MISS] : []),
+		];
 
 		// A dropped entry whose commit the checkout does not hold leaves the record with no checkout move, so neither a
 		// stray commit nor a finish that fails holds it back. Unless `HEAD` may hold a rebuilt copy of one: then only a move
@@ -646,6 +750,7 @@ const settleLocked = (set: BundleSet, checkout: CheckoutEntry, prepared: Prepare
 		// it out of `HEAD`: none is made unless the drop names every one, and then the first one saves them. That move takes
 		// the dropped entries too, but for an unfinished one, which the drop after it takes.
 		let outcomes: ReadonlyArray<SettleOutcome>;
+		let restored: RestoreResult | undefined;
 		const named = orphans.every(({ shown }) => names.has(shown));
 		if (moves !== undefined && !(named && (yield* moves.finish(moving, orphans)))) {
 			outcomes = yield* unfinishedReport(
@@ -663,7 +768,7 @@ const settleLocked = (set: BundleSet, checkout: CheckoutEntry, prepared: Prepare
 			// The remote half of every other entry, each on its own: a typed failure is that entry's outcome.
 			const steps = new Map<number, Step>();
 			for (const index of run.ledger.live()) {
-				if (drops.has(index)) continue;
+				if (drops.has(index) || index === restoring) continue;
 				const entry = file.entries[index] as InFlightEntry;
 				steps.set(
 					index,
@@ -694,10 +799,24 @@ const settleLocked = (set: BundleSet, checkout: CheckoutEntry, prepared: Prepare
 					if (movable) yield* moves.rebuild(lost, { as: entry, from: Option.none() });
 				}
 			}
+			// Last, into the files as this run's moves left them. Nothing else is done for that entry: landing or resolving it
+			// would move the change it is about to put back.
+			if (restoring >= 0) {
+				restored = yield* restoreEntry(run, restoring).pipe(
+					Effect.catch((error) =>
+						Effect.succeed<RestoreResult>({
+							outcome: failure(options.restore ?? "", scrub, error),
+							saved: [],
+							unapplied: [],
+						}),
+					),
+				);
+			}
 			const moved = moves?.done().outcomes;
 			const settled = file.entries.map((entry, index): SettleOutcome => {
 				const made = moved?.get(index);
 				if (made !== undefined) return made;
+				if (index === restoring && restored !== undefined) return restored.outcome;
 				const step = steps.get(index);
 				if (step?._tag === "Done") return step.outcome;
 				// Unreachable: a move step comes only from a foreground run, and every move reports for each of its entries.
@@ -737,8 +856,8 @@ const settleLocked = (set: BundleSet, checkout: CheckoutEntry, prepared: Prepare
 			pinDrift: Option.isNone(head) ? false : yield* pinDriftOf(set, checkout, head.value),
 			onFollowed: Option.getOrUndefined(branch) === followed,
 			conflicted: run.ledger.file().conflicted.map(({ path }) => printable(path)),
-			saved: movedTo?.saved ?? [],
-			unapplied: movedTo?.unapplied ?? [],
+			saved: [...(movedTo?.saved ?? []), ...(restored?.saved ?? [])],
+			unapplied: [...(movedTo?.unapplied ?? []), ...(restored?.unapplied ?? [])],
 			leftover: movedTo?.leftover ?? [],
 			overwrittenGenerated: movedTo?.overwrittenGenerated ?? [],
 		});

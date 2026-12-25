@@ -112,6 +112,16 @@ const shapeLines = (type: ContextType): ReadonlyArray<string> => {
 	];
 };
 
+/** The `style:` block of a bundle that selects a writing style: its name, whom it is for, then what it asks for. */
+const styleLines = ({ style }: ContextEnvelope): ReadonlyArray<string> =>
+	style === undefined
+		? []
+		: [
+				"",
+				`style: ${oneLine(style.name)}${style.description === null ? "" : `  ${oneLine(style.description)}`}`,
+				...style.guidance.map((line) => `  ${oneLine(line)}`),
+			];
+
 /** The one-line drift legend; the session-start hook prints the same sentence. */
 const DRIFT_LEGEND =
 	"drift: concepts changed since a human verified them; editing is fine, a human re-verifies (okfit query list --drifted).";
@@ -276,7 +286,7 @@ const rejectedConfigLines = (envelope: ContextEnvelope): ReadonlyArray<string> =
  * profile — never for the `"none"` or no-config cases, where a `null`
  * `profile` is expected, not an error.
  *
- * @public
+ * @internal
  */
 export const humanContext = (
 	envelope: ContextEnvelope,
@@ -342,4 +352,5 @@ const humanBundle = (envelope: ContextEnvelope, bundleRoot: string, notMounted?:
 	"",
 	"tags:",
 	...envelope.tags.map((t) => `  ${oneLine(t.name)}  ${oneLine(t.description ?? "")}${originNote(envelope, t.origin)}`),
+	...styleLines(envelope),
 ];

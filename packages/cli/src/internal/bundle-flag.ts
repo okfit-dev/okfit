@@ -4,7 +4,7 @@ import { Flag } from "effect/cli";
  * `--config <file>`: use this config file and skip discovery. The flag does not require the file to exist: `provideConfig`
  * stats the path before any layer is built, so a missing file is the engine's refusal and not the parser's.
  *
- * @public
+ * @internal
  */
 export const configFlag = Flag.File("config").pipe(
 	Flag.optional,
@@ -15,7 +15,7 @@ export const configFlag = Flag.File("config").pipe(
  * `--bundle <name>`: run the command on one bundle of the project's bundle set instead of every present one. An
  * unknown name is a refused request (exit 64) that lists the declared bundles.
  *
- * @public
+ * @internal
  */
 export const bundleFlag = Flag.String("bundle").pipe(
 	Flag.optional,
@@ -26,7 +26,7 @@ export const bundleFlag = Flag.String("bundle").pipe(
  * `--no-local`: ignore `okfit.local.toml`, the git-ignored file that adds this machine's own bundles and checkouts,
  * so the result is what CI sees.
  *
- * @public
+ * @internal
  */
 export const noLocalFlag = Flag.Boolean("no-local").pipe(
 	Flag.withDefault(false),
@@ -36,7 +36,7 @@ export const noLocalFlag = Flag.Boolean("no-local").pipe(
 /**
  * `--verbose`: also print every config file that was loaded, with its tier, on stderr.
  *
- * @public
+ * @internal
  */
 export const verboseFlag = Flag.Boolean("verbose").pipe(
 	Flag.withDefault(false),

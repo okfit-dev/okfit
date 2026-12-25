@@ -1,5 +1,4 @@
 import { CliExit } from "@effected/cli-kit";
-import { CoreChecks, LintCode } from "@okfit/core";
 import type {
 	AppliedFixes,
 	BundleEntry,
@@ -10,7 +9,7 @@ import type {
 	RevalidateTier,
 	SetRunResult,
 } from "@okfit/engine";
-import { FixWriteError, applyFixes, failureExitCode, fixRepository } from "@okfit/engine";
+import { FixWriteError, applyFixes, failureExitCode, fixRepository, unknownFixCodes } from "@okfit/engine";
 import type { DateTime } from "effect";
 import { Console, Effect, Option, Result } from "effect";
 import { oneLine } from "../render/text.js";
@@ -25,26 +24,18 @@ type BundleFixes = JsonLintFixes["bundles"][number];
 /** The envelope's `lint_fixes.outside`: the files outside every bundle. */
 type RepositoryFixes = NonNullable<JsonLintFixes["outside"]>;
 
-const namespaceOf = (code: string): string | undefined => (code.includes("/") ? code.split("/", 1)[0] : undefined);
-
 /**
  * Refuses a `--code` that names no lint code and no namespace of one: core's, or one the loaded profile of any of
- * `entries` declares.
+ * `entries` declares, or one of the project's own markdown rules.
  *
  * @internal
  */
-export const checkCodes = (codes: ReadonlyArray<string>, entries: ReadonlyArray<BundleEntry>) => {
-	const known = new Set<string>([
-		...LintCode.literals,
-		...CoreChecks.markdown.codes,
-		...entries.flatMap(({ profile }) =>
-			Option.isNone(profile)
-				? []
-				: Object.keys(profile.value.manifest.codes ?? {}).map((code) => `${profile.value.name}/${code}`),
-		),
-	]);
-	const namespaces = new Set([...known].map(namespaceOf));
-	const unknown = codes.filter((code) => !known.has(code) && !namespaces.has(code));
+export const checkCodes = (
+	codes: ReadonlyArray<string>,
+	entries: ReadonlyArray<BundleEntry>,
+	ruleModules?: BundleSet["ruleModules"],
+) => {
+	const unknown = unknownFixCodes(codes, entries, ruleModules);
 	return unknown.length === 0
 		? Effect.void
 		: Effect.fail(

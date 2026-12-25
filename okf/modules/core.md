@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T06:27:53Z
+  at: 2026-12-24T19:37:33Z
 x-okfit-integrity:
   generated:
-    body: 8f69fc855e13c80e
+    body: fc1bc56d38e4ac4b
 ---
 
 # Core
@@ -52,7 +52,7 @@ on](../decisions/comparable-version.md)).
 `LintTable.ts` holds the `[lint]` table and `DEFAULT_LINT`, split out of
 `OkfitConfig.ts`. `FileScope.ts` holds what an override selects (`FileKind`, `selectsFile`) and a scoped severity with its
 reading at a file (`severityAt`, `severitiesOf`); `MarkdownSettings.ts` does the same for the settings of the markdown rules
-(`markdownSettingsAt`), over the same selectors in the same order; `FamilyConfig.ts` says which lint keys set nothing (`unknownLintKeys` for one
+(`markdownSettingsAt`), over the same selectors in the same order; `CustomMarkdownRules.ts` reads the rules a module of a project exports (`readCustomMarkdownRules`, which refuses a name that is taken) and makes the check that runs them (`customMarkdownCheck`), without loading any module; `FamilyConfig.ts` says which lint keys set nothing (`unknownLintKeys` for one
 table, `unknownFamilyKeys` for `[lint]` and every override's `lint`). It is a module of its own because `CoreCode.ts` reaches
 `LintTable.ts` through `ProfileCode.ts`, so `LintTable.ts` cannot ask which families core owns. `RepoIdentity.ts` normalises a repository to `host/owner/name`
 (idempotent, built on `GitRemote.parseIdentity` with `minSegments: 2` and `strict`); `Reference.ts` is the `name:path` parser
@@ -111,7 +111,7 @@ diagnostic, exactly like a URL (`packages/core/README.md:26`).
 by the caller (`packages/core/README.md:15-24`); in the engine that caller is one function, which can also put
 [severity layers](engine.md#severity-layers) between the profile and the file. A type's `shape` is the one
 key with a merge rule of its own ([below](#document-shapes)). The `[lint]` table's
-sixty-three keys, including `generated_at_drift`, `generated_missing`,
+seventy-one keys, including `generated_at_drift`, `generated_missing`,
 `verified_before_change` (default `warn`) and the
 ten added for OKF v0.3 (`index_metadata_invalid`, `entry_ignored`,
 `value_malformed`, `value_unknown`, `frontmatter_missing`, `type_missing`,
@@ -325,6 +325,12 @@ offers a fix can tell which finding a diagnostic is about.
   follows `false`, so a profile merged under it later does not bring its sections back.
 - **A misspelt shape key is a `config-unknown-key`**, named by the `shapeStrays` walker of `internal/unknownPaths.ts`.
 
+## Prose and writing styles
+
+`Prose.ts` reads a concept as prose over the kit's `MarkdownProse`. `Prose.of` answers a `DocumentProse`, whose `paragraphs` and `sentences` are built when first looked at, once. Each sentence has a name (`heading`, `procedure-step` for an item of a numbered list, `list-item`, `explanation`), its text, its number of words and its exact range in the source. Tables, blockquotes, footnote definitions and images are left out, and a code span stays as one word. The kit splits the sentences; core's one addition is that a word in lower case may open a sentence when it holds a hyphen, a slash, a `#` or a digit, as `savvy-web/systems` does.
+
+`Style.ts` is a [writing style](../interfaces/okfit-config-schema.md#stylesname-and-bundle-style) as data: the schema, and pure functions over it. `Style.resolve` gives the style a config selects, or nothing. `Style.levels` gives the levels its rules bring, `Style.guidance` what it asks for in words, and `Style.sentenceLength` and `Style.avoid` the findings over a document's prose. The checks and the guidance read the same resolved style, so they cannot disagree. Core declares no style and selects none.
+
 ## Codes and their sources
 
 `CoreCode.ts` holds the code families core owns: `CORE_CODE_NAMESPACES` gives each family's name and report source
@@ -378,7 +384,7 @@ and the engine reruns it by what it read](../decisions/engine-check-contract.md)
   and `Facts.Walk` (bundle scope) and `Facts.Now` (set scope, the clock) are typed
   handles, and so are the three behind document shapes: `Facts.Outline` (a concept's
   headings with their ranges and counts) and `Facts.OutlineShape` (the same without
-  them), document scope, and `Facts.Shapes` (every type's resolved shape), bundle
+  them), document scope, and `Facts.Prose` (a concept's prose, document scope), `Facts.Style` (the selected writing style, bundle scope) and `Facts.Shapes` (every type's resolved shape), bundle
   scope. `Facts.UnknownLintKeys` (the lint keys that set nothing) and `Facts.OverrideSelectors` (what each override
   selects) are bundle scope and core's own. The engine resolves them all to values. `Facts.Markdown` (document scope) is a
   `MarkdownFile`, the text and the parse of any Markdown file the walk loads: a
@@ -400,7 +406,7 @@ and the engine reruns it by what it read](../decisions/engine-check-contract.md)
   verification and status lints, `actor-prefix-unknown`, the footnote lints, the
   supersession lints, `computation-missing`, `non-concept-unlisted`,
   `generated-missing`, `generated-at-future`, `stale`, and `shape`, one check for the six
-  live `shape-*` codes, beside the planned `shape-words`), the bundle-level ones
+  body `shape-*` codes, `shape-words` for the seventh, `style-avoid` and `style-sentence-length`), the bundle-level ones
   (`config-unknown-key`, `config-okf-version-stale`, `override-unmatched`, `scaffold-invalid`, `actor-email` in two halves,
   `missing-index`, `path-hidden-character`) and the two load-time ones, `load-walk` and `load-document`. `profile-unloadable` and `profile-contract-unsupported` are lint codes about the config with no check of their own: the engine's set step reports them on the config file that names a profile by table.
   Each body is a `*Findings` function in `internal/checks/` that the check calls,

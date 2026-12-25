@@ -502,8 +502,24 @@ export const LintTable = Schema.Struct({
 		LintLevel.annotate({
 			title: "shape-section-words",
 			description:
-				"A section holds fewer words than its shape's min_words. Planned: nothing raises it until the kit's prose view lands. Default \"warn\".",
+				'A section holds fewer words than the min_words its shape declares for it. Nothing is reported for a section that holds nothing at all, which shape-section-content covers. Default "warn".',
 			default: "warn",
+		}),
+	),
+	style_avoid: Schema.optionalKey(
+		LintLevel.annotate({
+			title: "style-avoid",
+			description:
+				'A concept uses a phrase the bundle\'s writing style avoids, as whole words outside code. The phrases are those of the `[styles.<name>]` that `[bundle] style` selects, which also sets the level; with none selected nothing is reported whatever this key says. Default "off".',
+			default: "off",
+		}),
+	),
+	style_sentence_length: Schema.optionalKey(
+		LintLevel.annotate({
+			title: "style-sentence-length",
+			description:
+				'A sentence of a concept holds more words than the `max_words` of the bundle\'s writing style. Headings, tables, code blocks and blockquotes are not measured. The level comes from the selected style as for style-avoid. Default "off".',
+			default: "off",
 		}),
 	),
 	hard_wrapped_paragraph: Schema.optionalKey(
@@ -554,6 +570,22 @@ export const LintTable = Schema.Struct({
 			default: "error",
 		}),
 	),
+	markdown_rules_unloadable: Schema.optionalKey(
+		LintLevel.annotate({
+			title: "markdown-rules-unloadable",
+			description:
+				'A module named by [markdown.custom_rules.<id>] did not load, so none of its rules run: it is missing or outside the project, it threw or did not finish importing, it changed while it was loading, it exports no rule, or a rule has the name of a built-in rule or of another module\'s. Default "error".',
+			default: "error",
+		}),
+	),
+	markdown_rules_skipped: Schema.optionalKey(
+		LintLevel.annotate({
+			title: "markdown-rules-skipped",
+			description:
+				'A module named by [markdown.custom_rules.<id>] was not imported, because [profiles] allow_code is not true, the user has not granted the repository or the module changed since, the checkout that holds it is not trusted, or a file is owned by another user. Default "info".',
+			default: "info",
+		}),
+	),
 }).annotate({
 	title: "Lint severities",
 	description: "Per-code severity overrides. Any key omitted keeps its default.",
@@ -601,6 +633,8 @@ export const PROFILE_MAY_DEFAULT: Readonly<Record<LintKey, boolean>> = Object.fr
 	shape_section_duplicate: true,
 	shape_lead_missing: true,
 	shape_section_words: true,
+	style_avoid: true,
+	style_sentence_length: true,
 	hard_wrapped_paragraph: true,
 	// Trust and provenance: who verified what, and what the stamps say.
 	require_verified_unmet: false,
@@ -652,6 +686,8 @@ export const PROFILE_MAY_DEFAULT: Readonly<Record<LintKey, boolean>> = Object.fr
 	profile_contract_unsupported: false,
 	profile_code_skipped: false,
 	secret_detected: false,
+	markdown_rules_unloadable: false,
+	markdown_rules_skipped: false,
 });
 
 /**

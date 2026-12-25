@@ -2,7 +2,7 @@ import type { Document } from "@effected/cli-kit";
 import { Doc } from "@effected/cli-kit";
 import { oneLine } from "./text.js";
 
-/** `humanNewDoc`'s input shape. @public */
+/** `humanNewDoc`'s input shape. @internal */
 export interface NewLines {
 	readonly type: string;
 	/** The file as it is shown from where the command ran. */
@@ -19,7 +19,7 @@ const fact = (text: string) => Doc.line(text, { wrap: false });
  * requires that the file lacks, and the next step. Every value passes through `oneLine`: a type name, a file name and an
  * actor come from config, and a file name from an option value.
  *
- * @public
+ * @internal
  */
 export const humanNewDoc = (input: NewLines): Document => {
 	const lines = [

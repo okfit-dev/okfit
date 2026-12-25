@@ -135,7 +135,15 @@ Where a step says `okfit <command>`, the SessionStart context's `Run okfit as:` 
    then run `okfit bundles submit <checkout> --topic <the same topic> --title <text>`. That
    updates the same pull request; a submit under another topic is `held` behind it,
    and `submit` refuses (`unresolved-conflict`) while a listed file still holds the
-   markers. For `needs-foreground`, the change needs a run that may move the
+   markers. When that submit is `refused` as `change-incomplete`, the files lack a
+   part of the pull request's change, and nothing was pushed. Give the user the files the refusal
+   lists and ask whether those edits were lost or are meant to leave the pull
+   request. Lost: run the `--restore` command it prints, check the files, submit
+   again. Only when the user answers that every listed file is meant to go, run the
+   `--confirm-removed` command it prints, and report every file its outcome lists.
+   Never add `--confirm-removed` on your own, to a first submit, or as a retry.
+   When settle or submit names a saved patch, or files whose edits it could not put
+   back, tell the user the file: a later run may not name it. For `needs-foreground`, the change needs a run that may move the
    checkout: run `okfit bundles settle <checkout>` and report what it prints. Stop
    and report, never work around it, on `failed`, and on every entry whose next
    step is a drop (`next: okfit bundles settle <checkout> --drop <topic>`, with one

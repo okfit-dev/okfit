@@ -3,7 +3,7 @@ import { Doc } from "@effected/cli-kit";
 import { GENERATED_AT_TOLERANCE_TEXT, INTEGRITY_KEY } from "@okfit/core";
 import type { BundleSet, NotCurrentDetail, VerifyBundlePlan, VerifySkip } from "@okfit/engine";
 import { bundleHeading } from "../internal/bundle-set.js";
-/** @public */
+/** @internal */
 export interface VerifyLines {
 	readonly id: string;
 	readonly by: string;
@@ -60,7 +60,7 @@ const fragmentBlock = (fragment: string) => Doc.verbatim(indentFragment(fragment
  * exact fragment a real run would splice in follow, so the preview
  * exercises — and shows — the same edit the write path would make.
  *
- * @public
+ * @internal
  */
 export const humanVerify = (input: VerifyLines): ReadonlyArray<string> => {
 	const statusSuffix = statusSuffixOf(input.status);
@@ -76,7 +76,7 @@ export const humanVerify = (input: VerifyLines): ReadonlyArray<string> => {
 	];
 };
 
-/** Issue #138: `humanVerifyBatch`'s input shape. @public */
+/** Issue #138: `humanVerifyBatch`'s input shape. @internal */
 export interface VerifyBatchLines {
 	readonly by: string;
 	readonly at: string;
@@ -89,7 +89,7 @@ export interface VerifyBatchLines {
  * What to do about a concept a verification at the given time would not count for, by kind: the same step
  * `okfit verify <id>` names when it refuses that concept alone (#504).
  *
- * @public
+ * @internal
  */
 export const notCurrentReason = (detail: NotCurrentDetail): string => {
 	const g = detail.generatedAt;
@@ -152,7 +152,7 @@ export const humanRevokeSkipped = (entry: VerifySkip): string =>
  * V-11-at-batch-scale (#138): one line per skipped candidate, then one line
  * (or, under `--dry-run`, three) per verified concept, then a trailing tally.
  *
- * @public
+ * @internal
  */
 export const humanVerifyBatch = (input: VerifyBatchLines): ReadonlyArray<string> => [
 	...input.skipped.map((entry) => skippedLine(entry, input)),
@@ -177,7 +177,7 @@ const paragraphs = (lines: ReadonlyArray<string>): Document => lines.map(fact);
  * YAML block keeps its shape). Plain output is byte-identical to
  * `humanVerify(input).join("\n")`.
  *
- * @public
+ * @internal
  */
 export const humanVerifyDoc = (input: VerifyLines): Document =>
 	Doc.concat(
@@ -195,7 +195,7 @@ export const humanVerifyDoc = (input: VerifyLines): Document =>
  * The `Doc` form of `humanVerifyBatch`; plain output is byte-identical
  * to `humanVerifyBatch(input).join("\n")`.
  *
- * @public
+ * @internal
  */
 export const humanVerifyBatchDoc = (input: VerifyBatchLines): Document =>
 	Doc.concat(
@@ -216,7 +216,7 @@ export const humanVerifyBatchDoc = (input: VerifyBatchLines): Document =>
 		),
 	);
 
-/** `humanRevoke`'s input shape. @public */
+/** `humanRevoke`'s input shape. @internal */
 export interface RevokeLines {
 	readonly id: string;
 	readonly by: string;
@@ -231,7 +231,7 @@ export interface RevokeLines {
  * removed entry and one for the integrity binding. Under `--dry-run` every line
  * is phrased as what would happen and the headline says nothing was written.
  *
- * @public
+ * @internal
  */
 export const humanRevoke = (input: RevokeLines): ReadonlyArray<string> => {
 	const count = `${input.removed.length} verified ${input.removed.length === 1 ? "entry" : "entries"}`;
@@ -250,7 +250,7 @@ export const humanRevoke = (input: RevokeLines): ReadonlyArray<string> => {
  * The `Doc` form of {@link humanRevoke}; plain output is byte-identical to
  * `humanRevoke(input).join("\n")`.
  *
- * @public
+ * @internal
  */
 export const humanRevokeDoc = (input: RevokeLines): Document => humanRevoke(input).map(fact);
 
@@ -259,7 +259,7 @@ export const humanRevokeDoc = (input: RevokeLines): Document => humanRevoke(inpu
  * bundle says so, with how many concepts it would have offered when the plan counted them; any other refusal says
  * `cannot verify:` and the plan's own message, which the engine already cleaned and capped.
  *
- * @public
+ * @internal
  */
 export const refusalLine = (set: BundleSet, plan: Extract<VerifyBundlePlan, { readonly _tag: "Refused" }>): string => {
 	const heading = bundleHeading(set, plan.entry);

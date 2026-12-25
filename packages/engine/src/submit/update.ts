@@ -12,7 +12,7 @@ import { rebuildEntry } from "../settle/rebuild.js";
 import type { Adoption } from "../settle/trust.js";
 import { cleanTip, madeEarlier, readAdoption, shownCommits } from "../settle/trust.js";
 import type { CheckoutEdits } from "./edits.js";
-import { OBJECT_ID, editsPatch, failWith, inCheckout, printable } from "./edits.js";
+import { OBJECT_ID, editsPatch, failWith, inCheckout, printable, shellWord } from "./edits.js";
 import type { InFlightEntry, InFlightFile } from "./inflight.js";
 import { InFlightRecord } from "./inflight.js";
 import { LOCAL_BRANCH } from "./publish.js";
@@ -29,17 +29,30 @@ const SIGNING = "the commit could not be signed; nothing was pushed";
 
 const NO_BASE =
 	"okfit could not read the followed branch's commit in the checkout, so it cannot tell what the checkout holds; nothing was pushed; submit again";
+/** How many commits an entry keeps in `replaced`. */
+const REPLACED_MAX = 20;
 /**
  * The recorded local commit is not beyond the followed branch. Submit's own check of the checkout runs just before and
  * has refused one `HEAD` lacks, so the only case left is that the followed branch already holds it.
  */
 const alreadyFollowed = (checkout: string, topic: string): string =>
 	`the followed branch already holds the local commit okfit recorded for this change, so okfit has nothing to update the pull request with; dropping the entry is the user's call: okfit bundles settle ${printable(checkout)} --drop ${topic}, then submit your edits under a new topic`;
-const NOT_MOVED =
-	"the change still conflicts with the followed branch, and okfit could not move the checkout onto it to show where; nothing was pushed and the checkout was left as it is: submit again";
-/** A Resolve that failed once it may have changed the checkout: the edits it lacks are in a backup the settle names. */
+/** A Resolve that left the checkout as it was: `reason` is the move's own, `back` a command that leads out, if one does. */
+const notMoved = (reason: string, back: string | undefined): string =>
+	`the change still conflicts with the followed branch, and okfit could not move the checkout onto it to show where: ${reason}. Nothing was pushed and the checkout was left as it is; ${back === undefined ? "put that right" : `run ${back}`}, then submit again`;
+/** A Resolve that failed once it may have changed the checkout: the next settle, a submit's own too, puts the edits back. */
 const stoppedMessage = (checkout: string): string =>
-	`the change still conflicts with the followed branch, and okfit stopped while it moved the checkout onto it, so the files there may have changed; nothing was pushed; run okfit bundles settle ${printable(checkout)}, which names any backup holding edits the checkout lacks, and bring back what is missing before you submit again`;
+	`the change still conflicts with the followed branch, and okfit stopped while it moved the checkout onto it, so the files there may have changed; nothing was pushed; run okfit bundles settle ${printable(checkout)}, which puts back the edits the files lack and names a backup of any it cannot, then submit again`;
+
+/**
+ * The files whose pushed change the working edits lack. Each reading has its own command, and the second one is the
+ * user's to choose: an agent cannot know whether an edit was lost or taken out.
+ */
+const incompleteMessage = (checkout: string, topic: string, title: string, paths: ReadonlyArray<string>): string => {
+	const [name, one] = [shellWord(printable(checkout)), paths.length === 1];
+	const subject = title.trim() === "" ? "" : ` --title ${shellWord(printable(title))}`;
+	return `the pull request's change to ${paths.map(printable).join(", ")} is not in the checkout, so an update would take it out of the pull request; nothing was pushed. Either the edits were lost, or the followed branch's version, or an earlier one of this change, was kept on purpose: check the list with the user first. If they were lost, run okfit bundles settle ${name} --restore ${topic}, which puts back only ${one ? "that change" : "those changes"} and saves what the ${one ? "file holds" : "files hold"} first, then submit again. If the user says ${one ? "it is" : "all of them are"} meant to leave the pull request, run okfit bundles submit ${name} --topic ${topic}${subject} --confirm-removed`;
+};
 
 /** What an update needs beyond the settle job: the record as read under the lock, the entry's index, the edits. */
 export interface UpdateInput {
@@ -49,6 +62,8 @@ export interface UpdateInput {
 	readonly edits: CheckoutEdits;
 	/** The new commit's subject and the pull request's new title; blank keeps both. */
 	readonly title: string;
+	/** The user said the files a refusal named may leave the pull request. */
+	readonly confirmRemoved: boolean;
 	/** The checkout's directory as a command prints it, relative to the project. */
 	readonly shown: string;
 	/** Removes the checkout's paths, the token and credentials from a message. */
@@ -424,6 +439,21 @@ const movesFor = (input: UpdateInput, file: InFlightFile, base: string) =>
 		return checkoutMoves(run, recordedCommits(file), invalidIndexes(job, file));
 	});
 
+const NO_COMMIT = "the followed branch's commit could not be read in the checkout";
+
+/** The command that takes `HEAD` back to a branch okfit moves, when it is on another: the only thing in the way then. */
+const wayBack = (job: SettleJob, shown: string) =>
+	Effect.gen(function* () {
+		const git = yield* Git;
+		const branch = Option.getOrUndefined(yield* git.currentBranch(job.dir));
+		if (branch === LOCAL_BRANCH || branch === job.followed) return undefined;
+		const local = yield* git.refExists(job.dir, `refs/heads/${LOCAL_BRANCH}`);
+		return `git -C ${shellWord(printable(shown))} switch ${local ? LOCAL_BRANCH : shellWord(printable(job.followed))}`;
+	}).pipe(
+		inCheckout,
+		Effect.orElseSucceed(() => undefined),
+	);
+
 /** The pull request's title, best effort: whether GitHub took it within ten seconds. The push already happened. */
 const retitlePull = (pr: number, title: string) =>
 	Effect.gen(function* () {
@@ -460,7 +490,9 @@ const retitlePull = (pr: number, title: string) =>
  * failure. No other answer sends a title. `Conflict` (the base moved again): nothing pushed, and the checkout is
  * resolved onto the new base the way settle's Resolve does; a Resolve that cannot be made is `Failed` (nothing pushed,
  * the entry still marked), and its message says whether the checkout may have moved: a switch that fails in its last
- * step, or an index reset after it, leaves the files changed, and the next settle names a backup of edits they lack.
+ * step, or an index reset after it, leaves the files changed, and the next settle puts back the edits they lack.
+ * With no local commit, working edits that lack a part of the pushed change push nothing (`Refused`
+ * `change-incomplete`), unless `confirmRemoved`: then `Updated.removed` names every file whose change left.
  * Every other answer pushes nothing and moves nothing: `Invalid`, `NothingToSubmit`, a `Refused` of its own for
  * `Foreign`, `InQueue` and `NotOpen`, `Failed` for signing. A record entry is never added: the one entry for the topic
  * is rewritten in place.
@@ -472,7 +504,7 @@ export const updateMarked = (input: UpdateInput) =>
 		const { job, index, edits } = input;
 		const name = job.checkout.name;
 		const refused = (
-			code: "checkout-moved" | "foreign-commit" | "in-merge-queue" | "pull-request-not-open",
+			code: "change-incomplete" | "checkout-moved" | "foreign-commit" | "in-merge-queue" | "pull-request-not-open",
 			message: string,
 		) => ({ _tag: "Refused", checkout: name, code, message }) satisfies SubmitOutcome;
 		yield* validateEntry(job, input.file.entries[index] as InFlightEntry);
@@ -492,7 +524,12 @@ export const updateMarked = (input: UpdateInput) =>
 		const rebuilt = yield* rebuildEntry(
 			job,
 			Option.match(source.success, { onNone: () => entry, onSome: (commit) => ({ ...entry, localCommit: commit }) }),
-			{ extra: Option.some(extra), withEntry: Option.isSome(source.success), title: input.title },
+			{
+				extra: Option.some(extra),
+				withEntry: Option.isSome(source.success),
+				mayRemove: input.confirmRemoved,
+				title: input.title,
+			},
 		);
 		switch (rebuilt._tag) {
 			case "Pushed": {
@@ -508,6 +545,7 @@ export const updateMarked = (input: UpdateInput) =>
 					requeues: 0,
 					rejections: 0,
 					attemptedCommit: Option.none(),
+					replaced: [...(entry.replaced ?? []), ...Option.toArray(entry.pushedCommit)].slice(-REPLACED_MAX),
 				};
 				// Recorded before the checkout moves: with no local commit the entry's change reads from the pushed commit, and
 				// its old local commit stays recorded (retired) until the finishing rebuild has made the new one.
@@ -550,6 +588,7 @@ export const updateMarked = (input: UpdateInput) =>
 					checkoutMoved: moved,
 					...(finishes ? {} : { editsStay: true as const }),
 					...(titled ? {} : { titleKept: true as const }),
+					...(rebuilt.removed.length === 0 ? {} : { removed: rebuilt.removed.map(printable) }),
 				} satisfies SubmitOutcome;
 			}
 			case "Conflict": {
@@ -569,11 +608,15 @@ export const updateMarked = (input: UpdateInput) =>
 				if (moves?.done().outcomes.get(index)?._tag !== "NeedsResolution") {
 					const now = yield* place;
 					const still = Option.isSome(was) && Option.isSome(now) && was.value === now.value;
-					const message = still ? NOT_MOVED : stoppedMessage(name);
+					const outcome = moves?.done().outcomes.get(index);
+					const reason = outcome?._tag === "Failed" ? outcome.message : NO_COMMIT;
+					const message = still ? notMoved(reason, yield* wayBack(job, input.shown)) : stoppedMessage(name);
 					return { _tag: "Failed", checkout: name, operation: "checkout", message } satisfies SubmitOutcome;
 				}
 				return { _tag: "Conflict", checkout: name, paths } satisfies SubmitOutcome;
 			}
+			case "Incomplete":
+				return refused("change-incomplete", incompleteMessage(name, entry.topic, input.title, rebuilt.paths));
 			case "Invalid":
 				return { _tag: "Invalid", checkout: name, verdict: rebuilt.verdict } satisfies SubmitOutcome;
 			case "Nothing":

@@ -14,17 +14,19 @@ sources:
     title: The question of what ProfileApi promises when core adds a fact.
   - resource: ../../packages/engine/src/profiles/load.ts
     title: The one loader and the check-to-manifest match.
+  - resource: ../../packages/engine/__test__/profiles/profileApi.test.ts
+    title: The test that pins the nine members and the fourteen facts.
   - resource: ../../packages/profiles/src/builtin.ts
     title: BUILTIN_PROFILES, the list the okfit distribution ships.
   - resource: ../interfaces/profile-contract.md
     title: What the contract is, from a profile author's side.
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T01:32:24Z
+  at: 2026-12-24T17:46:52Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: d3a4879c4696b205
+    body: 9420db2f941b1a28
   verified:
     by: human:spencer
     at: 2026-12-23T07:54:14Z
@@ -52,7 +54,7 @@ must still describe its vocabulary when its code is withheld. The contract itsel
   supplies the `run` of each declared check. One TypeScript module exporting everything was rejected: loading a
   module runs it, so definitions could not load while code is withheld.
 - **The module receives okfit's runtime as an argument and imports only types.** `register(api)` gets `Check`,
-  `Facts`, `Diagnostic`, `DiagnosticRange`, `Effect`, `Path` and `Digest` from the running okfit. Peer-importing
+  `Facts`, `Diagnostic`, `DiagnosticRange`, `DiagnosticFix`, `Effect`, `Path` and `Digest` from the running okfit. Peer-importing
   `@okfit/core` and `effect` was rejected: a globally installed okfit and a repository's own dependencies resolve
   different copies, and an Effect from another copy cannot be run. The cost is a narrower API for authors. From okfit
   1.0.0 on, widening `ProfileApi`, like adding a manifest key, is a new contract version, so an older okfit refuses a
@@ -63,6 +65,10 @@ must still describe its vocabulary when its code is withheld. The contract itsel
   A new core fact is left out on purpose, so core can add one for its own checks, as it did for document shapes, without
   promising it to every profile; putting one in the list is a decision of its own. Growing the surface before freezing it
   was rejected, and so was marking a part of it unstable.
+  - The members are nine: `contract`, `Check`, `Facts`, `Diagnostic`, `DiagnosticRange`, `DiagnosticFix`, `Effect`, `Path` and `Digest`.
+  - The facts are fourteen: `Document`, `LinkTargets`, `SupersededByTarget`, `Bundle`, `Now`, `TypeRules`, `Tags`, `Scaffolds`, `Actors`, `ConfigFile`, `NonConcepts`, `Layout`, `DeclaredVersion` and `Walk`.
+  - The limits that come with it are accepted for 1.0.0: a profile's check cannot read git history, the disk, a heading outline, prose or its own settings, and cannot declare a refresh policy. A core check can.
+  - A test pins both lists exactly, by value and by type, and fails when one is added or removed, with this reason as its message.
 - **Contract versions start to increment at okfit 1.0.0, not before (Spencer, 2026-12-21).** Until then contract 1
   changes in place. The cost is that an older okfit refuses a profile that uses a newer key with `manifest-invalid`,
   not with the message about versions.

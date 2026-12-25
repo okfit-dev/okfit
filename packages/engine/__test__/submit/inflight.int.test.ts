@@ -312,6 +312,24 @@ describe("InFlightRecord", () => {
 			}),
 		),
 	);
+	it.effect("the edits a move set aside read back; a hostile one is refused", () =>
+		withDir("okfit-inflight-", (dir) =>
+			Effect.gen(function* () {
+				const commit = "b".repeat(40);
+				const file = { entries: [], conflicted: [], retired: [], built: [], carried: { commit, switched: true } };
+				yield* run((r) => r.write(dir, file));
+				assert.deepStrictEqual(yield* run((r) => r.read(dir)), file);
+				for (const carried of [null, "x", { commit }, { commit: "HEAD", switched: true }, { commit, switched: 1 }]) {
+					yield* Effect.promise(() =>
+						writeFile(join(dir, "okfit-submit.json"), JSON.stringify({ version: 2, entries: [], carried })),
+					);
+					const error = yield* Effect.flip(run((r) => r.read(dir)));
+					assert.strictEqual(error._tag, "InFlightRecordError", JSON.stringify(carried));
+				}
+			}),
+		),
+	);
+
 	it.effect("a hostile built item is refused: anything but a full object id; a list of them reads back", () =>
 		withDir("okfit-inflight-", (dir) =>
 			Effect.gen(function* () {

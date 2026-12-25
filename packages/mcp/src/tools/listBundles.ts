@@ -16,7 +16,7 @@ const DESCRIPTION =
 /**
  * No parameters. A bundle that is not mounted or invalid is a row, never a refusal.
  *
- * @public
+ * @internal
  */
 export const listBundles = Tool.make("list_bundles", {
 	description: DESCRIPTION,
@@ -31,7 +31,7 @@ export const listBundles = Tool.make("list_bundles", {
 /**
  * The set's bundles, fresh on every call: see `bundleList`.
  *
- * @public
+ * @internal
  */
 export const handleListBundles = (
 	projectRoot: string,

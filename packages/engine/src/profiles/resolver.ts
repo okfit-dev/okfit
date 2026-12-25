@@ -10,6 +10,8 @@ import { foreignOwned, loadTexts, profileNameOf, readProfile, sourcesOf } from "
 import { makeExternalCache } from "./externalCache.js";
 import type { LoadedProfile } from "./load.js";
 import { loadProfile } from "./load.js";
+import type { RuleModule, RuleModuleRequest } from "./ruleModule.js";
+import { makeRuleModules } from "./ruleModule.js";
 
 /** How many external profiles (by real path and revision) one resolver keeps loaded. */
 const EXTERNAL_CAPACITY = 64;
@@ -64,6 +66,16 @@ export interface ProfileResolverShape {
 		spec: ProfileSpec,
 		scope: ProfileScope,
 	) => Effect.Effect<ExternalOutcome, never, FileSystem.FileSystem | Path.Path | Digest.Digest>;
+	/**
+	 * A module of the project's own markdown rules (`[markdown.custom_rules.<id>]`), through the gate profile code goes
+	 * through. The rules that loaded last are kept here, one set per module, so they outlive a bad edit. Total, as
+	 * {@link ProfileResolverShape.resolveExternal} is.
+	 *
+	 * @internal
+	 */
+	readonly resolveRules: (
+		request: RuleModuleRequest,
+	) => Effect.Effect<RuleModule, never, FileSystem.FileSystem | Path.Path | Digest.Digest>;
 	/**
 	 * What the resolver holds of external profiles: loads kept (one revision per manifest) and last-good profiles kept (one
 	 * per manifest and code state). Both are bounded, and a long-lived process that sees any number of edits holds the same.
@@ -167,6 +179,7 @@ export class ProfileResolver extends Context.Service<ProfileResolver, ProfileRes
 						return { _tag: "Loaded", profile: good.profile, sources: held, retained: refusal } as const;
 					});
 				return ProfileResolver.of({
+					resolveRules: makeRuleModules(),
 					resolveExternal: (spec, requested) =>
 						Effect.gen(function* () {
 							const read = yield* readProfile(spec, requested);

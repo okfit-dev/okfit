@@ -20,11 +20,11 @@ sources:
     title: The access ceiling a bundle sets in its own config.
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T06:31:11Z
+  at: 2026-12-24T17:44:39Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: a51e54a586772efd
+    body: 879b2782c0c5d89a
   verified:
     by: human:spencer
     at: 2026-12-24T16:11:06Z
@@ -67,7 +67,7 @@ Access is `read` or `read-write`.
   and is followed. The design says the knowledge repository's `[contribute]`
   combines too; `[contribute]` is not consulted for access, so only
   the checkouts, the bundle's own table and the bundle's own config decide.
-- The MCP server's write tool (`apply_migration_fixes`) refuses a `[bundle]`
+- Each MCP write tool (`apply_migration_fixes`, `apply_lint_fixes`) refuses a `[bundle]`
   bundle a `read` checkout contains, unless it is a dry run. `okfit init`
   refuses a bundle directory a `read` checkout contains (exit 64) before it
   creates anything; into a `read-write` checkout's bundle directory it writes,

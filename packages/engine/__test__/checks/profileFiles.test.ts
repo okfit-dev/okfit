@@ -1,9 +1,9 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
-import { make as makePinned } from "../../src/engine/Engine.js";
+import { makeGivenEngine } from "../../src/engine/Engine.js";
 import { ProfileResolver } from "../../src/profiles/resolver.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
-import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, inputsAt, pinned } from "../utils/engine.js";
+import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, givenBundle, inputsAt } from "../utils/engine.js";
 import { hostileBuiltin } from "../utils/profiles.js";
 
 // A profile is third-party code, and a front end opens the file a finding names (the language server joins it to the
@@ -16,8 +16,8 @@ const tree = { [`${ROOT}/a.md`]: moduleConcept("A") };
 const filesOf = (run: Parameters<typeof hostileBuiltin>[0]) =>
 	Effect.gen(function* () {
 		const profile = yield* ProfileResolver.use((resolver) => resolver.resolve("hx"));
-		const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
-		yield* committing(engine, [pinned(inputsAt(ROOT, { config: sessionConfig(), profile }))]);
+		const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS });
+		yield* committing(engine, [givenBundle(inputsAt(ROOT, { config: sessionConfig(), profile }))]);
 		yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
 		return new Map(
 			[...(yield* engine.bundleDiagnostics(ROOT)).entries()]

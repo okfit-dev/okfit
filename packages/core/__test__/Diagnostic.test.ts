@@ -166,12 +166,16 @@ describe("Diagnostic", () => {
 				"shape-section-duplicate",
 				"shape-lead-missing",
 				"shape-section-words",
+				"style-avoid",
+				"style-sentence-length",
 				"hard-wrapped-paragraph",
 				"override-unmatched",
 				"path-hidden-character",
 				"suppression-unused",
 				"suppression-invalid",
 				"secret-detected",
+				"markdown-rules-unloadable",
+				"markdown-rules-skipped",
 			];
 			assert.deepStrictEqual([...codes].sort(), [...LintCode.literals].sort());
 			for (const code of codes) {

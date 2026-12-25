@@ -2,8 +2,9 @@
  * @module-tag int
  */
 
-// A move that stopped after its switch leaves unsubmitted edits only in its backup: every foreground settle names that
-// file until the edits are back. And a recorded commit the checkout no longer holds is put back.
+// A move of an older okfit that stopped after its switch leaves unsubmitted edits only in its backup: every foreground
+// settle names that file until the edits are back (what this okfit's own stop leaves is put back: runPutBack). And a
+// recorded commit the checkout no longer holds is put back.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { assert, layer } from "@effect/vitest";
@@ -24,6 +25,7 @@ import {
 	readRecord,
 	settleIn,
 	settledOf,
+	stoppedByOlder,
 	workingEntry,
 	writeRecord,
 } from "../utils/settleWorld.js";
@@ -63,36 +65,40 @@ const killBeforeSwitch = <A, E, R>(run: Effect.Effect<A, E, R>) =>
 	);
 
 layer(submitPlatform)("settleCheckouts: a backup whose move stopped", (it) => {
-	it.effect("a Land killed after its switch: named by every later settle until the edits are back", () => {
-		const github = fakeGitHub();
-		return Effect.gen(function* () {
-			const world = yield* makeWorld();
-			yield* merged(world, github);
-			yield* world.write("beta/idea.md", NOTE("\n\nUnsubmitted."));
-			yield* world.write("beta/new.md", NOTE("\n\nUntracked."));
-			yield* assertKilled(settleIn(world, github, "foreground").pipe(killAfterSwitch));
-			assert.notInclude(readIn(world, "beta/idea.md") ?? "", "Unsubmitted.", "control: the edit is not in the tree");
+	it.effect(
+		"an older okfit's Land killed after its switch: named by every later settle until the edits are back",
+		() => {
+			const github = fakeGitHub();
+			return Effect.gen(function* () {
+				const world = yield* makeWorld();
+				yield* merged(world, github);
+				yield* world.write("beta/idea.md", NOTE("\n\nUnsubmitted."));
+				yield* world.write("beta/new.md", NOTE("\n\nUntracked."));
+				yield* assertKilled(settleIn(world, github, "foreground").pipe(killAfterSwitch));
+				assert.notInclude(readIn(world, "beta/idea.md") ?? "", "Unsubmitted.", "control: the edit is not in the tree");
+				yield* stoppedByOlder(world);
 
-			const first = settledOf(yield* settleIn(world, github, "foreground"));
-			assert.deepStrictEqual(first.outcomes, [{ _tag: "Landed", topic: "fix-a", pr: 1 }]);
-			assert.lengthOf(first.leftover, 1);
-			assert.include(textOf(world, first.leftover[0]), "Unsubmitted.");
-			const connects = github.counter.connects;
-			for (const run of ["second", "third"]) {
-				const report = settledOf(yield* settleIn(world, github, "foreground"));
-				assert.deepStrictEqual([report.outcomes, report.leftover], [[], first.leftover], run);
-			}
-			assert.strictEqual(github.counter.connects, connects, "nothing in flight: no token is asked for");
-			assert.deepStrictEqual(yield* settleIn(world, github, "remote-only"), [], "only a foreground settle names it");
+				const first = settledOf(yield* settleIn(world, github, "foreground"));
+				assert.deepStrictEqual(first.outcomes, [{ _tag: "Landed", topic: "fix-a", pr: 1 }]);
+				assert.lengthOf(first.leftover, 1);
+				assert.include(textOf(world, first.leftover[0]), "Unsubmitted.");
+				const connects = github.counter.connects;
+				for (const run of ["second", "third"]) {
+					const report = settledOf(yield* settleIn(world, github, "foreground"));
+					assert.deepStrictEqual([report.outcomes, report.leftover], [[], first.leftover], run);
+				}
+				assert.strictEqual(github.counter.connects, connects, "nothing in flight: no token is asked for");
+				assert.deepStrictEqual(yield* settleIn(world, github, "remote-only"), [], "only a foreground settle names it");
 
-			yield* world.write("beta/idea.md", NOTE("\n\nUnsubmitted."));
-			assert.deepStrictEqual(yield* settleIn(world, github, "foreground"), []);
-			assert.include(textOf(world, first.leftover[0]), "Unsubmitted.", "okfit never deletes the file");
-		}).pipe(Effect.provide(github.layer));
-	});
+				yield* world.write("beta/idea.md", NOTE("\n\nUnsubmitted."));
+				assert.deepStrictEqual(yield* settleIn(world, github, "foreground"), []);
+				assert.include(textOf(world, first.leftover[0]), "Unsubmitted.", "okfit never deletes the file");
+			}).pipe(Effect.provide(github.layer));
+		},
+	);
 
 	it.effect(
-		"a switch that fails in its last step, the files already moved: named by that run and the next ones",
+		"a switch that fails in its last step, the files already moved: named by that run, put back by the next",
 		() => {
 			const github = fakeGitHub();
 			return Effect.gen(function* () {
@@ -115,14 +121,15 @@ layer(submitPlatform)("settleCheckouts: a backup whose move stopped", (it) => {
 				yield* git(world, "worktree", "remove", "--force", join(world.dir, "linked"));
 				const landed = settledOf(yield* settleIn(world, github, "foreground"));
 				assert.strictEqual(landed.outcomes[0]?._tag, "Landed", JSON.stringify(landed));
-				assert.deepStrictEqual(landed.leftover, failed.leftover);
-				assert.deepStrictEqual(yield* leftoverIn(world, github), failed.leftover, "nothing in flight");
+				assert.deepStrictEqual([landed.putBack, landed.leftover], [["beta/idea.md"], []]);
+				assert.strictEqual(readIn(world, "beta/idea.md"), NOTE("\n\nUnsubmitted."));
+				assert.deepStrictEqual(yield* settleIn(world, github, "foreground"), [], "nothing in flight, nothing to name");
 			}).pipe(Effect.provide(github.layer));
 		},
 	);
 
 	it.effect(
-		"an update's re-resolve killed after its switch, the entry marked: named though settle moves nothing",
+		"an update's re-resolve killed after its switch, the entry marked: put back though settle moves nothing",
 		() => {
 			const github = fakeGitHub();
 			return Effect.gen(function* () {
@@ -138,11 +145,15 @@ layer(submitPlatform)("settleCheckouts: a backup whose move stopped", (it) => {
 				yield* assertKilled(submitTopic(world, "fix-a").pipe(killAfterSwitch));
 				assert.notInclude(readIn(world, "beta/idea.md") ?? "", "New.", "control: the edit is not in the tree");
 
-				const names = yield* leftoverIn(world, github);
-				assert.lengthOf(names, 1);
-				assert.include(textOf(world, names[0]), "New.");
+				const report = settledOf(yield* settleIn(world, github, "foreground"));
+				assert.deepStrictEqual(report.putBack, ["alpha/idea.md", "beta/idea.md"]);
+				assert.strictEqual(readIn(world, "beta/idea.md"), NOTE("\n\nNew."));
+				const both = readIn(world, "alpha/idea.md") ?? "";
+				assert.isTrue(/^<{7}/m.test(both) && both.includes("Mine.") && both.includes("Other again."), both);
+				assert.deepStrictEqual(report.conflicted, ["alpha/idea.md"]);
+				assert.lengthOf(report.saved, 1, "a clash keeps the backup");
 				yield* world.write("alpha/idea.md", NOTE("\n\nOther again.\n\nMine."));
-				assert.deepStrictEqual(yield* leftoverIn(world, github), names, "one of its two files edited again");
+				assert.deepStrictEqual(yield* leftoverIn(world, github), [], "named once, by the run that put them back");
 			}).pipe(Effect.provide(github.layer));
 		},
 	);
@@ -158,6 +169,7 @@ layer(submitPlatform)("settleCheckouts: a backup whose move stopped", (it) => {
 			yield* world.write("beta/idea.md", rows(5));
 			yield* assertKilled(settleIn(world, github, "foreground").pipe(killAfterSwitch));
 			assert.strictEqual(readIn(world, "beta/idea.md"), rows(6), "control: the deletion is lost");
+			yield* stoppedByOlder(world);
 			yield* settleIn(world, github, "foreground");
 			assert.lengthOf(yield* leftoverIn(world, github), 1);
 		}).pipe(Effect.provide(github.layer));
@@ -205,6 +217,7 @@ layer(submitPlatform)("settleCheckouts: a backup whose move stopped", (it) => {
 			yield* merged(world, github);
 			yield* world.write("beta/idea.md", NOTE("\n\nUnsubmitted."));
 			yield* assertKilled(settleIn(world, github, "foreground").pipe(killAfterSwitch));
+			yield* stoppedByOlder(world);
 			yield* settleIn(world, github, "foreground");
 			const names = yield* leftoverIn(world, github);
 			assert.lengthOf(names, 1);
@@ -224,6 +237,7 @@ layer(submitPlatform)("settleCheckouts: a backup whose move stopped", (it) => {
 			yield* merged(world, github);
 			yield* world.write("beta/idea.md", NOTE("\n\nUnsubmitted."));
 			yield* assertKilled(settleIn(world, github, "foreground").pipe(killAfterSwitch));
+			yield* stoppedByOlder(world);
 			yield* settleIn(world, github, "foreground");
 			const b = yield* localEntry(world, "fix-b", { "alpha/b.md": NOTE("\n\nB.") }, 2);
 			addPull(github, 2, "fix-b", b.localCommit, REVIEW);
@@ -330,7 +344,7 @@ layer(submitPlatform)("settleCheckouts: a recorded commit the checkout no longer
 	});
 
 	it.effect(
-		"a fix's re-resolve killed after its switch: the local commit is put back and the fix's backup named",
+		"a fix's re-resolve killed after its switch: the local commit is put back, and the fix, with markers",
 		() => {
 			const github = fakeGitHub();
 			return Effect.gen(function* () {
@@ -345,10 +359,13 @@ layer(submitPlatform)("settleCheckouts: a recorded commit the checkout no longer
 				yield* upstreamAdds(world, { "beta/idea.md": NOTE("\n\nTheirs.") });
 				yield* assertKilled(submitTopic(world, "fix-a").pipe(killAfterSwitch));
 
-				const { leftover, outcomes } = settledOf(yield* settleIn(world, github, "foreground"));
-				assert.strictEqual(outcomes[0]?._tag, "NeedsResolution");
-				assert.lengthOf(leftover, 1);
-				assert.include(textOf(world, leftover[0]), "The fix.");
+				const report = settledOf(yield* settleIn(world, github, "foreground"));
+				assert.strictEqual(report.outcomes[0]?._tag, "NeedsResolution");
+				assert.deepStrictEqual([report.putBack, report.conflicted], [["beta/idea.md"], ["beta/idea.md"]]);
+				const fix = readIn(world, "beta/idea.md") ?? "";
+				assert.isTrue(fix.includes("The fix.") && fix.includes("Theirs."), fix);
+				assert.lengthOf(report.saved, 1);
+				assert.include(textOf(world, report.saved[0]), "The fix.");
 				yield* assertChangesHeld(world);
 				assert.include(readIn(world, "alpha/idea.md") ?? "", "Mine.");
 			}).pipe(Effect.provide(github.layer));
@@ -400,7 +417,7 @@ const failIndexReset =
 	};
 
 layer(submitPlatform)("settleCheckouts: an edit only its backup holds, the move not reported", (it) => {
-	it.effect("a finishing move killed after its last record write: the next settles name the backup", () => {
+	it.effect("a finishing move killed after its last record write: the next settle names the backup, once", () => {
 		const github = fakeGitHub();
 		return Effect.gen(function* () {
 			const world = yield* makeWorld();
@@ -411,10 +428,10 @@ layer(submitPlatform)("settleCheckouts: an edit only its backup holds, the move 
 
 			const report = settledOf(yield* settleIn(world, github, "foreground"));
 			assert.deepStrictEqual(report.outcomes, [{ _tag: "Waiting", topic: "fix-a", pr: 1, on: "approval" }]);
-			assert.lengthOf(report.leftover, 1);
-			assert.include(textOf(world, report.leftover[0]), "Unsubmitted.");
-			assert.notInclude(textOf(world, report.leftover[0]), "Mine, fixed.", "only the patch that did not apply is kept");
-			assert.deepStrictEqual(yield* leftoverIn(world, github), report.leftover, "and the one after");
+			assert.deepStrictEqual([report.unapplied, report.saved.length], [["beta/idea.md"], 1]);
+			assert.include(textOf(world, report.saved[0]), "Unsubmitted.");
+			assert.notInclude(textOf(world, report.saved[0]), "Mine, fixed.", "only the patch that did not apply is kept");
+			assert.deepStrictEqual([report.leftover, yield* leftoverIn(world, github)], [[], []]);
 		}).pipe(Effect.provide(github.layer));
 	});
 
@@ -431,7 +448,7 @@ layer(submitPlatform)("settleCheckouts: an edit only its backup holds, the move 
 		}).pipe(Effect.provide(github.layer));
 	});
 
-	it.effect("a put-back whose index reset fails: that run and the next ones name the backup", () => {
+	it.effect("a put-back whose index reset fails: that run and the next one name the backup", () => {
 		const github = fakeGitHub();
 		return Effect.gen(function* () {
 			const world = yield* makeWorld();
@@ -450,7 +467,7 @@ layer(submitPlatform)("settleCheckouts: an edit only its backup holds, the move 
 			assert.include(textOf(world, failed.leftover[0]), "Unsubmitted.");
 			const next = settledOf(yield* settleIn(world, github, "foreground"));
 			assert.deepStrictEqual(next.outcomes, [{ _tag: "Waiting", topic: "fix-a", pr: 1, on: "approval" }]);
-			assert.deepStrictEqual(next.leftover, failed.leftover);
+			assert.deepStrictEqual([next.unapplied, next.saved], [["beta/idea.md"], failed.leftover]);
 		}).pipe(Effect.provide(github.layer));
 	});
 
@@ -518,7 +535,8 @@ layer(submitPlatform)("settleCheckouts: an edit only its backup holds, the move 
 					else assert.strictEqual((yield* run)?._tag, "Conflict");
 					assert.isUndefined(readIn(world, "beta/idea.md"), "control: the fix is not in the tree");
 					// Submit has no field for the backup of its own move, so only the line in the file can tell.
-					const names = yield* leftoverIn(world, github);
+					const report = settledOf(yield* settleIn(world, github, "foreground"));
+					const names = killed ? report.saved : report.leftover;
 					assert.lengthOf(names, 1, `killed: ${killed}`);
 					assert.include(textOf(world, names[0]), "The fix.");
 				}).pipe(Effect.provide(github.layer));

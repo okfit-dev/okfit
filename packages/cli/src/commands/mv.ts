@@ -28,7 +28,7 @@ const dryRunFlag = Flag.Boolean("dry-run").pipe(
 /**
  * `okfit mv <from> <to> [--root <dir>] [--config <file>] [--dry-run] [--format human|json]`.
  *
- * @public
+ * @internal
  */
 export const mvCommand = Command.make(
 	"mv",

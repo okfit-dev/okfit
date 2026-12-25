@@ -21,7 +21,7 @@ import { entryNamed, resolvedAt, resultOf, setAt, writeTree } from "../utils/set
 const config = (raw: Record<string, unknown>): OkfitConfig => Schema.decodeUnknownSync(OkfitConfig)(raw);
 const NOTHING = config({});
 
-/** A layer the tag `strict` selects. No layer ships yet, so every test brings its own. */
+/** A layer the tag `strict` selects: most tests bring their own, and the one that ships is tested below. */
 const posture = (levels: LintConfig, codes: SeverityLayer["codes"] = ["broken-links", "markdown/line-length"]) =>
 	({
 		id: "posture",
@@ -179,14 +179,68 @@ describe("mergeConfig", () => {
 });
 
 describe("mergeResolvedConfig", () => {
-	it.effect("runs the built-in layers, of which there are none, and turns a broken layer into a defect", () =>
+	it.effect(
+		"runs the built-in layers, of which the writing style is the only one, and turns a broken layer into a defect",
+		() =>
+			Effect.gen(function* () {
+				assert.deepStrictEqual(
+					(yield* SeverityLayers).map(({ id, codes }) => [id, codes]),
+					[["style", ["style-avoid", "style-sentence-length"]]],
+				);
+				const exit = yield* mergeResolvedConfig(undefined, config(STRICT)).pipe(
+					Effect.provideService(SeverityLayers, [posture({ missing_index: "off" })]),
+					Effect.exit,
+				);
+				assert.isTrue(Exit.isFailure(exit) && Cause.hasDies(exit.cause) && !Cause.hasFails(exit.cause));
+			}),
+	);
+});
+
+describe("the style layer", () => {
+	const PLAIN = {
+		own: { rules: { "sentence-length": { max_words: 5 }, avoid: { phrases: { simply: { use: "" } } } } },
+	};
+	const SELECTED = { bundle: { style: "own" } };
+	const levels = (profile: Record<string, unknown> | undefined, file: Record<string, unknown>) =>
+		Effect.map(mergeResolvedConfig(profile === undefined ? undefined : config(profile), config(file)), (merged) =>
+			(["style-avoid", "style-sentence-length"] as const).map((code) => OkfitConfig.severityFor(merged, code)),
+		);
+
+	it.effect("default < profile < style < project [lint]: each beats the one before it", () =>
 		Effect.gen(function* () {
-			assert.deepStrictEqual(yield* SeverityLayers, []);
-			const exit = yield* mergeResolvedConfig(undefined, config(STRICT)).pipe(
-				Effect.provideService(SeverityLayers, [posture({ missing_index: "off" })]),
-				Effect.exit,
+			const profile = { styles: PLAIN, lint: { style_avoid: "info", style_sentence_length: "error" } };
+			assert.deepStrictEqual(yield* levels(undefined, { styles: PLAIN }), ["off", "off"]);
+			assert.deepStrictEqual(yield* levels(profile, {}), ["info", "error"]);
+			assert.deepStrictEqual(yield* levels(profile, SELECTED), ["warning", "info"]);
+			assert.deepStrictEqual(yield* levels(profile, { ...SELECTED, lint: { style_avoid: "off" } }), ["off", "info"]);
+			// A project's change to the style's own level is the style's level.
+			const louder = { ...SELECTED, styles: { own: { rules: { "sentence-length": { level: "warn" } } } } };
+			assert.deepStrictEqual(yield* levels(profile, louder), ["warning", "warning"]);
+		}),
+	);
+
+	it.effect("an override beats the style and the project's [lint]", () =>
+		Effect.gen(function* () {
+			const merged = yield* mergeResolvedConfig(
+				undefined,
+				config({
+					...SELECTED,
+					styles: PLAIN,
+					lint: { style_avoid: "warn" },
+					overrides: { a: { files: ["x/**"], lint: { style_avoid: "error" } } },
+				}),
 			);
-			assert.isTrue(Exit.isFailure(exit) && Cause.hasDies(exit.cause) && !Cause.hasFails(exit.cause));
+			const at = (path: string) => OkfitConfig.severityFor(merged, "style-avoid", undefined, { path, kind: "concept" });
+			assert.deepStrictEqual([at("x/a.md"), at("y/a.md")], ["error", "warning"]);
+		}),
+	);
+
+	it.effect("no selection, `none` and an unknown name merge as with no layer", () =>
+		Effect.gen(function* () {
+			for (const bundle of [{}, { style: "none" }, { style: "other" }]) {
+				const file = config({ bundle, styles: PLAIN });
+				assert.deepStrictEqual(yield* mergeResolvedConfig(undefined, file), mergeConfig({ file }));
+			}
 		}),
 	);
 });
@@ -309,6 +363,45 @@ describe("a layer in a resolved project", { timeout: 60_000 }, () => {
 				const levelOf = (name: string) => OkfitConfig.severityFor(entryNamed(set, name).config, "broken-links");
 				assert.deepStrictEqual(["okf", "plain", "strict"].map(levelOf), ["error", "warning", "error"]);
 			}),
+		),
+	);
+
+	it.effect("a mounted bundle's writing style is its own: it takes none from the consumer and gives it none", () =>
+		withDir("okfit-layer-", (dir) =>
+			Effect.gen(function* () {
+				const styled = (limit: number) => `style = "own"\n\n[styles.own.rules.sentence-length]\nmax_words = ${limit}\n`;
+				const page = "---\ntype: Note\ntitle: A\n---\n\n# A\n\nOne two three four five six.\n";
+				yield* writeTree(dir, {
+					"okfit.toml": `[bundle]\npath = "okf"\nprofile = "none"\n${styled(5)}\n[bundles.plain]\npath = "plain"\n\n[bundles.short]\npath = "short"\n`,
+					"okf/index.md": "# Index\n",
+					"okf/a.md": page,
+					"plain/okfit.toml": '[bundle]\npath = "."\nprofile = "none"\n',
+					"plain/index.md": "# Plain\n",
+					"plain/a.md": page,
+					"short/okfit.toml": `[bundle]\npath = "."\nprofile = "none"\n${styled(3)}`,
+					"short/index.md": "# Short\n",
+					"short/a.md": page,
+				});
+				const set = yield* setAt(dir);
+				const bundles = yield* selectBundles(set, Option.none());
+				const { runs } = yield* runSet({
+					set,
+					bundles,
+					now: DateTime.makeUnsafe("2026-12-01T00:00:00Z"),
+					tier: "edit",
+				});
+				const found = ["okf", "plain", "short"].map((name) => [
+					name,
+					resultOf(runs, name)
+						.report.lint.filter(({ code }) => code.startsWith("style-"))
+						.map(({ message }) => message),
+				]);
+				assert.deepStrictEqual(Object.fromEntries(found), {
+					okf: ["Sentence has 6 words; the limit is 5"],
+					plain: [],
+					short: ["Sentence has 6 words; the limit is 3"],
+				});
+			}).pipe(Effect.provide(platform)),
 		),
 	);
 });

@@ -7,73 +7,73 @@
  * @packageDocumentation
  */
 export type {
-	/** @public */
+	/** @internal */
 	ApplyWorkspaceEditParams,
-	/** @public */
+	/** @internal */
 	ApplyWorkspaceEditResult,
-	/** @public */
+	/** @internal */
 	ClientCapabilities,
-	/** @public */
+	/** @internal */
 	CodeAction,
-	/** @public */
+	/** @internal */
 	CodeActionContext,
-	/** @public */
+	/** @internal */
 	CodeActionParams,
-	/** @public */
+	/** @internal */
 	Command,
-	/** @public */
+	/** @internal */
 	DefinitionParams,
-	/** @public */
+	/** @internal */
 	Diagnostic as LspDiagnostic,
-	/** @public */
+	/** @internal */
 	DidChangeTextDocumentParams,
-	/** @public */
+	/** @internal */
 	DidChangeWatchedFilesParams,
-	/** @public */
+	/** @internal */
 	DidChangeWorkspaceFoldersParams,
-	/** @public */
+	/** @internal */
 	DidCloseTextDocumentParams,
-	/** @public */
+	/** @internal */
 	DidOpenTextDocumentParams,
-	/** @public */
+	/** @internal */
 	DidSaveTextDocumentParams,
-	/** @public */
+	/** @internal */
 	DocumentLink,
-	/** @public */
+	/** @internal */
 	DocumentLinkParams,
-	/** @public */
+	/** @internal */
 	ExecuteCommandParams,
-	/** @public */
+	/** @internal */
 	Hover,
-	/** @public */
+	/** @internal */
 	HoverParams,
 	/** @public */
 	InitializeParams,
 	/** @public */
 	InitializeResult,
-	/** @public */
+	/** @internal */
 	InlayHint,
-	/** @public */
+	/** @internal */
 	InlayHintParams,
-	/** @public */
+	/** @internal */
 	Location,
-	/** @public */
+	/** @internal */
 	MarkupContent,
-	/** @public */
+	/** @internal */
 	Position,
-	/** @public */
+	/** @internal */
 	Range,
-	/** @public */
+	/** @internal */
 	ReferenceParams,
-	/** @public */
+	/** @internal */
 	SymbolInformation,
-	/** @public */
+	/** @internal */
 	TextEdit,
-	/** @public */
+	/** @internal */
 	WorkspaceEdit,
-	/** @public */
+	/** @internal */
 	WorkspaceFolder,
-	/** @public */
+	/** @internal */
 	WorkspaceSymbolParams,
 } from "vscode-languageserver";
 
@@ -83,7 +83,7 @@ export type {
  * Features never import the library's enums, so the value is spelled out
  * here as a named constant instead.
  *
- * @public
+ * @internal
  */
 export const SYMBOL_KIND_OBJECT = 19;
 
@@ -91,7 +91,7 @@ export const SYMBOL_KIND_OBJECT = 19;
  * The library's `CodeActionKind.QuickFix` value: a code action kind features
  * never import the enum to spell.
  *
- * @public
+ * @internal
  */
 export const CODE_ACTION_KIND_QUICKFIX = "quickfix";
 
@@ -99,6 +99,6 @@ export const CODE_ACTION_KIND_QUICKFIX = "quickfix";
  * The library's `InlayHintKind.Type` value: an inlay hint kind features
  * never import the enum to spell.
  *
- * @public
+ * @internal
  */
 export const INLAY_HINT_KIND_TYPE = 1;

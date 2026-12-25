@@ -6,6 +6,7 @@ import type { ResolveProjectConfigInput, ResolvedProjectConfig } from "../config
 import type { BundleEntry, BundleSet, BundleSetConfigError } from "../config/set.js";
 import type { ConfigMalformedError, ConfigPathNotFoundError } from "../errors.js";
 import type { LoadedProfile } from "../profiles/load.js";
+import type { RuleModule } from "../profiles/ruleModule.js";
 import type { RenderedDiagnostic } from "../render/sort.js";
 import type { SecretsPolicy } from "../secrets/policy.js";
 import type { DiagnosticsByFile } from "../session/diff.js";
@@ -13,16 +14,16 @@ import type { RevalidateError, RevalidateTier } from "../session/tier.js";
 import type { ReferenceContext } from "../validate/references.js";
 
 /**
- * One bundle's fixed inputs: what a pin (`BundlePinned`) holds.
+ * What one bundle is validated from: the inputs its folder's set gives it.
  *
- * @public
+ * @internal
  */
 export interface BundleInputs {
 	readonly root: string;
 	/**
 	 * Absolute project root: the only place a repository `resource` is ever checked. An empty string says there is none:
 	 * the engine's lints that judge a file against the project it sits in (`resources`, `surfaces`, `untracked`) report
-	 * nothing for such a bundle, and the engine logs a warning once per root that is pinned so. Every front end passes an
+	 * nothing for such a bundle, and the engine logs a warning once per root that has none. Every front end passes an
 	 * absolute root; an empty one is a programming error, not a mode.
 	 */
 	readonly projectRoot: string;
@@ -47,14 +48,34 @@ export interface BundleInputs {
 	 * own bundle: its own config is then the only one.
 	 */
 	readonly secretsPolicy?: SecretsPolicy | undefined;
+	/** The modules of the project's own markdown rules that judge the bundle (`BundleEntry.ruleModules`). Omit for none. */
+	readonly ruleModules?: ReadonlyArray<RuleModule> | undefined;
 	/**
 	 * How many findings of the bundle's own entry (`config-misplaced-key`) the caller adds to `report.lint` once the run
 	 * is over. The run does not hold them, so the bundle's `Validate.run` span counts them here, and its
-	 * `okfit.diagnostics.count` is what the caller reports: a caller that appends entry findings to its report must set
-	 * this to how many, or the span reports fewer than the report holds. A value that is not a non-negative integer
-	 * counts as none. Omit for none.
+	 * `okfit.diagnostics.count` is what the caller reports.
 	 */
-	readonly entryIssues?: number | undefined;
+	readonly entryIssues: number;
+}
+
+/**
+ * A folder whose set the caller has resolved already: `runSet` and `run` validate over it, and so does a test that needs no
+ * config on disk. The engine reads no config file for it, finds none again when one changes, and holds what is written here.
+ *
+ * @internal
+ */
+export interface GivenFolder {
+	readonly set: BundleSet;
+	/**
+	 * What the references of a bundle resolve against, by its root, in place of a context the engine builds from `set`; keys
+	 * are resolved.
+	 */
+	readonly contexts?: ReadonlyMap<string, ReferenceContext> | undefined;
+	/**
+	 * `caller`: the git trust the caller put around the event is what the bundles' reads run under. Omit for the trust each
+	 * entry's `checkout` asks for (`repositoryTrustFor`).
+	 */
+	readonly trust?: "caller" | undefined;
 }
 
 /**
@@ -73,6 +94,12 @@ export interface FolderInput {
 	 * Folders with the same order, or none (0), stand in the order they were first added.
 	 */
 	readonly order?: number | undefined;
+	/**
+	 * What the folder resolved to, when the caller has resolved it: `resolve` and `discoveryCwd` are then not read.
+	 *
+	 * @internal
+	 */
+	readonly given?: GivenFolder | undefined;
 }
 
 /**
@@ -134,8 +161,15 @@ export type FolderState =
 	| { readonly _tag: "Failed"; readonly error: FolderError; readonly site: FailureSite };
 
 /**
- * One bundle root the engine knows: the folders that reach it, the narrowest of their access, the entry of the first
- * folder that reaches it (`None` for a root only a pin names), and whether it has a result.
+ * What a folder has come to as the engine holds it: a {@link FolderState}, or the set the caller gave with it.
+ *
+ * @internal
+ */
+export type HeldFolder = FolderState | { readonly _tag: "Given"; readonly set: BundleSet };
+
+/**
+ * One bundle root the engine knows: the folders that reach it, the narrowest of their access, the entry of the folder that
+ * decides its inputs, and whether it has a result.
  *
  * @public
  */
@@ -143,13 +177,12 @@ export interface EngineBundle {
 	readonly root: string;
 	readonly folders: ReadonlyArray<string>;
 	readonly access: Access;
-	readonly entry: Option.Option<BundleEntry>;
+	readonly entry: BundleEntry;
 	readonly loaded: boolean;
 }
 
 /**
- * One thing that changed. The config and folder changes need an engine that resolves folders, as `makeEngine` builds:
- * any other engine treats one as a defect.
+ * One thing that changed.
  *
  * @public
  */
@@ -157,8 +190,6 @@ export type EngineChange =
 	| { readonly _tag: "DocumentOpened"; readonly path: string; readonly text: string; readonly version?: number }
 	| { readonly _tag: "DocumentChanged"; readonly path: string; readonly text: string; readonly version?: number }
 	| { readonly _tag: "DocumentClosed"; readonly path: string }
-	| { readonly _tag: "BundlePinned"; readonly inputs: BundleInputs }
-	| { readonly _tag: "BundleUnpinned"; readonly root: string }
 	| { readonly _tag: "ConfigChanged"; readonly path: string }
 	| { readonly _tag: "ConfigRemoved"; readonly path: string }
 	| { readonly _tag: "FolderAdded"; readonly folder: FolderInput }
@@ -181,21 +212,7 @@ export interface EngineEvent {
 	 * inputs; a bundle no step has run for is loaded by being named here.
 	 */
 	readonly validate?: "touched" | "none" | ReadonlyArray<string>;
-	/**
-	 * Reference contexts for pinned bundles, keyed by root; keys are resolved, and when two resolve to one root the last
-	 * wins. A folder bundle's context is the engine's own: built from its folder's set on the `full` tier, reused on the
-	 * `edit` tier, and built on the `edit` tier too for a bundle that declares a reference and has no context yet.
-	 */
-	readonly references?: ReadonlyMap<string, ReferenceContext>;
-	/**
-	 * The bundle set the pinned bundles of `validate` belong to. The engine then reads what they need of it into its
-	 * documents, once each, and builds their reference contexts from that; `references` is not read. A folder bundle's
-	 * context is still its folder's.
-	 *
-	 * @internal
-	 */
-	readonly pinnedSet?: BundleSet;
-	/** `validate --target`: adds `RunResult.migration`, for pinned and folder bundles alike. */
+	/** `validate --target`: adds `RunResult.migration`. */
 	readonly target?: string;
 	/**
 	 * A refresh request: on the `full` tier every opaque check runs again, whatever its refresh policy and stored result

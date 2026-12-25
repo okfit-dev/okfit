@@ -23,6 +23,13 @@ interface Verdict {
 
 const isPr = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value > 0;
 
+/**
+ * How a line shows a pull request number, or `undefined` for one it must not say anything about. `0` is what settle's
+ * document holds when it knows none (a commit of an update whose entry is gone, an entry with no pull request
+ * recorded): such a row still needs the user, so its line goes without a number.
+ */
+const numberOf = (value: unknown): string | undefined => (value === 0 ? "" : isPr(value) ? ` (#${value})` : undefined);
+
 const settleCommand = (checkout: string): string => `run okfit bundles settle ${checkout}`;
 
 /** The four `next` words settle decides; a row's `next` that is not one of them reads as `settle`. */
@@ -79,18 +86,19 @@ const resolutionStep = (next: Next, subject: Subject, checkout: string): string 
 	return settleCommand(checkout);
 };
 
+/** What each foreground action says; `pr` is {@link numberOf}'s text. */
 const FOREGROUND = {
-	land: (topic: string, checkout: string, pr: number) =>
-		`okfit: the pull request for ${topic} in ${checkout} merged (#${pr}); ${settleCommand(checkout)}`,
-	withdraw: (topic: string, checkout: string, pr: number) =>
-		`okfit: the pull request for ${topic} in ${checkout} was closed (#${pr}); ${settleCommand(checkout)}`,
-	resolve: (topic: string, checkout: string, pr: number) =>
-		`okfit: the pull request for ${topic} in ${checkout} (#${pr}) conflicts with the followed branch; ${settleCommand(checkout)}`,
-	sign: (topic: string, checkout: string, pr: number) =>
-		`okfit: the repair for ${topic} in ${checkout} (#${pr}) needs a signature okfit cannot make in the background; ${settleCommand(checkout)}`,
-	finish: (topic: string, checkout: string, pr: number) =>
-		`okfit: an earlier update's checkout move for ${topic} in ${checkout} (#${pr}) is unfinished; ${settleCommand(checkout)}`,
-} as const satisfies Record<string, (topic: string, checkout: string, pr: number) => string>;
+	land: (topic: string, checkout: string, pr: string) =>
+		`okfit: the pull request for ${topic} in ${checkout} merged${pr}; ${settleCommand(checkout)}`,
+	withdraw: (topic: string, checkout: string, pr: string) =>
+		`okfit: the pull request for ${topic} in ${checkout} was closed${pr}; ${settleCommand(checkout)}`,
+	resolve: (topic: string, checkout: string, pr: string) =>
+		`okfit: the pull request for ${topic} in ${checkout}${pr} conflicts with the followed branch; ${settleCommand(checkout)}`,
+	sign: (topic: string, checkout: string, pr: string) =>
+		`okfit: the repair for ${topic} in ${checkout}${pr} needs a signature okfit cannot make in the background; ${settleCommand(checkout)}`,
+	finish: (topic: string, checkout: string, pr: string) =>
+		`okfit: an earlier update's checkout move for ${topic} in ${checkout}${pr} is unfinished; ${settleCommand(checkout)}`,
+} as const satisfies Record<string, (topic: string, checkout: string, pr: string) => string>;
 
 type ForegroundAction = keyof typeof FOREGROUND;
 
@@ -115,13 +123,27 @@ const verdictOf = (
 		};
 	}
 	if (row.status === "needs-resolution" && subject.kind === "position") {
-		if (!isPr(row.pr)) return undefined;
+		const number = numberOf(row.pr);
+		if (number === undefined) return undefined;
 		const next = nextOf(row.next);
 		return {
 			key,
 			verdict: {
 				state: `needs-resolution:${next}:${row.pr}`,
-				line: `okfit: the pull request (#${row.pr}) for ${entryOf(subject)} in ${checkout} needs your resolution; ${resolutionStep(manyDrops && next === "drop" ? "settle" : next, subject, checkout)}`,
+				line: `okfit: the pull request${number} for ${entryOf(subject)} in ${checkout} needs your resolution; ${resolutionStep(manyDrops && next === "drop" ? "settle" : next, subject, checkout)}`,
+			},
+		};
+	}
+	if (row.status === "needs-foreground" && subject.kind !== "none") {
+		const number = numberOf(row.pr);
+		// Only an unfinished move stands for something with no topic: a commit, or an entry settle could not read.
+		if (number === undefined || (subject.kind === "position" && row.action !== "finish")) return undefined;
+		const known = isForegroundAction(row.action) ? row.action : undefined;
+		return {
+			key,
+			verdict: {
+				state: `needs-foreground${known === undefined ? "" : `:${known}`}:${row.pr}`,
+				line: known === undefined ? undefined : FOREGROUND[known](entryOf(subject), checkout, number),
 			},
 		};
 	}
@@ -129,20 +151,22 @@ const verdictOf = (
 	if (subject.kind !== "topic") return undefined;
 	const topic = subject.topic;
 	const quiet = (state: string) => ({ key, verdict: { state, line: undefined } });
+	if (row.status === "needs-resolution") {
+		const number = numberOf(row.pr);
+		if (number === undefined) return undefined;
+		const next = nextOf(row.next);
+		return {
+			key,
+			verdict: {
+				state: `needs-resolution:${next}:${row.pr}`,
+				line: `okfit: the pull request for ${topic} in ${checkout}${number} needs your resolution; ${resolutionStep(manyDrops && next === "drop" ? "settle" : next, subject, checkout)}`,
+			},
+		};
+	}
 	if (!isPr(row.pr)) return undefined;
 	const pr = row.pr;
 	const state = (kind: string) => `${kind}:${pr}`;
 	switch (row.status) {
-		case "needs-foreground":
-			return isForegroundAction(row.action)
-				? {
-						key,
-						verdict: {
-							state: state(`needs-foreground:${row.action}`),
-							line: FOREGROUND[row.action](topic, checkout, pr),
-						},
-					}
-				: quiet(state("needs-foreground"));
 		case "repaired":
 			return {
 				key,
@@ -151,16 +175,6 @@ const verdictOf = (
 					line: `okfit: okfit rebuilt the pull request for ${topic} in ${checkout} (#${pr}) on the followed branch and pushed it`,
 				},
 			};
-		case "needs-resolution": {
-			const next = nextOf(row.next);
-			return {
-				key,
-				verdict: {
-					state: state(`needs-resolution:${next}`),
-					line: `okfit: the pull request for ${topic} in ${checkout} (#${pr}) needs your resolution; ${resolutionStep(manyDrops && next === "drop" ? "settle" : next, subject, checkout)}`,
-				},
-			};
-		}
 		case "waiting":
 			return row.on === "approval"
 				? {
@@ -175,6 +189,7 @@ const verdictOf = (
 		case "landed":
 		case "withdrawn":
 		case "dropped":
+		case "restored":
 			return quiet(state(row.status));
 		default:
 			return undefined;

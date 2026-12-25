@@ -14,11 +14,11 @@ sources:
     title: The design questions this Decision answers.
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T03:56:18Z
+  at: 2026-12-24T18:16:01Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: e86827fa2bb114f6
+    body: 29a2598d1c6ad879
   verified:
     by: human:spencer
     at: 2026-12-24T16:11:06Z
@@ -48,8 +48,8 @@ the split has to be one rule.
 - **A bundle's own config governs validation.** Every bundle other than the
   project's own `[bundle]` bundle is governed by `<bundle root>/okfit.toml`:
   the file is read, merged `DEFAULTS < profile < file` (okfit's own
-  [severity layers](../modules/engine.md#severity-layers), of which there are none yet, go between the last two), and supplies the
-  profile, lint table, types, tags, actors, staleness and `[references]`. It
+  [severity layers](../modules/engine.md#severity-layers), of which a selected writing style is the only one, go between the last two), and supplies the
+  profile, lint table, writing style, types, tags, actors, staleness and `[references]`. It
   travels with the bundle. Its `[overrides]` govern its files, and their globs are relative to its root.
 - **The consumer's config governs presence, location, access and context.** It
   says which bundles and checkouts exist, where, with what `access`, and what

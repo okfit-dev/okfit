@@ -23,7 +23,7 @@ describe("summaryRefusals", () => {
 		Effect.gen(function* () {
 			const plan: MigrationFixPlan = {
 				edits: [],
-				refused: [{ file: "a.md", code: "root-relative-path", reason: "x" }],
+				refused: [{ file: "a.md", code: "root-relative-path", reason: "x", cause: { _tag: "NoRange" } }],
 				drifts: [],
 			};
 			const refused = yield* summaryRefusals(Effect.succeed(plan));

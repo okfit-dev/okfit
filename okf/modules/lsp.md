@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T06:27:53Z
+  at: 2026-12-24T19:59:20Z
 x-okfit-integrity:
   generated:
-    body: b0d418ab882bf98b
+    body: acd703f6ad61de68
 ---
 
 # LSP
@@ -48,8 +48,8 @@ actions](../decisions/frontmatter-edits.md).
 `inlayHintProvider: true`, alongside the diagnostics push the server has
 offered since phase 3. `features/names.ts`'s `OKFIT_COMMANDS`
 (`okfit.lsp.setStatus`, `okfit.lsp.markVerified`,
-`okfit.lsp.verifyAndMarkStable`, `okfit.lsp.revalidate`, `okfit.lsp.refresh`, `okfit.lsp.applyMigrationFix`)
-and `OKFIT_CODE_ACTION_KINDS` (`quickfix`, `source.fixAll.okfit`, `okfit.status`, `okfit.verify`)
+`okfit.lsp.verifyAndMarkStable`, `okfit.lsp.revalidate`, `okfit.lsp.refresh`, `okfit.lsp.applyMigrationFix`, `okfit.lsp.applyMigrationFixes`)
+and `OKFIT_CODE_ACTION_KINDS` (`quickfix`, `source.fixAll.okfit`, `source.okfit.migrate`, `okfit.status`, `okfit.verify`)
 are the exact strings both `server.ts` and the VS Code extension agree on,
 without either importing the other. The command ids sit under `okfit.lsp.`
 because `vscode-languageclient` registers every advertised id as a VS Code
@@ -125,7 +125,7 @@ and watches no profile file the engine did not confine. A watched change reaches
 `ConfigChanged` for the file, which reloads the profile through the gate the first load went through
 (no module is imported when `allow_code` is now not true, the repository is not granted or the checkout is untrusted, and no restart
 is needed). The user's grants file (`profileGrantsPath`) is watched in the same registration, so `okfit trust` or `okfit untrust` in a terminal
-re-resolves every folder and revalidates the live bundles at once. The `profile-code-skipped` diagnostic carries `data.held { reason, remedy }`, which an editor may
+re-resolves every folder and revalidates the live bundles at once. The `profile-code-skipped` and `markdown-rules-skipped` diagnostics carry `data.held { reason, remedy }`, which an editor may
 offer as a quick fix; the server reads `OKFIT_TRUSTED_ROOTS` from the editor's environment like the CLI does. The change events for a profile's files are gathered until 200 ms pass with none (`session/coalesce.ts`, `makeCoalescer`) and read as one (a burst still gathering when the client asks the server to shut down is dropped, not read), and a client that
 sends `initializationOptions.workspaceTrusted` that is anything but `true` (VS Code's restricted mode sends `false`; an absent key is trusted) has all path and package profile code held, with a finding naming restricted mode. A profile that no longer loads keeps its last good checks and findings when the refusal
 is about content and puts `profile-unloadable` on the config file; see
@@ -185,7 +185,7 @@ the disabled action; what a client then shows for it is the client's choice
 BOM decodes as a concept (the engine's overlay reads it as its file on disk
 would); the server maps every range it sends, and every position it receives,
 by one character on line 0 (`convert/bom.ts`), and no edit covers the BOM (#532); a location into a closed on-disk BOM file is in BOM-less coordinates, as VS Code strips the BOM. `registerCommands` (`src/features/commands.ts`) answers
-`workspace/executeCommand` for the six `OKFIT_COMMANDS`:
+`workspace/executeCommand` for the seven `OKFIT_COMMANDS`:
 `okfit.lsp.setStatus [uri, status]`, `okfit.lsp.markVerified [uri]` and
 `okfit.lsp.verifyAndMarkStable [uri]` compute a `TextEdit` and send it to
 the client with `workspace/applyEdit`, answering the client's own result
@@ -198,7 +198,7 @@ the vocabulary, and the editor has no exception like the CLI's `--stable`); `okf
 live session and answers the root URIs revalidated; `okfit.lsp.refresh [rootUri?]` is the same with a refresh request: the root's `full` revalidate is dispatched with `refresh: true`, so every opaque check and every check that requires git or disk (the provenance git tier and the resource, surface and reference checks; the window disables `untracked`) runs again, and the git and disk answers kept for the root are asked afresh, for that revalidate only. `okfit.lsp.applyMigrationFix
 [uri, kind]` is the command behind the migration quick fixes: it revalidates
 and settles, plans one fix kind for that one file over the open buffers
-(`RootSession.planMigration`, one at a time per server), refuses with the engine's own text rather than
+(`RootSession.planMigration`, one at a time per server), refuses with the engine's reason, worded without the CLI's flags (`migrationRefusalText`), rather than
 apply (a link out of the bundle, a file changed since load, the version fix
 while a root-only reference remains, a bundle already at 0.3), refuses a buffer
 whose version moved meanwhile, and sends one versioned `workspace/applyEdit`
@@ -210,7 +210,11 @@ server still writes nothing: the client applies the edit, so only the plan-time
 guards run (the engine's write-time recheck does not): an open buffer is protected
 by the versioned edit, an unopened file by a re-read after planning that refuses
 a file changed on disk, and the version fix is refused at plan time until every
-path fix has landed. Both features share
+path fix has landed.
+
+`okfit.lsp.applyMigrationFixes [uri]` does the same for every safe fix of the bundle that `uri` is in, as one `workspace/applyEdit` with one entry per file and the version declaration last. It is the command of the source action `Apply every safe OKF 0.3 fix in this bundle` (kind `source.okfit.migrate`), offered in any Markdown file of a bundle that reads as older than 0.3, only when the request names its kind or `source`, so never by a fix-all on save. It has the guards of `okfit validate --target 0.3 --fix`: the plan is made from a bundle loaded over the open buffers; a read-only bundle, or a planned file in a read-only bundle inside this one, stops the run before anything is sent; a file that is a link, links out, or whose buffer or disk text is no longer what the plan read is left out; and the version is not declared unless every path fix is in the edit. What was left out, and how many concepts a human must verify again, is told with `window/showMessage`, since the command answers the client's own result.
+
+Both features share
 `features/edits.ts`: `editTarget` reads the document's current text and
 version from the diagnostics feature's open-document memory (else the file
 as loaded, version `null`), `statusTextEdits`/`verifiedTextEdits`/`verifiedStableTextEdits` wrap

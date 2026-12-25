@@ -239,7 +239,7 @@ const toHover = (value: string | undefined): Hover | null =>
  * never a hang. See the file header for the three hover kinds. The request position is the editor's: one
  * character right on line 0 when the open buffer starts with a BOM (`documents`).
  *
- * @public
+ * @internal
  */
 export const registerHover = (
 	transport: LspTransportShape,

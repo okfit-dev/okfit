@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T06:39:47Z
+  at: 2026-12-24T23:21:17Z
 x-okfit-integrity:
   generated:
-    body: ad6cf5d2f1cb312d
+    body: 94b45da4d0d0e209
   verified:
     by: human:spencer
     at: 2026-12-24T16:11:06Z
@@ -254,6 +254,9 @@ continues), re-record `x-okfit-integrity.generated.body` for a concept whose
 digest matched before the edit, list `drifts` (each edited concept whose
 integrity was current before the edit, and each whose `x-okfit-integrity`
 block the fix will not edit), and keep a BOM and the file's line endings.
+Each refusal has its `reason`, the text the CLI prints, and its `cause` as
+data; `migrationRefusalText` (`migrate/refusals.ts`) words it for the editor
+and MCP, where a flag such as `--only` means nothing.
 Both read and write the root index, the concepts and the non-concept
 Markdown themselves, so they need `FileSystem`, `Path` and `Digest`.
 `validate/run.ts#run` takes a `target` and returns the findings as
@@ -442,8 +445,7 @@ no candidate is outside the project and the filesystem is never asked about
 it. `locateResource` resolves a candidate with `realPath` and requires the
 real path to stay inside the real project or bundle root, so a symlink, or a
 symlinked parent, that leads out is `outside` and is never statted, read or
-sent to git. `RunOptions.projectRoot` and `BundleInputs.projectRoot`
-are required: every front end passes the resolved project root, never the
+sent to git. `RunOptions.projectRoot` is required: every front end passes the resolved project root, never the
 bundle root. `validate/resources.ts` reports `resource-outside-project`
 (`info`) beside `source-resource-missing`; `validate/surfaces.ts` reports it
 for a glob whose literal prefix is outside the project; `validate/untracked.ts`
@@ -546,6 +548,8 @@ language server's hover); the project's own strings stay as written. `config/pro
 with string ids and codes (`code-failed`), whose checks differ from its manifest in codes (as a set), scope, kind, requires,
 status (a registered check is `implemented`) or source (`profile`), (a profile that does not match its manifest is refused whole). The five codes `software-project` once had bare are namespaced
 (`software-project/publication-drift` and the like), so no lent-code rule remains.
+`profiles/ruleModule.ts` loads the modules of `[markdown.custom_rules]` ([what the table means](../interfaces/okfit-config-schema.md#markdowncustom_rulesid)), through `ProfileResolver.resolveRules`. It uses the confined read, the digest, the import and the second read of `external.ts`, and the judgement of `grants/judge.ts` with the module's own path as the pin. `set.ts` reads them after the checkouts are placed, in the order of their ids, into `BundleSet.ruleModules` and the own bundle's `BundleEntry.ruleModules`. A `RuleModule` has a `state` (`loaded`, `off`, `disallowed`, `untrusted`, `unloadable`), and the resolver keeps the last rules that loaded from a module for as long as the grant covers the text they came from. `ruleChecksOf` makes one check per module, which the runner and `repository/lint.ts` add to the registry.
+
 `profiles/external.ts` loads a profile a `[bundle.profile]` table names (`path` or `package`; see [a profile resolves from a path or a package](../decisions/profile-resolution.md)): confined reads of the manifest, the package's `package.json` and the entry module by real path, size bounds (`MAX_MANIFEST_BYTES`, `MAX_MODULE_BYTES`), an import through the kit's `ModuleImport.versioned` under the digest of the module text, bounded by `PROFILE_IMPORT_TIMEOUT` and, per module, by `PROFILE_IMPORT_LIMIT` distinct versions per process, then a second read of the module that holds its code as `changed-while-loading` when it no longer holds the text that was read ([why](../decisions/profile-code-grants.md)), and every refusal as a `ProfileRefusal` (`profile-unloadable`, `profile-contract-unsupported`) that `mergeWithProfile` returns as `profileFindings`, never a failure. `ProfileResolver.resolveExternal` (`@internal`) keeps one deep-frozen load per (manifest real path, code state) at the current revision only (`profiles/externalCache.ts`). Whether the code runs is the consumer's config's to say ([who may run profile code](../decisions/profile-code-trust.md)): `resolveProjectConfigFrom` reads `[profiles] allow_code` and each checkout's `trusted` from the project file and its local overlay alone (absent means off, `true` from those two files turns it on, `false` wins; `--no-local` still reads the overlay for what it withholds, `readWithheldLocalFile`; a user-level or system config's `false` holds the code through `ProjectConfigFile.refusedBy`, its `true` is ignored and reported from `allowCodeIgnoredIn`, and a config of that tier that governs is held as `not-project`), asks the host (`HostRestriction`, `config/owner.ts`: an editor in restricted mode holds all of it), and says whether the config or a file the code comes from may run code (`config/workingRepository.ts`, `judgeWorkingRepository`: a config found in an ancestor directory, a `.git`, config, manifest or module owned by another user than `ProcessOwner`'s uid, or, only when a front end asked for that fallback, the working directory's owner; a consumer that provided none holds all profile code). One field carries the answer: `ResolvedProjectConfig.codeHold` (`CodeHold`) is the first hold that decided, with its `reason`, `because` and `remedy`, or `undefined` when nothing holds the config's profile code. Its `covers` says how far it reaches: `project` for every bundle the config governs, `profile` for a hold the files of the config's own profile made (`owner`, `grant-stale`), which leaves another bundle's profile to be judged on its own. `set.ts`'s `codeFor` then decides each bundle's `ProfileScope.code` from `codeHold` and `trustedCheckouts` (`run`, `disallowed`, or `untrusted` for a bundle in a checkout, or inside one, that the project's config does not mark `trusted` at every level, and for any bundle when the config is held; a bundle whose nearest `.git` is not the working repository's and that no declared checkout holds is `untrusted` too, `nestedRepositoryOf`). The project's `true` is not enough: the user must also have granted the repository on this machine ([the grant](../decisions/profile-code-grants.md)). `grants/` holds it: `store.ts` (the per-user file `<data dir>/profile-grants.json`: `readGrants` never fails and an untrustworthy file is `Unusable`, `recordGrant`/`removeGrant`/`pruneGrants`/`removeAllGrants` under the kit's lock, a strict schema, bounds of 256 KiB, 1,024 grants and 64 profiles per grant, created with mode 0600 in a 0700 directory), `reference.ts` (the `ProfileGrants` and `GrantOverride` references: the default grants nothing and the engine reads no environment, so a front end provides `profileGrantsLayer` and the override it parses from `OKFIT_TRUSTED_ROOTS` with `parseTrustedRoots`), `judge.ts` (a pinned grant covers a profile only at the digest it recorded), `held.ts` (`HeldReason`, `CodeHold`, the hold texts and remedies, `ProfileGrantView`) and `trust.ts` (`planTrust` and `applyTrust`, what `okfit trust` plans over a resolution under no grants and records). The grant is judged inside `judgeWorkingRepository`, `resolveProjectConfigFrom` and `codeFor`, and again by the digest the loader read; `BundleEntry.held` and `grant` carry the answer to `okfit context`, `describe_vocabulary` and the language server's diagnostic. A table profile's `path` resolves from the directory of the config that names it, not from `--root`. A withheld profile loads its manifest only. `BundleEntry.issues` carries the findings on the config file that names the profile, `profile-code-skipped` among them.
 `describesOwnBundle` is the one test of whether a config has a bundle of its own; `BundleSet.own` is that bundle's entry and `BundleSet.config` the consumer's effective config, whose `[lint]` sets the severity of every finding of the set itself. A config with no bundle of its own has no bundle run to report its unknown keys, so `config/set.ts` puts them in `BundleSet.issues`, on the project file or, for a key only the local overlay holds, on that. The origin remote is asked only when a bundle references a repository no present checkout holds. A checkout is untrusted, under one rule: a symbolic link that physically lives inside a declared checkout may not lead outside that checkout; a symbolic link that lives anywhere else belongs to the consumer and is followed. `config/boundary.ts#resolveBoundary` is the one resolver that applies it, to every checkout directory, bundle root (whichever table or discovery named it, the own `[bundle]` included), bundle or checkout `okfit.toml` and reference root: it is the kit's `confineByRegion` with the checkouts as its regions, and it words a refusal as okfit's answer: `resolved` (with the checkouts that contain the result, outermost first), `absent` or `leaves` (naming the checkout and the link). Each link on the way answers for itself, so an outer checkout's link that passes through a link leaving an inner checkout is refused for the inner one. The walk looks up the target of a link it then refuses, and never reads, lists or opens it. Checkouts are placed outermost first with a confirming pass; one whose path leaves another checkout is `invalid` (`CheckoutEntry.state`), contributes no bundles and carries one set-level finding. A bundle that leaves is `invalid` with one `bundle-config-invalid` finding naming the checkout and the link, and nothing under the link's target is read, listed or opened; one that resolves takes the narrowest access of its entry and every checkout containing it. Every discovery walk (a checkout's and the consumer's `bundle_set`) runs over a `FileSystem` that refuses a path whose parent leaves a checkout. A listed name that discovery missed is `not-mounted` when the checkout declares `bundle_set`. `placePaths` places any paths a writer that builds no set is about to touch (`okfit init`'s targets), and `escapeText` is the one finding text both quote. A checkout whose real directory is or contains the project root fails `BundleSetConfigError`. A filesystem failure on a path a checkout controls (an `lstat` inside it, its directory listing, its root config, its discovery walk, a bundle's config read) makes that bundle or checkout `invalid` with the finding instead of failing the set; in the consumer's own territory it propagates. `BundleEntry.readOnlyBy` records the checkouts whose `access = "read"` narrowed a bundle, and `config/access.ts#readOnlySource` turns it into what `BundleReadOnlyError` and `sync`'s skip note name. Front ends never hand a non-present bundle to a loader, a stat or a read.
 
@@ -563,10 +567,9 @@ lies inside: it looks for a config in each directory above the root and never fa
 the engine's set step alike: the bundles to validate and every present bundle that one of
 their declared reference roots overlaps, as written or by real path. The references of a
 referenced bundle are not followed. `validate/runSet.ts#runSet` (`lint` and the submit
-tree check) pins the selected present bundles on one fresh engine, each with its own
-config, profile and project root, and hands its set to the engine
-(`EngineEvent.pinnedSet`), which reads each needed bundle once; `runSet` then appends each
-entry's own findings and adds the set-level findings. A needed bundle that cannot be read
+tree check) gives its set to one fresh engine as a folder (`FolderInput.given`), validates the selected present
+bundles in one event, which reads each needed bundle once, and answers the folder's `setRun`, with each
+entry's own findings and the set-level ones. A needed bundle that cannot be read
 fails the run, and any other bundle is not read. `validate/references.ts#loadSet` still
 loads every present bundle or fails whole, for `runSetGraph` and the front ends' whole-set reads; `loadEach` beside it loads
 each present bundle on its own and answers per bundle, with the bundle or its load error.
@@ -588,8 +591,7 @@ path](../decisions/refused-link-classes.md)).
 project's file with its local overlay over it. `mergeWithProfile` (every bundle's config) and `okfit init` reach it through
 `mergeResolvedConfig`, and `describeProfile` calls it for the profile's own share, so `okfit context` and a run cannot disagree.
 
-A `SeverityLayer` gives default levels to the codes it lists when something in the config selects it, which is what a
-posture or a style will be. The built-in list is empty, so today the merge is `DEFAULTS < profile < file`. The rules:
+A `SeverityLayer` gives default levels to the codes it lists when something in the config selects it. The built-in list has one, the writing style: it gives `style-avoid` and `style-sentence-length` the levels of the [style](../interfaces/okfit-config-schema.md#stylesname-and-bundle-style) that `[bundle] style` selects, and nothing when none is selected, so the merge is then `DEFAULTS < profile < file`. The rules:
 
 - A code's level, highest first: an override that selects the file, the project's `[lint]`, the layer, the profile's `[lint]`,
   the code's default. The layer ends up in the merged `[lint]` table, so `OkfitConfig.severityFor` needs no knowledge of it.
@@ -599,7 +601,7 @@ posture or a style will be. The built-in list is empty, so today the merge is `D
   levels. A bundle mounted from elsewhere is judged by the layers its own config selects.
 - Two layers that list one code, or a layer that sets a code outside its list (a family's `default` included), is a defect that
   names the layer.
-- A layer is okfit's own. `SeverityLayers` is an internal `Context.Reference` that only a test provides: no front end names
+- A layer is okfit's own. `SeverityLayers` is an internal `Context.Reference` that only a test replaces: no front end names
   it, no config key or variable reaches it, and a profile cannot add one.
 
 ## Mounts
@@ -644,6 +646,8 @@ read of a conflicted path against its baseline, `settleStep.ts` the foreground
 settle a submit runs first, `update.ts` the update of a `needs-resolution` entry's pull request and
 `leftoverTrees.ts` the removal of worktrees and a side branch a killed run left.
 
+`whole.ts` tells which files lack a part of what a pull request changes, `blobs.ts` holds the tree reads and three-way merges by blob id under it, and `writeBack.ts` writes files into the checkout after it has checked that each is still what was read.
+
 `settle/` follows each in-flight pull request until it lands:
 `run.ts` (`settleCheckouts`) preflights each writable checkout, takes its lock and
 reports one outcome per entry; `entry.ts` is the state table, the marks and the
@@ -661,6 +665,8 @@ reasoning is in [`okfit bundles settle` follows each submitted pull
 request](../decisions/bundles-settle-flow.md). The outcomes and exit codes are in `okf/interfaces/cli-commands.md`;
 the reasoning is in [`okfit bundles submit` carries a checkout's edits to its
 knowledge repository](../decisions/bundles-submit-flow.md).
+
+`carried.ts` keeps the working edits as a commit under a private ref while a move is made, `putBack.ts` puts back what a stopped move left out, and `restore.ts` is `--restore`.
 
 ## Editor seams
 
@@ -695,8 +701,7 @@ files not open), as `changed`, and every file's current set, as `current`, so a
 publisher can resend a URI's whole set when two keys share it; `tier: "edit"`
 skips the git tier. Debounce is the caller's: the language server schedules, and
 the step queue serializes overlapping events. The engine's `migrationTarget`
-option (`"0.3"` is the version the OKF 0.3 report targets; a pin carries its
-own) adds the `migrate` findings (`migrationFindings`) to each validation only
+option (`"0.3"` is the version the OKF 0.3 report targets) adds the `migrate` findings (`migrationFindings`) to each validation only
 while the bundle it just loaded reads as older than the target, recomputed
 every time, so declaring the version in the root `index.md` buffer clears them
 and removing it brings them back; with no target, or for a current bundle, the
@@ -802,7 +807,7 @@ result goes in as a source.
 The package barrel exports the engine's public surface and nothing else from
 `src/engine/`: `makeEngine`, the `Engine` interface, `EngineOptions` and
 `EngineFolderServices` and `EngineServices` (the services `run` and `runSet` need); the event and state types (`EngineEvent`,
-`EngineChange`, `EngineOutcome`, `BundleOutcome`, `BundleInputs`, `FolderInput`,
+`EngineChange`, `EngineOutcome`, `BundleOutcome`, `FolderInput`,
 `FolderState`, `FailureSite`, `FailurePhase`, `FolderError`, `EngineBundle`, `SourceState`,
 `Rejection`, with `ConfigRole` and `ConfigLocation` which `Rejection` names); and the
 run recipe `resolveFolderSet`, `openDocuments` and `runEntries` (`run.ts`), with
@@ -810,9 +815,9 @@ run recipe `resolveFolderSet`, `openDocuments` and `runEntries` (`run.ts`), with
 has no `snapshot` and its `dispatch` answers an `EngineOutcome` without
 `recomputed`, so no type from the fact graph reaches a front end. The internal
 `EngineShape` extends `Engine` with `snapshot` and a `dispatch` that answers
-the `EventOutcome` with `recomputed`, for the engine's own tests; `make`,
-`makeForFolders`, `EngineShape` and `EventOutcome` stay off the barrel. The engine's
-own tests may also pass `make` and `makeForFolders` a last argument that replaces the
+the `EventOutcome` with `recomputed`, for the engine's own tests; `makeGivenEngine`,
+`makeEngineWith`, `EngineShape` and `EventOutcome` stay off the barrel. The engine's
+own tests may also pass both constructors a last argument that replaces the
 built-in checks. The same rule
 holds for the whole package barrel (`src/index.ts`): a name is exported when another
 package imports it or a public signature names it (API Extractor reports the second
@@ -842,25 +847,21 @@ absolute path as the `FolderInput.folder` given to `resolveFolderSet`. The CLI a
 the MCP server both call the pair, with `selectBundles` between them and
 `openDocuments` between the selection and the run when a call carries documents.
 
-`makeEngine(options)` is the public constructor. It takes pins, and also
-`FolderAdded`, `FolderRemoved`, `ConfigChanged` and `ConfigRemoved`. It needs
+`makeEngine(options)` is the public constructor. Folders are the one way bundles
+reach it: it takes `FolderAdded`, `FolderRemoved`, `ConfigChanged` and `ConfigRemoved`. It needs
 `EngineFolderServices` (`FileSystem`, `Path`, `Git`, `GitHistory`, `Digest`,
 `AppDirs` and `Xdg`) and a `Scope`, and captures them once, when it is built,
 without the `Tracer.ParentSpan` of the fiber that builds it: a step's spans sit under the
 `Engine.dispatch` that asked for the step, not under the tool call or command the
-engine was built in (`make` captures the same way). A
-pin (`BundlePinned`) gives a root its `BundleInputs` (project root, config,
-profile, optional config path, migration target and checkout).
+engine was built in.
 
-`make(options)` is an internal pin-only constructor, off the barrel, that the
-engine's own tests use; no front end pins a root. It takes pins but no
-folder or config change, and needs the same services without `AppDirs` and
-`Xdg`. A folder or config change dispatched to an engine built by `make` is a
-defect. The scope that builds an engine disposes its graph when it closes.
+A folder can also be given with its set already resolved: the internal `FolderInput.given` holds the `BundleSet`, optionally the reference context of a bundle, and whether the bundles are read under the caller's own git trust. The engine then reads no config for that folder, no config change concerns it, and `folder` and `EngineOutcome.folders` leave it out, because the caller already has what they would answer. `runSet` gives the set its caller resolved, so a run resolves its set once, and `run` gives a set of one bundle.
+
+`makeGivenEngine(options)` is the internal constructor behind both. It takes only given folders, so it needs the same services without `AppDirs`, `Xdg` and `ProfileResolver`, and a folder it would have to resolve is a defect. The scope that builds an engine disposes its graph when it closes.
 `EngineOptions` has three fields: `disabledChecks` is a set of check ids that are
 `disabled-by-front-end` for this engine (not run, reporting nothing; the language server passes
 `untracked`, `config-local-tracked` and `private-concept-named`, the three that ask git), and `migrationTarget` is the
-target of every folder bundle (a pinned bundle carries its own). `Engine.checkStatus(root)`
+target of every bundle. `Engine.checkStatus(root)`
 answers the engine's check list with each check's status and, for one with a stored result, the age and
 reason of its last run.
 
@@ -868,12 +869,9 @@ The third field, `configReadLimit`, is how long one event waits, in all, for the
 
 An `EngineEvent` holds the changes, a `now` the caller read once (the engine
 never reads a clock), the tier, and optionally which bundles to validate
-(`touched` by default, `none`, or a list of roots), reference contexts for
-pinned bundles, the internal `pinnedSet` (the set to read the pinned bundles and
-their contexts from, which `runSet` passes instead of reference contexts), a migration `target` and `refresh` (a refresh request, see
+(`touched` by default, `none`, or a list of roots), a migration `target` and `refresh` (a refresh request, see
 [Checks and documents](#checks-and-documents)). The document changes are
-`DocumentOpened`, `DocumentChanged` and `DocumentClosed`; a pin is `BundlePinned`
-or `BundleUnpinned`. The tier is `full` or `edit` and says how much a
+`DocumentOpened`, `DocumentChanged` and `DocumentClosed`. The tier is `full` or `edit` and says how much a
 validation runs. It is not the edit lane below, which is the queue an event
 takes. A `FolderInput` registers a folder with three fields: `folder` (the
 engine's key, an absolute path), `resolve` (what `resolveProjectConfig` takes:
@@ -891,12 +889,7 @@ validation step runs, so an edit never waits on a running validation. A step
 reads each file when it reaches it, so the next step sees an edit that landed
 in between.
 
-`BundleUnpinned` on a pinned root clears the root's result and its derived
-facts, whether or not a folder reaches it. A folder that reaches the root with a
-`present` entry takes its inputs over in the same event's commit; with none, the
-inputs go too. The pins and unpins of an event are applied after its document
-changes, in the same synchronous turn as the commit, so a query never sees a pin
-set that no commit produced.
+The folder changes of an event are applied after its document changes, in the same synchronous turn as the commit, so a query never sees a folder that no commit produced.
 
 An interrupted `dispatch` may have applied none or all of its changes and
 validated any prefix of its roots. The changes are applied in one turn that
@@ -1056,11 +1049,11 @@ holds the code of the bundle's profile (`held` says why) or could not load the p
 bundle the root is, else the first. A hold comes first so that no folder that allows the
 code undoes the refusal of another
 ([Decision](../decisions/profile-code-trust.md)). Folders are read by `FolderInput.order`, then in the order they
-were added. A pin keeps its inputs over a folder's. A root
+were added. A root
 no folder reaches any more loses its inputs and its result, and the engine releases
 its sources and the facts derived from them. A removed folder's sources, and those of
-a config file that leaves the record, are released too; a pinned root's sources and
-every open buffer stay.
+a config file that leaves the record, are released too; every
+open buffer stays.
 
 ### Validation
 
@@ -1083,31 +1076,30 @@ the comparison of the recorded body digest is the memoized
 `generated-at-drift-body` check and still runs, so `generated-at-drift` is still
 reported. The `full` tier runs everything not disabled. `validate/run.ts#run` and
 `validate/runSet.ts#runSet` are one batch on a fresh engine at a `tier` (`RunOptions.tier`,
-default `full`), pinning the bundle and dispatching one event; `okfit validate --skip-provenance`,
+default `full`), giving it a folder that holds the bundle alone (`given.ts`) and dispatching one event; `okfit validate --skip-provenance`,
 `okfit lint --skip-provenance` and the submit tree check pass `edit`. The
 step adds the session-style migration findings when the bundle's
 `migrationTarget` is set and the bundle reads as older. The `Validate.run` span is opened by
 the step and ended by the engine after the checks ran, so it may end after `Engine.bundleStep`
 does and carries the count of the diagnostics the bundle reports, check findings and the entry's
-own (`BundleInputs.entryIssues`, which the caller appends to the report afterwards) included. The
+own (which `setRun` appends to the report) included. The
 engine owns the span from the instant the step opens it (`ValidateSpan`) and ends it exactly once:
 as a success when the step and its checks came to a result, as a failure when the bundle failed or
 its checkout was refused (the failure is the error that stopped it), and as the defect or the
 interruption when the event leaves that way, wherever the interruption lands (the end reads the clock first, then
 claims the span, sets the count and ends it in one synchronous step, which an interruption cannot split).
 
-A pinned bundle runs from its pin's inputs and either the reference context the event
-passes or, when the event names a `pinnedSet`, the bundle and context `loadPinned` read
-from that set. A folder bundle runs from its folder entry's inputs, with the loaded
-bundle and reference context the set step prepared. The set step (`setStep.ts`)
+A bundle runs from its folder entry's inputs, with the loaded
+bundle and reference context the set step prepared; a context its folder was given with
+(`GivenFolder.contexts`) is used as it is, and nothing is loaded for it. The set step (`setStep.ts`)
 runs once per folder per event, for a folder the event resolved or that holds a
 bundle the event validates. It publishes the folder's own findings (the set's
 issues and, on the `full` tier, the two findings that ask git, `config-local-tracked` and
-`private-concept-named`, less those in `disabledChecks`: `gitFindingsOf`, which `runSet` shares). When a folder bundle to validate declares a reference and needs a
+`private-concept-named`, less those in `disabledChecks`: `gitFindingsOf`). When a bundle to validate declares a reference and needs a
 context, it loads once the bundles to validate and those the references of the ones that need a context
-point into (`neededBundles`), and no other bundle of the set; a pinned bundle is never prepared. Then:
+point into (`neededBundles`), and no other bundle of the set. Then:
 
-- On the `full` tier, when any folder bundle to validate declares a reference,
+- On the `full` tier, when any bundle to validate declares a reference,
   every one of them takes a freshly built reference context. When none
   declares one there is no load and no context.
 - On the `edit` tier a bundle's last context is reused under the entry's
@@ -1133,8 +1125,8 @@ the load; one with a context carries on.
 
 A checkout whose own git config names a refused key is a finding, not a
 failure: the outcome is `Refused`, and `setRun` appends the finding to the
-entry's issues. A refusal in the consumer's own repository, or for a pinned
-bundle, is a failure. A refusal clears the bundle's result, so `bundle`,
+entry's issues. A refusal in the consumer's own repository, or for a bundle
+`run` validates by itself, is a failure. A refusal clears the bundle's result, so `bundle`,
 `graph`, `signals` and `result` answer `None`, `bundleDiagnostics` and
 `diagnosticsFor` answer nothing for it, and its next validation reports every
 file as changed. The language server publishes the finding on the bundle's root `index.md`.
@@ -1166,6 +1158,10 @@ reruns its readers for that document and a range is never stale. `outlineShape[r
 that outline without ranges and counts, compared with `Equal.equals`: an edit of prose, or one that only moves offsets,
 reruns no reader, and a heading or a kind of block that comes or goes reruns them for that document. No built-in check
 reads it yet.
+
+`prose[root\0file]` (`Facts.Prose`) is a concept's `DocumentProse`, also made from its parse, released before it and equal only to itself. The value is lazy: making it reads nothing, and the paragraphs and sentences are built when a check first looks at them, once. So a check that has nothing to look for costs no prose, in any bundle.
+
+`style[root]` (`Facts.Style`) is the writing style the bundle's config selects, resolved, `undefined` for none. The two style checks read it and the prose of their document, so a bundle that selects no style builds no prose even when the project turns their codes on. A file outside the bundles is judged by neither.
 
 `markdown[root\0file]` (`Facts.Markdown`) holds the text and the parse of any Markdown file the walk loads, not only a
 concept's. It is made on first read, so a bundle with no reader of it parses nothing more. A concept's document is the
@@ -1337,7 +1333,7 @@ unavailable one). `source` is an open string (`ReportSource` in `render/source.t
 A code's severity resolves through `configuredScope`, given the loaded profile's manifest `[codes]` defaults; a check whose codes differ, or
 whose severity an override changes for some files, shows `mixed`. A check the profile's manifest declares whose code module did not load is listed after those, from the
 manifest (`unloadedChecksOf`), as `profile-code-disallowed` (the project's config switched profile code off) or
-`checkout-untrusted` (the user has not granted the repository, or the checkout holds no trust); the loader of built-ins yields neither. The status, one of `CheckStatusName`, is `planned` or `unavailable` as declared, and `unavailable` for the `secrets` check when it cannot run (with its
+`checkout-untrusted` (the user has not granted the repository, or the checkout holds no trust); the loader of built-ins yields neither. A module of the project's own markdown rules that is not loaded is listed after them with no codes, as `rule-code-disallowed` or `rule-code-untrusted`, `disabled-by-config` or `unavailable`. The status, one of `CheckStatusName`, is `planned` or `unavailable` as declared, and `unavailable` for the `secrets` check when it cannot run (with its
 `reason` as one plain line), else `disabled-by-front-end` when `disabledChecks` holds it, else `disabled-by-config` when every code is `off` in every file, else
 `implemented`. `config-local-tracked` and `private-concept-named` are set-step findings and no registered checks, so they are never listed.
 `describeConfigStates(sources, recorded?)` gives each config source the command read as `committed`,
@@ -1371,8 +1367,7 @@ old findings, or some bundles' new results beside the rest's old ones):
 
 - `setRun(folder, entries)`: the folder's last run in `runSet`'s shape. A
   bundle's result is the last that succeeded, so it is served after a later step
-  `Failed` too (a front end reads `outcome.bundles` for that); a pinned root is
-  never `Refused`. The
+  `Failed` too (a front end reads `outcome.bundles` for that). The
   caller passes the entries (a resolved folder's set bundles), and the answer
   has one run per entry, in order, with `None` for an entry that is not
   `present`, was refused, or has not run. The whole answer is `None` for a
@@ -1403,8 +1398,7 @@ old findings, or some bundles' new results beside the rest's old ones):
   when that check ran. It is empty for a bundle that was never validated, for a file the last read of the bundle did not find,
   and for a link.
 - `planMigration(root, options)`: writes nothing, and answers `None` for a
-  root with no inputs, no migration target (a pin's own, or the engine's for a
-  folder bundle) or a reading that is not older than it. It is the only query
+  root with no inputs, no migration target or a reading that is not older than it. It is the only query
   with a failure channel, `PlatformError | BundleLoadError`.
 
 ### Rejection text is untrusted

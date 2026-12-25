@@ -343,7 +343,8 @@ trust_line=$(jq_ctx '
 # refused row adds no line). Each line is composed HERE from fixed phrases plus only: a checkout name
 # `okfit context` reported (and of the declared-name shape), a topic of okfit's slug shape,
 # and a pull request number; a needs-resolution line is chosen by the row's `next` word, one of
-# four fixed words (anything else reads as settle). No other string of the document (reason,
+# four fixed words (anything else reads as settle); and the file names of the backups in `saved` and `leftover`, of the
+# one shape okfit gives them, at most three. A foreground settle may name each once only. No other string of the document (reason,
 # check, paths, operation, code) is read into a line. The lines go into their checkout's entry below, so
 # the 2,000-byte checkouts cap covers them.
 SETTLE_LIMIT_SECONDS=8
@@ -428,6 +429,9 @@ if [ -n "$settle_names" ] && [ "$settle_names" != "[]" ]; then
 					elif type == "string" and test("\\A[0-9]{1,9}\\z") and (tonumber > 0) then tostring else null end;
 				def listed($k): (.[$k] | type) == "array" and (.[$k] | length) > 0;
 				def next: if . == "submit" or . == "drop" or . == "settle" or . == "none" then . else "settle" end;
+				# The backups of a settled row by the names okfit gives them, no other text: a kept topic slug and a commit id.
+				def backups: [(.saved, .leftover) | select(type == "array") | .[:200][] | select(type == "string" and length <= 240)
+					| capture("\\A(?:\\.git|<the checkout\u0027s git directory>)/(?<file>okfit-settle/[a-z0-9_-]{1,160}\\.patch)\\z").file] | unique;
 				if type != "object" or .schema != "okfit.bundles.settle/1" or (.checkouts | type) != "array" then {} else
 					[([.checkouts[] | . as $row | select(type == "object" and .status == "settled" and (.checkout | type) == "string"
 						and (.checkout | test("\\A[a-z][a-z0-9-]{1,31}\\z")) and ($names | index($row.checkout)) != null)]
@@ -437,6 +441,7 @@ if [ -n "$settle_names" ] && [ "$settle_names" != "[]" ]; then
 						| (first($o[] | select(.status == "needs-resolution")) // null) as $nr
 						| (first($o[] | select(.status == "landed")) // null) as $landed
 						| (first($o[] | select(.status == "withdrawn")) // null) as $withdrawn
+						| backups as $b
 						| (if $nr != null then
 								($nr.topic | topic) as $t | ($nr.pr | pr) as $p | ($nr.next | next) as $n
 								# With two or more entries to drop, one drop alone may be refused: settle prints the commands, in the order to run them.
@@ -448,7 +453,7 @@ if [ -n "$settle_names" ] && [ "$settle_names" != "[]" ]; then
 								   else "run okfit bundles settle \($c)" end)
 						 elif any($o[]; .status == "needs-foreground") then "okfit settle: \($c) needs a foreground update; run okfit bundles settle \($c)"
 						 elif any($o[]; .status == "failed") then "okfit settle: \($c) could not update a pull request; run okfit bundles settle \($c) to see why"
-						 elif (listed("saved") or listed("unapplied")) then
+						 elif ($b | length) == 0 and (listed("saved") or listed("unapplied")) then
 							"okfit settle: okfit saved edits it could not carry (\(((.saved // []) + (.unapplied // [])) | length)); run okfit bundles settle \($c)"
 						 elif listed("conflicted") then "okfit settle: \($c) has files with conflict markers; run okfit bundles settle \($c)"
 						 elif $landed != null then
@@ -458,7 +463,13 @@ if [ -n "$settle_names" ] && [ "$settle_names" != "[]" ]; then
 						 elif $withdrawn != null then
 							($withdrawn.topic | topic) as $t
 							| "okfit settle: " + (if $t != null then "the pull request for \($t)" else "a pull request" end) + " was withdrawn (closed)"
-						 else null end) as $line
+						 else null end) as $first
+						# This run has used up the one notice of these files, so their names go on whatever line won.
+						| (if ($b | length) == 0 then $first else
+								(if $first == null then "okfit settle: " else $first + "; " end)
+								+ "edits that may not be back in the files are saved in the git directory of \($c): "
+								+ ($b[:3] | join(", ")) + (if ($b | length) > 3 then " and \(($b | length) - 3) more" else "" end)
+								+ "; tell the user, a later run may not name them" end) as $line
 						| select($line != null) | {key: $c, value: $line}] | from_entries
 				end' "$settle_out" 2>/dev/null || true)
 			[ -n "$settle_lines" ] || settle_lines='{}'
@@ -507,11 +518,11 @@ if [ -n "$bundle_root" ] && [ "$bundle_state" = ok ]; then
 	tool_prefix=$(hook_tool_prefix mcp 2>/dev/null || true)
 	tool_naming=""
 	[ -n "$tool_prefix" ] && tool_naming="; in this host a tool is named ${tool_prefix}<tool>"
-	instructions="How to work in this bundle (tools of the okfit MCP server \"mcp\"${tool_naming}; if they are deferred, load their schemas first):
-- Before writing or editing a concept, call describe_vocabulary: the type's required fields and authoring guidance, which the list below leaves out.
-- To read, prefer list_concepts, get_concept and concept_neighbors over opening files; with several bundles call list_bundles first and pass bundle; okf://index is the bundle's map.
-- After editing, call validate_bundle.
-- stale_report lists what needs re-verifying; only a human verifies."
+	instructions="How to work in this bundle (tools of the okfit MCP server \"mcp\"${tool_naming}; if deferred, load their schemas first):
+- Before writing or editing a concept, call describe_vocabulary (or run \`okfit context --format json\`): the type's required fields and authoring guidance.
+- To read, prefer list_concepts, get_concept and concept_neighbors (or \`okfit query list|get|neighbors\`) over opening files; with several bundles call list_bundles first and pass bundle; okf://index is its map.
+- After editing, call validate_bundle (or \`okfit validate\`).
+- stale_report (or \`okfit stale\`) lists what needs re-verifying; only a human verifies."
 elif [ -n "$bundle_root" ]; then
 	case "$bundle_state" in
 		missing)
@@ -540,13 +551,13 @@ fi
 # devDependency the bare word is not on PATH, so skills and agents defer to this line.
 if run_as=$(okfit_run_command "$project_dir"); then
 	instructions="${instructions}
-- Run okfit as: \`${run_as}\` (for example \`${run_as} validate\`); every \`okfit <command>\` in this context and in skills means this."
+- Run okfit as: \`${run_as}\` (for example \`${run_as} validate\`); every \`okfit <command>\` here and in skills means this."
 else
 	run_as=okfit
 fi
 # A command handed to the user (verify above all: only a human verifies) goes in a block they can edit and run with `!`.
 instructions="${instructions}
-- When the user is to run okfit themselves (verify, which only a human runs; or sync, validate), give the commands in a \`\`\`bash code block, one complete command per line, never in prose, for example a block holding \`${run_as} verify <id>\` (\`--stable\` would also promote a draft)."
+- When the user is to run okfit themselves (verify, only a human's to run; or sync, validate), give the commands in a \`\`\`bash code block, one complete command per line, never in prose, for example \`${run_as} verify <id>\` (\`--stable\` would also promote a draft)."
 
 # --- the notes that close the block (kept whole, bounded by their own sources) -----
 # C-6.7/C-6.8: appended (not substituted — branch 5 still has a vocabulary,
@@ -691,7 +702,7 @@ budget_left=$((TOTAL_BUDGET - $(byte_len "$head_text") - $(byte_len "$tail_text"
 # as `unknown` (or not at all for the optional lines), and anything but the exact
 # string `read-write` is told as read-only. They are sized first: a read-only
 # warning outranks the rest of the map when the budget is short.
-# An entry whose settle line says a pull request needs the user's resolution goes first (the sort
+# An entry whose settle line says a pull request needs the user's resolution, or names a backup, goes first (the sort
 # is stable, so the rest keep config order), so the cut below never drops it for a later checkout.
 # The entries are built, sized and chosen inside jq, which is handed the byte budget; bash
 # reads back only the entries that fit (at most the cap) and a meta line, and never
@@ -703,7 +714,7 @@ co_out=$(printf '%s' "$context_json" | jq -r --argjson cap 2000 --argjson left "
 	(.checkouts // []) as $cs
 	| if ($cs | type) != "array" or ($cs | length) == 0 then empty else
 		[$cs[] | select(type == "object" and (.name | str) != "") |
-			((if (.name | type) == "string" and (($settle[.name] // "") | contains("needs your resolution")) then 0 else 1 end)) as $urgent
+			((if (.name | type) == "string" and (($settle[.name] // "") | test("needs your resolution|a later run may not name them")) then 0 else 1 end)) as $urgent
 			| (.path | orunknown) as $path
 			| (if .access == "read-write" then "read-write" else "read-only" end) as $access
 			| [("- " + (.name | str) + " (" + (.state | orunknown) + ", " + $access + "): " + $path

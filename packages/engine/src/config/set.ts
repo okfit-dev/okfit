@@ -12,7 +12,9 @@ import type { ProfileRefusal, ProfileScope, ProfileSourceNote } from "../profile
 import { foreignOwned } from "../profiles/external.js";
 import type { LoadedProfile } from "../profiles/load.js";
 import { lintProfileOf } from "../profiles/load.js";
-import type { ProfileResolver } from "../profiles/resolver.js";
+import { ProfileResolver } from "../profiles/resolver.js";
+import type { RuleModule } from "../profiles/ruleModule.js";
+import { mayRunCustomRules, rulesInForce } from "../profiles/ruleModule.js";
 import { untrustedLine } from "../render/plainLine.js";
 import type { SecretsPolicy } from "../secrets/policy.js";
 import { diskSpelling, realOrAbsent, withinRoot } from "../validate/repository.js";
@@ -30,7 +32,9 @@ import { mergeWithProfile } from "./resolve.js";
 import { nestedRepositoryOf } from "./workingRepository.js";
 
 export type { BundleCeiling, CeilingHeld, CeilingScope } from "./ceiling.js";
+/** @internal */
 export type { ConfigRead, ConfigReader } from "./readConfigFile.js";
+/** @internal */
 export { readConfigFile } from "./readConfigFile.js";
 
 /**
@@ -150,6 +154,8 @@ export interface BundleEntry {
 	readonly checkout: Option.Option<string>;
 	/** What the project that mounts the bundle says of the secrets in it; absent for the project's own `[bundle]` bundle. */
 	readonly secretsPolicy?: SecretsPolicy;
+	/** The modules of the project's own markdown rules, on its own `[bundle]` bundle alone: a mounted bundle is not judged by them. Absent for none. */
+	readonly ruleModules?: ReadonlyArray<RuleModule>;
 	readonly purpose: Option.Option<string>;
 	readonly references: ReadonlyMap<string, ReferenceRoot>;
 	/** `config-misplaced-key` and `bundle-config-invalid`, at the severity of the bundle's own config. */
@@ -241,6 +247,8 @@ export interface BundleSet {
 	readonly checkouts: ReadonlyArray<CheckoutEntry>;
 	/** The consumer's effective config (`DEFAULTS < profile < file`): its `[lint]` governs every finding of the set itself. */
 	readonly config: OkfitConfig;
+	/** The modules of the project's own markdown rules, in the order of their ids: they judge its own bundle and the files outside every bundle. Absent for none. */
+	readonly ruleModules?: ReadonlyArray<RuleModule>;
 	readonly sources: ReadonlyArray<ConfigSourceInfo>;
 	/**
 	 * Findings that belong to no bundle: a checkout root config that does not parse, a discovered directory whose name is not
@@ -341,7 +349,14 @@ const MISPLACED_KEYS = [
 ] as const;
 
 /** The keys of `[markdown]` that say which files outside every bundle the project lints: only a project's own config has them. */
-const REPOSITORY_KEYS = ["files", "exclude"] as const;
+const REPOSITORY_KEYS = ["files", "exclude", "custom_rules"] as const;
+
+/** What each of {@link REPOSITORY_KEYS} is the project's own config's to say, in the words of a finding. */
+const REPOSITORY_KEY_SAYS: Readonly<Record<(typeof REPOSITORY_KEYS)[number], string>> = {
+	files: "says which files outside its bundles are linted",
+	exclude: "says which files outside its bundles are linted",
+	custom_rules: "supplies markdown rules of its own",
+};
 
 /** `config` without {@link REPOSITORY_KEYS}, and those it held. */
 const withoutRepositoryKeys = (
@@ -783,7 +798,7 @@ const readGoverning = (
 					merged.config,
 					"config-misplaced-key",
 					file,
-					`"markdown.${key}" in ${file} is ignored; it belongs in the consumer's config (the project's okfit.toml), which alone says which files outside its bundles are linted`,
+					`"markdown.${key}" in ${file} is ignored; it belongs in the consumer's config (the project's okfit.toml), which alone ${REPOSITORY_KEY_SAYS[key]}`,
 				),
 			),
 			// The consumer decides how loudly a mounted bundle's profile problems are told: a checkout's own `[lint]` must not
@@ -815,6 +830,8 @@ const severityIssue = (
 		| "config-unknown-key"
 		| "bundle-config-invalid"
 		| "profile-code-skipped"
+		| "markdown-rules-skipped"
+		| "markdown-rules-unloadable"
 		| ProfileRefusal["code"],
 	file: string,
 	message: string,
@@ -910,6 +927,91 @@ const codeFor = (
 		);
 	}
 	return holding(hold);
+};
+
+/**
+ * The hold on a module of the project's own markdown rules at `real`, for everything but the file itself: what the project's
+ * config and the grants say, the `trusted` of each declared checkout that holds it, and a repository of its own that no
+ * checkout declares. The same rules as a bundle's profile code, in the same order.
+ */
+const ruleModuleHold = (
+	resolved: Pick<ResolvedProjectConfig, "codeHold" | "trustedCheckouts" | "workingRepository">,
+	known: ReadonlyArray<KnownCheckout>,
+	real: string,
+): Effect.Effect<ProfileHeld | undefined, never, FileSystem.FileSystem | Path.Path> =>
+	Effect.gen(function* () {
+		const path = yield* Path.Path;
+		const within = known.filter((checkout) => withinRoot(checkout.real, real, path)).map(({ name }) => name);
+		const { code, held } = codeFor(resolved, within);
+		if (within.length > 0 || (code !== "run" && held?.reason !== "ungranted")) return held;
+		const nested = yield* nestedRepositoryOf(path.dirname(real), resolved.workingRepository);
+		return nested === undefined
+			? held
+			: heldFor(
+					"nested-repository",
+					`the module lies in a nested git repository (${untrustedLine(path.basename(nested))}) that is not the working repository, and no declared checkout with trusted = true holds it (declare the repository under [checkouts] and trust it to run its code)`,
+				);
+	});
+
+/** The modules of `[markdown.custom_rules]`, in the order of their ids; none is read when no level can switch on a rule of one. */
+const ruleModulesOf = (
+	resolved: ResolvedProjectConfig,
+	known: ReadonlyArray<KnownCheckout>,
+): Effect.Effect<
+	ReadonlyArray<RuleModule>,
+	never,
+	FileSystem.FileSystem | Path.Path | Digest.Digest | ProfileResolver
+> =>
+	Effect.gen(function* () {
+		const tables = Object.entries(resolved.config.markdown?.custom_rules ?? {}).sort(([a], [b]) => (a < b ? -1 : 1));
+		if (tables.length === 0) return [];
+		if (!mayRunCustomRules(resolved.config)) {
+			return tables.map(([id, { module }]) => ({ id, module: untrustedLine(module), state: "off" as const }));
+		}
+		const resolver = yield* ProfileResolver;
+		const modules: Array<RuleModule> = [];
+		for (const [id, { module, files }] of tables) {
+			modules.push(
+				yield* resolver.resolveRules({
+					id,
+					module,
+					files,
+					root: resolved.configRoot,
+					owner: resolved.codeOwner,
+					grant: resolved.grant,
+					gate: (real) => ruleModuleHold(resolved, known, real),
+					taken: rulesInForce(modules),
+				}),
+			);
+		}
+		return modules;
+	});
+
+/**
+ * What the project's config is told of its rule modules, on the file that names each: `markdown-rules-skipped` for one
+ * whose code was held, and `markdown-rules-unloadable` for one that did not load, whose last good rules stay in force, or
+ * that changed while it was loading, because code from it did run.
+ */
+const ruleModuleIssues = (
+	resolved: ResolvedProjectConfig,
+	modules: ReadonlyArray<RuleModule>,
+): ReadonlyArray<Diagnostic> => {
+	const local = resolved.sources.find((source) => source.tier === "local")?.path;
+	const inLocal = Option.getOrUndefined(resolved.localConfig)?.markdown?.custom_rules ?? {};
+	return modules.flatMap(({ id, module, held, refusal, rules }) => {
+		const file = (Object.hasOwn(inLocal, id) ? local : undefined) ?? resolved.configPath ?? "";
+		if (held !== undefined) {
+			return severityIssue(
+				resolved.config,
+				held.reason === "changed-while-loading" ? "markdown-rules-unloadable" : "markdown-rules-skipped",
+				file,
+				`the markdown rules "${untrustedLine(id)}" (${module}) did not run: ${held.because}`,
+			);
+		}
+		if (refusal === undefined) return [];
+		const left = rules === undefined ? "none of its rules run" : "the rules that loaded last stay in force";
+		return severityIssue(resolved.config, "markdown-rules-unloadable", file, `${refusal}; ${left}`);
+	});
 };
 
 /** The findings for a profile a config file names and that did not load, on that file, at the severity `config` gives each code. */
@@ -1410,7 +1512,7 @@ export const resolveBundleSetWith = (
 					consumerConfig,
 					"config-misplaced-key",
 					resolved.configPath ?? "",
-					`"markdown.${key}" in ${resolved.configPath} is ignored; it belongs in the project's config (okfit.toml or okfit.local.toml), which alone says which of its files are linted`,
+					`"markdown.${key}" in ${resolved.configPath} is ignored; it belongs in the project's config (okfit.toml or okfit.local.toml), which alone ${key === "custom_rules" ? REPOSITORY_KEY_SAYS[key] : "says which of its files are linted"}`,
 				),
 			);
 		}
@@ -1475,6 +1577,8 @@ export const resolveBundleSetWith = (
 		// placed by `resolveBoundary`, whichever table named it and however it is spelled.
 		const placement = yield* placeCheckouts(projectRoot, declared);
 		const { project, placedCheckouts, known, anchors, declaredCheckouts, accessOf, purposeOf } = placement;
+		const ruleModules = yield* ruleModulesOf(resolved, known);
+		issues.push(...ruleModuleIssues(resolved, ruleModules));
 		const place = (draft: Draft) => placeDraft(placement, consumerConfig, draft);
 		const ceilingScope = yield* ceilingScopeOf(placement, declared, projectRoot, path);
 		const walk = yield* ceilingWalk(ceilingScope, read);
@@ -1965,6 +2069,7 @@ export const resolveBundleSetWith = (
 					...(yield* rootsOf(draft)),
 					projectRoot,
 					config: resolved.config,
+					...(ruleModules.length === 0 ? {} : { ruleModules }),
 					profile: resolved.profile,
 					profileName: resolved.profileName,
 					profileProse: resolved.profileProse,
@@ -2036,6 +2141,7 @@ export const resolveBundleSetWith = (
 				}),
 			),
 			config: consumerConfig,
+			...(ruleModules.length === 0 ? {} : { ruleModules }),
 			sources: resolved.sources,
 			issues,
 		};

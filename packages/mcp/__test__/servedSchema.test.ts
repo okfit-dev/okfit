@@ -12,6 +12,7 @@ const open = () =>
 	});
 
 const TOOL_NAMES = [
+	"apply_lint_fixes",
 	"apply_migration_fixes",
 	"concept_neighbors",
 	"describe_vocabulary",
@@ -119,10 +120,10 @@ describe("served schema", () => {
 		}).pipe(Effect.scoped),
 	);
 
-	it.effect("every tool but apply_migration_fixes is annotated readOnly, idempotent, and closed-world", () =>
+	it.effect("every tool but the two that write is annotated readOnly, idempotent, and closed-world", () =>
 		Effect.gen(function* () {
 			const tools = yield* (yield* open()).listTools;
-			for (const tool of tools.filter((t) => t.name !== "apply_migration_fixes")) {
+			for (const tool of tools.filter((t) => !t.name.startsWith("apply_"))) {
 				const annotations = (tool.annotations ?? {}) as Record<string, unknown>;
 				assert.strictEqual(annotations.readOnlyHint, true, `${tool.name} readOnlyHint`);
 				assert.strictEqual(annotations.idempotentHint, true, `${tool.name} idempotentHint`);
@@ -131,17 +132,16 @@ describe("served schema", () => {
 		}).pipe(Effect.scoped),
 	);
 
-	it.effect("apply_migration_fixes is a non-read-only, non-destructive, idempotent, closed-world tool", () =>
+	it.effect("the two tools that write are non-read-only, non-destructive, idempotent and closed-world", () =>
 		Effect.gen(function* () {
 			const tools = yield* (yield* open()).listTools;
-			const annotations = (tools.find((t) => t.name === "apply_migration_fixes")?.annotations ?? {}) as Record<
-				string,
-				unknown
-			>;
-			assert.strictEqual(annotations.readOnlyHint, false);
-			assert.strictEqual(annotations.destructiveHint, false);
-			assert.strictEqual(annotations.idempotentHint, true);
-			assert.strictEqual(annotations.openWorldHint, false);
+			for (const name of ["apply_migration_fixes", "apply_lint_fixes"]) {
+				const annotations = (tools.find((t) => t.name === name)?.annotations ?? {}) as Record<string, unknown>;
+				assert.strictEqual(annotations.readOnlyHint, false, name);
+				assert.strictEqual(annotations.destructiveHint, false, name);
+				assert.strictEqual(annotations.idempotentHint, true, name);
+				assert.strictEqual(annotations.openWorldHint, false, name);
+			}
 		}).pipe(Effect.scoped),
 	);
 

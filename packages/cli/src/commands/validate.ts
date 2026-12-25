@@ -169,7 +169,7 @@ const idleFixes = (bundle: string, dryRun: boolean): BundleEntryFixes => ({
  * diagnostics, render per `--format` (K-18, K-20 to K-22), and set the exit
  * code without failing the Effect (K-7, K-8).
  *
- * @public
+ * @internal
  */
 export const validateCommand = Command.make(
 	"validate",
@@ -211,6 +211,9 @@ export const validateCommand = Command.make(
 				const folderSet = yield* resolveFolderSet(engine, folder, { now, tier });
 				const project = yield* selectSet(folderSet.resolved, folderSet.set, {
 					bundle: input.bundle,
+					// A run over a whole repository that has no bundle has nothing to report; one that asks about a bundle or a
+					// file of it still fails.
+					allowNone: input.targets.length === 0 && Option.isNone(input.document) && !input.fix,
 					cwd,
 					noLocal: input.noLocal,
 				});
@@ -269,7 +272,7 @@ export const validateCommand = Command.make(
 							}),
 							(plan): BundleFixes => ({
 								applied: plan.edits.map((edit) => ({ path: edit.path, fixes: edit.fixes })),
-								refused: plan.refused,
+								refused: plan.refused.map(({ file, code, reason }) => ({ file, code, reason })),
 								drifts: plan.drifts,
 								dry_run: input.dryRun,
 							}),

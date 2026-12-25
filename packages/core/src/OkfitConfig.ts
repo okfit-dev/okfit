@@ -48,6 +48,7 @@ import { LOCAL_NAME_PATTERN } from "./ProfileCode.js";
 import { Reference } from "./Reference.js";
 import { RepoIdentity } from "./RepoIdentity.js";
 import { ShapeDeclaration } from "./Shape.js";
+import { StyleSelection, StyleTables } from "./Style.js";
 
 // `LintLevel`, `LintTable` and the rest of the `[lint]` schemas live in ./LintTable.js; they stay reachable from this module.
 export { LintConfig, LintLevel, LintNamespaceTable, LintTable };
@@ -566,6 +567,31 @@ const fileGlobs = (
 			),
 		);
 
+/** `[markdown.custom_rules]`: the project's own rules, a project's to supply for the same reason as `files`. */
+const CustomRulesTable = Schema.Record(
+	Schema.String,
+	Schema.Struct({
+		module: Schema.String.annotate({
+			title: "Rule module",
+			description:
+				"The ES module (.js, .mjs, .ts or .mts) that exports the rules: a path relative to the project root, which must resolve, through any link, inside the project. Each export that is a `LintRule` of @effected/markdown-lint, or an array of them, is a rule.",
+			examples: ["lint/changeset-rules.mjs"],
+		}).check(nameIsVisible("rule module", unsafePathProblem)),
+		files: fileGlobs(repositoryGlobProblem, {
+			title: "Files of the rules",
+			description:
+				"Globs of the Markdown files these rules judge, relative to the project root, among those okfit lints: the files of the project's own bundle and the ones `[markdown] files` selects. An entry that starts with `!` leaves files out, whatever its place in the list.",
+			examples: [[".changeset/*.md"]],
+		}),
+	}).annotate({ title: "Custom rule module", description: "One module of the project's own markdown rules." }),
+)
+	.check(Schema.isPropertyNames(localName("Rule module id", "The id of a rule module", "changesets")))
+	.annotate({
+		title: "The project's own markdown rules",
+		description:
+			"Modules of markdown rules the project supplies, one table each: [markdown.custom_rules.changesets]. A rule reports as `markdown/<name>` and is off until [lint.markdown] sets its level; it may not take a built-in rule's name. A module is code: it is imported only when `[profiles] allow_code = true` is set and the user has granted the repository with `okfit trust` (or `OKFIT_TRUSTED_ROOTS` in CI), and one in a declared checkout only when that checkout is `trusted` too. Only the project's own config sets it: the key is ignored in the config of a mounted bundle.",
+	});
+
 // `[markdown]` at the root, which also says which files outside every bundle the rules judge: a project's to say, so
 // neither an override nor a profile has these keys.
 const ProjectMarkdownTable = Schema.Struct({
@@ -588,10 +614,11 @@ const ProjectMarkdownTable = Schema.Struct({
 			},
 		),
 	),
+	custom_rules: Schema.optionalKey(CustomRulesTable),
 }).annotate({
 	title: "Markdown rules",
 	description:
-		"How the markdown rules judge a file, and which files outside every bundle they judge. Their severities are in [lint.markdown].",
+		"How the markdown rules judge a file, which files outside every bundle they judge, and the project's own rules. Their severities are in [lint.markdown].",
 });
 
 const OverrideTable = Schema.Struct({
@@ -771,6 +798,7 @@ export const okfitConfigFields = Schema.Struct({
 					default: "software-project",
 				}),
 			),
+			style: Schema.optionalKey(StyleSelection),
 			non_concepts: Schema.optionalKey(
 				Schema.Array(Schema.String.check(Schema.makeFilter((value: string) => globProblem(value) ?? true))).annotate({
 					title: "Non-concept Markdown",
@@ -852,6 +880,7 @@ export const okfitConfigFields = Schema.Struct({
 					"Severities and rule settings for some of the files, keyed by an id of your choice. An override beats the base tables for the files it selects; when several select a file they apply in the order of their ids, and the last one that sets a code wins. An override's `[lint.markdown] default` sets every code of the family that the same override does not name, even one that an earlier override or the base table names. Tables with the same id in several config layers merge.",
 			}),
 	),
+	styles: Schema.optionalKey(StyleTables),
 	types: Schema.optionalKey(
 		Schema.Record(Schema.String, TypeDeclaration)
 			// A type name is not refused for a hidden character: #581 declares one on purpose, and every front end cleans a name it shows.
@@ -1189,6 +1218,7 @@ export const okfitConfigDocumentFields = Schema.StructWithRest(
 		lint: okfitConfigFields.fields.lint,
 		markdown: okfitConfigFields.fields.markdown,
 		overrides: okfitConfigFields.fields.overrides,
+		styles: okfitConfigFields.fields.styles,
 		types: okfitConfigFields.fields.types,
 		tags: okfitConfigFields.fields.tags,
 	}),
@@ -1365,12 +1395,16 @@ const LINT_KEY: Record<LintCode, LintTableKey> = {
 	"shape-section-duplicate": "shape_section_duplicate",
 	"shape-lead-missing": "shape_lead_missing",
 	"shape-section-words": "shape_section_words",
+	"style-avoid": "style_avoid",
+	"style-sentence-length": "style_sentence_length",
 	"hard-wrapped-paragraph": "hard_wrapped_paragraph",
 	"override-unmatched": "override_unmatched",
 	"path-hidden-character": "path_hidden_character",
 	"suppression-unused": "suppression_unused",
 	"suppression-invalid": "suppression_invalid",
 	"secret-detected": "secret_detected",
+	"markdown-rules-unloadable": "markdown_rules_unloadable",
+	"markdown-rules-skipped": "markdown_rules_skipped",
 };
 
 // D-34 defaults, keyed by the [lint] table spelling.
@@ -1436,12 +1470,16 @@ const DEFAULT_LINT: Required<typeof LintTable.Type> = {
 	shape_section_duplicate: "warn",
 	shape_lead_missing: "warn",
 	shape_section_words: "warn",
+	style_avoid: "off",
+	style_sentence_length: "off",
 	hard_wrapped_paragraph: "off",
 	override_unmatched: "warn",
 	path_hidden_character: "warn",
 	suppression_unused: "warn",
 	suppression_invalid: "warn",
 	secret_detected: "error",
+	markdown_rules_unloadable: "error",
+	markdown_rules_skipped: "info",
 };
 
 const toSeverity = (level: LintLevel): ResolvedSeverity => (level === "warn" ? "warning" : level);

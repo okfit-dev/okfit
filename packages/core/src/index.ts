@@ -49,6 +49,8 @@ export {
 export { CoreChecks } from "./CoreChecks.js";
 export type { CodeSource, CoreCodeNamespace } from "./CoreCode.js";
 export { CORE_CODE_NAMESPACES, MarkdownCode, coreNamespaceOf } from "./CoreCode.js";
+export type { CustomMarkdownRule, CustomMarkdownRules } from "./CustomMarkdownRules.js";
+export { customMarkdownCheck, readCustomMarkdownRules } from "./CustomMarkdownRules.js";
 export type { LogEntry, MalformedStaleAfter, RenderIndexOptions, StaleConcept } from "./Derive.js";
 export { Derive, Staleness, TrustTier } from "./Derive.js";
 export {
@@ -176,6 +178,8 @@ export type {
 export { Profile, ProfileHeader, ProfileManifest } from "./Profile.js";
 export type { NamespacedName } from "./ProfileCode.js";
 export { ProfileCode } from "./ProfileCode.js";
+export type { DocumentProse, ProseSentence, SentenceName } from "./Prose.js";
+export { Prose } from "./Prose.js";
 export type { NamedReference } from "./Reference.js";
 export { Reference } from "./Reference.js";
 export { RepoIdentity } from "./RepoIdentity.js";
@@ -190,6 +194,7 @@ export {
 	ScaffoldOptionUnknown,
 } from "./Scaffold.js";
 export type {
+	PresentSection,
 	ResolvedShape,
 	ResolvedShapeSection,
 	ShapeContentKind,
@@ -204,6 +209,8 @@ export type {
 export { Shape } from "./Shape.js";
 export { Source, UsageWindow } from "./Source.js";
 export { DerivedStatus, Status } from "./Status.js";
+export type { ResolvedStyle, StyleConfig, StyleFinding } from "./Style.js";
+export { Style, StyleDeclaration, StylePhrase } from "./Style.js";
 export type {
 	Suppression,
 	SuppressionIssue,

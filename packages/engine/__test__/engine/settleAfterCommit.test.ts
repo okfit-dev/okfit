@@ -2,10 +2,10 @@ import { assert, it } from "@effect/vitest";
 import { Facts } from "@okfit/core";
 import { Effect } from "effect";
 import type { EngineShape } from "../../src/engine/Engine.js";
-import { make as makePinned } from "../../src/engine/Engine.js";
+import { makeGivenEngine } from "../../src/engine/Engine.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
 import { finding, probe } from "../utils/checks.js";
-import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, inputsAt, pinned } from "../utils/engine.js";
+import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, givenBundle, inputsAt } from "../utils/engine.js";
 import { snapshotNodes } from "../utils/factGraph.js";
 
 // The engine tells the runner a run's changes are committed (`runner.settle`) in the block that commits them, after
@@ -26,8 +26,8 @@ const started = () =>
 			reads: { document: Facts.Document },
 			give: ({ file }) => [finding(file ?? "", "footnote-undefined", "found")],
 		});
-		const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS }, { checks: [per.check] });
-		yield* committing(engine, [pinned(inputsAt(ROOT, { config: sessionConfig() }))]);
+		const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS }, { checks: [per.check] });
+		yield* committing(engine, [givenBundle(inputsAt(ROOT, { config: sessionConfig() }))]);
 		yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
 		return engine;
 	});

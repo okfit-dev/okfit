@@ -10,7 +10,7 @@ import { planFor, verifyPicked } from "./verify-set.js";
  * fails is reported under its heading and the others are still written. Fails `Cancelled` on Esc, `q`, Ctrl-C or a
  * "no" answer, and `NotInteractive` when no screen can mount; writes nothing in either case.
  *
- * @public
+ * @internal
  */
 export const reverifyStale = (options: {
 	/** The set the bundles belong to, for the picker's headings. */

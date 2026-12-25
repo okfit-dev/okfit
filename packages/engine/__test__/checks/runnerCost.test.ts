@@ -2,11 +2,11 @@ import { assert, describe, it } from "@effect/vitest";
 import { Facts } from "@okfit/core";
 import { Effect } from "effect";
 import type { EngineShape } from "../../src/engine/Engine.js";
-import { make as makePinned } from "../../src/engine/Engine.js";
+import { makeGivenEngine } from "../../src/engine/Engine.js";
 import type { EventOutcome } from "../../src/engine/events.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
 import { finding, probe } from "../utils/checks.js";
-import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, inputsAt, pinned } from "../utils/engine.js";
+import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, givenBundle, inputsAt } from "../utils/engine.js";
 
 // What an event costs the check runner, counted and never timed: the stored results it examined (to decide what is owed, to
 // assemble the report, to drop one). An edit's count follows what moved, so the same edit over a bigger bundle examines the
@@ -48,11 +48,11 @@ const started = () =>
 			kind: "opaque",
 			reads: { document: Facts.Document },
 		});
-		const engine = yield* makePinned(
+		const engine = yield* makeGivenEngine(
 			{ disabledChecks: NO_GIT_CHECKS },
 			{ checks: [perDocument.check, perLinks.check, perBundle.check, kept.check] },
 		);
-		yield* committing(engine, [pinned(inputsAt(ROOT, { config: sessionConfig() }))]);
+		yield* committing(engine, [givenBundle(inputsAt(ROOT, { config: sessionConfig() }))]);
 		yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
 		return engine;
 	});

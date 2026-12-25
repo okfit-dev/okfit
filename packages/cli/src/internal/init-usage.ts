@@ -4,7 +4,7 @@ import { Runtime, Schema } from "effect";
  * `okfit init` was given flags that cannot be combined: `--knowledge-repo` or `--add-bundle` with a flag that
  * describes where a bundle and its config go. A usage error (exit 64); the message names both flags.
  *
- * @public
+ * @internal
  */
 export class InitUsageError extends Schema.TaggedError<InitUsageError>()("InitUsageError", {
 	flag: Schema.String,
@@ -21,7 +21,7 @@ export class InitUsageError extends Schema.TaggedError<InitUsageError>()("InitUs
  * bundle of its own, discovers no `<name>/okfit.toml`, or `<name>` exists and is not a directory. A usage error
  * (exit 64); nothing was written.
  *
- * @public
+ * @internal
  */
 export class InitAddBundleError extends Schema.TaggedError<InitAddBundleError>()("InitAddBundleError", {
 	name: Schema.String,
@@ -38,7 +38,7 @@ export class InitAddBundleError extends Schema.TaggedError<InitAddBundleError>()
  * has no config yet: the files would land in another repository, and a config there makes the checkout a project of its
  * own, which that project's `access` no longer protects from agents. A refused request (exit 64); nothing was written.
  *
- * @public
+ * @internal
  */
 export class InitReadOnlyCheckoutError extends Schema.TaggedError<InitReadOnlyCheckoutError>()(
 	"InitReadOnlyCheckoutError",
@@ -59,7 +59,7 @@ export class InitReadOnlyCheckoutError extends Schema.TaggedError<InitReadOnlyCh
  * already configured by `config`, which the new project's own config would shadow for every command run there. A
  * refused request (exit 64); nothing was written. `--root <dir>` (or `--config`) says the nesting is deliberate.
  *
- * @public
+ * @internal
  */
 export class InitNestedError extends Schema.TaggedError<InitNestedError>()("InitNestedError", {
 	/** The existing project config the working directory sits under (absolute). */

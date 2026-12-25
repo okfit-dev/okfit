@@ -13,8 +13,10 @@ import { unknownFamilyKeys } from "../../src/FamilyConfig.js";
 import { Graph } from "../../src/Graph.js";
 import { OkfitConfig } from "../../src/OkfitConfig.js";
 import { OkfVersion } from "../../src/OkfVersion.js";
+import { Prose } from "../../src/Prose.js";
 import { Scaffold } from "../../src/Scaffold.js";
 import { Shape } from "../../src/Shape.js";
+import { Style } from "../../src/Style.js";
 import type { ValidationReport } from "../../src/Validate.js";
 import { Validate, loadTimeLint } from "../../src/Validate.js";
 
@@ -51,6 +53,8 @@ export const CORE_LINT_CHECKS: ReadonlyArray<AnyCheck> = [
 	CoreChecks.stale,
 	CoreChecks.shape,
 	CoreChecks.shapeWords,
+	CoreChecks.styleAvoid,
+	CoreChecks.styleSentenceLength,
 	CoreChecks.hardWrappedParagraph,
 	CoreChecks.suppressions,
 ];
@@ -127,6 +131,9 @@ export const lintOf = (
 				}
 				if (key === Facts.Outline)
 					return document?.concept === undefined ? undefined : MarkdownOutline.of(document.concept.document);
+				if (key === Facts.Style) return Style.resolve(config);
+				if (key === Facts.Prose)
+					return document?.concept === undefined ? undefined : Prose.of(document.concept.document);
 				if (key === Facts.Suppressions) return [];
 				if (key === Facts.Shapes) {
 					return new Map(

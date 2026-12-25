@@ -43,6 +43,7 @@ const COMMANDS: ReadonlyArray<readonly [string, (uri: string) => ReadonlyArray<u
 	["okfit.lsp.markVerified", (uri) => [uri]],
 	["okfit.lsp.verifyAndMarkStable", (uri) => [uri]],
 	["okfit.lsp.applyMigrationFix", (uri) => [uri, "okf-version"]],
+	["okfit.lsp.applyMigrationFixes", (uri) => [uri]],
 ];
 
 describe("a read-only bundle", () => {
@@ -75,6 +76,35 @@ describe("a read-only bundle", () => {
 					assert.include(action.disabled?.reason, "is read-only in this repository");
 					assert.include(action.disabled?.reason, 'It comes from checkout "knowledge".');
 				}
+			}).pipe(Effect.scoped),
+		30_000,
+	);
+
+	it.live(
+		"shows the action that migrates the bundle disabled, or not at all to a client that cannot show that",
+		() =>
+			Effect.gen(function* () {
+				const prepare = (root: string) =>
+					Effect.promise(() =>
+						writeFile(join(root, INFRA_ROOT, "index.md"), '---\nokf_version: "0.2"\n---\n\n# Index\n'),
+					);
+				const offered = (clientCapabilities: Record<string, unknown>) =>
+					Effect.gen(function* () {
+						const h = yield* makeSetHarnessWith({ clientCapabilities, prepare });
+						yield* h.open(INFRA);
+						yield* h.loaded(INFRA_ROOT);
+						return yield* request<ReadonlyArray<CodeAction>>(h.client, "textDocument/codeAction", {
+							textDocument: { uri: h.uriOf(INFRA) },
+							range: WHOLE_FILE,
+							context: { diagnostics: [], only: ["source.okfit.migrate"] },
+						});
+					});
+				const [action, ...others] = yield* offered(DISABLED);
+				assert.deepStrictEqual(others, []);
+				assert.strictEqual(action?.kind, "source.okfit.migrate");
+				assert.isUndefined(action?.command);
+				assert.include(action?.disabled?.reason, "is read-only in this repository");
+				assert.deepStrictEqual(yield* offered({}), []);
 			}).pipe(Effect.scoped),
 		30_000,
 	);
@@ -175,6 +205,45 @@ describe("a read-only bundle", () => {
 					assert.strictEqual((failure.data as { _tag: string })._tag, "BundleReadOnly", command);
 				}
 				assert.strictEqual(h.serverRequests.filter((r) => r.method === "workspace/applyEdit").length, 0);
+			}).pipe(Effect.scoped),
+		30_000,
+	);
+
+	it.live(
+		"inside a writable one stops a migration of the whole bundle that would edit its files, whichever file names it",
+		() =>
+			Effect.gen(function* () {
+				const command = "okfit.lsp.applyMigrationFixes";
+				const top = `${API_ROOT}/top.md`;
+				const concept = (body: string) => `---\ntype: Decision\ntitle: T\ndescription: D.\n---\n\n# T\n\n${body}\n`;
+				const seed = (root: string) =>
+					Effect.promise(async () => {
+						await writeFile(join(root, top), concept("Nothing to root."));
+						await writeFile(join(root, API), concept("See [top](top.md)."));
+						await writeFile(join(root, `${API_ROOT}/index.md`), '---\nokf_version: "0.2"\n---\n\n# Index\n');
+					});
+				const h = yield* makeSetHarnessWith({
+					prepare: (root) =>
+						Effect.andThen(
+							seed(root),
+							Effect.promise(() =>
+								writeFile(join(root, `${API_ROOT}/decisions/okfit.toml`), '[bundle]\naccess = "read"\n'),
+							),
+						),
+				});
+				yield* h.open(top);
+				yield* h.loaded(API_ROOT);
+				const failure = yield* failureOf(h, command, [h.uriOf(top)]);
+				assert.strictEqual((failure.data as { _tag: string })._tag, "BundleReadOnly");
+				assert.include(failure.message, "holds files of another bundle, which is read-only");
+				assert.strictEqual(h.serverRequests.filter((r) => r.method === "workspace/applyEdit").length, 0);
+
+				// Control: the same bundle with nothing read-only in it is migrated.
+				const open = yield* makeSetHarnessWith({ prepare: seed });
+				yield* open.open(top);
+				yield* open.loaded(API_ROOT);
+				yield* request(open.client, "workspace/executeCommand", { command, arguments: [open.uriOf(top)] });
+				assert.strictEqual(open.serverRequests.filter((r) => r.method === "workspace/applyEdit").length, 1);
 			}).pipe(Effect.scoped),
 		30_000,
 	);

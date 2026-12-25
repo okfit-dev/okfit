@@ -1,15 +1,15 @@
 /**
  * The profile-code grant action's decisions, with no `vscode` dependency so they are unit-testable.
  *
- * The language server marks a `profile-code-skipped` diagnostic with `data.held.remedy`, the command that lifts the hold.
+ * The language server marks a `profile-code-skipped` or `markdown-rules-skipped` diagnostic with `data.held.remedy`, the command that lifts the hold.
  * The extension never builds a command from that text: it matches the value against an allow-list of exactly two fixed
  * strings and carries only the key of the match. Anything else, a different flag or a different command, gets no action.
  *
  * @packageDocumentation
  */
 
-/** The diagnostic `code` the server gives a finding that holds a profile's code. */
-export const PROFILE_CODE_SKIPPED = "profile-code-skipped";
+/** The diagnostic codes the server gives a finding that holds code: a profile's, and that of a module of markdown rules. */
+export const HELD_CODES: ReadonlyArray<unknown> = ["profile-code-skipped", "markdown-rules-skipped"];
 
 /**
  * The only commands a diagnostic may ask for, by key: the remedy it carries must equal one of these exactly. `okfit trust` is
@@ -90,11 +90,11 @@ const remedyOf = (data: unknown): unknown => {
 };
 
 /**
- * The key of the allow-listed command a held `profile-code-skipped` diagnostic from okfit asks for, or `undefined`. The
+ * The key of the allow-listed command a held diagnostic (one of {@link HELD_CODES}) from okfit asks for, or `undefined`. The
  * remedy must equal one of the two fixed strings exactly; the message text is never read.
  */
 export const grantCommandKeyOf = (diagnostic: GrantDiagnostic): GrantCommandKey | undefined => {
-	if (diagnostic.source !== "okfit" || codeValueOf(diagnostic.code) !== PROFILE_CODE_SKIPPED) return undefined;
+	if (diagnostic.source !== "okfit" || !HELD_CODES.includes(codeValueOf(diagnostic.code))) return undefined;
 	const remedy = remedyOf(diagnostic.data);
 	if (typeof remedy !== "string") return undefined;
 	return (Object.keys(GRANT_COMMANDS) as ReadonlyArray<GrantCommandKey>).find((key) => GRANT_COMMANDS[key] === remedy);
@@ -114,5 +114,5 @@ export const grantActionFor = (diagnostic: GrantDiagnostic, trusted: boolean): G
 	const key = grantCommandKeyOf(diagnostic);
 	return key === undefined
 		? undefined
-		: { key, title: "Review and allow this repository's okfit profile code in a terminal..." };
+		: { key, title: "Review and allow this repository's okfit code in a terminal..." };
 };

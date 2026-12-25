@@ -5,6 +5,7 @@ import { PullRequest } from "@effected/github";
 import type { FileSystem, Path } from "effect";
 import { Effect, Option, Result, Schedule } from "effect";
 import type { MountGitError } from "../mounts/plumbing.js";
+import { filesOf, plumb } from "../submit/blobs.js";
 import {
 	OBJECT_ID,
 	bundleRootsOf,
@@ -18,8 +19,18 @@ import type { InFlightEntry } from "../submit/inflight.js";
 import type { SubmitInvalid, SubmitNothing, SubmitOutsideRoots, SubmitSigningTimeout } from "../submit/publish.js";
 import { REPLAY_PREFIX, commitTree, retitled } from "../submit/publish.js";
 import type { TreeVerdict } from "../submit/verifyTree.js";
+import { missingFrom } from "../submit/whole.js";
 import type { SettleJob } from "./change.js";
-import { REFUSAL, assertAllowed, dropTracking, entryPatch, fetchTip, refusal, validateEntry } from "./change.js";
+import {
+	REFUSAL,
+	assertAllowed,
+	dropTracking,
+	entryPatch,
+	fetchTip,
+	refusal,
+	requirePushed,
+	validateEntry,
+} from "./change.js";
 import { hasTrailers } from "./trust.js";
 
 /**
@@ -28,8 +39,18 @@ import { hasTrailers } from "./trust.js";
  * @internal
  */
 export type RebuildResult =
-	/** Pushed; `autoMerge` is whether the auto-merge re-request was made and succeeded (false when not asked for). */
-	| { readonly _tag: "Pushed"; readonly pushedCommit: string; readonly autoMerge: boolean }
+	/**
+	 * Pushed; `autoMerge` is whether the auto-merge re-request was made and succeeded (false when not asked for).
+	 * `removed` is the files whose change the pushed commit had and this one leaves out, as `mayRemove` allowed.
+	 */
+	| {
+			readonly _tag: "Pushed";
+			readonly pushedCommit: string;
+			readonly autoMerge: boolean;
+			readonly removed: ReadonlyArray<string>;
+	  }
+	/** Nothing pushed: `extra`, the whole change, lacks what the pushed commit changed in these files. */
+	| { readonly _tag: "Incomplete"; readonly paths: ReadonlyArray<string> }
 	| { readonly _tag: "Conflict"; readonly paths: ReadonlyArray<string> }
 	| { readonly _tag: "Invalid"; readonly verdict: TreeVerdict }
 	/** The branch holds a commit okfit did not push; `head` is what it holds, left out unless it is an object id. */
@@ -108,7 +129,10 @@ const REREAD = { times: 3, schedule: Schedule.exponential("500 millis") };
 
 type LeaseResult =
 	| { readonly _tag: "Pushed"; readonly info: PullRequestInfo }
-	| Exclude<RebuildResult, { readonly _tag: "Pushed" | "Conflict" | "Invalid" | "SigningUnavailable" | "Nothing" }>;
+	| Exclude<
+			RebuildResult,
+			{ readonly _tag: "Pushed" | "Conflict" | "Incomplete" | "Invalid" | "SigningUnavailable" | "Nothing" }
+	  >;
 
 /**
  * The one force push settle makes, to `refs/heads/<entry.branch>` and nowhere else, under a lease. Private to this
@@ -218,7 +242,9 @@ export type RebuildServices = Git | FileSystem.FileSystem | Path.Path | PullRequ
  * The entry's patch ({@link entryPatch}, left out with `withEntry: false`) and then `extra` (a second patch, the
  * agent's fix or resolution) are applied three-way; a
  * conflict is `Conflict` with the paths and the tree is discarded. A clean replay that `validate` rejects is `Invalid`;
- * one that changes nothing but generated files is `Nothing`. The commit reuses the message of the commit okfit pushed.
+ * one that changes nothing but generated files is `Nothing`. With `withEntry: false` what `extra` came to is compared
+ * with what the pushed commit changed ({@link missingFrom}): a file whose change it lacks makes it `Incomplete`, unless
+ * `mayRemove`. The commit reuses the message of the commit okfit pushed.
  * After a push the pull request's auto-merge is requested again when the policy asks for it; `Pushed.autoMerge` says
  * whether that worked, and its failing never turns a push that happened into a failure. An entry with no recorded
  * pushed commit or pull request, a replay reaching outside the writable bundles, or a pull request that is not this
@@ -238,6 +264,11 @@ export const rebuildEntry = (
 		 * working changes (no local commit), where `extra` already holds the whole change.
 		 */
 		readonly withEntry?: boolean;
+		/**
+		 * With `withEntry: false`: whether a push may leave out what the pushed commit changed in a file. Default false: such
+		 * a change is `Incomplete` and nothing is pushed.
+		 */
+		readonly mayRemove?: boolean;
 		/**
 		 * Runs with the new commit before its push is tried. A caller that records it can tell, after a push whose answer
 		 * never came, a branch that holds it from one someone else pushed to.
@@ -263,7 +294,13 @@ export const rebuildEntry = (
 			.lsRemote(job.dir, job.url, { heads: true, patterns: [`refs/heads/${entry.branch}`] })
 			.pipe(inCheckout, Effect.mapError(failWith(job.checkout, job.dir, "", "ls-remote")));
 		const remote = heads.find((head) => head.ref === `refs/heads/${entry.branch}`);
-		if (remote === undefined) return { _tag: "NotOpen" } as const satisfies RebuildResult;
+		// Where the change is working edits, only the pushed commit tells what it was: with that gone too, no later settle
+		// can land or withdraw the entry.
+		const branchGone = Effect.gen(function* () {
+			if (options.withEntry === false) yield* requirePushed(job, entry.topic, pushed);
+			return { _tag: "NotOpen" } as const satisfies RebuildResult;
+		});
+		if (remote === undefined) return yield* branchGone;
 		if (remote.sha !== pushed) return foreign(remote.sha);
 
 		const patch = options.withEntry === false ? undefined : yield* entryPatch(job, entry);
@@ -279,8 +316,9 @@ export const rebuildEntry = (
 					const inTree = (operation: string) => failWith(job.checkout, job.dir, tree, operation);
 					// The branch as it stands now, and the message okfit gave its commit.
 					const tip = yield* fetchTip(job, tree, entry.branch);
-					if (Option.isNone(tip)) return { _tag: "NotOpen" } as const satisfies RebuildResult;
+					if (Option.isNone(tip)) return yield* branchGone;
 					if (tip.value !== pushed) return foreign(tip.value);
+					yield* requirePushed(job, entry.topic, pushed);
 					// A branch that is not okfit's shape is answered before anything is built.
 					if (!(yield* isOneCommitBeyond(job, tree, pushed, base))) return foreign(pushed);
 					const verified = yield* verifiedCommit(job, tree, pushed);
@@ -305,6 +343,26 @@ export const rebuildEntry = (
 						.stagedChanges(tree, { relative: true, renames: false })
 						.pipe(inCheckout, Effect.mapError(inTree("staged")));
 					const carried = staged.filter((path) => !isGenerated(path, writable));
+					// The working edits are the whole change then, and nothing else says that they still hold all of it.
+					const missing =
+						options.withEntry === false && carried.length > 0
+							? yield* Effect.gen(function* () {
+									const files = yield* filesOf(tree, yield* plumb(tree, ["write-tree"]));
+									const from = yield* filesOf(tree, base);
+									return yield* missingFrom(
+										tree,
+										pushed,
+										(path) => files.get(path),
+										from,
+										(path) => isGenerated(path, writable),
+										entry.replaced,
+									);
+								}).pipe(inCheckout, Effect.mapError(inTree("compare")))
+							: [];
+					const removed = missing.map(({ path }) => path);
+					if (removed.length > 0 && options.mayRemove !== true) {
+						return { _tag: "Incomplete", paths: removed } satisfies RebuildResult;
+					}
 					const bundles = writable.filter((root) => carried.some((path) => underRoots(path, [root])));
 					const stop = (result: RebuildResult) => Effect.succeed({ result });
 					const made = yield* commitTree(
@@ -344,7 +402,7 @@ export const rebuildEntry = (
 									Effect.orElseSucceed(() => false),
 								)
 							: false;
-					return { _tag: "Pushed", pushedCommit: made.commit, autoMerge };
+					return { _tag: "Pushed", pushedCommit: made.commit, autoMerge, removed };
 				}),
 		).pipe(Effect.ensuring(dropTracking(job, entry.branch)));
 	});

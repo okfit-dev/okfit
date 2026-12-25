@@ -28,7 +28,7 @@ import { DateTime, Effect, Option, Path, Semaphore } from "effect";
  * `open` and `change` pass the document's version on to the engine when it is given, and `close` forgets the buffer. A
  * buffer is shared by the whole window: the engine keys it by absolute path, so a file under two roots is one buffer.
  *
- * @public
+ * @internal
  */
 export interface RootSession {
 	/** Absolute, resolved bundle root. */
@@ -89,7 +89,7 @@ export interface RootSession {
  * that could not finish; the last result stays as it was. `Unknown` is a root the engine holds no inputs for (no folder
  * reaches it as a present bundle).
  *
- * @public
+ * @internal
  */
 export type RootOutcome =
 	| {

@@ -28,14 +28,14 @@ const OutcomeName = Schema.Literals([
  * nothing-to-submit left in place because they sit outside every bundle the consumer may write, present only when
  * there are some, `overwritten_generated` for the generated files whose local content a move replaced, `checkout_kept_by` with `remediation` when such paths kept the checkout from moving, and on a
  * nothing-to-submit, `already_on` with `remediation` when the followed branch already holds the checkout's edits, and on an update,
- * `title_kept` when GitHub did not confirm the pull request's new title, with a `remediation` for that and for a checkout
+ * `removed` for every file whose change left the pull request (`--confirm-removed`), and `title_kept` when GitHub did not confirm the pull request's new title, with a `remediation` for that and for a checkout
  * that was left as it is).
  * An already-open or nothing-to-submit whose own entry settle marked needs-resolution has a `remediation` too: how to
  * resolve it, or drop it.
  * On any outcome, `settled` says what the settle step a submit runs first did to the checkout (it lands merged and
  * withdraws closed pull requests); absent when it did nothing.
  *
- * @public
+ * @internal
  */
 export const SubmitRow = Schema.Struct({
 	checkout: Schema.String,
@@ -57,6 +57,8 @@ export const SubmitRow = Schema.Struct({
 	overwritten_generated: Schema.optionalKey(Schema.Array(Schema.String)),
 	/** On an update: GitHub did not confirm the pull request's new title; the pushed commit has it. */
 	title_kept: Schema.optionalKey(Schema.Boolean),
+	/** On an update under `--confirm-removed`: every file whose change left the pull request. */
+	removed: Schema.optionalKey(Schema.Array(Schema.String)),
 	/** The not-carried paths a move of the checkout could have changed, so it was left as it is. */
 	checkout_kept_by: Schema.optionalKey(Schema.Array(Schema.String)),
 	/**
@@ -72,19 +74,19 @@ export const SubmitRow = Schema.Struct({
 	/** What the settle step a submit runs first did to the checkout; absent when it did nothing. */
 	settled: Schema.optionalKey(SettledStep),
 });
-/** @public */
+/** @internal */
 export type SubmitRow = typeof SubmitRow.Type;
 
 /**
  * The document of `okfit bundles submit --format json`.
  *
- * @public
+ * @internal
  */
 export const SubmitEnvelope = Schema.Struct({
 	schema: Schema.Literal("okfit.bundles.submit/1"),
 	outcomes: Schema.Array(SubmitRow),
 });
-/** @public */
+/** @internal */
 export type SubmitEnvelope = typeof SubmitEnvelope.Type;
 
 /** What an `Invalid` outcome says in one sentence: how many errors, in which bundles, and the first one. */
@@ -159,7 +161,7 @@ const dropRemediation = (outcome: Nothing | Extract<SubmitOutcome, { readonly _t
 	// Commits made by hand may be the resolution, so the engine's sentence about them replaces the plain "edit the files".
 	const unrecorded = outcome._tag === "AlreadyOpen" ? outcome.unrecorded : undefined;
 	const how = unrecorded === undefined ? "edit the files and submit the topic again" : oneLine(unrecorded);
-	return `nothing was pushed, and the pull request of ${topic} still needs its change resolved: ${how} (${settle} says why it waits); a patch an earlier run saved under okfit-settle/ in the checkout's git directory may hold edits the files lack, so look there first; giving it up is the user's call: ${settle} --drop ${topic}, which leaves the pull request open`;
+	return `nothing was pushed, and the pull request of ${topic} still needs its change resolved: ${how} (${settle} says why it waits); a patch an earlier run saved under okfit-settle/ in the checkout's git directory may hold edits the files lack, so look there first; ${settle} --restore ${topic} puts back what the pull request changes and the files lack; giving it up is the user's call: ${settle} --drop ${topic}, which leaves the pull request open`;
 };
 
 /** Everything to do about a nothing-to-submit: the edits the followed branch already holds, then the marked entry. */
@@ -225,6 +227,7 @@ const rowOf = (outcome: SubmitOutcome): SubmitRow => {
 				paths: outcome.paths,
 				checkout_moved: outcome.checkoutMoved,
 				...(outcome.titleKept === true ? { title_kept: true } : {}),
+				...(outcome.removed === undefined ? {} : { removed: outcome.removed }),
 				...remediationOf(updatedRemediation(outcome)),
 			};
 		case "AlreadyOpen":
@@ -258,7 +261,7 @@ const rowOf = (outcome: SubmitOutcome): SubmitRow => {
  * The JSON document for a run's outcomes. `pathOf` names each checkout's directory relative to the project root; a row
  * whose checkout it does not know carries no `path`.
  *
- * @public
+ * @internal
  */
 export const submitEnvelope = (
 	outcomes: ReadonlyArray<SubmitOutcome>,
@@ -280,7 +283,7 @@ export const submitEnvelope = (
  * The run's exit code: `64` when any checkout was refused (a refused request wins), else `1` for a conflict, an invalid
  * tree or a failure, else `0` (submitted, already open, held, nothing to submit).
  *
- * @public
+ * @internal
  */
 export const submitExitCode = (outcomes: ReadonlyArray<SubmitOutcome>): 0 | 1 | 64 => {
 	if (outcomes.some((outcome) => outcome._tag === "Refused")) return 64;
@@ -297,7 +300,7 @@ const shortSha = (sha: string): string => sha.slice(0, 12);
  * One line per checkout, then, under it, what the settle step a submit runs first did to that checkout (the settle
  * report's lines). Every value from git or GitHub passes through `oneLine`.
  *
- * @public
+ * @internal
  */
 export const humanSubmit = (outcomes: ReadonlyArray<SubmitOutcome>, view: SettleView = {}): ReadonlyArray<string> =>
 	outcomes.flatMap((outcome) => [
@@ -355,7 +358,11 @@ const humanLine = (outcome: SubmitOutcome): string => {
 		case "Updated": {
 			const files = `${outcome.paths.length} file${outcome.paths.length === 1 ? "" : "s"}`;
 			const todo = updatedRemediation(outcome);
-			return `${name}: updated #${outcome.pr} on ${oneLine(outcome.branch)} (${files})${todo === undefined ? "" : `; ${todo}`}`;
+			const removed =
+				outcome.removed === undefined
+					? ""
+					: `; the pull request no longer changes, or changes less of: ${outcome.removed.map(oneLine).join(", ")}`;
+			return `${name}: updated #${outcome.pr} on ${oneLine(outcome.branch)} (${files})${removed}${todo === undefined ? "" : `; ${todo}`}`;
 		}
 		case "AlreadyOpen": {
 			const drop = dropRemediation(outcome);

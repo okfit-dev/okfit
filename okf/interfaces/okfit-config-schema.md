@@ -7,7 +7,7 @@ resource: ../../packages/core/src/OkfitConfig.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T06:39:47Z
+  at: 2026-12-24T19:37:33Z
 tags:
   - architecture
 verified:
@@ -59,7 +59,7 @@ verified:
     at: 2026-12-24T16:11:06Z
 x-okfit-integrity:
   generated:
-    body: 944a185bee55daa7
+    body: 0376a877ec49969e
   verified:
     by: human:spencer
     at: 2026-12-24T16:11:06Z
@@ -167,12 +167,12 @@ Which file each belongs in:
 | --- | --- |
 | The consumer's config (committed) | `repo`, `[bundle]`, `[bundles]`, `[checkouts]` (`trusted` included), `[bundle_set]` (a knowledge repository also keeps it in its root config), `[submit]`, `[settle]`, `[profiles]` |
 | The local file (ignored) | any key, `[submit]` and `[settle]` included; typically a checkout or bundle private to one machine |
-| A mounted bundle's own `okfit.toml` | `[bundle]` (`path = "."`, `profile`, `non_concepts`, `access`), `[lint]`, `[markdown]`, `[overrides]`, `[types]`, `[tags]`, `[actors]`, `[lifecycle]`, `[concepts]`, `[references]` |
+| A mounted bundle's own `okfit.toml` | `[bundle]` (`path = "."`, `profile`, `non_concepts`, `access`, `style`), `[lint]`, `[markdown]`, `[styles]`, `[overrides]`, `[types]`, `[tags]`, `[actors]`, `[lifecycle]`, `[concepts]`, `[references]` |
 | A knowledge repository's root `okfit.toml` | `[bundle_set]`, `[contribute]` |
 
 `bundles`, `checkouts`, `repo`, `submit`, `settle` and `profiles` in a mounted bundle's own config, and
 `bundle_set` and `contribute` outside a knowledge repository's root config, are
-ignored, as are `[markdown] files` and `exclude` in any config but the project's own and its local file, with `config-misplaced-key` ([which config
+ignored, as are `[markdown] files`, `exclude` and `custom_rules` in any config but the project's own and its local file, with `config-misplaced-key` ([which config
 governs](../decisions/config-authority.md)). The default `bundle.path` of `okf`
 applies only when the config declares no `[bundles]`, no `[checkouts]` and no
 `[bundle_set]`, so a knowledge repository's root config has no bundle of its own.
@@ -219,7 +219,7 @@ The keys of one section:
 | `allow_empty` | `false` | Whether a present section may hold nothing. |
 | `contains` | `[]` | Kinds of block it must hold: `ordered_list`, `unordered_list`, `list` (either kind), `table`, `code_fence`. |
 | `min_links` | `0` | How many links it must hold. |
-| `min_words` | none | How many words it must hold, at least 1. Nothing checks it yet. |
+| `min_words` | none | How many words it must hold, at least 1: those of its paragraphs and list items, subsections included, with a code span as one word. Headings, tables, code blocks, blockquotes and images hold none. An empty section is `allow_empty`'s to judge. |
 | `role` | none | `"procedure"` or `"explanation"`: data for later style rules. Nothing checks it. |
 
 A type with no scaffold body of its own takes one from its shape: `okfit new`
@@ -243,6 +243,37 @@ A misspelt key of a shape table or of a section is ignored and reported as
 from whichever config file holds it; a misspelt table is named once, without what
 is under it. A profile manifest may carry a `shape` too, and there an unknown key
 refuses the manifest.
+
+## `[styles.<name>]` and `[bundle] style`
+
+A writing style is how a bundle's prose is to be written, as data. A config or a profile's manifest declares it as `[styles.<name>]`, and it does nothing until a bundle's config selects it with `[bundle] style = "<name>"`. Core ships no style. The software-project profile declares one, `plain`, and selects none; its manifest cannot, since a profile sets nothing in `[bundle]` but `non_concepts`.
+
+```toml
+[bundle]
+path = "okf"
+style = "plain"
+
+[styles.plain.rules.sentence-length]
+max_words = 30
+
+[styles.plain.rules.avoid.phrases]
+simply = false
+utilise = { use = "use" }
+```
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `description` | none | Whom the style is for and what it asks. |
+| `rules.sentence-length.max_words` | none | The most words a sentence may hold, at least 1. Without it sentences are not measured. |
+| `rules.sentence-length.level` | `"info"` | The severity of `style-sentence-length` under this style, `"info"` or `"warn"`. |
+| `rules.avoid.phrases` | none | A table of phrases. `{ use = "to" }` says what to write in place of one, `{ use = "" }` says to leave it out, and `false` switches off a phrase another layer lists. |
+| `rules.avoid.level` | `"warn"` | The severity of `style-avoid` under this style, `"info"` or `"warn"`. |
+
+A name is lower-case letters, digits and hyphens, starting with a letter; `none` is reserved, because `[bundle] style = "none"` selects no style. Layers merge key by key and phrase by phrase, so a project can add one phrase to a profile's style or switch one off. A phrase must hold a letter or a digit, and neither a phrase nor its `use` may hold a control or invisible character. A misspelt key of a style is `config-unknown-key` with its dotted path, and so is a `[bundle] style` that names no declared style, which then selects nothing.
+
+The selected style gives its two codes their level, for a rule that has something to check, above the profile's `[lint]` and below the project's `[lint]` and the overrides ([severity layers](../modules/engine.md#severity-layers)). A mounted bundle's style is the one its own config selects. It is never the consumer's, and it changes no other bundle.
+
+`okfit context` prints the selected style and what it asks for, one line per rule and per phrase.
 
 ## `[overrides.<id>]`
 
@@ -334,6 +365,28 @@ A rule's settings at a file are this table, then the `markdown.rules` table of e
 order of the ids. Each merges over the one before it key by key, and a list replaces the whole list. So an override
 that sets one key of a rule leaves the rule's other settings as they were.
 
+## `[markdown.custom_rules.<id>]`
+
+A module of the project's own markdown rules.
+
+```toml
+[markdown.custom_rules.house]
+module = "lint/house.mjs"
+files = ["docs/**/*.md"]
+
+[lint.markdown]
+no_todo = "warn"
+```
+
+- `module` is a path relative to the project root, inside it, to an ES module (`.js`, `.mjs`, `.ts` or `.mts`). It exports one or more rules, each an export or in an exported array: a `LintRule` of `@effected/markdown-lint`, or a plain object with its `names`, `description`, `tags` and `check`.
+- `files` is a list of globs, relative to the project root, of the files its rules judge. Both keys are required. An id is lower case letters, digits and hyphens.
+- A finding has the code `markdown/<alias>`, where the alias is the rule's first name that a code can spell. Levels, `[markdown.rules.<alias>]`, overrides and suppression comments work on it as on a built-in rule. A rule is `off` until `[lint.markdown]` names it or sets `default`, and while no level can switch on a rule that is not built in, no module is read.
+- The rules judge the project's own bundle and the files of [`[markdown] files`](#markdown-files-and-exclude), not a mounted bundle. Only the project's own config and its local file may name a module; a profile may not.
+- A name that a built-in rule has, or a rule of another module, refuses the whole module. The modules are read in the order of their ids, so the first one keeps the name.
+- The module is repository code. It runs only when [profile code may](../decisions/profile-code-trust.md): `[profiles] allow_code = true`, [a grant of the user](../decisions/profile-code-grants.md) that covers its path and digest, and `trusted = true` on a declared checkout that holds it. Otherwise it is never imported.
+- A rule that throws gives one `markdown/<alias>` finding on that file, and every other rule goes on. A rule that never returns cannot be stopped, because a rule is a plain function.
+- A fix a rule offers is a suggestion. `okfit lint --fix` does not write it.
+
 ## Defaults
 
 The `DEFAULTS` literal has no `okf_version`: the key is the version `okfit
@@ -366,7 +419,7 @@ A config that fails decode is reported as `malformed config <path>: <key>:
 
 ## Lint severities
 
-The sixty-seven default lint codes (the twenty-eight below, the ten that OKF v0.3 support added, listed after them, `non_concept_unlisted`, the three described after it, `scaffold_invalid`, `override_unmatched`, `path_hidden_character`, the three about a profile, the seven `shape_*` codes, `hard_wrapped_paragraph`, the two about suppression comments, `secret_detected` and the eight bundle-set codes, all in this section): `broken_links`, `missing_index`,
+The seventy-one default lint codes (the twenty-eight below, the ten that OKF v0.3 support added, listed after them, `non_concept_unlisted`, the three described after it, `scaffold_invalid`, `override_unmatched`, `path_hidden_character`, the three about a profile, the two about a module of markdown rules, the seven `shape_*` codes, the two `style_*` codes, `hard_wrapped_paragraph`, the two about suppression comments, `secret_detected` and the eight bundle-set codes, all in this section): `broken_links`, `missing_index`,
 `footnote_source_unknown`, `footnote_undefined`, `log_frontmatter`, `config_unknown_key`,
 `walk_unreadable` (a directory could not be read while walking, or a `.md` path is not a regular file: a FIFO, a socket or a device, itself or through a link that stays inside the bundle, which okfit never opens), `read_changed` (a file was replaced while it was being read, so it is left out of that load: try again; output derived from the changed file is held back), `generated_at_drift`, `source_resource_missing`, `generated_missing`,
 `surface_unmatched`, `verified_before_change` and `verified_drift` default `warn`;
@@ -382,6 +435,7 @@ The ten codes added for OKF v0.3 default `warn`, except `resource_outside_projec
 `override_unmatched` (default `warn`, bundle-level, never a profile's to default) reports each glob of an [override's](#overridesid) `files` that matches no file of the bundle, and an override with neither `files` nor `kinds`; the finding is about no file. Each glob is judged alone, a `!` entry is not judged, and an `index.md` that a directory owes counts as a file, since `missing_index` reports at its path. An override whose `files` are the profile's is not judged, since the project did not write those globs: it stays so when the project adds `kinds` or `lint` to that id, or repeats the profile's `files` exactly.
 `path_hidden_character` (default `warn`, bundle-level, never a profile's to default) reports a file or a directory of the bundle whose name holds a character a reader cannot see, so it can look the same as another name. What counts is the rule `okfit new` holds a file name to: control characters, zero-width characters, direction marks and overrides, joiners, variation selectors, tag characters and private-use characters. It is stricter than `markdown/no-invisible-characters`, so an emoji joined from several is reported in a name and not in a text. An accent is no hidden character, composed or decomposed, and neither is any other script. A directory is reported once, not again for each file in it. The message shows the character as a marker (`<U+200B>`), and the finding is about no file, because a finding's `file` would carry the character raw; so an override by `files` does not reach it. A run over named files reports it when the path of one of them holds the name. The names are those of the files okfit walks: a directory with no file in it is not reported.
 `profile_code_skipped` (default `info`, never a profile's to default) is the finding on the config file that names a profile whose manifest loaded and whose code did not run, because `[profiles] allow_code` is not `true` in the project's config, the user has not granted the repository (or the profile changed since they did), the bundle's checkout is not `trusted` (or the bundle lies in a repository of its own that no trusted checkout holds), a file the code comes from is owned by another user, or the host is in restricted mode: it says why and how many declared checks do not run, and `okfit context` lists each of them as `profile-code-disallowed` or `checkout-untrusted`. See [who may run profile code](../decisions/profile-code-trust.md) and [the grant](../decisions/profile-code-grants.md).
+`markdown_rules_skipped` (default `info`, never a profile's to default) is the finding on the config file that names a [module of markdown rules](#markdowncustom_rulesid) whose code was held, with the same reasons as `profile_code_skipped`: the module was not imported. `markdown_rules_unloadable` (default `error`, never a profile's to default) says that one did not load, was refused for what it exports, or changed while it was loading. When rules of the module had loaded before in the same process, as in an editor, those stay in force and the finding says so.
 `profile_unloadable` and `profile_contract_unsupported` (both default `error`, never a profile's to default) are findings on the config file that names a profile by table: `[bundle.profile]` with exactly one of `path` (a directory holding `okfit-profile.toml`, or the manifest itself, relative to the project root, resolving inside the project) or `package` (an npm package among the project's own dependencies whose `package.json` names the manifest in `okfit.profile`). Only a project's config (the project file, its local overlay, or `--config`) can name a profile this way; the same table in a user-level config is `profile_unloadable`. `path` names a directory that holds `okfit-profile.toml`, or a file with exactly that name, and a manifest or `package.json` that does not parse is reported by position, never by content. A profile that is not found, resolves or links outside the repository, is over its size bound, does not decode, or whose code module fails to load or returns something unreadable is `profile_unloadable`, and so is one whose code module changed while it was loading (its manifest stays in force, code from the module has already run, and none of its checks does); one written for a contract this okfit does not support is `profile_contract_unsupported`, naming both. Either way the bundle validates against the defaults. The string form (`profile = "software-project"`, `"none"`) is unchanged, and an unknown name still only warns on stderr. A key of `[bundle.profile]` other than `path` and `package` is `config-unknown-key` naming `bundle.profile.<key>`. The schema label stays `1.0`; the published schema changed under the contract rule (`bundle.profile` became a union of a name and a table), allowed with `--allow=contract`. See [A profile resolves from a path or a package](../decisions/profile-resolution.md).
 
 A code of the `markdown` family (`markdown/<alias>`) is set in `[lint.markdown]`, by its name with each hyphen written as
@@ -436,9 +490,11 @@ one was found, if any. `shape_section_order` (`info`): a section sits out of the
 `shape_section_content` (`warn`): a section is empty, or lacks a kind of block or the number of links its shape asks.
 `shape_section_unexpected` (`info`): a section the shape does not declare, under `extra_sections = "forbid"`.
 `shape_section_duplicate` (`warn`): a second heading of a declared section. `shape_lead_missing` (`warn`): no text under the
-title where `lead = "required"`. `shape_section_words` (`warn`) is planned: the key is accepted and nothing raises the code yet.
+title where `lead = "required"`. `shape_section_words` (`warn`): a section holds fewer words than its `min_words`.
 A missing section or lead is reported at the title's heading and the others at the heading they are about. Drafts are
 checked like any other concept.
+
+`style_avoid` and `style_sentence_length` (both default `off`, a profile may set them) judge the prose of a concept by the [style its bundle selects](#stylesname-and-bundle-style), which turns them on; a key set here changes their level, and with no style selected it reports nothing. Both read paragraphs, list items and, for the phrases, headings. Tables, blockquotes, footnote definitions, images and code blocks are not judged, and neither is any file that is no concept. `style_avoid` finds a phrase as whole words in any letter case, over markup and line endings but never in a code span. `style_sentence_length` counts a code span, a path and a hyphenated compound as one word each. A sentence does not end at an abbreviation (`e.g.`, `Dr.`), an initial, a version, a decimal or a file name. Neither code has a fix.
 
 `suppression_unused` and `suppression_invalid` (both default `warn`, never a profile's to default) are about
 [okfit's suppression comments](../decisions/suppressions.md). The first reports a code a comment names that suppressed
@@ -534,8 +590,7 @@ word is quoted in its path (`lint."a.b"`). A misspelt key of a
 `config-unknown-key` also reports, in `[lint]` and in each override's `lint`, what is well formed and sets nothing: a
 `[lint.<namespace>]` table that is neither `[lint.markdown]` nor the bundle's profile's (any such table, when no profile is
 loaded), a key of the profile's table that none of its codes spells (`default` among them), and a key of `[lint.markdown]`
-that no rule's name could be spelt as. Okfit has no list of the markdown rules yet, so a well-formed key there that names
-no rule is not reported.
+that no rule's name could be spelt as. A well-formed key there that names no rule is not reported: a module of the project's own rules may have it.
 
 A config with no bundle of its own (one that only mounts bundles) is checked too: its unknown keys are findings of the
 bundle set, on the file that holds each, the project file or the local one.

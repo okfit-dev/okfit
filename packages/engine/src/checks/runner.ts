@@ -40,6 +40,7 @@ import type { BundleInputs } from "../engine/events.js";
 import { identical } from "../engine/same.js";
 import { fileOfKey, memberKey, rootOfKey } from "../facts/keys.js";
 import { scrubText, scrubbedFailureText } from "../failureText.js";
+import { missesRules, ruleChecksOf, rulesInForce, sameRules } from "../profiles/ruleModule.js";
 import { plainLine } from "../render/plainLine.js";
 import type { Secrets, SecretsStatus } from "../secrets/scanner.js";
 import type { RevalidateTier } from "../session/tier.js";
@@ -385,7 +386,7 @@ const refusalOf = (cause: Cause.Cause<unknown>): RepositoryConfigRefusedError | 
 /**
  * Builds the runner over one fact graph. A check's `reads` keys resolve by identity to the documents' facts
  * (`Facts.Document` to the document's parse, `Facts.Outline` and `Facts.OutlineShape` to its heading outline and that
- * outline's shape, `Facts.Markdown` to the text and parse of any Markdown file, concept or not,
+ * outline's shape, `Facts.Prose` to its prose, `Facts.Markdown` to the text and parse of any Markdown file, concept or not,
  * `Facts.MarkdownSettings` to the settings of the markdown rules at the document, `Facts.LinkTargets` to
  * the bundle's link targets, `Facts.Bundle` to the assembled bundle, `Facts.Layout`, `Facts.DeclaredVersion` and
  * `Facts.Walk` to its projections,
@@ -418,7 +419,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 	// What one document's cited references resolve against, one member per root and set of cited names: it reads the root's
 	// context and keeps only the roots of those names, so a change to any other reference leaves it, and every check that
 	// read it, where it was. Its members read nothing but the context, so releasing the root's context releases them.
-	// A member lives until the root is unpinned, one per distinct set of well-shaped names (declared or not) a document of
+	// A member lives until the root is released, one per distinct set of well-shaped names (declared or not) a document of
 	// the root has cited. That grows only when a `full` event sees text that cites a new set, which is a handful in practice:
 	// `untracked` never runs on an edit event and the language server switches it off, so keystrokes add none.
 	const cited = facts.family<ReadonlyMap<string, ReferenceRoot>>(
@@ -466,6 +467,13 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			},
 		],
 		[
+			Facts.Prose,
+			(root, file) => {
+				if (file === undefined) throw new Error("Facts.Prose is read for a document-scope run");
+				return documents.prose(root, file);
+			},
+		],
+		[
 			Facts.Markdown,
 			(root, file) => {
 				if (file === undefined) throw new Error("Facts.Markdown is read for a document-scope run");
@@ -498,6 +506,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		[Facts.Now, () => clock],
 		[Facts.TypeRules, (root) => configFacts.typeRules(root)],
 		[Facts.Shapes, (root) => configFacts.shapes(root)],
+		[Facts.Style, (root) => configFacts.style(root)],
 		[Facts.Tags, (root) => configFacts.tags(root)],
 		[Facts.Scaffolds, (root) => configFacts.scaffolds(root)],
 		[Facts.Actors, (root) => configFacts.actors(root)],
@@ -576,9 +585,35 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 	const builtinChecks: ReadonlySet<AnyCheck> = new Set(env.checks);
 	/** One registry per list of profile checks (a profile's list is a constant), validated when it is first seen. */
 	const registries = new WeakMap<ReadonlyArray<AnyCheck>, RootChecks>();
+	/** The registry of each root whose project has markdown rules of its own, for the modules and the profile it was made from. */
+	const withRules = new Map<
+		string,
+		{
+			readonly own: ReadonlyArray<AnyCheck>;
+			readonly modules: BundleInputs["ruleModules"];
+			readonly prefix: string;
+			readonly made: RootChecks;
+		}
+	>();
 	const checksOf = (root: string): RootChecks => {
 		const inputs = facts.current(env.inputsOf(root));
 		const own = Option.isSome(inputs) ? profileChecksOf(inputs.value.profile) : [];
+		if (Option.isSome(inputs) && rulesInForce(inputs.value.ruleModules).length > 0) {
+			const { projectRoot, ruleModules: modules } = inputs.value;
+			const prefix = prefixOf(projectRoot, root);
+			const held = withRules.get(root);
+			// A check is what a stored result is kept under, so one whose rules are the same stays the same.
+			if (held?.own === own && held.prefix === prefix && sameRules(held.modules, modules)) return held.made;
+			const all = [
+				...env.checks,
+				...withoutDisabled([...own, ...ruleChecksOf(modules, projectRoot, prefix)], env.disabledChecks),
+			];
+			validateRegistry(all);
+			const made = rootChecks(all);
+			withRules.set(root, { own, modules, prefix, made });
+			return made;
+		}
+		withRules.delete(root);
 		if (own.length === 0) return builtin;
 		const held = registries.get(own);
 		if (held !== undefined) return held;
@@ -1558,6 +1593,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		const codes = new Set<string>([
 			...LintCode.literals,
 			...CoreChecks.markdown.codes,
+			...rulesInForce(inputs?.ruleModules).flatMap(({ rules }) => rules.map(({ code }) => code)),
 			...(manifest === undefined
 				? []
 				: Object.keys(manifest.codes ?? {}).map((local) => Profile.qualify(manifest.profile.name, local))),
@@ -1580,6 +1616,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 				return !moved(file, code) && rc.all.every((check) => !check.codes.includes(code) || isJudged(check));
 			},
 			profileMissing: manifest === undefined && named !== undefined && named !== "none",
+			rulesMissing: missesRules(inputs?.ruleModules),
 		});
 	};
 
@@ -1646,6 +1683,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			[Facts.Document, over.parsed],
 			[Facts.Outline, over.outline],
 			[Facts.OutlineShape, over.outline?.shape],
+			[Facts.Prose, over.prose],
 			[Facts.Markdown, over.markdown],
 			[Facts.Suppressions, over.suppressions],
 			[Facts.SupersededByTarget, over.supersededBy],
@@ -1789,6 +1827,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			outsideHeld?.release(root);
 			env.secrets?.release(root);
 			references.remove(root);
+			withRules.delete(root);
 			for (const check of registry)
 				for (const code of configurableCodesOf(check)) severities.remove(severityKey(root, code));
 		},

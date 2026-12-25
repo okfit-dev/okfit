@@ -99,7 +99,7 @@ export const ShapeSection = Schema.Struct({
 		Schema.Int.annotate({
 			title: "Minimum words",
 			description:
-				"How many words the section must hold. Declared now; nothing checks it until the prose view of the kit lands.",
+				"How many words the section must hold, itself or in its subsections: the words of its paragraphs and list items, a code span counted as one. Headings, tables, code blocks, blockquotes and images hold none. A section with nothing in it is `allow_empty`'s to judge.",
 		}).check(Schema.isGreaterThanOrEqualTo(1)),
 	),
 	role: Schema.optionalKey(
@@ -429,6 +429,19 @@ export type ShapeFinding =
 			readonly range?: MarkdownRange;
 	  };
 
+/**
+ * A section a document has and its shape declares: what selects the text a rule about one section reads, by its
+ * `declared.role` or `declared.minWords` and its `section.bodyRange`.
+ *
+ * @public
+ */
+export interface PresentSection {
+	readonly declared: ResolvedShapeSection;
+	readonly section: OutlineSection;
+	/** Whether it and its subsections hold nothing, as `allow_empty` judges it. */
+	readonly empty: boolean;
+}
+
 /** The depth-2 sections of a body in document order, wherever they sit in the tree (S4). */
 const bodySections = (outline: MarkdownOutline): ReadonlyArray<OutlineSection> => {
 	const found: Array<OutlineSection> = [];
@@ -696,6 +709,14 @@ export interface ShapeFixRefusal {
 	readonly message: string;
 }
 
+const present = (shape: ResolvedShape, outline: MarkdownOutline): ReadonlyArray<PresentSection> =>
+	[...claimSections(shape, outline).first.values()].map(({ section, declared }) => ({
+		section,
+		// `first` holds claimed sections alone.
+		declared: declared as ResolvedShapeSection,
+		empty: subtreeHeld(section).empty,
+	}));
+
 const insertion = (
 	shape: ResolvedShape,
 	outline: MarkdownOutline,
@@ -767,6 +788,8 @@ export const Shape: {
 	 * flagged (a swap of two sections flags the second).
 	 */
 	readonly compare: (shape: ResolvedShape, outline: MarkdownOutline) => ReadonlyArray<ShapeFinding>;
+	/** The declared sections the body has, in document order: of a duplicated one the first, as `compare` counts them. */
+	readonly present: (shape: ResolvedShape, outline: MarkdownOutline) => ReadonlyArray<PresentSection>;
 	/** The text the `shape` check reports for a finding of `shape`: what a diagnostic of it says, word for word. */
 	readonly message: (shape: ResolvedShape, finding: ShapeFinding) => string;
 	/**
@@ -795,6 +818,7 @@ export const Shape: {
 	ContentKind: ShapeContentKind,
 	resolve,
 	compare,
+	present,
 	message: (shape, finding) => messageOf(shape.type, finding),
 	insertion,
 	fix,

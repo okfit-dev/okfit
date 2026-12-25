@@ -43,6 +43,17 @@
 * Updated A PreToolUse guard denies agent writes into a read-only checkout, from a bundled Node script that caches the CLI's answer
 * Updated Access is read or read-write, and okfit's own writers refuse a read-only bundle
 * Updated Agent plugin hooks contract
+* Updated The software-project profile ships ten document shapes with their lints off
+* Updated Profiles
+* Updated The MCP server is Effect-native and lists the stateless 2026-07-28 adapter first
+* Updated The MCP server serves the bundle set one bundle per call, chosen by a bundle input
+* Updated The MCP server writes through one tool per kind of change, and only changes okfit can work out by itself
+* Updated A profile is a manifest plus an optional module that gets okfit's runtime as an argument
+* Updated Repository resources are classified by where they resolve
+* Updated Telemetry export at the three entry points
+* Updated A missing mount is not mounted, never an error, and a set with no bundle of its own has no bundle to serve
+* Updated Migration to a newer OKF version is a report on validate, with two safe fixes
+* Updated okfit bundles submit carries a checkout's edits to its knowledge repository by the flow it declares, one pull request in flight per checkout
 
 ## 2026-12-23
 

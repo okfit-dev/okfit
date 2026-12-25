@@ -5,14 +5,14 @@ import { Diagnostic, DiagnosticFix } from "@okfit/core";
 import type { ConceptSignal } from "@okfit/profiles";
 import { Effect, FileSystem, Option, PlatformError } from "effect";
 import type { Engine } from "../../src/engine/Engine.js";
-import { make as makePinned } from "../../src/engine/Engine.js";
+import { makeGivenEngine } from "../../src/engine/Engine.js";
 import type { ApplyFixesOptions } from "../../src/fixes/apply.js";
 import { applyFixes } from "../../src/fixes/apply.js";
 import { SHAPE_CONFIG_TYPES, SHAPE_DOCUMENTS } from "../fixtures/shapes.js";
 import { ROOT, moduleConcept } from "../utils/bundle.js";
 import { NOW, NO_GIT_CHECKS, committing, enginePlatform, eventOf } from "../utils/engine.js";
 import { entryOf } from "../utils/entry.js";
-import { exact, pinnedWith } from "../utils/fixes.js";
+import { exact, givenWith } from "../utils/fixes.js";
 
 // `applyFixes`: the plan over a real engine, and the guarded writes of it.
 
@@ -33,8 +33,8 @@ const applying = (
 	wrap: (engine: Engine) => Engine = (engine) => engine,
 ) =>
 	Effect.gen(function* () {
-		const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
-		yield* committing(engine, [pinnedWith(config)]);
+		const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS });
+		yield* committing(engine, [givenWith(config)]);
 		yield* engine.dispatch(eventOf([], { validate: [ROOT] }));
 		return yield* applyFixes({
 			engine: wrap(engine),
@@ -242,10 +242,46 @@ describe("applyFixes", () => {
 		}).pipe(on({ [`${ROOT}/a.md`]: BAD, [`${ROOT}/b.md`]: BAD, [`${ROOT}/c.md`]: BAD })),
 	);
 
+	it.effect("a fix that would change what a concept attests is refused, whichever check gave it", () => {
+		const attested = BAD.replace(
+			"title: A\n",
+			"title: A\nverified:\n  - by: human:ann\n    at: 2026-03-01T00:00:00Z\n",
+		);
+		const rewriting = (from: string, to: string) => (engine: Engine) => ({
+			...engine,
+			fixes: (root: string) =>
+				Effect.map(engine.fixes(root), (found) =>
+					found.map((one) => {
+						const [first] = one.diagnostics;
+						const offset = one.text.indexOf(from);
+						if (first?.fix === undefined || offset < 0) return { ...one, diagnostics: [] };
+						const edits = [{ offset, length: from.length, content: to }];
+						const fix = DiagnosticFix.make({ title: "Rewrite", safe: true, edits });
+						return { ...one, diagnostics: [Diagnostic.make({ ...first, code: "acme/x", fix })] };
+					}),
+				),
+		});
+		return Effect.gen(function* () {
+			const done = yield* applying({}, LINT, rewriting("human:ann", "human:bob"));
+			assert.deepStrictEqual(done.edits, []);
+			assert.deepStrictEqual(done.refused, [
+				{
+					file: "a.md",
+					codes: ["acme/x"],
+					reason:
+						"a.md has a fix that changes verified, generated or a recorded digest, so it is not written; fix it by hand",
+				},
+			]);
+			assert.strictEqual(yield* exact("a.md"), attested);
+			// Another key of the frontmatter is the check's to fix.
+			assert.lengthOf((yield* applying({ dryRun: true }, LINT, rewriting("title: A", "title: B"))).edits, 1);
+		}).pipe(on({ [`${ROOT}/a.md`]: attested }));
+	});
+
 	it.effect("closes the documents it opened, so the next validation reads the disk", () =>
 		Effect.gen(function* () {
-			const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS });
-			yield* committing(engine, [pinnedWith(LINT)]);
+			const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS });
+			yield* committing(engine, [givenWith(LINT)]);
 			yield* engine.dispatch(eventOf([], { validate: [ROOT] }));
 			const options = { engine, entry: entryOf(ROOT, "read-write"), now: NOW, tier: "full" } as const;
 			yield* applyFixes({ ...options, dryRun: true });

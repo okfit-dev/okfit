@@ -1,0 +1,128 @@
+{
+	"schema": 1,
+	"engine_version": "0.0.0",
+	"okf_version": null,
+	"root": "<root>",
+	"profile": null,
+	"bundles": [
+		{
+			"name": "okf",
+			"path": "okf",
+			"access": "read-write",
+			"state": "present",
+			"declared_in": "project",
+			"concepts": 2,
+			"okf_version": "0.3",
+			"profile": "software-project",
+			"secrets": {
+				"checked": false,
+				"reason": "the Betterleaks SDK is not installed",
+				"config_path": null
+			}
+		},
+		{
+			"name": "aa",
+			"path": "aa",
+			"access": "read-write",
+			"state": "present",
+			"declared_in": "project",
+			"concepts": 1,
+			"okf_version": null,
+			"profile": null,
+			"secrets": {
+				"checked": false,
+				"reason": "the Betterleaks SDK is not installed",
+				"config_path": null
+			}
+		},
+		{
+			"name": "bb",
+			"path": "bb",
+			"access": "read-write",
+			"state": "present",
+			"declared_in": "project",
+			"concepts": 1,
+			"okf_version": null,
+			"profile": null,
+			"secrets": {
+				"checked": false,
+				"reason": "the Betterleaks SDK is not installed",
+				"config_path": null
+			}
+		}
+	],
+	"config_sources": [
+		{
+			"path": "<root>/okfit.toml",
+			"tier": "project"
+		}
+	],
+	"exit_code": 0,
+	"summary": {
+		"conformance_errors": 0,
+		"lint_errors": 0,
+		"lint_warnings": 2,
+		"lint_info": 2,
+		"profile_errors": 0,
+		"migration_findings": 0,
+		"concepts": 4
+	},
+	"diagnostics": [
+		{
+			"source": "core.lint",
+			"file": "a.md",
+			"code": "style-avoid",
+			"severity": "info",
+			"message": "\"ends\": write \"stops\"",
+			"range": {
+				"offset": 295,
+				"length": 4,
+				"line": 9,
+				"character": 219
+			},
+			"bundle": "bb"
+		},
+		{
+			"source": "core.lint",
+			"file": "a.md",
+			"code": "style-sentence-length",
+			"severity": "info",
+			"message": "Sentence has 50 words; the limit is 40",
+			"range": {
+				"offset": 80,
+				"length": 224,
+				"line": 9,
+				"character": 0
+			},
+			"bundle": "okf"
+		},
+		{
+			"source": "core.lint",
+			"file": "a.md",
+			"code": "style-avoid",
+			"severity": "warning",
+			"message": "\"in order to\": write \"to\"",
+			"range": {
+				"offset": 312,
+				"length": 11,
+				"line": 9,
+				"character": 232
+			},
+			"bundle": "okf"
+		},
+		{
+			"source": "core.lint",
+			"file": "a.md",
+			"code": "shape-section-words",
+			"severity": "warning",
+			"message": "Section \"Why\" holds 2 words; its shape asks for at least 5",
+			"range": {
+				"offset": 351,
+				"length": 6,
+				"line": 12,
+				"character": 0
+			},
+			"bundle": "okf"
+		}
+	]
+}

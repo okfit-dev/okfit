@@ -28,6 +28,8 @@ const CALLS: ReadonlyArray<readonly [string, Record<string, unknown>]> = [
 	["lint_text", { bundle: "infra", path: "decisions/shared.md", text: "# T\n\nText. \n" }],
 	["apply_migration_fixes", { bundle: "infra", target: "0.3", dry_run: true }],
 	["apply_migration_fixes", { bundle: "infra", target: "0.3" }],
+	["apply_lint_fixes", { bundle: "infra", dry_run: true }],
+	["apply_lint_fixes", { bundle: "infra" }],
 ];
 
 describe("no tool changes a read-only mounted bundle", () => {

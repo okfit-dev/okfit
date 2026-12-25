@@ -44,11 +44,11 @@ sources:
     title: The engine foundation epic.
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T03:27:45Z
+  at: 2026-12-24T19:44:31Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 9e8191f23a857629
+    body: 4539d6cb990287e3
   verified:
     by: human:spencer
     at: 2026-12-24T16:11:06Z
@@ -266,7 +266,7 @@ the walk) and facts over them.
   unrelated new file reruns nothing else; a bundle that declares no reference holds no reference context, so another
   bundle's edit leaves its `references` check alone. A project root of `""` (`EngineFacts.ProjectRoot`) is a bundle with no
   project: it is never resolved to the working directory, the `resources`, `surfaces` and `untracked` checks report
-  nothing for it, and the engine logs a warning once for each root pinned so.
+  nothing for it, and the engine logs a warning once for each such root.
 - **Two checks of one code get distinct ids.** An id is the check's own name
   and equals its code only when it emits one. `generated-at-drift` is two
   checks, `generated-at-drift-body` (tier 1, per document, memoized) and
@@ -359,7 +359,8 @@ the walk) and facts over them.
   The statuses are one list (`CheckStatusName`): `implemented`, `planned`,
   `unavailable`, `disabled-by-config` when every code is `off` in every file,
   `disabled-by-front-end`, and `profile-code-disallowed` and `checkout-untrusted`
-  for a check whose profile code was withheld. An `unavailable` check cannot run
+  for a check whose profile code was withheld, and `rule-code-disallowed` and
+  `rule-code-untrusted` for a module of the project's own markdown rules. An `unavailable` check cannot run
   and must say why: `Check.make` refuses a reason with no visible text, and the
   entry carries it as `reason`, one plain line, which no other status has. A
   check a front end switched off has a marker of its own, which a check cannot

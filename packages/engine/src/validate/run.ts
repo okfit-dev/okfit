@@ -3,7 +3,8 @@ import type { ConceptSignal } from "@okfit/profiles";
 import type { DateTime } from "effect";
 import { Context, Effect, Option, Path } from "effect";
 import type { EngineServices } from "../engine/Engine.js";
-import { make } from "../engine/Engine.js";
+import { makeGivenEngine } from "../engine/Engine.js";
+import { singleBundleFolder } from "../engine/given.js";
 import type { MigrationFinding } from "../migrate/findings.js";
 import type { LoadedProfile } from "../profiles/load.js";
 import type { RevalidateError, RevalidateTier } from "../session/tier.js";
@@ -14,15 +15,14 @@ import type { ReferenceContext } from "./references.js";
  * exactly once and provides it with `Effect.provideService(Now, value)`
  * around the whole command tree; `commands/validate.ts` and
  * `commands/init.ts` each read it with `const now = yield* Now;` before
- * building {@link RunOptions} or a scaffold's `today`. Not re-exported from
- * `index.ts`: like `internal/exit.ts` and `internal/tty.ts`, it means
- * nothing outside a spawned process (K-49). `Context.Tag` does not exist on
+ * building {@link RunOptions} or a scaffold's `today`. Public, because the
+ * CLI's published signatures name it. `Context.Tag` does not exist on
  * the Effect v4 line; the v4 shape is
  * `Context.Service<Self, Shape>()(id)`, the same form core and profiles use
  * for their own services (`PROFILES/GitHistory.ts:140`) — source wins over
  * the contract's literal snippet here (K-62).
  *
- * @internal
+ * @public
  */
 export class Now extends Context.Service<Now, DateTime.Utc>()("@okfit/engine/Now") {}
 
@@ -110,34 +110,32 @@ export const run = (options: RunOptions): Effect.Effect<RunResult, RevalidateErr
 	Effect.scoped(
 		Effect.gen(function* () {
 			const path = yield* Path.Path;
-			const engine = yield* make(
+			const engine = yield* makeGivenEngine(
 				options.disabledChecks === undefined ? {} : { disabledChecks: options.disabledChecks },
 			);
 			const root = path.resolve(options.root);
+			const folder = singleBundleFolder({
+				root,
+				// A project root of nothing stays nothing: resolved, it would be the working directory, and every cited file would
+				// be judged against wherever the process happens to run.
+				projectRoot: options.projectRoot === "" ? "" : path.resolve(options.projectRoot),
+				config: options.config,
+				profile: options.profile,
+				configPath: options.configPath,
+				name: options.bundleName,
+				references: options.references,
+			});
 			const outcome = yield* engine.dispatch({
-				changes: [
-					{
-						_tag: "BundlePinned",
-						inputs: {
-							root,
-							projectRoot: options.projectRoot,
-							config: options.config,
-							profile: options.profile,
-							configPath: options.configPath,
-							name: options.bundleName,
-						},
-					},
-				],
+				changes: [{ _tag: "FolderAdded", folder }],
 				now: options.now,
 				tier: options.tier ?? "full",
 				validate: [root],
-				...(options.references === undefined ? {} : { references: new Map([[root, options.references]]) }),
 				...(options.target === undefined ? {} : { target: options.target }),
 			});
 			const validated = outcome.bundles.get(root);
 			if (validated?._tag === "Failed") return yield* Effect.fail(validated.error);
 			const result = Option.getOrUndefined(yield* engine.result(root));
-			// A pinned bundle is never refused, and a step that did not fail published its result.
+			// A bundle in no declared checkout is never refused, and a step that did not fail published its result.
 			if (result === undefined) return yield* Effect.die(new Error("the engine gave no run for the bundle"));
 			return result;
 		}),

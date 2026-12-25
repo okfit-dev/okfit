@@ -150,7 +150,7 @@ export const makeScanRunner = (env: RunnerEnv): Runner => {
 	// What one document's cited references resolve against, one member per root and set of cited names: it reads the root's
 	// context and keeps only the roots of those names, so a change to any other reference leaves it, and every check that
 	// read it, where it was. Its members read nothing but the context, so releasing the root's context releases them.
-	// A member lives until the root is unpinned, one per distinct set of well-shaped names (declared or not) a document of
+	// A member lives until the root is released, one per distinct set of well-shaped names (declared or not) a document of
 	// the root has cited. That grows only when a `full` event sees text that cites a new set, which is a handful in practice:
 	// `untracked` never runs on an edit event and the language server switches it off, so keystrokes add none.
 	const cited = facts.family<ReadonlyMap<string, ReferenceRoot>>(
@@ -198,6 +198,13 @@ export const makeScanRunner = (env: RunnerEnv): Runner => {
 			},
 		],
 		[
+			Facts.Prose,
+			(root, file) => {
+				if (file === undefined) throw new Error("Facts.Prose is read for a document-scope run");
+				return documents.prose(root, file);
+			},
+		],
+		[
 			Facts.Markdown,
 			(root, file) => {
 				if (file === undefined) throw new Error("Facts.Markdown is read for a document-scope run");
@@ -230,6 +237,7 @@ export const makeScanRunner = (env: RunnerEnv): Runner => {
 		[Facts.Now, () => clock],
 		[Facts.TypeRules, (root) => configFacts.typeRules(root)],
 		[Facts.Shapes, (root) => configFacts.shapes(root)],
+		[Facts.Style, (root) => configFacts.style(root)],
 		[Facts.Scaffolds, (root) => configFacts.scaffolds(root)],
 		[Facts.Actors, (root) => configFacts.actors(root)],
 		[Facts.ConfigFile, (root) => configFacts.configFile(root)],

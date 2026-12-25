@@ -40,6 +40,7 @@ export const configOf = (source: ProfileManifest): OkfitConfig => ({
 	...(source.overrides === undefined ? {} : { overrides: source.overrides }),
 	...(source.types === undefined ? {} : { types: source.types }),
 	...(source.tags === undefined ? {} : { tags: source.tags }),
+	...(source.styles === undefined ? {} : { styles: source.styles }),
 	extensions: {},
 });
 

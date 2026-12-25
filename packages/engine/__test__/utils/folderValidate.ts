@@ -10,7 +10,7 @@ import { OkfVersion } from "@okfit/core";
 import { GitHistory } from "@okfit/profiles";
 import { Effect, Graph, Layer, Option, PlatformError } from "effect";
 import type { BundleSet } from "../../src/config/set.js";
-import type { Engine as PublicEngine, makeForFolders } from "../../src/engine/Engine.js";
+import type { Engine as PublicEngine, makeEngineWith } from "../../src/engine/Engine.js";
 import type { EngineChange, EngineEvent } from "../../src/engine/events.js";
 import type { RevalidateTier } from "../../src/session/tier.js";
 import type { BundleRun, SetRunResult } from "../../src/validate/runSet.js";
@@ -22,7 +22,7 @@ import { TestPlatform } from "./platform.js";
 import { recordedFileSystem } from "./references.js";
 import { gitAnswering } from "./set.js";
 
-type Engine = Effect.Success<ReturnType<typeof makeForFolders>>;
+type Engine = Effect.Success<ReturnType<typeof makeEngineWith>>;
 
 /** {@link foldersPlatform} over `git`: the project's repository answers `o/n`, the name the fixtures' references use. */
 export const platformOver = (git: Layer.Layer<Git> = gitAnswering("o/n")): typeof foldersPlatform =>

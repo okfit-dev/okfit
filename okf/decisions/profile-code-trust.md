@@ -17,11 +17,11 @@ sources:
     title: The per-user grant that a project's own allow_code = true now also needs.
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T03:39:01Z
+  at: 2026-12-24T19:44:31Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 744a799b104853c3
+    body: 73f742b6ce09c399
   verified:
     by: human:spencer
     at: 2026-12-24T16:11:06Z
@@ -168,6 +168,12 @@ the server has resolved holds that code ([how the server decides](../modules/lsp
 - A folder that allows the code still imports the module for its own resolution, so the module's top level and its
   `register` run, although no check from it runs for the shared bundle.
 
+## A module of markdown rules is the same case
+
+`[markdown.custom_rules.<id>]` names a module of the project, and a rule is a program too. It goes through the same switch, the same grant, the same `trusted` of a checkout that holds it and the same ownership check, by one judgement and with the same reasons. The switch and the grants file keep their names. What is reported does not call the module a profile: the findings are `markdown-rules-skipped` and `markdown-rules-unloadable`, and its check is `rule-code-disallowed` or `rule-code-untrusted`. The module may lie anywhere inside the project of the config that names it. A mounted bundle's config cannot name one.
+
+A scanner's config is not code. The project's own Betterleaks config needs no grant, and [a mounted bundle's needs a trusted checkout](secrets-through-betterleaks.md).
+
 ## The default is off
 
 `allow_code` defaults to `false`. Cloning a repository and running okfit in it runs nothing of the
@@ -233,7 +239,7 @@ Profile code is fully trusted code once it runs. These are known limits, not bug
 - The cache key has no scope: the first requester's display text for a loaded profile wins for the
   others that share its manifest, revision and code state.
 - A `.ts` module relies on the runtime's type stripping; on the oldest supported Node the runtime
-  may print an experimental warning. A `package` profile resolved through pnpm's global virtual
-  store lies outside the repository and is refused.
+  may print an experimental warning.
+- **A `package` profile in pnpm's global virtual store is refused, and the refusal says so.** The store lies outside the repository, and where a profile may be read from does not widen for an install setting: a store is shared by every project on the machine. The `profile-unloadable` message names the store and the setting that turns it off, `virtualStoreType: project` in `pnpm-workspace.yaml` (`enableGlobalVirtualStore: false` for an older pnpm, which pnpm 13 no longer reads; [pnpm's settings](https://pnpm.io/settings/node-modules)). The cause is read, not guessed: `node_modules/.modules.yaml` names the virtual store of the install, and the package must lie in it as only the global store lays it out. A package outside the repository for any other reason keeps the plain message.
 - Decode failures of a manifest name its key names (never its values); other failure text is
   position-only.

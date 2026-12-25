@@ -303,3 +303,35 @@ describe("okfit lint: the stale-version warning names the config file (#499)", (
 		}).pipe(Effect.provide(NodeServices.layer)),
 	);
 });
+
+describe("okfit lint: a writing style", () => {
+	const SENTENCE = `Word ${Array.from({ length: 49 }, () => "word").join(" ")}.`;
+	const project = (bundle: string) => ({
+		"okfit.toml": `[bundle]\npath = "okf"\n${bundle}\n`,
+		"okf/index.md": "# Index\n\n* [a](a.md)\n",
+		"okf/a.md": `---\ntype: Reference\ntitle: A\ndescription: A page.\nstatus: draft\nsources:\n  - resource: https://example.com\n---\n\n# A\n\n${SENTENCE} Run it in order to see.\n`,
+	});
+	const styleLines = (bundle: string) =>
+		Effect.gen(function* () {
+			const sandbox = yield* Effect.promise(() => makeSandbox("okfit-lint-style-"));
+			yield* Effect.promise(() => writeSeedInto(sandbox.cwd, project(bundle)));
+			const result = yield* runOkfit(["lint", "--format", "json"], sandbox);
+			const { diagnostics } = JSON.parse(result.stdout) as {
+				readonly diagnostics: ReadonlyArray<{ code: string; severity: string; message: string; file: string }>;
+			};
+			return diagnostics
+				.filter(({ code }) => code.startsWith("style-"))
+				.map(({ file, code, severity, message }) => `${file} ${code} ${severity} ${message}`)
+				.sort();
+		});
+
+	it.effect("a bundle that selects plain gets both findings at their levels; one that selects nothing gets none", () =>
+		Effect.gen(function* () {
+			assert.deepStrictEqual(yield* styleLines('style = "plain"'), [
+				'a.md style-avoid warning "in order to": write "to"',
+				"a.md style-sentence-length info Sentence has 50 words; the limit is 40",
+			]);
+			assert.deepStrictEqual(yield* styleLines(""), []);
+		}).pipe(Effect.provide(NodeServices.layer)),
+	);
+});

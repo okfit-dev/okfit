@@ -3,20 +3,21 @@ import type { MarkdownSettings, OkfitConfig } from "@okfit/core";
 import { Facts } from "@okfit/core";
 import { Effect } from "effect";
 import type { EngineShape } from "../../src/engine/Engine.js";
-import { make as makePinned } from "../../src/engine/Engine.js";
+import { makeGivenEngine } from "../../src/engine/Engine.js";
 import type { EngineChange } from "../../src/engine/events.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
 import { probe } from "../utils/checks.js";
 import {
 	NO_GIT_CHECKS,
+	bundleDropped,
 	closed,
 	committing,
 	edited,
 	enginePlatform,
 	eventOf,
+	givenBundle,
 	inputsAt,
 	opened,
-	pinned,
 } from "../utils/engine.js";
 
 // `Facts.MarkdownSettings` through the engine: what a check reads for each file, and which files an edit of the settings
@@ -28,8 +29,8 @@ const FILES = ["a.md", "b.md", "gen/c.md", "gen/d.md"];
 const SEED = Object.fromEntries(FILES.map((file) => [`${ROOT}/${file}`, moduleConcept(file)]));
 const TIERS = ["edit", "full"] as const;
 
-const repinned = (tables: Tables, projectRoot = "/repo") =>
-	pinned(inputsAt(ROOT, { config: { ...sessionConfig(), ...tables }, projectRoot }));
+const regiven = (tables: Tables, projectRoot = "/repo") =>
+	givenBundle(inputsAt(ROOT, { config: { ...sessionConfig(), ...tables }, projectRoot }));
 
 /** A reader of the settings alone, and what it last read for each file. */
 const reader = () => {
@@ -49,8 +50,8 @@ const reader = () => {
 
 const started = (check: ReturnType<typeof reader>["check"], tables: Tables, projectRoot?: string) =>
 	Effect.gen(function* () {
-		const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS }, { checks: [check] });
-		yield* committing(engine, [repinned(tables, projectRoot)]);
+		const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS }, { checks: [check] });
+		yield* committing(engine, [regiven(tables, projectRoot)]);
 		yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
 		return engine;
 	});
@@ -139,7 +140,7 @@ describe("Facts.MarkdownSettings, through the engine", () => {
 					["every override gone", { markdown: line(90) }, ["a.md", ...GEN]],
 				];
 				for (const [what, tables, expected] of steps)
-					assert.deepStrictEqual(yield* ranFor(engine, repinned(tables), tier), expected, what);
+					assert.deepStrictEqual(yield* ranFor(engine, regiven(tables), tier), expected, what);
 				assert.deepStrictEqual(
 					Object.fromEntries(seen),
 					Object.fromEntries(FILES.map((file) => [file, line(90).rules])),
@@ -170,7 +171,7 @@ describe("Facts.MarkdownSettings, through the engine", () => {
 			assert.strictEqual(yield* held, 2 * FILES.length + 2);
 			yield* ranFor(engine, closed(`${ROOT}/new.md`), "edit");
 			assert.strictEqual(yield* held, 2 * FILES.length);
-			yield* committing(engine, [{ _tag: "BundleUnpinned", root: ROOT }]);
+			yield* committing(engine, [bundleDropped()]);
 			assert.strictEqual(yield* held, 0);
 		}).pipe(Effect.provide(enginePlatform(SEED))),
 	);

@@ -25,10 +25,10 @@ sources:
     title: The ticket for the text.
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T03:56:07Z
+  at: 2026-12-24T18:46:28Z
 x-okfit-integrity:
   generated:
-    body: 965276609d3759cc
+    body: 6baa94f252d364f7
   verified:
     by: human:spencer
     at: 2026-12-24T16:11:06Z
@@ -85,6 +85,8 @@ refusals. A file outside the scope is never written.
 
 A file that is gone by its write is refused and the rest go on. A write that fails comes after the bundles were written, so the run still reports, carries the failure in `lint_fixes.outside.failed` and exits `3`.
 
+**Over MCP `apply_lint_fixes` with `outside: true` writes the same fixes** to the same files, and no other ([one tool per kind of change](mcp-writes-only-safe-fixes.md)).
+
 **The language server judges open documents only,** as a keystroke changes them. It asks which files are in the scope on
 open, on save, on a watched change and when a folder's set is resolved, never on a keystroke. A Markdown file outside the bundles and the scope still gets nothing.
 
@@ -95,6 +97,10 @@ text has a size limit, as has the number of findings. The answer says how many r
 no news. A message can quote the text, so when the text holds a secret the messages come from a run over the text with the secret
 crossed out, and none is quoted when the scanner still finds one in that text. The path has a length limit, and may not hold a `..` between slashes or backslashes. The path need not be in the scope: asking for a text is asking for it to be judged.
 
+**A project's own rules judge the same files.** `[markdown.custom_rules.<id>]` names a module of [rules the project wrote](../interfaces/okfit-config-schema.md#markdowncustom_rulesid) and the files they judge, by globs relative to the project root. They run on the project's own bundle and on the files of this scope, never on a mounted bundle, whose files another repository's rules must not judge. The module is code, so it passes [the gate of profile code](profile-code-trust.md) first. Every rule stays `off` until a level names it.
+
+The kit runs a rule as a plain function and does not catch what it throws, so okfit runs each custom rule on its own: one that throws is one finding on that file. Nothing can stop a rule that never returns.
+
 ## Alternatives rejected
 
 - **A pseudo-bundle at the project root in the fact graph.** Every bundle-level check, signal and report would have needed an
@@ -103,8 +109,6 @@ crossed out, and none is quoted when the scanner still finds one in that text. T
 - **A command of its own.** The rules, levels, comments and fixes are `lint`'s, and CI would need a second step.
 - **Asking git nothing under `--skip-provenance`.** The list would then hold ignored files, and the same command would judge
   other files with the flag than without.
-- **A write tool for these fixes over MCP.** [The server writes only the migration's fixes](mcp-writes-only-safe-fixes.md); an agent that
-  has the text can edit it.
 
 ## Consequences
 

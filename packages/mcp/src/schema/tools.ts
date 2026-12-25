@@ -16,7 +16,7 @@ import {
 } from "@okfit/engine";
 import { DriftReason } from "@okfit/profiles";
 import { Schema } from "effect";
-import { BundleRefusalMembers } from "../internal/bundleRefusal.js";
+import { BundleReadOnly, BundleRefusalMembers } from "../internal/bundleRefusal.js";
 import { ConceptSummary } from "./ConceptSummary.js";
 
 /** One Surface template inside a docs preset, as `describe_vocabulary` reports it. @public */
@@ -254,9 +254,9 @@ export const ConceptNeighborsFound = Schema.Struct({
 /** @public */
 export type ConceptNeighborsFound = typeof ConceptNeighborsFound.Type;
 
-/** `concept_neighbors`' arguments: the bundle and the concept id. @public */
+/** `concept_neighbors`' arguments: the bundle and the concept id. @internal */
 export const ConceptNeighborsParams = Schema.Struct({ bundle: BundleParam, id: Schema.String });
-/** @public */
+/** @internal */
 export type ConceptNeighborsParams = typeof ConceptNeighborsParams.Type;
 
 /** `concept_neighbors`' result: the neighbours, `ConceptNotFound`, or the refusal when no one bundle can be chosen. @public */
@@ -322,9 +322,9 @@ export const StaleReportSuccess = ToolOutcome.envelope(
 /** @public */
 export type StaleReportSuccess = typeof StaleReportSuccess.Type;
 
-/** One unsaved document for `validate_bundle`: bundle-relative posix `path`, full `text`. @public */
+/** One unsaved document for `validate_bundle`: bundle-relative posix `path`, full `text`. @internal */
 export const ValidateBundleDocument = Schema.Struct({ path: Schema.String, text: Schema.String });
-/** @public */
+/** @internal */
 export type ValidateBundleDocument = typeof ValidateBundleDocument.Type;
 
 /**
@@ -354,13 +354,13 @@ export const ValidateBundleParams = Schema.Struct({
 /** @public */
 export type ValidateBundleParams = typeof ValidateBundleParams.Type;
 
-/** `validate_bundle`'s result: the CLI's JSON report, or the refusal when no one bundle can be chosen. @public */
+/** `validate_bundle`'s result: the CLI's JSON report, or the refusal when no one bundle can be chosen. @internal */
 export const ValidateBundleSuccess = ToolOutcome.envelope(JsonEnvelope, BundleRefusalMembers, {
 	identifier: "BundleRefusal",
 	// The success member is the CLI's JSON report, which carries no `ok`.
 	successWithoutOk: true,
 });
-/** @public */
+/** @internal */
 export type ValidateBundleSuccess = typeof ValidateBundleSuccess.Type;
 
 /** The longest `text` `lint_text` takes, in UTF-16 code units. @public */
@@ -448,7 +448,7 @@ export const ApplyMigrationFixesParams = Schema.Struct({
 /** @public */
 export type ApplyMigrationFixesParams = typeof ApplyMigrationFixesParams.Type;
 
-/** `apply_migration_fixes`' present result, the `ok: true` member: the CLI's `fixes` object (applied, refused, drifts, dry_run), flattened, naming the bundle it acted on. @public */
+/** `apply_migration_fixes`' present result, the `ok: true` member: the CLI's `fixes` object (applied, refused, drifts, dry_run), flattened, naming the bundle it acted on. @internal */
 export const ApplyMigrationFixesFound = Schema.Struct({
 	...ToolOutcome.ok,
 	bundle: Schema.String,
@@ -458,7 +458,7 @@ export const ApplyMigrationFixesFound = Schema.Struct({
 	target: Schema.String,
 	...JsonFixes.fields,
 });
-/** @public */
+/** @internal */
 export type ApplyMigrationFixesFound = typeof ApplyMigrationFixesFound.Type;
 
 /** `apply_migration_fixes`' result: the plan or write report, or the refusal when no one bundle can be chosen. @public */
@@ -467,6 +467,69 @@ export const ApplyMigrationFixesSuccess = ToolOutcome.envelope(ApplyMigrationFix
 });
 /** @public */
 export type ApplyMigrationFixesSuccess = typeof ApplyMigrationFixesSuccess.Type;
+
+/**
+ * `apply_lint_fixes`' arguments. No `documents` and no `now`, as for `apply_migration_fixes`.
+ *
+ * @public
+ */
+export const ApplyLintFixesParams = Schema.Struct({
+	bundle: BundleParam,
+	outside: Schema.optionalKey(
+		Schema.Boolean.annotate({
+			description:
+				"true fixes the files [markdown] files names outside every bundle, and no bundle (not with bundle); default false",
+		}),
+	),
+	files: Schema.optionalKey(
+		Schema.Array(Schema.String).annotate({
+			description:
+				"Concept ids or project-relative paths to fix, with outside project-relative paths only; default every file",
+		}),
+	),
+	codes: Schema.optionalKey(
+		Schema.Array(Schema.String).annotate({
+			description: "Codes to fix, or a namespace such as markdown; default every code with a safe fix",
+		}),
+	),
+	dry_run: Schema.optionalKey(
+		Schema.Boolean.annotate({ description: "Plan and report without writing anything; default false" }),
+	),
+});
+/** @public */
+export type ApplyLintFixesParams = typeof ApplyLintFixesParams.Type;
+
+/** `apply_lint_fixes`' present result, the `ok: true` member: what `okfit lint --fix` reports for one bundle, or for the files outside them. @public */
+export const ApplyLintFixesFound = Schema.Struct({
+	...ToolOutcome.ok,
+	/** The bundle that was fixed; `null` with `outside`. */
+	bundle: Schema.NullOr(Schema.String),
+	...RootFields,
+	/** The root of `bundle`; `null` with `outside`, whose paths are the project root's. */
+	bundle_root: Schema.NullOr(Schema.String),
+	/** The files written, or with `dry_run` that would be. */
+	applied: Schema.Array(Schema.Struct({ path: Schema.String, codes: Schema.Array(Schema.String) })),
+	/** The files with a fix to apply that were not written, and why. */
+	refused: Schema.Array(
+		Schema.Struct({ file: Schema.String, codes: Schema.Array(Schema.String), reason: Schema.String }),
+	),
+	/** The ids of the verified concepts whose verification this ended: a human verifies them again. */
+	drifts: Schema.Array(Schema.String),
+	/** `false` when the fixes of a file kept changing each other; each such file is in `refused`. */
+	settled: Schema.Boolean,
+	dry_run: Schema.Boolean,
+});
+/** @public */
+export type ApplyLintFixesFound = typeof ApplyLintFixesFound.Type;
+
+/** `apply_lint_fixes`' result: the plan or write report, or the refusal when no one bundle can be chosen or the bundle is read-only. @public */
+export const ApplyLintFixesSuccess = ToolOutcome.envelope(
+	ApplyLintFixesFound,
+	[BundleReadOnly, ...BundleRefusalMembers],
+	{ identifier: "ApplyLintFixesRefusal" },
+);
+/** @public */
+export type ApplyLintFixesSuccess = typeof ApplyLintFixesSuccess.Type;
 
 /** One row of `list_bundles`: a bundle of the set, with the shared fields `okfit validate --format json` reports. @public */
 export const ListedBundle = Schema.Struct({

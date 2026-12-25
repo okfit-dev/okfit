@@ -1,5 +1,5 @@
 import type { LintCode, LintConfig, LintLevel, MarkdownCode } from "@okfit/core";
-import { OkfitConfig, lintKeyFor, lintNamespaceTable } from "@okfit/core";
+import { OkfitConfig, Style, lintKeyFor, lintNamespaceTable } from "@okfit/core";
 import { Context, Effect } from "effect";
 
 /**
@@ -22,13 +22,25 @@ export interface SeverityLayer {
 }
 
 /**
- * The layers in force: okfit's own, of which there are none yet. A `Context.Reference` so that a test can put its own in
+ * The levels of the writing style a config selects. The style is the config's own, from its profile or its file, so a bundle
+ * mounted from elsewhere is never judged by the consumer's.
+ */
+const styleLayer: SeverityLayer = {
+	id: "style",
+	codes: ["style-avoid", "style-sentence-length"],
+	levels: (config) => Style.levels(Style.resolve(config)),
+};
+
+const LAYERS: ReadonlyArray<SeverityLayer> = [styleLayer];
+
+/**
+ * The layers in force: okfit's own, which is the writing style's alone. A `Context.Reference` so that a test can put its own in
  * place. It is no setting: no front end names it, and nothing a user, a profile or a config writes reaches it.
  *
  * @internal
  */
 export const SeverityLayers = Context.Reference<ReadonlyArray<SeverityLayer>>("okfit/SeverityLayers", {
-	defaultValue: () => [],
+	defaultValue: () => LAYERS,
 });
 
 /** Where `[lint]` sets `code`: `broken_links`, or `markdown.line_length` for a code of a family. */

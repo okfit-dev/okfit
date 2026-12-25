@@ -7,8 +7,9 @@ import { GitFixture } from "@effected/git/testing";
 import { OkfitConfig } from "@okfit/core";
 import { GitHistory } from "@okfit/profiles";
 import { DateTime, Effect, Layer, Option } from "effect";
-import { make as makePinned } from "../../src/engine/Engine.js";
+import { makeGivenEngine } from "../../src/engine/Engine.js";
 import { run } from "../../src/validate/run.js";
+import { givenBundle } from "../utils/engine.js";
 import { git } from "../utils/git.js";
 import { TestPlatform } from "../utils/platform.js";
 
@@ -95,11 +96,9 @@ describe("run — untracked resource lint wiring (issue #279)", () => {
 			Effect.gen(function* () {
 				const step = (disabled: boolean) =>
 					Effect.gen(function* () {
-						const engine = yield* makePinned(disabled ? { disabledChecks: new Set(["untracked"]) } : {});
+						const engine = yield* makeGivenEngine(disabled ? { disabledChecks: new Set(["untracked"]) } : {});
 						const outcome = yield* engine.dispatch({
-							changes: [
-								{ _tag: "BundlePinned", inputs: { root, projectRoot: dirname(root), config, profile: Option.none() } },
-							],
+							changes: [givenBundle({ root, projectRoot: dirname(root), config, profile: Option.none() })],
 							now,
 							tier: "full",
 							validate: [root],

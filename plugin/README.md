@@ -166,11 +166,13 @@ stop-and-fix reason arrives as `additionalContext` instead.
 library, which resolves the project's
 own `node_modules/.bin/okfit-mcp` and falls back to
 `npx --yes @okfit/mcp` when it is not installed. The server it starts
-exposes nine tools (eight read-only, one write tool for the safe OKF 0.3
-migration fixes) and the bundle index plus one resource per concept over
+exposes ten tools (eight read-only, one write tool for the safe OKF 0.3
+migration fixes and one for the safe lint fixes) and the bundle index plus one resource per concept over
 stdio; see `agents/okf-docs.md`'s `tools:` block for the eight read-only tools'
-fully scoped names. Only the `okf-upgrade` skill names the write tool,
-`apply_migration_fixes`; the agents keep read tools only.
+fully scoped names. Only the `okf-upgrade` skill names a write tool,
+`apply_migration_fixes`; no skill names `apply_lint_fixes`, and the agents keep read tools only.
+
+An agent of another plugin whose `tools:` list names no okfit tool cannot reach the server. When such an agent edits a bundle, add these to its list: `mcp__plugin_okfit_mcp__list_bundles`, `mcp__plugin_okfit_mcp__describe_vocabulary`, `mcp__plugin_okfit_mcp__list_concepts`, `mcp__plugin_okfit_mcp__get_concept`, `mcp__plugin_okfit_mcp__concept_neighbors`, `mcp__plugin_okfit_mcp__stale_report` and `mcp__plugin_okfit_mcp__validate_bundle`. Without them the session-start context names the CLI command for each step, which needs only `Bash`.
 
 `MCP_PROTOCOL_NEGOTIATION` is an environment variable a Claude Code MCP
 client reads to pin which MCP protocol version it offers during

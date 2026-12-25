@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
-import { SERVER_INSTRUCTIONS } from "../src/index.js";
+import { SERVER_INSTRUCTIONS } from "../src/server.js";
 import { copyFixtureProject } from "./utils/fixtureProject.js";
 import type { DiscoverResult, ProtocolVersion } from "./utils/harness.js";
 import { makeHarness } from "./utils/harness.js";
@@ -50,7 +50,7 @@ describe("protocol 2026-07-28 (stateless)", () => {
 		Effect.gen(function* () {
 			const harness = yield* open("2026-07-28");
 			const tools = yield* harness.listTools;
-			assert.strictEqual(tools.length, 9);
+			assert.strictEqual(tools.length, 10);
 			assert.ok(tools.some((tool) => tool.name === "get_concept"));
 		}).pipe(Effect.scoped),
 	);

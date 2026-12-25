@@ -23,10 +23,10 @@ import { RepositoryConfigRefusedError } from "@okfit/profiles";
 import { Effect, Layer, Option } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { Otlp } from "effect/observability";
-import { make as makePinned } from "../../src/engine/Engine.js";
+import { makeGivenEngine } from "../../src/engine/Engine.js";
 import { ROOT, SEED, sessionConfig } from "../utils/bundle.js";
 import { probe } from "../utils/checks.js";
-import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, inputsAt, pinned } from "../utils/engine.js";
+import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, givenBundle, inputsAt } from "../utils/engine.js";
 import { withDir } from "../utils/git.js";
 import { LEAK, assertLeaky, assertScrubbed, leakyGitFailure } from "../utils/gitLeak.js";
 import { setAt, writeTree } from "../utils/set.js";
@@ -148,8 +148,8 @@ describe("what a failed bundle exports", () => {
 
 			const held = yield* exportedBy(
 				Effect.gen(function* () {
-					const engine = yield* makePinned({ disabledChecks: NO_GIT_CHECKS }, { checks: [refusing] });
-					yield* committing(engine, [pinned(inputsAt(ROOT, { config: sessionConfig() }))]);
+					const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS }, { checks: [refusing] });
+					yield* committing(engine, [givenBundle(inputsAt(ROOT, { config: sessionConfig() }))]);
 					yield* Effect.ignore(engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" })));
 				}).pipe(Effect.provide(enginePlatform(SEED))),
 			);

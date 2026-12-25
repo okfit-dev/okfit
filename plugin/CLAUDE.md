@@ -186,9 +186,9 @@ non-zero exit fails open and is logged under
 log inputs while debugging.
 
 The config registers `mcpServers.mcp`, running `bin/start-mcp.sh`, which
-exposes nine tools: eight read-only ones (named in `agents/okf-docs.md`'s `tools:`
-block; `okf-publisher` lists six of them) and one write tool,
-`apply_migration_fixes`, which only the `okf-upgrade` skill names. The agents
+exposes ten tools: eight read-only ones (named in `agents/okf-docs.md`'s `tools:`
+block; `okf-publisher` lists six of them) and two write tools:
+`apply_migration_fixes`, which only the `okf-upgrade` skill names, and `apply_lint_fixes`, which none names. The agents
 keep read tools only (`mcp__plugin_okfit_mcp__*` on Claude Code, `mcp/<tool>` on Copilot). It
 also registers `lspServers.okfit`, running `bin/start-lsp.sh --stdio`
 through `sh` for `.md`. Both launchers export `OKFIT_PROJECT_DIR` only when
@@ -215,8 +215,8 @@ other source, its own 8-second poll-and-kill limit) and adds at most one fixed-p
 per checkout inside that checkout's entry, so the 2,000-byte checkouts cap holds it. It reads
 the document on exit 0, 1 and 64 (a refusal of one checkout leaves the others' rows), and a
 `needs-resolution` line follows the row's `next` word (submit, drop or settle). Only a
-validated checkout name, topic slug and pull request number reach a line; never a reason,
-check name or path. The `Stop` reminder (`src/stop/record.ts`) reads each checkout's
+validated checkout name, topic slug, pull request number and backup file name (`okfit-settle/<slug>.patch`) reach a line; never a reason,
+check name or path of the checkout. The `Stop` reminder (`src/stop/record.ts`) reads each checkout's
 in-flight record itself and names an entry settle marked `needs-resolution` once its
 conflict markers are gone, or an unfinished checkout move; the contract is in
 `okf/interfaces/plugin-hooks-contract.md`.
@@ -233,7 +233,7 @@ It polls `okfit bundles settle --remote-only --format json` only while a writabl
 retired item, and prints one fixed-phrase line per change of an entry's state (a `needs-resolution` line by the row's
 `next` word; an exit 64 document still counts as a good call); every line is composed in
 `src/settle-monitor/lines.ts` from fixed text plus a validated checkout name, topic and pull request number, never a
-reason, check name or path, and the CLI's stderr is discarded. Each call runs through the kit's bounded runner (`OKFIT_SETTLE_CALL_MS`, default
+reason, check name or path, and the CLI's stderr is discarded. A row that needs the user with `pr` `0` (no number known) gets its line without one. Each call runs through the kit's bounded runner (`OKFIT_SETTLE_CALL_MS`, default
 120 s, SIGTERM then SIGKILL after a second), a failure doubles the wait up to 5 minutes, and `previous` lives in memory
 only. `OKFIT_SETTLE_IDLE_MS`, `OKFIT_SETTLE_POLL_MS` and `OKFIT_SETTLE_CALL_MS` are test seams. The contract is in
 `okf/interfaces/plugin-hooks-contract.md`. The bundle is written to `monitors/settle.mjs`, so `OKFIT_HOOKS_OUT` holds

@@ -71,7 +71,7 @@ const indexTextFlag = Flag.Boolean("index-text").pipe(
  * (there is no content tier: `context` never runs conformance or lint
  * checks, so C-3.5's `1`/`2` codes have no analogue here).
  *
- * @public
+ * @internal
  */
 export const contextCommand = Command.make(
 	"context",
@@ -230,6 +230,7 @@ export const contextCommand = Command.make(
 								config: merged,
 								profile,
 								secretsPolicy: primary?.secretsPolicy,
+								ruleModules: primary?.ruleModules,
 								secrets: Option.getOrUndefined(
 									yield* secrets({
 										projectRoot: primary?.projectRoot ?? projectRoot,

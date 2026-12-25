@@ -370,3 +370,34 @@ describe("validate_bundle: the stale-version warning names the config file (#499
 		}).pipe(Effect.scoped),
 	);
 });
+
+describe("validate_bundle: a writing style", () => {
+	it.effect("a bundle that selects a writing style reports its findings at the style's levels", () =>
+		Effect.gen(function* () {
+			const styled = (bundle: string) => (root: string) =>
+				Effect.gen(function* () {
+					const fs = yield* FileSystem.FileSystem;
+					const path = yield* Path.Path;
+					const config = path.join(root, ".config", "okfit.toml");
+					const text = yield* fs.readFileString(config);
+					yield* fs.writeFileString(config, text.replace('profile = "none"', bundle));
+					yield* fs.writeFileString(
+						path.join(root, "bundle", "metrics", "styled.md"),
+						`---\ntype: Metric\ntitle: Styled\n---\n\n# Styled\n\nWord ${Array.from({ length: 49 }, () => "word").join(" ")}. Run it in order to see.\n`,
+					);
+				}).pipe(Effect.orDie);
+			const found = (bundle: string) =>
+				Effect.map(validate({ now: "2026-10-01T00:00:00Z" }, styled(bundle)), (result) =>
+					(result.structuredContent as Envelope).diagnostics
+						.filter((d) => d.code.startsWith("style-") && d.file.endsWith("styled.md"))
+						.map((d) => `${d.code} ${d.severity}`)
+						.sort(),
+				);
+			assert.deepStrictEqual(yield* found('profile = "software-project"\nstyle = "plain"'), [
+				"style-avoid warning",
+				"style-sentence-length info",
+			]);
+			assert.deepStrictEqual(yield* found('profile = "software-project"'), []);
+		}).pipe(Effect.scoped),
+	);
+});
