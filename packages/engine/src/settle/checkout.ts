@@ -137,7 +137,10 @@ export interface CheckoutResult {
 	 * `conflicted` is not repeated here, though another saved patch (a later edit to it) may hold an edit too.
 	 */
 	readonly unapplied: ReadonlyArray<string>;
-	/** The withdrawn entry's patch as written, relative to the git directory: a taken name gets a `-<n>` suffix. */
+	/**
+	 * The withdrawn entry's patch, relative to the git directory: a taken name gets a `-<n>` suffix, unless the file there
+	 * holds this very patch already.
+	 */
 	readonly withdrawn: Option.Option<string>;
 	/** Each dropped entry's patch as written, in `plan.drops` order; `undefined` where no commit of it could be read. */
 	readonly dropped: ReadonlyArray<SavedDrop | undefined>;
@@ -184,7 +187,8 @@ export const patchPathFor = (gitDir: string, entry: InFlightEntry): string => {
 /**
  * Where a dropped entry's change is saved: {@link patchPathFor} when its topic is a topic, else
  * `<gitDir>/okfit-settle/_dropped-<local commit>.patch`, a shape no topic can spell (a topic holds only `[a-z0-9-]`;
- * a commit that is not an object id never reaches it). A name already taken gets a `-<n>` suffix when it is written.
+ * a commit that is not an object id never reaches it). A name already taken gets a `-<n>` suffix when it is
+ * written, unless the file there holds the same patch already.
  *
  * @internal
  */
@@ -372,8 +376,11 @@ const FRESH_SUFFIX = `(?:-(?:[2-9]|[1-9][0-9]))?${EffectRegExp.escape(PATCH_SUFF
  * {@link freshName} of `stem`: nothing there is ever overwritten. A name is taken when anything is there, a link
  * included (`lstat`). Answers the file written; `CheckoutNotBuilt` when all 99 are taken or the save fails. The kit has
  * no exclusive create, so the free name is checked and then written; the caller holds the checkout's lock.
+ *
+ * With `reuse`, a taken name whose file already holds exactly `bytes` ({@link holdsBytes}) is answered and nothing is
+ * written. Only for a patch okfit never removes: a caller that later deletes its own backup must not be given another's.
  */
-const saveFresh = (job: BackupJob, stem: string, bytes: Uint8Array, what: string) =>
+const saveFresh = (job: BackupJob, stem: string, bytes: Uint8Array, what: string, reuse = false) =>
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
 		const taken = (candidate: string) =>
@@ -387,6 +394,7 @@ const saveFresh = (job: BackupJob, stem: string, bytes: Uint8Array, what: string
 				yield* save(job, candidate, bytes);
 				return Option.some(candidate);
 			}
+			if (reuse && (yield* holdsBytes(job, candidate, bytes))) return Option.some(candidate);
 		}
 		return Option.none<string>();
 	}).pipe(
@@ -397,6 +405,13 @@ const saveFresh = (job: BackupJob, stem: string, bytes: Uint8Array, what: string
 				onSome: Effect.succeed,
 			}),
 		),
+	);
+
+/** Whether `file` is a regular file of exactly `bytes`. Never read through a link; one that cannot be read is not. */
+const holdsBytes = (job: BackupJob, file: string, bytes: Uint8Array) =>
+	AtomicFile.readBytes(file, { maxBytes: bytes.length, confineTo: job.gitDir }).pipe(
+		Effect.map((held) => !held.truncated && sameBytes([held.bytes], [bytes])),
+		Effect.orElseSucceed(() => false),
 	);
 
 /** Writes `bytes` to `file`, its parents made, both confined to the git directory: never through a link. */
@@ -759,7 +774,7 @@ const patchOf = (job: SettleJob, entry: InFlightEntry) =>
 /** Step 4, the withdrawn entry's change saved where {@link patchPathFor} puts it. */
 const saveWithdraw = (job: SettleJob, withdraw: { readonly entry: InFlightEntry; readonly patchPath: string }) =>
 	patchOf(job, withdraw.entry).pipe(
-		Effect.flatMap((patch) => saveFresh(job, stemOf(withdraw.patchPath), patch, "the withdrawn change")),
+		Effect.flatMap((patch) => saveFresh(job, stemOf(withdraw.patchPath), patch, "the withdrawn change", true)),
 	);
 
 /** The steps of `commitPatch` that fail when the commit itself cannot be read: the next source is tried. */
@@ -803,7 +818,7 @@ export const saveDropped = (
 			yield* detachedTree(job, "HEAD").pipe(Effect.scoped, Effect.mapError(notBuilt(job, "entry-patch")));
 			return Option.none<SavedDrop>();
 		}
-		const file = yield* saveFresh(job, stemOf(drop.patchPath), read.value.patch, "the dropped change");
+		const file = yield* saveFresh(job, stemOf(drop.patchPath), read.value.patch, "the dropped change", true);
 		return Option.some<SavedDrop>({ name: savedName(job, file), commit: read.value.commit });
 	});
 

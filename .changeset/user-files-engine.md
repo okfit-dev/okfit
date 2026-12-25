@@ -12,3 +12,4 @@
 ## Bug Fixes
 
 * `planNew` finds a name that differs only in a final sigma, or in a sharp s written as `ss`. macOS takes each pair for one file
+* A withdraw or drop in `settleCheckouts` that is refused after its patch was saved finds that patch by its content on the next run. It no longer writes another copy each time, and is no longer refused for good after 99
