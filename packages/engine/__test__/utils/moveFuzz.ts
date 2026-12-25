@@ -194,6 +194,10 @@ const sh = (dir: string, args: ReadonlyArray<string>, input?: string) =>
 					(error, out, err) =>
 						done({ code: error === null ? 0 : typeof error.code === "number" ? error.code : 1, out, err }),
 				);
+				// A git command that reads no input can exit before this write, which Linux reports as EPIPE; the exit code decides.
+				child.stdin?.on("error", (error: NodeJS.ErrnoException) => {
+					if (error.code !== "EPIPE") throw error;
+				});
 				child.stdin?.end(input ?? "");
 			}),
 	);
