@@ -41,6 +41,7 @@ import { makeSecrets } from "../secrets/scanner.js";
 import type { DiagnosticsByFile } from "../session/diff.js";
 import { diffDiagnostics, groupByFile } from "../session/diff.js";
 import { relativeInside } from "../targets/inside.js";
+import type { ReferenceContext } from "../validate/references.js";
 import type { RunResult } from "../validate/run.js";
 import type { SetRunResult } from "../validate/runSet.js";
 import { makeBoundedReads } from "./boundedReads.js";
@@ -259,6 +260,14 @@ export interface Engine {
 	 * on the `edit` tier.
 	 */
 	readonly setRun: (folder: string, entries: ReadonlyArray<BundleEntry>) => Effect.Effect<Option.Option<SetRunResult>>;
+	/**
+	 * What the named references of the bundle at `root` resolve against, for a front end that follows one: the roots its
+	 * config declares and the bundles of its set those roots reach, as the folder that decides the root (`decidingView`)
+	 * holds them. A bundle that was validated is answered as its last run left it, and any other is read now, open buffers
+	 * before the disk; one that cannot be read is left out. `None` for a bundle that declares no reference and for a root no
+	 * resolved folder reaches. Waits for no event and commits nothing.
+	 */
+	readonly referenceContext: (root: string) => Effect.Effect<Option.Option<ReferenceContext>>;
 	/**
 	 * The current diagnostics of one file by absolute path: those of the nearest bundle root that encloses it (its `file`
 	 * is bundle-relative), then the rejection of a config file at that path, served only while a last good value is in
@@ -938,6 +947,7 @@ const build = (
 					);
 					return answers;
 				}),
+			referenceContext: steps.referenceContext,
 			setRun: (folder, entries) => queue.withPermit(Effect.sync(() => steps.setRun(folder, entries))),
 			diagnosticsFor: (file) =>
 				Effect.sync((): ReadonlyArray<RenderedDiagnostic> => {

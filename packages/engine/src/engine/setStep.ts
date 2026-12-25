@@ -163,6 +163,8 @@ export interface SetSteps {
 	readonly attempted: (root: string) => boolean;
 	/** The folder's last run in `runSet`'s shape; see `EngineShape.setRun`. */
 	readonly setRun: (folder: string, entries: ReadonlyArray<BundleEntry>) => Option.Option<SetRunResult>;
+	/** What the references of the bundle at `root` resolve against now; see `Engine.referenceContext`. */
+	readonly referenceContext: (root: string) => Effect.Effect<Option.Option<ReferenceContext>>;
 }
 
 /** The id the set step's finding that the local config file is tracked goes by in `EngineOptions.disabledChecks`. */
@@ -183,6 +185,10 @@ const gitFindingsOf = (
 		const named = disabled?.has(PRIVATE_NAMED) === true ? [] : yield* privateNameFindings(set);
 		return [...tracked, ...named];
 	});
+
+/** The names of the bundles of `set` that only the local config declares. */
+const localOnlyOf = (set: BundleSet): ReadonlySet<string> =>
+	new Set(set.bundles.filter((entry) => entry.declaredIn === "local").map((entry) => entry.name));
 
 /** The findings of a folder that has none. */
 const NO_FINDINGS: ReadonlyArray<Diagnostic> = [];
@@ -271,8 +277,7 @@ export const makeSetSteps = (env: SetStepEnv): SetSteps => {
 				}
 				loaded.set(entry.root, { name: entry.name, bundle });
 			}
-			const localOnly = new Set(set.bundles.filter((entry) => entry.declaredIn === "local").map((entry) => entry.name));
-			return { loaded, localOnly };
+			return { loaded, localOnly: localOnlyOf(set) };
 		});
 
 	/** {@link neededBundles} over the overlay file system. */
@@ -507,9 +512,37 @@ export const makeSetSteps = (env: SetStepEnv): SetSteps => {
 		};
 	};
 
+	const referenceContext: SetSteps["referenceContext"] = (root) =>
+		Effect.gen(function* () {
+			const key = env.path.resolve(root);
+			const owner = env.owners().get(key);
+			if (owner === undefined || owner.entry.references.size === 0) return Option.none();
+			const given = givenContext({ ...owner, root: key });
+			if (given !== undefined) return Option.some(given);
+			const state = env.stateOf(owner.folder);
+			if (Option.isNone(state) || state.value._tag === "Failed") return Option.none();
+			const { set } = state.value;
+			const needed = (yield* needsOf(set, [owner.entry])).get(owner.entry.root);
+			const loaded = new Map<string, { readonly name: string; readonly bundle: LoadedBundle }>();
+			for (const entry of set.bundles) {
+				if (entry.state !== "present" || needed?.has(entry.root) !== true) continue;
+				const last = Option.map(env.resultOf(entry.root), (step) => step.run.bundle);
+				const bundle = Option.isSome(last)
+					? last
+					: yield* Bundle.load({ root: entry.root }).pipe(
+							Effect.option,
+							Effect.provideService(FileSystem.FileSystem, env.fileSystem),
+							Effect.provideContext(env.context),
+						);
+				if (Option.isSome(bundle)) loaded.set(entry.root, { name: entry.name, bundle: bundle.value });
+			}
+			return Option.some(referenceContextFor(owner.entry, { loaded, localOnly: localOnlyOf(set) }));
+		});
+
 	return {
 		prepare,
 		run,
+		referenceContext,
 		failed,
 		publish,
 		clearing,

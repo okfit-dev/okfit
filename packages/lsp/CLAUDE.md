@@ -200,8 +200,8 @@ src/
                        `onStalled` is told once of a folder whose files did not
                        answer,
                        `onFolderDropped` clears it. `referenceContext(handle)`
-                       answers what a handle's named references resolve against
-                       (the set's bundles as each was last loaded). Every
+                       asks the engine what a handle's named references resolve
+                       against (`Engine.referenceContext`). Every
                        transition is one synchronous Ref.modify: resolution,
                        `Scope.close` and `onDispose` run outside it, and a
                        replacement is swapped in before the old entry is

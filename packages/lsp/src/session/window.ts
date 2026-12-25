@@ -9,6 +9,7 @@ import type {
 	MigrationFixKind,
 	MigrationFixPlan,
 	ProfileProse,
+	ReferenceContext,
 	RenderedDiagnostic,
 	RevalidateError,
 	RevalidateTier,
@@ -186,6 +187,8 @@ export interface WindowEngine {
 	readonly present: (paths: ReadonlyArray<string>) => Effect.Effect<ReadonlyMap<string, boolean>>;
 	/** Validates one bundle root on `tier`; `now` is read once by the caller. */
 	readonly revalidate: (root: string, tier: RevalidateTier, now: DateTime.Utc) => Effect.Effect<RootOutcome>;
+	/** What the named references of the bundle at `root` resolve against, as the engine answers it. Takes no turn. */
+	readonly referenceContext: (root: string) => Effect.Effect<Option.Option<ReferenceContext>>;
 	/** The view of one root; `config` is the entry's config the caller holds. */
 	readonly session: (root: string, config: OkfitConfig, profileProse?: ProfileProse) => RootSession;
 	/**
@@ -398,6 +401,7 @@ export const makeWindowEngine = (
 					}),
 				),
 			folder: (folder) => engine.folder(folder),
+			referenceContext: (root) => engine.referenceContext(root),
 			resolveAll: (folders) =>
 				folderEvent(
 					[...folders].map(
