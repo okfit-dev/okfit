@@ -537,6 +537,23 @@ describe("the engine's bundle layer", () => {
 		}).pipe(Effect.provide(enginePlatform(SEED))),
 	);
 
+	// The stack frame a span leaves in the context is captured with it: kept, a failure would name the builder's span.
+	it.effect("a step's failure renders through the span that dispatched it, not the one that built the engine", () =>
+		Effect.gen(function* () {
+			const engine = yield* make().pipe(Effect.withSpan("Outer.build"));
+			const event: EngineEvent = eventOf([givenBundle(inputsAt())], { validate: [ROOT], tier: "edit" });
+			const exit = yield* Effect.exit(engine.dispatch(event).pipe(Effect.withSpan("Outer.call")));
+			if (Exit.isSuccess(exit)) return assert.fail("the step did not fail");
+			const rendered = Cause.pretty(exit.cause);
+			assert.include(rendered, "Outer.call");
+			assert.notInclude(rendered, "Outer.build");
+		}).pipe(
+			Effect.provide(
+				enginePlatform(SEED, { faults: { realPath: MemoryFileSystem.die("the probed filesystem was called") } }),
+			),
+		),
+	);
+
 	// The lane decides the span: a buffer edit (document changes, validating nothing) takes the edit lane and opens
 	// none, so a language server's keystrokes add no root span; a step-queue event opens `Engine.dispatch`. The
 	// first half fails if the edit lane starts a span again, the second if the step queue stops opening one.

@@ -6,7 +6,19 @@ import type { AnyCheck, BundleLoadError, Diagnostic, LinkGraph, LoadedBundle } f
 import { Bundle, Graph, OkfitConfig, Profile } from "@okfit/core";
 import type { ConceptSignal, GitHistory } from "@okfit/profiles";
 import type { Duration, Graph as EffectGraph, PlatformError, Scope } from "effect";
-import { Context, DateTime, Effect, Exit, FileSystem, Option, Path, Result, Semaphore, Tracer } from "effect";
+import {
+	Context,
+	DateTime,
+	Effect,
+	Exit,
+	FileSystem,
+	Option,
+	Path,
+	References,
+	Result,
+	Semaphore,
+	Tracer,
+} from "effect";
 import type { Digest } from "effect/crypto";
 import { BUILTIN_CHECKS, unknownDisabled, withoutDisabled } from "../checks/registry.js";
 import type { RunnerStats } from "../checks/runner.js";
@@ -110,14 +122,17 @@ export type EngineFolderServices =
 /**
  * The services an engine captures when it is built, minus the span the building fiber was in. A step later runs under
  * this context, and a context that held the builder's `ParentSpan` would put every step's spans under that span (a tool
- * call, a command) in place of the `Engine.dispatch` that asked for the step. Everything else the fiber had is kept.
+ * call, a command) in place of the `Engine.dispatch` that asked for the step. A span also leaves its stack frame in the
+ * context (`CurrentStackFrame`), so that goes too: a step's failure then renders through the span that dispatched it.
+ * Everything else the fiber had is kept.
  *
- * That includes its references: every fiber reference but the parent span (the Clock, the loggers and the minimum log
+ * That includes its references: every other fiber reference (the Clock, the loggers and the minimum log
  * level among them) is frozen at build for the engine's steps, whatever the fiber that dispatches an event has set by
  * then. This is intended: a front end builds its engine inside the services it wants every step to run under (the
  * language server's stderr logger, an MCP call's), and the engine itself reads no clock.
  */
-const capturedServices = <R>() => Effect.map(Effect.context<R>(), Context.omit(Tracer.ParentSpan));
+const capturedServices = <R>() =>
+	Effect.map(Effect.context<R>(), Context.omit(Tracer.ParentSpan, References.CurrentStackFrame));
 
 /**
  * The engine: events in, committed state out. Build one with {@link makeEngine}.
