@@ -213,13 +213,14 @@ src/
                        waits for its files; one that is applying finishes
   features/
     profileWatchers.ts -- makeProfileWatchers(transport, registry, supported, extraFiles?): { sync }; the user's grants file
-                       (`profileGrantsPath`) is watched with the profile files, and an event for it re-resolves every folder and
-                       revalidates every live bundle (`feature.onGrantsChanged`); the `profile-code-skipped` and `markdown-rules-skipped` diagnostics carry
+                       (`profileGrantsPath`) and the user and system config files (`machineConfigPaths`) are watched with the profile files
+                       (`session/userFiles.ts` tells their events, by name or by real path), and an event for one re-resolves every folder and
+                       revalidates every live bundle (`feature.onUserFilesChanged`); the `profile-code-skipped` and `markdown-rules-skipped` diagnostics carry
                        `data.held { reason, remedy }`; one dynamic
                        `workspace/didChangeWatchedFiles` registration (id `okfit-profile-files`) of relative patterns over the real
                        manifest and module paths the engine loaded (`registry.profileFiles`, a source with a `digest`), never text from
                        a manifest; only when the client declares dynamic registration and relative patterns, after `initialized`;
-                       at most 256 profile files (the grants file is watched besides, never cut by the cap, and the mount directories under a cap of their own), none whose name holds a glob character; one request at a time, each answered within ten
+                       at most 256 profile files (the user's files are watched besides, never cut by the cap, and the mount directories under a cap of their own), none whose name holds a glob character; one request at a time, each answered within ten
                        seconds; a client that refuses it is not asked again. `registry.configChanged` also forwards these files'
                        events, so a profile reloads through the engine's gate. `setReport.ts` places each entry's own issues
                        (a profile that did not load), not only an invalid entry's

@@ -1,10 +1,10 @@
 import { AppConfig } from "@effected/app";
 import { ConfigCodecError, ConfigResolver, ConfigValidationError, MergeStrategy } from "@effected/config-file";
 import { TomlCodec } from "@effected/config-file/toml";
-import type { AppDirs, Xdg } from "@effected/xdg";
+import { AppDirs, CurrentPlatform, NativeDirs, Xdg } from "@effected/xdg";
 import { OkfitConfig, OkfitConfigFile } from "@okfit/core";
-import type { Layer, Path, PlatformError } from "effect";
-import { Cause, Effect, FileSystem, Option, Result } from "effect";
+import type { Layer, PlatformError } from "effect";
+import { Cause, Effect, FileSystem, Option, Path, Result } from "effect";
 import { ConfigMalformedError, ConfigPathNotFoundError } from "../errors.js";
 
 /**
@@ -105,6 +105,32 @@ export const machineConfigLayer = (options?: {
 		strategy: MergeStrategy.firstMatch(),
 		parseOptions: { errors: "all" },
 		systemEtc: options?.systemConfigDir === undefined ? true : { dir: options.systemConfigDir },
+	});
+
+/**
+ * The files the machine's own tiers can be read from, there or not: `config.toml` in the user's XDG config directory and in
+ * each of `$XDG_CONFIG_DIRS`, in the platform's own config directory, and below `/etc` (not on Windows). They are the ones
+ * discovery asks below a project's config, in its order, and an editor watches them: any of them can say
+ * `[profiles] allow_code = false`. Reads nothing.
+ *
+ * @public
+ */
+export const machineConfigPaths = (options?: {
+	/** The system config root, defaulting to `/etc`; tests only. */
+	readonly systemConfigDir?: string;
+}): Effect.Effect<ReadonlyArray<string>, never, Path.Path | AppDirs | Xdg> =>
+	Effect.gen(function* () {
+		const { dirs, namespace } = yield* AppDirs;
+		const paths = yield* Xdg;
+		const path = yield* Path.Path;
+		const platform = yield* CurrentPlatform;
+		const native = NativeDirs.resolve({ platform, namespace, paths, path });
+		const directories = [
+			...dirs.configSearchPath,
+			...Option.match(native, { onNone: () => [], onSome: (found) => [found.config] }),
+			...(platform === "win32" ? [] : [path.join(options?.systemConfigDir ?? "/etc", namespace)]),
+		];
+		return [...new Set(directories.map((directory) => path.join(directory, "config.toml")))];
 	});
 
 /**

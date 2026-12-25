@@ -87,8 +87,7 @@ export const handleConceptNeighbors = (projectRoot: string, params: Params) =>
 		}
 		const path = yield* Path.Path;
 		const crossBundle: Array<{ written: string; bundle: string | null; id: string | null; state: string }> = [];
-		for (const found of referenceValues(ctx.bundle, ctx.config)) {
-			if (found.file !== concept.path) continue;
+		for (const found of referenceValues(ctx.bundle, ctx.config, [concept])) {
 			const resolution = yield* resolveReference(ctx.references, found.value).pipe(
 				Effect.mapError((cause) =>
 					ToolRefusal.refuse(`bundle "${ctx.name}": ${untrustedLine(ErrorText.describe(cause))}`, {

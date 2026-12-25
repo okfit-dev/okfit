@@ -49,11 +49,11 @@ sources:
     title: The five calls this Decision records, and the reason for background signing.
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T21:18:32Z
+  at: 2026-12-25T04:49:17Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: b195f5c90bf93ea5
+    body: b263393f2e020b7f
   verified:
     by: human:spencer
     at: 2026-12-24T02:21:58Z
@@ -267,7 +267,7 @@ working edit is backed up under the git directory's `okfit-settle/` before the
 switch. A backup is deleted only when the working tree holds exactly those bytes, or
 when the move it was made for was refused before anything moved, so the edits are still
 where they were, and nothing there is ever overwritten (a taken name gets a `-<n>`
-suffix). The backup a Resolve makes has the topic of its entry in its name
+suffix; a withdrawn or dropped change whose patch is already there, byte for byte, is not written again). The backup a Resolve makes has the topic of its entry in its name
 (`unsubmitted-<topic>-<commit>.patch`), and the report prints that topic; any other
 backup is `unsubmitted-<commit>.patch`. The report says what was `saved` (this run),
 what is `leftover` (backups that may hold edits the working tree lacks), `unapplied`

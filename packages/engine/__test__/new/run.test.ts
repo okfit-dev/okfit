@@ -862,6 +862,33 @@ describe("a name that differs only in letter case or Unicode form", () => {
 		}),
 	);
 
+	// Each pair is one file on APFS (`stat` of the second finds the first); the title makes the second name.
+	const DOT = "\u0307";
+	it.effect.each([
+		["a final sigma beside an inner one", "\u03bf\u03b4\u03bf\u03c2", "\u03bf\u03b4\u03bf\u03c3"],
+		["a capital sigma at the end of a word", "\u039f\u0394\u039f\u03a3", "\u03bf\u03b4\u03bf\u03c3"],
+		["a capital dotted I beside i and a dot", "\u0130zmir", `i${DOT}zmir`],
+		["a sharp s beside ss", "stra\u00dfe", "strasse"],
+		["a capital sharp s beside a small one", "stra\u1e9ee", "stra\u00dfe"],
+	] as const)("refuses %s", ([, there, wanted]) =>
+		Effect.gen(function* () {
+			const { file } = yield* planOver(seedOf(), wanted);
+			const stem = file.slice("decisions/".length, -".md".length);
+			assert.notStrictEqual(there, stem);
+			const error = yield* refusal(planOver(seedOf(`${there}.md`), wanted));
+			assert.strictEqual(error.reason, "name-clash");
+			assert.strictEqual(error.detail, `decisions/${there}.md`);
+		}),
+	);
+
+	it.effect("control: a dotless i, and a capital dotted I, are not the letter i", () =>
+		Effect.gen(function* () {
+			for (const there of ["\u0131zmir.md", "\u0130zmir.md"]) {
+				assert.strictEqual((yield* planOver(seedOf(there), "izmir")).file, "decisions/izmir.md");
+			}
+		}),
+	);
+
 	it.effect("a directory above the file that has a twin refuses it: Decisions beside decisions", () =>
 		Effect.gen(function* () {
 			const error = yield* refusal(planOver({ ...seedOf(), [`${ROOT}/Decisions/other.md`]: "mine\n" }, "Use Effect"));

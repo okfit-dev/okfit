@@ -1,15 +1,15 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import type { AppDirs as AppDirsType, Xdg as XdgType } from "@effected/xdg";
 import { AppDirs, CurrentPlatform, Xdg, XdgPaths } from "@effected/xdg";
 import { OkfitConfigFile } from "@okfit/core";
-import { ConfigMalformedError, ConfigPathNotFoundError } from "@okfit/engine";
+import { ConfigMalformedError, ConfigPathNotFoundError, machineConfigPaths } from "@okfit/engine";
 import type { FileSystem, Path, Scope } from "effect";
 import { Effect, Layer, Option } from "effect";
-import { buildConfigLayer, provideConfig } from "../../src/config/layer.js";
+import { buildConfigLayer, machineConfigLayer, provideConfig } from "../../src/config/layer.js";
 
 // Xdg's own doc comment: "the test layer, and the escape hatch for an
 // application that resolves its environment some other way. It needs no
@@ -388,6 +388,48 @@ describe("buildConfigLayer", () => {
 			assert.strictEqual(sources[0]?.path, winner);
 			assert.strictEqual(sources[0]?.value.bundle?.path, "right");
 		}).pipe(Effect.scoped),
+	);
+});
+
+describe("machineConfigPaths", () => {
+	it.effect("names the files discovery reads below a project's config, in its order, there or not", () =>
+		Effect.gen(function* () {
+			const root = yield* acquireTempDir();
+			const options = { systemConfigDir: join(root, "etc") };
+			const named = yield* machineConfigPaths(options).pipe(Effect.provide(testEnvAt(root)));
+			assert.deepStrictEqual(named, [
+				join(root, "xdg", "okfit", "config.toml"),
+				join(root, "home", "Library", "Application Support", "okfit", "config.toml"),
+				join(root, "etc", "okfit", "config.toml"),
+			]);
+			for (const file of named) {
+				yield* Effect.promise(() => mkdir(dirname(file), { recursive: true }));
+				yield* Effect.promise(() => writeFile(file, "[profiles]\nallow_code = false\n", "utf8"));
+			}
+			const sources = yield* OkfitConfigFile.use((machine) => machine.discover).pipe(
+				Effect.provide(machineConfigLayer(options)),
+				Effect.provide(testEnvAt(root)),
+			);
+			assert.deepStrictEqual(
+				sources.map((source) => source.path),
+				named,
+			);
+		}).pipe(Effect.scoped),
+	);
+
+	it.effect("asks the system tier below /etc, and not on Windows", () =>
+		Effect.gen(function* () {
+			const named = yield* machineConfigPaths().pipe(
+				Effect.provideService(CurrentPlatform, "linux"),
+				Effect.provide(testEnv),
+			);
+			assert.deepStrictEqual(named, [`${HOME}/.config/okfit/config.toml`, "/etc/okfit/config.toml"]);
+			const windows = yield* machineConfigPaths().pipe(
+				Effect.provideService(CurrentPlatform, "win32"),
+				Effect.provide(testEnv),
+			);
+			assert.notInclude(windows, "/etc/okfit/config.toml");
+		}),
 	);
 });
 

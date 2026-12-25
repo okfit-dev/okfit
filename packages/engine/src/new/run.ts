@@ -74,8 +74,20 @@ const classifyNearest = (
 		),
 	);
 
-/** A name as a case-insensitive, normalizing file system (macOS, Windows) compares it: Unicode NFC, then lower case. */
-const folded = (name: string): string => name.normalize("NFC").toLowerCase();
+/** The one letter whose capital is another letter's: a dotless i is no `i`, though both are `I` in upper case. */
+const DOTLESS_I = "\u0131";
+
+/**
+ * A name as a case-insensitive, normalizing file system compares it: decomposed, each character case-folded, composed. The
+ * full case fold, as APFS has it: a final sigma is a sigma, and a sharp s is `ss`. JavaScript has no such fold, so it is the
+ * lower case of the upper case (of the lower case, for a capital sharp s), taken one character at a time, because the lower
+ * case of a sigma depends on what follows it.
+ */
+const folded = (name: string): string =>
+	[...name.normalize("NFD")]
+		.map((char) => (char === DOTLESS_I ? char : char.toLowerCase().toUpperCase().toLowerCase()))
+		.join("")
+		.normalize("NFC");
 
 /**
  * The entry of `directory` whose name is `name` in another letter case or Unicode form, or `undefined`: the kit has no
@@ -157,7 +169,7 @@ const refusalOf = (type: string, file: string, error: PlatformError.PlatformErro
  * left out, an option it does not take, a value it refuses, a file name that cannot be written: `index.md` or `log.md`
  * in any letter case, a segment that climbs out of the bundle, an absolute path, a control character), a link at the
  * destination or above it, a file already there, or one in the destination directory whose name differs only in letter
- * case or Unicode form (NFC, then lower case: the same file on macOS and Windows). Never reads a concept: the destination
+ * case or Unicode form (compared by the full case fold: the same file on macOS, and mostly on Windows). Never reads a concept: the destination
  * and its directory are looked at, nothing else.
  *
  * @public

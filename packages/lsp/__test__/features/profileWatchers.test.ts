@@ -33,8 +33,11 @@ interface Watcher {
 /** The grants file the server watches beside the profile files: the user's `profile-grants.json` in the application's data directory. */
 const GRANTS_FILE = "profile-grants.json";
 const isGrantsWatcher = (watcher: Watcher): boolean => watcher.globPattern.pattern === GRANTS_FILE;
+/** The user's and the system's own config files, watched beside the grants file. */
+const isUserFileWatcher = (watcher: Watcher): boolean =>
+	isGrantsWatcher(watcher) || watcher.globPattern.pattern === "config.toml";
 
-/** The watchers of every registration the server asked for that names a profile file, in order, the grants file's own left out (the next test reads it): the first registration, made before any profile is read, holds the grants file alone. */
+/** The watchers of every registration the server asked for that names a profile file, in order, the ones of the user's files left out (the next test reads the grants file's): the first registration, made before any profile is read, holds those alone. */
 const allRegistrations = (requests: ReadonlyArray<{ readonly method: string; readonly params: unknown }>) =>
 	requests
 		.filter((request) => request.method === REGISTER)
@@ -45,7 +48,7 @@ const allRegistrations = (requests: ReadonlyArray<{ readonly method: string; rea
 		);
 const registrations = (requests: ReadonlyArray<{ readonly method: string; readonly params: unknown }>) =>
 	allRegistrations(requests)
-		.map((watchers) => watchers.filter((watcher) => !isGrantsWatcher(watcher)))
+		.map((watchers) => watchers.filter((watcher) => !isUserFileWatcher(watcher)))
 		.filter((watchers) => watchers.length > 0);
 
 /** Waits until the server has asked `count` times for `method`; fails the test when it has not within ten seconds. */
@@ -58,7 +61,7 @@ const asked = (h: { readonly serverRequests: ReadonlyArray<{ readonly method: st
 		assert.fail(`the server never sent ${method} ${count} time(s)`);
 	});
 
-/** Waits until the server has registered `count` times for profile files (the first registration holds the grants file alone). */
+/** Waits until the server has registered `count` times for profile files (the first registration holds the user's files alone). */
 const registeredProfiles = (
 	h: { readonly serverRequests: ReadonlyArray<{ readonly method: string; readonly params: unknown }> },
 	count = 1,
