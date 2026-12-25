@@ -42,7 +42,7 @@ export type { BundleView } from "./config/deciding.js";
 export { decidingView } from "./config/deciding.js";
 export type { EnclosingCheckout, ReadOnlyCheckout } from "./config/enclosing.js";
 export { enclosingCheckout } from "./config/enclosing.js";
-export { provideConfig } from "./config/layer.js";
+export { machineConfigPaths, provideConfig } from "./config/layer.js";
 export type { ConfigSourceInfo } from "./config/local.js";
 export { localConfigPath } from "./config/local.js";
 export { localTrackedFindings } from "./config/localTracked.js";

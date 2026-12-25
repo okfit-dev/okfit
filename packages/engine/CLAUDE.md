@@ -32,7 +32,7 @@ src/
     anchor.ts             -- resolveProjectRoot, resolveBundleRoot (pure)
     issues.ts             -- describeConfigCause (internal): a ConfigValidationError reads `<key>: <reason>` (D8),
                               so ConfigMalformedError.message names the failing key; effect/SchemaIssue only
-    layer.ts              -- buildConfigLayer, provideConfig (the K-1 stat-before-layer)
+    layer.ts              -- buildConfigLayer, provideConfig (the K-1 stat-before-layer); machineConfigPaths, the user and system files
     overlay.ts            -- readLocalOverlay (internal): `ConfigFile.readAll([local, project])` over the kit's `MergeStrategy.overlay`
                               merges the raw tables and decodes the merged document once; returns the local file's own decoded
                               content (partial entries allowed): `ConfigMerge.contributionOf` over the sources' documents, whose

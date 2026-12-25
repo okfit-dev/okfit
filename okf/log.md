@@ -8,6 +8,8 @@
 * Updated Run a review agent in CI over mounted bundles
 * Updated Time is an explicit argument, never a Clock service
 * Updated scratchpad
+* Updated A profile resolves from a path or a package, inside the repository that names it
+* Updated LSP
 
 ## 2026-12-24
 

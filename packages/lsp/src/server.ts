@@ -6,7 +6,7 @@
 
 import { LspTrace, LspUri } from "@effected/lsp";
 import type { Distribution } from "@okfit/engine";
-import { HostRestriction, profileGrantsPath } from "@okfit/engine";
+import { HostRestriction, machineConfigPaths, profileGrantsPath } from "@okfit/engine";
 import type { Duration } from "effect";
 import { Cause, Deferred, Effect, Exit, Option, Queue, Scope } from "effect";
 import { URI_OPTIONS } from "./convert/platform.js";
@@ -36,6 +36,7 @@ import type { OpenDocuments } from "./session/documents.js";
 import type { SessionRegistryServices, SessionRegistryShape } from "./session/registry.js";
 import { makeSessionRegistry } from "./session/registry.js";
 import { makeRepositoryDocuments } from "./session/repository.js";
+import { makeUserFiles } from "./session/userFiles.js";
 import { CONFIG_READ_LIMIT } from "./session/window.js";
 import { LSP_VERSION } from "./version.js";
 
@@ -95,8 +96,11 @@ const stalledMessage = (folder: string, kept: boolean): string =>
 const DID_CHANGE_WORKSPACE_FOLDERS = "workspace/didChangeWorkspaceFolders";
 const DID_CHANGE_WATCHED_FILES = "workspace/didChangeWatchedFiles";
 
-/** How long the events for a profile's files stay quiet before they are read: a build tool rewrites a file as a burst. */
-const PROFILE_FILE_QUIET = "200 millis";
+/**
+ * How long the events for a profile's files stay quiet before they are read (a build tool rewrites a file as a burst), and
+ * the longest they wait: a burst that never goes quiet is read then.
+ */
+const PROFILE_FILE_WAIT = { quiet: "200 millis", maxWait: "2 seconds" } as const;
 
 /** The methods whose work `serve` queues: the four document events and the two workspace notifications. The compiler holds the span attribute to this bounded set. */
 type QueuedMethod =
@@ -295,14 +299,15 @@ const serveUnder = (
 		// Whether the client declared `textDocument.codeAction.disabledSupport`; set in `onInitialize`, read per request.
 		// `watchProfiles`: whether it can register file watchers by relative pattern, which the profile files are watched by.
 		const capabilityBox = { disabledSupport: false, watchProfiles: false, initialized: false };
-		// The user's profile-code grants file: watched with the profile files, and a change to it judges every profile again.
-		const grantsFile = yield* profileGrantsPath;
+		// The user's profile-code grants file and the user and system config files: watched with the profile files, and a change
+		// to one of them judges every profile again.
+		const userFiles = yield* makeUserFiles([yield* profileGrantsPath, ...(yield* machineConfigPaths())]);
 		const watchers = yield* makeProfileWatchers(
 			traced,
 			registry,
 			// A client takes no request from the server before it has sent `initialized`.
 			() => capabilityBox.watchProfiles && capabilityBox.initialized,
-			Effect.succeed([grantsFile]),
+			Effect.succeed(userFiles.paths),
 			registry.mountPaths,
 		);
 		watchersBox.sync = watchers.sync;
@@ -344,22 +349,23 @@ const serveUnder = (
 			enqueueNotification(DID_CHANGE_WATCHED_FILES, feature.onWatchedFiles(paths));
 		// A profile's files are rewritten by the tools that build them as a run of events, and each one that reached the
 		// engine would import the module again: they are gathered until the run has been quiet, then queued as one.
-		const profileChanges = yield* makeCoalescer(PROFILE_FILE_QUIET, queueWatched);
-		const grantsChanges = yield* makeCoalescer(PROFILE_FILE_QUIET, () =>
-			enqueueNotification(DID_CHANGE_WATCHED_FILES, feature.onGrantsChanged),
+		const profileChanges = yield* makeCoalescer(PROFILE_FILE_WAIT, queueWatched);
+		const userFileChanges = yield* makeCoalescer(PROFILE_FILE_WAIT, () =>
+			enqueueNotification(DID_CHANGE_WATCHED_FILES, feature.onUserFilesChanged),
 		);
 		yield* traced.onNotification<DidChangeWatchedFilesParams>(DID_CHANGE_WATCHED_FILES, ({ changes }) =>
 			Effect.gen(function* () {
 				const paths = pathsOf(changes.map((change) => change.uri));
-				// A burst of events for the grants file is one re-judging, queued once it has been quiet like a profile's files.
-				if (paths.includes(grantsFile)) yield* grantsChanges.offer([grantsFile]);
+				// A burst of events for the user's files is one re-judging, queued once it has been quiet like a profile's files.
+				const ofUser = paths.filter(userFiles.has);
+				if (ofUser.length > 0) yield* userFileChanges.offer(ofUser);
 				const profileFiles = new Set(yield* registry.profileFiles);
 				const profile = paths.filter((path) => profileFiles.has(path));
 				if (profile.length > 0) yield* profileChanges.offer(profile);
-				const rest = paths.filter((path) => !profileFiles.has(path) && path !== grantsFile);
-				const onlyGrants = paths.length > 0 && paths.every((path) => path === grantsFile);
+				const rest = paths.filter((path) => !profileFiles.has(path) && !userFiles.has(path));
+				const onlyOfUser = paths.length > 0 && ofUser.length === paths.length;
 				// A notification that names no profile file is queued as it always was, an empty one included.
-				if (!onlyGrants && (rest.length > 0 || profile.length === 0)) yield* queueWatched(rest);
+				if (!onlyOfUser && (rest.length > 0 || profile.length === 0)) yield* queueWatched(rest);
 			}),
 		);
 		yield* registerDocumentSync(traced, (event) =>
@@ -382,7 +388,7 @@ const serveUnder = (
 				// What a burst of profile file events has gathered is dropped, not queued: a server that is going away does not
 				// import a module version for an edit nobody will see the result of.
 				yield* profileChanges.discard;
-				yield* grantsChanges.discard;
+				yield* userFileChanges.discard;
 				// A marker unit: once it runs, every unit queued before shutdown has run and scheduled its revalidate.
 				const drained = yield* Deferred.make<void>();
 				yield* enqueue(Deferred.succeed(drained, undefined));

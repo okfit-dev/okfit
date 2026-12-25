@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { LspUri } from "@effected/lsp";
 import type { GrantLookup } from "@okfit/engine";
@@ -8,7 +8,7 @@ import { ProfileGrants } from "@okfit/engine";
 import { Effect, Layer, Ref } from "effect";
 import { URI_OPTIONS } from "../../src/convert/platform.js";
 import { makeServeHarness, notify } from "../utils/harness.js";
-import { WATCHING_CLIENT, addPathProfile, loadsOf, uniqueKey } from "../utils/pathProfile.js";
+import { WATCHING_CLIENT, addPathProfile, loadsOf, rewrite, uniqueKey } from "../utils/pathProfile.js";
 import { testPlatformWithGrants } from "../utils/platform.js";
 
 // The user's profile-code grants as the language server sees them: a repository nobody granted keeps its profile's code held,
@@ -73,6 +73,44 @@ describe("profile-code grants in the language server", () => {
 						publish.uri === h.uriOf(OPEN) && publish.diagnostics.some((diagnostic) => diagnostic.code === "wp/note"),
 					"20 seconds",
 				);
+				assert.strictEqual(loadsOf(key), 1);
+			}),
+		60_000,
+	);
+
+	it.live(
+		"watches the user's own config, and an allow_code = false written there holds the code without an edit in the project",
+		() =>
+			Effect.gen(function* () {
+				const key = uniqueKey();
+				const home = mkdtempSync(join(tmpdir(), "okfit-lsp-grants-"));
+				const grants = Layer.succeed(ProfileGrants, {
+					lookup: (root: string) => Effect.succeed(grantOf("track", root)),
+				});
+				const h = yield* makeServeHarness({
+					clientCapabilities: WATCHING_CLIENT,
+					platform: testPlatformWithGrants(home, grants),
+				});
+				const registered: Array<string> = [];
+				h.onServerRequest(REGISTER, (params) => {
+					registered.push(JSON.stringify(params));
+					return null;
+				});
+				h.onServerRequest(UNREGISTER, () => null);
+				yield* addPathProfile(h.root, key);
+				yield* h.initialize;
+				yield* h.open(OPEN);
+				const noteOf = (publish: { readonly uri: string; readonly diagnostics: ReadonlyArray<{ code?: unknown }> }) =>
+					publish.uri === h.uriOf(OPEN) && publish.diagnostics.some((diagnostic) => diagnostic.code === "wp/note");
+				yield* h.drainUntil(noteOf, "20 seconds");
+				const config = join(home, ".config", "okfit", "config.toml");
+				assert.include(registered.at(-1) ?? "", JSON.stringify(LspUri.fromPath(dirname(config), URI_OPTIONS)));
+				mkdirSync(dirname(config), { recursive: true });
+				yield* rewrite(config, "[profiles]\nallow_code = false\n");
+				yield* notify(h.client, "workspace/didChangeWatchedFiles", {
+					changes: [{ uri: LspUri.fromPath(config, URI_OPTIONS), type: 1 }],
+				});
+				yield* h.drainUntil((publish) => publish.uri === h.uriOf(OPEN) && !noteOf(publish), "20 seconds");
 				assert.strictEqual(loadsOf(key), 1);
 			}),
 		60_000,

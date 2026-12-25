@@ -5,7 +5,9 @@ import { makeCoalescer } from "../../src/session/coalesce.js";
 
 const recorded = Effect.gen(function* () {
 	const deliveries = yield* Ref.make<ReadonlyArray<ReadonlyArray<string>>>([]);
-	const coalescer = yield* makeCoalescer("200 millis", (paths) => Ref.update(deliveries, (all) => [...all, paths]));
+	const coalescer = yield* makeCoalescer({ quiet: "200 millis", maxWait: "1 second" }, (paths) =>
+		Ref.update(deliveries, (all) => [...all, paths]),
+	);
 	return { deliveries, coalescer };
 });
 
@@ -64,6 +66,28 @@ describe("makeCoalescer", () => {
 			assert.deepStrictEqual(yield* Ref.get(deliveries), []);
 			yield* TestClock.adjust("100 millis");
 			assert.deepStrictEqual(yield* Ref.get(deliveries), [["/b"]]);
+		}).pipe(Effect.scoped),
+	);
+
+	it.effect("a burst that never goes quiet is delivered once the longest wait is over, and the rest later", () =>
+		Effect.gen(function* () {
+			const { deliveries, coalescer } = yield* recorded;
+			// an offer every 150 ms: no 200 ms of quiet ever passes
+			for (let turn = 0; turn < 7; turn++) {
+				yield* coalescer.offer([`/p/${turn}`]);
+				if (turn < 6) yield* TestClock.adjust("150 millis");
+			}
+			assert.deepStrictEqual(yield* Ref.get(deliveries), []);
+			yield* TestClock.adjust("100 millis");
+			assert.deepStrictEqual(yield* Ref.get(deliveries), [[0, 1, 2, 3, 4, 5, 6].map((turn) => `/p/${turn}`)]);
+			// the next burst has a wait of its own, counted from its first offer
+			yield* coalescer.offer(["/q"]);
+			yield* TestClock.adjust("150 millis");
+			yield* coalescer.offer(["/r"]);
+			yield* TestClock.adjust("150 millis");
+			assert.lengthOf(yield* Ref.get(deliveries), 1);
+			yield* TestClock.adjust("50 millis");
+			assert.deepStrictEqual((yield* Ref.get(deliveries))[1], ["/q", "/r"]);
 		}).pipe(Effect.scoped),
 	);
 });
