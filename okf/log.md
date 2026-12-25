@@ -10,6 +10,7 @@
 * Updated scratchpad
 * Updated A profile resolves from a path or a package, inside the repository that names it
 * Updated LSP
+* Updated MCP
 
 ## 2026-12-24
 

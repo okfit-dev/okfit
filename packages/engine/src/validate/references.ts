@@ -349,12 +349,17 @@ export const referenceValuesOf = (
  * Every value of `bundle` that may be a named reference, in file order: `resource`, `sources[].resource` and every path
  * field the bundle's type declares (the same enumeration `okfit mv` rewrites), then the destination of each body link
  * that is not a bundle path (a link the graph resolves as `url` or `external`; core classifies `kit:x` as a URL).
- * The one enumeration behind the `references` check and the cross-bundle graph.
+ * The one enumeration behind the `references` check and the cross-bundle graph. With `concepts`, only those of the bundle
+ * are read, for a caller that asks about one of them.
  *
  * @public
  */
-export const referenceValues = (bundle: LoadedBundle, config: OkfitConfig): ReadonlyArray<ReferenceValue> =>
-	[...bundle.concepts.values()].flatMap((concept) =>
+export const referenceValues = (
+	bundle: LoadedBundle,
+	config: OkfitConfig,
+	concepts: Iterable<LoadedConcept> = bundle.concepts.values(),
+): ReadonlyArray<ReferenceValue> =>
+	[...concepts].flatMap((concept) =>
 		referenceValuesOf(concept, config, (from, url) => Graph.resolve(bundle, from, url)._tag),
 	);
 

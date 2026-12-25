@@ -98,6 +98,13 @@ export const runRefusal = (set: BundleSet) => (cause: RevalidateError) => {
 };
 
 /**
+ * The checks of the set itself that ask git (whether the local config is tracked, whether a public file names a private
+ * bundle's concept), by the ids `EngineOptions.disabledChecks` reads: a call that names one bundle reports neither, so it
+ * does not run them. The bundle's own untracked-resource check stays on.
+ */
+const SET_GIT_CHECKS: ReadonlySet<string> = new Set(["config-local-tracked", "private-concept-named"]);
+
+/**
  * Resolves the project's folder on a fresh engine, hands any `documents` to it as open buffers and runs the chosen bundle
  * (or, with `all`, every bundle of the set) through it (`resolveFolderSet`, `openDocuments`, `runEntries`: the recipe the
  * CLI's `validate` runs), so the references into the other bundles are checked and every finding reads as the
@@ -112,7 +119,7 @@ export const runRefusal = (set: BundleSet) => (cause: RevalidateError) => {
  * json` does not read the two versions as drift (okfit #75). `distribution` is whatever `ServerLayer` was given
  * (okfit #137) -- `null` unless the launching bin came through `@okfit/plugin`. A bundle named is `named`, so the
  * findings of the set itself (a tracked local config, a checkout that could not be resolved) are left out, as for `okfit
- * validate --bundle`; with no bundle named, or with `all`, they are reported, as `okfit validate` does.
+ * validate --bundle`, and git is not asked for them; with no bundle named, or with `all`, they are reported, as `okfit validate` does.
  *
  * @internal
  */
@@ -123,7 +130,7 @@ export const handleValidateBundle = (projectRoot: string, params: ValidateBundle
 		if (all && params.documents !== undefined) return conflictingInputs(["all", "documents"]);
 		// One engine for the call, built in its scope: it holds no last good value, so a rejected config fails the call as
 		// the CLI's run does. The folder is resolved once; the documents are then handed to the engine as open buffers.
-		const engine = yield* makeEngine({});
+		const engine = yield* makeEngine(params.bundle === undefined ? {} : { disabledChecks: SET_GIT_CHECKS });
 		// The instant is read once: the folder is resolved and the run is made at the same time.
 		const now = yield* resolveNow(params.now);
 		const { set } = yield* resolveServedFolder(engine, projectRoot, { now, tier: "full" });

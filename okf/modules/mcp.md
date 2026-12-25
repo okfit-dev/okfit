@@ -7,10 +7,10 @@ resource: ../../packages/mcp
 x-okfit-kind: package
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T19:59:20Z
+  at: 2026-12-25T04:19:25Z
 x-okfit-integrity:
   generated:
-    body: 310b4989f50546fc
+    body: e2085adbb3ec52a8
   verified:
     by: human:spencer
     at: 2026-12-24T16:11:06Z
@@ -60,9 +60,10 @@ unchanged because a snapshot taken at registration would mislead later.
 Two tools write: `apply_migration_fixes` the two safe OKF 0.3 fixes, inside the bundle, and `apply_lint_fixes` the safe lint fixes, in one bundle or in the files `[markdown] files` names. Refused fixes are returned as data, the calls of both are serialised by one semaphore, and `generated.at`, `verified` and the config are never touched. See [The MCP server writes through one tool per kind of change, and only changes okfit can work out by itself](../decisions/mcp-writes-only-safe-fixes.md).
 
 `validate_bundle` runs on the engine's folder recipe, as `okfit validate` does: each call builds one
-`makeEngine({})` in its own scope, resolves the project folder once, selects the bundle, hands any
+`makeEngine` in its own scope, resolves the project folder once, selects the bundle, hands any
 `documents` to the engine as open buffers (`openDocuments`) and validates through `runEntries`, so the report equals
-the CLI's for the same tree (`__test__/tools/validateEngine.test.ts`). A named bundle fails only when it,
+the CLI's for the same tree (`__test__/tools/validateEngine.test.ts`). With a `bundle` named the engine is built without the
+two checks of the set itself that ask git (`config-local-tracked` and `private-concept-named`), whose findings the report leaves out. A named bundle fails only when it,
 or a bundle its references point into, cannot be loaded, the same as `okfit validate --bundle`. A call's
 spans read `tools/call validate_bundle` > `Engine.dispatch` > `Engine.bundleStep` > `Validate.run`. The other tools
 and the resources do not run on the engine yet: an engine built per call holds nothing between calls, so reading
