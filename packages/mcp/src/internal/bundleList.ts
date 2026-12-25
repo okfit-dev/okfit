@@ -39,6 +39,7 @@ export const bundleList = (
 				path: UntrustedText.verbatim(row.path),
 				purpose: row.purpose === null ? null : untrustedLine(row.purpose),
 				description: row.description === null ? null : untrustedLine(row.description),
+				...(row.error === undefined ? {} : { error: untrustedLine(row.error) }),
 			})),
 			security: yield* securityStatus({ set, resolved, secrets: yield* openSecrets }),
 		};

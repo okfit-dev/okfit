@@ -1,6 +1,10 @@
 ---
-"@okfit/mcp": patch
+"@okfit/mcp": minor
 ---
+
+## Features
+
+* `list_bundles` and `okf://bundles` say why a bundle failed to load, in `error` on its row
 
 ## Performance
 

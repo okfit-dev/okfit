@@ -542,6 +542,8 @@ export const ListedBundle = Schema.Struct({
 	description: Schema.NullOr(Schema.String),
 	/** `null` when the bundle is not present or failed to load. */
 	concepts: Schema.NullOr(Schema.Number),
+	/** Why a present bundle failed to load, as one plain line of at most 500 characters; absent otherwise. */
+	error: Schema.optionalKey(Schema.String),
 	okf_version: Schema.NullOr(Schema.String),
 	profile: Schema.NullOr(Schema.String),
 	/** What made it read-only: checkout names, `[bundles.<name>]`, and `okfit.toml` for the bundle's own config; absent when read-write. */
