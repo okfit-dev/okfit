@@ -4,6 +4,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { Git } from "@effected/git";
 import { GitFixture } from "@effected/git/testing";
 import { Effect, Layer, Option } from "effect";
+import { TestConsole } from "effect/testing";
 import { chooseBundle } from "../../src/config/choose.js";
 import { describeConfigCause } from "../../src/config/issues.js";
 import type { BundleSetConfigError } from "../../src/config/set.js";
@@ -444,6 +445,37 @@ describe("resolveBundleSet: governing config", () => {
 					assert.isTrue(Option.isSome(withProfile.profile));
 				}),
 			),
+	);
+
+	it.effect("bundles that name one unknown profile are warned about once, the project's own naming included", () =>
+		withDir("okfit-set-", (dir) =>
+			Effect.gen(function* () {
+				const naming = (profile: string) => `[bundle]\npath = "."\nprofile = "${profile}"\n`;
+				const tree = {
+					"okfit.toml": '[bundles.aa]\npath = "aa"\n[bundles.bb]\npath = "bb"\n[bundles.cc]\npath = "cc"\n',
+					"aa/okfit.toml": naming("no-such-profile"),
+					"bb/okfit.toml": naming("no-such-profile"),
+					"cc/okfit.toml": naming("no-such-profile"),
+				};
+				const warning = (profile: string) => `warning: unknown profile "${profile}"; continuing with defaults`;
+				yield* writeTree(dir, tree);
+				yield* setAt(dir);
+				assert.deepStrictEqual(yield* TestConsole.errorLines, [warning("no-such-profile")]);
+				// Another name is another warning, and another resolution warns again.
+				yield* writeTree(dir, { "cc/okfit.toml": naming("other-profile") });
+				yield* setAt(dir);
+				const again = [warning("no-such-profile"), warning("no-such-profile"), warning("other-profile")];
+				assert.deepStrictEqual(yield* TestConsole.errorLines, again);
+				// The project's own config was told when it was resolved: its bundles say nothing more of that name.
+				yield* writeTree(dir, { "okfit.toml": `bundle.profile = "no-such-profile"\n${tree["okfit.toml"]}` });
+				yield* setAt(dir);
+				assert.deepStrictEqual(yield* TestConsole.errorLines, [
+					...again,
+					warning("no-such-profile"),
+					warning("other-profile"),
+				]);
+			}),
+		),
 	);
 });
 
