@@ -1,5 +1,113 @@
 # @okfit/mcp
 
+## 0.20.0
+
+### Breaking Changes
+
+- The server looks for the project config no higher than the root of the git repository it was started in. A config above the repository is no longer used. [#770][#770]
+- The package exports `ServerLayer` with its options, `MCP_VERSION`, `McpToolError`, `Remediation`, and the schemas of what its tools take and answer. The toolkit, the tool handlers, the resources, the concept registry, `SERVER_INSTRUCTIONS` and `toConceptSummary` are internal. [#806][#806]
+
+### Features
+
+- `apply_migration_fixes` refuses a mounted bundle whose own `okfit.toml` says `[bundle] access = "read"`, and its hint says that the fixes belong in the repository that holds it. When that file cannot be read, the hint says to have it repaired.
+- `read_only_by` in `list_bundles` and `okf://bundles` also names the project's `[bundles.<name>]` table and, as `okfit.toml`, the bundle's own config. [#790][#790]
+- `apply_lint_fixes` writes the safe fixes `okfit lint --fix` makes, in one bundle or, with `outside: true`, in the files `[markdown] files` names. `dry_run: true` answers the plan. It refuses a read-only bundle as data, never writes `verified` or the config, and names the verified concepts it changed. [#806][#806]
+- With `@betterleaks/sdk` installed, `validate_bundle` reports secrets in a bundle with `secret-detected`, by rule and place, never the value. Each bundle of the report, and `describe_vocabulary`, say when secrets were not checked and why. [#782][#782]
+- The output schemas of `validate_bundle` and `describe_vocabulary` give `source` as a string, not an enum. Its description names the known values, and a client must accept one it does not know.
+- An entry of `checks` in `describe_vocabulary` can carry `reason`, which says why the check is `unavailable`. [#766][#766]
+- Every answer names the root it was read from, so an agent that works in another git worktree sees that an answer is not about its own files. `list_concepts`, `get_concept`, `concept_neighbors`, `lint_text`, `apply_migration_fixes` and a `stale_report` for one bundle carry `project_root` and `bundle_root`, and so does the error for an id that names no concept. A refusal to choose a bundle carries `project_root`. The `okf://index` and `okf://concept/<id>` resources carry both in `_meta`, and the message of a read that fails ends with them.
+- The server's instructions are shorter, so a client that cuts them shows more of the rules. [#790][#790]
+- `lint_text` also reports `hard-wrapped-paragraph` when the config turns it on. [#790][#790]
+- `validate_bundle` reports invisible characters in a Markdown file with `markdown/no-invisible-characters`. [#781][#781]
+- `get_concept` and `okf://concept/<id>` replace a secret in the text they return with `<secret masked by okfit>`, so it does not reach an agent's transcript. `get_concept` carries `secrets` (`checked`, `masked`, `reason`), and a resource read adds a note, that say what was masked or why the text was not checked. It needs `@betterleaks/sdk`. [#784][#784]
+- `validate_bundle` reports markdownlint findings for the rules a bundle's `[lint.markdown]` turns on, and `describe_vocabulary` lists the check with its codes. [#778][#778]
+- `validate_bundle`, `lint_text` and `apply_lint_fixes` run the project's own markdown rules (`[markdown.custom_rules.<id>]`) when the user has allowed their module, and `describe_vocabulary` lists each module with its status. [#806][#806]
+- `validate_bundle` reports `config-misplaced-key` for a `[profiles] allow_code = true` in a user-level or system config that a project config overrides, where it said nothing. The setting still grants nothing there: put it in the project's `okfit.toml` or `okfit.local.toml`. [#774][#774]
+- `validate_bundle` reports a public file that names a concept of a private bundle with `private-concept-named`, and `list_bundles` gives `private: true` for a bundle the config marks private. [#785][#785]
+- `describe_vocabulary` can give `changed-while-loading` as the reason a profile's code is held. [#790][#790]
+- `lint_text` judges a Markdown text by the project's markdown rules. An optional `path` or `bundle` picks the rules; no file is read or written. [#789][#789]
+- `list_bundles` and `okf://bundles` carry `security`, the object `okfit context --format json` prints: what is checked in the project and what is not. [#790][#790]
+- `describe_vocabulary` lists each type's `shape`: the sections a concept body holds, which are required, their order and what each must contain. A type with no shape has `null`. Headings and aliases from a mounted bundle or a profile are one plain line of at most 500 characters. [#785][#785]
+- `validate_bundle` leaves out the findings a file suppresses with an `okfit-disable` comment, and reports a comment that suppressed nothing or is not valid. [#780][#780]
+- `validate_bundle` reports `style-sentence-length` and `style-avoid` in a bundle that selects a writing style with `[bundle] style`, and `shape-section-words` for a section with fewer words than its shape's `min_words`. [#806][#806]
+
+### Bug Fixes
+
+- The server exits 1 when it can no longer write to stdout. It exited 0 or kept running.
+- A line on stdin that is not valid UTF-8 is answered with a `-32700` parse error. It was read with replacement characters and served.
+- A request whose `id` is not a string or a safe integer, or that lacks `"jsonrpc": "2.0"`, is answered `-32600`. It was served.
+- `validate_bundle` refuses an unreadable local config file as the project's own error, with `describe_vocabulary` as the suggested tool
+- `validate_bundle` says which phase failed when a file cannot be read, such as `reading the local config file failed` [#768][#768]
+- A refusal of `apply_migration_fixes` no longer names flags of the command line. It says to fix the references first, or to apply every safe fix of the bundle at once. [#806][#806]
+- Front matter with misplaced YAML, such as a first line indented further than the lines after it, is reported as `frontmatter-unparseable`. The indented line was dropped without a word before, so an indented `type` was reported as missing [#790][#790]
+- `validate_bundle` no longer fails because of a bundle the validated one does not reference [#766][#766]
+- Reading a resource whose file is a FIFO, a socket or a device answers with an error that says so. It used to wait for ever. [#789][#789]
+
+### Refactoring
+
+- `list_bundles` and `okf://bundles` build their rows with the engine's `bundleRows`. The answers are unchanged [#774][#774]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effect/platform-node | dependency | updated | 4.2.1 | 4.2.2 |
+| @effected/config-file | dependency | updated | 0.43.2 | 0.46.0 |
+| @effected/files | dependency | updated | 0.15.1 | 0.17.0 |
+| @effected/git | dependency | updated | 0.49.4 | 0.50.1 |
+| @effected/glob | dependency | updated | 0.27.1 | 0.27.2 |
+| @effected/markdown | dependency | updated | 0.43.0 | 0.45.0 |
+| @effected/mcp-kit | dependency | updated | 0.26.0 | 0.26.1 |
+| @effected/schemastore | dependency | updated | 0.38.2 | 0.38.4 |
+| @effected/toml | dependency | updated | 0.24.0 | 0.25.0 |
+| @effected/walker | dependency | updated | 0.38.1 | 0.40.0 |
+| @effected/xdg | dependency | updated | 0.36.2 | 0.39.0 |
+| @effected/yaml | dependency | updated | 0.34.2 | 0.35.0 |
+| @okfit/core | dependency | updated | 0.21.0 | 0.22.0 |
+| @okfit/engine | dependency | updated | 0.32.0 | 0.33.0 |
+| @okfit/profiles | dependency | updated | 0.18.0 | 0.19.0 |
+| effect | dependency | updated | 4.2.1 | 4.2.2 |
+| @effected/markdown-lint | dependency | added | — | 0.5.9 |
+
+[#768][#768]
+
+### Maintenance
+
+- Runs on Effect 4.2.2. [#785][#785]
+- The repository moved to `okfit-dev/okfit`: the `repository`, `homepage` and `bugs` links in `package.json` now point at the new home [#761][#761]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#761]: https://github.com/okfit-dev/okfit/pull/761
+
+[#766]: https://github.com/okfit-dev/okfit/pull/766
+
+[#768]: https://github.com/okfit-dev/okfit/pull/768
+
+[#770]: https://github.com/okfit-dev/okfit/pull/770
+
+[#774]: https://github.com/okfit-dev/okfit/pull/774
+
+[#778]: https://github.com/okfit-dev/okfit/pull/778
+
+[#780]: https://github.com/okfit-dev/okfit/pull/780
+
+[#781]: https://github.com/okfit-dev/okfit/pull/781
+
+[#782]: https://github.com/okfit-dev/okfit/pull/782
+
+[#784]: https://github.com/okfit-dev/okfit/pull/784
+
+[#785]: https://github.com/okfit-dev/okfit/pull/785
+
+[#789]: https://github.com/okfit-dev/okfit/pull/789
+
+[#790]: https://github.com/okfit-dev/okfit/pull/790
+
+[#806]: https://github.com/okfit-dev/okfit/pull/806
+
 ## 0.19.0
 
 ### Breaking Changes
@@ -36,11 +144,9 @@
 - `validate_bundle` reports a check that failed the same way for many documents once, on the first, with `(and N more documents)`.
 - The `diagnostics` array of `validate_bundle` is shorter for such a failure: the folded entry's `message` ends `(and N more documents)`, and the summary counts follow the folded list.
 - The `describe_vocabulary` description says what `checks` (each check's severity and status, never when it last ran) and `config_states` (each config file: committed, or rejected with its reason) hold. [#687][#687]
-
-* `list_concepts` refuses a `type` or `tags` request that two declared names clean to, instead of silently using the first. The refusal shows every character the cleaning removes (a tab, a line break and a direction mark included) as a `<U+XXXX>` marker, lists up to five names and counts the rest, and says whose config declares them. A declared name that is exactly the request still wins.
-* The refusal for a type or tag that no config declares names the mounted bundle's config when the bundle is a mounted one.
-* A concept's `type` and `tags` in summaries and in `get_concept` lose line breaks, control characters, bidi controls and TAG characters, so an agent can pass back what it read. A tag that two written tags clean to, or that is written twice, is listed once. [#684][#684]
-
+- `list_concepts` refuses a `type` or `tags` request that two declared names clean to, instead of silently using the first. The refusal shows every character the cleaning removes (a tab, a line break and a direction mark included) as a `<U+XXXX>` marker, lists up to five names and counts the rest, and says whose config declares them. A declared name that is exactly the request still wins.
+- The refusal for a type or tag that no config declares names the mounted bundle's config when the bundle is a mounted one.
+- A concept's `type` and `tags` in summaries and in `get_concept` lose line breaks, control characters, bidi controls and TAG characters, so an agent can pass back what it read. A tag that two written tags clean to, or that is written twice, is listed once. [#684][#684]
 - The concept and index resources are read through core's confined read, which on Linux now also refuses a file whose real location is outside the bundle, so a directory swapped for a link above the file during a read cannot redirect it. Where the platform does not report an open file's real path (macOS, Windows), that race can still win. [#689][#689]
 
 ### Dependencies
@@ -288,12 +394,9 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 ### Bug Fixes
 
 - `list_concepts` filters by a declared type or tag name that matches the request exactly before one that only cleans to it, so two declared names that clean to the same text no longer hide the second [#588][#588]
-
-* `concept_neighbors` finds the bundle a reference lands in when the checkout's paths use backslashes (Windows), instead of reporting `cross_bundle[].bundle` as `null` [#588][#588]
-
+- `concept_neighbors` finds the bundle a reference lands in when the checkout's paths use backslashes (Windows), instead of reporting `cross_bundle[].bundle` as `null` [#588][#588]
 - A concept's `okf://concept/<id>` resource follows a changed title: after any call that loads the own bundle, `resources/list` shows the current title instead of the one from boot [#588][#588]
-
-* `stale_report`'s served description says again that a concept with an unreadable `stale_after` is never fresh, and that a drifted entry carries the reason and the last editor [#588][#588]
+- `stale_report`'s served description says again that a concept with an unreadable `stale_after` is never fresh, and that a drifted entry carries the reason and the last editor [#588][#588]
 
 ### Dependencies
 
@@ -597,11 +700,11 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 
 - Trust tiers now follow OKF 0.3 §5.3: only verification events dated at or after a concept's last change count. A concept that was verified before its last change used to report `human-reviewed` or `machine-confirmed` and now reports `unverified`, in tool results and in the `list_concepts` `verified` filter. A client that relied on the old tier must re-verify those concepts (`okfit verify`) or handle the lower tier.
 
-* `describe_vocabulary` preset frontmatter keys use the prefixed names for the built-in profile fields.
+- `describe_vocabulary` preset frontmatter keys use the prefixed names for the built-in profile fields.
 
-* `get_concept.frontmatter` passes the file's frontmatter through, so it carries `x-okfit-integrity` and the prefixed profile keys; a bundle that has not been migrated shows the old keys until `okfit sync` runs.
+- `get_concept.frontmatter` passes the file's frontmatter through, so it carries `x-okfit-integrity` and the prefixed profile keys; a bundle that has not been migrated shows the old keys until `okfit sync` runs.
 
-* The derived `integrity: current|drifted|none` signal keeps its name.
+- The derived `integrity: current|drifted|none` signal keeps its name.
 
 ### Features
 
@@ -610,19 +713,15 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 - `stale_report` returns `malformed`, listing unreadable `stale_after` values.
 - The `limit` and `now` parameters of `list_concepts`, `stale_report` and `validate_bundle` carry their own descriptions (the default page size 200; an ISO-8601 instant or a date), and the `now` refusal hint names the date form.
 - `validate_bundle` may return `okf_version: null` for a bundle that declares no version.
-
-* `drift.reason` may now be `verified-before-change`.
-* The `list_concepts` `verified` filter description changed: `true` matches a current, bound human verification, and `false` matches concepts with no current verification (tier unverified).
-
+- `drift.reason` may now be `verified-before-change`.
+- The `list_concepts` `verified` filter description changed: `true` matches a current, bound human verification, and `false` matches concepts with no current verification (tier unverified).
 - `validate_bundle`'s result gains `summary.migration_findings`, always present. It is `0` because the tool has no `target` input. A client that checks the report against a closed shape must allow the new field.
 - `validate_bundle` reports the new `non-concept-unlisted` lint, which flags a Markdown file with no frontmatter or no `type` that matches no `[bundle] non_concepts` glob. It is silent unless the project sets `non_concepts`.
 
 ### Bug Fixes
 
 - `okf://index` refuses a root `index.md` that is a symlink out of the bundle or dangling (`index.md links out of the bundle`) instead of serving the outside file.
-
-* `get_concept`'s `status` may be `unknown` for a concept whose status is outside the known vocabulary.
-
+- `get_concept`'s `status` may be `unknown` for a concept whose status is outside the known vocabulary.
 - `validate_bundle`'s stale-version warning names the config file.
 
 ### Dependencies
@@ -1220,9 +1319,8 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 - `get_concept` returns `tier`, `integrity` and `stale`, plus `drift` when a verified concept's content changed
 - `stale_report` includes a `drifted` list
 - The server instructions explain the trust signal to agents
-
-* Trust signals honour the \[actors\].humans allow-list
-* The prior_integrity and drift reason enums include actor-not-allowed [#281][#281]
+- Trust signals honour the \[actors\].humans allow-list
+- The prior_integrity and drift reason enums include actor-not-allowed [#281][#281]
 
 ### Dependencies
 

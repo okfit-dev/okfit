@@ -1,5 +1,62 @@
 # @okfit/profiles
 
+## 0.19.0
+
+### Breaking Changes
+
+- `HumanActorNotAllowedError` carries the exit code `64`, a refused request. It carried none, so the CLI exited `3`. [#789][#789]
+
+### Features
+
+#### Document shapes in `software-project`
+
+- Ten types declare the sections their concepts hold: `Project`, `Module`, `Decision`, `Convention`, `Runbook`, `Glossary`, `Limitation`, `Roadmap`, `Surface` and `Publication`. A `Decision` holds Context, Decision, Alternatives rejected and Consequences, for example, and the Steps of a `Runbook` hold a numbered list.
+
+- The profile sets the six `shape_*` lints to `off`, so a bundle's report does not change on upgrade. Turn on the ones you want in `okfit.toml`:
+
+```toml
+[lint]
+shape_section_missing = "warn"
+```
+
+- The `off` also covers a shape your project declares under this profile, so set the keys you want for that too
+- `[types.<Name>.shape.sections.<id>]` changes one section of a shape, and `shape = false` under `[types.<Name>]` drops it
+- `okfit context` and the MCP server's `describe_vocabulary` list the `shape` check as `disabled-by-config` until you turn a `shape_*` key on [#768][#768]
+- The software-project profile declares the writing style `plain`: a sentence of at most 40 words (`info`) and four phrases to avoid (`warn`). It selects no style, so nothing changes until a project sets `[bundle] style = "plain"`. [#806][#806]
+
+### Bug Fixes
+
+- `software-project/publication-orphan` no longer reports a render source written `name:path`. The reference lints report it: `reference-undeclared`, `reference-missing` or `reference-not-mounted`. In a bundle that declares no references the finding drops from an error to the warning `reference-undeclared`, so `okfit validate` can exit `0` where it failed before. Set `reference_undeclared = "error"` in `[lint]` to keep the failure. Drift of a source in another bundle is not reported yet. [#766][#766]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @okfit/core | dependency | updated | 0.21.0 | 0.22.0 |
+| @effected/git | peerDependency | updated | ^0.49.0 | ^0.50.0 |
+| @effected/markdown | peerDependency | updated | ^0.43.0 | ^0.45.0 |
+| @effected/walker | peerDependency | updated | ^0.38.0 | ^0.40.0 |
+
+[#768][#768]
+
+### Maintenance
+
+- The repository moved to `okfit-dev/okfit`: the `repository`, `homepage` and `bugs` links in `package.json` now point at the new home [#761][#761]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#761]: https://github.com/okfit-dev/okfit/pull/761
+
+[#766]: https://github.com/okfit-dev/okfit/pull/766
+
+[#768]: https://github.com/okfit-dev/okfit/pull/768
+
+[#789]: https://github.com/okfit-dev/okfit/pull/789
+
+[#806]: https://github.com/okfit-dev/okfit/pull/806
+
 ## 0.18.0
 
 ### Breaking Changes
@@ -50,8 +107,9 @@
 
 - `ContentDigest` and `SignalParts` are exported as types. Nothing was removed or renamed.
 
-* The profile ships a `Project` scaffold, so `okfit init` and `okfit new Project` write `project.md` from the profile's own template, and its `Publication` type marks `x-okfit-renders` as a list.
-* `@okfit/profiles/builtin` and `@okfit/profiles/software-project` are new subpaths of the package. [#691][#691]
+- The profile ships a `Project` scaffold, so `okfit init` and `okfit new Project` write `project.md` from the profile's own template, and its `Publication` type marks `x-okfit-renders` as a list.
+
+- `@okfit/profiles/builtin` and `@okfit/profiles/software-project` are new subpaths of the package. [#691][#691]
 
 ### Performance
 
@@ -351,37 +409,34 @@ non_concept_unlisted = "off"
 
 - The warning does not change the exit code of `okfit validate`.
 
-* `ConceptSignal` gains a required `staleness` field. Code that constructs a `ConceptSignal` must now supply it.
+- `ConceptSignal` gains a required `staleness` field. Code that constructs a `ConceptSignal` must now supply it.
 
 - `DriftReason` gains the literal `verified-before-change`. A consumer that holds an exhaustive `Record<DriftReason, ...>` or switches over every reason must add it.
 
 - Verification integrity is now current only while its bound entry is itself current under OKF 0.3 §5.3: a binding dated before the concept's `generated.at` evaluates as drifted with reason `verified-before-change`, and its drift detail carries the editor and time of the last change. Such a concept needs `okfit verify` run again.
 
-* The built-in `software-project` profile fields move under the `x-okfit-` prefix. `kind`, `layer`, `pins`, `supersedes`, `bounds`, `repository`, `gate`, `justifies`, `occurred`, `guard`, `audience`, `url`, `surface`, `renders`, `entry`, `crosses` and `runbooks` become `x-okfit-<field>`, and `links_to` becomes `x-okfit-links-to`. Keys nested inside an okfit mapping take no prefix (`x-okfit-renders[].body`). OKF's own keys, and fields a project declares in its own config, do not move.
+- The built-in `software-project` profile fields move under the `x-okfit-` prefix. `kind`, `layer`, `pins`, `supersedes`, `bounds`, `repository`, `gate`, `justifies`, `occurred`, `guard`, `audience`, `url`, `surface`, `renders`, `entry`, `crosses` and `runbooks` become `x-okfit-<field>`, and `links_to` becomes `x-okfit-links-to`. Keys nested inside an okfit mapping take no prefix (`x-okfit-renders[].body`). OKF's own keys, and fields a project declares in its own config, do not move.
 
-* The `required` lists of the built-in types name the prefixed fields, so a `software-project` bundle that has not been migrated reports `required-key-missing`. Run `okfit sync` to rename the keys.
+- The `required` lists of the built-in types name the prefixed fields, so a `software-project` bundle that has not been migrated reports `required-key-missing`. Run `okfit sync` to rename the keys.
 
-* `SurfaceTemplate.frontmatter` keys in the surface presets use the prefixed names.
+- `SurfaceTemplate.frontmatter` keys in the surface presets use the prefixed names.
 
-* `Canonical.EXCLUDED_KEYS` now excludes `x-okfit-integrity` and no longer excludes a bare `integrity`. Renaming `integrity` changes no content digest. Renaming a profile key does, so a verified concept that carries a profile field reads as `verified-drift` until a human re-runs `okfit verify`.
+- `Canonical.EXCLUDED_KEYS` now excludes `x-okfit-integrity` and no longer excludes a bare `integrity`. Renaming `integrity` changes no content digest. Renaming a profile key does, so a verified concept that carries a profile field reads as `verified-drift` until a human re-runs `okfit verify`.
 
-* A user config that names a built-in field by its bare key, in a `[types.<T>.fields.<k>]` table or in that type's `required` list, keeps `<k>` unrenamed for that type; update the config by hand, then run `okfit sync` to rename the key.
+- A user config that names a built-in field by its bare key, in a `[types.<T>.fields.<k>]` table or in that type's `required` list, keeps `<k>` unrenamed for that type; update the config by hand, then run `okfit sync` to rename the key.
 
 ### Features
 
 - `Publications.resolveRef` resolves a leading `/` from the bundle root, strips `#` and `?` suffixes and percent-decodes the reference.
 - The Decision type's guidance names `superseded_by` and `supersedes`.
-
-* `verified-drift` no longer reports the `verified-before-change` reason; the core lint of that name is its single reporter.
-* `Trust.boundEntry` is now public. It returns the `x-okfit-integrity.verified` binding when it names the latest human entry, and ignores the `[actors].humans` allow-list and whether the entry is current.
-
+- `verified-drift` no longer reports the `verified-before-change` reason; the core lint of that name is its single reporter.
+- `Trust.boundEntry` is now public. It returns the `x-okfit-integrity.verified` binding when it names the latest human entry, and ignores the `[actors].humans` allow-list and whether the entry is current.
 - New exports `ProfileKeys` (field name to key spelling), `PROFILE_FIELD_NAMES`, and the types `ProfileFieldName` and `ProfileKey`, so code builds a profile key from a name instead of writing the literal.
 
 ### Bug Fixes
 
 - `verified-drift` skips a concept whose status is outside the vocabulary.
-
-* The `verified-drift` range is correct after an ignored `verified` entry.
+- The `verified-drift` range is correct after an ignored `verified` entry.
 
 ### Dependencies
 
@@ -411,8 +466,7 @@ non_concept_unlisted = "off"
 ### Features
 
 - `Derivation.generatedAt` now fails with the new `ConceptOutsideRepositoryError`, naming the file, when a concept resolves outside the repository through an escaping symlink or when containment cannot be proved. It replaces the opaque `GitCommandError` this case produced before, and `GeneratedAtError` and `Provenance.lint` include it.
-
-* Adds software-project vocabulary round four. A `Flow` type (directory `flows/`, optional path fields `entry`, `crosses` and `resource`) holds a runtime sequence across several modules. A `Fixture` type (directory `fixtures/`, `resource` required, optional `runbooks`) holds a stand-in for an external thing and takes the default 90-day staleness window. A `config` tag covers a project's own user-facing configuration, and `compat` now also covers portability across agent hosts, runtimes, and operating systems.
+- Adds software-project vocabulary round four. A `Flow` type (directory `flows/`, optional path fields `entry`, `crosses` and `resource`) holds a runtime sequence across several modules. A `Fixture` type (directory `fixtures/`, `resource` required, optional `runbooks`) holds a stand-in for an external thing and takes the default 90-day staleness window. A `config` tag covers a project's own user-facing configuration, and `compat` now also covers portability across agent hosts, runtimes, and operating systems.
 
 ### Refactoring
 
@@ -773,10 +827,9 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 
 - `Derivation.generatedBy` reads `git config okfit.actor` first, so a Git test double that answers every key with one value must return none for `okfit.actor`
 - `GeneratedByError` gains `ActorConfigInvalidError`
-
-* `RendersEntry.body_sha256` is now `RendersEntry.body`
-* `Derivation.bodyDigest` returns a 16-hex truncated SHA-256 instead of the full digest
-* Generated and Publication digests are read from `integrity.generated.body` and `renders[].body`
+- `RendersEntry.body_sha256` is now `RendersEntry.body`
+- `Derivation.bodyDigest` returns a 16-hex truncated SHA-256 instead of the full digest
+- Generated and Publication digests are read from `integrity.generated.body` and `renders[].body`
 
 ### Features
 
@@ -793,11 +846,9 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 - `Derivation.digest` and `Derivation.digestFull` hash a string to a 16-hex or full SHA-256
 - `Derivation.contentDigest` hashes the canonical content input of a concept
 - `Derivation.recordedBody` reads a concept's recorded body digest from `integrity.generated.body`, else a legacy `generated.body_sha256`
-
-* New `Trust.evaluate` and `Trust.needsDigest`, with the `EvaluateInput` type, so a caller can evaluate a concept's trust signal from inputs it has already gathered
-* `Trust.lint` accepts precomputed signals, so a surface that already holds them does not recompute digests
-* `Trust.lint` no longer emits `verified-drift` for draft or deprecated concepts, which `okfit verify` refuses to re-bind; their signal still reads drifted [#280][#280]
-
+- New `Trust.evaluate` and `Trust.needsDigest`, with the `EvaluateInput` type, so a caller can evaluate a concept's trust signal from inputs it has already gathered
+- `Trust.lint` accepts precomputed signals, so a surface that already holds them does not recompute digests
+- `Trust.lint` no longer emits `verified-drift` for draft or deprecated concepts, which `okfit verify` refuses to re-bind; their signal still reads drifted [#280][#280]
 - `Trust.signal`, `Trust.signals` and `Trust.inputOf` take the config as a second argument, and `EvaluateInput` gains `humans`; pass the merged config the concept was loaded under
 - `Derivation.generatedBy` reads `git config okfit.actor` first, so a person can choose their `human:<id>` explicitly; a value with `@`, a glob, or a non-`human:` prefix fails the new `ActorConfigInvalidError`, and a value equal to an exact `[actors].humans` entry takes that entry's spelling
 - New `Derivation.verifier` resolves the human and enforces a non-empty `[actors].humans` allow-list, failing the new `HumanActorNotAllowedError`
@@ -851,9 +902,7 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 
 - Add a `contributor-guides` Surface template to the `monorepo-shared-docs` docs preset (audience `contributors`, resource the root `docs/` folder), with a skeleton for task-shaped guides: who it is for, prerequisites, numbered steps, what success looks like, and the rules it restates.
 - Add a contributor-guide reference to the `docs-templates` skill with the same skeleton. [#247][#247]
-
-* Add `DocsPreset` and `SurfaceTemplate` types and a required `docsPresets` member on `Profile`. The `software-project` profile ships four presets of starter Surface concept templates: `npm-package`, `monorepo-router`, `monorepo-shared-docs`, and an additive `site` preset that swaps the README templates for one-page variants linking to the site.
-
+- Add `DocsPreset` and `SurfaceTemplate` types and a required `docsPresets` member on `Profile`. The `software-project` profile ships four presets of starter Surface concept templates: `npm-package`, `monorepo-router`, `monorepo-shared-docs`, and an additive `site` preset that swaps the README templates for one-page variants linking to the site.
 - Add `Surface` and `Publication` concept types to the `software-project` profile, stored under `surfaces/` and `publications/`. A Surface describes where one kind of published docs lives and who reads it; a Publication records which concepts a published page was rendered from.
 - Add a `Publications` export with `resolveRef`, `rendersOf`, and `lint`. `lint` reports `publication-drift` when a source concept changed after the page was rendered, and `publication-orphan` when a publication references a concept that does not exist. [#237][#237]
 

@@ -1,5 +1,112 @@
 # @okfit/lsp
 
+## 0.15.0
+
+### Breaking Changes
+
+- The language server looks for the config of a workspace folder no higher than the root of the git repository that holds the folder. A config above the repository is no longer used. [#770][#770]
+- `makeRevalidatePublisher` needs a `Scope`. The folder refresh of a full revalidate runs in it, so none is still running when the scope has closed.
+- `SessionRegistryShape` has three new members, `refreshFolders`, `refreshStalled` and `allowRetries`, and `warm` takes any number of folders. A registry of your own must add them.
+- `RootSession` gains a required `fixesIn(file, text)`, which answers the diagnostics of a text that carry a fix. Code implementing a `RootSession` must supply it
+- The package exports what an embedder or a client needs and nothing else: `serve`, `LspTransport`, `makeReferenceTransport`, `LspError`, `LSP_VERSION`, their types, and the names and shapes of okfit's own requests, notifications and commands (`OKFIT_COMMANDS`, `OKFIT_CODE_ACTION_KINDS`, `CONCEPTS_REQUEST`, `BUNDLES_REQUEST`, `BUNDLE_CHANGED_NOTIFICATION` and their results). The `register*` features, the session registry, the scheduler, the diagnostics publishers, the edit and convert helpers and the re-exported protocol types are internal. [#806][#806]
+
+### Features
+
+- A mounted bundle whose own `okfit.toml` says `[bundle] access = "read"` gets no edits: its actions are disabled with that file as the reason and commands into it are refused. A change of the key is picked up without a restart. A file of such a bundle that lies inside a writable one gets no edits either. [#790][#790]
+- With `@betterleaks/sdk` installed in the workspace, the editor marks a secret in a Markdown file with `secret-detected`, in unsaved text too.
+- The server logs a warning when a bundle was not checked for secrets, and an `okfit/bundles` row carries the reason in `secrets`. [#782][#782]
+- Each bundle in an `okfit/concepts` answer carries its `name`, whether it is the project's `own`, and its `access` (`read` or `read-write`)
+- A new `okfit/bundles` request answers every declared bundle, present or not, with its state, purpose, description, concept count, why it is read-only and the checkout to mount when it is missing. It is advertised as `experimental.okfitBundles`
+- `okfit/bundleChanged` has a third reason, `set`, sent once when a workspace folder's set gains or loses a bundle or a mounted bundle appears or goes. The server asks the editor to watch each declared checkout and mounted bundle directory and those above them (at most 256, a project's own declarations first), so mounting a checkout is noticed without a restart
+- A finding with a fix offers it as a quick fix in any Markdown file of a bundle, such as most `markdown/<rule>` findings.
+- `source.fixAll.okfit` applies every safe fix of a document in one edit, for an editor that fixes on save. [#785][#785]
+- `SessionRegistryOptions.onStalled` is called once for a folder whose config files could not be read in time, and `onLateReadEnd` when such a read has ended and `refreshStalled` can try again.
+- An open Markdown file gets the `hard-wrapped-paragraph` findings, their quick fixes and `source.fixAll.okfit` when the config turns the rule on. [#790][#790]
+- A `shape-section-missing` diagnostic offers the quick fix `Insert section "<Name>"`, which adds the empty section where the type's shape orders it. In a read-only bundle the action is disabled and says why [#768][#768]
+- The editor marks invisible characters in a Markdown file with `markdown/no-invisible-characters`. [#781][#781]
+- The editor shows markdownlint findings as you type, for the rules a bundle's `[lint.markdown]` turns on. [#778][#778]
+- The project's own markdown rules (`[markdown.custom_rules.<id>]`) report on open documents. Their module is watched, and the rules that loaded last stay in force after a bad edit of it. [#806][#806]
+- The source action `Apply every safe OKF 0.3 fix in this bundle` (kind `source.okfit.migrate`, command `okfit.lsp.applyMigrationFixes`) makes the two safe migration fixes over a whole bundle as one `workspace/applyEdit`, over the open buffers. It has the guards of `okfit validate --target 0.3 --fix`: nothing for a read-only bundle, no edit to a file that is a link or changed meanwhile, and no version declaration unless every other fix is in the edit. It tells the user what it left out.
+- A refused migration quick fix no longer names flags of the command line. [#806][#806]
+- The editor shows `config-misplaced-key` for a `[profiles] allow_code = true` in a user-level or system config that a project config overrides, where it showed nothing. It is placed on the project's config and names the file. The setting still grants nothing there: put it in the project's `okfit.toml` or `okfit.local.toml`. [#774][#774]
+- An open Markdown file outside every bundle that `[markdown] files` names gets the `markdown/*` findings, their quick fixes and `source.fixAll.okfit`. [#789][#789]
+- A lint diagnostic carries two quick fixes, `Suppress <code> on this line` and `Suppress <code> in this file`, which write an `okfit-disable` comment. In a read-only bundle they are disabled. [#780][#780]
+- The editor shows `style-sentence-length` and `style-avoid` while you type, in a bundle that selects a writing style with `[bundle] style`, and `shape-section-words` for a section with fewer words than its shape's `min_words`. [#806][#806]
+
+### Bug Fixes
+
+- A window that holds a project and, as a folder of its own, a checkout the project mounts no longer revalidates the shared bundle on every request, which made an editor refresh without end. The bundle counts as the project's own only when it is for every folder that serves it
+- A bundle that several workspace folders serve takes its name, config and profile from one of them by a fixed rule: the first in workspace order that holds the code of its profile, else the first whose own bundle it is, else the first. A project that refuses the profile code of a bundle it mounts is not overruled by the checkout being open as a folder that allows it. Closing that folder, or editing its config, moves the bundle to the next one without a restart [#774][#774]
+- A config file on a disk that does not answer no longer stops the server. After ten seconds, whatever the number of folders, the server goes on without it: the folder keeps the config it read last and the user is told once. When the slow read ends the folder is read again by itself, up to three times in a row, and served with the documents edited meanwhile. After that it is read again when a document is opened or saved or a file changes.
+- The server closes at once while a folder's config is being read, also when other work waits behind that read.
+- `shutdown` is answered within ten seconds whatever is still running.
+- A slow read of a config no longer replaces what a later change of it gave.
+- A workspace folder that is removed and added again at once stays served.
+- When two workspace folders share a config file, its diagnostic is up to date again as soon as one of them is added or removed. It could stay on the file until the next save. [#790][#790]
+- An unreadable local config file is now a diagnostic on that file. It used to reach the log only
+- A bundle set that cannot be built because a bundle's config or a directory cannot be read is now a diagnostic on the project config, when the folder has one, and its message names the path. It used to reach the log only
+- The message of a failed read says which phase failed: reading the project config, reading the local config file, or building the bundle set [#768][#768]
+- Front matter with misplaced YAML, such as a first line indented further than the lines after it, is reported as `frontmatter-unparseable`. The indented line was dropped without a word before, so an indented `type` was reported as missing [#790][#790]
+- A bundle's diagnostics no longer fail because of a bundle it does not reference [#766][#766]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effect/platform-node | dependency | updated | 4.2.1 | 4.2.2 |
+| @effected/config-file | dependency | updated | 0.43.2 | 0.46.0 |
+| @effected/files | dependency | updated | 0.15.1 | 0.17.0 |
+| @effected/git | dependency | updated | 0.49.4 | 0.50.1 |
+| @effected/glob | dependency | updated | 0.27.1 | 0.27.2 |
+| @effected/markdown | dependency | updated | 0.43.0 | 0.45.0 |
+| @effected/schemastore | dependency | updated | 0.38.2 | 0.38.4 |
+| @effected/toml | dependency | updated | 0.24.0 | 0.25.0 |
+| @effected/walker | dependency | updated | 0.38.1 | 0.40.0 |
+| @effected/xdg | dependency | updated | 0.36.2 | 0.39.0 |
+| @effected/yaml | dependency | updated | 0.34.2 | 0.35.0 |
+| @okfit/core | dependency | updated | 0.21.0 | 0.22.0 |
+| @okfit/engine | dependency | updated | 0.32.0 | 0.33.0 |
+| @okfit/profiles | dependency | updated | 0.18.0 | 0.19.0 |
+| effect | dependency | updated | 4.2.1 | 4.2.2 |
+| @effected/markdown-lint | dependency | added | — | 0.5.9 |
+
+[#768][#768]
+
+### Maintenance
+
+- The repository moved to `okfit-dev/okfit`: the `repository`, `homepage` and `bugs` links in `package.json` now point at the new home [#761][#761]
+- The language server leaves `private-concept-named` to `okfit validate`, as it does the other checks that ask git. [#785][#785]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#761]: https://github.com/okfit-dev/okfit/pull/761
+
+[#766]: https://github.com/okfit-dev/okfit/pull/766
+
+[#768]: https://github.com/okfit-dev/okfit/pull/768
+
+[#770]: https://github.com/okfit-dev/okfit/pull/770
+
+[#774]: https://github.com/okfit-dev/okfit/pull/774
+
+[#778]: https://github.com/okfit-dev/okfit/pull/778
+
+[#780]: https://github.com/okfit-dev/okfit/pull/780
+
+[#781]: https://github.com/okfit-dev/okfit/pull/781
+
+[#782]: https://github.com/okfit-dev/okfit/pull/782
+
+[#785]: https://github.com/okfit-dev/okfit/pull/785
+
+[#789]: https://github.com/okfit-dev/okfit/pull/789
+
+[#790]: https://github.com/okfit-dev/okfit/pull/790
+
+[#806]: https://github.com/okfit-dev/okfit/pull/806
+
 ## 0.14.0
 
 ### Breaking Changes
@@ -28,9 +135,8 @@
 
 - `sourceIndexOf(bundle, file)` returns the line index of the concept at a bundle-relative path: the loaded document's own, built once by its parse. It answers `undefined` when the path is not a concept id or not in the bundle.
 - `toLspRange`, `toLspLocation` and `toLspDiagnostic` accept a `SourceIndex` as well as the file's text. Pass a line index wherever you convert more than one range over one file; a string is rescanned on every call, as before.
-
-* A profile loaded from a path or a package is read again when its manifest or entry module changes, with no restart, and its findings (unloadable, contract unsupported, code skipped) appear on the config file. A profile that fails to load again keeps the last good one in force. The server asks a client that can register file watchers by relative pattern to watch those files, and a burst of change events is read once.
-* The server reads the user's profile-code grants, the same ones the CLI and the MCP server read, and watches the grants file, so `okfit trust` or `okfit untrust` takes effect while the editor is open. [#691][#691]
+- A profile loaded from a path or a package is read again when its manifest or entry module changes, with no restart, and its findings (unloadable, contract unsupported, code skipped) appear on the config file. A profile that fails to load again keeps the last good one in force. The server asks a client that can register file watchers by relative pattern to watch those files, and a burst of change events is read once.
+- The server reads the user's profile-code grants, the same ones the CLI and the MCP server read, and watches the grants file, so `okfit trust` or `okfit untrust` takes effect while the editor is open. [#691][#691]
 
 ### Performance
 
@@ -93,9 +199,7 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 ### Maintenance
 
 - The window's engine is built with `disabledChecks` holding `untracked` and `config-local-tracked`, in place of `untracked: false`. The two checks that ask git are still left to `okfit validate`, and the diagnostics a keystroke or a save publishes are unchanged. [#659][#659]
-
-* Failure messages keep what git printed on `@effected/git` 0.47, which no longer puts git's stderr on an error's `message`. A mount, settle or submit failure, a project-root git error, the JSON error envelope and the CLI, MCP and LSP failure lines read the error's output where the kit now offers it, so they say what they said before, scrubbed as before. [#671][#671]
-
+- Failure messages keep what git printed on `@effected/git` 0.47, which no longer puts git's stderr on an error's `message`. A mount, settle or submit failure, a project-root git error, the JSON error envelope and the CLI, MCP and LSP failure lines read the error's output where the kit now offers it, so they say what they said before, scrubbed as before. [#671][#671]
 - `YamlFrontmatter` is imported from `@effected/markdown/yaml`, where the codec moved in `@effected/markdown` 0.40 [#678][#678]
 
 ### Thanks
@@ -562,8 +666,7 @@ registerHover(transport, registry, documents)
 - `okfit.lsp.applyMigrationFix` runs one at a time, so two quick fixes on an unopened file no longer both insert a `/` and produce `//`; the second finds nothing left to fix
 - A quick fix on a file that is a symbolic link is refused, with the engine's wording, rather than rewriting the file it points to
 - A buffer that starts with a BOM is a concept: diagnostics, hints, hover, navigation, code actions and commands work on it, with ranges in the editor's coordinates and edits that never cover or double the BOM (#532)
-
-* The reason text for a `future` not-current stamp now says to run `okfit sync`, which re-stamps it to now (commit any edits to it first)
+- The reason text for a `future` not-current stamp now says to run `okfit sync`, which re-stamps it to now (commit any edits to it first)
 
 ### Refactoring
 
@@ -597,8 +700,9 @@ registerHover(transport, registry, documents)
 
 - The `status` of a concept on the `okfit/concepts` wire changed meaning. It was the typed `Status`, `undefined` when the concept wrote none or a value outside the vocabulary. It is now the derived status (OKF 0.3 section 5.4): `"stable"` for an absent, `null` or empty status, and the new `"unknown"` for a value outside the vocabulary (the text is in `rawStatus`). A client built against the previous server that reads an absent `status` as "none written" must use `explicitStatus` instead; `ConceptSummary.status` is typed `DerivedStatus` rather than `Status | undefined`.
 
-* Trust tiers now follow OKF 0.3 §5.3: only verification events dated at or after a concept's last change count. A concept verified before its last change used to read `human-reviewed` or `machine-confirmed` and now reads `unverified`, in hover, in the inlay hint and on the `okfit/concepts` wire. The inlay hint names the newest current human verifier. Re-verify such concepts with `okfit verify`.
-* The verify code action and command are no longer offered, and are refused, when they would write a verification dated before the concept's `generated.at`; the refusal message says to check the clock.
+- Trust tiers now follow OKF 0.3 §5.3: only verification events dated at or after a concept's last change count. A concept verified before its last change used to read `human-reviewed` or `machine-confirmed` and now reads `unverified`, in hover, in the inlay hint and on the `okfit/concepts` wire. The inlay hint names the newest current human verifier. Re-verify such concepts with `okfit verify`.
+
+- The verify code action and command are no longer offered, and are refused, when they would write a verification dated before the concept's `generated.at`; the refusal message says to check the clock.
 
 - The verify action reads the `x-okfit-integrity.verified` binding and refuses a concept that still carries the old `integrity` block, with a message to run `okfit sync`.
 
@@ -610,11 +714,9 @@ registerHover(transport, registry, documents)
 
 - When a concept has an unknown status or is not current, the server returns the verify code action as disabled, with the reason. This applies only to a client that advertises `disabledSupport`; other clients still get no action.
 - New export `CodeActionOptions`, an optional argument of `registerCodeActions`.
-
-* An unknown status is shown with its raw value; verify actions and the verify-and-mark-stable command refuse it.
-* Concept summaries carry a derived `status` and `rawStatus`, and `explicitStatus`, whether the concept writes a `status` at all.
-* Repository resources are bounded by the project root; a value outside it is shown as an `info` diagnostic.
-
+- An unknown status is shown with its raw value; verify actions and the verify-and-mark-stable command refuse it.
+- Concept summaries carry a derived `status` and `rawStatus`, and `explicitStatus`, whether the concept writes a `status` at all.
+- Repository resources are bounded by the project root; a value outside it is shown as an `info` diagnostic.
 - The "already verified" check now reads `generated`, so a concept verified before its last change is offered the verify action again.
 
 ### Bug Fixes
@@ -1188,10 +1290,9 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 
 - `registerCodeActions`, `registerCommands` and `verifiedTextEdits` now require `Crypto.Crypto` in their context, to compute the content digest a verification binds. Provide a crypto layer (for example `NodeServices.layer` from `@effect/platform-node`) where these are run.
 - `EditTarget` gains a required `binding` field: the recorded `integrity.verified` `{ by, content }`, or `undefined` when the concept carries none. Code building an `EditTarget` by hand must supply it.
-
-* The public `EditTarget` loses `verifiedBy`; it now carries `verified: { by, at }[]`.
-* `EditTarget.binding` gains a required `at`.
-* The lsp `ConceptSummary` gains required `tier` and `integrity` fields.
+- The public `EditTarget` loses `verifiedBy`; it now carries `verified: { by, at }[]`.
+- `EditTarget.binding` gains a required `at`.
+- The lsp `ConceptSummary` gains required `tier` and `integrity` fields.
 
 ### Features
 
@@ -1199,17 +1300,14 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 - Inlay hints append `  · drifted ` to a verified concept whose content changed
 - The `okfit/concepts` request returns each concept's `tier` and `integrity`
 - A preferred `Re-verify as <actor>` quick fix is offered on drifted concepts
-
-* Mark verified and Re-verify are not offered to a human outside a non-empty \[actors\].humans [#281][#281]
-
+- Mark verified and Re-verify are not offered to a human outside a non-empty \[actors\].humans [#281][#281]
 - The verify code action and commands write the `integrity.verified` binding beside the new `verified` entry, and offer a verify action again when a concept's binding has drifted [#278][#278]
 
 ### Bug Fixes
 
 - The already-verified check now agrees with the CLI, treating a superseded entry as not verified
 - A `verified` value written as a bare mapping is accepted [#280][#280]
-
-* Mark verified and Re-verify are not offered to a human outside a non-empty \[actors\].humans [#281][#281]
+- Mark verified and Re-verify are not offered to a human outside a non-empty \[actors\].humans [#281][#281]
 
 ### Dependencies
 
@@ -1372,8 +1470,7 @@ Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributio
 ### Bug Fixes
 
 - `okfit-lsp` no longer crashes with `process.stdin.unref is not a function` when started with stdin from a file or `/dev/null` instead of a pipe. [#247][#247]
-
-* The language server no longer offers the "Mark verified" code action on a deprecated concept, and `okfit.lsp.markVerified` now refuses one, matching `okfit verify --batch`. [#247][#247]
+- The language server no longer offers the "Mark verified" code action on a deprecated concept, and `okfit.lsp.markVerified` now refuses one, matching `okfit verify --batch`. [#247][#247]
 
 ### Dependencies
 
