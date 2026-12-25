@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T19:37:33Z
+  at: 2026-12-25T04:31:07Z
 x-okfit-integrity:
   generated:
-    body: fc1bc56d38e4ac4b
+    body: e909a98d3f7ed50b
 ---
 
 # Core
@@ -111,7 +111,7 @@ diagnostic, exactly like a URL (`packages/core/README.md:26`).
 by the caller (`packages/core/README.md:15-24`); in the engine that caller is one function, which can also put
 [severity layers](engine.md#severity-layers) between the profile and the file. A type's `shape` is the one
 key with a merge rule of its own ([below](#document-shapes)). The `[lint]` table's
-seventy-one keys, including `generated_at_drift`, `generated_missing`,
+seventy-two keys, including `generated_at_drift`, `generated_missing`,
 `verified_before_change` (default `warn`) and the
 ten added for OKF v0.3 (`index_metadata_invalid`, `entry_ignored`,
 `value_malformed`, `value_unknown`, `frontmatter_missing`, `type_missing`,
@@ -348,6 +348,8 @@ the kit's `UntrustedText.hazards`. It is the one code of the family with a defau
 
 `CoreChecks.hardWrappedParagraph` (id and code `hard-wrapped-paragraph`, source `core.lint`, default `off`) is the other check with `documents: "all"`. `internal/checks/hardWrap.ts` walks the parsed document (`Facts.Markdown`) and plans the joins of each paragraph; it leaves out the paragraphs [something is known to tell apart](../decisions/fixes-on-diagnostics.md), parses the joined text, and gives a paragraph its fix only when that parse says the same there. Where it does not, the paragraph is left out and the rest is parsed again. While its code is `off` in every file the check does not run, so nothing is parsed for it, and where it is `off` at one file no paragraph of that file is looked at.
 
+`CoreChecks.citedConceptMissing` (id and code `cited-concept-missing`, source `core.lint`, default `off`) reads a concept and `Facts.LinkTargets`, as `broken-links` does. `internal/checks/citedConcepts.ts` holds [what counts as a cited id](../interfaces/okfit-config-schema.md#cited_concept_missing).
+
 ## The check contract and the split loader
 
 `Check.ts` and `Facts.ts` are the contract a check is written against; core
@@ -406,7 +408,7 @@ and the engine reruns it by what it read](../decisions/engine-check-contract.md)
   verification and status lints, `actor-prefix-unknown`, the footnote lints, the
   supersession lints, `computation-missing`, `non-concept-unlisted`,
   `generated-missing`, `generated-at-future`, `stale`, and `shape`, one check for the six
-  body `shape-*` codes, `shape-words` for the seventh, `style-avoid` and `style-sentence-length`), the bundle-level ones
+  body `shape-*` codes, `shape-words` for the seventh, `style-avoid`, `style-sentence-length` and `cited-concept-missing`), the bundle-level ones
   (`config-unknown-key`, `config-okf-version-stale`, `override-unmatched`, `scaffold-invalid`, `actor-email` in two halves,
   `missing-index`, `path-hidden-character`) and the two load-time ones, `load-walk` and `load-document`. `profile-unloadable` and `profile-contract-unsupported` are lint codes about the config with no check of their own: the engine's set step reports them on the config file that names a profile by table.
   Each body is a `*Findings` function in `internal/checks/` that the check calls,

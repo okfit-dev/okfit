@@ -12,7 +12,7 @@
 				"access": "read-write",
 				"state": "present",
 				"declared_in": "project",
-				"concepts": 32,
+				"concepts": 34,
 				"okf_version": "0.3",
 				"profile": null,
 				"secrets": {
@@ -33,10 +33,10 @@
 			"conformance_errors": 0,
 			"lint_errors": 13,
 			"lint_warnings": 38,
-			"lint_info": 8,
+			"lint_info": 11,
 			"profile_errors": 0,
 			"migration_findings": 0,
-			"concepts": 32
+			"concepts": 34
 		},
 		"diagnostics": [
 			{
@@ -180,6 +180,48 @@
 				"range": {
 					"offset": 81,
 					"length": 23,
+					"line": 9,
+					"character": 4
+				},
+				"bundle": "okf"
+			},
+			{
+				"source": "core.lint",
+				"file": "cites-a.md",
+				"code": "cited-concept-missing",
+				"severity": "info",
+				"message": "The code span names the concept \"loose/gone\", and the bundle has no file \"loose/gone.md\"",
+				"range": {
+					"offset": 81,
+					"length": 12,
+					"line": 9,
+					"character": 4
+				},
+				"bundle": "okf"
+			},
+			{
+				"source": "core.lint",
+				"file": "cites-a.md",
+				"code": "cited-concept-missing",
+				"severity": "info",
+				"message": "The code span names the concept \"deep/inner/gone\", and the bundle has no file \"deep/inner/gone.md\"",
+				"range": {
+					"offset": 98,
+					"length": 20,
+					"line": 9,
+					"character": 21
+				},
+				"bundle": "okf"
+			},
+			{
+				"source": "core.lint",
+				"file": "cites-b.md",
+				"code": "cited-concept-missing",
+				"severity": "info",
+				"message": "The code span names the concept \"loose/gone\", and the bundle has no file \"loose/gone.md\"",
+				"range": {
+					"offset": 81,
+					"length": 12,
 					"line": 9,
 					"character": 4
 				},
@@ -2790,6 +2832,33 @@
 			"severity": "info",
 			"offset": 77,
 			"message": "The paragraph is hard-wrapped: 1 line break in the source that its reader does not see"
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "cites-a.md",
+			"code": "cited-concept-missing",
+			"severity": "info",
+			"offset": 81,
+			"message": "The code span names the concept \"loose/gone\", and the bundle has no file \"loose/gone.md\""
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "cites-a.md",
+			"code": "cited-concept-missing",
+			"severity": "info",
+			"offset": 98,
+			"message": "The code span names the concept \"deep/inner/gone\", and the bundle has no file \"deep/inner/gone.md\""
+		},
+		{
+			"bundle": "okf",
+			"tier": "lint",
+			"file": "cites-b.md",
+			"code": "cited-concept-missing",
+			"severity": "info",
+			"offset": 81,
+			"message": "The code span names the concept \"loose/gone\", and the bundle has no file \"loose/gone.md\""
 		},
 		{
 			"bundle": "okf",

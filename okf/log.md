@@ -8,6 +8,8 @@
 * Updated Run a review agent in CI over mounted bundles
 * Updated Time is an explicit argument, never a Clock service
 * Updated scratchpad
+* Updated Core
+* Updated okfit config file schema
 
 ## 2026-12-24
 

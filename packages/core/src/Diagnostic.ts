@@ -91,6 +91,7 @@ export const LintCode = Schema.Literals([
 	"style-avoid",
 	"style-sentence-length",
 	"hard-wrapped-paragraph",
+	"cited-concept-missing",
 	"override-unmatched",
 	"path-hidden-character",
 	"suppression-unused",

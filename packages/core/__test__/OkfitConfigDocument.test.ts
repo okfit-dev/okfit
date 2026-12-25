@@ -284,6 +284,7 @@ describe("okfitConfigDocumentFields", () => {
 				["style_avoid", "style-avoid"],
 				["style_sentence_length", "style-sentence-length"],
 				["hard_wrapped_paragraph", "hard-wrapped-paragraph"],
+				["cited_concept_missing", "cited-concept-missing"],
 				["override_unmatched", "override-unmatched"],
 				["path_hidden_character", "path-hidden-character"],
 				["suppression_unused", "suppression-unused"],
