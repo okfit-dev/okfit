@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T19:59:20Z
+  at: 2026-12-25T04:15:02Z
 x-okfit-integrity:
   generated:
-    body: acd703f6ad61de68
+    body: 51d8bc100ce0e6d8
 ---
 
 # LSP
@@ -117,7 +117,7 @@ folder. When the client declares `workspace.didChangeWatchedFiles.dynamicRegistr
 `relativePatternSupport`, the server registers one `workspace/didChangeWatchedFiles` registration
 (id `okfit-profile-files`, `features/profileWatchers.ts`) whose patterns are relative to each
 file's own directory and name the engine's resolved real paths, never text from a manifest; it
-is made after `initialized`, moved when the set of files moves, and capped at 256 profile files (`MAX_WATCHED_PROFILE_FILES`). The user's grants file is
+is made after `initialized`, moved when the set of files moves, and capped at 256 profile files (`MAX_WATCHED_PROFILE_FILES`). The user's grants file and the user and system config files are
 watched besides, outside the cap, and so are the directories of the set's mounts, at most 256 of them by a bound of their own
 (`MAX_WATCHED_MOUNTS`, below). A path whose
 name holds a glob character is not watched. A client that refuses it is asked once. The server reads
@@ -125,8 +125,8 @@ and watches no profile file the engine did not confine. A watched change reaches
 `ConfigChanged` for the file, which reloads the profile through the gate the first load went through
 (no module is imported when `allow_code` is now not true, the repository is not granted or the checkout is untrusted, and no restart
 is needed). The user's grants file (`profileGrantsPath`) is watched in the same registration, so `okfit trust` or `okfit untrust` in a terminal
-re-resolves every folder and revalidates the live bundles at once. The `profile-code-skipped` and `markdown-rules-skipped` diagnostics carry `data.held { reason, remedy }`, which an editor may
-offer as a quick fix; the server reads `OKFIT_TRUSTED_ROOTS` from the editor's environment like the CLI does. The change events for a profile's files are gathered until 200 ms pass with none (`session/coalesce.ts`, `makeCoalescer`) and read as one (a burst still gathering when the client asks the server to shut down is dropped, not read), and a client that
+re-resolves every folder and revalidates the live bundles at once. The user and system config files (`machineConfigPaths`) are watched and answered the same way, so an `allow_code = false` written in one of them holds the code without a restart. An event is known by the path the file was named with and by the real path of its directory (`session/userFiles.ts`). The `profile-code-skipped` and `markdown-rules-skipped` diagnostics carry `data.held { reason, remedy }`, which an editor may
+offer as a quick fix; the server reads `OKFIT_TRUSTED_ROOTS` from the editor's environment like the CLI does. The change events for a profile's files are gathered until 200 ms pass with none (`session/coalesce.ts`, `makeCoalescer`), or two seconds after the first when they never stop, and read as one (a burst still gathering when the client asks the server to shut down is dropped, not read), and a client that
 sends `initializationOptions.workspaceTrusted` that is anything but `true` (VS Code's restricted mode sends `false`; an absent key is trusted) has all path and package profile code held, with a finding naming restricted mode. A profile that no longer loads keeps its last good checks and findings when the refusal
 is about content and puts `profile-unloadable` on the config file; see
 [how a profile resolves](../decisions/profile-resolution.md). Without client support a profile is

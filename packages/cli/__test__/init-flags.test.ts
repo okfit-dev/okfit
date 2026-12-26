@@ -5,7 +5,7 @@ import { ConfigProvider, DateTime, Effect, FileSystem, Option, Runtime } from "e
 import type { InitInput } from "../src/commands/init.js";
 import { checkFlags, initProgram } from "../src/commands/init.js";
 import { InitAddBundleError, InitUsageError } from "../src/internal/init-usage.js";
-import { cliPlatform } from "../src/internal/platform.js";
+import { cliPlatform } from "./utils/cliPlatform.js";
 import { failingFileSystem } from "./utils/failingFileSystem.js";
 
 const NONE: InitInput = {

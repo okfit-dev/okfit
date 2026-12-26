@@ -13,10 +13,10 @@ sources:
     resource: ../../scratchpad/CLAUDE.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-10T03:10:04Z
+  at: 2026-12-25T04:04:17Z
 x-okfit-integrity:
   generated:
-    body: cecbba6dd4c09e14
+    body: c36656a3aa418ef1
 ---
 
 # scratchpad
@@ -42,7 +42,7 @@ are the three runners (`probe`, `check`, `reset`).
 Its manifest lists `effect: catalog:effected` and every published
 `@okfit/*` package at `workspace:*` (`core`, `profiles`, `engine`, `cli`,
 `mcp`, `plugin`) -- the manifest **is** the probe roster, so a package
-missing from it is simply unprobeable here, and a new workspace package
+missing from it is unprobeable here, and a new workspace package
 has to be added to it explicitly. It also carries `@effected/git`,
 `@effected/memfs`, `@effected/xdg` and `@effected/markdown` at
 `catalog:effected`, for probes that touch what the `@okfit/*` packages

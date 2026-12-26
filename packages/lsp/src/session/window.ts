@@ -5,17 +5,17 @@ import type {
 	Engine,
 	EngineChange,
 	EngineFolderServices,
-	FolderInput,
 	FolderState,
 	MigrationFixKind,
 	MigrationFixPlan,
 	ProfileProse,
+	ReferenceContext,
 	RenderedDiagnostic,
 	RevalidateError,
 	RevalidateTier,
 	SecretsStatus,
 } from "@okfit/engine";
-import { makeEngine, plainLine, secretsNote } from "@okfit/engine";
+import { makeEngine, plainLine, projectFolder, secretsNote } from "@okfit/engine";
 import type { ConceptSignal } from "@okfit/profiles";
 import type { PlatformError, Scope } from "effect";
 import { DateTime, Effect, Option, Path, Semaphore } from "effect";
@@ -187,6 +187,8 @@ export interface WindowEngine {
 	readonly present: (paths: ReadonlyArray<string>) => Effect.Effect<ReadonlyMap<string, boolean>>;
 	/** Validates one bundle root on `tier`; `now` is read once by the caller. */
 	readonly revalidate: (root: string, tier: RevalidateTier, now: DateTime.Utc) => Effect.Effect<RootOutcome>;
+	/** What the named references of the bundle at `root` resolve against, as the engine answers it. Takes no turn. */
+	readonly referenceContext: (root: string) => Effect.Effect<Option.Option<ReferenceContext>>;
 	/** The view of one root; `config` is the entry's config the caller holds. */
 	readonly session: (root: string, config: OkfitConfig, profileProse?: ProfileProse) => RootSession;
 	/**
@@ -230,14 +232,6 @@ const UNUSED_NOW = DateTime.makeUnsafe(0);
  * reads them.
  */
 const LOCAL_CHECKS: ReadonlySet<string> = new Set(["untracked", "config-local-tracked", "private-concept-named"]);
-
-/** The folder a workspace folder is resolved as: discovery walks up from the folder, as a command run in it would. */
-const inputOf = (folder: string, order: number | undefined): FolderInput => ({
-	folder,
-	order,
-	resolve: { pathArg: Option.none(), explicitConfigPath: Option.none(), cwd: folder },
-	discoveryCwd: folder,
-});
 
 /**
  * Builds the window's engine: it resolves each folder's bundle set, validates every bundle those sets reach with the
@@ -312,7 +306,7 @@ export const makeWindowEngine = (
 			exclusive(
 				Effect.gen(function* () {
 					const key = path.resolve(folder);
-					const outcome = yield* commit([{ _tag: "FolderAdded", folder: inputOf(folder, order) }]);
+					const outcome = yield* commit([{ _tag: "FolderAdded", folder: projectFolder(folder, { order }) }]);
 					// The state this event resolved the folder to, else the one it kept.
 					const state = outcome.folders.get(key) ?? Option.getOrUndefined(yield* engine.folder(folder));
 					// Under the folder turn no remove can commit between the event and this read: the engine holding no state is a bug.
@@ -407,9 +401,12 @@ export const makeWindowEngine = (
 					}),
 				),
 			folder: (folder) => engine.folder(folder),
+			referenceContext: (root) => engine.referenceContext(root),
 			resolveAll: (folders) =>
 				folderEvent(
-					[...folders].map(([folder, order]) => ({ _tag: "FolderAdded", folder: inputOf(folder, order) }) as const),
+					[...folders].map(
+						([folder, order]) => ({ _tag: "FolderAdded", folder: projectFolder(folder, { order }) }) as const,
+					),
 					folders.keys(),
 				),
 			configChanged: (changed, removed, asked = []) =>

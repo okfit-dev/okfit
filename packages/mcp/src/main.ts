@@ -50,18 +50,14 @@ export const main = (options: MainOptions = {}): Promise<void> =>
 			// No static imports of the server graph above this line.
 			const NodeRuntime = await import("@effect/platform-node/NodeRuntime");
 			const {
-				GrantOverride,
-				OkfitPlatform,
 				PluginHooks,
-				ProcessOwner,
 				betterleaksLayer,
-				ignoredRootsNote,
-				parseTrustedRoots,
+				configServicesLayer,
 				pluginHooksOf,
-				processOwnerOf,
-				profileGrantsLayer,
+				profileCodeTrust,
 				telemetryRequested,
 			} = await import("@okfit/engine");
+			const { BUILTIN_PROFILES } = await import("@okfit/profiles/builtin");
 			const { delimiter, isAbsolute } = await import("node:path");
 			const { Layer } = await import("effect");
 			const { resolveMcpProjectRoot } = await import("./internal/projectRoot.js");
@@ -70,23 +66,19 @@ export const main = (options: MainOptions = {}): Promise<void> =>
 			const projectRoot = resolveMcpProjectRoot(process.env, process.cwd());
 			// Who the user is, for the check that profile code comes from files they own (the engine reads no `process`). A
 			// platform with no user id asks, explicitly, for the owner of the working directory instead.
-			const owner = Layer.succeed(ProcessOwner, processOwnerOf(process.getuid?.()));
 			// The user's profile-code grants, read from the data directory at each call, so a grant written while the server runs counts
 			// on the next one; and `OKFIT_TRUSTED_ROOTS`, the one override, for a run no person is at. The server cannot ask the user, so
 			// without a grant a repository's profile code stays held (`profile-code-skipped` names the command to run in a terminal).
-			const { override, ignored } = parseTrustedRoots(process.env.OKFIT_TRUSTED_ROOTS, { delimiter, isAbsolute });
-			if (ignored > 0) {
-				// stdout is the protocol: a note goes to stderr.
-				process.stderr.write(`${ignoredRootsNote(override.source, ignored)}\n`);
-			}
-			const grants = Layer.merge(
-				profileGrantsLayer.pipe(Layer.provide(OkfitPlatform)),
-				Layer.succeed(GrantOverride, override),
-			);
+			const trust = profileCodeTrust({
+				trustedRoots: process.env.OKFIT_TRUSTED_ROOTS,
+				uid: process.getuid?.(),
+				delimiter,
+				isAbsolute,
+			});
+			// stdout is the protocol: a note goes to stderr.
+			if (trust.note !== undefined) process.stderr.write(`${trust.note}\n`);
 			const layer = ServerLayer(projectRoot, options).pipe(
-				Layer.provide(OkfitPlatform),
-				Layer.provideMerge(owner),
-				Layer.provideMerge(grants),
+				Layer.provideMerge(configServicesLayer({ builtins: BUILTIN_PROFILES, trust })),
 				// The switch as this server's environment has it, which is the host's that started it.
 				Layer.provideMerge(Layer.succeed(PluginHooks, pluginHooksOf(process.env.OKFIT_HOOKS))),
 				Layer.provideMerge(betterleaksLayer),

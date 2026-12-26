@@ -39,13 +39,15 @@ verified:
     at: 2026-11-24T22:21:07Z
   - by: human:spencer
     at: 2026-11-28T19:32:10Z
+  - by: human:spencer
+    at: 2026-12-26T22:57:57Z
 x-okfit-integrity:
   generated:
     body: e27f0543ed4563d8
   verified:
     by: human:spencer
-    at: 2026-11-28T19:32:10Z
-    content: 461a18daf583ffd0
+    at: 2026-12-26T22:57:57Z
+    content: 67792a10b39ff8f0
 ---
 
 # The MCP server is Effect-native and lists the stateless 2026-07-28 adapter first

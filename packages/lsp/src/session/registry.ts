@@ -1,7 +1,6 @@
 import type { Git } from "@effected/git";
 import type { AppDirs, Xdg } from "@effected/xdg";
-import type { DiagnosticRange, LoadedBundle } from "@okfit/core";
-import { Bundle } from "@okfit/core";
+import type { DiagnosticRange } from "@okfit/core";
 import type {
 	BundleEntry,
 	BundlePathChoice,
@@ -12,7 +11,7 @@ import type {
 	RenderedDiagnostic,
 	RevalidateTier,
 } from "@okfit/engine";
-import { bundleForPath, describeFolderError, referenceContextFor, untrustedLine } from "@okfit/engine";
+import { bundleForPath, describeFolderError, untrustedLine } from "@okfit/engine";
 import type { GitHistory } from "@okfit/profiles";
 import type { Duration, FileSystem } from "effect";
 import { Context, Effect, Equal, Exit, Fiber, Option, Path, Queue, Ref, Scope, Semaphore } from "effect";
@@ -216,9 +215,8 @@ export interface SessionRegistryShape {
 	 */
 	readonly warm: (...folders: ReadonlyArray<string>) => Effect.Effect<ReadonlyArray<SessionHandle>>;
 	/**
-	 * What the named references of `handle`'s bundle resolve against: its own declared roots and the bundles of its
-	 * folder's set, as each was last loaded (a bundle no session has loaded yet is read from disk). `None` when the
-	 * bundle declares no references or its folder has no resolved set.
+	 * What the named references of `handle`'s bundle resolve against, as the engine answers it (`Engine.referenceContext`).
+	 * `None` when the bundle declares no references or no folder that holds it has a resolved set.
 	 */
 	readonly referenceContext: (handle: SessionHandle) => Effect.Effect<Option.Option<ReferenceContext>>;
 }
@@ -557,10 +555,6 @@ export const makeSessionRegistry = (
 	options: SessionRegistryOptions,
 ): Effect.Effect<SessionRegistryShape, never, SessionRegistryServices | Scope.Scope> =>
 	Effect.gen(function* () {
-		// Captured once so the closures below need no services at call time,
-		// matching `SessionRegistryShape`'s bare `Effect.Effect<...>` (R = never)
-		// signatures; only the window and reading a bundle need these services.
-		const context = yield* Effect.context<SessionRegistryServices>();
 		const pathService = yield* Path.Path;
 		const registryScope = yield* Scope.Scope;
 		/** How many reads that ran over have ended, and the word that one did. */
@@ -1298,32 +1292,7 @@ export const makeSessionRegistry = (
 			});
 
 		const referenceContext: SessionRegistryShape["referenceContext"] = (handle) =>
-			Effect.gen(function* () {
-				const live = (yield* Ref.get(state)).roots;
-				const held = yield* resolutions;
-				// The set of the folder that decides the root now, which may not be the one the handle was installed for.
-				const resolution = [live.get(handle.bundleRoot)?.serving.decides.folder ?? handle.folder]
-					.map((folder) => held.get(folder))
-					.find((candidate) => candidate?._tag === "Resolved");
-				if (resolution === undefined || resolution._tag !== "Resolved") return Option.none();
-				const entry = resolution.set.bundles.find((candidate) => candidate.root === handle.bundleRoot);
-				if (entry === undefined || entry.references.size === 0) return Option.none();
-				const loaded = new Map<string, { readonly name: string; readonly bundle: LoadedBundle }>();
-				for (const member of resolution.set.bundles) {
-					if (member.state !== "present") continue;
-					const held = live.get(member.root);
-					const last = held === undefined ? Option.none<LoadedBundle>() : yield* held.handle.session.bundle();
-					// A bundle no session has loaded yet is read as it is on disk; one that cannot be read is not a target.
-					const read = Option.isSome(last)
-						? last
-						: yield* Effect.option(Bundle.load({ root: member.root }).pipe(Effect.provideContext(context)));
-					if (Option.isSome(read)) loaded.set(member.root, { name: member.name, bundle: read.value });
-				}
-				const localOnly = new Set(
-					resolution.set.bundles.filter((member) => member.declaredIn === "local").map((member) => member.name),
-				);
-				return Option.some(referenceContextFor(entry, { loaded, localOnly }));
-			});
+			window.referenceContext(handle.bundleRoot);
 
 		const dropFolders = (removed: (current: State) => Iterable<string>, forgetInWindow: boolean): Effect.Effect<void> =>
 			Effect.gen(function* () {

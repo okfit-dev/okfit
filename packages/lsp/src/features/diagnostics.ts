@@ -43,10 +43,11 @@ export interface DiagnosticsFeature {
 	 */
 	readonly onWatchedFiles: (paths: ReadonlyArray<string>) => Effect.Effect<void>;
 	/**
-	 * The user's profile-code grants file changed (`okfit trust`, `okfit untrust`): every workspace folder is resolved again, so each
-	 * profile is judged against the grants as they are now, and every live bundle is validated in full.
+	 * The user's profile-code grants file changed (`okfit trust`, `okfit untrust`), or a user or system config file did: every
+	 * workspace folder is resolved again, so each profile is judged against them as they are now, and every live bundle is
+	 * validated in full.
 	 */
-	readonly onGrantsChanged: Effect.Effect<void>;
+	readonly onUserFilesChanged: Effect.Effect<void>;
 	/**
 	 * The folders or a folder's set changed, so an open document may have left its bundle or entered one: each that did is
 	 * given, as its buffer is, to the one that serves it now. The editor sends no event for it.
@@ -529,10 +530,10 @@ export const makeDiagnosticsFeature = (
 			});
 
 		/**
-		 * The user's profile-code grants file changed (`okfit trust` or `okfit untrust` ran): every folder is resolved again, which
-		 * judges each profile against the grants as they are now, and every live bundle is validated in full.
+		 * The user's profile-code grants file (`okfit trust` or `okfit untrust` ran) or a user or system config file changed: every
+		 * folder is resolved again, which judges each profile against them as they are now, and every live bundle is validated in full.
 		 */
-		const onGrantsChanged: Effect.Effect<void> = Effect.gen(function* () {
+		const onUserFilesChanged: Effect.Effect<void> = Effect.gen(function* () {
 			unserved.clear();
 			yield* registry.allowRetries();
 			yield* registry.refreshFolders(yield* registry.folders);
@@ -548,5 +549,5 @@ export const makeDiagnosticsFeature = (
 			yield* placeMoved(waits);
 		});
 
-		return { onWatchedFiles, onGrantsChanged, onDocumentEvent, onSetsChanged, onReadAgain, documents };
+		return { onWatchedFiles, onUserFilesChanged, onDocumentEvent, onSetsChanged, onReadAgain, documents };
 	});

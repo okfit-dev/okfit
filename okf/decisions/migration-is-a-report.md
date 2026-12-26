@@ -23,11 +23,13 @@ x-okfit-integrity:
     body: a2c725a4c785efbf
   verified:
     by: human:spencer
-    at: 2026-12-23T07:54:14Z
-    content: 8c94d3e9be8ac182
+    at: 2026-12-26T22:57:57Z
+    content: ac335fe43e054783
 verified:
   - by: human:spencer
     at: 2026-12-23T07:54:14Z
+  - by: human:spencer
+    at: 2026-12-26T22:57:57Z
 ---
 
 # Migration to a newer OKF version is a report on validate, with two safe fixes

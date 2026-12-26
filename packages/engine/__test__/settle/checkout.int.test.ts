@@ -6,15 +6,25 @@
 // commits) and switches the checkout to it in one step, then carries the marked entry and the unsubmitted edits back
 // as working changes. Everything before the switch touches only the side tree and the git directory.
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import {
+	chmodSync,
+	existsSync,
+	mkdirSync,
+	readFileSync,
+	renameSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
+import { basename, join, relative } from "node:path";
 import { assert, layer } from "@effect/vitest";
 import { ApplyConflictError, Git, GitCommandError, PatchDoesNotApplyError } from "@effected/git";
 import { GitFixture } from "@effected/git/testing";
 import { Effect, FileSystem, Option } from "effect";
 import type { CheckoutPlan } from "../../src/settle/checkout.js";
-import { patchPathFor, rebuildCheckout } from "../../src/settle/checkout.js";
+import { patchPathFor, rebuildCheckout, saveDropped } from "../../src/settle/checkout.js";
 import type { InFlightEntry } from "../../src/submit/index.js";
+import { InFlightRecordError } from "../../src/submit/inflight.js";
 import { REWRITE_CONFIG } from "../utils/network.js";
 import type { SettleWorld } from "../utils/settleWorld.js";
 import {
@@ -444,6 +454,65 @@ layer(submitPlatform)("rebuildCheckout", (it) => {
 			const result = yield* rebuildCheckout(job, plan(world, { withdraw: Option.some({ entry: closed, patchPath }) }));
 			assert.deepStrictEqual(result.conflicted, []);
 			assert.strictEqual(readIn(world, "alpha/long.md"), LONG({ 11: "Later eleven." }));
+		}),
+	);
+
+	it.effect(
+		"Withdraw refused again and again: the one patch it saved is found by its content, and nothing piles up",
+		() =>
+			Effect.gen(function* () {
+				const world = yield* makeWorld();
+				const closed = yield* localEntry(world, "fix-a", { "alpha/idea.md": NOTE("\n\nWithdrawn.") }, 1);
+				const keep = yield* localEntry(world, "fix-b", { "beta/idea.md": NOTE("\n\nBeta.") }, 2);
+				const job = yield* jobFor(world);
+				const patchPath = patchPathFor(job.gitDir, closed);
+				const withdraw = Option.some({ entry: closed, patchPath });
+				const refusedRun = Effect.flip(
+					rebuildCheckout(
+						job,
+						plan(world, {
+							withdraw,
+							keep: [keep],
+							// The patch is saved by then, and the move is refused.
+							recordBuilt: () => Effect.fail(new InFlightRecordError({ path: "in-flight.json", message: "full disk" })),
+						}),
+					),
+				);
+				const dir = join(job.gitDir, "okfit-settle");
+				// The user's own file has the first name.
+				mkdirSync(dir);
+				writeFileSync(patchPath, "the user's own patch\n");
+				assert.strictEqual((yield* refusedRun)._tag, "CheckoutNotBuilt");
+				const second = `${basename(patchPath, ".patch")}-2.patch`;
+				const saved = readFileSync(join(dir, second));
+				assert.include(saved.toString("utf8"), "Withdrawn.");
+				for (let run = 0; run < 3; run++) assert.strictEqual((yield* refusedRun)._tag, "CheckoutNotBuilt");
+				assert.deepStrictEqual([...savedIn(job.gitDir)].sort(), [basename(patchPath), second].sort());
+				assert.strictEqual(readFileSync(patchPath, "utf8"), "the user's own patch\n");
+				assert.deepStrictEqual(readFileSync(join(dir, second)), saved);
+				// The run that is not refused names the patch that is there.
+				const result = yield* rebuildCheckout(job, plan(world, { withdraw, keep: [keep] }));
+				assert.deepStrictEqual(result.withdrawn, Option.some(`okfit-settle/${second}`));
+				assert.deepStrictEqual([...savedIn(job.gitDir)].sort(), [basename(patchPath), second].sort());
+			}),
+	);
+
+	it.effect("Withdraw where the name is a link to a file with the same bytes: the link is passed over", () =>
+		Effect.gen(function* () {
+			const world = yield* makeWorld();
+			const closed = yield* localEntry(world, "fix-a", { "alpha/idea.md": NOTE("\n\nWithdrawn.") });
+			const job = yield* jobFor(world);
+			const patchPath = patchPathFor(job.gitDir, closed);
+			const drop = { entry: closed, patchPath, sources: [closed.localCommit] };
+			assert.strictEqual(Option.getOrThrow(yield* saveDropped(job, drop)).name, `okfit-settle/${basename(patchPath)}`);
+			const elsewhere = join(world.dir, "elsewhere.patch");
+			renameSync(patchPath, elsewhere);
+			symlinkSync(elsewhere, patchPath);
+			const again = `okfit-settle/${basename(patchPath, ".patch")}-2.patch`;
+			assert.strictEqual(Option.getOrThrow(yield* saveDropped(job, drop)).name, again);
+			// and the copy is found the next time, for a drop as for a withdraw
+			assert.strictEqual(Option.getOrThrow(yield* saveDropped(job, drop)).name, again);
+			assert.lengthOf(savedIn(job.gitDir), 2);
 		}),
 	);
 
@@ -1136,6 +1205,39 @@ layer(submitPlatform)("rebuildCheckout, what counts as a conflict", (it) => {
 			);
 			assert.strictEqual(result.saved.length, 1, JSON.stringify(result));
 			assert.include(readFileSync(join(job.gitDir, result.saved[0] ?? ""), "utf8"), "Mine.");
+		}),
+	);
+
+	it.effect("a backup an earlier run left is never taken for the run's own, even with the same bytes: it stays", () =>
+		Effect.gen(function* () {
+			const { world } = yield* landed;
+			yield* world.write("alpha/new.md", NOTE("\n\nNew."));
+			const job = yield* jobFor(world);
+			// The last read before the switch fails, so the run stops and keeps the backup it wrote.
+			yield* Effect.flip(
+				rebuildCheckout(job, plan(world)).pipe(
+					Effect.updateService(Git, (real) => ({
+						...real,
+						workingChanges: (cwd, options) =>
+							Effect.suspend(() =>
+								cwd === job.dir && backupsIn(job.gitDir).length > 0
+									? Effect.fail(
+											GitCommandError.make({ kind: "failed", args: ["status"], cwd, exitCode: 1, stderr: "no" }),
+										)
+									: real.workingChanges(cwd, options),
+							),
+					})),
+				),
+			);
+			const [left, ...others] = savedIn(job.gitDir);
+			assert.isDefined(left);
+			assert.deepStrictEqual(others, []);
+			const bytes = readFileSync(join(job.gitDir, "okfit-settle", left ?? ""));
+			// The same edits onto the same commit: this run writes a backup of the same bytes, and removes its own.
+			const result = yield* rebuildCheckout(job, plan(world));
+			assert.deepStrictEqual(result.leftover, [`okfit-settle/${left}`]);
+			assert.deepStrictEqual(savedIn(job.gitDir), [left]);
+			assert.deepStrictEqual(readFileSync(join(job.gitDir, "okfit-settle", left ?? "")), bytes);
 		}),
 	);
 

@@ -1,10 +1,15 @@
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import { assert, describe, it } from "@effect/vitest";
-import { Effect, FileSystem } from "effect";
+import { Git } from "@effected/git";
+import { GitFixture } from "@effected/git/testing";
+import { GitHistory } from "@okfit/profiles";
+import { Effect, FileSystem, Layer } from "effect";
+import type { ValidateBundleParams } from "../src/schema/tools.js";
+import { handleValidateBundle } from "../src/tools/validateBundle.js";
 import { cliValidateReport } from "./utils/engineReport.js";
 import { copyFixtureProject, copyMountedSetProject, listTree, markPrivate } from "./utils/fixtureProject.js";
-import { makeHarness } from "./utils/harness.js";
+import { PlatformLayer, makeHarness } from "./utils/harness.js";
 import { git, scratchGitEnv } from "./utils/hostileCheckout.js";
 
 const NodeFs = NodeFileSystem.layer;
@@ -240,6 +245,52 @@ describe("validate_bundle and the findings of the set itself", () => {
 					codes(yield* harness.callTool("validate_bundle", { bundle: "okf", now: NOW })),
 					"config-local-tracked",
 				);
+			}).pipe(Effect.scoped),
+		30_000,
+	);
+
+	it.effect(
+		"naming a bundle asks git nothing about the set itself, and its own untracked resources are still found",
+		() =>
+			Effect.gen(function* () {
+				const root = yield* project;
+				yield* markPrivate(root);
+				writeFileSync(`${root}/.gitignore`, "ignored.txt\n");
+				writeFileSync(`${root}/ignored.txt`, "x\n");
+				writeFileSync(
+					`${root}/okf/cites.md`,
+					'---\ntype: Reference\ntitle: Cites\ndescription: Cites an ignored file.\nresource: "../ignored.txt"\n---\n\n# Cites\n',
+				);
+				const recorder = GitFixture.recorder({ members: ["lsFiles", "untrackedFiles"] });
+				const layer = Layer.mergeAll(recorder.layer.pipe(Layer.provide(Git.layer)), GitHistory.layer).pipe(
+					Layer.provideMerge(PlatformLayer),
+				);
+				const report = (params: ValidateBundleParams) =>
+					Effect.map(
+						handleValidateBundle(root, { now: NOW, ...params }),
+						(result) => result as unknown as Structured,
+					).pipe(Effect.provide(layer));
+				const real = realpathSync(root);
+				const at = (cwd: unknown) => realpathSync(String(cwd));
+				/**
+				 * What only the checks of the set ask: the project's untracked files (the private names) and the index entry of
+				 * the local config (whether it is tracked). The index of the project is left out: the bundle's own
+				 * untracked-resource check reads it too.
+				 */
+				const privateNames = () => recorder.callsTo("untrackedFiles").filter(([cwd]) => at(cwd) === real);
+				const localConfig = () => recorder.callsTo("lsFiles").filter(([cwd]) => at(cwd) === `${real}/.config`);
+				yield* report({});
+				assert.isAbove(privateNames().length, 0, "control: with no bundle named the private names are asked about");
+				assert.isAbove(localConfig().length, 0, "control: with no bundle named the local config is asked about");
+				recorder.clear();
+				const named = yield* report({ bundle: "okf" });
+				assert.deepStrictEqual(privateNames(), []);
+				assert.deepStrictEqual(localConfig(), []);
+				assert.include(
+					(named.diagnostics ?? []).map((d) => d.code),
+					"resource-untracked",
+				);
+				assert.deepStrictEqual(withoutProducer(named), yield* cliValidateReport(root, { bundle: "okf", now: NOW }));
 			}).pipe(Effect.scoped),
 		30_000,
 	);

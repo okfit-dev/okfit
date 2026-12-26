@@ -108,6 +108,24 @@ describe("bundleRows", () => {
 		}).pipe(Effect.provide(TestPlatform)),
 	);
 
+	it.effect("a bundle that fails to load from disk carries the reason as it was raised, and no other row does", () =>
+		withDir("okfit-rows-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, {
+					"okfit.toml": '[bundle]\npath = "okf"\n',
+					"okf/index.md": "# Index\n",
+					[`okf/${"d/".repeat(260)}x.md`]: "x\n",
+				});
+				const set = yield* setAt(dir);
+				const failure = yield* Effect.flip(Bundle.load({ root: `${dir}/okf` }));
+				const [row] = yield* bundleRows(set);
+				assert.strictEqual(row?.concepts, null);
+				assert.strictEqual(row?.error, failure.message);
+				for (const other of yield* bundleRows(yield* mountedSet)) assert.notProperty(other, "error");
+			}).pipe(Effect.provide(TestPlatform)),
+		),
+	);
+
 	it.effect("asks its loader only for the bundles that are present", () =>
 		Effect.gen(function* () {
 			const asked: Array<string> = [];

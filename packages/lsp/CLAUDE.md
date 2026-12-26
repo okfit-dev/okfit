@@ -11,8 +11,8 @@ ever, to a bundle.
 ```text
 src/
   bin.ts         -- the shebang entry point: imports and awaits main()
-  main.ts        -- ProcessGuard.run crash guards, OkfitPlatform + Git.layer + GitHistory.layer, the profile-code grants
-                     (`profileGrantsLayer`, `GrantOverride` from `OKFIT_TRUSTED_ROOTS`),
+  main.ts        -- ProcessGuard.run crash guards, the engine's configServicesLayer + GitHistory.layer, the profile-code gate
+                     (`profileCodeTrust`: the owner, the grants, `OKFIT_TRUSTED_ROOTS`; `serve` adds `HostRestriction`),
                      LspStdio.launch/teardown under runMain; the process boundary -- owns process.stdin/stdout
                      and the exit code
   version.ts     -- LSP_VERSION, read from process.env.__PACKAGE_VERSION__, a
@@ -200,8 +200,8 @@ src/
                        `onStalled` is told once of a folder whose files did not
                        answer,
                        `onFolderDropped` clears it. `referenceContext(handle)`
-                       answers what a handle's named references resolve against
-                       (the set's bundles as each was last loaded). Every
+                       asks the engine what a handle's named references resolve
+                       against (`Engine.referenceContext`). Every
                        transition is one synchronous Ref.modify: resolution,
                        `Scope.close` and `onDispose` run outside it, and a
                        replacement is swapped in before the old entry is
@@ -213,13 +213,14 @@ src/
                        waits for its files; one that is applying finishes
   features/
     profileWatchers.ts -- makeProfileWatchers(transport, registry, supported, extraFiles?): { sync }; the user's grants file
-                       (`profileGrantsPath`) is watched with the profile files, and an event for it re-resolves every folder and
-                       revalidates every live bundle (`feature.onGrantsChanged`); the `profile-code-skipped` and `markdown-rules-skipped` diagnostics carry
+                       (`profileGrantsPath`) and the user and system config files (`machineConfigPaths`) are watched with the profile files
+                       (`session/userFiles.ts` tells their events, by name or by real path), and an event for one re-resolves every folder and
+                       revalidates every live bundle (`feature.onUserFilesChanged`); the `profile-code-skipped` and `markdown-rules-skipped` diagnostics carry
                        `data.held { reason, remedy }`; one dynamic
                        `workspace/didChangeWatchedFiles` registration (id `okfit-profile-files`) of relative patterns over the real
                        manifest and module paths the engine loaded (`registry.profileFiles`, a source with a `digest`), never text from
                        a manifest; only when the client declares dynamic registration and relative patterns, after `initialized`;
-                       at most 256 profile files (the grants file is watched besides, never cut by the cap, and the mount directories under a cap of their own), none whose name holds a glob character; one request at a time, each answered within ten
+                       at most 256 profile files (the user's files are watched besides, never cut by the cap, and the mount directories under a cap of their own), none whose name holds a glob character; one request at a time, each answered within ten
                        seconds; a client that refuses it is not asked again. `registry.configChanged` also forwards these files'
                        events, so a profile reloads through the engine's gate. `setReport.ts` places each entry's own issues
                        (a profile that did not load), not only an invalid entry's

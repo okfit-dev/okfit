@@ -121,7 +121,7 @@ and `human` take `{ paint }` (the kit's `SeverityPaint`), not `{ color }`.
 ```text
 src/
   bin.ts               -- the shebang entry point: imports and calls main(), nothing else
-  main.ts               -- the assembled program: resolves Now, provides OkfitPlatform and
+  main.ts               -- the assembled program: resolves Now, provides the engine's configServicesLayer (under profileCodeTrust) and
                             the version formatter (env.formatter), runs on @effected/cli-kit's
                             CliRuntime.main (env wiring, audienceEnvVar OKFIT_AUDIENCE, and
                             `distribution`, which provides CurrentDistribution) via CliAudience.run
@@ -183,7 +183,7 @@ src/
     markdown.ts                  -- markdownCommand with markdownImportCommand beneath it (`markdown import <path>`): prints the engine's importMarkdownlint, writes nothing
     trust.ts                     -- trustCommand, untrustCommand: `okfit trust` (`okf/decisions/profile-code-grants.md`; plan over a resolution under no grants, confirm, record in the per-user
                                     profile-code grants file; `--yes --dry-run --track --foreign-owner --list`) and `okfit untrust` (`--prune`, `--all`); imports no profile code.
-                                    `main.ts` provides the grants layer (`internal/platform.ts`) and the `OKFIT_TRUSTED_ROOTS` override
+                                    `main.ts` provides the grants and the `OKFIT_TRUSTED_ROOTS` override (the engine's `profileCodeTrust`)
     query.ts                     -- queryCommand (list/get/neighbors subcommands over @okfit/engine's ConceptQuery; browse over every acting bundle)
     bundles.ts                    -- bundlesCommand (the list) with bundlesAddCommand / bundlesMountCommand / bundlesUpdateCommand beneath it, over the
                                     engine's inspectCheckouts / mountCheckouts / updateCheckouts; MountLayer (MountPlumbing on Git,

@@ -13,6 +13,7 @@ interface Row {
 	readonly purpose: string | null;
 	readonly description: string | null;
 	readonly concepts: number | null;
+	readonly error?: string;
 	readonly okf_version: string | null;
 	readonly profile: string | null;
 	readonly read_only_by?: ReadonlyArray<string>;
@@ -130,8 +131,27 @@ describe("list_bundles", () => {
 			assert.strictEqual(api.state, "present");
 			assert.isNull(api.concepts);
 			assert.isNull(api.okf_version);
+			// the reason, as one plain line of at most 500 characters, on that row alone
+			assert.match(api.error ?? "", /descends past 256 levels/);
+			assert.isAtMost((api.error ?? "").length, 500);
+			assert.deepStrictEqual(
+				got.bundles.filter((b) => "error" in b).map((b) => b.name),
+				["api"],
+			);
 			assert.strictEqual(got.bundles.length, 5);
 			assert.isAbove((got.bundles.find((b) => b.name === "infra") as Row).concepts as number, 0);
+		}).pipe(Effect.scoped, Effect.provide(NodeFileSystem.layer)),
+	);
+
+	it.effect("the reason a bundle fails to load names no hidden character of its files", () =>
+		Effect.gen(function* () {
+			const root = yield* copyMountedSetProject();
+			const fs = yield* FileSystem.FileSystem;
+			// The error names the directory it stopped at, so a directory name of another repository is in it.
+			yield* fs.makeDirectory(`${root}/mounts/notes/api/a\u202Eb\u200Bc\n${"/d".repeat(260)}`, { recursive: true });
+			const api = (yield* list(root)).bundles.find((b) => b.name === "api") as Row;
+			assert.include(api.error ?? "", "abc");
+			assert.notMatch(api.error ?? "", /[\n\u202E\u200B]/u);
 		}).pipe(Effect.scoped, Effect.provide(NodeFileSystem.layer)),
 	);
 

@@ -22,6 +22,7 @@ import {
 	isAnchorChecked,
 	selfAnchorFindings,
 } from "./internal/checks/brokenLinks.js";
+import { CITED_CONCEPT_CODE, citedConceptFindings } from "./internal/checks/citedConcepts.js";
 import { computationMissingFindings } from "./internal/checks/computation.js";
 import { configOkfVersionStaleFindings, configUnknownKeyFindings } from "./internal/checks/config.js";
 import { footnoteSourceUnknownFindings, footnoteUndefinedFindings } from "./internal/checks/footnotes.js";
@@ -430,6 +431,13 @@ export const CoreChecks = {
 				),
 			),
 	}),
+	/**
+	 * `cited-concept-missing` for one document: each code span that is the id of a concept the bundle has no file for. Reads
+	 * `Facts.LinkTargets`, as `broken-links` does. Off by default.
+	 */
+	citedConceptMissing: conceptCheck(CITED_CONCEPT_CODE, { targets: Facts.LinkTargets }, (concept, { targets }) =>
+		citedConceptFindings(concept, targets),
+	),
 	/**
 	 * `suppression-unused` and `suppression-invalid`, the findings about a file's `okfit-disable` comments. What the
 	 * comments suppressed is known only once every other check has answered, so a run gives nothing: the engine judges the

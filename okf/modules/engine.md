@@ -9,14 +9,14 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T23:21:17Z
+  at: 2026-12-25T05:10:39Z
 x-okfit-integrity:
   generated:
-    body: 94b45da4d0d0e209
+    body: babd4844b5887c91
   verified:
     by: human:spencer
-    at: 2026-12-24T16:11:06Z
-    content: 9e070f51f6984e75
+    at: 2026-12-26T22:57:57Z
+    content: f5fd4bea827f3dd8
 verified:
   - by: human:spencer
     at: 2026-12-05T23:43:50Z
@@ -50,6 +50,8 @@ verified:
     at: 2026-12-24T02:21:58Z
   - by: human:spencer
     at: 2026-12-24T16:11:06Z
+  - by: human:spencer
+    at: 2026-12-26T22:57:57Z
 ---
 
 # Engine
@@ -80,22 +82,7 @@ Its file system refuses to read a FIFO, a socket or a device (`regularFiles.ts`)
 
 ## Config discovery and the five programs
 
-`config/layer.ts#buildConfigLayer` builds the two-branch `AppConfig.layer`
-call (`--config <file>` given vs. the upward-walk-plus-XDG chain) that
-`okfit-config-schema.md` and `okf/decisions/cli-config-discovery-*.md`
-describe from the consumer's side; a config that fails decode surfaces as `malformed config <path>: <key>: <reason>`, naming every failing key and its reason (the layer and `OkfitConfig.read` decode with `errors: "all"`). `validate/run.ts`, `verify/{locate,
-splice,run}.ts`, `sync/{generated,index,log,write,run}.ts`, and
-`init/scaffold.ts` are the five programs; `render/*.ts` holds the
-envelope half of each JSON contract (`ContextEnvelope`, `VerifyEnvelope`,
-`SyncEnvelope`, `JsonEnvelope`/`JsonErrorEnvelope`), leaving each front
-end's human-readable rendering to render there instead. `version.ts`
-exports `ENGINE_VERSION`, the one build-time constant in this package
-(`process.env.__PACKAGE_VERSION__`, replaced by the bundler), and every
-envelope renderer stamps it as `engine_version` itself rather than taking
-it from the caller; the renderers also take an optional `distribution`
-the front ends thread through from `main()`. See [The engine version, not
-the producer version, is what a report is compared
-on](../decisions/comparable-version.md).
+`config/layer.ts#buildConfigLayer` builds the two-branch `AppConfig.layer` call (`--config <file>` given vs. the upward-walk-plus-XDG chain) that `okfit-config-schema.md` and `okf/decisions/cli-config-discovery-*.md` describe from the consumer's side. A config that fails decode surfaces as `malformed config <path>: <key>: <reason>`, naming every failing key and its reason (the layer and `OkfitConfig.read` decode with `errors: "all"`). `validate/run.ts`, `verify/{locate, splice,run}.ts`, `sync/{generated,index,log,write,run}.ts`, and `init/scaffold.ts` are the five programs; `render/*.ts` holds the envelope half of each JSON contract (`ContextEnvelope`, `VerifyEnvelope`, `SyncEnvelope`, `JsonEnvelope`/`JsonErrorEnvelope`), leaving each front end's human-readable rendering to render there instead. `version.ts` exports `ENGINE_VERSION`, the one build-time constant in this package (`process.env.__PACKAGE_VERSION__`, replaced by the bundler). Every envelope renderer stamps it as `engine_version` itself rather than taking it from the caller. The renderers also take an optional `distribution` the front ends thread through from `main()`. See [The engine version, not the producer version, is what a report is compared on](../decisions/comparable-version.md). `machineConfigPaths` names the user and system config files, whether they exist or not; the language server watches them.
 
 `render/distribution.ts`'s `Distribution`/`DistributionField` are now
 re-exported from `@effected/kit` rather than declared locally, so
@@ -104,46 +91,18 @@ package agree on one shape -- see [okfit's front ends build on
 @effected/{engine,cli,mcp} rather than hand-rolled
 equivalents](../decisions/effected-kit-adoption.md).
 
-`validate/run.ts#run` and `sync/run.ts#runSync` both now carry
-`Digest.Digest` (`effect/crypto`) in their dependencies, satisfied for
-free wherever `OkfitPlatform` already runs -- it merges
-`NodeCrypto.layerDigest` beside `NodeServices.layer`, which no longer
-carries crypto -- since `@okfit/profiles`'
-`Provenance.bodyCheck`, `Derivation.bodyDigest` and `Trust.check` (`verified-drift`)
-need it. `verify/integrity.ts` locates and splices the top-level
-`x-okfit-integrity` block (`locateIntegrity`, `spliceIntegrityVerified`, plus the
-`x-okfit-integrity.generated.body` splice sync uses), failing closed on aliases,
-merge keys and flow mappings, and its zero-length inserts join
-`orderVerifyEdits`/`mergeSameOffset` so edits at one offset merge into one
-— two zero-length inserts at one offset are the "overlapping edits" case
-`MarkdownEdit.applyAll` treats as a programmer error. Digests that are all
-digits or digits-e-digits are written single-quoted. `Trust.check` reports
-`verified-drift` as a check, and the step assembles the per-concept `signals`
-(from each concept's own `signal` fact, `Trust.parts`, and the staleness at the step's `now`) even when the lint is `off`
-because the editor and agent surfaces need them; the engine keeps the last
-ones of each bundle (`signals(root)`). `ConceptSummary` carries `tier`, `integrity`
-`stale` and `staleness` (`fresh`, `stale`, `unknown` or `malformed`), `TrustDrift` holds `reason`, `edited_by` and `edited_at`, and
-`ConceptFilter` takes `verified` (`current` or `unverified`), `drifted` and
-`stale`, with `signalFor` looking up one concept's signal.
-`trust/run.ts#runContextTrust` backs `okfit context --trust`. See [Every okfit digest
-lives in one integrity family](../decisions/integrity-family.md).
+`validate/run.ts#run` and `sync/run.ts#runSync` both now carry `Digest.Digest` (`effect/crypto`) in their dependencies, satisfied for free wherever `OkfitPlatform` already runs -- it merges `NodeCrypto.layerDigest` beside `NodeServices.layer`, which no longer carries crypto -- since `@okfit/profiles`' `Provenance.bodyCheck`, `Derivation.bodyDigest` and `Trust.check` (`verified-drift`) need it. `verify/integrity.ts` locates and splices the top-level `x-okfit-integrity` block (`locateIntegrity`, `spliceIntegrityVerified`, plus the `x-okfit-integrity.generated.body` splice sync uses), failing closed on aliases, merge keys and flow mappings. Its zero-length inserts join `orderVerifyEdits`/`mergeSameOffset` so edits at one offset merge into one. Two zero-length inserts at one offset are the "overlapping edits" case `MarkdownEdit.applyAll` treats as a programmer error. Digests that are all digits or digits-e-digits are written single-quoted. `Trust.check` reports `verified-drift` as a check. The step assembles the per-concept `signals` (from each concept's own `signal` fact, `Trust.parts`, and the staleness at the step's `now`) even when the lint is `off`, because the editor and agent surfaces need them. The engine keeps the last ones of each bundle (`signals(root)`). `ConceptSummary` carries `tier`, `integrity` `stale` and `staleness` (`fresh`, `stale`, `unknown` or `malformed`), `TrustDrift` holds `reason`, `edited_by` and `edited_at`, and `ConceptFilter` takes `verified` (`current` or `unverified`), `drifted` and `stale`, with `signalFor` looking up one concept's signal. `trust/run.ts#runContextTrust` backs `okfit context --trust`. See [Every okfit digest lives in one integrity family](../decisions/integrity-family.md).
 
-Every `verified` write (`runVerify`, `runVerifyBatch`, `runVerifyIds`)
-also binds `x-okfit-integrity.verified`; the refresh path rewrites the binding in
-the same edit. Candidate selection counts an actor as already verified only
-when it holds the current binding, and a binding is current only while its
-bound entry is a current event by OKF v0.3 §5.3, so batch and the picker re-offer drifted concepts, a concept verified before
-its last change included. `stale --verify`'s candidates come from staleness
-alone (`selectStaleCandidates` never consults integrity). `runVerify` refuses a write that would not be current: `--at` before
-`generated.at`, or a `generated.at` in the future, fails with
-`VerifyNotCurrentError` (exit `64`); its `kind` is `blocked` (with `blockedBy`, the earliest verification dated between `now` and the stamp) when `generated.at` is more than five minutes later than the run's `now` and sync would skip the re-stamp, `future` when it is more than five minutes later and sync re-stamps it, `near-future` when it is later by less than that, and absent when `now` is not given or `generated.at` is not later than `now` (only `--at` is early), and the message differs for each. `runVerifyBatch`, `runVerifyIds` and both pickers do not fail on such a concept: `select.ts#notCurrentDetail` (which `runVerify`'s refusal also reads, so the `kind` and `blockedBy` are computed once) skips it with the reason `not-current` and a `notCurrent` detail (`VerifySkip`) (`skipped` of `runVerifyIds` is in the order the ids were given), `loadPickerCandidates` and `loadStaleCandidates` drop the row and return it in `leftOut` as a `VerifySkip` (`id`, `reason`, `notCurrent`), sorted by id, and an id list where every concept is not current writes nothing and succeeds (#470). `verify/revoke.ts` implements
-`--revoke`: it removes the current actor's own `verified` entries, clears
-`x-okfit-integrity.verified` when it was bound to one of them (and `x-okfit-integrity`
-when empty), removes the `verified` key when its list empties, and reports
-`removed`, `binding_cleared` and `revoked_by`; it fails with a typed error
-when there is nothing to revoke. `verify/diff.ts` builds the git diff from
-the last commit at or before the bound `at` to the working tree, and the
-verify envelope gains an optional `prior_integrity`.
+Every `verified` write (`runVerify`, `runVerifyBatch`, `runVerifyIds`) also binds `x-okfit-integrity.verified`; the refresh path rewrites the binding in the same edit. Candidate selection counts an actor as already verified only when it holds the current binding. A binding is current only while its bound entry is a current event by OKF v0.3 §5.3. So batch and the picker re-offer drifted concepts, a concept verified before its last change included. `stale --verify`'s candidates come from staleness alone (`selectStaleCandidates` never consults integrity). `runVerify` refuses a write that would not be current: `--at` before `generated.at`, or a `generated.at` in the future, fails with `VerifyNotCurrentError` (exit `64`). Its `kind` is one of these, and the message differs for each:
+
+- `blocked` (with `blockedBy`, the earliest verification dated between `now` and the stamp), when `generated.at` is more than five minutes later than the run's `now` and sync would skip the re-stamp.
+- `future`, when it is more than five minutes later and sync re-stamps it.
+- `near-future`, when it is later by less than that.
+- Absent, when `now` is not given or `generated.at` is not later than `now` (only `--at` is early).
+
+`runVerifyBatch`, `runVerifyIds` and both pickers do not fail on such a concept. `select.ts#notCurrentDetail` skips it with the reason `not-current` and a `notCurrent` detail (`VerifySkip`). `runVerify`'s refusal also reads that function, so the `kind` and `blockedBy` are computed once. `skipped` of `runVerifyIds` is in the order the ids were given. `loadPickerCandidates` and `loadStaleCandidates` drop the row and return it in `leftOut` as a `VerifySkip` (`id`, `reason`, `notCurrent`), sorted by id. An id list where every concept is not current writes nothing and succeeds (#470).
+
+`verify/revoke.ts` implements `--revoke`: it removes the current actor's own `verified` entries, clears `x-okfit-integrity.verified` when it was bound to one of them (and `x-okfit-integrity` when empty), removes the `verified` key when its list empties, and reports `removed`, `binding_cleared` and `revoked_by`. It fails with a typed error when there is nothing to revoke. `verify/diff.ts` builds the git diff from the last commit at or before the bound `at` to the working tree, and the verify envelope gains an optional `prior_integrity`.
 
 `runSync` migrates legacy digests: `generated.body_sha256` becomes
 `x-okfit-integrity.generated.body` and a Publication's `renders[].body_sha256`
@@ -155,123 +114,24 @@ profile fields to their `x-okfit-` spellings, skipping a concept with both spell
 (`legacy-key-conflict`) or a key it cannot rename in place (`legacy-key-unsupported`); see
 [okfit's keys carry the x-okfit- prefix](../decisions/okfit-keys-carry-x-okfit-prefix.md).
 
-`verify/run.ts#runVerifyBatch` attests a whole selection at once --
-`--all`, narrowed or replaced by `--type <T>` -- instead of one id at a
-time: it collects every concept whose type sets `require_verified`, plus
-(with no `--type`) every drifted concept of any type, that the caller does
-not hold the current binding on, skips `status: draft` concepts and
-ones already verified by the caller, and fails closed (nothing written)
-if any selected concept's `verified` shape cannot be spliced safely. An
-empty or undeclared-type selection is a typed `VerifySelectionError`
-(exit `64`), as every refusal of `verify` is, an unknown single id
-included. `render/*.ts`
-gained `VerifyBatchEnvelope` alongside the single-concept
-`VerifyEnvelope` for `--format json`. `verify/select.ts#selectAttestable`
-holds the selection rules once (skip `draft`, `deprecated`, unknown-status and
-already-verified concepts, each with its reason; the batch skip reason for an
-unknown status is `unknown-status`), and `runVerify` takes an
-optional target status that it splices in the same write as the attestation
-through `FrontmatterEdits.status`; the envelope's `status` field reports
-`{ from, to }`. Writing a concept back keeps a leading UTF-8 byte-order
-mark.
+`verify/run.ts#runVerifyBatch` attests a whole selection at once -- `--all`, narrowed or replaced by `--type <T>` -- instead of one id at a time. It collects every concept whose type sets `require_verified`, plus (with no `--type`) every drifted concept of any type, that the caller does not hold the current binding on. It skips `status: draft` concepts and ones already verified by the caller, and fails closed (nothing written) if any selected concept's `verified` shape cannot be spliced safely. An empty or undeclared-type selection is a typed `VerifySelectionError` (exit `64`), as every refusal of `verify` is, an unknown single id included. `render/*.ts` gained `VerifyBatchEnvelope` alongside the single-concept `VerifyEnvelope` for `--format json`. `verify/select.ts#selectAttestable` holds the selection rules once (skip `draft`, `deprecated`, unknown-status and already-verified concepts, each with its reason; the batch skip reason for an unknown status is `unknown-status`). `runVerify` takes an optional target status that it splices in the same write as the attestation through `FrontmatterEdits.status`. The envelope's `status` field reports `{ from, to }`. Writing a concept back keeps a leading UTF-8 byte-order mark.
 
-`verify/plan.ts#planVerifySet` plans a verify run over the present bundles of a
-set: per bundle it reads the user's identity from that bundle's own repository's git
-config (`okfit.actor`, else `user.name` and `user.email`) by a plain value read that the checkout trust
-rules do not gate (only someone who can write that checkout's local git config can set it; cloned
-content cannot), and answers `Ready` (the identity and the picker or stale
-candidates) or `Refused` (reason `read-only`, `no-identity`, `actor-not-allowed` or
-`unreadable`, one cleaned line, the exit code its failure carries, `0` for read-only).
-It reads and writes nothing, never fails typed (a bundle's failure is its own `Refused`)
-and leaves the writes to the one-bundle writers; `failureExitCode` is the one reader of a
-typed failure's exit code. `VerifyBatchEnvelope` gained an optional `bundle` and an
-optional `refused { reason, message }` (reason also `failed`, for a writer that failed
-after the plan accepted the bundle); `verified_by` and `verified_at` are optional and
-absent exactly when `refused` is present, and `exit_code` is a number. `JsonFixes` gained
-a per-item `bundle` and an optional `by_bundle` (each entry with its own four keys, and
-`failed { message, exit_code, written }` or `skipped: "read-only"`); `drifts` at the top is
-empty over several bundles and `by_bundle` is authoritative.
+`verify/plan.ts#planVerifySet` plans a verify run over the present bundles of a set. Per bundle it reads the user's identity from that bundle's own repository's git config (`okfit.actor`, else `user.name` and `user.email`), by a plain value read that the checkout trust rules do not gate. Only someone who can write that checkout's local git config can set it; cloned content cannot. Per bundle it answers `Ready` (the identity and the picker or stale candidates) or `Refused` (reason `read-only`, `no-identity`, `actor-not-allowed` or `unreadable`, one cleaned line, the exit code its failure carries, `0` for read-only). It reads and writes nothing, never fails typed (a bundle's failure is its own `Refused`) and leaves the writes to the one-bundle writers; `failureExitCode` is the one reader of a typed failure's exit code. `VerifyBatchEnvelope` gained an optional `bundle` and an optional `refused { reason, message }` (reason also `failed`, for a writer that failed after the plan accepted the bundle); `verified_by` and `verified_at` are optional and absent exactly when `refused` is present, and `exit_code` is a number. `JsonFixes` gained a per-item `bundle` and an optional `by_bundle` (each entry with its own four keys, and `failed { message, exit_code, written }` or `skipped: "read-only"`); `drifts` at the top is empty over several bundles and `by_bundle` is authoritative.
 
-`verify/run.ts#runVerifyIds` is the explicit-id sibling of
-`runVerifyBatch` (issue 214): it attests the ids it is given,
-skipping an unknown status or a not-current concept (each with its reason) and
-writing the rest all-or-nothing, with an optional promote-drafts step that sets `status:
-stable` in the same write. Its `shown` option maps a concept id to the file text the picker row was made from
-(`PickerCandidate.source`): a concept whose text differs now, or
-that is gone, is skipped as `changed-since-shown`, and one whose content cannot be hashed as `content-unhashable`
-(#605). `runVerify` takes `shown` too, the text the prompt showed (`DriftInspection.source`), and refuses with
-`VerifyConceptNotFoundError` reason `changed-since-shown`. It is the text and not the content digest, because the digest
-leaves out `status`, `generated`, `stale_after` and `verified`, and the writer rewrites `status`, `stale_after` and
-`verified`: a digest would let it undo an edit to them. With or without `shown`, every verify and revoke writer compares the file with the text it read, when it plans
-the edit and again just before the write, and an edit or a deletion in between is `changed-during-read` (a skip in a batch,
-an id list or a revoke of several; a refusal for one id). A change in the moment between that second look and the rename is
-still overwritten: `AtomicFile.write` has no compare-and-write. `verify/select.ts#selectPickerCandidates` and
-`verify/run.ts#loadPickerCandidates` list what the interactive `okfit
-verify` picker offers: concepts of a `require_verified` type the caller has
-not attested, plus every drifted concept of any type (the `verified-drift`
-lint's remedy is `okfit verify`, so the picker must offer what it flags),
-drafts included, deprecated and unknown-status concepts excluded; each row carries
-its absolute `path` and `boundAt`, and `verify/run.ts#loadPreviews` runs
-`changeSince` for the drifted rows (a git failure reads as `no-baseline`).
-`PickerCandidate.path` is bundle-relative from `selectPickerCandidates`
-and `selectStaleCandidates`, and absolute from `loadPickerCandidates` and
-`loadStaleCandidates`. A bare `verify` with no selection is still a `VerifySelectionError` (exit `64`); its message now
-ends `(run in a terminal to pick interactively)`.
+`verify/run.ts#runVerifyIds` is the explicit-id sibling of `runVerifyBatch` (issue 214). It attests the ids it is given, skipping an unknown status or a not-current concept (each with its reason) and writing the rest all-or-nothing, with an optional promote-drafts step that sets `status: stable` in the same write. Its `shown` option maps a concept id to the file text the picker row was made from (`PickerCandidate.source`). A concept whose text differs now, or that is gone, is skipped as `changed-since-shown`, and one whose content cannot be hashed as `content-unhashable` (#605). `runVerify` takes `shown` too, the text the prompt showed (`DriftInspection.source`), and refuses with `VerifyConceptNotFoundError` reason `changed-since-shown`. It is the text and not the content digest, because the digest leaves out `status`, `generated`, `stale_after` and `verified`, and the writer rewrites `status`, `stale_after` and `verified`: a digest would let it undo an edit to them. With or without `shown`, every verify and revoke writer compares the file with the text it read, when it plans the edit and again just before the write. An edit or a deletion in between is `changed-during-read` (a skip in a batch, an id list or a revoke of several; a refusal for one id). A change in the moment between that second look and the rename is still overwritten: `AtomicFile.write` has no compare-and-write. `verify/select.ts#selectPickerCandidates` and `verify/run.ts#loadPickerCandidates` list what the interactive `okfit verify` picker offers. That is concepts of a `require_verified` type the caller has not attested, plus every drifted concept of any type, drafts included, deprecated and unknown-status concepts excluded. The `verified-drift` lint's remedy is `okfit verify`, so the picker must offer what it flags. Each row carries its absolute `path` and `boundAt`, and `verify/run.ts#loadPreviews` runs `changeSince` for the drifted rows (a git failure reads as `no-baseline`). `PickerCandidate.path` is bundle-relative from `selectPickerCandidates` and `selectStaleCandidates`, and absolute from `loadPickerCandidates` and `loadStaleCandidates`. A bare `verify` with no selection is still a `VerifySelectionError` (exit `64`); its message now ends `(run in a terminal to pick interactively)`.
 
-`verify/select.ts#selectStaleCandidates` and
-`verify/run.ts#loadStaleCandidates` list the concepts `okfit stale --verify`
-offers (the stale ones; deprecated and unknown-status concepts excluded; a concept whose `stale_after` is malformed is
-never stale, so it is never offered). `runVerifyIds` takes a
-`refreshStaleAfter` option: each attested concept's `stale_after` is rolled
-forward to the attestation instant plus `lifecycle.default_stale_after` in the
-same all-or-nothing write, through the shared `verify/locate.ts` and splice
-helpers, and a re-attest by the same actor overwrites that actor's own
-`verified[].at` rather than appending. See [stale --verify rolls stale_after
-forward](../decisions/stale-verify.md).
+`verify/select.ts#selectStaleCandidates` and `verify/run.ts#loadStaleCandidates` list the concepts `okfit stale --verify` offers (the stale ones; deprecated and unknown-status concepts excluded; a concept whose `stale_after` is malformed is never stale, so it is never offered). `runVerifyIds` takes a `refreshStaleAfter` option. Each attested concept's `stale_after` is rolled forward to the attestation instant plus `lifecycle.default_stale_after` in the same all-or-nothing write, through the shared `verify/locate.ts` and splice helpers. A re-attest by the same actor overwrites that actor's own `verified[].at` rather than appending. See [stale --verify rolls stale_after forward](../decisions/stale-verify.md).
 
 ## Migration report and fixes
 
-`migrate/findings.ts` holds `migrationFindings(bundle, config, target, others?)`, where the optional `others` (default `[]`) are the bundle's non-concept Markdown sources: five codes
-(`okf-version-undeclared`, `okf-version-older`, `okf-version-unparsable`,
-`root-relative-path`, `computation-locator`), found by resolving each
-reference under both fallback rules, in every Markdown file of the bundle that is not a concept; `computation-locator` appears only while
-the bundle reads with the legacy locator and the two readings differ, and a bundle with no root index
-gets an `okf-version-undeclared` finding for `index.md` with no fix. A root
-index whose frontmatter never closes or does not parse gets the same code
-with a message that names that cause (`okf_version cannot be read, because
-...`) and keeps the fix, which `fix.ts` then refuses with its reason.
-`fixes/` applies the [fixes that diagnostics carry](../decisions/fixes-on-diagnostics.md): `plan.ts#planFixes` plans over
-texts in at most ten rounds, and `apply.ts#applyFixes` runs it for one bundle on an engine (each round is an event over the
-planned texts as open documents, closed at the end) and writes the result, or fails with `FixWriteError`.
-`edits/confinedWrite.ts` is the writer it shares with the migration fixes.
-`migrate/fix.ts` holds `planMigrationFixes` and `applyMigrationFixes`, which
-write the two safe fixes (`okf-version`, `root-relative-path`), refuse the
-version fix while a root-only reference remains, while an Attested
-Computation would lose its computation, while a Markdown file could not be
-read, when `okf_version` cannot be edited in place, when the root index's
-opening fence is malformed or its frontmatter does not parse (the run
-continues), re-record `x-okfit-integrity.generated.body` for a concept whose
-digest matched before the edit, list `drifts` (each edited concept whose
-integrity was current before the edit, and each whose `x-okfit-integrity`
-block the fix will not edit), and keep a BOM and the file's line endings.
-Each refusal has its `reason`, the text the CLI prints, and its `cause` as
-data; `migrationRefusalText` (`migrate/refusals.ts`) words it for the editor
-and MCP, where a flag such as `--only` means nothing.
-Both read and write the root index, the concepts and the non-concept
-Markdown themselves, so they need `FileSystem`, `Path` and `Digest`.
-`validate/run.ts#run` takes a `target` and returns the findings as
-`migration`; they render as a fourth diagnostic source, `"migrate"`, which
-`render/exit.ts` never counts toward the exit code. The JSON envelope gains
-`target`, `fixes` (the named `JsonFixes`) and `summary.migration_findings`.
-`RunResult.legacyKeys` lists the ids of the concepts that still use okfit's
-old key names, over the whole bundle even when a caller narrows the report,
-so a front end can point at `okfit sync`; it is advisory and not a finding.
-`RunOptions.configPath` names the config file in `config-okf-version-stale`;
-`ResolvedProjectConfig.configPath` is the value the validate, lint, MCP and LSP front ends pass (init and context do not).
-An empty `Computation` section is not a `computation-locator` finding.
-`init` omits the root `title` and `description` for a bundle that declares
-0.2 or earlier (#468). See [Migration to a newer OKF version is a report on
-validate, with two safe fixes](../decisions/migration-is-a-report.md).
+`migrate/findings.ts` holds `migrationFindings(bundle, config, target, others?)`, where the optional `others` (default `[]`) are the bundle's non-concept Markdown sources. It has five codes (`okf-version-undeclared`, `okf-version-older`, `okf-version-unparsable`, `root-relative-path`, `computation-locator`), found by resolving each reference under both fallback rules, in every Markdown file of the bundle that is not a concept. `computation-locator` appears only while the bundle reads with the legacy locator and the two readings differ. A bundle with no root index gets an `okf-version-undeclared` finding for `index.md` with no fix. A root index whose frontmatter never closes or does not parse gets the same code with a message that names that cause (`okf_version cannot be read, because ...`) and keeps the fix, which `fix.ts` then refuses with its reason. `fixes/` applies the [fixes that diagnostics carry](../decisions/fixes-on-diagnostics.md). `plan.ts#planFixes` plans over texts in at most ten rounds. `apply.ts#applyFixes` runs it for one bundle on an engine (each round is an event over the planned texts as open documents, closed at the end) and writes the result, or fails with `FixWriteError`. `edits/confinedWrite.ts` is the writer it shares with the migration fixes. `migrate/fix.ts` holds `planMigrationFixes` and `applyMigrationFixes`, which write the two safe fixes (`okf-version`, `root-relative-path`). They:
+
+- Refuse the version fix while a root-only reference remains, while an Attested Computation would lose its computation or while a Markdown file could not be read. They also refuse it when `okf_version` cannot be edited in place, or when the root index's opening fence is malformed or its frontmatter does not parse. The run continues.
+- Re-record `x-okfit-integrity.generated.body` for a concept whose digest matched before the edit.
+- List `drifts`: each edited concept whose integrity was current before the edit, and each whose `x-okfit-integrity` block the fix will not edit.
+- Keep a BOM and the file's line endings.
+
+Each refusal has its `reason`, the text the CLI prints, and its `cause` as data; `migrationRefusalText` (`migrate/refusals.ts`) words it for the editor and MCP, where a flag such as `--only` means nothing. Both read and write the root index, the concepts and the non-concept Markdown themselves, so they need `FileSystem`, `Path` and `Digest`. `validate/run.ts#run` takes a `target` and returns the findings as `migration`; they render as a fourth diagnostic source, `"migrate"`, which `render/exit.ts` never counts toward the exit code. The JSON envelope gains `target`, `fixes` (the named `JsonFixes`) and `summary.migration_findings`. `RunResult.legacyKeys` lists the ids of the concepts that still use okfit's old key names, over the whole bundle even when a caller narrows the report, so a front end can point at `okfit sync`; it is advisory and not a finding. `RunOptions.configPath` names the config file in `config-okf-version-stale`; `ResolvedProjectConfig.configPath` is the value the validate, lint, MCP and LSP front ends pass (init and context do not). An empty `Computation` section is not a `computation-locator` finding. `init` omits the root `title` and `description` for a bundle that declares 0.2 or earlier (#468). See [Migration to a newer OKF version is a report on validate, with two safe fixes](../decisions/migration-is-a-report.md).
 
 ## Concept queries
 
@@ -284,173 +144,17 @@ all call it, so selection and filtering rules live once -- see [One engine
 query layer serves the MCP tools, the CLI and the verify
 picker](../decisions/engine-concept-query-layer.md).
 
-`sync/run.ts#runSync` is now `planSync` plus `applySyncPlan`: `planSync`
-computes every mode's result and collects the `PendingWrite`s (target path and
-rendered contents) instead of writing, and `applySyncPlan` writes exactly that
-plan, so the CLI's interactive confirm can show a plan and then apply the same
-one. Each `PendingWrite` also carries `before`, the text the bundle load read
-from the target (`null` = the load saw no such file, so it must still be absent;
-a write with no baseline is read by `planSync` itself); `applySyncPlan` re-reads every target
-first and fails `SyncPlanStaleError` (exit `3`, nothing written) if one
-changed, so a file edited, or an `index.md` or `log.md` created, between the load and the apply is never overwritten (a `log.md` that appeared after the load is skipped `changed-during-read`, not `log-unparseable`).
-`runSync` composes the two and behaves as before. `stampPublication` (`sync --publication`) has no plan, so it takes the same baseline from the text the load read: it re-reads the Publication (confined) just before its write and fails `SyncPlanStaleError` when that differs, so an edit made since is never overwritten (#526). It takes the bundle set as `set`: a source written `<name>:<path>` is resolved with `resolveReference`, and the other bundles are loaded only when some source is written so. A concept of another bundle is stamped, a source that is not mounted keeps its entry and is answered with `state: "not-mounted"`, and the rest fail `PublicationNotFoundError` (`reference-undeclared`, `reference-missing` or `reference-not-a-concept`).
+`sync/run.ts#runSync` is now `planSync` plus `applySyncPlan`. `planSync` computes every mode's result and collects the `PendingWrite`s (target path and rendered contents) instead of writing. `applySyncPlan` writes exactly that plan, so the CLI's interactive confirm can show a plan and then apply the same one. Each `PendingWrite` also carries `before`, the text the bundle load read from the target (`null` = the load saw no such file, so it must still be absent; a write with no baseline is read by `planSync` itself). `applySyncPlan` re-reads every target first and fails `SyncPlanStaleError` (exit `3`, nothing written) if one changed. So a file edited, or an `index.md` or `log.md` created, between the load and the apply is never overwritten (a `log.md` that appeared after the load is skipped `changed-during-read`, not `log-unparseable`). `runSync` composes the two and behaves as before. `stampPublication` (`sync --publication`) has no plan, so it takes the same baseline from the text the load read. It re-reads the Publication (confined) just before its write and fails `SyncPlanStaleError` when that differs, so an edit made since is never overwritten (#526). It takes the bundle set as `set`: a source written `<name>:<path>` is resolved with `resolveReference`, and the other bundles are loaded only when some source is written so. A concept of another bundle is stamped, a source that is not mounted keeps its entry and is answered with `state: "not-mounted"`, and the rest fail `PublicationNotFoundError` (`reference-undeclared`, `reference-missing` or `reference-not-a-concept`).
 
-`sync/run.ts#planSync` walks git lazily now: a concept whose recorded
-body digest (`x-okfit-integrity.generated.body`, or a legacy `generated.body_sha256`)
-still matches its current body, and that log mode
-does not need for its date window, is never read through git at all --
-only unstamped concepts, or stamped ones the log window still wants,
-pay the git cost. On this bundle `okfit sync --dry-run` dropped from
-1.68s to 0.27s. `sync/generated.ts#syncGenerated` is digest-first: a
-missing `generated:` block is created from `actors.agent` rather than
-reported as an unfixable gap, and `sync/log.ts`'s log mode appends into
-the newest logged day (inclusive) instead of only after it, deduping
-against the two mechanical spellings `sync` itself writes -- see [okfit
-sync's log mode appends into the newest logged day and dedupes on its own
-spellings](../decisions/sync-log-days.md), which
-supersedes the strictly-after rule. `--since <YYYY-MM-DD>` widens that
-floor on request. A `staged` mode (`sync/run.ts`) selects only the git
-index, stamps `generated.at` with `now` (truncated to seconds) and
-`x-okfit-integrity.generated.body` with the body's digest, writes, and re-adds what
-it wrote so the stamp lands in the same commit -- meant for a pre-commit
-hook only, never for an ordinary run; see [okfit sync --staged stamps the
-git index with now, the one place a wall-clock stamp is
-honest](../decisions/sync-staged-stamps.md). In both modes the stamp is
-`min(derived instant, binding.at)` when the concept's `x-okfit-integrity.verified`
-binds its latest human entry and covers exactly the current content
-(`sync/generated.ts#stampInstant`), so an edit, verify, commit sequence keeps
-the verification current under OKF v0.3 §5.3; the `[actors].humans`
-allow-list does not gate it, and a concept whose body digest is unchanged is
-never rewritten, except for a `generated.at` more than five minutes later than the
-run's `now`, which `SyncOptions.now` makes sync re-stamp to now (#471). A drifted
-concept's stamp is clamped to `now` and is never moved back below the stamp it replaces when a verification falls between the two (the existing stamp stays, the digest is re-recorded, and the hold is reported `verified-after-now`). Sync declines a re-stamp that would make a
-verification count, reporting the concept in `skipped` as `verified-after-now` with
-the stamp and that verification's date; a clamp that would make one count is not
-applied, the derived stamp stands and is reported `verified-after-now` on that run (a changed concept is still written, so it may be in
-both `written` and `skipped`), and the lint `generated-at-future` also reports it. A kept stamp more than five minutes ahead that guards
-no verification dated after now is re-stamped to now on the same run (#509); a hold within the tolerance is not reported. `syncGenerated` also returns `ahead` (each in-scope concept whose `generated.at`, or whose committed author date when it is drifted, is more than the tolerance past `now`); `planSync` takes it out of the generated mode result and sets the optional `SyncResult.clockBehind` (`now`, `latest`, `concepts`), which `SyncEnvelope` carries as `clock_behind`. Sync keeps a leading byte-order mark and the file's line endings when it
-rewrites `index.md` or `log.md`: a rewrite uses the file's first newline
-throughout (the rule covers LF and CRLF; a file with no LF is written LF),
-and a file that differs from what sync would write only in its line endings
-is `unchanged` and keeps its bytes. Staged mode never walks history: its log mode reads the staged concepts' provenance from
-the index (the stamp instant; `Added` when `git show HEAD:<path>` finds
-nothing) and skips a `log.md` with unstaged edits as `dirty`. It takes the
-worktree root from `Git.repoRoot(..., { ignoreRepositoryEnv: true })`, which
-drops the `GIT_DIR` a linked worktree's hook exports and would otherwise
-make git name the bundle root (#315). A malformed `--since` is a parse-time
-usage error from the CLI's own argument parser.
+`sync/run.ts#planSync` walks git lazily now. A concept whose recorded body digest (`x-okfit-integrity.generated.body`, or a legacy `generated.body_sha256`) still matches its current body, and that log mode does not need for its date window, is never read through git at all. Only unstamped concepts, or stamped ones the log window still wants, pay the git cost. On this bundle `okfit sync --dry-run` dropped from 1.68s to 0.27s. `sync/generated.ts#syncGenerated` is digest-first: a missing `generated:` block is created from `actors.agent` rather than reported as an unfixable gap. `sync/log.ts`'s log mode appends into the newest logged day (inclusive) instead of only after it, deduping against the two mechanical spellings `sync` itself writes. See [okfit sync's log mode appends into the newest logged day and dedupes on its own spellings](../decisions/sync-log-days.md), which supersedes the strictly-after rule. `--since <YYYY-MM-DD>` widens that floor on request. A `staged` mode (`sync/run.ts`) selects only the git index, stamps `generated.at` with `now` (truncated to seconds) and `x-okfit-integrity.generated.body` with the body's digest, writes, and re-adds what it wrote so the stamp lands in the same commit. It is meant for a pre-commit hook only, never for an ordinary run; see [okfit sync --staged stamps the git index with now, the one place a wall-clock stamp is honest](../decisions/sync-staged-stamps.md). In both modes the stamp is `min(derived instant, binding.at)` when the concept's `x-okfit-integrity.verified` binds its latest human entry and covers exactly the current content (`sync/generated.ts#stampInstant`). So an edit, verify, commit sequence keeps the verification current under OKF v0.3 §5.3. The `[actors].humans` allow-list does not gate it. A concept whose body digest is unchanged is never rewritten, except for a `generated.at` more than five minutes later than the run's `now`, which `SyncOptions.now` makes sync re-stamp to now (#471). A drifted concept's stamp is clamped to `now` and is never moved back below the stamp it replaces when a verification falls between the two (the existing stamp stays, the digest is re-recorded, and the hold is reported `verified-after-now`). Sync declines a re-stamp that would make a verification count, reporting the concept in `skipped` as `verified-after-now` with the stamp and that verification's date. A clamp that would make one count is not applied: the derived stamp stands and is reported `verified-after-now` on that run (a changed concept is still written, so it may be in both `written` and `skipped`). The lint `generated-at-future` also reports it. A kept stamp more than five minutes ahead that guards no verification dated after now is re-stamped to now on the same run (#509); a hold within the tolerance is not reported. `syncGenerated` also returns `ahead` (each in-scope concept whose `generated.at`, or whose committed author date when it is drifted, is more than the tolerance past `now`). `planSync` takes it out of the generated mode result and sets the optional `SyncResult.clockBehind` (`now`, `latest`, `concepts`), which `SyncEnvelope` carries as `clock_behind`. Sync keeps a leading byte-order mark and the file's line endings when it rewrites `index.md` or `log.md`. A rewrite uses the file's first newline throughout (the rule covers LF and CRLF; a file with no LF is written LF). A file that differs from what sync would write only in its line endings is `unchanged` and keeps its bytes. Staged mode never walks history: its log mode reads the staged concepts' provenance from the index (the stamp instant; `Added` when `git show HEAD:<path>` finds nothing) and skips a `log.md` with unstaged edits as `dirty`. It takes the worktree root from `Git.repoRoot(..., { ignoreRepositoryEnv: true })`, which drops the `GIT_DIR` a linked worktree's hook exports and would otherwise make git name the bundle root (#315). A malformed `--since` is a parse-time usage error from the CLI's own argument parser.
 
-`sync/index.ts#syncIndex` keeps the root index's existing frontmatter: it
-passes the loaded root `IndexDocument.frontmatter` to `Derive.renderIndex`,
-which re-emits it verbatim, so a declared `title`, `description`, `license`,
-extension key or version survives a sync (see [The root index's metadata is
-read and kept](../decisions/root-index-metadata-is-kept.md)). `syncIndex`
-takes the version to add as an argument: `runSync` passes the config's
-`okf_version` when the config sets one, and nothing otherwise, so a root
-index that declares no version stays undeclared and the spec constant never
-moves a bundle (see [The declared OKF version gates the v0.2
-fallbacks](../decisions/declared-okf-version-gates-fallbacks.md)).
-`init/scaffold.ts` writes the root index with `okf_version` (the config's, or
-the `OKF_SPEC_VERSION` constant), a `title` that is the project directory name
-and the fixed `BUNDLE_DESCRIPTION`.
+`sync/index.ts#syncIndex` keeps the root index's existing frontmatter. It passes the loaded root `IndexDocument.frontmatter` to `Derive.renderIndex`, which re-emits it verbatim, so a declared `title`, `description`, `license`, extension key or version survives a sync (see [The root index's metadata is read and kept](../decisions/root-index-metadata-is-kept.md)). `syncIndex` takes the version to add as an argument. `runSync` passes the config's `okf_version` when the config sets one, and nothing otherwise. So a root index that declares no version stays undeclared and the spec constant never moves a bundle (see [The declared OKF version gates the v0.2 fallbacks](../decisions/declared-okf-version-gates-fallbacks.md)). `init/scaffold.ts` writes the root index with `okf_version` (the config's, or the `OKF_SPEC_VERSION` constant), a `title` that is the project directory name and the fixed `BUNDLE_DESCRIPTION`.
 
-`sync` never reads or writes a root or subdirectory `index.md`, or the root
-`log.md`, that is a symbolic link out of the bundle, a dangling link
-included: `syncIndex` and `syncLog` return it in `skipped` with the reason
-`symlink-escape` (`SkipReason`), in plain, dry-run and `--staged` runs, and
-the exit code is unchanged. A file that changed under sync's read
-(`ConfinementError` reason `changed`) is skipped as `changed-during-read`
-instead, a transient skip, never labelled an escape. A file that changed under
-`Bundle.load` (`read-changed`) is missing from the bundle, so `planSync` writes nothing derived from the
-affected directories: the changed concept id is listed in `generated.skipped`, and `log.md` in
-`log.skipped` (`changed-during-read`). `changedDirectories` holds back the file's directory and every
-one above it, and `syncIndex` lists each held directory it would have rendered in `index.skipped`: the
-root always, and any other only while `Derive.indexDirectories` still yields it, so a directory whose
-only concept was the changed one drops out and its `index.md` is neither listed nor written.
-`changedDuringLoad.ts` computes those sets, and `mv` (`MoveError`
-`changed-during-read`), the migration fix (every selected finding refused) and the verify batch (a
-`changed-during-read` skip, which verify also gives a file edited after the load) use it too, rather than write something silently incomplete. `syncIndex` likewise never renders over a root
-or subdirectory `index.md` whose frontmatter never closes or does not parse
-(`frontmatter-unclosed` or `frontmatter-unparseable` on that file): it
-returns it in `skipped` with the reason `index-unparseable`, in every run,
-with the exit code unchanged (`syncLog` already does the same for `log.md`
-with `log-unparseable`). `confinement.ts#escapesBundle` (exported, with its
-bundle-free core `escapesRoot`) asks core's load diagnostics first and falls
-back to `escapesRoot`, where `confineReal` judges the whole path, so a link at
-the file or at any directory above it that leads out, or dangles, counts (a
-missing file resolves from its real ancestor, so it is an escape only under
-a link that leaves). That check decides a skip and gates a write: a write is
-checked before it happens, then made atomically and confined. Sync and verify write nothing through a link
-(#534): every write is `writeConfined` (`sync/write.ts`), the kit's `AtomicFile.write` with `confineTo` the bundle
-root, which refuses a link at the file or at a directory below the root and checks again before the temp is opened and
-just before the rename (a link swapped in between that last check and the rename call can still redirect the rename).
-A refusal is an answer, not a failure, and it says what kind of link it was itself: the kit's `linkLeads` on the
-refusal, judged on the file's whole real path, so the file is skipped as `symlink-escape` for a link that leaves the
-bundle or cannot be resolved, and as `symlinked` for one whose whole real path stays inside (an alias, neither read nor
-written, in a dry run too). Nothing is asked a second time after a refusal. An alias that stays
-inside the bundle loads as a concept of its own, so `syncGenerated` skips it `symlinked` (and the file it points to is
-stamped as itself); `applySyncPlan` confines each planned write to the plan's bundle root and moves a write refused
-there from `written` into `skipped`; `verify`, `verify --revoke` and a batch refuse an alias
-(`VerifyConceptNotFoundError` reason `symlinked`, or a `symlinked` skip in a batch or an id list), and
-`sync --publication` refuses one (`PublicationNotFoundError` reason `symlinked`). A link that leaves the bundle is told
-from an alias the same way sync tells them apart (the refusal's `linkLeads` after a refusal, `linkedAt` before a write or read that has no refusal to read yet, and the two agree: `linkLeadsParity.test.ts`; a link loop, and a dangling link whose text leads back to itself, are `symlink-escape` on both routes, never a failure or a hang): the same errors
-and skips carry `symlink-escape`, for a file the load dropped (`escapedConceptIds`) or one a link replaced after the plan. `okfit mv` writes through
-`writeConfined` as well (see its paragraph below); no okfit writer is unconfined. The reads are confined at the moment of reading too: sync reads
-`index.md` and `log.md` through `readOptionalOrSkip` (`sync/write.ts`), which first skips a link at the file or
-above it and then reads with the kit's
-`AtomicFile.readText` with `confineTo` the bundle root and `links: "resolve"`. It
-resolves
-the target before the read and again after it, and decodes strictly (a file that
-is not valid UTF-8 fails with an `InvalidData` `PlatformError` naming it, and
-nothing is written; see [A file that is not valid UTF-8 is refused by
-name](../decisions/invalid-utf8-files.md)). A link out at the file or above it is
-skipped as `symlink-escape`, including one swapped in during the read; a path that
-resolved elsewhere between the two resolutions, with nothing now that leads out, is
-skipped as `changed-during-read` (the refusal's `changed` reason); neither file is read. Bundle loading and the MCP resources
-still read through core's `readConfinedBytes` and `readConfinedString`, which
-open the file and compare its `dev` and `ino` with `lstat` of the real path; on
-Linux they also require the open file's true path (`readlink` of
-`/proc/self/fd/<fd>`) to lie under the root, which closes the race through a
-directory above the file, while elsewhere it can still win, because the open and
-the resolution are separate steps on the path (see okfit-dev/okfit#524). The
-reads that edit a file (`verify`, `verify --revoke`, `sync`, `sync
---publication` and `mv`) go through `readConfined` (`sync/write.ts`), the kit's
-`AtomicFile.readText` with `confineTo`, which refuses a link and checks again
-after the read; on Linux, where `/proc` is mounted, it also asks the open file
-where it is (`OpenFile.truePath`) and refuses one outside the root, which closes the race
-through a directory above the file there, and elsewhere that race can still win, as
-for core's reads (see [a confined read can be redirected on macOS and
-Windows](../limitations/confined-read-race-off-linux.md)). A hard link to a file under the root is a file under the
-root (OKF 0.3 section 3.2) and is read. `okfit context` uses `escapesRoot`
-to say whether the root `index.md` is there, and the MCP `okf://index` and `okf://concept/<id>` resources read
-confined, so an escaping root `index.md` is reported absent and never read. With `--index-text`, `okfit context` is
-a confined read too: `runContext` reads the index through core's `readConfinedPrefix`, which holds at most the first
-2,000,000 bytes however large the file is and reports the whole size from the open file's `stat`. Without it,
-`context` only checks. `sync --staged` never stamps a concept file
-that is a symlink out of the bundle, because core does not load one, and it
-skips an escaping `log.md` instead of failing;
-`ConceptOutsideRepositoryError` still covers a concept that resolves outside
-the repository (see [A concept outside the repository is a typed
-failure](../decisions/concept-outside-repository-is-a-typed-failure.md)).
+`sync` never reads or writes a root or subdirectory `index.md`, or the root `log.md`, that is a symbolic link out of the bundle, a dangling link included. `syncIndex` and `syncLog` return it in `skipped` with the reason `symlink-escape` (`SkipReason`), in plain, dry-run and `--staged` runs, and the exit code is unchanged. A file that changed under sync's read (`ConfinementError` reason `changed`) is skipped as `changed-during-read` instead, a transient skip, never labelled an escape. A file that changed under `Bundle.load` (`read-changed`) is missing from the bundle, so `planSync` writes nothing derived from the affected directories: the changed concept id is listed in `generated.skipped`, and `log.md` in `log.skipped` (`changed-during-read`). `changedDirectories` holds back the file's directory and every one above it, and `syncIndex` lists each held directory it would have rendered in `index.skipped`. That is the root always, and any other only while `Derive.indexDirectories` still yields it. So a directory whose only concept was the changed one drops out and its `index.md` is neither listed nor written. `changedDuringLoad.ts` computes those sets. `mv` (`MoveError` `changed-during-read`), the migration fix (every selected finding refused) and the verify batch (a `changed-during-read` skip, which verify also gives a file edited after the load) use it too, rather than write something silently incomplete. `syncIndex` likewise never renders over a root or subdirectory `index.md` whose frontmatter never closes or does not parse (`frontmatter-unclosed` or `frontmatter-unparseable` on that file). It returns it in `skipped` with the reason `index-unparseable`, in every run, with the exit code unchanged (`syncLog` already does the same for `log.md` with `log-unparseable`). `confinement.ts#escapesBundle` (exported, with its bundle-free core `escapesRoot`) asks core's load diagnostics first and falls back to `escapesRoot`, where `confineReal` judges the whole path. So a link at the file or at any directory above it that leads out, or dangles, counts (a missing file resolves from its real ancestor, so it is an escape only under a link that leaves). That check decides a skip and gates a write: a write is checked before it happens, then made atomically and confined. Sync and verify write nothing through a link (#534). Every write is `writeConfined` (`sync/write.ts`), the kit's `AtomicFile.write` with `confineTo` the bundle root. It refuses a link at the file or at a directory below the root and checks again before the temp is opened and just before the rename. A link swapped in between that last check and the rename call can still redirect the rename. A refusal is an answer, not a failure, and it says what kind of link it was itself: the kit's `linkLeads` on the refusal, judged on the file's whole real path. So the file is skipped as `symlink-escape` for a link that leaves the bundle or cannot be resolved, and as `symlinked` for one whose whole real path stays inside (an alias, neither read nor written, in a dry run too). Nothing is asked a second time after a refusal. An alias that stays inside the bundle loads as a concept of its own, so `syncGenerated` skips it `symlinked` (and the file it points to is stamped as itself). `applySyncPlan` confines each planned write to the plan's bundle root and moves a write refused there from `written` into `skipped`. `verify`, `verify --revoke` and a batch refuse an alias (`VerifyConceptNotFoundError` reason `symlinked`, or a `symlinked` skip in a batch or an id list). `sync --publication` refuses one (`PublicationNotFoundError` reason `symlinked`). A link that leaves the bundle is told from an alias the same way sync tells them apart. That is the refusal's `linkLeads` after a refusal, and `linkedAt` before a write or read that has no refusal to read yet. The two agree: `linkLeadsParity.test.ts`. A link loop, and a dangling link whose text leads back to itself, are `symlink-escape` on both routes, never a failure or a hang. The same errors and skips carry `symlink-escape`, for a file the load dropped (`escapedConceptIds`) or one a link replaced after the plan. `okfit mv` writes through `writeConfined` as well (see its paragraph below); no okfit writer is unconfined. The reads are confined at the moment of reading too. Sync reads `index.md` and `log.md` through `readOptionalOrSkip` (`sync/write.ts`), which first skips a link at the file or above it and then reads with the kit's `AtomicFile.readText` with `confineTo` the bundle root and `links: "resolve"`. It resolves the target before the read and again after it, and decodes strictly. A file that is not valid UTF-8 fails with an `InvalidData` `PlatformError` naming it, and nothing is written (see [A file that is not valid UTF-8 is refused by name](../decisions/invalid-utf8-files.md)). A link out at the file or above it is skipped as `symlink-escape`, including one swapped in during the read. A path that resolved elsewhere between the two resolutions, with nothing now that leads out, is skipped as `changed-during-read` (the refusal's `changed` reason); neither file is read. Bundle loading and the MCP resources still read through core's `readConfinedBytes` and `readConfinedString`, which open the file and compare its `dev` and `ino` with `lstat` of the real path. On Linux they also require the open file's true path (`readlink` of `/proc/self/fd/<fd>`) to lie under the root, which closes the race through a directory above the file. Elsewhere it can still win, because the open and the resolution are separate steps on the path (see okfit-dev/okfit#524). The reads that edit a file (`verify`, `verify --revoke`, `sync`, `sync --publication` and `mv`) go through `readConfined` (`sync/write.ts`), the kit's `AtomicFile.readText` with `confineTo`, which refuses a link and checks again after the read. On Linux, where `/proc` is mounted, it also asks the open file where it is (`OpenFile.truePath`) and refuses one outside the root, which closes the race through a directory above the file there. Elsewhere that race can still win, as for core's reads (see [a confined read can be redirected on macOS and Windows](../limitations/confined-read-race-off-linux.md)). A hard link to a file under the root is a file under the root (OKF 0.3 section 3.2) and is read. `okfit context` uses `escapesRoot` to say whether the root `index.md` is there, and the MCP `okf://index` and `okf://concept/<id>` resources read confined, so an escaping root `index.md` is reported absent and never read. With `--index-text`, `okfit context` is a confined read too: `runContext` reads the index through core's `readConfinedPrefix`, which holds at most the first 2,000,000 bytes however large the file is and reports the whole size from the open file's `stat`. Without it, `context` only checks. `sync --staged` never stamps a concept file that is a symlink out of the bundle, because core does not load one, and it skips an escaping `log.md` instead of failing. `ConceptOutsideRepositoryError` still covers a concept that resolves outside the repository (see [A concept outside the repository is a typed failure](../decisions/concept-outside-repository-is-a-typed-failure.md)).
 
 ## Repository resources
 
-`validate/repository.ts` is the one place that decides where a cited
-`resource` value lies. `resourceCandidates` lists the absolute paths a value
-may name in OKF v0.3 §6 order (a leading `/` names the bundle root; otherwise
-the file-relative path, then the bundle root for a bare value only while
-`OkfVersion.legacyFallbacks` holds) and classifies each as `bundle` or
-`repository`; a candidate outside the project root is dropped, so a value with
-no candidate is outside the project and the filesystem is never asked about
-it. `locateResource` resolves a candidate with `realPath` and requires the
-real path to stay inside the real project or bundle root, so a symlink, or a
-symlinked parent, that leads out is `outside` and is never statted, read or
-sent to git. `RunOptions.projectRoot` is required: every front end passes the resolved project root, never the
-bundle root. `validate/resources.ts` reports `resource-outside-project`
-(`info`) beside `source-resource-missing`; `validate/surfaces.ts` reports it
-for a glob whose literal prefix is outside the project; `validate/untracked.ts`
-only ever judges a located file, and not one behind a named reference. See [Repository resources are classified by
-where they resolve](../decisions/repository-resources.md).
+`validate/repository.ts` is the one place that decides where a cited `resource` value lies. `resourceCandidates` lists the absolute paths a value may name in OKF v0.3 §6 order and classifies each as `bundle` or `repository`. A leading `/` names the bundle root; otherwise the order is the file-relative path, then the bundle root for a bare value only while `OkfVersion.legacyFallbacks` holds. A candidate outside the project root is dropped, so a value with no candidate is outside the project and the filesystem is never asked about it. `locateResource` resolves a candidate with `realPath` and requires the real path to stay inside the real project or bundle root. So a symlink, or a symlinked parent, that leads out is `outside` and is never statted, read or sent to git. `RunOptions.projectRoot` is required: every front end passes the resolved project root, never the bundle root. `validate/resources.ts` reports `resource-outside-project` (`info`) beside `source-resource-missing`; `validate/surfaces.ts` reports it for a glob whose literal prefix is outside the project; `validate/untracked.ts` only ever judges a located file, and not one behind a named reference. See [Repository resources are classified by where they resolve](../decisions/repository-resources.md).
 
 ## Markdown outside the bundles
 
@@ -475,115 +179,51 @@ with `statuses: ["deprecated"]` lists nothing. `ConceptQuery.get` returns a
 concept at the end of a deprecated concept's `superseded_by` chain, or `null`.
 `okfit context` does not follow `superseded_by`.
 
-`verify` refuses a concept whose status is unknown: `prepareVerify` fails with
-`VerifyStatusUnknownError` (exit `64`) unless the call also sets the status
-(`--stable` or `--draft`), because that write repairs the status; the check
-runs before the drift diff and the confirm prompt. `runVerifyIds` does not
-refuse: it skips such an id as `unknown-status` (carrying the raw `status`,
-checked before `not-current`) and verifies the rest, and never writes the
-skipped file (#507). `VerifyResult.status.from` is the raw string or `null`. See
-[An unknown status is not current knowledge](../decisions/unknown-status-is-not-current.md).
+`verify` refuses a concept whose status is unknown. `prepareVerify` fails with `VerifyStatusUnknownError` (exit `64`) unless the call also sets the status (`--stable` or `--draft`), because that write repairs the status; the check runs before the drift diff and the confirm prompt. `runVerifyIds` does not refuse: it skips such an id as `unknown-status` (carrying the raw `status`, checked before `not-current`) and verifies the rest, and never writes the skipped file (#507). `VerifyResult.status.from` is the raw string or `null`. See [An unknown status is not current knowledge](../decisions/unknown-status-is-not-current.md).
 
-`move/references.ts` lists the path-valued frontmatter fields `okfit mv`
-rewrites from a `CORE_FIELDS` table keyed on core's `PathField`, so a new core
-path field is a type error here until it is handled: `resource`,
-`sources[].resource` (a single mapping included), `computation`,
-`executor.resource`, `attester.resource` and `superseded_by`. They are read at
-the top level of the frontmatter (there is no `attested` key). `move/run.ts`
-runs on a bundle that holds `.md` files that are not concepts: a file with no
-frontmatter or no `type` is parsed through `Bundle.parseDocument` (the parse
-the loader uses) and scanned like a concept body, its links and its core path
-fields rewritten, and it appears in the plan's edits only when it changes. A
-file with an unclosed or unparseable frontmatter block still refuses with
-`MoveError` `unloaded-files`. `mv` writes a rewritten file back with the
-leading UTF-8 byte-order mark it had (read back with `readConfined`, the confined `AtomicFile.readText`, which keeps the mark and decodes strictly, so a file that is not valid UTF-8 is refused by name; a link at the file refuses the plan with `MoveError` `symlinked`, and every write is `writeConfined`, so a link that appears later at such a file fails with `write-refused` naming the files already rewritten), and re-records a concept's body
-digest (`rerecordBodyDigest`) only when it matched the body before the move, so the next `sync` keeps
-`generated.at`; a stale or absent digest and a concept on old key names are not re-recorded (once the move is
-committed, the next `sync` re-stamps them, or reports a concept it cannot edit: both key spellings, an old key it cannot rename in place, or an
-uneditable integrity layout; `mv` also lists a concept whose `x-okfit-integrity` block has such a layout in `drifts`
-when its digest matched before the move). `runMove` makes the destination's directories one level at a time (`AtomicFile.makeParents`), each
-confined to the bundle root, before it writes a file, and checks them again before the rename. A link swapped in after the
-plan has nothing created through it; a link swapped in between two levels can have one empty directory made through it, and
-no file. One met by the check before the rename is a `MoveWriteError`, since the files are written by then. The last `fs.rename` is okfit's own and acts on both paths: it is checked on the destination side
-only, so a parent of the source swapped for a link after the confined write of the moved file is the same class of race.
-`planMove`
-refuses a move whose file is named by an alias (`MoveError` `aliased`, listing each), since the alias would be left
-dangling.
+`move/references.ts` lists the path-valued frontmatter fields `okfit mv` rewrites from a `CORE_FIELDS` table keyed on core's `PathField`, so a new core path field is a type error here until it is handled. The fields are `resource`, `sources[].resource` (a single mapping included), `computation`, `executor.resource`, `attester.resource` and `superseded_by`. They are read at the top level of the frontmatter (there is no `attested` key). `move/run.ts` runs on a bundle that holds `.md` files that are not concepts. A file with no frontmatter or no `type` is parsed through `Bundle.parseDocument` (the parse the loader uses) and scanned like a concept body, its links and its core path fields rewritten. It appears in the plan's edits only when it changes. A file with an unclosed or unparseable frontmatter block still refuses with `MoveError` `unloaded-files`. `mv` writes a rewritten file back with the leading UTF-8 byte-order mark it had. The file is read back with `readConfined`, the confined `AtomicFile.readText`, which keeps the mark and decodes strictly, so a file that is not valid UTF-8 is refused by name. A link at the file refuses the plan with `MoveError` `symlinked`. Every write is `writeConfined`, so a link that appears later at such a file fails with `write-refused` naming the files already rewritten. `mv` re-records a concept's body digest (`rerecordBodyDigest`) only when it matched the body before the move, so the next `sync` keeps `generated.at`. A stale or absent digest and a concept on old key names are not re-recorded. Once the move is committed, the next `sync` re-stamps them, or reports a concept it cannot edit: both key spellings, an old key it cannot rename in place, or an uneditable integrity layout. `mv` also lists a concept whose `x-okfit-integrity` block has such a layout in `drifts` when its digest matched before the move. `runMove` makes the destination's directories one level at a time (`AtomicFile.makeParents`), each confined to the bundle root, before it writes a file, and checks them again before the rename. A link swapped in after the plan has nothing created through it; a link swapped in between two levels can have one empty directory made through it, and no file. One met by the check before the rename is a `MoveWriteError`, since the files are written by then. The last `fs.rename` is okfit's own and acts on both paths. It is checked on the destination side only, so a parent of the source swapped for a link after the confined write of the moved file is the same class of race. `planMove` refuses a move whose file is named by an alias (`MoveError` `aliased`, listing each), since the alias would be left dangling.
 
-`move/across.ts` (`planAcross`) plans the other bundles of `set`, which `planMove` and `runMove` require. It loads
-each present one on its own (`loadEach`), finds the named references with `resolveReference` and the sibling
-links with `siblingTarget`, and returns `others` (the edits per writable bundle), `left` (each reference it
-does not change, with a `LeftReason`) and `notMounted`. A reference it cannot change never refuses the move; a
-file that changed while it was read does. `move/spelling.ts` is pure: `respellNamed` and
-`respellSibling` write the new path in the author's spelling, and `fitsAt` says whether it can stand there
-without changing how the file parses. `move/edits.ts` holds what both plans share: `editText` (the new text, with
-the digest re-recorded under the file's own config), `stillAsLoaded` and `occupied`.
+`move/across.ts` (`planAcross`) plans the other bundles of `set`, which `planMove` and `runMove` require. It loads each present one on its own (`loadEach`), finds the named references with `resolveReference` and the sibling links with `siblingTarget`. It returns `others` (the edits per writable bundle), `left` (each reference it does not change, with a `LeftReason`) and `notMounted`. A reference it cannot change never refuses the move; a file that changed while it was read does. `move/spelling.ts` is pure: `respellNamed` and `respellSibling` write the new path in the author's spelling, and `fitsAt` says whether it can stand there without changing how the file parses. `move/edits.ts` holds what both plans share: `editText` (the new text, with the digest re-recorded under the file's own config), `stillAsLoaded` and `occupied`.
 
-Every `MoveEdit` carries `before`, the text it was computed from. Before the first write `runMove` compares every
-file either plan read with the disk (`stillAsLoaded`), so an edit or a link that arrived since refuses with
-`changed-during-read` and nothing is written, and it looks again for a file at the destination
-(`occupied`). Each file is compared with its `before` once more just before its own write. The order is
-the other bundles, the own bundle, the moved file, the rename; a failure on the way is `MoveWriteError`, which names
-the files already written and whether to run the move again or finish the rename by hand.
+Every `MoveEdit` carries `before`, the text it was computed from. Before the first write `runMove` compares every file either plan read with the disk (`stillAsLoaded`), so an edit or a link that arrived since refuses with `changed-during-read` and nothing is written. Before the first write it also looks again for a file at the destination (`occupied`). Each file is compared with its `before` once more just before its own write. The order is the other bundles, the own bundle, the moved file, the rename; a failure on the way is `MoveWriteError`, which names the files already written and whether to run the move again or finish the rename by hand.
 
 ## Bundle sets
 
-The engine models a project as a set of bundles (the decisions are indexed in [the
-multi-bundle roadmap](../roadmaps/multi-bundle-sets.md)). `resolveProjectConfig`
-returns the merged config, the winning file's own `fileConfig`, the local overlay's
-`localConfig` and the loaded `sources` with their tier; `--no-local` is its
-`noLocal` input, and the overlay step is in `config/resolve.ts` with the name rule
-(`localConfigPath`) in `config/local.ts`. `config/set.ts#resolveBundleSet` turns
-that into a `BundleSet`: the project root, its own repository (`repo`, else the
-`origin` remote, asked through the kit's `Git`), the `BundleEntry` list (name,
-root, per-bundle `projectRoot`, governing config, profile, `access`, `state` of
-`present`, `not-mounted` or `invalid`, `declaredIn`, checkout, purpose, reference
-roots, own findings), the `CheckoutEntry` list and the set's own findings.
-`BundleEntry.profileProse` (and `ResolvedProjectConfig.profileProse`) records which strings of the config a profile wrote
-and the bundle's own files did not override (type and tag descriptions, guidance, field and value descriptions, by path), so
-a front end cleans them as another author's text even for the project's own bundle (`mcp`'s `describe_vocabulary`, the
-language server's hover); the project's own strings stay as written. `config/prose.ts` builds it in `mergeWithProfile`.
+The engine models a project as a set of bundles (the decisions are indexed in [the multi-bundle roadmap](../roadmaps/multi-bundle-sets.md)). `resolveProjectConfig` returns the merged config, the winning file's own `fileConfig`, the local overlay's `localConfig` and the loaded `sources` with their tier; `--no-local` is its `noLocal` input, and the overlay step is in `config/resolve.ts` with the name rule (`localConfigPath`) in `config/local.ts`. `config/set.ts#resolveBundleSet` turns that into a `BundleSet`: the project root, its own repository (`repo`, else the `origin` remote, asked through the kit's `Git`), the `BundleEntry` list, the `CheckoutEntry` list and the set's own findings. A `BundleEntry` has its name, root, per-bundle `projectRoot`, governing config, profile, `access`, `state` of `present`, `not-mounted` or `invalid`, `declaredIn`, checkout, purpose, reference roots and own findings. `BundleEntry.profileProse` (and `ResolvedProjectConfig.profileProse`) records which strings of the config a profile wrote and the bundle's own files did not override (type and tag descriptions, guidance, field and value descriptions, by path). So a front end cleans them as another author's text even for the project's own bundle (`mcp`'s `describe_vocabulary`, the language server's hover). The project's own strings stay as written. `config/prose.ts` builds it in `mergeWithProfile`.
 
-`profiles/load.ts` (`loadProfile`, the one loader of every profile; [the profile contract](../interfaces/profile-contract.md), [why](../decisions/profile-contract.md)) refuses a profile whole (`ProfileRejected`) whose module returns anything but `{ checks: [...] }` of checks
-with string ids and codes (`code-failed`), whose checks differ from its manifest in codes (as a set), scope, kind, requires,
-status (a registered check is `implemented`) or source (`profile`), (a profile that does not match its manifest is refused whole). The five codes `software-project` once had bare are namespaced
-(`software-project/publication-drift` and the like), so no lent-code rule remains.
-`profiles/ruleModule.ts` loads the modules of `[markdown.custom_rules]` ([what the table means](../interfaces/okfit-config-schema.md#markdowncustom_rulesid)), through `ProfileResolver.resolveRules`. It uses the confined read, the digest, the import and the second read of `external.ts`, and the judgement of `grants/judge.ts` with the module's own path as the pin. `set.ts` reads them after the checkouts are placed, in the order of their ids, into `BundleSet.ruleModules` and the own bundle's `BundleEntry.ruleModules`. A `RuleModule` has a `state` (`loaded`, `off`, `disallowed`, `untrusted`, `unloadable`), and the resolver keeps the last rules that loaded from a module for as long as the grant covers the text they came from. `ruleChecksOf` makes one check per module, which the runner and `repository/lint.ts` add to the registry.
+`profiles/load.ts` (`loadProfile`, the one loader of every profile; [the profile contract](../interfaces/profile-contract.md), [why](../decisions/profile-contract.md)) refuses a profile whole (`ProfileRejected`) whose module returns anything but `{ checks: [...] }` of checks with string ids and codes (`code-failed`). It also refuses one whose checks differ from its manifest in codes (as a set), scope, kind, requires, status (a registered check is `implemented`) or source (`profile`): a profile that does not match its manifest is refused whole. The five codes `software-project` once had bare are namespaced (`software-project/publication-drift` and the like), so no lent-code rule remains. `profiles/ruleModule.ts` loads the modules of `[markdown.custom_rules]` ([what the table means](../interfaces/okfit-config-schema.md#markdowncustom_rulesid)), through `ProfileResolver.resolveRules`. It uses the confined read, the digest, the import and the second read of `external.ts`, and the judgement of `grants/judge.ts` with the module's own path as the pin. `set.ts` reads them after the checkouts are placed, in the order of their ids, into `BundleSet.ruleModules` and the own bundle's `BundleEntry.ruleModules`. A `RuleModule` has a `state` (`loaded`, `off`, `disallowed`, `untrusted`, `unloadable`), and the resolver keeps the last rules that loaded from a module for as long as the grant covers the text they came from. `ruleChecksOf` makes one check per module, which the runner and `repository/lint.ts` add to the registry.
 
-`profiles/external.ts` loads a profile a `[bundle.profile]` table names (`path` or `package`; see [a profile resolves from a path or a package](../decisions/profile-resolution.md)): confined reads of the manifest, the package's `package.json` and the entry module by real path, size bounds (`MAX_MANIFEST_BYTES`, `MAX_MODULE_BYTES`), an import through the kit's `ModuleImport.versioned` under the digest of the module text, bounded by `PROFILE_IMPORT_TIMEOUT` and, per module, by `PROFILE_IMPORT_LIMIT` distinct versions per process, then a second read of the module that holds its code as `changed-while-loading` when it no longer holds the text that was read ([why](../decisions/profile-code-grants.md)), and every refusal as a `ProfileRefusal` (`profile-unloadable`, `profile-contract-unsupported`) that `mergeWithProfile` returns as `profileFindings`, never a failure. `ProfileResolver.resolveExternal` (`@internal`) keeps one deep-frozen load per (manifest real path, code state) at the current revision only (`profiles/externalCache.ts`). Whether the code runs is the consumer's config's to say ([who may run profile code](../decisions/profile-code-trust.md)): `resolveProjectConfigFrom` reads `[profiles] allow_code` and each checkout's `trusted` from the project file and its local overlay alone (absent means off, `true` from those two files turns it on, `false` wins; `--no-local` still reads the overlay for what it withholds, `readWithheldLocalFile`; a user-level or system config's `false` holds the code through `ProjectConfigFile.refusedBy`, its `true` is ignored and reported from `allowCodeIgnoredIn`, and a config of that tier that governs is held as `not-project`), asks the host (`HostRestriction`, `config/owner.ts`: an editor in restricted mode holds all of it), and says whether the config or a file the code comes from may run code (`config/workingRepository.ts`, `judgeWorkingRepository`: a config found in an ancestor directory, a `.git`, config, manifest or module owned by another user than `ProcessOwner`'s uid, or, only when a front end asked for that fallback, the working directory's owner; a consumer that provided none holds all profile code). One field carries the answer: `ResolvedProjectConfig.codeHold` (`CodeHold`) is the first hold that decided, with its `reason`, `because` and `remedy`, or `undefined` when nothing holds the config's profile code. Its `covers` says how far it reaches: `project` for every bundle the config governs, `profile` for a hold the files of the config's own profile made (`owner`, `grant-stale`), which leaves another bundle's profile to be judged on its own. `set.ts`'s `codeFor` then decides each bundle's `ProfileScope.code` from `codeHold` and `trustedCheckouts` (`run`, `disallowed`, or `untrusted` for a bundle in a checkout, or inside one, that the project's config does not mark `trusted` at every level, and for any bundle when the config is held; a bundle whose nearest `.git` is not the working repository's and that no declared checkout holds is `untrusted` too, `nestedRepositoryOf`). The project's `true` is not enough: the user must also have granted the repository on this machine ([the grant](../decisions/profile-code-grants.md)). `grants/` holds it: `store.ts` (the per-user file `<data dir>/profile-grants.json`: `readGrants` never fails and an untrustworthy file is `Unusable`, `recordGrant`/`removeGrant`/`pruneGrants`/`removeAllGrants` under the kit's lock, a strict schema, bounds of 256 KiB, 1,024 grants and 64 profiles per grant, created with mode 0600 in a 0700 directory), `reference.ts` (the `ProfileGrants` and `GrantOverride` references: the default grants nothing and the engine reads no environment, so a front end provides `profileGrantsLayer` and the override it parses from `OKFIT_TRUSTED_ROOTS` with `parseTrustedRoots`), `judge.ts` (a pinned grant covers a profile only at the digest it recorded), `held.ts` (`HeldReason`, `CodeHold`, the hold texts and remedies, `ProfileGrantView`) and `trust.ts` (`planTrust` and `applyTrust`, what `okfit trust` plans over a resolution under no grants and records). The grant is judged inside `judgeWorkingRepository`, `resolveProjectConfigFrom` and `codeFor`, and again by the digest the loader read; `BundleEntry.held` and `grant` carry the answer to `okfit context`, `describe_vocabulary` and the language server's diagnostic. A table profile's `path` resolves from the directory of the config that names it, not from `--root`. A withheld profile loads its manifest only. `BundleEntry.issues` carries the findings on the config file that names the profile, `profile-code-skipped` among them.
-`describesOwnBundle` is the one test of whether a config has a bundle of its own; `BundleSet.own` is that bundle's entry and `BundleSet.config` the consumer's effective config, whose `[lint]` sets the severity of every finding of the set itself. A config with no bundle of its own has no bundle run to report its unknown keys, so `config/set.ts` puts them in `BundleSet.issues`, on the project file or, for a key only the local overlay holds, on that. The origin remote is asked only when a bundle references a repository no present checkout holds. A checkout is untrusted, under one rule: a symbolic link that physically lives inside a declared checkout may not lead outside that checkout; a symbolic link that lives anywhere else belongs to the consumer and is followed. `config/boundary.ts#resolveBoundary` is the one resolver that applies it, to every checkout directory, bundle root (whichever table or discovery named it, the own `[bundle]` included), bundle or checkout `okfit.toml` and reference root: it is the kit's `confineByRegion` with the checkouts as its regions, and it words a refusal as okfit's answer: `resolved` (with the checkouts that contain the result, outermost first), `absent` or `leaves` (naming the checkout and the link). Each link on the way answers for itself, so an outer checkout's link that passes through a link leaving an inner checkout is refused for the inner one. The walk looks up the target of a link it then refuses, and never reads, lists or opens it. Checkouts are placed outermost first with a confirming pass; one whose path leaves another checkout is `invalid` (`CheckoutEntry.state`), contributes no bundles and carries one set-level finding. A bundle that leaves is `invalid` with one `bundle-config-invalid` finding naming the checkout and the link, and nothing under the link's target is read, listed or opened; one that resolves takes the narrowest access of its entry and every checkout containing it. Every discovery walk (a checkout's and the consumer's `bundle_set`) runs over a `FileSystem` that refuses a path whose parent leaves a checkout. A listed name that discovery missed is `not-mounted` when the checkout declares `bundle_set`. `placePaths` places any paths a writer that builds no set is about to touch (`okfit init`'s targets), and `escapeText` is the one finding text both quote. A checkout whose real directory is or contains the project root fails `BundleSetConfigError`. A filesystem failure on a path a checkout controls (an `lstat` inside it, its directory listing, its root config, its discovery walk, a bundle's config read) makes that bundle or checkout `invalid` with the finding instead of failing the set; in the consumer's own territory it propagates. `BundleEntry.readOnlyBy` records the checkouts whose `access = "read"` narrowed a bundle, and `config/access.ts#readOnlySource` turns it into what `BundleReadOnlyError` and `sync`'s skip note name. Front ends never hand a non-present bundle to a loader, a stat or a read.
+`profiles/external.ts` loads a profile a `[bundle.profile]` table names (`path` or `package`; see [a profile resolves from a path or a package](../decisions/profile-resolution.md)):
 
-Read-only git inside a bundle's repository runs in `@effected/git`'s untrusted mode, through `inBundleRepository` in `@okfit/profiles`, because a bundle or a referenced file can sit in a declared checkout whose own `.git/config` is not trusted. The mode is strict by default (the kit's allow-list of repository config keys); it takes the kit's pin form only inside a scope a caller granted with `asConsumerRepository`, and `config/repositoryTrust.ts#repositoryTrustFor` grants it only for a bundle the resolver placed in no declared checkout, so a read with no entry fails closed. A declared checkout's bundle and submit's replay worktree are sealed strict (`asDeclaredCheckout`). The wrapped reads are `Derivation.generatedAt` (so provenance and `GitHistory.pathLog`), `changeSince` (the verify previews, which degrade to "could not read git history" or a no-baseline row when git cannot be read, and never fail the command), the `untracked` check's `GitFacts` reads, `committedView`, and the `repoRoot`, `stagedChanges`, `show` and `unstagedChanges` reads of `runSync --staged`. A kit refusal reaches the user as `RepositoryConfigRefusedError`, its keys redacted. Each wrapped read has an integration test that arms a marker-writing `core.fsmonitor` program or reads the spawns' effective config through `GitFixture.recordSpawns`, with a control. The mode is not a sandbox: a filter in the user's own config still runs, and a config change between the discovery read and the command is a race. Writes are outside it: the restage `git add` of `sync --staged` runs under the repository's own config, so its clean filters apply. See [Git in a mounted checkout runs untrusted](../decisions/untrusted-checkout-git.md) for the two allow-lists, the pin form and the reasoning. A checkout or submodule address that is a local path or `file://` URL is skipped `local-config` before anything is cloned, registered or staged: mounts are network-only.
-`config/choose.ts#chooseBundle` is the pure rule for the one bundle a call acts on (`name` exactly, else the own bundle when `preferOwn`, else the only present one) and returns a `BundleChoice` (`Chosen`, `Unknown`, `NotPresent`, `Ambiguous` or `None`) that the MCP server maps to refusals as data. `selectBundles` applies `--bundle` and fails `UnknownBundleError`; a duplicate name, a shared real directory or one bundle inside another fails `BundleSetConfigError` (both exit 64). `config/access.ts`
-holds `assertWritable`, `writableOf` and the `guardWrite` each writer (`sync`,
-`verify`, `migrate/fix.ts`, `move/run.ts`, `new/run.ts`) runs on its `entry`, failing
-`BundleReadOnlyError` (exit 64) before any write. `BundleEntry.ceiling` (`declared` or `unread`) says that [the bundle's own config](../decisions/bundle-access.md#a-bundles-own-ceiling) made it read-only, `readOnlyNames` is what `read_only_by` lists, and `ceilingOver` answers the same question for a directory `okfit init` is about to write. `config/ceiling.ts` holds the one walk behind them, and every writer runs `assertFilesWritable` over the files it is about to write. `config/localTracked.ts` produces
-`config-local-tracked`, `validate/privateNames.ts` produces `private-concept-named`
-([what marks a bundle private](../decisions/private-bundles.md)), and `config/contextBundles.ts#runContextSet` lists the bundles
-for `context`. `config/enclosing.ts#enclosingCheckout` (with its path, access, the files read and every checkout the same project mounts read-only) finds the declared checkout a project root
-lies inside: it looks for a config in each directory above the root and never fails.
+- It makes confined reads of the manifest, the package's `package.json` and the entry module by real path, with size bounds (`MAX_MANIFEST_BYTES`, `MAX_MODULE_BYTES`).
+- It imports through the kit's `ModuleImport.versioned` under the digest of the module text. The import is bounded by `PROFILE_IMPORT_TIMEOUT` and, per module, by `PROFILE_IMPORT_LIMIT` distinct versions per process.
+- Then it reads the module a second time, and holds its code as `changed-while-loading` when it no longer holds the text that was read ([why](../decisions/profile-code-grants.md)).
+- Every refusal is a `ProfileRefusal` (`profile-unloadable`, `profile-contract-unsupported`) that `mergeWithProfile` returns as `profileFindings`, never a failure.
 
-`validate/neededBundles.ts#neededBundles` decides what a run loads, for `runSet` and for
-the engine's set step alike: the bundles to validate and every present bundle that one of
-their declared reference roots overlaps, as written or by real path. The references of a
-referenced bundle are not followed. `validate/runSet.ts#runSet` (`lint` and the submit
-tree check) gives its set to one fresh engine as a folder (`FolderInput.given`), validates the selected present
-bundles in one event, which reads each needed bundle once, and answers the folder's `setRun`, with each
-entry's own findings and the set-level ones. A needed bundle that cannot be read
-fails the run, and any other bundle is not read. `validate/references.ts#loadSet` still
-loads every present bundle or fails whole, for `runSetGraph` and the front ends' whole-set reads; `loadEach` beside it loads
-each present bundle on its own and answers per bundle, with the bundle or its load error.
-`validate/references.ts` holds `resolveReference` (the four outcomes, with the
-lexical check before any disk access and `confinedReal` after), `referenceValues` (the
-one enumeration of values that may be references) and `referenceFindings`, the body of the `references` check.
-`graph/runSet.ts#runSetGraph` builds each bundle's graph and the cross-bundle edges
-(`reference` and `sibling`). `render/set.ts#collectSet` flattens a set run into
-findings that name their bundle, the `bundles` array and the concept total; `describeBundle` is one `bundles` entry, `setEnvelope` the JSON envelope of a set run and `setLevelFindings` the findings of the set itself, all shared by the CLI and the MCP server. `render/bundleRows.ts#bundleRows` answers one row per declared bundle, present or not (the shared fields, whether it is the project's own, its purpose, description and concept count), as raw text each front end cleans: the MCP server's `list_bundles` and the language server's `okfit/bundles` both answer from it. `render/stale.ts#staleSetReport` is the stale envelope of a set run. `render/plainLine.ts` exports `plainLine` and `stripHidden`, the one sanitizer for untrusted text. The
-envelope builders in `render/` take the optional `bundles`, `config_sources`,
-`cross_edges` and `by_bundle` keys. `init/gitignore.ts#ensureLocalConfigIgnored` is
-`init`'s `.gitignore` step. `confinement.ts#classifyLink` words a refused link ([A
-refused link is classified by the file's whole real
-path](../decisions/refused-link-classes.md)).
+`ProfileResolver.resolveExternal` (`@internal`) keeps one deep-frozen load per (manifest real path, code state) at the current revision only (`profiles/externalCache.ts`). Whether the code runs is the consumer's config's to say ([who may run profile code](../decisions/profile-code-trust.md)). `resolveProjectConfigFrom` decides it in three parts:
+
+- It reads `[profiles] allow_code` and each checkout's `trusted` from the project file and its local overlay alone. Absent means off, `true` from those two files turns it on, and `false` wins. `--no-local` still reads the overlay for what it withholds, `readWithheldLocalFile`. A user-level or system config's `false` holds the code through `ProjectConfigFile.refusedBy`, and its `true` is ignored and reported from `allowCodeIgnoredIn`. A config of that tier that governs is held as `not-project`.
+- It asks the host (`HostRestriction`, `config/owner.ts`): an editor in restricted mode holds all of it.
+- It says whether the config or a file the code comes from may run code (`config/workingRepository.ts`, `judgeWorkingRepository`). What it holds is a config found in an ancestor directory, a `.git`, config, manifest or module owned by another user than `ProcessOwner`'s uid, or, only when a front end asked for that fallback, the working directory's owner. A consumer that provided none holds all profile code.
+
+One field carries the answer: `ResolvedProjectConfig.codeHold` (`CodeHold`) is the first hold that decided, with its `reason`, `because` and `remedy`, or `undefined` when nothing holds the config's profile code. Its `covers` says how far it reaches: `project` for every bundle the config governs, `profile` for a hold the files of the config's own profile made (`owner`, `grant-stale`), which leaves another bundle's profile to be judged on its own. `set.ts`'s `codeFor` then decides each bundle's `ProfileScope.code` from `codeHold` and `trustedCheckouts`: `run`, `disallowed` or `untrusted`. It is `untrusted` for a bundle in a checkout, or inside one, that the project's config does not mark `trusted` at every level, and for any bundle when the config is held. A bundle whose nearest `.git` is not the working repository's and that no declared checkout holds is `untrusted` too, `nestedRepositoryOf`. The project's `true` is not enough: the user must also have granted the repository on this machine ([the grant](../decisions/profile-code-grants.md)). `grants/` holds it:
+
+- `store.ts` is the per-user file `<data dir>/profile-grants.json`. `readGrants` never fails and an untrustworthy file is `Unusable`, and `recordGrant`/`removeGrant`/`pruneGrants`/`removeAllGrants` run under the kit's lock. The file has a strict schema, bounds of 256 KiB, 1,024 grants and 64 profiles per grant, and is created with mode 0600 in a 0700 directory.
+- `reference.ts` has the `ProfileGrants` and `GrantOverride` references. The default grants nothing and the engine reads no environment, so a front end passes in what it read of its process.
+- `trustLayer.ts#profileCodeTrust` builds the whole gate from that: the process owner, the trusted roots and the user's grants. It also gives a note to print when an entry of `OKFIT_TRUSTED_ROOTS` is ignored. The gate runs on `configServicesLayer` (`config/services.ts`), which holds all profile code when it is given no gate. The CLI, the MCP server and the language server all use these two.
+- `judge.ts`: a pinned grant covers a profile only at the digest it recorded.
+- `held.ts` has `HeldReason`, `CodeHold`, the hold texts and remedies, and `ProfileGrantView`.
+- `trust.ts` has `planTrust` and `applyTrust`, what `okfit trust` plans over a resolution under no grants and records.
+
+The grant is judged inside `judgeWorkingRepository`, `resolveProjectConfigFrom` and `codeFor`, and again by the digest the loader read; `BundleEntry.held` and `grant` carry the answer to `okfit context`, `describe_vocabulary` and the language server's diagnostic. A table profile's `path` resolves from the directory of the config that names it, not from `--root`. A withheld profile loads its manifest only. `BundleEntry.issues` carries the findings on the config file that names the profile, `profile-code-skipped` among them. `describesOwnBundle` is the one test of whether a config has a bundle of its own; `BundleSet.own` is that bundle's entry and `BundleSet.config` the consumer's effective config, whose `[lint]` sets the severity of every finding of the set itself. A config with no bundle of its own has no bundle run to report its unknown keys, so `config/set.ts` puts them in `BundleSet.issues`, on the project file or, for a key only the local overlay holds, on that. The origin remote is asked only when a bundle references a repository no present checkout holds. A checkout is untrusted, under one rule: a symbolic link that physically lives inside a declared checkout may not lead outside that checkout; a symbolic link that lives anywhere else belongs to the consumer and is followed. `config/boundary.ts#resolveBoundary` is the one resolver that applies it, to every checkout directory, bundle root (whichever table or discovery named it, the own `[bundle]` included), bundle or checkout `okfit.toml` and reference root. It is the kit's `confineByRegion` with the checkouts as its regions. It words a refusal as okfit's answer: `resolved` (with the checkouts that contain the result, outermost first), `absent` or `leaves` (naming the checkout and the link). Each link on the way answers for itself, so an outer checkout's link that passes through a link leaving an inner checkout is refused for the inner one. The walk looks up the target of a link it then refuses, and never reads, lists or opens it. Checkouts are placed outermost first with a confirming pass; one whose path leaves another checkout is `invalid` (`CheckoutEntry.state`), contributes no bundles and carries one set-level finding. A bundle that leaves is `invalid` with one `bundle-config-invalid` finding naming the checkout and the link, and nothing under the link's target is read, listed or opened. One that resolves takes the narrowest access of its entry and every checkout containing it. Every discovery walk (a checkout's and the consumer's `bundle_set`) runs over a `FileSystem` that refuses a path whose parent leaves a checkout. A listed name that discovery missed is `not-mounted` when the checkout declares `bundle_set`. `placePaths` places any paths a writer that builds no set is about to touch (`okfit init`'s targets), and `escapeText` is the one finding text both quote. A checkout whose real directory is or contains the project root fails `BundleSetConfigError`. A filesystem failure on a path a checkout controls (an `lstat` inside it, its directory listing, its root config, its discovery walk, a bundle's config read) makes that bundle or checkout `invalid` with the finding instead of failing the set. In the consumer's own territory it propagates. `BundleEntry.readOnlyBy` records the checkouts whose `access = "read"` narrowed a bundle, and `config/access.ts#readOnlySource` turns it into what `BundleReadOnlyError` and `sync`'s skip note name. Front ends never hand a non-present bundle to a loader, a stat or a read.
+
+Read-only git inside a bundle's repository runs in `@effected/git`'s untrusted mode, through `inBundleRepository` in `@okfit/profiles`, because a bundle or a referenced file can sit in a declared checkout whose own `.git/config` is not trusted. The mode is strict by default (the kit's allow-list of repository config keys). It takes the kit's pin form only inside a scope a caller granted with `asConsumerRepository`, and `config/repositoryTrust.ts#repositoryTrustFor` grants it only for a bundle the resolver placed in no declared checkout. So a read with no entry fails closed. A declared checkout's bundle and submit's replay worktree are sealed strict (`asDeclaredCheckout`). The wrapped reads are `Derivation.generatedAt` (so provenance and `GitHistory.pathLog`), `changeSince` (the verify previews), the `untracked` check's `GitFacts` reads, `committedView`, and the `repoRoot`, `stagedChanges`, `show` and `unstagedChanges` reads of `runSync --staged`. The verify previews degrade to "could not read git history" or a no-baseline row when git cannot be read, and never fail the command. A kit refusal reaches the user as `RepositoryConfigRefusedError`, its keys redacted. Each wrapped read has an integration test that arms a marker-writing `core.fsmonitor` program or reads the spawns' effective config through `GitFixture.recordSpawns`, with a control. The mode is not a sandbox: a filter in the user's own config still runs, and a config change between the discovery read and the command is a race. Writes are outside it: the restage `git add` of `sync --staged` runs under the repository's own config, so its clean filters apply. See [Git in a mounted checkout runs untrusted](../decisions/untrusted-checkout-git.md) for the two allow-lists, the pin form and the reasoning. A checkout or submodule address that is a local path or `file://` URL is skipped `local-config` before anything is cloned, registered or staged: mounts are network-only. `config/choose.ts#chooseBundle` is the pure rule for the one bundle a call acts on (`name` exactly, else the own bundle when `preferOwn`, else the only present one). It returns a `BundleChoice` (`Chosen`, `Unknown`, `NotPresent`, `Ambiguous` or `None`) that the MCP server maps to refusals as data. `selectBundles` applies `--bundle` and fails `UnknownBundleError`; a duplicate name, a shared real directory or one bundle inside another fails `BundleSetConfigError` (both exit 64). `config/access.ts` holds `assertWritable`, `writableOf` and the `guardWrite` each writer (`sync`, `verify`, `migrate/fix.ts`, `move/run.ts`, `new/run.ts`) runs on its `entry`, failing `BundleReadOnlyError` (exit 64) before any write. `BundleEntry.ceiling` (`declared` or `unread`) says that [the bundle's own config](../decisions/bundle-access.md#a-bundles-own-ceiling) made it read-only, `readOnlyNames` is what `read_only_by` lists, and `ceilingOver` answers the same question for a directory `okfit init` is about to write. `config/ceiling.ts` holds the one walk behind them, and every writer runs `assertFilesWritable` over the files it is about to write. `config/localTracked.ts` produces `config-local-tracked`, `validate/privateNames.ts` produces `private-concept-named` ([what marks a bundle private](../decisions/private-bundles.md)), and `config/contextBundles.ts#runContextSet` lists the bundles for `context`. `config/enclosing.ts#enclosingCheckout` (with its path, access, the files read and every checkout the same project mounts read-only) finds the declared checkout a project root lies inside: it looks for a config in each directory above the root and never fails.
+
+`validate/neededBundles.ts#neededBundles` decides what a run loads, for `runSet` and for the engine's set step alike: the bundles to validate and every present bundle that one of their declared reference roots overlaps, as written or by real path. The references of a referenced bundle are not followed. `validate/runSet.ts#runSet` (`lint` and the submit tree check) gives its set to one fresh engine as a folder (`FolderInput.given`) and validates the selected present bundles in one event, which reads each needed bundle once. It answers the folder's `setRun`, with each entry's own findings and the set-level ones. A needed bundle that cannot be read fails the run, and any other bundle is not read. `validate/references.ts#loadSet` still loads every present bundle or fails whole, for `runSetGraph` and the front ends' whole-set reads; `loadEach` beside it loads each present bundle on its own and answers per bundle, with the bundle or its load error. `validate/references.ts` holds `resolveReference` (the four outcomes, with the lexical check before any disk access and `confinedReal` after), `referenceValues` (the one enumeration of values that may be references) and `referenceFindings`, the body of the `references` check. `graph/runSet.ts#runSetGraph` builds each bundle's graph and the cross-bundle edges (`reference` and `sibling`). `render/set.ts#collectSet` flattens a set run into findings that name their bundle, the `bundles` array and the concept total. `describeBundle` is one `bundles` entry, `setEnvelope` the JSON envelope of a set run and `setLevelFindings` the findings of the set itself, all shared by the CLI and the MCP server. `render/bundleRows.ts#bundleRows` answers one row per declared bundle, present or not (the shared fields, whether it is the project's own, its purpose, description and concept count), as raw text each front end cleans. The MCP server's `list_bundles` and the language server's `okfit/bundles` both answer from it. `render/stale.ts#staleSetReport` is the stale envelope of a set run. `render/plainLine.ts` exports `plainLine` and `stripHidden`, the one sanitizer for untrusted text. The envelope builders in `render/` take the optional `bundles`, `config_sources`, `cross_edges` and `by_bundle` keys. `init/gitignore.ts#ensureLocalConfigIgnored` is `init`'s `.gitignore` step. `confinement.ts#classifyLink` words a refused link ([A refused link is classified by the file's whole real path](../decisions/refused-link-classes.md)). `referenceValues` takes the concepts to read as an optional third argument.
+
+An unknown profile name is warned about once per resolution, however many bundles name it.
+
+`render/bundleRows.ts#bundleRows` gives one row for each bundle of the set. The row of a present bundle that fails to load carries `error`, the reason.
 
 ### Severity layers
 
@@ -606,190 +246,51 @@ A `SeverityLayer` gives default levels to the codes it lists when something in t
 
 ## Mounts
 
-`mounts/` makes declared checkouts present and current. `plumbing.ts`
-(`MountPlumbing`: `inspect`, `mount`, `update`) is the only code that runs a git
-command which changes a checkout; its input is plain plumbing (`MountSpec`: URL,
-path, kind, cone sparse selection, branch) and it knows nothing of bundles or
-config. Inside an existing checkout every read and write runs in the kit's
-untrusted mode, a skip is an outcome (`dirty`, `ahead`, `diverged`,
-`other-branch`, `detached`, `url-mismatch`, `not-a-repository`, `not-mounted`,
-`ignored-files`, `in-progress`, `local-config`, `unborn`, `no-followed-branch`,
-`leftover-module`) and never an error, and a remote that refuses access is
-`unavailable` on the success channel (see [Git in a mounted checkout runs
-untrusted](../decisions/untrusted-checkout-git.md)). `run.ts`
-(`inspectCheckouts`, `mountCheckouts`, `updateCheckouts`) maps a `BundleSet`'s
-checkouts onto it: an `invalid` checkout gets no call, a `kind = "path"` one is
-inspected only, a submodule must lie in the project's work tree, and one
-checkout's git failure is its report's `error`. `declare.ts` (`declareCheckout`)
-is `okfit bundles add`'s edit: validation over the set it would make, a splice
-that keeps every other byte (the kit's `TomlFormat.insertTableToString`), and a
-confined atomic write through the kit's `AtomicFile.update` under one lock file per
-project (`<project config>.okfit-lock`). A config table
-key named `constructor`, `prototype` or `__proto__` is an ordinary own key: the
-kit's merge keeps it, and the engine reads name-keyed tables by own property
-only. `render/bundles.ts`
-holds `BundlesEnvelope`. See [managed
-checkouts](../decisions/managed-checkouts.md) and [mount
-pins](../decisions/mount-pins.md).
+`mounts/` makes declared checkouts present and current. `plumbing.ts` (`MountPlumbing`: `inspect`, `mount`, `update`) is the only code that runs a git command which changes a checkout; its input is plain plumbing (`MountSpec`: URL, path, kind, cone sparse selection, branch) and it knows nothing of bundles or config. Inside an existing checkout every read and write runs in the kit's untrusted mode. A skip is an outcome (`dirty`, `ahead`, `diverged`, `other-branch`, `detached`, `url-mismatch`, `not-a-repository`, `not-mounted`, `ignored-files`, `in-progress`, `local-config`, `unborn`, `no-followed-branch`, `leftover-module`) and never an error. A remote that refuses access is `unavailable` on the success channel (see [Git in a mounted checkout runs untrusted](../decisions/untrusted-checkout-git.md)). `run.ts` (`inspectCheckouts`, `mountCheckouts`, `updateCheckouts`) maps a `BundleSet`'s checkouts onto it: an `invalid` checkout gets no call, a `kind = "path"` one is inspected only, a submodule must lie in the project's work tree, and one checkout's git failure is its report's `error`. `declare.ts` (`declareCheckout`) is `okfit bundles add`'s edit: validation over the set it would make, a splice that keeps every other byte (the kit's `TomlFormat.insertTableToString`), and a confined atomic write through the kit's `AtomicFile.update` under one lock file per project (`<project config>.okfit-lock`). A config table key named `constructor`, `prototype` or `__proto__` is an ordinary own key: the kit's merge keeps it, and the engine reads name-keyed tables by own property only. `render/bundles.ts` holds `BundlesEnvelope`. See [managed checkouts](../decisions/managed-checkouts.md) and [mount pins](../decisions/mount-pins.md).
 
-`submit/` carries a checkout's knowledge edits to its repository by the flow the
-repository's `[contribute]` declares: `rules.ts` and `policy.ts` read and decide
-the policy, `edits.ts` and `verifyTree.ts` replay the edits and validate the tree,
-`inflight.ts` records the one change in flight, `signing.ts` and `publish.ts` commit
-and push, `github.ts` talks to GitHub, `followed.ts` names the branch a checkout
-follows, `context.ts` reports each writable checkout's rules for `okfit context`,
-`index.ts` is the module's export surface, and `run.ts` (`submitCheckouts`) maps a
-set's checkouts onto it. Checkout reads and `verifyTree.ts`'s validation of the
-edited tree run strict (sealed as a declared checkout). `inflight.ts` holds the version 2
-record, `lock.ts` the per-checkout lock settle and submit share (the kit's `AtomicFile.withLock`), `markers.ts` the
-read of a conflicted path against its baseline, `settleStep.ts` the foreground
-settle a submit runs first, `update.ts` the update of a `needs-resolution` entry's pull request and
-`leftoverTrees.ts` the removal of worktrees and a side branch a killed run left.
+`submit/` carries a checkout's knowledge edits to its repository by the flow the repository's `[contribute]` declares:
 
-`whole.ts` tells which files lack a part of what a pull request changes, `blobs.ts` holds the tree reads and three-way merges by blob id under it, and `writeBack.ts` writes files into the checkout after it has checked that each is still what was read.
+- `rules.ts` and `policy.ts` read and decide the policy.
+- `edits.ts` and `verifyTree.ts` replay the edits and validate the tree.
+- `inflight.ts` records the one change in flight.
+- `signing.ts` and `publish.ts` commit and push.
+- `github.ts` talks to GitHub.
+- `followed.ts` names the branch a checkout follows.
+- `context.ts` reports each writable checkout's rules for `okfit context`.
+- `index.ts` is the module's export surface.
+- `run.ts` (`submitCheckouts`) maps a set's checkouts onto it.
+
+Checkout reads and `verifyTree.ts`'s validation of the edited tree run strict (sealed as a declared checkout). `inflight.ts` holds the version 2 record, `lock.ts` the per-checkout lock settle and submit share (the kit's `AtomicFile.withLock`), and `markers.ts` the read of a conflicted path against its baseline. `settleStep.ts` holds the foreground settle a submit runs first, `update.ts` the update of a `needs-resolution` entry's pull request and `leftoverTrees.ts` the removal of worktrees and a side branch a killed run left.
+
+`whole.ts` tells which files lack a part of what a pull request changes, and `blobs.ts` holds the tree reads and three-way merges by blob id under it. `writeBack.ts` writes files into the checkout after it has checked that each is still what was read.
 
 `settle/` follows each in-flight pull request until it lands:
-`run.ts` (`settleCheckouts`) preflights each writable checkout, takes its lock and
-reports one outcome per entry; `entry.ts` is the state table, the marks and the
-caps; `rebuild.ts` rebuilds an entry's change on the fetched base and makes the one
-lease push; `change.ts` vets a record entry and reads its change as a patch;
-`trust.ts` answers from the checkout which recorded commits it holds and which okfit
-made, and finds a commit okfit made but never recorded;
-`checkout.ts` builds a checkout's new state to the side, backs up carried edits
-under the git directory's `okfit-settle/` and switches once; `moves.ts` makes Land,
-Withdraw, Resolve and `--drop` over it and gates on an unfinished move;
-`ledger.ts` holds the record's writes (a `--check` run keeps them in memory);
-`outcome.ts` has the outcome and report types and the fixed reasons. The CLI, the
-hooks and the monitor print only those fixed reasons and validated values. The
-reasoning is in [`okfit bundles settle` follows each submitted pull
-request](../decisions/bundles-settle-flow.md). The outcomes and exit codes are in `okf/interfaces/cli-commands.md`;
-the reasoning is in [`okfit bundles submit` carries a checkout's edits to its
-knowledge repository](../decisions/bundles-submit-flow.md).
+
+- `run.ts` (`settleCheckouts`) preflights each writable checkout, takes its lock and reports one outcome per entry.
+- `entry.ts` is the state table, the marks and the caps.
+- `rebuild.ts` rebuilds an entry's change on the fetched base and makes the one lease push.
+- `change.ts` vets a record entry and reads its change as a patch.
+- `trust.ts` answers from the checkout which recorded commits it holds and which okfit made, and finds a commit okfit made but never recorded.
+- `checkout.ts` builds a checkout's new state to the side, backs up carried edits under the git directory's `okfit-settle/` and switches once.
+- `moves.ts` makes Land, Withdraw, Resolve and `--drop` over it and gates on an unfinished move.
+- `ledger.ts` holds the record's writes (a `--check` run keeps them in memory).
+- `outcome.ts` has the outcome and report types and the fixed reasons.
+
+The CLI, the hooks and the monitor print only those fixed reasons and validated values. The reasoning is in [`okfit bundles settle` follows each submitted pull request](../decisions/bundles-settle-flow.md). The outcomes and exit codes are in `okf/interfaces/cli-commands.md`; the reasoning is in [`okfit bundles submit` carries a checkout's edits to its knowledge repository](../decisions/bundles-submit-flow.md).
 
 `carried.ts` keeps the working edits as a commit under a private ref while a move is made, `putBack.ts` puts back what a stopped move left out, and `restore.ts` is `--restore`.
 
 ## Editor seams
 
-`overlay/layer.ts` shadows the ambient `FileSystem` with open editor
-buffers (`OverlayDocuments`, absolute path to text and version), falling
-through to disk for everything else and listing overlay-only files in
-their parent directory (through both `readDirectory` and Effect 4.1's
-`readDirectoryEntries`, which reports them as `"File"`) so an unsaved new
-concept is walked. It also serves an open document's text through a
-read-only `open` and a `realPath` (its real parent directory plus its name),
-and answers a not-found `stat`/`lstat` of that real path, so a confined read
-sees the buffer; an overlay-only document, which has no inode, reports an
-`ino` derived from its path so the identity compare holds. An open document
-reads as its file on disk would: `readFileString` and a decoded `open` drop one
-leading BOM, and `readFile` keeps the raw bytes, so a BOM buffer decodes as a
-concept (#532). It answers
-`lstat` as well as `stat` for them: `@effected/walker` `lstat`s every
-entry it descends into, and drops one whose `lstat` is not found.
-`overlay/documents.ts#provideDocuments` shadows the ambient file system with
-documents for the one program it wraps; `openDocuments` (`engine/run.ts`) hands the
-same documents to an engine as open buffers. Both make the one set of checks
-(`checkDocuments`: each path's lexical rules, duplicates, the parent directory
-existing), so the CLI's `validate --document` and the MCP `validate_bundle`
-`documents` input fail on a bad path with the same `DocumentPathError` (exit `64`,
-which owns the path rules) before anything runs.
-The engine holds each bundle root's overlay, last bundle, graph and per-file
-diagnostics. A front end sends `DocumentOpened`, `DocumentChanged` and
-`DocumentClosed` as events on the edit lane, and a `dispatch` whose `validate`
-names a root re-runs `validate/run.ts#run` under the overlay. The root's
-`Validated` outcome carries only the files whose diagnostics changed (including
-files not open), as `changed`, and every file's current set, as `current`, so a
-publisher can resend a URI's whole set when two keys share it; `tier: "edit"`
-skips the git tier. Debounce is the caller's: the language server schedules, and
-the step queue serializes overlapping events. The engine's `migrationTarget`
-option (`"0.3"` is the version the OKF 0.3 report targets) adds the `migrate` findings (`migrationFindings`) to each validation only
-while the bundle it just loaded reads as older than the target, recomputed
-every time, so declaring the version in the root `index.md` buffer clears them
-and removing it brings them back; with no target, or for a current bundle, the
-non-concept Markdown is not read. `planMigration` plans the safe
-fixes over the open buffers (`None` without a target or an older reading) and
-writes nothing; it loads its bundle afresh through the overlay under the
-engine's step queue, so the bundle and the sources it reads come from the same
-moment and a link typed since the last validation still holds the version fix. A range-less
-finding is anchored on the concept's frontmatter block
-(`session/range.ts#withFallbackRange`), which now calls the public
-`session/concept.ts#conceptFor(bundle, absolutePath)` helper to resolve
-the concept a fallback range belongs to. `validate/resources.ts`'s
-`source-resource-missing` finding anchors at the offending `resource` /
-`sources[i].resource` value itself, through
-[Core](core.md)'s `DiagnosticRange.forFrontmatterPath`, rather than the
-frontmatter block. The engine's own four lints are the checks in
-`checks/engineChecks.ts` (`ENGINE_CHECKS`, memoized and per document, each body the
-lint's own function so the two cannot drift). `resources` (`validate/resources.ts#resourceFindings`:
-`source-resource-missing`, `resource-outside-project`) and `surfaces`
-(`validate/surfaces.ts#surfaceFindings`: `surface-unmatched`, a Surface's glob
-`resource` matching nothing, warned and ranged at the `resource` value; a
-literal `resource` stays `source-resource-missing`'s) require `disk`. `untracked`
-(`validate/untracked.ts#untrackedFindings`) requires `git` and `disk`: it raises
-`resource-ignored` and `resource-untracked` for literal resources that exist
-but that git ignores or does not track (batched per repository through `GitFacts`,
-submodules resolved against their own index). It never runs on an `edit` event and an engine
-built with `disabledChecks` holding `untracked` (the language server's) does not run it
-at all. It judges the literal resources of this project and the files its named references reach under a root in the
-consumer's own repository and in no declared checkout (`ReferenceRoot.own`); a file behind a reference whose root lies in a
-declared checkout is skipped without asking git. It reads `EngineFacts.CitedReferences`, the declared roots of the names its own
-document cites (a family keyed by root and cited names, so a moved reference moves it for the documents that
-cite it and no other); see [the check contract](../decisions/engine-check-contract.md). `references`
-(`validate/references.ts#referenceFindings`) requires `disk` and reads the set step's
-reference context for the bundle. In a bundle that declares no references it judges only a Publication's
-`<name>:<path>` render sources (`undeclaredRenders`), which are `reference-undeclared`; it reads the declared names
-from `EngineFacts.DeclaredReferences`, so a run given no context does not report a name the config declares. The software-project profile adds `publications`
-through its loaded profile's `checks`. The `surfaces`
-walk is breadth-first and depth-bounded to what the glob can match
-(unbounded only under `**`); it skips `node_modules` and dot-directories
-unless the pattern names them (including through braces, classes and
-extglobs) and never descends into symlinked directories. `external/ExternalReferences.ts`
-ships only `layerNoop` until the HTTP layer lands.
+`overlay/layer.ts` shadows the ambient `FileSystem` with open editor buffers (`OverlayDocuments`, absolute path to text and version), falling through to disk for everything else. It lists overlay-only files in their parent directory (through both `readDirectory` and Effect 4.1's `readDirectoryEntries`, which reports them as `"File"`) so an unsaved new concept is walked. It also serves an open document's text through a read-only `open` and a `realPath` (its real parent directory plus its name), and answers a not-found `stat`/`lstat` of that real path, so a confined read sees the buffer. An overlay-only document, which has no inode, reports an `ino` derived from its path so the identity compare holds. An open document reads as its file on disk would: `readFileString` and a decoded `open` drop one leading BOM, and `readFile` keeps the raw bytes, so a BOM buffer decodes as a concept (#532). It answers `lstat` as well as `stat` for them: `@effected/walker` `lstat`s every entry it descends into, and drops one whose `lstat` is not found. `overlay/documents.ts#provideDocuments` shadows the ambient file system with documents for the one program it wraps; `openDocuments` (`engine/run.ts`) hands the same documents to an engine as open buffers. Both make the one set of checks (`checkDocuments`: each path's lexical rules, duplicates, the parent directory existing). So the CLI's `validate --document` and the MCP `validate_bundle` `documents` input fail on a bad path with the same `DocumentPathError` (exit `64`, which owns the path rules) before anything runs. The engine holds each bundle root's overlay, last bundle, graph and per-file diagnostics. A front end sends `DocumentOpened`, `DocumentChanged` and `DocumentClosed` as events on the edit lane, and a `dispatch` whose `validate` names a root re-runs `validate/run.ts#run` under the overlay. The root's `Validated` outcome carries only the files whose diagnostics changed (including files not open), as `changed`, and every file's current set, as `current`, so a publisher can resend a URI's whole set when two keys share it. `tier: "edit"` skips the git tier. Debounce is the caller's: the language server schedules, and the step queue serializes overlapping events. The engine's `migrationTarget` option (`"0.3"` is the version the OKF 0.3 report targets) adds the `migrate` findings (`migrationFindings`) to each validation only while the bundle it just loaded reads as older than the target. That is recomputed every time, so declaring the version in the root `index.md` buffer clears them and removing it brings them back. With no target, or for a current bundle, the non-concept Markdown is not read. `planMigration` plans the safe fixes over the open buffers (`None` without a target or an older reading) and writes nothing. It loads its bundle afresh through the overlay under the engine's step queue. So the bundle and the sources it reads come from the same moment and a link typed since the last validation still holds the version fix. A range-less finding is anchored on the concept's frontmatter block (`session/range.ts#withFallbackRange`), which now calls the public `session/concept.ts#conceptFor(bundle, absolutePath)` helper to resolve the concept a fallback range belongs to. `validate/resources.ts`'s `source-resource-missing` finding anchors at the offending `resource` / `sources[i].resource` value itself, through [Core](core.md)'s `DiagnosticRange.forFrontmatterPath`, rather than the frontmatter block. The engine's own four lints are the checks in `checks/engineChecks.ts` (`ENGINE_CHECKS`, memoized and per document, each body the lint's own function so the two cannot drift). `resources` (`validate/resources.ts#resourceFindings`: `source-resource-missing`, `resource-outside-project`) and `surfaces` (`validate/surfaces.ts#surfaceFindings`: `surface-unmatched`, a Surface's glob `resource` matching nothing, warned and ranged at the `resource` value; a literal `resource` stays `source-resource-missing`'s) require `disk`. `untracked` (`validate/untracked.ts#untrackedFindings`) requires `git` and `disk`: it raises `resource-ignored` and `resource-untracked` for literal resources that exist but that git ignores or does not track (batched per repository through `GitFacts`, submodules resolved against their own index). It never runs on an `edit` event and an engine built with `disabledChecks` holding `untracked` (the language server's) does not run it at all. It judges the literal resources of this project and the files its named references reach under a root in the consumer's own repository and in no declared checkout (`ReferenceRoot.own`). A file behind a reference whose root lies in a declared checkout is skipped without asking git. It reads `EngineFacts.CitedReferences`, the declared roots of the names its own document cites (a family keyed by root and cited names, so a moved reference moves it for the documents that cite it and no other); see [the check contract](../decisions/engine-check-contract.md). `references` (`validate/references.ts#referenceFindings`) requires `disk` and reads the set step's reference context for the bundle. In a bundle that declares no references it judges only a Publication's `<name>:<path>` render sources (`undeclaredRenders`), which are `reference-undeclared`; it reads the declared names from `EngineFacts.DeclaredReferences`, so a run given no context does not report a name the config declares. The software-project profile adds `publications` through its loaded profile's `checks`. The `surfaces` walk is breadth-first and depth-bounded to what the glob can match (unbounded only under `**`); it skips `node_modules` and dot-directories unless the pattern names them (including through braces, classes and extglobs) and never descends into symlinked directories. `external/ExternalReferences.ts` ships only `layerNoop` until the HTTP layer lands.
 
 ## Frontmatter edits
 
-`edits/FrontmatterEdits.ts`'s `FrontmatterEdits` is a `Context`-free public
-facade over `verify/locate.ts` and `verify/splice.ts`: `.status(source,
-status)`, `.verified(source, entry)` and `.verifiedWithStatus(source, entry,
-status)` each return `MarkdownEdit`s at
-whole-file offsets into `source` as passed, BOM included, so a caller can
-apply them with `MarkdownEdit.applyAll` or map them to editor ranges
-without adjustment. `.verified` reuses the exact `locate`/`splice`/
-`documentNewline` calls `okfit verify`'s `prepareVerify` makes, so its
-output matches `okfit verify`'s splice byte for byte; `.status` applies the
-same newline rule over `locateTopLevelScalar`/`spliceTopLevelScalar`
-instead. `.verifiedWithStatus` is the combined write behind `okfit verify
---stable`: it appends the entry and sets `status`, making no status edit
-when the scalar already equals it, and shares `verify/splice.ts`'s internal
-`orderVerifyEdits` (status first on an equal-offset merge) with
-`prepareVerify`. It always locates `status`, so an unsupported `status`
-shape fails even when the value already matches, unlike the CLI, which reads
-the parsed status. A shape neither locator recognises fails closed with
-`UnsupportedFrontmatterError`, never a partial write. `@okfit/lsp`'s code
-actions and commands are the first caller besides `okfit verify` itself --
-see [Frontmatter splices are a shared engine surface for the CLI's verify
-and the language server's
-actions](../decisions/frontmatter-edits.md), which
-supersedes the CLI-private splice decision.
+`edits/FrontmatterEdits.ts`'s `FrontmatterEdits` is a `Context`-free public facade over `verify/locate.ts` and `verify/splice.ts`: `.status(source, status)`, `.verified(source, entry)` and `.verifiedWithStatus(source, entry, status)` each return `MarkdownEdit`s at whole-file offsets into `source` as passed, BOM included. So a caller can apply them with `MarkdownEdit.applyAll` or map them to editor ranges without adjustment. `.verified` reuses the exact `locate`/`splice`/ `documentNewline` calls `okfit verify`'s `prepareVerify` makes, so its output matches `okfit verify`'s splice byte for byte; `.status` applies the same newline rule over `locateTopLevelScalar`/`spliceTopLevelScalar` instead. `.verifiedWithStatus` is the combined write behind `okfit verify --stable`: it appends the entry and sets `status`, making no status edit when the scalar already equals it, and shares `verify/splice.ts`'s internal `orderVerifyEdits` (status first on an equal-offset merge) with `prepareVerify`. It always locates `status`, so an unsupported `status` shape fails even when the value already matches, unlike the CLI, which reads the parsed status. A shape neither locator recognises fails closed with `UnsupportedFrontmatterError`, never a partial write. `@okfit/lsp`'s code actions and commands are the first caller besides `okfit verify` itself -- see [Frontmatter splices are a shared engine surface for the CLI's verify and the language server's actions](../decisions/frontmatter-edits.md), which supersedes the CLI-private splice decision.
 
 ## The fact graph
 
-The engine's dependency graph of sources and memoized facts is the kit package
-`@effected/facts`, not code in this package. It has early cutoff, families keyed
-by a string, source families (keyed sources, each made on first use and released
-with `remove`; `peek` answers an `Option` of a member and makes none), a revision
-for every node, a run log and a snapshot of the live graph as an Effect `Graph`.
-A source's revision moves with each write that changes it; a fact's moves only
-when a compute's result is not equal to the one before it under the fact's
-equality, so a recompute that gives an equal value leaves it, which is what lets a
-check record the revisions it read. Every move takes the next number of one
-counter for the whole graph, so a number is never repeated, not even by a member
-that was released and built afresh. The package is a contract over Effect's
-unstable `effect/reactivity`, internal here: `src/index.ts` exports nothing from
-it, and [the engine](#the-engine) below is its one user. Computes are
-synchronous, failures come back as `Result` values, and no file in the workspace
-imports `effect/reactivity`. See [The fact graph is the kit's @effected/facts, a
-contract over effect/reactivity](../decisions/fact-graph-on-effect-reactivity.md)
-for the fixed settings, the rules okfit adds and the known edges.
+The engine's dependency graph of sources and memoized facts is the kit package `@effected/facts`, not code in this package. It has early cutoff, families keyed by a string, source families, a revision for every node, a run log and a snapshot of the live graph as an Effect `Graph`. Source families are keyed sources, each made on first use and released with `remove`; `peek` answers an `Option` of a member and makes none. A source's revision moves with each write that changes it. A fact's moves only when a compute's result is not equal to the one before it under the fact's equality, so a recompute that gives an equal value leaves it. That is what lets a check record the revisions it read. Every move takes the next number of one counter for the whole graph, so a number is never repeated, not even by a member that was released and built afresh. The package is a contract over Effect's unstable `effect/reactivity`, internal here: `src/index.ts` exports nothing from it, and [the engine](#the-engine) below is its one user. Computes are synchronous, failures come back as `Result` values, and no file in the workspace imports `effect/reactivity`. See [The fact graph is the kit's @effected/facts, a contract over effect/reactivity](../decisions/fact-graph-on-effect-reactivity.md) for the fixed settings, the rules okfit adds and the known edges.
 
 The package makes its registry with no idle time-to-live and sets no timer or
 finalization registry, and nothing under `src/engine/` sets one. A dropped engine
@@ -804,79 +305,25 @@ their changes to the graph, runs validation steps and the checks they owe, and
 answers queries from committed state. Every step runs outside the graph, and its
 result goes in as a source.
 
-The package barrel exports the engine's public surface and nothing else from
-`src/engine/`: `makeEngine`, the `Engine` interface, `EngineOptions` and
-`EngineFolderServices` and `EngineServices` (the services `run` and `runSet` need); the event and state types (`EngineEvent`,
-`EngineChange`, `EngineOutcome`, `BundleOutcome`, `FolderInput`,
-`FolderState`, `FailureSite`, `FailurePhase`, `FolderError`, `EngineBundle`, `SourceState`,
-`Rejection`, with `ConfigRole` and `ConfigLocation` which `Rejection` names); and the
-run recipe `resolveFolderSet`, `openDocuments` and `runEntries` (`run.ts`), with
-`describeFolderError` (`failureSite.ts`), the text of a failed folder's error. The public `Engine`
-has no `snapshot` and its `dispatch` answers an `EngineOutcome` without
-`recomputed`, so no type from the fact graph reaches a front end. The internal
-`EngineShape` extends `Engine` with `snapshot` and a `dispatch` that answers
-the `EventOutcome` with `recomputed`, for the engine's own tests; `makeGivenEngine`,
-`makeEngineWith`, `EngineShape` and `EventOutcome` stay off the barrel. The engine's
-own tests may also pass both constructors a last argument that replaces the
-built-in checks. The same rule
-holds for the whole package barrel (`src/index.ts`): a name is exported when another
-package imports it or a public signature names it (API Extractor reports the second
-as `ae-forgotten-export`), and every export is `@public` except `Now`; a file's
-headline exports may therefore be internal to the package. Three
-front-end paths use the public surface: `okfit validate`, the MCP server's
-`validate_bundle` and the language server, which builds one engine per window
-(`packages/lsp/src/session/window.ts`). The other CLI commands and the other MCP
-tools and resources still resolve a set and call `runSet` or a loader; the
-resources stay off the engine until an engine outlives a call.
+The package barrel exports the engine's public surface and nothing else from `src/engine/`:
 
-`resolveFolderSet(engine, folder, { now, tier })` adds or re-resolves one folder
-in an event that validates nothing, on the given tier, and answers its
-`resolved` config, its `set` and the event's `outcome`; a `Failed` folder fails
-with the folder's own error, and `engine.folder` holds the state with its `site`. The tier matters: on the `full` tier that event
-publishes the set's own findings (`config-local-tracked`, `private-concept-named`).
-`openDocuments(engine, root, documents, { now })` checks the documents as
-`provideDocuments` does, then opens them in one event (a `DocumentOpened` change per
-document, `validate: "none"`, tier `edit`, no span); an empty list checks and
-dispatches nothing, and a bad path fails before any event. The documents shadow the
-files on disk for every run that follows on the engine.
-`runEntries(engine, folder, entries, { now, tier, target? })` validates the
-`present` entries in one event with no changes, fails with the first bundle's
-`RevalidateError` as `runSet` does (a `Refused` bundle is not a failure), and
-reads the folder's run for all of `entries`; its `folder` must resolve to the same
-absolute path as the `FolderInput.folder` given to `resolveFolderSet`. The CLI and
-the MCP server both call the pair, with `selectBundles` between them and
-`openDocuments` between the selection and the run when a call carries documents.
+- `makeEngine`, the `Engine` interface, `EngineOptions` and `EngineFolderServices` and `EngineServices` (the services `run` and `runSet` need).
+- The event and state types: `EngineEvent`, `EngineChange`, `EngineOutcome`, `BundleOutcome`, `FolderInput`, `FolderState`, `FailureSite`, `FailurePhase`, `FolderError`, `EngineBundle`, `SourceState`, `Rejection`, with `ConfigRole` and `ConfigLocation` which `Rejection` names.
+- The run recipe `resolveFolderSet`, `openDocuments` and `runEntries` (`run.ts`), with `describeFolderError` (`failureSite.ts`), the text of a failed folder's error.
 
-`makeEngine(options)` is the public constructor. Folders are the one way bundles
-reach it: it takes `FolderAdded`, `FolderRemoved`, `ConfigChanged` and `ConfigRemoved`. It needs
-`EngineFolderServices` (`FileSystem`, `Path`, `Git`, `GitHistory`, `Digest`,
-`AppDirs` and `Xdg`) and a `Scope`, and captures them once, when it is built,
-without the `Tracer.ParentSpan` of the fiber that builds it: a step's spans sit under the
-`Engine.dispatch` that asked for the step, not under the tool call or command the
-engine was built in.
+The public `Engine` has no `snapshot` and its `dispatch` answers an `EngineOutcome` without `recomputed`, so no type from the fact graph reaches a front end. The internal `EngineShape` extends `Engine` with `snapshot` and a `dispatch` that answers the `EventOutcome` with `recomputed`, for the engine's own tests; `makeGivenEngine`, `makeEngineWith`, `EngineShape` and `EventOutcome` stay off the barrel. The engine's own tests may also pass both constructors a last argument that replaces the built-in checks. The same rule holds for the whole package barrel (`src/index.ts`): a name is exported when another package imports it or a public signature names it (API Extractor reports the second as `ae-forgotten-export`), and every export is `@public` except `Now`. A file's headline exports may therefore be internal to the package. Three front-end paths use the public surface: `okfit validate`, the MCP server's `validate_bundle` and the language server, which builds one engine per window (`packages/lsp/src/session/window.ts`). The other CLI commands and the other MCP tools and resources still resolve a set and call `runSet` or a loader; the resources stay off the engine until an engine outlives a call.
+
+`resolveFolderSet(engine, folder, { now, tier })` adds or re-resolves one folder in an event that validates nothing, on the given tier, and answers its `resolved` config, its `set` and the event's `outcome`. A `Failed` folder fails with the folder's own error, and `engine.folder` holds the state with its `site`. The tier matters: on the `full` tier that event publishes the set's own findings (`config-local-tracked`, `private-concept-named`). `openDocuments(engine, root, documents, { now })` checks the documents as `provideDocuments` does, then opens them in one event (a `DocumentOpened` change per document, `validate: "none"`, tier `edit`, no span); an empty list checks and dispatches nothing, and a bad path fails before any event. The documents shadow the files on disk for every run that follows on the engine. `runEntries(engine, folder, entries, { now, tier, target? })` validates the `present` entries in one event with no changes, fails with the first bundle's `RevalidateError` as `runSet` does (a `Refused` bundle is not a failure), and reads the folder's run for all of `entries`. Its `folder` must resolve to the same absolute path as the `FolderInput.folder` given to `resolveFolderSet`. The CLI and the MCP server both call the pair, with `selectBundles` between them and `openDocuments` between the selection and the run when a call carries documents.
+
+`makeEngine(options)` is the public constructor. Folders are the one way bundles reach it: it takes `FolderAdded`, `FolderRemoved`, `ConfigChanged` and `ConfigRemoved`. It needs `EngineFolderServices` and a `Scope`. `EngineFolderServices` is `GitHistory` plus `ConfigServices`: `FileSystem`, `Path`, `Digest`, `AppDirs`, `Xdg`, `Git` and `ProfileResolver`. It captures them once, when it is built, without the `Tracer.ParentSpan` and `References.CurrentStackFrame` of the fiber that builds it. A step's spans sit under the `Engine.dispatch` that asked for the step, not under the tool call or command the engine was built in, and a step's failure names the call that dispatched it.
 
 A folder can also be given with its set already resolved: the internal `FolderInput.given` holds the `BundleSet`, optionally the reference context of a bundle, and whether the bundles are read under the caller's own git trust. The engine then reads no config for that folder, no config change concerns it, and `folder` and `EngineOutcome.folders` leave it out, because the caller already has what they would answer. `runSet` gives the set its caller resolved, so a run resolves its set once, and `run` gives a set of one bundle.
 
-`makeGivenEngine(options)` is the internal constructor behind both. It takes only given folders, so it needs the same services without `AppDirs`, `Xdg` and `ProfileResolver`, and a folder it would have to resolve is a defect. The scope that builds an engine disposes its graph when it closes.
-`EngineOptions` has three fields: `disabledChecks` is a set of check ids that are
-`disabled-by-front-end` for this engine (not run, reporting nothing; the language server passes
-`untracked`, `config-local-tracked` and `private-concept-named`, the three that ask git), and `migrationTarget` is the
-target of every bundle. `Engine.checkStatus(root)`
-answers the engine's check list with each check's status and, for one with a stored result, the age and
-reason of its last run.
+`makeGivenEngine(options)` is the internal constructor behind both. It takes only given folders, so it needs the same services without `AppDirs`, `Xdg` and `ProfileResolver`, and a folder it would have to resolve is a defect. The scope that builds an engine disposes its graph when it closes. `EngineOptions` has four fields. `disabledChecks` is a set of check ids that are `disabled-by-front-end` for this engine (not run, reporting nothing; the language server passes `untracked`, `config-local-tracked` and `private-concept-named`, the three that ask git). `migrationTarget` is the target of every bundle. `configReadLimit` and `onLateReadEnd` are described below. `Engine.checkStatus(root)` answers the engine's check list with each check's status and, for one with a stored result, the age and reason of its last run.
 
-The third field, `configReadLimit`, is how long one event waits, in all, for the files its folders' resolutions read. A folder that was not read by then is on the outcome's `stalled`: it keeps its state, or is `Failed` when it had none, and the event goes on without it. `overran` names those whose read ran over during this event rather than an earlier one. Two folders are read at once under a limit, so one that does not answer leaves the others time, and the looks at changed config files get half of it. The late read (`boundedReads.ts`) is left to end by itself and its answer is dropped. While it is under way each later event answers `stalled` for the folder at once and starts no second read, and folders that share the project file share one read of it. At most three reads are under way at once, because each blocked one holds a thread of the process's I/O pool of four; at three, every folder an event asks for is `stalled` at once. `onLateReadEnd` is called when a late read has ended, so a caller can ask for the folders again. The wait can be interrupted even inside an uninterruptible fiber, with nothing applied, and closing the engine waits for no read. `present(paths)` says which paths are on disk within the same limit and count. Only the language server sets the limit; without it an event reads its folders one by one and waits as long as they take.
+`onLateReadEnd` is called once for each read that outlasted `configReadLimit`, when that read has ended. `configReadLimit` is how long one event waits, in all, for the files its folders' resolutions read. A folder that was not read by then is on the outcome's `stalled`: it keeps its state, or is `Failed` when it had none, and the event goes on without it. `overran` names those whose read ran over during this event rather than an earlier one. Two folders are read at once under a limit, so one that does not answer leaves the others time, and the looks at changed config files get half of it. The late read (`boundedReads.ts`) is left to end by itself and its answer is dropped. While it is under way each later event answers `stalled` for the folder at once and starts no second read, and folders that share the project file share one read of it. At most three reads are under way at once, because each blocked one holds a thread of the process's I/O pool of four; at three, every folder an event asks for is `stalled` at once. `onLateReadEnd` is called when a late read has ended, so a caller can ask for the folders again. The wait can be interrupted even inside an uninterruptible fiber, with nothing applied, and closing the engine waits for no read. `present(paths)` says which paths are on disk within the same limit and count. Only the language server sets the limit; without it an event reads its folders one by one and waits as long as they take.
 
-An `EngineEvent` holds the changes, a `now` the caller read once (the engine
-never reads a clock), the tier, and optionally which bundles to validate
-(`touched` by default, `none`, or a list of roots), a migration `target` and `refresh` (a refresh request, see
-[Checks and documents](#checks-and-documents)). The document changes are
-`DocumentOpened`, `DocumentChanged` and `DocumentClosed`. The tier is `full` or `edit` and says how much a
-validation runs. It is not the edit lane below, which is the queue an event
-takes. A `FolderInput` registers a folder with three fields: `folder` (the
-engine's key, an absolute path), `resolve` (what `resolveProjectConfig` takes:
-`pathArg`, `explicitConfigPath`, `cwd` and optional `noLocal`) and
-`discoveryCwd` (`provideConfig`'s).
+An `EngineEvent` holds the changes, a `now` the caller read once (the engine never reads a clock) and the tier. Optionally it holds which bundles to validate (`touched` by default, `none`, or a list of roots), a migration `target` and `refresh` (a refresh request, see [Checks and documents](#checks-and-documents)). The document changes are `DocumentOpened`, `DocumentChanged` and `DocumentClosed`. The tier is `full` or `edit` and says how much a validation runs. It is not the edit lane below, which is the queue an event takes. A `FolderInput` registers a folder with three fields: `folder` (the engine's key, an absolute path), `resolve` (what `resolveProjectConfig` takes: `pathArg`, `explicitConfigPath`, `cwd` and optional `noLocal`) and `discoveryCwd` (`provideConfig`'s). `projectFolder` builds the `FolderInput` of a directory.
 
 ### Two lanes
 
@@ -912,7 +359,7 @@ entry points](../interfaces/telemetry.md).
 
 ### The outcome of an event
 
-`dispatch` answers an `EngineOutcome` (the engine's own tests read an `EventOutcome`, which adds `recomputed` and `checkRuns`, the check runs the event made: the check's id, the root, the file of a document-scope run, and whether and why a refresh owed it):
+`dispatch` answers an `EngineOutcome`. The engine's own tests read an `EventOutcome`, which adds `recomputed` and `checkRuns`, the check runs the event made: the check's id, the root, the file of a document-scope run, and whether and why a refresh owed it.
 
 | Field | Holds |
 | --- | --- |
@@ -958,24 +405,7 @@ parse or decode failure is never judged again while its text stays.
 
 ### Folders
 
-A project folder resolves to its bundle set from the last good values of its
-config files. A resolution reads the disk, never the overlay, under the step
-queue and returns a plan that holds no effect. It stages the config files it
-reads and records none of them: every accept, rejection, removal and `decoded`
-it came to is an action in the plan, applied in the apply turn with the folder
-commit. A resolution that is interrupted therefore leaves the record, and the
-lists of the next event, as they were. One that fails with a read error still
-records the rejections of the consumer's own files (project and local) it had
-already judged, including the set rejections of a first attempt whose retry
-then hit the read error, and drops every bundle file it staged. A config file
-that has vanished, on a `ConfigChanged` that finds the file gone or on any
-`ConfigRemoved`, is a removal action in the plan like the rest. The resolution
-only reads the record as if the file were not on it, so an interrupted
-`ConfigRemoved` leaves the record, the folder's state and the graph's config
-source as they were. A resolution equal to the state in force keeps that state
-and changes nothing, and so does one that fails again with the same kind of
-error, the same message and the same site. Every query answers from the last
-commit, never from a resolution under way.
+A project folder resolves to its bundle set from the last good values of its config files. A resolution reads the disk, never the overlay, under the step queue and returns a plan that holds no effect. It stages the config files it reads and records none of them: every accept, rejection, removal and `decoded` it came to is an action in the plan, applied in the apply turn with the folder commit. A resolution that is interrupted therefore leaves the record, and the lists of the next event, as they were. One that fails with a read error still records the rejections of the consumer's own files (project and local) it had already judged, including the set rejections of a first attempt whose retry then hit the read error. It drops every bundle file it staged. A config file that has vanished, on a `ConfigChanged` that finds the file gone or on any `ConfigRemoved`, is a removal action in the plan like the rest. The resolution only reads the record as if the file were not on it, so an interrupted `ConfigRemoved` leaves the record, the folder's state and the graph's config source as they were. A resolution equal to the state in force keeps that state and changes nothing, and so does one that fails again with the same kind of error, the same message and the same site. Every query answers from the last commit, never from a resolution under way.
 
 Every `Failed` folder says where its error points, as `site` (`FailureSite`), so a
 front end never looks inside the error for a path:
@@ -1007,87 +437,17 @@ The site holds no text of a config file. The phase, the paths and the range are
 part of what makes a failure the same one, so a syntax error that moves inside the
 file is a new failure.
 
-The folders of one event stage their config files against the record as it stood
-before the event, and the commit judges their actions as a whole. A text one
-folder's set takes and another folder's set cannot use is rejected against the
-value on record before the event, whichever folder came first, so the second
-folder keeps its set and its next resolution still falls back to that value. A
-text several folders reject is rejected once, with the first message. The folder
-that took the text keeps the set it made, and its next resolution judges the
-file again.
+The folders of one event stage their config files against the record as it stood before the event, and the commit judges their actions as a whole. A text one folder's set takes and another folder's set cannot use is rejected against the value on record before the event, whichever folder came first. So the second folder keeps its set and its next resolution still falls back to that value. A text several folders reject is rejected once, with the first message. The folder that took the text keeps the set it made, and its next resolution judges the file again.
 
-A file is accepted only if the set it makes can exist, and that covers every
-config file the set reads: the project and local files, a checkout's root
-config and a bundle's own. A set that cannot exist rejects the consumer's own
-files whose text is new, and the folder resolves again from the last good
-values. A bundle file whose text was new answers that retry with its last good
-value and is rejected only if the retry reaches it; one the retry does not reach
-is dropped and leaves no record. A failure that is not a rejection, such as a
-filesystem or read error or a missing config path, leaves a folder that had
-resolved as it was. A set that cannot exist with no new own text to reject, or
-a project file with no last good value, makes the folder `Failed`, and so does
-a second attempt that still fails with a set error. A folder with no set in
-force (none yet, or `Failed`) has nothing to fall back to for either own file: a
-local file with no last good value that does not decode fails the folder with its
-own `ConfigMalformedError`, and one whose text makes a set that cannot exist fails
-it with the set's `BundleSetConfigError`, with no retry without the file. A folder
-that is already resolved keeps its set and rejects the file, which then counts as
-absent; the rejection is still the file's diagnostic (`diagnosticsFor`).
+A file is accepted only if the set it makes can exist, and that covers every config file the set reads: the project and local files, a checkout's root config and a bundle's own. A set that cannot exist rejects the consumer's own files whose text is new, and the folder resolves again from the last good values. A bundle file whose text was new answers that retry with its last good value and is rejected only if the retry reaches it; one the retry does not reach is dropped and leaves no record. A failure that is not a rejection, such as a filesystem or read error or a missing config path, leaves a folder that had resolved as it was. A set that cannot exist with no new own text to reject, or a project file with no last good value, makes the folder `Failed`, and so does a second attempt that still fails with a set error. A folder with no set in force (none yet, or `Failed`) has nothing to fall back to for either own file. A local file with no last good value that does not decode fails the folder with its own `ConfigMalformedError`. One whose text makes a set that cannot exist fails it with the set's `BundleSetConfigError`, with no retry without the file. A folder that is already resolved keeps its set and rejects the file, which then counts as absent; the rejection is still the file's diagnostic (`diagnosticsFor`).
 
-Accepted costs. When an own file and a checkout file are both new and only one
-is at fault, both are rejected and the folder runs on the last good values of
-both until the set can exist. When a new own text hides a checkout in the first
-attempt while that checkout's new file is at fault in the retry, the folder is
-`Failed` where a third attempt could have kept the last good set; the files
-first read in the retry are neither recorded nor rejected. A folder seen for
-the first time fails as it did before the rule.
+Accepted costs. When an own file and a checkout file are both new and only one is at fault, both are rejected and the folder runs on the last good values of both until the set can exist. When a new own text hides a checkout in the first attempt while that checkout's new file is at fault in the retry, the folder is `Failed` where a third attempt could have kept the last good set. The files first read in the retry are neither recorded nor rejected. A folder seen for the first time fails as it did before the rule.
 
-The roots a folder reaches become bundles with inputs taken, whole, from the `present`
-entry of one folder, which `decidingView` (`config/deciding.ts`) picks: the first that
-holds the code of the bundle's profile (`held` says why) or could not load the profile a
-`path` or `package` names, else the first whose own
-bundle the root is, else the first. A hold comes first so that no folder that allows the
-code undoes the refusal of another
-([Decision](../decisions/profile-code-trust.md)). Folders are read by `FolderInput.order`, then in the order they
-were added. A root
-no folder reaches any more loses its inputs and its result, and the engine releases
-its sources and the facts derived from them. A removed folder's sources, and those of
-a config file that leaves the record, are released too; every
-open buffer stays.
+The roots a folder reaches become bundles with inputs taken, whole, from the `present` entry of one folder, which `decidingView` (`config/deciding.ts`) picks. That is the first that holds the code of the bundle's profile (`held` says why) or could not load the profile a `path` or `package` names, else the first whose own bundle the root is, else the first. A hold comes first so that no folder that allows the code undoes the refusal of another ([Decision](../decisions/profile-code-trust.md)). Folders are read by `FolderInput.order`, then in the order they were added. A root no folder reaches any more loses its inputs and its result, and the engine releases its sources and the facts derived from them. A removed folder's sources, and those of a config file that leaves the record, are released too; every open buffer stays.
 
 ### Validation
 
-`bundleStep.ts` validates one bundle over the overlay file system, on the
-bundle the engine's documents give it (`readBundle`, see [Checks and
-documents](#checks-and-documents)) rather than a `Bundle.load` of its own. It reads the bundle
-fact, computes the run's migration report (it reads a file, so it is a source the step commits and
-not a fact) and the trust signals, and assembles the `RunResult`
-from the bundle fact, `Validate.conformance` and the report facts of `reportFacts.ts`
-(`legacyKeys`, `signals`, `migration`; a profile's findings are the checks' and `Engine.withChecks` splits them into `RunResult.profileDiagnostics`). A concept's trust signal is a fact
-of its own (`signal[root\0file]`), so an edit recomputes the edited concept's signal alone; the one
-effect in it, the content digest of a bound verification (`Digest`), is hashed outside the graph
-for a concept whose parse changed and committed as a source (`signalInput[root\0file]`) the fact
-reads, and `signals` is assembled from the members and the staleness at `now`, which no fact may
-read. The lint findings are the
-checks' (`Engine.withChecks` puts the runner's diagnostics in `report.lint`), and no lint runs
-outside a check. The `edit` tier owes no check that requires `git`
-(the `generated-at-drift-git` and `untracked` checks), so a keystroke asks git nothing;
-the comparison of the recorded body digest is the memoized
-`generated-at-drift-body` check and still runs, so `generated-at-drift` is still
-reported. The `full` tier runs everything not disabled. `validate/run.ts#run` and
-`validate/runSet.ts#runSet` are one batch on a fresh engine at a `tier` (`RunOptions.tier`,
-default `full`), giving it a folder that holds the bundle alone (`given.ts`) and dispatching one event; `okfit validate --skip-provenance`,
-`okfit lint --skip-provenance` and the submit tree check pass `edit`. The
-step adds the session-style migration findings when the bundle's
-`migrationTarget` is set and the bundle reads as older. The `Validate.run` span is opened by
-the step and ended by the engine after the checks ran, so it may end after `Engine.bundleStep`
-does and carries the count of the diagnostics the bundle reports, check findings and the entry's
-own (which `setRun` appends to the report) included. The
-engine owns the span from the instant the step opens it (`ValidateSpan`) and ends it exactly once:
-as a success when the step and its checks came to a result, as a failure when the bundle failed or
-its checkout was refused (the failure is the error that stopped it), and as the defect or the
-interruption when the event leaves that way, wherever the interruption lands (the end reads the clock first, then
-claims the span, sets the count and ends it in one synchronous step, which an interruption cannot split).
+`bundleStep.ts` validates one bundle over the overlay file system, on the bundle the engine's documents give it (`readBundle`, see [Checks and documents](#checks-and-documents)) rather than a `Bundle.load` of its own. It reads the bundle fact, and computes the run's migration report (it reads a file, so it is a source the step commits and not a fact) and the trust signals. It assembles the `RunResult` from the bundle fact, `Validate.conformance` and the report facts of `reportFacts.ts` (`legacyKeys`, `signals`, `migration`). A profile's findings are the checks' and `Engine.withChecks` splits them into `RunResult.profileDiagnostics`. A concept's trust signal is a fact of its own (`signal[root\0file]`), so an edit recomputes the edited concept's signal alone. The one effect in it, the content digest of a bound verification (`Digest`), is hashed outside the graph for a concept whose parse changed and committed as a source (`signalInput[root\0file]`) the fact reads. `signals` is assembled from the members and the staleness at `now`, which no fact may read. The lint findings are the checks' (`Engine.withChecks` puts the runner's diagnostics in `report.lint`), and no lint runs outside a check. The `edit` tier owes no check that requires `git` (the `generated-at-drift-git` and `untracked` checks), so a keystroke asks git nothing; the comparison of the recorded body digest is the memoized `generated-at-drift-body` check and still runs, so `generated-at-drift` is still reported. The `full` tier runs everything not disabled. `validate/run.ts#run` and `validate/runSet.ts#runSet` are one batch on a fresh engine at a `tier` (`RunOptions.tier`, default `full`), giving it a folder that holds the bundle alone (`given.ts`) and dispatching one event; `okfit validate --skip-provenance`, `okfit lint --skip-provenance` and the submit tree check pass `edit`. The step adds the session-style migration findings when the bundle's `migrationTarget` is set and the bundle reads as older. The `Validate.run` span is opened by the step and ended by the engine after the checks ran, so it may end after `Engine.bundleStep` does. It carries the count of the diagnostics the bundle reports, check findings and the entry's own (which `setRun` appends to the report) included. The engine owns the span from the instant the step opens it (`ValidateSpan`) and ends it exactly once. It ends as a success when the step and its checks came to a result, and as a failure when the bundle failed or its checkout was refused (the failure is the error that stopped it). It ends as the defect or the interruption when the event leaves that way, wherever the interruption lands. The end reads the clock first, then claims the span, sets the count and ends it in one synchronous step, which an interruption cannot split.
 
 A bundle runs from its folder entry's inputs, with the loaded
 bundle and reference context the set step prepared; a context its folder was given with
@@ -1102,16 +462,7 @@ point into (`neededBundles`), and no other bundle of the set. Then:
 - On the `full` tier, when any bundle to validate declares a reference,
   every one of them takes a freshly built reference context. When none
   declares one there is no load and no context.
-- On the `edit` tier a bundle's last context is reused under the entry's
-  current declarations while it holds every bundle they need. It is built again
-  when a config change makes it name a bundle it does not hold. When a bundle
-  that declares a reference has no context, or one that no longer covers it,
-  there is one load, and every bundle to validate without a context takes one for
-  that event; one whose context still serves keeps it. Only a
-  bundle that declares a reference stores the context it took, so one that
-  declares none loads afresh when it later gains a reference. A context holds the
-  bundles its own bundle needs, whatever else the event validates, and a kept
-  one's snapshot of them stays as old as the load it was built from.
+- On the `edit` tier a bundle's last context is reused under the entry's current declarations while it holds every bundle they need. It is built again when a config change makes it name a bundle it does not hold. When a bundle that declares a reference has no context, or one that no longer covers it, there is one load, and every bundle to validate without a context takes one for that event. One whose context still serves keeps it. Only a bundle that declares a reference stores the context it took, so one that declares none loads afresh when it later gains a reference. A context holds the bundles its own bundle needs, whatever else the event validates, and a kept one's snapshot of them stays as old as the load it was built from.
 
 The event that adds a folder runs the set step too, on its own tier, even when
 it validates nothing: it publishes the folder's own findings, and the
@@ -1133,69 +484,20 @@ file as changed. The language server publishes the finding on the bundle's root 
 
 ### Checks and documents
 
-`documents.ts` holds each bundle's documents in the graph. The walk (every
-walked file, Markdown or not, and the walk's own findings: `walk-unreadable`,
-`symlink-escape`) is the source `walk[root]`. Each Markdown file's text, or the
-finding of a refused read (`read-changed`, `symlink-escape`), is a member of the
-`text` source family, keyed by the root and the file. A parse is one fact per
-file (`parsed`, `Bundle.parseFile`) that also reads `rootFallback[root]`, the
-root index's declared reading, so an `okf_version` edited in a buffer re-reads
-every concept's computation as a fresh `Bundle.load` would. The bundle a step
-validates is the `bundle[root]` fact, `Bundle.assemble` over the walk and the
-parses, and `linkTargets[root]` is `Graph.linkTargets` over it, equal under
-`LinkTargets.equals` when no link could resolve or anchor differently. Three more facts
-project the bundle for the bundle-scope checks: `layout[root]` (the files, the directories
-that owe an index and the index paths read, from `Derive.layout`), `walkFindings[root]` (the
-walk's findings, then each refused read's) and `declaredVersion[root]` (the root index's
-declared version). A fourth, `supersededBy[root\0file]` (`Facts.SupersededByTarget`, `Graph.supersededBy`), is one
-deprecated document's own `superseded_by` resolved against `linkTargets[root]`, so `superseded-by-unresolved` reruns
-when that resolution moves and not for a heading edit or an unrelated file; it is released before the parse it reads.
-A fifth, `conceptPaths[root]`, is which files are concepts, equal as a set. The runner and the levels of one file (`fileFacts.ts`)
-read it for an override that selects by `kinds`, so a bundle whose config has none never builds it.
-Two more are made from a concept's parse, on first read, and released before it. `outline[root\0file]` (`Facts.Outline`)
-is its `MarkdownOutline`, with ranges and counts. It is equal only to itself, so every edit that reparses the document
-reruns its readers for that document and a range is never stale. `outlineShape[root\0file]` (`Facts.OutlineShape`) is
-that outline without ranges and counts, compared with `Equal.equals`: an edit of prose, or one that only moves offsets,
-reruns no reader, and a heading or a kind of block that comes or goes reruns them for that document. No built-in check
-reads it yet.
+`documents.ts` holds each bundle's documents in the graph. The walk (every walked file, Markdown or not, and the walk's own findings: `walk-unreadable`, `symlink-escape`) is the source `walk[root]`. Each Markdown file's text, or the finding of a refused read (`read-changed`, `symlink-escape`), is a member of the `text` source family, keyed by the root and the file. A parse is one fact per file (`parsed`, `Bundle.parseFile`) that also reads `rootFallback[root]`, the root index's declared reading, so an `okf_version` edited in a buffer re-reads every concept's computation as a fresh `Bundle.load` would. The bundle a step validates is the `bundle[root]` fact, `Bundle.assemble` over the walk and the parses, and `linkTargets[root]` is `Graph.linkTargets` over it, equal under `LinkTargets.equals` when no link could resolve or anchor differently. Three more facts project the bundle for the bundle-scope checks. They are `layout[root]` (the files, the directories that owe an index and the index paths read, from `Derive.layout`), `walkFindings[root]` (the walk's findings, then each refused read's) and `declaredVersion[root]` (the root index's declared version). A fourth, `supersededBy[root\0file]` (`Facts.SupersededByTarget`, `Graph.supersededBy`), is one deprecated document's own `superseded_by` resolved against `linkTargets[root]`, so `superseded-by-unresolved` reruns when that resolution moves and not for a heading edit or an unrelated file; it is released before the parse it reads. A fifth, `conceptPaths[root]`, is which files are concepts, equal as a set. The runner and the levels of one file (`fileFacts.ts`) read it for an override that selects by `kinds`, so a bundle whose config has none never builds it. Two more are made from a concept's parse, on first read, and released before it. `outline[root\0file]` (`Facts.Outline`) is its `MarkdownOutline`, with ranges and counts. It is equal only to itself, so every edit that reparses the document reruns its readers for that document and a range is never stale. `outlineShape[root\0file]` (`Facts.OutlineShape`) is that outline without ranges and counts, compared with `Equal.equals`. An edit of prose, or one that only moves offsets, reruns no reader, and a heading or a kind of block that comes or goes reruns them for that document. No built-in check reads it yet.
 
 `prose[root\0file]` (`Facts.Prose`) is a concept's `DocumentProse`, also made from its parse, released before it and equal only to itself. The value is lazy: making it reads nothing, and the paragraphs and sentences are built when a check first looks at them, once. So a check that has nothing to look for costs no prose, in any bundle.
 
 `style[root]` (`Facts.Style`) is the writing style the bundle's config selects, resolved, `undefined` for none. The two style checks read it and the prose of their document, so a bundle that selects no style builds no prose even when the project turns their codes on. A file outside the bundles is judged by neither.
 
-`markdown[root\0file]` (`Facts.Markdown`) holds the text and the parse of any Markdown file the walk loads, not only a
-concept's. It is made on first read, so a bundle with no reader of it parses nothing more. A concept's document is the
-one its parse holds when the value is first made; an index, a log or a file with no frontmatter is parsed here from its
-text. A file nested too deeply for the parser keeps its text and has no document, and a refused read has no value at all
-(`undefined`). Two values are equal when their text is, so an edit reruns the readers for the edited file only, and an
-`okf_version` edit in the root index, which reparses every concept, reruns no concept's reader: the kept value may then
-hold the older document, equal to the one the parse holds now. It is released before the parse and the text it reads.
-`CoreChecks.markdown` reads it.
+`markdown[root\0file]` (`Facts.Markdown`) holds the text and the parse of any Markdown file the walk loads, not only a concept's. It is made on first read, so a bundle with no reader of it parses nothing more. A concept's document is the one its parse holds when the value is first made; an index, a log or a file with no frontmatter is parsed here from its text. A file nested too deeply for the parser keeps its text and has no document, and a refused read has no value at all (`undefined`). Two values are equal when their text is, so an edit reruns the readers for the edited file only. An `okf_version` edit in the root index, which reparses every concept, reruns no concept's reader: the kept value may then hold the older document, equal to the one the parse holds now. It is released before the parse and the text it reads. `CoreChecks.markdown` reads it.
 
 `suppressions[root\0file]` (`Facts.Suppressions`) is the `okfit-disable` comments of that parse, equal by value, so an edit
 that moves none of them moves nothing. The runner reads it for every file as it puts a report together and takes out what the
 comments cover, after an `edit` event has held back what it must. A report with comments is made afresh each time; one with
 none is kept as before. See [Suppressions](../decisions/suppressions.md).
 
-A bundle that declares no reference holds an `undefined` reference context, whatever the set holds, so another
-bundle's edit does not move what its `references` check reads. A project root of `""` stays `""` (never the working
-directory), and the `resources`, `untracked` and `surfaces` checks report nothing for it. The surfaces check's
-compiled glob patterns are kept per engine (one cache for each `DiskFacts`), not at module level. `checks/configFacts.ts` gives a check only its part of the config
-(`Facts.TypeRules`, `Actors`, `ConfigFile`, `NonConcepts`), each under structural equality over
-the root's inputs. Two of them are about the config itself: `UnknownLintKeys` (core's `unknownFamilyKeys` under the bundle's
-profile) and `OverrideSelectors` (what each override selects, without one that selects exactly what the profile's own does, and
-the prefix from the bundle root to the project root). `Facts.Shapes` (`shapes[root]`) is one of these projections: a map of every type's resolved
-[shape](core.md#document-shapes), one for the bundle, with no entry for a type that declares none or `false`. Two maps are
-equal when every shape in them is, so a config rebuilt from the same declarations, or an edit of any other key, reruns
-nothing; an edit of one type's shape reruns the `shape` check for every document of the bundle, and no reader of
-`TypeRules`, which holds no `shape`. A `full`
-step reads the whole bundle through the overlay (`Bundle.read`, whose span sits
-under `Engine.bundleStep`) and commits it; an `edit` step re-reads only the files
-touched since the root was last read (`Bundle.readFile`, no span), and reads the
-whole bundle when it has nothing to go on. A file whose read refuses drops out of
-the bundle with its finding where `Bundle.load` puts it, and the next good read
-brings it back. A deleted document releases its text, its parse and its stored
-check results.
+A bundle that declares no reference holds an `undefined` reference context, whatever the set holds, so another bundle's edit does not move what its `references` check reads. A project root of `""` stays `""` (never the working directory), and the `resources`, `untracked` and `surfaces` checks report nothing for it. The surfaces check's compiled glob patterns are kept per engine (one cache for each `DiskFacts`), not at module level. `checks/configFacts.ts` gives a check only its part of the config (`Facts.TypeRules`, `Actors`, `ConfigFile`, `NonConcepts`), each under structural equality over the root's inputs. Two of them are about the config itself. They are `UnknownLintKeys` (core's `unknownFamilyKeys` under the bundle's profile) and `OverrideSelectors` (what each override selects, without one that selects exactly what the profile's own does, and the prefix from the bundle root to the project root). `Facts.Shapes` (`shapes[root]`) is one of these projections: a map of every type's resolved [shape](core.md#document-shapes), one for the bundle, with no entry for a type that declares none or `false`. Two maps are equal when every shape in them is, so a config rebuilt from the same declarations, or an edit of any other key, reruns nothing. An edit of one type's shape reruns the `shape` check for every document of the bundle, and no reader of `TypeRules`, which holds no `shape`. A `full` step reads the whole bundle through the overlay (`Bundle.read`, whose span sits under `Engine.bundleStep`) and commits it. An `edit` step re-reads only the files touched since the root was last read (`Bundle.readFile`, no span), and reads the whole bundle when it has nothing to go on. A file whose read refuses drops out of the bundle with its finding where `Bundle.load` puts it, and the next good read brings it back. A deleted document releases its text, its parse and its stored check results.
 
 The contract a check is written against is in
 [Core](core.md#the-check-contract-and-the-split-loader); the choices behind it
@@ -1203,28 +505,8 @@ are in [A check is declared in core as data with an Effect run, and the engine
 reruns it by what it read](../decisions/engine-check-contract.md). `src/checks/`
 runs it:
 
-- `registry.ts` lists the built-in checks in report order: the two load-time checks
-  (`load-walk`, `load-document`), core's checks in `LINT_CODE_ORDER` (`broken-links`, the
-  per-document and the bundle-level lints), profiles' `generated-at-drift-body` and
-  `generated-at-drift-git` and `Trust.check`, then `ENGINE_CHECKS`. A root's checks are these
-  plus `profileChecksOf(profile)`, validated when first seen (an id in both lists is a
-  defect) and pruned and released with the root's results when the profile changes.
-  `withoutDisabled` marks the checks in `EngineOptions.disabledChecks` `disabled-by-front-end`; one that is `planned` or unavailable
-  keeps its own status. The runner is total over a check: a
-  `run` that throws, returns no Effect or succeeds with something that is not a list of well-formed diagnostics, and a
-  failure with no text form, are each one diagnostic naming the check; the message of every finding of a check that is not
-  built in (a profile's) is cleaned with `untrustedLine` where it is admitted. The
-  registry also holds the order a report keeps: `rankOf(code, checkId)` ranks every
-  load-time code ahead of every producer, core's codes by `PRODUCER_ORDER`, and the trailing
-  checks by `TRAILING_ORDER`, and a code of a family core owns (`markdown/<alias>`) after all of those, in the
-  families' order and whichever check reports it, so a file's findings read as the stored parity reports (one for
-  every lint code) say, and `checks/status.ts` describes the registry (see [Check
-  status](#check-status)).
-- `severity.ts` is the one test for a code whose severity the config sets (`isConfigurableCode`: a core lint code, a
-  core-owned family's or a profile's) and the one place that resolves it (`configuredScope`: a base severity and the overrides that set the code, from core's
-  `scopedSeverityFor`), for the runner and the status list alike. `kindOf` names a file's kind and `offEverywhere` asks whether any file
-  can have a finding of the code. Only a profile's code reads the profile's `[codes]` default, so a family's code of the same local
-  name does not take it.
+- `registry.ts` lists the built-in checks in report order: the two load-time checks (`load-walk`, `load-document`), core's checks in `LINT_CODE_ORDER` (`broken-links`, the per-document and the bundle-level lints), profiles' `generated-at-drift-body` and `generated-at-drift-git` and `Trust.check`, then `ENGINE_CHECKS`. A root's checks are these plus `profileChecksOf(profile)`, validated when first seen (an id in both lists is a defect) and pruned and released with the root's results when the profile changes. `withoutDisabled` marks the checks in `EngineOptions.disabledChecks` `disabled-by-front-end`; one that is `planned` or unavailable keeps its own status. The runner is total over a check. A `run` that throws, returns no Effect or succeeds with something that is not a list of well-formed diagnostics, and a failure with no text form, are each one diagnostic naming the check. The message of every finding of a check that is not built in (a profile's) is cleaned with `untrustedLine` where it is admitted. The registry also holds the order a report keeps. `rankOf(code, checkId)` ranks every load-time code ahead of every producer, core's codes by `PRODUCER_ORDER`, and the trailing checks by `TRAILING_ORDER`. It ranks a code of a family core owns (`markdown/<alias>`) after all of those, in the families' order and whichever check reports it. So a file's findings read as the stored parity reports (one for every lint code) say. `checks/status.ts` describes the registry (see [Check status](#check-status)).
+- `severity.ts` is the one test for a code whose severity the config sets (`isConfigurableCode`: a core lint code, a core-owned family's or a profile's). It is also the one place that resolves that severity (`configuredScope`: a base severity and the overrides that set the code, from core's `scopedSeverityFor`), for the runner and the status list alike. `kindOf` names a file's kind and `offEverywhere` asks whether any file can have a finding of the code. Only a profile's code reads the profile's `[codes]` default, so a family's code of the same local name does not take it.
 - `fileFacts.ts` holds what the config says of one file, overrides applied. `levels[root, file, codes]` is the level each of
   a check's codes has at a file (the base level for the empty file name of a finding about none), compared by value: what a
   document run depends on ([why](../decisions/engine-check-contract.md)). It reads the severity facts, and `conceptPaths`
@@ -1242,65 +524,15 @@ runs it:
   git (`untrackedFiles`, `ignoredFiles`, `checkIgnore`, `submoduleStatus`), are kept per
   disk revision, which every `full` event moves. A refresh request drops what was kept
   for the root.
-- `runner.ts` decides what is due after a step's bundle is read. It asks only about what moved: the graph's watch
-  (`FactGraph.watch`, which tells a node by `FactGraph.nodeId` when its revision moves or it is released) puts the pairs of a
-  check and a scope key made from that node in question, an `edit` event asks about those pairs, and a `full` event about
-  every pair; the pairs are made again only when the registry, the files, a code's severity or whether a file holds a
-  parse moved, and the report is read again only for the results that changed (`Runner.stats` counts the stored results
-  examined, for the tests that pin it). The old scan lives in the tests as the oracle. A check is owed
-  a run for a scope key (each document, or the root) that has no result, whose
-  read facts' revisions moved (the clock `Facts.Now` among them), or whose levels moved (at the document, and at any other
-  file its findings name; for a bundle check, the severity of a code in any file), and a check that requires `git` or `disk` also records the revision of that
-  service; a check whose
-  every code is `off` in every file is not run and its results are dropped, and the results of
-  a document that is gone or holds no parse are pruned. An opaque check, or a check that requires `git`, is never
-  owed on an `edit` event and keeps its last result through it. On a `full` event
-  it is owed when `EngineEvent.refresh` asks (which also owes every memoized check
-  that requires `git` or `disk`, and re-runs the git and disk checks against fresh answers), when its reads moved or it has no
-  result, and then by its refresh policy: `maxAge` against the result's age at the
-  event's `now`; a `check` function asked on every `full` event with the facts it
-  lists and the age; no policy at all means every `full` event. The answer's
-  reason is stored with the result. A result stamped after the event's `now`
-  (the clock moved back) is owed without asking the policy, and a policy that
-  throws reruns the check and adds one diagnostic naming the failure; the result
-  that carries it is owed again on the next `full` event, whatever the policy then
-  answers.
-- A run is an Effect under a `Check.run` span (id, scope and refresh only, never
-  a path), served from the engine's services and the overlay file system, and
-  under the trust of the repository the bundle sits in, applied inside the engine's
-  captured services so a trust the engine captured when it was built never
-  overrides the bundle's own. A run that fails, by a
-  typed failure or a defect, stores one diagnostic naming the check, so the other
-  checks still report; it sits under the first of the check's codes that is not
-  `off`, at that code's configured severity; a document-scope check that fails the same way for several documents
-  leaves one such diagnostic per document, and every document is still owed the run again. The engine reports them all:
-  a run narrowed to some documents is applied to a report that still holds each document's own. The front end that
-  shows the report folds them (`foldCheckFailures`, after its scope: the first document in the list keeps the finding and
-  its message gains `(and N more documents)`; `okfit validate`/`lint` and `validate_bundle` call it). The runner also tells a memoized check which of its codes are `off`
-  (`MemoizedInput.off`: at its file for a document run, in every file for a bundle run), so a check that weighs one code at a cost skips it (the `publications` check hashes no source
-  when `software-project/publication-drift` is `off`). The cause is logged as a warning and
-  ends the `Check.run` span as a failure or a defect, so a bug in a check shows in
-  a trace. A typed git failure in the git check is such a diagnostic. A diagnostic
-  of a code the check did not declare is dropped and replaced by one such
-  diagnostic. A result that carries such a failure is owed again on the next `full`
-  event (a transient git failure does not outlive it) and on no `edit` event. A
-  refusal of the repository's git config is no finding: it fails the
-  bundle or refuses the declared checkout.
-- Each result is stored in one commit as a member of the `result` source family
-  (key: the check id, the root and the file), and the step's report is built
-  from them in the same synchronous run; the step is published after that, which
-  is an interruption point, so an interrupted event can leave results one step
-  ahead of what was published, and the next event publishes them. On an `edit`
-  event an opaque check's kept result withholds the diagnostics of any file whose
-  parse moved since the result was made (their ranges were read from older text),
-  and the next `full` run of the check brings them back. Results live in memory
-  for the engine's lifetime: the language server's window keeps them, while the
-  MCP server builds an engine per call and the CLI starts empty each run, so
-  neither holds a result, and there is no CLI `--refresh` flag until results
-  persist. The language server asks for a refresh with `okfit.lsp.refresh` and the
-  MCP `validate_bundle` with `refresh: true`; either runs every opaque check, and every check that requires `git` or `disk`, again
-  for that one event, so the MCP flag only marks the run. A newer language-server
-  event does not interrupt a check that is already running.
+- `runner.ts` decides what is due after a step's bundle is read. It asks only about what moved. The graph's watch (`FactGraph.watch`, which tells a node by `FactGraph.nodeId` when its revision moves or it is released) puts the pairs of a check and a scope key made from that node in question. An `edit` event asks about those pairs, and a `full` event about every pair. The pairs are made again only when the registry, the files, a code's severity or whether a file holds a parse moved. The report is read again only for the results that changed (`Runner.stats` counts the stored results examined, for the tests that pin it). The old scan lives in the tests as the oracle. A check is owed a run for a scope key (each document, or the root) in three cases:
+
+  - The key has no result.
+  - The revisions of the facts it read moved (the clock `Facts.Now` among them).
+  - Its levels moved: at the document, and at any other file its findings name; for a bundle check, the severity of a code in any file.
+
+  A check that requires `git` or `disk` also records the revision of that service. A check whose every code is `off` in every file is not run and its results are dropped. The results of a document that is gone or holds no parse are pruned. An opaque check, or a check that requires `git`, is never owed on an `edit` event and keeps its last result through it. On a `full` event it is owed when `EngineEvent.refresh` asks, when its reads moved or it has no result, and then by its refresh policy. A refresh also owes every memoized check that requires `git` or `disk`, and re-runs the git and disk checks against fresh answers. The policy is `maxAge` against the result's age at the event's `now`, or a `check` function asked on every `full` event with the facts it lists and the age. No policy at all means every `full` event. The answer's reason is stored with the result. A result stamped after the event's `now` (the clock moved back) is owed without asking the policy. A policy that throws reruns the check and adds one diagnostic naming the failure. The result that carries it is owed again on the next `full` event, whatever the policy then answers.
+- A run is an Effect under a `Check.run` span (id, scope and refresh only, never a path), served from the engine's services and the overlay file system. It is also under the trust of the repository the bundle sits in, applied inside the engine's captured services, so a trust the engine captured when it was built never overrides the bundle's own. A run that fails, by a typed failure or a defect, stores one diagnostic naming the check, so the other checks still report. It sits under the first of the check's codes that is not `off`, at that code's configured severity. A document-scope check that fails the same way for several documents leaves one such diagnostic per document, and every document is still owed the run again. The engine reports them all: a run narrowed to some documents is applied to a report that still holds each document's own. The front end that shows the report folds them (`foldCheckFailures`, after its scope: the first document in the list keeps the finding and its message gains `(and N more documents)`; `okfit validate`/`lint` and `validate_bundle` call it). The runner also tells a memoized check which of its codes are `off` (`MemoizedInput.off`: at its file for a document run, in every file for a bundle run). So a check that weighs one code at a cost skips it (the `publications` check hashes no source when `software-project/publication-drift` is `off`). The cause is logged as a warning and ends the `Check.run` span as a failure or a defect, so a bug in a check shows in a trace. A typed git failure in the git check is such a diagnostic. A diagnostic of a code the check did not declare is dropped and replaced by one such diagnostic. A result that carries such a failure is owed again on the next `full` event (a transient git failure does not outlive it) and on no `edit` event. A refusal of the repository's git config is no finding: it fails the bundle or refuses the declared checkout.
+- Each result is stored in one commit as a member of the `result` source family (key: the check id, the root and the file), and the step's report is built from them in the same synchronous run. The step is published after that, which is an interruption point. So an interrupted event can leave results one step ahead of what was published, and the next event publishes them. On an `edit` event an opaque check's kept result withholds the diagnostics of any file whose parse moved since the result was made (their ranges were read from older text). The next `full` run of the check brings them back. Results live in memory for the engine's lifetime. The language server's window keeps them, while the MCP server builds an engine per call and the CLI starts empty each run. So neither of those holds a result, and there is no CLI `--refresh` flag until results persist. The language server asks for a refresh with `okfit.lsp.refresh` and the MCP `validate_bundle` with `refresh: true`. Either runs every opaque check, and every check that requires `git` or `disk`, again for that one event, so the MCP flag only marks the run. A newer language-server event does not interrupt a check that is already running.
 
 ### Secrets
 
@@ -1326,30 +558,7 @@ nothing and runs on an `edit` event too.
 
 ### Check status
 
-`checks/status.ts` is what a front end shows about the checks (#596). `describeChecks({ config,
-profile, disabledChecks? })` is pure: it lists the built-in registry plus the loaded profile's `checks`
-as `CheckStatusEntry` values (id, source, scope, codes, kind, `severity`, `requires`, `status`, and `reason` for an
-unavailable one). `source` is an open string (`ReportSource` in `render/source.ts`, whose `KNOWN_SOURCES` documents the values).
-A code's severity resolves through `configuredScope`, given the loaded profile's manifest `[codes]` defaults; a check whose codes differ, or
-whose severity an override changes for some files, shows `mixed`. A check the profile's manifest declares whose code module did not load is listed after those, from the
-manifest (`unloadedChecksOf`), as `profile-code-disallowed` (the project's config switched profile code off) or
-`checkout-untrusted` (the user has not granted the repository, or the checkout holds no trust); the loader of built-ins yields neither. A module of the project's own markdown rules that is not loaded is listed after them with no codes, as `rule-code-disallowed` or `rule-code-untrusted`, `disabled-by-config` or `unavailable`. The status, one of `CheckStatusName`, is `planned` or `unavailable` as declared, and `unavailable` for the `secrets` check when it cannot run (with its
-`reason` as one plain line), else `disabled-by-front-end` when `disabledChecks` holds it, else `disabled-by-config` when every code is `off` in every file, else
-`implemented`. `config-local-tracked` and `private-concept-named` are set-step findings and no registered checks, so they are never listed.
-`describeConfigStates(sources, recorded?)` gives each config source the command read as `committed`,
-and a source the engine rejected as `rejected` with its reason as one plain line. It
-needs no live engine, so `okfit context` and `describe_vocabulary` call both from the resolved config
-and answer `checks` and `config_states`; the CLI and the MCP server stop on a malformed config as
-before, so there a source is only ever `committed`. `describeProfile({ config, profile, profileProse })` (`render/context.ts`) is the same kind of pure function for the rest of
-what `okfit context` and `describe_vocabulary` say about a profile: `profile_source`, the profile's declared `codes` with their
-resolved severity, and per type and tag where it came from (`origin`: `profile`, `project` or `both`, by structural comparison with
-the profile's own config), the type's `scaffold` (`scaffoldsOf`, the projection `Facts.Scaffolds` holds too) and its `shape` (`Shape.resolve`, with what it set aside as `notes`). The profile's
-own words in it (version, description, a code's description, scaffold option text, a scaffold failure's message, a shape's headings and aliases) leave it as one
-`untrustedLine`; the project's own text is passed on as written. `contextEnvelope` takes it as `profileDescription`.
-`securityStatus({ set, resolved, secrets })` (`render/security.ts`) makes the `security` object of `okfit context` and `list_bundles`, [what is checked and what is not](../interfaces/cli-commands.md#what-is-checked-and-what-is-not), from the resolved set, git's word on the local config and the scanners `openSecrets` makes; it loads no bundle and scans nothing. It asks `openSecrets` about each present bundle's own entry, the question a run answers, and decides which configs may be opened by the scanner's own `rulesOf`, so the object says what a run says (a test compares the two over the same sets); the project's answer is the sum of the bundles'. The engine reads no environment, so a front end provides the plugin's hooks switch as `PluginHooks`.
-`Engine.checkStatus(root)` adds `last_run`
-(`age_seconds` against the engine's clock and the stored refresh `reason`) for a check with a result;
-no front end shows it, since only the language server keeps results.
+`checks/status.ts` is what a front end shows about the checks (#596). `describeChecks({ config, profile, disabledChecks? })` is pure: it lists the built-in registry plus the loaded profile's `checks` as `CheckStatusEntry` values (id, source, scope, codes, kind, `severity`, `requires`, `status`, and `reason` for an unavailable one). `source` is an open string (`ReportSource` in `render/source.ts`, whose `KNOWN_SOURCES` documents the values). A code's severity resolves through `configuredScope`, given the loaded profile's manifest `[codes]` defaults; a check whose codes differ, or whose severity an override changes for some files, shows `mixed`. A check the profile's manifest declares whose code module did not load is listed after those, from the manifest (`unloadedChecksOf`). It is `profile-code-disallowed` (the project's config switched profile code off) or `checkout-untrusted` (the user has not granted the repository, or the checkout holds no trust). The loader of built-ins yields neither. A module of the project's own markdown rules that is not loaded is listed after them with no codes, as `rule-code-disallowed` or `rule-code-untrusted`, `disabled-by-config` or `unavailable`. The status, one of `CheckStatusName`, is `planned` or `unavailable` as declared, and `unavailable` for the `secrets` check when it cannot run (with its `reason` as one plain line). Else it is `disabled-by-front-end` when `disabledChecks` holds it, else `disabled-by-config` when every code is `off` in every file, else `implemented`. `config-local-tracked` and `private-concept-named` are set-step findings and no registered checks, so they are never listed. `describeConfigStates(sources, recorded?)` gives each config source the command read as `committed`, and a source the engine rejected as `rejected` with its reason as one plain line. It needs no live engine, so `okfit context` and `describe_vocabulary` call both from the resolved config and answer `checks` and `config_states`. The CLI and the MCP server stop on a malformed config as before, so there a source is only ever `committed`. `describeProfile({ config, profile, profileProse })` (`render/context.ts`) is the same kind of pure function for the rest of what `okfit context` and `describe_vocabulary` say about a profile. It answers `profile_source` and the profile's declared `codes` with their resolved severity. Per type and tag it answers where it came from (`origin`: `profile`, `project` or `both`, by structural comparison with the profile's own config). It also answers the type's `scaffold` (`scaffoldsOf`, the projection `Facts.Scaffolds` holds too) and its `shape` (`Shape.resolve`, with what it set aside as `notes`). The profile's own words in it (version, description, a code's description, scaffold option text, a scaffold failure's message, a shape's headings and aliases) leave it as one `untrustedLine`; the project's own text is passed on as written. `contextEnvelope` takes it as `profileDescription`. `securityStatus({ set, resolved, secrets })` (`render/security.ts`) makes the `security` object of `okfit context` and `list_bundles`, [what is checked and what is not](../interfaces/cli-commands.md#what-is-checked-and-what-is-not), from the resolved set, git's word on the local config and the scanners `openSecrets` makes; it loads no bundle and scans nothing. It asks `openSecrets` about each present bundle's own entry, the question a run answers, and decides which configs may be opened by the scanner's own `rulesOf`. So the object says what a run says (a test compares the two over the same sets). The project's answer is the sum of the bundles'. The engine reads no environment, so a front end provides the plugin's hooks switch as `PluginHooks`. `Engine.checkStatus(root)` adds `last_run` (`age_seconds` against the engine's clock and the stored refresh `reason`) for a check with a result; no front end shows it, since only the language server keeps results.
 
 ### A step failure is a value
 
@@ -1360,11 +569,12 @@ threw, stays a defect.
 
 ### Queries
 
-Every query but `setRun` and `planMigration` reads committed state at once and
+Every query but `setRun`, `planMigration` and `referenceContext` reads committed state at once and
 runs nothing. `setRun` and `planMigration` wait their turn in the step queue, so
 `setRun` never answers in the middle of a step event (the new set beside the
 old findings, or some bundles' new results beside the rest's old ones):
 
+- `referenceContext(root)`: what the bundle's named references resolve against. A validated bundle is answered from its last run, and any other is read now, open buffers before the disk. It is `None` when the bundle declares no reference or no resolved folder reaches the root. It does not wait for the step queue, though it may read files.
 - `setRun(folder, entries)`: the folder's last run in `runSet`'s shape. A
   bundle's result is the last that succeeded, so it is served after a later step
   `Failed` too (a front end reads `outcome.bundles` for that). The
@@ -1372,17 +582,7 @@ old findings, or some bundles' new results beside the rest's old ones):
   has one run per entry, in order, with `None` for an entry that is not
   `present`, was refused, or has not run. The whole answer is `None` for a
   folder the engine does not know or that is not `Resolved`.
-- `diagnosticsFor(file)`: the diagnostics of the nearest enclosing bundle (the
-  `file` of each is bundle-relative), plus the rejection of a config file at
-  that path: while a last good value is in force for it, and, for the project
-  file or its local override with none, while every folder that holds the file is
-  `Resolved` (a `Failed` folder's own failure is the finding, and a bundle file with
-  none makes its entry `invalid`, which the set reports). The `file` of that one is
-  absolute. A run's findings are bundle-relative and seldom name a
-  config file, so a path ordinarily carries one list or the other. The list is
-  empty when the nearest root has no result: it does not fall back to an outer
-  root. After a refusal there are no bundle diagnostics, but a config rejection
-  at the path is still served.
+- `diagnosticsFor(file)`: the diagnostics of the nearest enclosing bundle (the `file` of each is bundle-relative), plus the rejection of a config file at that path. The rejection is there while a last good value is in force for the file. For the project file or its local override with none, it is there while every folder that holds the file is `Resolved`. (A `Failed` folder's own failure is the finding, and a bundle file with none makes its entry `invalid`, which the set reports.) The `file` of the rejection is absolute. A run's findings are bundle-relative and seldom name a config file, so a path ordinarily carries one list or the other. The list is empty when the nearest root has no result: it does not fall back to an outer root. After a refusal there are no bundle diagnostics, but a config rejection at the path is still served.
 - `bundleDiagnostics(root)`, `result(root)`, `bundle(root)`, `graph(root)`,
   `signals(root)`: one bundle's last step.
 - `folder(folder)`, `bundles()`, `sources()`: what folders resolve to, the roots
@@ -1403,51 +603,15 @@ old findings, or some bundles' new results beside the rest's old ones):
 
 ### Rejection text is untrusted
 
-Every rejection message may quote another repository's content, whatever the
-role of the file it is recorded against: a mounted bundle's own text, and the
-message of a set that cannot exist, which names directories and bundles from
-mounted checkouts even when it is recorded against the consumer's own project
-file. The message of a `Failed` folder is the same. The engine serves them raw,
-through `sources()` and `diagnosticsFor`. A front end sanitises every one where
-it places it. The language server reads both, through `window.rejections()`,
-and places every rejection with `features/setReport.ts#setReportFor`, which cuts each
-message to one plain line of at most 2000 characters. For the diagnostics of a
-bundle that is not the project's own, `packages/lsp/src/features/diagnostics.ts` passes the message
-through `untrustedLine`, which the package barrel exports from
-`render/plainLine.ts`. `untrustedLine` is the kit's `UntrustedText.line` cut to
-`UNTRUSTED_LINE_CAP` characters.
+Every rejection message may quote another repository's content, whatever the role of the file it is recorded against. That is a mounted bundle's own text, and the message of a set that cannot exist, which names directories and bundles from mounted checkouts even when it is recorded against the consumer's own project file. The message of a `Failed` folder is the same. The engine serves them raw, through `sources()` and `diagnosticsFor`. A front end sanitises every one where it places it. The language server reads both, through `window.rejections()`, and places every rejection with `features/setReport.ts#setReportFor`, which cuts each message to one plain line of at most 2000 characters. For the diagnostics of a bundle that is not the project's own, `packages/lsp/src/features/diagnostics.ts` passes the message through `untrustedLine`, which the package barrel exports from `render/plainLine.ts`. `untrustedLine` is the kit's `UntrustedText.line` cut to `UNTRUSTED_LINE_CAP` characters.
 
 ### The language server and parity
 
-The language server builds one engine per window with `makeEngine`
-(`packages/lsp/src/session/window.ts`). It adds each workspace folder
-(`FolderAdded`), sends changed or vanished config files (`ConfigChanged`,
-`ConfigRemoved`) and each buffer `open`, `change` and `close` as events that
-validate nothing, and validates one root per revalidate. Folder and config
-operations take one turn at a time. A config edit that does not load is a
-rejection on the record and the last good value keeps serving the folder; the
-window reads the rejections back and the language server publishes each on its
-config file (see [The language server keeps serving from the last good
-config](../decisions/lsp-keeps-last-good-config.md)).
+The language server builds one engine per window with `makeEngine` (`packages/lsp/src/session/window.ts`). It adds each workspace folder (`FolderAdded`), sends changed or vanished config files (`ConfigChanged`, `ConfigRemoved`) and each buffer `open`, `change` and `close` as events that validate nothing, and validates one root per revalidate. Folder and config operations take one turn at a time. A config edit that does not load is a rejection on the record and the last good value keeps serving the folder. The window reads the rejections back and the language server publishes each on its config file (see [The language server keeps serving from the last good config](../decisions/lsp-keeps-last-good-config.md)).
 
-A loaded path or package profile is a config source of role `profile` (`engine/folders.ts`,
-`FolderRecord.profiles`): each folder's record holds the real manifest and module paths the
-resolution read, a `ConfigChanged` for one resolves only the folders that hold it, and each file is
-listed among `sources()` with a revision that moves once per accepted change of the profile's
-digest. A refused manifest or module puts `profile-unloadable` on the config file and, for a content
-refusal under the same code state, the last good profile keeps serving; location and confinement
-failures, and a different code state, never do (see [how a profile
-resolves](../decisions/profile-resolution.md)). A stored check result is also kept with the check
-object that made it, so a profile loaded again whose checks read the same facts still reruns them.
+A loaded path or package profile is a config source of role `profile` (`engine/folders.ts`, `FolderRecord.profiles`). Each folder's record holds the real manifest and module paths the resolution read, and a `ConfigChanged` for one resolves only the folders that hold it. Each file is listed among `sources()` with a revision that moves once per accepted change of the profile's digest. A refused manifest or module puts `profile-unloadable` on the config file and, for a content refusal under the same code state, the last good profile keeps serving. Location and confinement failures, and a different code state, never do (see [how a profile resolves](../decisions/profile-resolution.md)). A stored check result is also kept with the check object that made it, so a profile loaded again whose checks read the same facts still reruns them.
 
-`__test__/engine/parity.int.test.ts` pins the engine's `okfit validate --format json`
-report to stored ones under `__test__/fixtures/json/`: a single bundle, a set with mounted
-bundles, projects that between them raise every lint code, each with its report, its
-unsorted finding order (compared per file, the order every consumer sorts or publishes
-in) and an `edit`-tier report, and one whose load-time codes interleave across files. They were
-stored before any lint became a check and are never rewritten to make a run pass. The
-envelope is built without `okfit_version`, `producer` and `distribution`. A malformed
-config and a set that cannot exist fail as the resolution does.
+`__test__/engine/parity.int.test.ts` pins the engine's `okfit validate --format json` report to stored ones under `__test__/fixtures/json/`. The reports cover a single bundle, a set with mounted bundles, projects that between them raise every lint code, and one whose load-time codes interleave across files. Each of the projects has its report, its unsorted finding order (compared per file, the order every consumer sorts or publishes in) and an `edit`-tier report. They were stored before any lint became a check and are never rewritten to make a run pass. The envelope is built without `okfit_version`, `producer` and `distribution`. A malformed config and a set that cannot exist fail as the resolution does.
 
 `__test__/engine/parityRepository.int.test.ts` runs the engine over this repository's own
 `okf/` as a smoke test only (no conformance error, at least one concept): `run` and
@@ -1457,12 +621,6 @@ tiers](../decisions/test-tiers.md)).
 
 ## Process boundary
 
-`__test__/boundaries.test.ts` enforces that NO file under `engine/src`
-reads `process`, with `version.ts` the single allowlisted exception
-(its read is a build-time constant, not a runtime one) — a stricter rule than either
-front end's own boundary test carries, because this package is a library
-both a CLI and an MCP server import: a `process` read here would bake a
-runtime environment read into whichever front end imports it first
-(`packages/engine/CLAUDE.md`).
+`__test__/boundaries.test.ts` enforces that NO file under `engine/src` reads `process`, with `version.ts` the single allowlisted exception (its read is a build-time constant, not a runtime one). That is a stricter rule than either front end's own boundary test carries, because this package is a library both a CLI and an MCP server import. A `process` read here would bake a runtime environment read into whichever front end imports it first (`packages/engine/CLAUDE.md`).
 
 Telemetry: the engine's part of OTLP export follows [Telemetry export at the three entry points](../interfaces/telemetry.md).

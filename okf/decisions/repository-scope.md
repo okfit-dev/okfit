@@ -31,13 +31,15 @@ x-okfit-integrity:
     body: 6baa94f252d364f7
   verified:
     by: human:spencer
-    at: 2026-12-24T16:11:06Z
-    content: 8765fbc457b9fdda
+    at: 2026-12-26T22:57:57Z
+    content: de7198eb876a61be
 verified:
   - by: human:spencer
     at: 2026-12-24T02:23:16Z
   - by: human:spencer
     at: 2026-12-24T16:11:06Z
+  - by: human:spencer
+    at: 2026-12-26T22:57:57Z
 ---
 
 # Markdown outside the bundles is linted only where the project's config asks

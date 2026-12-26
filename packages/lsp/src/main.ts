@@ -68,19 +68,7 @@ export const main = (options: MainOptions = {}): Promise<void> =>
 			const [
 				NodeRuntime,
 				{ LspStdio },
-				{
-					GrantOverride,
-					OkfitPlatform,
-					ProcessOwner,
-					ProfileResolver,
-					ignoredRootsNote,
-					parseTrustedRoots,
-					betterleaksLayer,
-					processOwnerOf,
-					profileGrantsLayer,
-					telemetryRequested,
-				},
-				{ Git },
+				{ configServicesLayer, betterleaksLayer, profileCodeTrust, telemetryRequested },
 				{ GitHistory },
 				{ BUILTIN_PROFILES },
 				{ Effect, Layer },
@@ -92,7 +80,6 @@ export const main = (options: MainOptions = {}): Promise<void> =>
 				import("@effect/platform-node/NodeRuntime"),
 				import("@effected/lsp"),
 				import("@okfit/engine"),
-				import("@effected/git"),
 				import("@okfit/profiles"),
 				import("@okfit/profiles/builtin"),
 				import("effect"),
@@ -111,18 +98,16 @@ export const main = (options: MainOptions = {}): Promise<void> =>
 			// flushes the exporter on one.
 			if (telemetry !== undefined) guard.useBeforeExit(telemetry.beforeExit);
 
-			// Built once for the process: a layer memoizes by reference, and every window shares the one resolver.
-			const profiles = ProfileResolver.layer({ builtins: BUILTIN_PROFILES });
 			// The user's profile-code grants, read from the data directory at each resolution, and `OKFIT_TRUSTED_ROOTS`, the one
-			// override. A note about ignored entries goes to stderr: stdout is the JSON-RPC wire.
-			const { override, ignored } = parseTrustedRoots(process.env.OKFIT_TRUSTED_ROOTS, { delimiter, isAbsolute });
-			if (ignored > 0) {
-				process.stderr.write(`${ignoredRootsNote(override.source, ignored)}\n`);
-			}
-			const grants = Layer.merge(
-				profileGrantsLayer.pipe(Layer.provide(OkfitPlatform)),
-				Layer.succeed(GrantOverride, override),
-			);
+			// override; and who the user is, for the check that profile code comes from files they own (a platform with no user id
+			// asks for the owner of the working directory instead). A note about ignored entries goes to stderr: stdout is the JSON-RPC wire.
+			const trust = profileCodeTrust({
+				trustedRoots: process.env.OKFIT_TRUSTED_ROOTS,
+				uid: process.getuid?.(),
+				delimiter,
+				isAbsolute,
+			});
+			if (trust.note !== undefined) process.stderr.write(`${trust.note}\n`);
 
 			const program = Effect.gen(function* () {
 				const transport = yield* makeReferenceTransport({ streams: { input: process.stdin, output: process.stdout } });
@@ -144,12 +129,9 @@ export const main = (options: MainOptions = {}): Promise<void> =>
 				// to `ProcessTelemetry.make` as `loggers`, and the OTLP logger merges with
 				// those. This provide is the logger of a server that exports nothing.
 				Effect.provide(
-					Layer.mergeAll(Git.layer, GitHistory.layer, profiles).pipe(
-						Layer.provideMerge(OkfitPlatform),
-						// Who the user is, for the check that profile code comes from files they own (the engine reads no `process`). A
-						// platform with no user id asks, explicitly, for the owner of the working directory instead.
-						Layer.provideMerge(Layer.succeed(ProcessOwner, processOwnerOf(process.getuid?.()))),
-						Layer.provideMerge(grants),
+					GitHistory.layer.pipe(
+						// Built once for the process, so every window shares the one profile resolver.
+						Layer.provideMerge(configServicesLayer({ builtins: BUILTIN_PROFILES, trust })),
 						Layer.provideMerge(betterleaksLayer),
 						Layer.provideMerge(telemetry?.layer ?? Layer.empty),
 						Layer.provideMerge(serverLogger),

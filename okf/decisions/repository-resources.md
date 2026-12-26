@@ -13,15 +13,15 @@ sources:
     title: The git-backed lints that judge only a located file.
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T18:40:31Z
+  at: 2026-12-25T04:04:17Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 69b0bfe503569e76
+    body: fcd6ac0cc9620430
   verified:
     by: human:spencer
-    at: 2026-12-08T19:45:46Z
-    content: 7ee31a9eaf1b573a
+    at: 2026-12-26T22:57:57Z
+    content: 96cc262a3ccf8964
 verified:
   - by: human:spencer
     at: 2026-11-24T03:27:57Z
@@ -31,6 +31,8 @@ verified:
     at: 2026-11-30T20:00:57Z
   - by: human:spencer
     at: 2026-12-08T19:45:46Z
+  - by: human:spencer
+    at: 2026-12-26T22:57:57Z
 ---
 
 # Repository resources are classified by where they resolve
@@ -108,7 +110,7 @@ citing code is the profile's purpose. Checking the project root by text alone
 is what the lints did before, and it lets a symlink inside the project lead
 anywhere; resolving each candidate's real path costs one call per candidate
 and closes it. Making the outside case an error would fail bundles whose
-cited files simply live elsewhere, and silence would hide that the check did
+cited files live elsewhere, and silence would hide that the check did
 not run, so the lint is `info`. Reading a dangling link's text with `readLink` to report
 `resource-outside-project` for a target outside the project was considered and
 rejected: both reports are accurate, and the author reaches

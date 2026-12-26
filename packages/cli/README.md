@@ -183,7 +183,7 @@ error: refusing to overwrite existing files:
   okf/references/index.md
 Nothing was written.
 $ echo $?
-3
+64
 ```
 
 `init` also refuses when any of the other two project-level names --

@@ -19,8 +19,8 @@ for what moved from a hand-rolled equivalent to the kit.
 src/
   bin.ts                       -- the shebang entry point: imports and awaits main()
   main.ts                      -- McpGuard.run crash guards (@effected/mcp-kit/guard, policy
-                                   exitBeforeConnect), OkfitPlatform (@okfit/engine), the user's profile-code
-                                   grants (`profileGrantsLayer` plus `GrantOverride` from `OKFIT_TRUSTED_ROOTS`;
+                                   exitBeforeConnect), configServicesLayer (@okfit/engine) under the profile-code
+                                   gate (`profileCodeTrust`: the owner, the user's grants, `OKFIT_TRUSTED_ROOTS`;
                                    read per call, so `okfit trust` takes effect on the next tool call),
                                    McpStdio.launch/.teardown run by the guard.
                                    onRejection is exitBeforeConnect, not the skill's
@@ -96,7 +96,7 @@ src/
 ```
 
 `validate_bundle` runs on the engine's folder recipe, as `okfit validate` does: one
-`makeEngine({})` per call, built in the call's scope; the folder resolved once
+`makeEngine` per call, built in the call's scope (a call that names a bundle disables the set's own git checks); the folder resolved once
 (`resolveServedFolder`), the bundle chosen with `selectEntry`, any `documents` opened as buffers by the engine's
 `openDocuments`, then `runEntries`. A call's spans read `tools/call validate_bundle` > `Engine.dispatch` >
 `Engine.bundleStep` > `Validate.run`. The other tools and the resources (`loadOwnContext`) do not run on the engine yet:

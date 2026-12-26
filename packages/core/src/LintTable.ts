@@ -530,6 +530,14 @@ export const LintTable = Schema.Struct({
 			default: "off",
 		}),
 	),
+	cited_concept_missing: Schema.optionalKey(
+		LintLevel.annotate({
+			title: "cited-concept-missing",
+			description:
+				'A concept cites another by its id in a code span (`decisions/some-name`, with or without `.md`) and the bundle has no such file. Only a span that is exactly an id counts, and only when its first segment is a top-level directory of the bundle that holds concepts. The text of a link is broken-links\' to judge. Default "off".',
+			default: "off",
+		}),
+	),
 	override_unmatched: Schema.optionalKey(
 		LintLevel.annotate({
 			title: "override-unmatched",
@@ -636,6 +644,7 @@ export const PROFILE_MAY_DEFAULT: Readonly<Record<LintKey, boolean>> = Object.fr
 	style_avoid: true,
 	style_sentence_length: true,
 	hard_wrapped_paragraph: true,
+	cited_concept_missing: true,
 	// Trust and provenance: who verified what, and what the stamps say.
 	require_verified_unmet: false,
 	verified_before_change: false,

@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import type { BundleEntry, BundleSet, ProfileHeld } from "@okfit/engine";
 import { Effect, Logger, Option } from "effect";
@@ -5,7 +7,7 @@ import { readOnlyReason } from "../../src/features/refusals.js";
 import type { SessionHandle, SessionRegistryShape, SetResolution } from "../../src/session/registry.js";
 import { makeSessionRegistry } from "../../src/session/registry.js";
 import { testPlatform } from "../utils/platform.js";
-import { entryAt, presentEntry, setOf } from "../utils/sets.js";
+import { copyMountedSet, entryAt, presentEntry, setOf } from "../utils/sets.js";
 
 const platform = testPlatform();
 
@@ -596,34 +598,30 @@ describe("SessionRegistry over a bundle set", () => {
 		);
 	}
 
-	it.effect(
-		"the reference context is read from any folder of the root that resolved, not only the one that installed it",
-		() =>
-			Effect.gen(function* () {
-				const phantom = { name: "phantom", repo: "acme/phantom", path: "", local: Option.none(), missing: false };
-				const own = entryAt("/p/okf", { references: new Map([["phantom", phantom]]) });
-				const set = resolved(setOf([own], "okf"));
-				const answers = new Map<string, SetResolution>([
-					["/p", set],
-					["/p/okf", set],
-				]);
-				const { registry } = yield* makeRegistry(answers);
-				yield* registry.setFolders(["/p/okf", "/p"]);
-				// The inner folder comes first, so it decides; the outer one then joins the same root.
-				yield* registry.warm("/p/okf");
-				yield* registry.warm("/p");
-				const handle = Option.getOrThrow(yield* registry.sessionFor("/p/okf/a.md"));
-				assert.strictEqual(handle.folder, "/p/okf");
-				const before = yield* registry.referenceContext(handle);
-				assert.isTrue(Option.isSome(before), "control: the folder that decides gives the context");
-
-				// The deciding folder stops resolving; the outer one still serves the root.
-				answers.set("/p/okf", { _tag: "Failed", message: "gone", configPath: Option.none(), range: Option.none() });
-				yield* registry.warm("/p/okf");
-				assert.strictEqual((yield* registry.sessions).length, 1, "control: the root is still served");
-				const after = yield* registry.referenceContext(handle);
-				assert.isTrue(Option.isSome(after));
-				assert.isTrue(Option.getOrThrow(after).references.has("phantom"));
-			}).pipe(Effect.scoped, Effect.provide(platform)),
+	it.effect("the reference context holds an unsaved buffer of a sibling bundle that was never validated", () =>
+		Effect.gen(function* () {
+			const { root } = yield* copyMountedSet();
+			const registry = yield* makeSessionRegistry({
+				delay: "10 millis",
+				maxWait: "10 seconds",
+				onRevalidate: () => Effect.void,
+				onDispose: () => Effect.void,
+			});
+			yield* registry.setFolders([root]);
+			yield* registry.warm(root);
+			const api = Option.getOrThrow(yield* registry.sessionFor(join(root, "mounts/notes/api/endpoints/orders.md")));
+			const file = join(root, "mounts/knowledge/infra/metrics/uptime.md");
+			const sibling = Option.getOrThrow(yield* registry.sessionFor(file));
+			const titles = Effect.map(registry.referenceContext(api), (context) =>
+				[...(Option.getOrThrow(context).loaded.get(sibling.bundleRoot)?.bundle.concepts.values() ?? [])].map(
+					(concept) => concept.frontmatter.title,
+				),
+			);
+			assert.include(yield* titles, "Uptime", "control: the file on disk");
+			const text = yield* Effect.promise(() => readFile(file, "utf8"));
+			yield* sibling.session.open(file, text.replace("title: Uptime", "title: Unsaved"));
+			assert.isTrue(Option.isNone(yield* sibling.session.bundle()), "control: the sibling was not validated");
+			assert.include(yield* titles, "Unsaved");
+		}).pipe(Effect.scoped, Effect.provide(platform)),
 	);
 });

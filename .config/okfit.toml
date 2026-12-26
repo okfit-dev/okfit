@@ -3,6 +3,8 @@
 [bundle]
 path = "okf"
 profile = "software-project"
+# The base checks of the profile's `plain` style. okfit's own rules for agent prose come later.
+style = "plain"
 
 [actors]
 agent = "okfit/claude-code"
@@ -20,6 +22,8 @@ shape_section_content = "warn"
 shape_section_unexpected = "warn"
 shape_section_duplicate = "warn"
 shape_lead_missing = "warn"
+# Only the phrase check runs for now. The sentence limit comes on folder by folder, as each one is shortened.
+style_sentence_length = "off"
 
 [lint.markdown]
 # markdownlint's rules, all of them: a finding fails `pnpm lint:md` and the commit that brings it.

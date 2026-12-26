@@ -32,7 +32,7 @@ src/
     anchor.ts             -- resolveProjectRoot, resolveBundleRoot (pure)
     issues.ts             -- describeConfigCause (internal): a ConfigValidationError reads `<key>: <reason>` (D8),
                               so ConfigMalformedError.message names the failing key; effect/SchemaIssue only
-    layer.ts              -- buildConfigLayer, provideConfig (the K-1 stat-before-layer)
+    layer.ts              -- buildConfigLayer, provideConfig (the K-1 stat-before-layer); machineConfigPaths, the user and system files
     overlay.ts            -- readLocalOverlay (internal): `ConfigFile.readAll([local, project])` over the kit's `MergeStrategy.overlay`
                               merges the raw tables and decodes the merged document once; returns the local file's own decoded
                               content (partial entries allowed): `ConfigMerge.contributionOf` over the sources' documents, whose
@@ -59,6 +59,8 @@ src/
                               `process`; the default is "not known", which holds all profile code), processOwnerOf (`@public`: the value a front end
                               provides, asking explicitly for the working directory's owner only when the platform has no uid), HostRestriction (`@public`: a host that holds all profile code, e.g. an editor in restricted mode, gives
                               a `reason()` read at each resolution), ownerOf / expectedOwner (`@internal`; the working directory's owner stands in only when `workingDirectory` was asked for)
+    services.ts            -- ConfigServices, configServicesLayer (`@public`): every service config resolution needs, on the live platform, under one
+                              profile-code gate; the three front ends run on it (`packages/plugin/__test__/frontEndServices.test.ts` holds them to it)
     workingRepository.ts   -- judgeWorkingRepository (`@internal`): whether the project's config files lie inside the git repository that holds the
                               working directory (root = the nearest `.git` entry found by `Walker.ascendToMarker`, never by running git), or in the
                               working directory itself when none does, and whether that `.git` (or the directory) and each config file are owned by the current user; real paths; fails closed. `resolveProjectConfigFrom` takes
@@ -119,7 +121,7 @@ src/
                                 store.ts (the grants file `<data dir>/profile-grants.json`: `readGrants` (never fails; an untrusted file is `Unusable`),
                                 `recordGrant`/`removeGrant`/`pruneGrants`/`removeAllGrants` (`@internal`, for the CLI alone: see below) under the kit's `AtomicFile.withLock` (a stale lock is taken over; the front end provides `CheckoutLockProcess`), `mergeGrant` (a pinned grant merges by manifest path with the root's earlier one; a mode or owner change replaces it whole), `GrantStoreError`, the strict schema and bounds),
                                 reference.ts (`ProfileGrants` and `GrantOverride` Context.References: the default grants nothing, a front end provides
-                                `profileGrantsLayer` and the override it parses from `OKFIT_TRUSTED_ROOTS` with `parseTrustedRoots`; `lookupGrant`, `grantsNothing`,
+                                both through trustLayer.ts's `profileCodeTrust`, the one place `ProcessOwner`, `OKFIT_TRUSTED_ROOTS` (`parseTrustedRoots`) and `profileGrantsLayer` are put together; `lookupGrant`, `grantsNothing`,
                                 `profileGrantsPath`), held.ts (`HeldReason`, `ProfileHeld`, `changedHold`, the hold texts and remedies, `ProfileGrantView`, `standingOf`),
                                 judge.ts (`judgeCover`/`pinKeyOf`: a pinned grant covers a profile only at the digest it recorded), trust.ts (`planTrust`,
                                 `applyTrust`, `TrustError`: what `okfit trust` plans over a resolution under no grants, and records; the plan's ownership check covers the same files the later run's does (`judgedConfigFiles`, each bundle's own `okfit.toml`, the profile files), and `applyTrust` judges the repository again under the written grant and takes the grant back, refusing, when the code would still be held). The grant decides inside
@@ -203,10 +205,11 @@ src/
                                 (both take a last `EngineExtra { checks? }` that replaces `BUILTIN_CHECKS`; only tests pass it), EngineShape (internal: Engine plus `snapshot`
                                 and a `dispatch` that answers `recomputed`): events in, two lanes (the edit lane and the step
                                 queue, one apply turn for both), queries from committed state. Both capture the building fiber's
-                                services without its `Tracer.ParentSpan` (`capturedServices`), so a step's spans sit under the
+                                services without its `Tracer.ParentSpan` and `CurrentStackFrame` (`capturedServices`), so a step's spans sit under the
                                 `Engine.dispatch` that asked for it, whatever span the engine was built in
     events.ts               -- EngineEvent, EngineChange, FolderInput (internal member `given: GivenFolder`), FolderState, FailureSite, FailurePhase, FolderError,
                                 BundleOutcome, EngineBundle, EngineOutcome (public); EventOutcome (internal: adds `recomputed`), BundleInputs (internal: what a bundle's folder entry gives its step)
+    projectFolder.ts        -- projectFolder: the FolderInput of a directory, the one place it is built; every front end and given.ts use it
     given.ts                -- givenFolder, singleBundleFolder (internal): a folder whose set the caller holds; the engine reads no config for it
     failureSite.ts          -- namedPath (internal: the one place that knows where each member of `FolderError` keeps its path),
                                 describeFolderError (public: a folder's error as text, a failed read led by its phase)
@@ -226,7 +229,7 @@ src/
                                 source families the step commits; all compared structurally, so a prose keystroke moves none of them
     setStep.ts              -- makeSetSteps: the set step (once per folder per event; loads the bundles to validate and those
                                 their references point into),
-                                reference contexts, refused checkouts, setRun
+                                reference contexts (and `Engine.referenceContext`, the query a front end follows one with), refused checkouts, setRun
     documents.ts            -- makeDocuments, makeDocumentReads (internal): each bundle's walk and each Markdown file's text are
                                 sources (`walk[root]`, `text[root\0file]`), each parse is a fact (`parsed`, which also reads
                                 `rootFallback[root]`, the root index's declared version), the bundle a step validates is the
@@ -295,7 +298,7 @@ src/
                                 runner sweeps the ones no result is made from, of those made or left by a pair since the last sweep; `Runner.stats().held.fileFacts` counts them),
                                 registry.ts (BUILTIN_CHECKS: the two load-time checks (`load-walk`, `load-document`), then core's checks in `LINT_CODE_ORDER` (`broken-links`, the
                                 per-document lints, the bundle-level ones: `config-unknown-key`, `config-okf-version-stale`, `override-unmatched`, `scaffold-invalid` (reads `Facts.Scaffolds`), both halves of `actor-email`,
-                                `missing-index`, `path-hidden-character`; last `stale`, `shape`, `shape-words`, `style-avoid`, `style-sentence-length`, `hard-wrapped-paragraph` and `suppressions`, whose codes the runner gives) and profiles' two `generated-at-drift` checks, `Provenance.bodyCheck` and `Provenance.gitCheck`, then profiles' `Trust.check` (`verified-drift`), then engineChecks.ts's four (see below), last core's `markdown`; a root's checks are these plus its loaded profile's `checks` (`profileChecksOf`; software-project's `publications`), validated when first seen (an id in both lists is a defect), pruned and released with the root's other results when the profile changes;
+                                `missing-index`, `path-hidden-character`; last `stale`, `shape`, `shape-words`, `style-avoid`, `style-sentence-length`, `hard-wrapped-paragraph`, `cited-concept-missing` and `suppressions`, whose codes the runner gives) and profiles' two `generated-at-drift` checks, `Provenance.bodyCheck` and `Provenance.gitCheck`, then profiles' `Trust.check` (`verified-drift`), then engineChecks.ts's four (see below), last core's `markdown`; a root's checks are these plus its loaded profile's `checks` (`profileChecksOf`; software-project's `publications`), validated when first seen (an id in both lists is a defect), pruned and released with the root's other results when the profile changes;
                                 PRODUCER_ORDER: core's LINT_CODE_ORDER then `generated-at-drift`, the order of a file's findings in a report;
                                 rankOf(code, checkId): the load-time codes all rank -1, ahead of every producer, so a file's load findings lead
                                 it in the load's order; core's codes (and `generated-at-drift`) rank by code; the trailing checks (`verified-drift`,
@@ -626,8 +629,8 @@ Tests live in `__test__/`, never in `src/`; see `__test__/CLAUDE.md`.
   install time, not at a lint pass that can catch it.
 - **The XDG namespace literal exists exactly once.** `OKFIT_APP_NAMESPACE`
   in `platform.ts` is the only place the `"okfit"` application namespace is
-  spelled out; both `@okfit/cli` and `@okfit/mcp` provide `OkfitPlatform`
-  wholesale rather than rebuilding an `AppDirs.layer` call of their own, so
+  spelled out; every front end provides `OkfitPlatform`
+  wholesale (through `configServicesLayer`) rather than rebuilding an `AppDirs.layer` call of their own, so
   the two front ends resolve the same user config directory structurally,
   not by two copies agreeing.
 - Tests live in `__test__/`, never in `src/`.

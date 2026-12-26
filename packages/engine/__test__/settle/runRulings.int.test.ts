@@ -5,7 +5,16 @@
 // settleCheckouts, the review's rulings: which causes persist as a mark and which are re-read every run, when a mark
 // clears, how a move blocked by another entry is reported, `drop`, typed refusals with their exact reasons, and the
 // Failed.message contract (diagnostic text that may hold what the remote wrote, never in a safe field).
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+	chmodSync,
+	existsSync,
+	mkdirSync,
+	readFileSync,
+	readdirSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { assert, layer } from "@effect/vitest";
 import { GitFixture } from "@effected/git/testing";
@@ -677,7 +686,7 @@ layer(submitPlatform)("settleCheckouts: rulings", (it) => {
 
 	// R2-2.
 	it.effect(
-		"a second drop of the same topic and pull request keeps the first patch: both on disk, each re-applying",
+		"a second drop of the same change reuses the first patch; one the user has changed since is kept, a new one beside it",
 		() => {
 			const github = fakeGitHub();
 			return Effect.gen(function* () {
@@ -696,9 +705,23 @@ layer(submitPlatform)("settleCheckouts: rulings", (it) => {
 				assert.deepStrictEqual(second, {
 					_tag: "Dropped",
 					topic: "fix-a",
+					patch: Option.some("okfit-settle/fix-a-1.patch"),
+				});
+				const dir = join(world.checkout, ".git", "okfit-settle");
+				assert.deepStrictEqual(readdirSync(dir), ["fix-a-1.patch"]);
+				assert.deepStrictEqual(readFileSync(join(dir, "fix-a-1.patch")), kept);
+				// The user's note before the first patch: the same change is saved beside it, and the note stays.
+				const noted = `A note.\n${kept.toString("utf8")}`;
+				writeFileSync(join(dir, "fix-a-1.patch"), noted);
+				yield* writeRecord(world, [entry]);
+				const third = onlyOutcome(yield* settleIn(world, github, "foreground", { names: ["kb"], drop: ["fix-a"] }));
+				assert.deepStrictEqual(third, {
+					_tag: "Dropped",
+					topic: "fix-a",
 					patch: Option.some("okfit-settle/fix-a-1-2.patch"),
 				});
-				assert.deepStrictEqual(readFileSync(join(world.checkout, ".git", "okfit-settle", "fix-a-1.patch")), kept);
+				assert.strictEqual(readFileSync(join(dir, "fix-a-1.patch"), "utf8"), noted);
+				assert.deepStrictEqual(readFileSync(join(dir, "fix-a-1-2.patch")), kept);
 				for (const name of ["fix-a-1.patch", "fix-a-1-2.patch"]) {
 					yield* GitFixture.git(world.checkout, [
 						"apply",
@@ -711,7 +734,7 @@ layer(submitPlatform)("settleCheckouts: rulings", (it) => {
 	);
 
 	it.effect(
-		"a second withdraw of the same topic and pull request keeps the first patch: both on disk, each re-applying",
+		"a second withdraw of the same change reuses the first patch; one the user has changed since is kept, a new one beside it",
 		() => {
 			const github = fakeGitHub();
 			return Effect.gen(function* () {
@@ -732,9 +755,24 @@ layer(submitPlatform)("settleCheckouts: rulings", (it) => {
 					_tag: "Withdrawn",
 					topic: "fix-a",
 					pr: 1,
+					patch: "okfit-settle/fix-a-1.patch",
+				});
+				const dir = join(world.checkout, ".git", "okfit-settle");
+				assert.deepStrictEqual(readdirSync(dir), ["fix-a-1.patch"]);
+				assert.deepStrictEqual(readFileSync(join(dir, "fix-a-1.patch")), kept);
+				// The user's note before the first patch: the same change is saved beside it, and the note stays.
+				const noted = `A note.\n${kept.toString("utf8")}`;
+				writeFileSync(join(dir, "fix-a-1.patch"), noted);
+				yield* writeRecord(world, [entry]);
+				const third = onlyOutcome(yield* settleIn(world, github, "foreground"));
+				assert.deepStrictEqual(third, {
+					_tag: "Withdrawn",
+					topic: "fix-a",
+					pr: 1,
 					patch: "okfit-settle/fix-a-1-2.patch",
 				});
-				assert.deepStrictEqual(readFileSync(join(world.checkout, ".git", "okfit-settle", "fix-a-1.patch")), kept);
+				assert.strictEqual(readFileSync(join(dir, "fix-a-1.patch"), "utf8"), noted);
+				assert.deepStrictEqual(readFileSync(join(dir, "fix-a-1-2.patch")), kept);
 				for (const name of ["fix-a-1.patch", "fix-a-1-2.patch"]) {
 					yield* GitFixture.git(world.checkout, [
 						"apply",

@@ -2,7 +2,7 @@ import { CliExit } from "@effected/cli-kit";
 import { Git } from "@effected/git";
 import { CurrentDistribution } from "@effected/kit";
 import { OKF_SPEC_VERSION } from "@okfit/core";
-import type { BundleEntry, FolderInput, JsonFixes, MigrationFixKind } from "@okfit/engine";
+import type { BundleEntry, JsonFixes, MigrationFixKind } from "@okfit/engine";
 import {
 	JsonEnvelope,
 	MigrationWriteError,
@@ -14,6 +14,7 @@ import {
 	makeEngine,
 	openDocuments,
 	planMigrationFixes,
+	projectFolder,
 	provideDocuments,
 	resolveFolderSet,
 	runEntries,
@@ -191,7 +192,6 @@ export const validateCommand = Command.make(
 	withFormat((input) =>
 		Effect.gen(function* () {
 			const cwd = process.cwd();
-			const discoveryCwd = Option.getOrElse(input.root, () => cwd);
 			const now = yield* Now;
 			const distribution = yield* CurrentDistribution;
 
@@ -201,11 +201,7 @@ export const validateCommand = Command.make(
 				// The engine resolves the project's folder and runs its bundles (the recipe the MCP server shares). The
 				// git-backed lints are the `full` tier's; `--skip-provenance` is the `edit` tier.
 				const tier = input.skipProvenance ? ("edit" as const) : ("full" as const);
-				const folder: FolderInput = {
-					folder: cwd,
-					resolve: { pathArg: input.root, explicitConfigPath: input.config, cwd, noLocal: input.noLocal },
-					discoveryCwd,
-				};
+				const folder = projectFolder(cwd, { root: input.root, config: input.config, noLocal: input.noLocal });
 				// One engine, one resolution of the folder: the set is read from the config on disk, before any document.
 				const engine = yield* makeEngine({});
 				const folderSet = yield* resolveFolderSet(engine, folder, { now, tier });

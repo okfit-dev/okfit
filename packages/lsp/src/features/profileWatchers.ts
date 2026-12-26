@@ -13,7 +13,7 @@ import type { SessionRegistryShape } from "../session/registry.js";
 const METHOD = "workspace/didChangeWatchedFiles";
 /** The one registration this server holds; it is replaced whole when the set of files changes. */
 const REGISTRATION_ID = "okfit-profile-files";
-/** The most profile files one registration watches: a profile is two files, and a window holds a handful of profiles. The extra files (the grants file) come on top of it. */
+/** The most profile files one registration watches: a profile is two files, and a window holds a handful of profiles. The extra files (the grants file, the user and system config files) come on top of it. */
 export const MAX_WATCHED_PROFILE_FILES = 256;
 /**
  * The most mount directories one registration watches, besides the files. Another repository can decide how many bundles a
@@ -68,7 +68,7 @@ export const makeProfileWatchers = (
 	transport: LspTransportShape,
 	registry: SessionRegistryShape,
 	supported: () => boolean,
-	/** Files watched besides the profiles': the user's profile-code grants file, whose change re-judges every profile. */
+	/** Files watched besides the profiles': the user's profile-code grants file and the user and system config files, whose change re-judges every profile. */
 	extraFiles: Effect.Effect<ReadonlyArray<string>> = Effect.succeed([]),
 	/** Directories watched besides the files, most wanted first (`registry.mountPaths`): the first {@link MAX_WATCHED_MOUNTS} of them. */
 	mounts: Effect.Effect<ReadonlyArray<string>> = Effect.succeed([]),

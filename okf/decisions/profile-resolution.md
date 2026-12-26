@@ -19,18 +19,20 @@ sources:
     title: The manifest, the module and the contract this resolution loads.
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T01:07:39Z
+  at: 2026-12-25T04:15:02Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: a928602b779f9480
+    body: c1d9340220703e43
   verified:
     by: human:spencer
-    at: 2026-12-23T07:54:14Z
-    content: e9570ce7623d7996
+    at: 2026-12-26T22:57:57Z
+    content: 56f39a2dc7546a66
 verified:
   - by: human:spencer
     at: 2026-12-23T07:54:14Z
+  - by: human:spencer
+    at: 2026-12-26T22:57:57Z
 ---
 
 # A profile resolves from a path or a package, inside the repository that names it
@@ -142,6 +144,7 @@ registration, relative patterns, resolved real paths inside the confinement root
 text from a manifest; none when the client does not support them, and then a profile is read again
 when its config file changes). The events for those files are gathered until they have been quiet for
 200 ms and then read once, because a tool that rebuilds a profile rewrites its files as a burst.
+A burst that never goes quiet is read two seconds after it began.
 
 ## Consequences
 

@@ -12,7 +12,7 @@ import { resolveBundleSet, rootWithin, selectBundles } from "../../src/config/se
 import { forDiagnostics } from "../../src/render/exit.js";
 import { collect } from "../../src/render/sort.js";
 import type { ReferenceContext } from "../../src/validate/references.js";
-import { resolveReference } from "../../src/validate/references.js";
+import { referenceValues, resolveReference } from "../../src/validate/references.js";
 
 import type { RunResult } from "../../src/validate/run.js";
 import { run } from "../../src/validate/run.js";
@@ -387,6 +387,33 @@ describe("resolveReference", () => {
 					);
 				}).pipe(Effect.provide(platform)),
 			),
+	);
+});
+
+describe("referenceValues", () => {
+	it.effect("over the concepts it is given: the ones the whole enumeration has for them, and no other is read", () =>
+		withDir("okfit-ref-", (dir) =>
+			Effect.gen(function* () {
+				const { bb } = yield* mount(dir, note('resource: "kit:decisions/x.md"\n', "[t](kit:glossary/term.md)\n"));
+				yield* writeTree(dir, { "bb/other.md": note('resource: "kit:notes.txt"\n') });
+				const bundle = yield* Bundle.load({ root: bb.root });
+				const [idea, other] = ["idea.md", "other.md"].map((file) =>
+					[...bundle.concepts.values()].find((concept) => concept.path === file),
+				);
+				assert.isDefined(idea);
+				assert.isDefined(other);
+				const whole = referenceValues(bundle, config);
+				assert.deepStrictEqual(
+					whole.map(({ value }) => value),
+					["kit:decisions/x.md", "kit:glossary/term.md", "kit:notes.txt"],
+				);
+				const one = referenceValues(bundle, config, idea === undefined ? [] : [idea]);
+				assert.deepStrictEqual(
+					one,
+					whole.filter(({ file }) => file === "idea.md"),
+				);
+			}).pipe(Effect.provide(platform)),
+		),
 	);
 });
 

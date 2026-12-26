@@ -27,13 +27,15 @@ x-okfit-integrity:
     body: 879b2782c0c5d89a
   verified:
     by: human:spencer
-    at: 2026-12-24T16:11:06Z
-    content: 550be1128af97a13
+    at: 2026-12-26T22:57:57Z
+    content: db3a856aba5b6068
 verified:
   - by: human:spencer
     at: 2026-12-23T07:54:14Z
   - by: human:spencer
     at: 2026-12-24T16:11:06Z
+  - by: human:spencer
+    at: 2026-12-26T22:57:57Z
 ---
 
 # Access is read or read-write, and okfit's own writers refuse a read-only bundle
