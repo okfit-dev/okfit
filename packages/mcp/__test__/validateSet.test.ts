@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import { assert, describe, it } from "@effect/vitest";
 import { Git } from "@effected/git";
@@ -270,16 +270,22 @@ describe("validate_bundle and the findings of the set itself", () => {
 						handleValidateBundle(root, { now: NOW, ...params }),
 						(result) => result as unknown as Structured,
 					).pipe(Effect.provide(layer));
-				/** The listings of the whole project (the private names) and of the local config file (whether it is tracked). */
-				const ofTheSet = () => [
-					...recorder.callsTo("untrackedFiles").filter(([cwd]) => cwd === root),
-					...recorder.callsTo("lsFiles").filter(([cwd]) => cwd === root || String(cwd).endsWith(".config")),
-				];
+				const real = realpathSync(root);
+				const at = (cwd: unknown) => realpathSync(String(cwd));
+				/**
+				 * What only the checks of the set ask: the project's untracked files (the private names) and the index entry of
+				 * the local config (whether it is tracked). The index of the project is left out: the bundle's own
+				 * untracked-resource check reads it too.
+				 */
+				const privateNames = () => recorder.callsTo("untrackedFiles").filter(([cwd]) => at(cwd) === real);
+				const localConfig = () => recorder.callsTo("lsFiles").filter(([cwd]) => at(cwd) === `${real}/.config`);
 				yield* report({});
-				assert.isAbove(ofTheSet().length, 0, "control: with no bundle named the set is asked about");
+				assert.isAbove(privateNames().length, 0, "control: with no bundle named the private names are asked about");
+				assert.isAbove(localConfig().length, 0, "control: with no bundle named the local config is asked about");
 				recorder.clear();
 				const named = yield* report({ bundle: "okf" });
-				assert.deepStrictEqual(ofTheSet(), []);
+				assert.deepStrictEqual(privateNames(), []);
+				assert.deepStrictEqual(localConfig(), []);
 				assert.include(
 					(named.diagnostics ?? []).map((d) => d.code),
 					"resource-untracked",
