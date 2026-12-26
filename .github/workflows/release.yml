@@ -1,0 +1,38 @@
+# Publishes a release, planned and reported by the Savvy Web bot. The bot dispatches this workflow on the default
+# branch with plan-id; savvy-web/silk fetches that plan, publishes the packed files and reports each package.
+#
+# npm's trusted publishers name this file and the npm environment: renaming either stops every publish. There is no npm
+# token.
+name: release
+# The bot finds its run by the plan id at the end of this name.
+run-name: ${{ inputs.title && format('{0} · {1}', inputs.title, inputs.plan-id) || inputs.plan-id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      plan-id:
+        description: Plan id assigned by the Savvy Web App
+        required: true
+        type: string
+      title:
+        description: What the run does, shown before the plan id in its name
+        type: string
+
+permissions:
+  contents: read
+
+# No concurrency: a newer run must not cancel a publish half way.
+jobs:
+  publish:
+    name: Silk publish
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    steps:
+      - uses: savvy-web/silk@dev
+        with:
+          plan-id: ${{ inputs.plan-id }}
+          api-url: https://staging-api.savvyweb.systems/v1/silk
