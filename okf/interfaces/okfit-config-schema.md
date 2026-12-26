@@ -57,13 +57,15 @@ verified:
     at: 2026-12-24T02:21:58Z
   - by: human:spencer
     at: 2026-12-24T16:11:06Z
+  - by: human:spencer
+    at: 2026-12-26T22:57:57Z
 x-okfit-integrity:
   generated:
     body: 861fc9e921e0c4ea
   verified:
     by: human:spencer
-    at: 2026-12-24T16:11:06Z
-    content: 3dcb1d46dd66847c
+    at: 2026-12-26T22:57:57Z
+    content: bf46abb85bb32e90
 ---
 
 # okfit config file schema

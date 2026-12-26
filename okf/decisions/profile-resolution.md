@@ -26,11 +26,13 @@ x-okfit-integrity:
     body: c1d9340220703e43
   verified:
     by: human:spencer
-    at: 2026-12-23T07:54:14Z
-    content: e9570ce7623d7996
+    at: 2026-12-26T22:57:57Z
+    content: 56f39a2dc7546a66
 verified:
   - by: human:spencer
     at: 2026-12-23T07:54:14Z
+  - by: human:spencer
+    at: 2026-12-26T22:57:57Z
 ---
 
 # A profile resolves from a path or a package, inside the repository that names it

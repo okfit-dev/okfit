@@ -1,5 +1,35 @@
 # Log
 
+## 2026-12-26
+
+* Updated A bundle's own config governs validation and the consumer's governs presence, location, access and context
+* Updated A check is declared in core as data with an Effect run, and the engine reruns it by what it read
+* Updated A missing mount is not mounted, never an error, and a set with no bundle of its own has no bundle to serve
+* Updated A profile is a manifest plus an optional module that gets okfit's runtime as an argument
+* Updated A profile resolves from a path or a package, inside the repository that names it
+* Updated AI Plugins
+* Updated Access is read or read-write, and okfit's own writers refuse a read-only bundle
+* Updated Agent plugin hooks contract
+* Updated CLI
+* Updated Engine
+* Updated MCP
+* Updated Markdown outside the bundles is linted only where the project's config asks
+* Updated Migration to a newer OKF version is a report on validate, with two safe fixes
+* Updated Profile code also needs a grant the user made on this machine, and an agent cannot make one
+* Updated Profile code runs only where the consumer's own config lets it, and false wins
+* Updated Repository resources are classified by where they resolve
+* Updated Telemetry export at the three entry points
+* Updated The MCP server is Effect-native and lists the stateless 2026-07-28 adapter first
+* Updated The MCP server serves the bundle set one bundle per call, chosen by a bundle input
+* Updated The MCP server writes through one tool per kind of change, and only changes okfit can work out by itself
+* Updated The software-project profile ships ten document shapes with their lints off
+* Updated Time is an explicit argument, never a Clock service
+* Updated okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale
+* Updated okfit bundles settle follows submitted pull requests until they land, repairing by lease-guarded rebuild or handing the conflict to the agent
+* Updated okfit bundles submit carries a checkout's edits to its knowledge repository by the flow it declares, one pull request in flight per checkout
+* Updated okfit config file schema
+* Updated okfit-mcp — MCP tool and resource contract
+
 ## 2026-12-25
 
 * Updated A fix travels on its diagnostic, and one planner and one writer apply it

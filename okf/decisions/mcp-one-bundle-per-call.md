@@ -24,8 +24,8 @@ x-okfit-integrity:
     body: 0a86b63c7366d337
   verified:
     by: human:spencer
-    at: 2026-12-23T07:54:14Z
-    content: bb84dc0253e02b5d
+    at: 2026-12-26T22:57:57Z
+    content: 56e5c7f7c2803897
 verified:
   - by: human:spencer
     at: 2026-12-04T20:26:35Z
@@ -35,6 +35,8 @@ verified:
     at: 2026-12-05T23:43:53Z
   - by: human:spencer
     at: 2026-12-23T07:54:14Z
+  - by: human:spencer
+    at: 2026-12-26T22:57:57Z
 ---
 
 # The MCP server serves the bundle set one bundle per call, chosen by a bundle input

@@ -27,8 +27,8 @@ x-okfit-integrity:
     body: 6f984b7bc2d41ddb
   verified:
     by: human:spencer
-    at: 2026-12-05T23:44:28Z
-    content: defab506875916d8
+    at: 2026-12-26T22:57:57Z
+    content: daec88b1139ef0f6
 verified:
   - by: human:spencer
     at: 2026-11-30T20:02:40Z
@@ -36,6 +36,8 @@ verified:
     at: 2026-12-04T20:26:31Z
   - by: human:spencer
     at: 2026-12-05T23:44:28Z
+  - by: human:spencer
+    at: 2026-12-26T22:57:57Z
 ---
 
 # A missing mount is not mounted, never an error, and a set with no bundle of its own has no bundle to serve
