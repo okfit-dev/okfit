@@ -6,7 +6,7 @@
 
 import { delimiter, isAbsolute } from "node:path";
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
-import { CliAudience, CliRuntime } from "@effected/cli-kit";
+import { CliAudience, CliLogger, CliRuntime } from "@effected/cli-kit";
 import type { Distribution } from "@effected/kit";
 import {
 	Now,
@@ -119,6 +119,9 @@ export const main = (options: MainOptions = {}): void => {
 			// that carries no code of its own.
 			exitCode: 3,
 			render: renderFailure,
+			// The kit's logger with an entry's cause left out. The engine logs a failed check's cause as it was raised, for a
+			// trace; its finding gives the same reason with credentials and the path of the bundle taken out.
+			logger: CliLogger.layer({ cause: false }),
 			// A usage error's help goes to stderr beside the parse errors, so
 			// stdout stays clean for the plugin hooks that parse it as JSON. An
 			// explicit `--help` and a bare group invocation stay on stdout.

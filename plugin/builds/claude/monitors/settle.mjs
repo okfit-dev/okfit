@@ -3,13 +3,25 @@ import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawn } from "node:child_process";
 import process$1 from "node:process";
-// ../node_modules/.pnpm/@effected+commands@0.30.1_effect@4.2.2/node_modules/@effected/commands/node-bounded.js
+// ../node_modules/.pnpm/@effected+commands@0.31.0_effect@4.2.2/node_modules/@effected/commands/node-bounded.js
 const MAX_TIMER_MS = 0x7fffffff;
 const DEFAULT_GRACE_MS = 1e3;
 const DEFAULT_MAX_OUTPUT_BYTES = 1e6;
 const globalTimer = (callback, ms) => {
 	const timer = setTimeout(callback, ms);
 	return () => clearTimeout(timer);
+};
+const withoutArguments = (error) => {
+	if (!(error instanceof Error)) return error;
+	Reflect.deleteProperty(error, "spawnargs");
+	if (error.code === "ERR_INVALID_ARG_VALUE") {
+		const said = error.message;
+		const message = said.replace(/ Received [\s\S]*$/, "");
+		const stack = error.stack?.replace(said, () => message);
+		error.message = message;
+		if (stack !== void 0) error.stack = stack;
+	}
+	return error;
 };
 const spawnFailed = (error) => {
 	const failure = error instanceof Error ? error : new Error(String(error));
@@ -99,7 +111,7 @@ const runBounded$1 = (command, args, options) => new Promise((resolve) => {
 			...options.env === void 0 ? {} : { env: options.env }
 		});
 	} catch (error) {
-		return resolve(spawnFailed(error));
+		return resolve(spawnFailed(withoutArguments(error)));
 	}
 	const send = (signal) => {
 		const pid = child.pid;
@@ -203,7 +215,7 @@ const runBounded$1 = (command, args, options) => new Promise((resolve) => {
 	child.stdout?.on("data", stdout.push);
 	child.stderr?.on("data", stderr.push);
 	child.on("error", (error) => {
-		if (child.pid === void 0) finish(spawnFailed(error));
+		if (child.pid === void 0) finish(spawnFailed(withoutArguments(error)));
 	});
 	child.on("exit", (code, signal) => {
 		ended = {

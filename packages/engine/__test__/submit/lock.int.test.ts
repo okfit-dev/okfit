@@ -121,6 +121,33 @@ describe("withCheckoutLock", () => {
 			),
 	);
 
+	it.effect("a live holder keeps the lock past 15 minutes, and releases it after", () =>
+		withDir("okfit-lock-", (dir) =>
+			provide(
+				Effect.gen(function* () {
+					yield* TestClock.setTime(1_000_000);
+					const heldSince = Effect.promise(
+						async () => (JSON.parse(await readFile(join(dir, LOCK), "utf8")) as { at: number }).at,
+					);
+					const second = yield* withCheckoutLock(
+						dir,
+						Effect.gen(function* () {
+							for (let minutes = 5; minutes <= 20; minutes += 5) {
+								yield* TestClock.adjust("5 minutes");
+								// The refresh writes a real file, so it is waited for in real time; a lock never refreshed ends the wait.
+								for (let i = 0; i < 100 && (yield* heldSince) < 1_000_000 + minutes * 60_000; i += 1)
+									yield* Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 5)));
+							}
+							return yield* withCheckoutLock(dir, Effect.void).pipe(Effect.result);
+						}),
+					).pipe(running(true));
+					assert.strictEqual(second._tag === "Failure" ? tagOf(second.failure) : "taken over", "CheckoutBusy");
+					assert.isFalse(yield* exists(join(dir, LOCK)));
+				}),
+			),
+		),
+	);
+
 	it.effect("takes over a lock dated more than 60 seconds ahead of now; one within 60 seconds is live", () =>
 		withDir("okfit-lock-", (dir) =>
 			provide(

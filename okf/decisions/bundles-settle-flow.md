@@ -49,15 +49,15 @@ sources:
     title: The five calls this Decision records, and the reason for background signing.
 generated:
   by: okfit/claude-code
-  at: 2026-12-25T04:49:17Z
+  at: 2026-12-27T06:47:27Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: b263393f2e020b7f
+    body: 6f57ed2f42d69d88
   verified:
     by: human:spencer
-    at: 2026-12-26T22:57:57Z
-    content: 51341b9da8e61079
+    at: 2026-12-27T06:47:27Z
+    content: 7f7cf3021d86a749
 verified:
   - by: human:spencer
     at: 2026-12-03T23:14:39Z
@@ -71,6 +71,8 @@ verified:
     at: 2026-12-24T02:21:58Z
   - by: human:spencer
     at: 2026-12-26T22:57:57Z
+  - by: human:spencer
+    at: 2026-12-27T06:47:27Z
 ---
 
 # okfit bundles settle follows each submitted pull request until it lands, repairing it by a lease-guarded rebuild and handing real conflicts to the agent
@@ -514,7 +516,7 @@ flow.
 - What an update compares is only what okfit pushed. A fix that was never pushed and is discarded is not noticed, and neither is one a stopped move of an older okfit left in its backup, when the user has edited the same lines again. The backup is still named.
 - An edit on the same lines counts as a resolution. When a file is taken back to the followed branch's version and those same lines are then edited, the update goes out without the pull request's text there, and nothing is asked. The same goes for a file whose change clashes and that holds only a part of it. A file that is exactly an earlier version of the change is the exception, unless git no longer has that commit or more than 20 updates came after it.
 - An edit the user takes out on purpose after a stop, with `git restore` for one, comes back at the next foreground settle, which lists it in `put_back`. Okfit cannot tell it from one the stopped move took out. Take it out again after that settle.
-- The checkout's lock has no heartbeat. A run that takes longer than 15 minutes can lose it to another while it still works.
+- A run writes the time into the checkout's lock every 5 minutes, so it keeps the lock however long it takes. A lock not written for 15 minutes can be taken over: a machine that slept that long in the middle of a run can lose it to another run.
 - A git command that was killed can leave `.git/index.lock` behind. Okfit does not remove it, and every move fails with git's own message until the user does.
 - When the commit okfit pushed is neither in the checkout nor on the remote, nothing tells what the change was. An update, a `--restore` and a withdraw then change nothing and fail with `pushed-commit-gone`. The message gives the way out, which is the user's to choose: `--drop` the entry, which can save no patch then, and submit what the checkout holds as a new change. While the remote is only out of reach, the failed fetch is reported and nothing is forgotten.
 - An edit made after a stopped move, right beside a line the followed branch changed, can come back with conflict markers although neither side is wrong.

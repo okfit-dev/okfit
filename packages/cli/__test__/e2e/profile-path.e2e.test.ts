@@ -103,6 +103,35 @@ describe("a profile named by path, through the built bin", () => {
 		}).pipe(Effect.provide(NodeServices.layer)),
 	);
 
+	it.effect("a check that fails gives its reason once, cleaned, in the finding and never raw on stderr", () =>
+		Effect.gen(function* () {
+			const sandbox = yield* Effect.promise(() => makeSandbox());
+			yield* Effect.promise(async () => {
+				await seed(sandbox.cwd);
+				await copyRecipes(sandbox.cwd);
+				const checks = await readFile(join(RECIPES, "checks.js"), "utf8");
+				const failing = checks.replace(
+					"api.Effect.succeed(",
+					`api.Effect.fail(new Error("no answer from https://someone:hunter2@example.com for ${sandbox.cwd}/okf")) ?? api.Effect.succeed(`,
+				);
+				assert.notStrictEqual(failing, checks);
+				await write(join(sandbox.cwd, "prof", "checks.js"), failing);
+			});
+			const result = yield* runOkfit(["validate", "--format", "json", "--skip-provenance"], sandbox);
+			const report = JSON.parse(result.stdout) as { diagnostics: ReadonlyArray<{ message: string }> };
+			const failed = report.diagnostics.filter(({ message }) => message.startsWith('check "recipes/photos" failed'));
+			assert.isAbove(failed.length, 0);
+			for (const { message } of failed) assert.include(message, "no answer from");
+			assert.include(result.stderr, 'check "recipes/photos" failed');
+			// The logged cause is the error as it was raised: only the finding's text is cleaned.
+			for (const text of [...failed.map(({ message }) => message), result.stderr]) {
+				assert.notInclude(text, "hunter2");
+				assert.notInclude(text, sandbox.cwd);
+			}
+			assert.notInclude(result.stderr, "no answer from");
+		}).pipe(Effect.provide(NodeServices.layer)),
+	);
+
 	it.effect("a module that throws on import is one cleaned finding on the config file", () =>
 		Effect.gen(function* () {
 			const sandbox = yield* Effect.promise(() => makeSandbox());
