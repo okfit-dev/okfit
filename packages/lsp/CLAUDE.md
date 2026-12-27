@@ -615,8 +615,8 @@ implementations. `INITIALIZE_RESULT.capabilities.experimental` advertises
   mounted one, state) differ from the folder's last. Compared and stored in one
   `Ref.modify`, so once per change; never for a first resolution. The watched-files
   handler re-resolves the folders `registry.moved(paths)` names (a checkout or
-  bundle that came or went), and `registry.mountPaths` are the directories the
-  client is asked to watch, there or not, with those above them inside the project
+  bundle that came or went, or an in-flight record in `set.unsettled.records` that changed), and
+  `registry.mountPaths` are those records and the directories the client is asked to watch, there or not, with those above them inside the project
   (`__test__/features/setChanged.test.ts`): at most `MAX_WATCHED_MOUNTS`, what a
   project's config names first, then the checkouts' own in turns.
 

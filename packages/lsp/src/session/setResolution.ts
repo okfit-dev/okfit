@@ -53,6 +53,10 @@ export const placesOf = (
 				...resolution.set.bundles.map(({ root, state }) => ({ path: root, state })),
 			];
 
+/** The in-flight records a resolution's `checkout-unsettled` findings were read from, there or not. */
+export const recordsOf = (resolution: SetResolution): ReadonlyArray<string> =>
+	resolution._tag === "Failed" ? [] : (resolution.set.unsettled?.records ?? []);
+
 /** The directories from below `base` down to `directory`, itself included; `directory` alone when it is not under `base`. */
 const downTo = (path: Path.Path, base: string, directory: string): ReadonlyArray<string> => {
 	const chain = [directory];
