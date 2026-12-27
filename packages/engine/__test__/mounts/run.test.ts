@@ -1544,7 +1544,8 @@ describe("the bundles envelope", () => {
       "declared_in": "project",
       "state": "unmanaged-directory",
       "reason": "unmanaged",
-      "bundles": []
+      "bundles": [],
+      "no_bundles": "it holds no okfit config (looked for .okfit.toml, okfit.toml and .config/okfit.toml)"
     },
     {
       "name": "outer",
@@ -1565,7 +1566,8 @@ describe("the bundles envelope", () => {
         "dirty": false,
         "fetched": true
       },
-      "bundles": []
+      "bundles": [],
+      "no_bundles": "it holds no okfit config (looked for .okfit.toml, okfit.toml and .config/okfit.toml)"
     },
     {
       "name": "hostile",
@@ -1640,7 +1642,8 @@ describe("the bundles envelope", () => {
         ],
         "follow_problem": "origin/main has not been fetched"
       },
-      "bundles": []
+      "bundles": [],
+      "no_bundles": "it holds no okfit config (looked for .okfit.toml, okfit.toml and .config/okfit.toml)"
     },
     {
       "name": "broken",
@@ -1652,7 +1655,8 @@ describe("the bundles envelope", () => {
       "declared_in": "project",
       "state": "present",
       "error": "fatal: unable to access",
-      "bundles": []
+      "bundles": [],
+      "no_bundles": "it holds no okfit config (looked for .okfit.toml, okfit.toml and .config/okfit.toml)"
     }
   ],
   "config_error": "1 checkout(s) cannot be mounted as declared: hostile; fix the config (see the invalid rows above)",
