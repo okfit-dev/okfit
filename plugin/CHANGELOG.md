@@ -1,5 +1,17 @@
 # @okfit/ai-plugins
 
+## 0.21.1
+
+### Bug Fixes
+
+- The plugin asks for `@okfit/cli` 0.26.0 or newer. The `okf-finalize` skill runs `okfit lint --fix`, which 0.25.0 does not have, and a session on 0.25.0 was not told to update [#815][#815]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#815]: https://github.com/okfit-dev/okfit/pull/815
+
 ## 0.21.0
 
 ### Features
