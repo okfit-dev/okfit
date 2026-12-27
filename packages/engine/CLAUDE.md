@@ -533,7 +533,10 @@ src/
                                   with `links: "resolve"`: contained by real path,
                                   strict UTF-8; BOM and the file's first newline; a refused read is a `skip` answer from the refusal's
                                   own `linkLeads` and `changed` reason, symlinked, symlink-escape or changed-during-read), Newline, withNewline, toLf
-    run.ts                        -- SkipReason, SyncMode/Options/Result, runSync
+    run.ts                        -- SkipReason, SyncMode/Options/Result, runSync; `SyncOptions.concepts` narrows generated mode to the named concepts
+    stamp.ts                      -- stampConcepts (MCP `apply_generated_stamps`): generated mode over the named concepts, one file written at a time
+                                  through applySyncPlan; what is refused is a skip, a failed write is FixWriteError
+    skipText.ts                   -- syncSkipText: the sentence of each SkipReason, for the CLI and MCP; the caller says how to sync again
   submit/
     inflight.ts               -- InFlightRecord (`okfit-submit.json` in the checkout's git directory, version 2; reads version 1),
                                   InFlightEntry, InFlightFile, InFlightRecordError

@@ -11,7 +11,7 @@ import { Deferred, Effect, Exit, Fiber, Graph, Option } from "effect";
 import type { Digest } from "effect/crypto";
 import { describeConfigStates } from "../../src/checks/status.js";
 import { provideConfig } from "../../src/config/layer.js";
-import { mergeWithProfile, resolveProjectConfig } from "../../src/config/resolve.js";
+import { resolveProjectConfig } from "../../src/config/resolve.js";
 import type { BundleSet } from "../../src/config/set.js";
 import { resolveBundleSet } from "../../src/config/set.js";
 import type { EngineFolderServices } from "../../src/engine/Engine.js";
@@ -50,9 +50,7 @@ import {
 } from "../utils/folders.js";
 import { heldNodes } from "../utils/folderValidate.js";
 import { withDir } from "../utils/git.js";
-import { PlainPlatform } from "../utils/platform.js";
 import { manifestText, moduleText, overwrite, uniqueKey } from "../utils/profileReload.js";
-import { testProfiles } from "../utils/profiles.js";
 import { touching, writeTree } from "../utils/set.js";
 
 const names = (set: BundleSet) => set.bundles.map((entry) => entry.name).sort();
@@ -174,7 +172,7 @@ describe("the engine's folders", () => {
 				assert.isTrue(Option.isSome(rejection.location));
 				// A last good value is in force, so the rejection is served as the one diagnostic on the file.
 				const served = yield* engine.diagnosticsFor(file);
-				assert.deepStrictEqual(served, rejectionDiagnostics(Option.some(rejection)));
+				assert.deepStrictEqual(served, rejectionDiagnostics(Option.some(rejection), "error"));
 				assert.strictEqual(served[0]?.code, "config-invalid");
 			}),
 		).pipe(Effect.provide(foldersPlatform)),
@@ -396,7 +394,7 @@ describe("the engine's folders", () => {
 						resolvedOf(yield* engine.folder(dir));
 						const rejection = Option.getOrThrow((yield* sourceAt(engine, file))?.rejection ?? Option.none());
 						const served = yield* engine.diagnosticsFor(file);
-						assert.deepStrictEqual(served, rejectionDiagnostics(Option.some(rejection)));
+						assert.deepStrictEqual(served, rejectionDiagnostics(Option.some(rejection), "error"));
 						assert.strictEqual(served.length, 1);
 						assert.strictEqual(served[0]?.code, "config-invalid");
 						assert.strictEqual(served[0]?.severity, "error");
@@ -1091,24 +1089,69 @@ describe("the engine's folders and validation", () => {
 		).pipe(Effect.provide(foldersPlatform)),
 	);
 
-	it.effect("the default profile does not change the severity a mounted bundle's rejection is served at", () =>
-		Effect.gen(function* () {
-			// `rejectionDiagnostics` reads the severity from `OkfitConfig.DEFAULTS`; the set resolver reads it from
-			// `mergeWithProfile({ extensions: {} })`. They agree for every config key the default profile could move.
-			const resolver = yield* mergeWithProfile({ extensions: {} }).pipe(
-				Effect.provide(testProfiles),
-				Effect.provide(PlainPlatform),
-			);
-			for (const code of ["bundle-config-invalid", "config-misplaced-key"] as const) {
-				assert.strictEqual(
-					OkfitConfig.severityFor(resolver.config, code),
-					OkfitConfig.severityFor(OkfitConfig.DEFAULTS, code),
-				);
-			}
-			// Positive control: the profile does move a key, so the comparison could have failed.
-			assert.notStrictEqual(resolver.config.lint?.status_missing, OkfitConfig.DEFAULTS.lint?.status_missing);
-		}),
-	);
+	describe("the severity of a mounted bundle's rejected config", () => {
+		const KB = "kb/okfit.toml";
+		const TREE = { [KB]: OWN, "kb/index.md": "# Kb\n" };
+		const consumer = (level?: string) =>
+			`[bundles.kb]\npath = "../kb"\n${level === undefined ? "" : `\n[lint]\nbundle_config_invalid = "${level}"\n`}`;
+		/** The code and severity of everything served on the mounted bundle's config file. */
+		const servedOn = (engine: Effect.Success<ReturnType<typeof build>>, file: string) =>
+			Effect.map(engine.diagnosticsFor(file), (found) => found.map(({ code, severity }) => [code, severity]));
+
+		it.effect("is the one the consumer configures, and follows the consumer's config", () =>
+			withDir("okfit-folders-", (dir) =>
+				Effect.gen(function* () {
+					const file = join(dir, KB);
+					const project = join(dir, "a/okfit.toml");
+					yield* writeTree(dir, { ...TREE, "a/okfit.toml": consumer("off") });
+					const engine = yield* build();
+					yield* send(engine, [added(folderAt(join(dir, "a")))]);
+					yield* writeTree(dir, { [KB]: TYPO });
+					yield* send(engine, [changed(file)]);
+					// The rejection is on record; `off` only says that nothing is shown.
+					assert.isTrue(Option.isSome((yield* sourceAt(engine, file))?.rejection ?? Option.none()));
+					assert.deepStrictEqual(yield* servedOn(engine, file), []);
+
+					// The mounted file is not touched again: only the consumer's config moves.
+					for (const [level, severity] of [
+						["warn", "warning"],
+						["info", "info"],
+						[undefined, "error"],
+					] as const) {
+						yield* writeTree(dir, { "a/okfit.toml": consumer(level) });
+						yield* send(engine, [changed(project)]);
+						assert.deepStrictEqual(yield* servedOn(engine, file), [["bundle-config-invalid", severity]]);
+					}
+					yield* writeTree(dir, { "a/okfit.toml": consumer("off") });
+					yield* send(engine, [changed(project)]);
+					assert.deepStrictEqual(yield* servedOn(engine, file), []);
+				}),
+			).pipe(Effect.provide(foldersPlatform)),
+		);
+
+		it.effect("is the most severe of the folders that hold the file, off the lowest", () =>
+			withDir("okfit-folders-", (dir) =>
+				Effect.gen(function* () {
+					const file = join(dir, KB);
+					const [a, b] = [join(dir, "a"), join(dir, "b")];
+					yield* writeTree(dir, { ...TREE, "a/okfit.toml": consumer("off"), "b/okfit.toml": consumer("warn") });
+					const engine = yield* build();
+					yield* send(engine, [added(folderAt(a)), added(folderAt(b))]);
+					yield* writeTree(dir, { [KB]: TYPO });
+					yield* send(engine, [changed(file)]);
+					assert.deepStrictEqual(yield* servedOn(engine, file), [["bundle-config-invalid", "warning"]]);
+
+					yield* writeTree(dir, { "a/okfit.toml": consumer("error") });
+					yield* send(engine, [changed(join(a, "okfit.toml"))]);
+					assert.deepStrictEqual(yield* servedOn(engine, file), [["bundle-config-invalid", "error"]]);
+
+					// A folder that goes takes its say with it.
+					yield* send(engine, [{ _tag: "FolderRemoved", folder: a }]);
+					assert.deepStrictEqual(yield* servedOn(engine, file), [["bundle-config-invalid", "warning"]]);
+				}),
+			).pipe(Effect.provide(foldersPlatform)),
+		);
+	});
 });
 
 const KIT = "bundles/shared/kit/okfit.toml";

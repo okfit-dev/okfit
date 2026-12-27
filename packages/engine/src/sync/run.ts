@@ -81,6 +81,11 @@ export interface SyncOptions {
 	 */
 	readonly now?: DateTime.Utc;
 	/**
+	 * Generated mode considers only these concepts and derives no other one's date; every other id is absent from its
+	 * lists. The other modes and a `staged` run, which selects from the index, ignore it.
+	 */
+	readonly concepts?: ReadonlySet<ConceptId>;
+	/**
 	 * The bundle this writes into: a `read` one is refused ({@link BundleReadOnlyError}) before any file changes, a dry
 	 * run never. Its checkout decides the trust the plan's git reads run under.
 	 */
@@ -200,10 +205,10 @@ export const planSync: (
 		// The files this load saw: a file the plan writes that is not among them appeared after it.
 		const loadedFiles: ReadonlySet<string> = new Set(bundle.files);
 		const heldDirs = changedDirectories(bundle);
-		const changedSkips: ReadonlyArray<SyncSkip> = changedConceptIds(bundle).map((id) => ({
-			id,
-			reason: "changed-during-read" as const,
-		}));
+		const named: ReadonlySet<string> | undefined = options.concepts;
+		const changedSkips: ReadonlyArray<SyncSkip> = changedConceptIds(bundle)
+			.filter((id) => options.staged !== undefined || named === undefined || named.has(id))
+			.map((id) => ({ id, reason: "changed-during-read" as const }));
 
 		// Step 2 (#21): one Derivation.generatedAt per concept that still needs
 		// one, shared by the generated and log modes. A concept whose recorded
@@ -293,13 +298,16 @@ export const planSync: (
 			}).pipe(readsInRepository);
 		} else if (options.modes.has("generated") || options.modes.has("log")) {
 			const window = logWindow(bundle.logs.get(""), options.logSince);
+			scope = options.concepts;
 			for (const [id, concept] of bundle.concepts) {
 				const generated = concept.frontmatter.generated;
 				const digest = yield* Derivation.bodyDigest(concept.document.source);
 				const stampedAt = recordedBodyForSync(concept, renames) === digest ? generated?.at : undefined;
+				const logged = options.modes.has("log");
 				const wanted =
-					stampedAt === undefined ||
-					(options.modes.has("log") && wantsLogEntry(window, DateTime.formatIsoDate(stampedAt), Derive.title(concept)));
+					stampedAt === undefined
+						? logged || scope === undefined || scope.has(id)
+						: logged && wantsLogEntry(window, DateTime.formatIsoDate(stampedAt), Derive.title(concept));
 				if (!wanted) continue;
 				const derived = yield* Derivation.generatedAt({ file: `${bundle.root}/${concept.path}` });
 				walked.set(id, derived);

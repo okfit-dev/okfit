@@ -2,11 +2,11 @@
 
 The `okfit-mcp` bin: an MCP server over stdio, built on `@effected/mcp-kit`'s
 `McpStdio`/`McpToolkit` (themselves built on `effect/ai`'s
-`McpServer`), exposing ten tools (`list_bundles` and seven more read-only, plus `apply_migration_fixes` and `apply_lint_fixes`) over the
+`McpServer`), exposing eleven tools (`list_bundles` and seven more read-only, plus `apply_migration_fixes`, `apply_lint_fixes` and `apply_generated_stamps`) over the
 bundles of the project's bundle set, one bundle per call, and the own bundle's index and concepts
-as resources, with `okf://bundles` beside them. Two
+as resources, with `okf://bundles` beside them. Three
 tools write: `apply_migration_fixes` the two safe OKF 0.3 migration fixes, inside the
-bundle, and `apply_lint_fixes` the safe lint fixes, in a bundle or in the `[markdown] files`; never `generated.at`, `verified` or the config. Every other tool and
+bundle, `apply_lint_fixes` the safe lint fixes, in a bundle or in the `[markdown] files`, and `apply_generated_stamps` the `generated` stamps of the concepts named; never `verified` or the config. Every other tool and
 resource only reads — `validate_bundle` spawns read-only `git log`/`git show` for
 one lint, but a read is not a write (S-16). See [okfit's front ends build on
 @effected/{engine,cli,mcp} rather than hand-rolled
@@ -38,7 +38,7 @@ src/
                                    distribution (okf/decisions/comparable-version.md)
   server.ts                    -- ServerLayer: McpToolkit.layer + resource layers passed as
                                    McpStdio.layer's `registrations` (both @effected/mcp-kit)
-  toolkit.ts                   -- OkfitToolkit = Toolkit.make(...ten tools); ToolsLayer captures
+  toolkit.ts                   -- OkfitToolkit = Toolkit.make(...eleven tools); ToolsLayer captures
                                    ToolServices and the write tools' one Semaphore once at build
   errors.ts                    -- McpToolError = @effected/mcp-kit's ToolRefusal, plus
                                    @effected/kit's Remediation
@@ -54,6 +54,7 @@ src/
                                   are cleaned through `untrustedLine` too (the engine's `describeProfile` has cleaned the profile-written ones already)
     applyMigrationFixes.ts     -- plans and writes the two safe migration fixes
     applyLintFixes.ts          -- plans and writes the safe lint fixes of one bundle (`applyFixes`), or with `outside` of the `[markdown] files` (`fixRepository`); a read-only bundle is the refusal `BundleReadOnly`, as data
+    applyGeneratedStamps.ts    -- stamps the named concepts of one bundle through the engine's `stampConcepts` (sync's own plan and write); an unknown id, a read-only bundle and what sync skips are data
     listBundles.ts             -- list_bundles: the set's bundles as rows (a bundle that is not mounted or fails to load is a row)
     listConcepts.ts
     getConcept.ts
@@ -123,8 +124,8 @@ time, not a runtime environment read, the same distinction `@okfit/cli`'s
 boundary-test allowlist comment draws for its own copy of that pattern.
 This package has no boundary test of its own (no scanner, no
 `boundaries.test.ts` under `packages/mcp/__test__`), so this rule lives
-only in prose here and nothing enforces it. **Only `apply_migration_fixes`
-and `apply_lint_fixes` write**, each through the engine's own planner and its one confined writer: the
+only in prose here and nothing enforces it. **Only `apply_migration_fixes`,
+`apply_lint_fixes` and `apply_generated_stamps` write**, each through the engine's own planner and its one confined writer: the
 engine re-checks each file with `escapesBundle` just before its atomic write, which
 narrows the plan-to-write window to check-to-rename without closing it (upstream
 spencerbeggs/effected#1452). Every other tool and resource only reads the bundle
@@ -146,7 +147,7 @@ concept id contains, so each concept gets its own fixed URI.
 
 The list follows the bundle without a restart. The toolkit installs an `OwnBundleLoaded`
 observer for each call; `list_concepts`, `get_concept`, `concept_neighbors`, a
-single-bundle `stale_report`, `apply_migration_fixes`, `apply_lint_fixes` and `validate_bundle` (without
+single-bundle `stale_report`, `apply_migration_fixes`, `apply_lint_fixes`, `apply_generated_stamps` and `validate_bundle` (without
 `documents`) call it when they load the own bundle, and after the call answers the
 registry hands the bundle's concepts to the kit's `McpResourceSet.reconcile`, which makes the
 listed resources exactly those: an id it gained is added, an id it lost is dropped, and a
@@ -222,9 +223,9 @@ the agent branches on.
 
 `main.ts` runs under `McpGuard.run` with `exitBeforeConnect` for both
 `uncaughtException` and `unhandledRejection`: exit `1` until the server is
-serving, then log to stderr and keep serving (every tool reloads from disk per call and the one write tool writes each file
+serving, then log to stderr and keep serving (every tool reloads from disk per call and a write tool writes each file
 atomically, so there is nothing to corrupt, and a dead
-server deregisters all ten tools). `OKFIT_MCP_TEST_INJECT_CRASH=<load|connected|signal>:<kind>`
+server deregisters all eleven tools). `OKFIT_MCP_TEST_INJECT_CRASH=<load|connected|signal>:<kind>`
 feeds the guard's `injectCrash` (`signal` raises the crash on `SIGUSR2`, so a test picks the moment; POSIX only);
 only `__test__/e2e/crash-guards.e2e.test.ts` and `__test__/e2e/telemetry.e2e.test.ts` set it.
 

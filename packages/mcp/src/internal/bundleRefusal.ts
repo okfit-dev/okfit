@@ -1,10 +1,10 @@
 import type { Remediation } from "@effected/kit";
 import { UntrustedText } from "@effected/kit";
 import { ToolFailure, ToolOutcome, ToolRefusal } from "@effected/mcp-kit";
-import type { BundleChoice, BundleEntry } from "@okfit/engine";
+import type { BundleChoice, BundleEntry, BundleReadOnlyError } from "@okfit/engine";
 import { absenceOf } from "@okfit/engine";
 import { Option, Schema } from "effect";
-import { untrustedLine } from "./untrustedText.js";
+import { bundleText, untrustedLine } from "./untrustedText.js";
 
 const LIST_BUNDLES_HINT = (bundles: ReadonlyArray<string>) => ({
 	hint: `Pass bundle: one of ${bundles.join(", ")}; list_bundles describes each.`,
@@ -47,8 +47,27 @@ export const NoBundles = ToolOutcome.error("NoBundles", { bundles: Schema.Array(
 /** Two inputs of one call contradict each other; `inputs` names them. @internal */
 export const ConflictingInputs = ToolOutcome.error("ConflictingInputs", { inputs: Schema.Array(Schema.String) });
 
-/** The bundle is read-only and the call would write it: only `apply_lint_fixes` answers it. @internal */
+/** The bundle is read-only and the call would write it: `apply_lint_fixes` and `apply_generated_stamps` answer it. @internal */
 export const BundleReadOnly = ToolOutcome.error("BundleReadOnly", { bundle: Schema.String, ...ProjectRoot });
+
+/**
+ * {@link BundleReadOnly} for a write of `tool`: data, since the caller can still ask for the plan. `own` says whether the
+ * bundle is the project's own.
+ *
+ * @internal
+ */
+export const readOnlyRefusal = (
+	cause: BundleReadOnlyError,
+	at: { readonly tool: string; readonly own: boolean; readonly projectRoot: string },
+) =>
+	ToolOutcome.failure("BundleReadOnly", {
+		message: `${bundleText(cause.message, at.own).replace(/\.$/, "")}; no file was written`,
+		remediation: {
+			hint: `Call ${at.tool} with dry_run: true to see the plan. The change belongs in the repository that holds the bundle; only the user changes its access.`,
+		},
+		bundle: cause.bundle,
+		project_root: UntrustedText.verbatim(at.projectRoot),
+	});
 
 /**
  * The members of {@link BundleRefusal}, for a tool's `ToolOutcome.envelope(found, [..., ...BundleRefusalMembers])`.

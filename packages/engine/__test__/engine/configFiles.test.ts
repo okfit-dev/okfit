@@ -691,7 +691,7 @@ describe("a rejection as a diagnostic", () => {
 			const diagnostic = firstDiagnostic(cause);
 			assert.strictEqual(diagnostic.line, 1);
 
-			const bundle = rejectionDiagnostics(files.rejection(PATH));
+			const bundle = rejectionDiagnostics(files.rejection(PATH), "error");
 			assert.deepStrictEqual(bundle, [
 				{
 					source: "core.lint",
@@ -704,18 +704,18 @@ describe("a rejection as a diagnostic", () => {
 			]);
 			assert.isAbove(diagnostic.length, 0);
 
-			const project = rejectionDiagnostics(files.rejection("/repo/p.toml"));
+			const project = rejectionDiagnostics(files.rejection("/repo/p.toml"), "error");
 			assert.strictEqual(project[0]?.code, "config-invalid");
 			assert.strictEqual(project[0]?.severity, "error");
 			assert.strictEqual(project[0]?.file, "/repo/p.toml");
 			assert.strictEqual(project[0]?.source, "core.lint");
 
 			// No position from the parser: the same fallback range the session gives a range-less finding.
-			const local = rejectionDiagnostics(files.rejection("/repo/l.toml"));
+			const local = rejectionDiagnostics(files.rejection("/repo/l.toml"), "error");
 			assert.strictEqual(local[0]?.code, "config-invalid");
 			assert.deepStrictEqual(local[0]?.range, FILE_START);
 
-			assert.deepStrictEqual(rejectionDiagnostics(Option.none()), []);
+			assert.deepStrictEqual(rejectionDiagnostics(Option.none(), "error"), []);
 		}),
 	);
 
@@ -726,7 +726,7 @@ describe("a rejection as a diagnostic", () => {
 				const cause = yield* parseFailure(text);
 				const diagnostic = firstDiagnostic(cause);
 				files.reject("project", PATH, text, "bad toml", cause);
-				const [rendered] = rejectionDiagnostics(files.rejection(PATH));
+				const [rendered] = rejectionDiagnostics(files.rejection(PATH), "error");
 				const label = JSON.stringify(text);
 				// Non-vacuity: the parser reports a failure with a length, which the range must keep.
 				assert.isAbove(diagnostic.length, 0, label);

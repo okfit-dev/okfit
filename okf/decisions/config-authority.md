@@ -14,11 +14,11 @@ sources:
     title: The design questions this Decision answers.
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T11:23:23Z
+  at: 2026-12-27T15:08:00Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 6f72459e831dcbaf
+    body: 44c60c4f4137fc0a
   verified:
     by: human:spencer
     at: 2026-12-27T12:59:52Z
@@ -75,7 +75,7 @@ the split has to be one rule.
 - **Such a bundle is its repository's to fix.** The project that mounts it can neither [write it](bundle-access.md) nor change how it validates, so a run over every bundle counts its findings on one line and leaves them out of the exit code. Asking for the bundle, with `--bundle` or by a file in it, lists and counts them. A broken link from the project's own bundle into it is still the project's error, and so is a config of that repository that is broken or that leads out of it.
 - **A mounted bundle with a malformed config is one finding.** Its `okfit.toml`
   fails to decode (or is a link that leaves the checkout): the bundle's state is
-  `invalid`, it is listed, and one `bundle-config-invalid` finding (`error`)
+  `invalid`, it is listed, and one `bundle-config-invalid` finding (`error`, unless the project's `[lint]` sets `bundle_config_invalid`)
   names the file. A directory that is absent or empty, or holds files but has no
   `okfit.toml` and is named by no config of its checkout, is `not-mounted` and gives no finding (see [A missing mount is
   not mounted, never an error](missing-mounts.md)). The other bundles still

@@ -14,11 +14,11 @@ sources:
     title: The migration read is strict.
 generated:
   by: okfit/claude-code
-  at: 2026-11-29T06:10:17Z
+  at: 2026-12-27T15:14:29Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 1df718ebe407e13c
+    body: f7abfe5f2c0685bb
   verified:
     by: human:spencer
     at: 2026-12-23T07:54:14Z
@@ -47,7 +47,7 @@ valid UTF-8, a UTF-16 file included, fails with a `PlatformError` of reason
 reserved-file reads, `mv`, and the migration plan. The CLI renders it as one line,
 `error: <path> is not valid UTF-8, so it was not read as text and was not
 changed`, with exit `3` (see [Exit codes are a fixed six-value total
-order](cli-exit-codes.md)); the MCP write tool returns a failure text naming the
+order](cli-exit-codes.md)); an MCP write tool returns a failure text naming the
 file. Only an `InvalidData` failure from `AtomicFile.readText` is claimed, so
 another `InvalidData` is not mislabelled. A UTF-16 file never loads as a concept
 in the first place, so `verify` reports it as not found.

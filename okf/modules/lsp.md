@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T10:46:59Z
+  at: 2026-12-27T14:46:50Z
 x-okfit-integrity:
   generated:
-    body: a750ad278726ce1b
+    body: 1be747c0bf13ab0b
 ---
 
 # LSP
@@ -96,13 +96,12 @@ logged. The message of a failed read names the path and says which phase failed
 reports `revalidated` for a config change, and `dropped` only when a root stops
 being served. A known limit: when two workspace folders share one config file
 and an edit is usable by one folder and not the other, the folder that can use
-the new text serves from it while the file is still recorded as rejected. Another
-known limit: the rejection of a mounted bundle's own config file, one that was good
-before the edit, is shown at the default severity of `bundle-config-invalid`
-(`error`), not the severity the consumer's `[lint]` table sets, so a project with
-`bundle_config_invalid = "off"` still sees an editor error. A mounted bundle's
-config that never loaded is reported at the configured severity, as `okfit validate`
-reports it. The CLI and the MCP server fail on the same edit instead, because a run has no last
+the new text serves from it while the file is still recorded as rejected. A
+mounted bundle's rejected config is shown at the severity the project's `[lint]`
+table sets for `bundle_config_invalid`, and not at all when that is `"off"`. When
+several workspace folders mount the bundle, the most severe of their settings
+counts, so one project never hides a finding another asked to see. It follows a
+change of a folder's config. The CLI and the MCP server fail on the same edit instead, because a run has no last
 good config to fall back on. See [The language server keeps serving from the
 last good config](../decisions/lsp-keeps-last-good-config.md).
 

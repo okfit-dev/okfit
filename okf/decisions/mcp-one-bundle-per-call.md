@@ -7,7 +7,7 @@ tags:
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T17:44:39Z
+  at: 2026-12-27T15:14:29Z
 sources:
   - resource: ../../packages/mcp/src/internal/servedSet.ts
     title: The per-call seam that resolves the set, chooses one bundle and loads it.
@@ -21,7 +21,7 @@ sources:
     title: SERVER_INSTRUCTIONS, the text served to clients.
 x-okfit-integrity:
   generated:
-    body: 0a86b63c7366d337
+    body: c7cbb9c6110663fd
   verified:
     by: human:spencer
     at: 2026-12-26T22:57:57Z
@@ -93,7 +93,7 @@ absent keeps today's `isError` refusal with the `okfit init` hint, except for
 `describe_vocabulary`, which still answers. A config that cannot load stays an
 `isError` refusal.
 
-**`apply_migration_fixes` and `apply_lint_fixes` write any selected bundle that is not read-only.** A
+**`apply_migration_fixes`, `apply_lint_fixes` and `apply_generated_stamps` write any selected bundle that is not read-only.** A
 bundle with `access = "read"` is refused by the engine's own write guard (a dry run is allowed).
 The write stays confined to the selected bundle's root, and edits to a mounted bundle
 travel through `okfit bundles submit`.

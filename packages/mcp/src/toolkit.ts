@@ -9,6 +9,7 @@ import { Toolkit } from "effect/ai";
 import type { Digest } from "effect/crypto";
 import { ConceptRegistry } from "./internal/conceptRegistry.js";
 import { OwnBundleLoaded } from "./internal/servedSet.js";
+import { applyGeneratedStampsTool, handleApplyGeneratedStamps } from "./tools/applyGeneratedStamps.js";
 import { applyLintFixesTool, handleApplyLintFixes } from "./tools/applyLintFixes.js";
 import { applyMigrationFixesTool, handleApplyMigrationFixes } from "./tools/applyMigrationFixes.js";
 import { conceptNeighbors, handleConceptNeighbors } from "./tools/conceptNeighbors.js";
@@ -21,8 +22,9 @@ import { handleStaleReport, staleReport } from "./tools/staleReport.js";
 import { handleValidateBundle, validateBundle } from "./tools/validateBundle.js";
 
 /**
- * The ten tools: eight read-only (N-10), `apply_migration_fixes`, which
- * writes the two safe OKF migration fixes, and `apply_lint_fixes`, which writes the safe lint fixes. The order here is the tool set's
+ * The eleven tools: eight read-only (N-10), `apply_migration_fixes`, which
+ * writes the two safe OKF migration fixes, `apply_lint_fixes`, which writes the safe lint fixes, and
+ * `apply_generated_stamps`, which refreshes `generated` stamps. The order here is the tool set's
  * own order; `agents/okf-docs.md`'s `tools:` allowlist mirrors the read
  * tools.
  *
@@ -39,6 +41,7 @@ export const OkfitToolkit = Toolkit.make(
 	lintText,
 	applyMigrationFixesTool,
 	applyLintFixesTool,
+	applyGeneratedStampsTool,
 );
 
 /**
@@ -98,6 +101,7 @@ export const ToolsLayer = (projectRoot: string, distribution?: Distribution) =>
 				lint_text: (params) => provide(handleLintText(projectRoot, params)),
 				apply_migration_fixes: (params) => provide(handleApplyMigrationFixes(projectRoot, params, lock)),
 				apply_lint_fixes: (params) => provide(handleApplyLintFixes(projectRoot, params, lock)),
+				apply_generated_stamps: (params) => provide(handleApplyGeneratedStamps(projectRoot, params, lock)),
 			};
 		}),
 	);

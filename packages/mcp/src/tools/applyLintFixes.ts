@@ -1,8 +1,8 @@
 import type { Git } from "@effected/git";
 import { UntrustedText } from "@effected/kit";
-import { ToolFailure, ToolOutcome, ToolRefusal } from "@effected/mcp-kit";
+import { ToolFailure, ToolRefusal } from "@effected/mcp-kit";
 import type { AppDirs, Xdg } from "@effected/xdg";
-import type { BundleEntry, BundleReadOnlyError, BundleSet, Engine, ProfileResolver } from "@okfit/engine";
+import type { BundleEntry, BundleSet, Engine, ProfileResolver } from "@okfit/engine";
 import {
 	Targets,
 	applyFixes,
@@ -21,7 +21,7 @@ import { Tool } from "effect/ai";
 import type { Digest } from "effect/crypto";
 import { McpToolError } from "../errors.js";
 import { answeredRoots } from "../internal/answeredRoots.js";
-import { conflictingInputs, isBundleRefusal } from "../internal/bundleRefusal.js";
+import { conflictingInputs, isBundleRefusal, readOnlyRefusal } from "../internal/bundleRefusal.js";
 import { resolveNow } from "../internal/resolveNow.js";
 import { isOwnName, ownNameOf, resolveServedFolder, selectEntry } from "../internal/servedSet.js";
 import { bundleText, unattributedLine } from "../internal/untrustedText.js";
@@ -52,17 +52,6 @@ export const applyLintFixesTool = Tool.make("apply_lint_fixes", {
 
 /** A list of names a call gave, quoted back. */
 const echoed = (names: ReadonlyArray<string>): string => ToolFailure.truncate(names.join(", "));
-
-/** The refusal of a read-only bundle: data, since the caller can still ask for the plan. */
-const readOnly = (set: BundleSet, cause: BundleReadOnlyError) =>
-	ToolOutcome.failure("BundleReadOnly", {
-		message: `${bundleText(cause.message, isOwnName(set, cause.bundle)).replace(/\.$/, "")}; no file was written`,
-		remediation: {
-			hint: "Call apply_lint_fixes with dry_run: true to see the plan. The fixes belong in the repository that holds the bundle; only the user changes its access.",
-		},
-		bundle: cause.bundle,
-		project_root: UntrustedText.verbatim(set.projectRoot),
-	});
 
 const failedWrite = (message: string) =>
 	ToolRefusal.refuse(message, {
@@ -119,7 +108,17 @@ const inBundle = (options: {
 				(cause) => failedWrite(`${bundleText(cause.message, own)}; no file was written`),
 			),
 		);
-	}).pipe(Effect.catchTag("BundleReadOnlyError", (cause) => Effect.succeed(readOnly(options.set, cause))));
+	}).pipe(
+		Effect.catchTag("BundleReadOnlyError", (cause) =>
+			Effect.succeed(
+				readOnlyRefusal(cause, {
+					tool: "apply_lint_fixes",
+					own: isOwnName(options.set, cause.bundle),
+					projectRoot: options.set.projectRoot,
+				}),
+			),
+		),
+	);
 
 /** The fixes of the files outside every bundle. */
 const outsideBundles = (set: BundleSet, params: ApplyLintFixesParams, dryRun: boolean) =>
