@@ -11,7 +11,7 @@ import { Deferred, Effect, Exit, Fiber, Graph, Option } from "effect";
 import type { Digest } from "effect/crypto";
 import { describeConfigStates } from "../../src/checks/status.js";
 import { provideConfig } from "../../src/config/layer.js";
-import { mergeWithProfile, resolveProjectConfig } from "../../src/config/resolve.js";
+import { resolveProjectConfig } from "../../src/config/resolve.js";
 import type { BundleSet } from "../../src/config/set.js";
 import { resolveBundleSet } from "../../src/config/set.js";
 import type { EngineFolderServices } from "../../src/engine/Engine.js";
@@ -50,9 +50,7 @@ import {
 } from "../utils/folders.js";
 import { heldNodes } from "../utils/folderValidate.js";
 import { withDir } from "../utils/git.js";
-import { PlainPlatform } from "../utils/platform.js";
 import { manifestText, moduleText, overwrite, uniqueKey } from "../utils/profileReload.js";
-import { testProfiles } from "../utils/profiles.js";
 import { touching, writeTree } from "../utils/set.js";
 
 const names = (set: BundleSet) => set.bundles.map((entry) => entry.name).sort();
