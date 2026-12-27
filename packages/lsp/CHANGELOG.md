@@ -1,5 +1,49 @@
 # @okfit/lsp
 
+## 0.17.0
+
+### Features
+
+- A cited file that changed since a human verified the concept shows at the value that cites it, and in the hover. `Re-verify as` is offered on it.
+- A checkout okfit submits from that has work left over is reported as `checkout-unsettled` (`warn`): a move that did not finish, a pull request that needs a person, or a record okfit cannot read. The message names the command to run next. It clears in the editor once `okfit bundles settle` has finished. [#828][#828]
+
+### Bug Fixes
+
+- A page of a bundle mounted from outside the workspace folder gets its diagnostics, hover, links and definitions when it is opened. Before, the server only looked at mounts inside the folder. [#830][#830]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/config-file | dependency | updated | 0.47.0 | 0.47.1 |
+| @effected/files | dependency | updated | 0.18.0 | 0.18.1 |
+| @effected/git | dependency | updated | 0.51.0 | 0.51.1 |
+| @effected/glob | dependency | updated | 0.28.0 | 0.28.1 |
+| @effected/jsonc | dependency | updated | 0.28.0 | 0.28.1 |
+| @effected/kit | dependency | updated | 0.26.0 | 0.26.1 |
+| @effected/lsp | dependency | updated | 0.17.0 | 0.17.1 |
+| @effected/markdown | dependency | updated | 0.46.0 | 0.46.1 |
+| @effected/markdown-lint | dependency | updated | 0.6.0 | 0.6.1 |
+| @effected/schemastore | dependency | updated | 0.39.0 | 0.39.1 |
+| @effected/source | dependency | updated | 0.6.0 | 0.6.1 |
+| @effected/toml | dependency | updated | 0.26.0 | 0.26.1 |
+| @effected/walker | dependency | updated | 0.41.0 | 0.41.1 |
+| @effected/xdg | dependency | updated | 0.40.0 | 0.40.1 |
+| @effected/yaml | dependency | updated | 0.36.0 | 0.36.1 |
+| @okfit/core | dependency | updated | 0.23.0 | 0.24.0 |
+| @okfit/engine | dependency | updated | 0.34.0 | 0.35.0 |
+| @okfit/profiles | dependency | updated | 0.19.1 | 0.20.0 |
+
+[#830][#830]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#828]: https://github.com/okfit-dev/okfit/pull/828
+
+[#830]: https://github.com/okfit-dev/okfit/pull/830
+
 ## 0.16.0
 
 ### Features

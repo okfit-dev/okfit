@@ -1,5 +1,45 @@
 # @okfit/mcp
 
+## 0.22.0
+
+### Features
+
+- Each concept has a `cited` state, `get_concept` names the cited files that changed, and `list_concepts` takes `code_changed`. An agent can tell that it should read the code before it trusts a concept.
+- `validate_bundle` reports `resource-changed` and `checkout-unsettled`. [#828][#828]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/config-file | dependency | updated | 0.47.0 | 0.47.1 |
+| @effected/files | dependency | updated | 0.18.0 | 0.18.1 |
+| @effected/git | dependency | updated | 0.51.0 | 0.51.1 |
+| @effected/glob | dependency | updated | 0.28.0 | 0.28.1 |
+| @effected/jsonc | dependency | updated | 0.28.0 | 0.28.1 |
+| @effected/kit | dependency | updated | 0.26.0 | 0.26.1 |
+| @effected/markdown | dependency | updated | 0.46.0 | 0.46.1 |
+| @effected/markdown-lint | dependency | updated | 0.6.0 | 0.6.1 |
+| @effected/mcp-kit | dependency | updated | 0.27.0 | 0.27.1 |
+| @effected/schemastore | dependency | updated | 0.39.0 | 0.39.1 |
+| @effected/source | dependency | updated | 0.6.0 | 0.6.1 |
+| @effected/toml | dependency | updated | 0.26.0 | 0.26.1 |
+| @effected/walker | dependency | updated | 0.41.0 | 0.41.1 |
+| @effected/xdg | dependency | updated | 0.40.0 | 0.40.1 |
+| @effected/yaml | dependency | updated | 0.36.0 | 0.36.1 |
+| @okfit/core | dependency | updated | 0.23.0 | 0.24.0 |
+| @okfit/engine | dependency | updated | 0.34.0 | 0.35.0 |
+| @okfit/profiles | dependency | updated | 0.19.1 | 0.20.0 |
+
+[#830][#830]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#828]: https://github.com/okfit-dev/okfit/pull/828
+
+[#830]: https://github.com/okfit-dev/okfit/pull/830
+
 ## 0.21.0
 
 ### Features
