@@ -43,6 +43,38 @@ describe("SessionRegistry over a bundle set", () => {
 		}).pipe(Effect.scoped, Effect.provide(platform)),
 	);
 
+	it.effect("serves a bundle mounted from a checkout that is in no workspace folder", () =>
+		Effect.gen(function* () {
+			const kit = presentEntry("kit", "/elsewhere/kit/okf", "read");
+			const { registry } = yield* makeRegistry(new Map([["/p", resolved(setOf([okf, kit], "okf"))]]));
+			yield* registry.setFolders(["/p"]);
+			const found = yield* registry.sessionFor("/elsewhere/kit/okf/a.md", { resolve: true });
+			const handle = Option.getOrThrow(found.handle);
+			assert.deepStrictEqual([handle.name, handle.access, handle.own], ["kit", "read", false]);
+			const beside = yield* registry.sessionFor("/elsewhere/kit/README.md", { resolve: true });
+			assert.isTrue(Option.isNone(beside.handle));
+			assert.strictEqual(beside.choice?._tag, "Outside");
+		}).pipe(Effect.scoped, Effect.provide(platform)),
+	);
+
+	it.effect("a folder over the file is asked first, and the others only when it has no bundle there", () =>
+		Effect.gen(function* () {
+			const kit = presentEntry("kit", "/kit/okf", "read");
+			const home = presentEntry("home", "/kit/okf");
+			const answers = new Map([
+				["/p", resolved(setOf([okf, kit], "okf"))],
+				["/kit", resolved(setOf([home], "home"))],
+			]);
+			const { registry } = yield* makeRegistry(answers);
+			yield* registry.setFolders(["/p", "/kit"]);
+			const own = yield* registry.sessionFor("/kit/okf/a.md", { resolve: true });
+			assert.strictEqual(own.choice?._tag === "Chosen" ? own.choice.entry.name : undefined, "home");
+			answers.set("/kit", resolved(setOf([])));
+			const mounted = yield* registry.sessionFor("/kit/okf/a.md", { resolve: true });
+			assert.strictEqual(mounted.choice?._tag === "Chosen" ? mounted.choice.entry.name : undefined, "kit");
+		}).pipe(Effect.scoped, Effect.provide(platform)),
+	);
+
 	it.effect("a file in an invalid bundle is NotPresent and one outside every root is Outside", () =>
 		Effect.gen(function* () {
 			const { registry } = yield* makeRegistry(new Map([["/p", resolved(setOf([okf, broken], "okf"))]]));
