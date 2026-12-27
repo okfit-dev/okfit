@@ -92,6 +92,12 @@ describe("okfit validate over a bundle set", () => {
 			assert.include(result.stdout.slice(patterns), "broken-link");
 			// one summary line per bundle that ran
 			assert.strictEqual(result.stderr.split("\n").filter((l) => l.includes("concepts (")).length, 4);
+			// Each count line names its bundle by the path its heading gives.
+			const pathsOf = (text: string, line: RegExp) => [...text.matchAll(line)].map(([, path]) => path).sort();
+			assert.deepStrictEqual(
+				pathsOf(result.stderr, /concepts \((.+)\)$/gm),
+				pathsOf(result.stdout, /^bundle \S+ \(([^)]+)\)$/gm),
+			);
 		}),
 	);
 

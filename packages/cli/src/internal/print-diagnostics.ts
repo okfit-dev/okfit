@@ -19,6 +19,8 @@ export const printDiagnostics = Effect.fn("Cli.printDiagnostics")(function* (opt
 	/** `GITHUB_WORKSPACE` as the run read it (once): the base annotation files resolve against, else `cwd`. */
 	readonly workspace: string | undefined;
 	readonly concepts: number;
+	/** The bundle's path as the heading above these lines gives it; without one, it is shown from `cwd`. */
+	readonly shownRoot?: string;
 	/** The `--target` version: migrate findings then get their own summary line and stay out of the counts. */
 	readonly target?: string;
 	/** The `file` and `code` of each fix an un-narrowed `--fix` would refuse; those findings are not "fixable". */
@@ -41,7 +43,7 @@ export const printDiagnostics = Effect.fn("Cli.printDiagnostics")(function* (opt
 		info: checked.filter((d) => d.severity === "info").length,
 		concepts: options.concepts,
 	};
-	yield* Console.error(summary(counts, displayRoot(cwd, bundleRoot)));
+	yield* Console.error(summary(counts, options.shownRoot ?? displayRoot(cwd, bundleRoot)));
 	if (options.target !== undefined) {
 		const refusals = options.refused ?? [];
 		const withFix = migrate.filter((d) => d.fix !== undefined);

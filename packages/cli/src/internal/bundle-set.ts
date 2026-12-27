@@ -437,6 +437,22 @@ const ownerByPath = (entries: ReadonlyArray<BundleEntry>, arg: string, cwd: stri
 		return longestHolder(realRoots, real.value, path);
 	});
 
+/** Whether `entry` has a file for every id in `args`; a file system that cannot say counts as yes. */
+const hasFilesFor = (entry: BundleEntry, args: ReadonlyArray<string>) =>
+	Effect.gen(function* () {
+		const fs = yield* FileSystem.FileSystem;
+		const path = yield* Path.Path;
+		return yield* Effect.map(
+			Effect.forEach(args, (arg) =>
+				Option.match(ConceptId.normalize(arg.replace(/^\/+/, "")), {
+					onNone: () => Effect.succeed(false),
+					onSome: (id) => fs.exists(path.join(entry.root, ConceptId.toPath(id))).pipe(Effect.orElseSucceed(() => true)),
+				}),
+			),
+			(found) => found.every(Boolean),
+		);
+	});
+
 /**
  * The bundle that holds the concepts `args` name: the one `--bundle` names, else the one a path argument lies in,
  * else the only present one, else the one that resolves every argument as an id.
@@ -446,7 +462,9 @@ const ownerByPath = (entries: ReadonlyArray<BundleEntry>, arg: string, cwd: stri
  * different bundles are a usage error: a command acts on one bundle at a time. An id several bundles hold is
  * ambiguous and names the bundles, but a mounted code repository's own bundle gives way to the project's. An id none holds fails with the target error of the first bundle.
  *
- * One bundle that cannot be read fails the id lookup. With `tolerant` it is passed over when a readable one holds the
+ * An id only one present bundle has a file for is that bundle's, and no bundle is read to say so.
+ *
+ * Otherwise one bundle that cannot be read fails the id lookup. With `tolerant` it is passed over when a readable one holds the
  * target; when none does, its load failure is still the answer, since it may be the holder.
  */
 export const holdingBundle = (
@@ -484,6 +502,10 @@ export const holdingBundle = (
 		const first = candidates[0];
 		if (first === undefined) return yield* noneAvailable(project, cwd, "to resolve the target in");
 		if (candidates.length === 1) return first;
+		const [only, ...others] = yield* Effect.filter(candidates, (entry) => hasFilesFor(entry, args), {
+			concurrency: "unbounded",
+		});
+		if (only !== undefined && others.length === 0) return only;
 		const loads = options?.tolerant === true ? yield* loadEach(project.set) : undefined;
 		const whole = loads === undefined ? yield* loadSet(project.set) : undefined;
 		const unread = loads?.map(({ bundle }) => bundle).find(Result.isFailure)?.failure ?? whole?.unread?.[0]?.error;

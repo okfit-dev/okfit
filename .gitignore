@@ -60,3 +60,6 @@ plugin/monitors/*.LICENSES.txt
 
 # superpowers git worktrees
 .worktrees/
+
+# okfit: the mounts and settings of one checkout only
+.config/okfit.local.toml

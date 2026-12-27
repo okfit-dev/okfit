@@ -851,6 +851,33 @@ describe("humanBundles: a checkout with no commits", () => {
 	});
 });
 
+describe("humanBundles: a checkout whose git state was not read", () => {
+	const refused = gitState({ head: "", following: "", fetched: false, localConfig: ["core.hookspath"] });
+
+	it("claims nothing about a checkout the user keeps, whose git config is theirs to set", () => {
+		const lines = humanBundles([checkoutReport({ kind: "path", managed: false, git: Option.some(refused) })], {
+			mode: "list",
+		});
+		assert.strictEqual(lines[1], "  present");
+		assert.notInclude(lines.join("\n"), "vouch");
+	});
+
+	it("does not say that a managed one has no commits", () => {
+		const lines = humanBundles([checkoutReport({ kind: "clone", git: Option.some(refused) })], { mode: "list" });
+		assert.strictEqual(lines[1], "  present, git state not read");
+		assert.include(lines, "  git config okfit cannot vouch for: core.hookspath");
+	});
+
+	it("still compares a checkout the user keeps when git was read", () => {
+		const read = gitState({ localConfig: ["url.x.insteadof"], fetchedNow: true });
+		const lines = humanBundles([checkoutReport({ kind: "path", managed: false, git: Option.some(read) })], {
+			mode: "list",
+		});
+		assert.strictEqual(lines[1], "  present, up to date with origin/main");
+		assert.notInclude(lines.join("\n"), "vouch");
+	});
+});
+
 describe("humanBundles: the cut falls between code points", () => {
 	it("never splits an astral character at the 80-character cut", () => {
 		// 78 letters, then an emoji (two UTF-16 units) straddling the cut, then more

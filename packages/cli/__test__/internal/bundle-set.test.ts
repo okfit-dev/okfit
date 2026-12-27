@@ -570,11 +570,36 @@ describe("holdingBundle, an id beside a bundle that cannot be read", () => {
 			return projectOf(["lost", "a", "b"].map((name) => entryOf(join(root, name), "read-write", { name })));
 		});
 
-	it.effect("fails with the load failure, as it always did", () =>
+	it.effect("answers the only bundle with a file for the id, and reads none of them", () =>
 		withBundle(files, (root) =>
 			Effect.gen(function* () {
-				const error = yield* Effect.flip(holdingBundle(yield* project(root), ["z"], root));
-				assert.strictEqual(error._tag, "BundleReadError");
+				const read: Array<string> = [];
+				const recording = Layer.effect(
+					FileSystem.FileSystem,
+					Effect.map(FileSystem.FileSystem, (fs) => ({
+						...fs,
+						readDirectory: (path: string, options?: Parameters<typeof fs.readDirectory>[1]) => {
+							read.push(path);
+							return fs.readDirectory(path, options);
+						},
+					})),
+				);
+				for (const arg of ["z", "z.md", "/z"]) {
+					const holder = yield* holdingBundle(yield* project(root), [arg], root).pipe(Effect.provide(recording));
+					assert.strictEqual(holder.name, "b", arg);
+				}
+				assert.deepStrictEqual(read, []);
+			}).pipe(Effect.provide(TestPlatform)),
+		),
+	);
+
+	it.effect("fails with the load failure when no file settles it", () =>
+		withBundle(files, (root) =>
+			Effect.gen(function* () {
+				for (const arg of ["both", "nope"]) {
+					const error = yield* Effect.flip(holdingBundle(yield* project(root), [arg], root));
+					assert.strictEqual(error._tag, "BundleReadError", arg);
+				}
 			}).pipe(Effect.provide(TestPlatform)),
 		),
 	);

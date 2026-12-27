@@ -3,7 +3,7 @@ import type { BundleEntry, BundleRun, BundleSet, JsonBundle, RenderedDiagnostic 
 import { Config, Console, Effect, Option } from "effect";
 import { annotationDir, displayRoot, humanDoc } from "../render/human.js";
 import { oneLine } from "../render/text.js";
-import { bundleHeading, notMountedLine } from "./bundle-set.js";
+import { bundleHeading, notMountedLine, relativeBundlePath } from "./bundle-set.js";
 import { printDiagnostics } from "./print-diagnostics.js";
 import type { RepositoryReport } from "./repository.js";
 import { printRepository } from "./repository.js";
@@ -117,6 +117,7 @@ export const printSetText = Effect.fn("Cli.printSetText")(function* (options: {
 				diagnostics: mine,
 				cwd,
 				bundleRoot: entry.root,
+				...(grouped ? { shownRoot: oneLine(relativeBundlePath(set, entry)) } : {}),
 				workspace,
 				concepts: run.result.value.bundle.concepts.size,
 				refused,
