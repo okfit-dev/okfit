@@ -162,6 +162,7 @@ export type {
 	DiskFactsShape,
 	DiskMatchOptions,
 	EngineFactServices,
+	FileDigest,
 	FoundSecret,
 	GitFactsMember,
 	GitFactsShape,

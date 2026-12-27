@@ -55,6 +55,7 @@ export const LintCode = Schema.Literals([
 	"verified-drift",
 	"actor-email",
 	"verified-actor-unknown",
+	"resource-changed",
 	"resource-ignored",
 	"resource-untracked",
 	"resource-outside-project",

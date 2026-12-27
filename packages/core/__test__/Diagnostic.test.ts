@@ -135,6 +135,7 @@ describe("Diagnostic", () => {
 				"entry-ignored",
 				"value-malformed",
 				"value-unknown",
+				"resource-changed",
 				"resource-ignored",
 				"resource-untracked",
 				"resource-outside-project",

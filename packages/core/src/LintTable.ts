@@ -252,6 +252,13 @@ export const LintTable = Schema.Struct({
 			default: "warn",
 		}),
 	),
+	resource_changed: Schema.optionalKey(
+		LintLevel.annotate({
+			title: "resource-changed",
+			description: `A file that a resource or sources[].resource names is no longer what it was when a human last verified the concept: its digest differs from the one under ${INTEGRITY_KEY}.verified.resources. Reported only while that verification still covers the concept's own content, and never for a file okfit could not read. A signal to read the file again, not drift. Default "info".`,
+			default: "info",
+		}),
+	),
 	resource_ignored: Schema.optionalKey(
 		LintLevel.annotate({
 			title: "resource-ignored",
@@ -649,6 +656,7 @@ export const PROFILE_MAY_DEFAULT: Readonly<Record<LintKey, boolean>> = Object.fr
 	require_verified_unmet: false,
 	verified_before_change: false,
 	verified_drift: false,
+	resource_changed: false,
 	verified_actor_unknown: false,
 	actor_prefix_unknown: false,
 	actor_email: false,

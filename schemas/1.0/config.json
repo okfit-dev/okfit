@@ -1221,6 +1221,28 @@
 						}
 					}
 				},
+				"resource_changed": {
+					"type": "string",
+					"enum": [
+						"off",
+						"info",
+						"warn",
+						"error"
+					],
+					"title": "resource-changed",
+					"description": "A file that a resource or sources[].resource names is no longer what it was when a human last verified the concept: its digest differs from the one under x-okfit-integrity.verified.resources. Reported only while that verification still covers the concept's own content, and never for a file okfit could not read. A signal to read the file again, not drift. Default \"info\".",
+					"default": "info",
+					"x-taplo": {
+						"docs": {
+							"enumValues": [
+								"Never reported.",
+								"Reported as information.",
+								"Reported as a warning.",
+								"Reported as an error."
+							]
+						}
+					}
+				},
 				"resource_ignored": {
 					"type": "string",
 					"enum": [
@@ -3026,6 +3048,28 @@
 								"title": "source-resource-missing",
 								"description": "A resource or sources[].resource path resolves neither in the bundle nor on disk relative to the concept (issue #106). Default \"warn\".",
 								"default": "warn",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"resource_changed": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "resource-changed",
+								"description": "A file that a resource or sources[].resource names is no longer what it was when a human last verified the concept: its digest differs from the one under x-okfit-integrity.verified.resources. Reported only while that verification still covers the concept's own content, and never for a file okfit could not read. A signal to read the file again, not drift. Default \"info\".",
+								"default": "info",
 								"x-taplo": {
 									"docs": {
 										"enumValues": [

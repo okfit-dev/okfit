@@ -135,6 +135,12 @@ export interface CheckDeclaration<T extends CheckReads, R, I extends MemoizedInp
 	 * inferred, because the runner must know before the first run. Absent means none. An opaque check declares none.
 	 */
 	readonly requires?: ReadonlyArray<OutsideState>;
+	/**
+	 * `"skip"`: the check does not run on a keystroke (`edit`) event. It keeps its last result through one, less what that
+	 * says about a file whose text moved, and runs again on the next `full` event. For a memoized check whose run costs more
+	 * than a keystroke may, such as one that reads files. An opaque check and one that requires `git` are skipped anyway.
+	 */
+	readonly onEdit?: "skip";
 	// A method, not a property: its parameter is then bivariant, so a `Check<{ ... }, R>` is an `AnyCheck`.
 	run(input: I): Effect.Effect<ReadonlyArray<Diagnostic>, unknown, R>;
 }

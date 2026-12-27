@@ -31,6 +31,7 @@ describe("which core codes a profile may default", () => {
 	it("never lets a profile default a trust, provenance, confinement or config code", () => {
 		for (const key of [
 			"verified_drift",
+			"resource_changed",
 			"verified_before_change",
 			"require_verified_unmet",
 			"generated_at_drift",

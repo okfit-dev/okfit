@@ -25,6 +25,7 @@
  "verified-drift": "warning",
  "status-missing": "off",
  "source-resource-missing": "warning",
+ "resource-changed": "info",
  "resource-ignored": "error",
  "resource-untracked": "warning",
  "resource-outside-project": "info",

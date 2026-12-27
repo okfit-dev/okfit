@@ -249,6 +249,7 @@ describe("okfitConfigDocumentFields", () => {
 				["verified_drift", "verified-drift"],
 				["status_missing", "status-missing"],
 				["source_resource_missing", "source-resource-missing"],
+				["resource_changed", "resource-changed"],
 				["resource_ignored", "resource-ignored"],
 				["resource_untracked", "resource-untracked"],
 				["resource_outside_project", "resource-outside-project"],

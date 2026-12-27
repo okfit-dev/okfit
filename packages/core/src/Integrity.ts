@@ -76,8 +76,8 @@ export class IntegrityVerified extends Schema.Class<IntegrityVerified>("Integrit
 	at: Timestamp,
 	content: Digest,
 	/**
-	 * What each cited file held when the human verified the concept. Read, and not yet written or
-	 * checked by any okfit command; absent on every verification that recorded none.
+	 * What each cited file held when the human verified the concept. `okfit verify` writes it and
+	 * `resource-changed` compares it; absent on every verification that recorded none.
 	 */
 	resources: Schema.optionalKey(ResourceDigests),
 }) {}

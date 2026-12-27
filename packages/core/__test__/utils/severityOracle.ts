@@ -30,6 +30,7 @@ export const FROZEN_LEVELS: Readonly<Record<string, Level>> = {
 	verified_drift: "warn",
 	status_missing: "off",
 	source_resource_missing: "warn",
+	resource_changed: "info",
 	resource_ignored: "error",
 	resource_untracked: "warn",
 	resource_outside_project: "info",
