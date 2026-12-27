@@ -1042,6 +1042,41 @@ describe("following a bundle set's changes", () => {
 	);
 
 	it.live(
+		"a mounted bundle's rejected config is shown at the severity the consumer configures, and follows it",
+		() =>
+			Effect.gen(function* () {
+				const CONSUMER = ".config/okfit.toml";
+				const h = yield* harness;
+				const good = yield* h.read(CONSUMER);
+				const configure = (level: string) =>
+					Effect.promise(() =>
+						writeFile(join(h.root, CONSUMER), `${good}\n[lint]\nbundle_config_invalid = "${level}"\n`, "utf8"),
+					).pipe(Effect.andThen(h.watch(CONSUMER)));
+				const onApi = (p: Published) => p.uri === h.uriOf(API_CONFIG);
+				const shown = (p: Published) => p.diagnostics.map((d) => [d.code, d.severity]);
+				yield* h.open(ORDERS);
+				yield* h.loaded("mounts/notes/api");
+				yield* configure("off");
+				yield* h.nextNotification(bundleChangedFor("revalidated", h, "mounts/notes/api"), "20 seconds");
+				yield* Effect.flip(h.nextNotification(() => false, "1 second"));
+				yield* h.drainPublished;
+
+				yield* Effect.promise(() => writeFile(join(h.root, API_CONFIG), BROKEN_CONFIG, "utf8"));
+				yield* h.watch(API_CONFIG);
+				yield* Effect.sleep("1 second");
+				assert.deepStrictEqual((yield* h.drainPublished).filter(onApi), []);
+
+				// Positive control: the edit was seen, and the consumer's config alone brings the finding out.
+				yield* configure("warn");
+				assert.deepStrictEqual(shown(yield* h.drainUntil(onApi, "20 seconds")), [["bundle-config-invalid", 2]]);
+				yield* configure("off");
+				assert.deepStrictEqual(shown(yield* h.drainUntil(onApi, "20 seconds")), []);
+				yield* noChainFailure;
+			}).pipe(Effect.scoped),
+		30_000,
+	);
+
+	it.live(
 		"a command that finds a bundle's entry changed keeps its open buffers validated and clears nothing",
 		() =>
 			Effect.gen(function* () {

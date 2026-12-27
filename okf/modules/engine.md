@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T12:41:20Z
+  at: 2026-12-27T14:46:50Z
 x-okfit-integrity:
   generated:
-    body: c44372d3a9d67eea
+    body: b19e88da84c8d0d5
   verified:
     by: human:spencer
     at: 2026-12-27T12:59:52Z
@@ -400,7 +400,7 @@ folder that has no set in force. A file that changes while it
 is decoded records nothing. A rejection carries its text, its message and, for
 a TOML syntax error, the parser's offset and length. Rejected project and local files render as
 `config-invalid` errors, a rejected bundle file as `bundle-config-invalid` at
-that code's default severity.
+the most severe level the folders that hold it configure (`off` is the lowest, and shows nothing).
 
 Rule 2 has one exception. A bundle file whose text decoded but whose set cannot
 exist is rejected and marked, and the next resolution that reaches it decodes

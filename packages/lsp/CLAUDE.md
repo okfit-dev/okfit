@@ -435,7 +435,7 @@ Tests live in `__test__/`, never in `src/`; see `__test__/CLAUDE.md`.
   while its folder is resolved. A folder with no earlier good config is `Failed`
   and the `config-invalid` is the set report's, with no document diagnostic. A mounted bundle's own config
   rejected while the consumer's loads is published as `bundle-config-invalid`
-  on that file, and the bundle keeps validating by its last good config.
+  on that file, at the most severe level the folders that mount it configure (`off` shows nothing), and the bundle keeps validating by its last good config.
 - **A refused checkout.** A bundle in a declared checkout whose own git config
   the engine refuses (`Refused` outcome) first has everything it had published
   cleared (the engine holds no result for it), then publishes one

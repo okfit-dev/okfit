@@ -1,8 +1,10 @@
 import type { Change, Source } from "@effected/facts";
 import { FactGraph } from "@effected/facts";
-import type { Access, OkfitConfig } from "@okfit/core";
+import type { Access, ResolvedSeverity } from "@okfit/core";
+import { OkfitConfig } from "@okfit/core";
 import type { Context, Path } from "effect";
 import { Effect, Equal, FileSystem, Option, PlatformError } from "effect";
+import { stricterOf } from "../checks/severity.js";
 import type { BundleView } from "../config/deciding.js";
 import { decidingView } from "../config/deciding.js";
 import type { ProjectConfigFile } from "../config/resolve.js";
@@ -155,7 +157,8 @@ export interface FoldersShape {
 	 * What the rejection of a config file reads as: its one diagnostic while a last good value is in force, or, for the
 	 * consumer's own file with none, while every folder that holds it is `Resolved` (a folder that failed on the file says so
 	 * itself, from its failed state, and a bundle file with none makes its entry `invalid`, which the set reports), none
-	 * otherwise. Quotes the file's own content, so a mounted bundle's is untrusted text.
+	 * otherwise. A mounted bundle's is at the most severe `bundle-config-invalid` the folders that hold the file configure,
+	 * and absent when that is `"off"`. Quotes the file's own content, so a mounted bundle's is untrusted text.
 	 */
 	readonly rejectionDiagnostics: (file: string) => ReadonlyArray<RenderedDiagnostic>;
 }
@@ -266,6 +269,16 @@ interface Reach {
 	access: Access;
 }
 
+/** A rejection as it is served, with the severity a mounted bundle's is shown at (`"error"` for any other file). */
+interface ServedRejection {
+	readonly rejection: Rejection;
+	readonly severity: ResolvedSeverity;
+}
+
+const sameServed = Option.makeEquivalence<ServedRejection>(
+	(a, b) => a.rejection === b.rejection && a.severity === b.severity,
+);
+
 /** What a folder sees of a root it holds `present`. */
 interface PresentView extends FolderOwner, BundleView {}
 
@@ -297,11 +310,16 @@ export const makeFolders = (env: FoldersEnv): FoldersShape => {
 
 	const folderSources = new Map<string, Source<Option.Option<HeldFolder>>>();
 	const configSources = new Map<string, Source<Option.Option<OkfitConfig>>>();
-	const rejectionSources = new Map<string, Source<Option.Option<Rejection>>>();
-	const sourceIn = <A>(held: Map<string, Source<Option.Option<A>>>, name: string, key: string) => {
+	const rejectionSources = new Map<string, Source<Option.Option<ServedRejection>>>();
+	const sourceIn = <A>(
+		held: Map<string, Source<Option.Option<A>>>,
+		name: string,
+		key: string,
+		equals: (previous: Option.Option<A>, next: Option.Option<A>) => boolean = sameOption,
+	) => {
 		const found = held.get(key);
 		if (found !== undefined) return found;
-		const created = facts.source<Option.Option<A>>(name, Option.none(), { equals: sameOption });
+		const created = facts.source<Option.Option<A>>(name, Option.none(), { equals });
 		held.set(key, created);
 		return created;
 	};
@@ -314,12 +332,17 @@ export const makeFolders = (env: FoldersEnv): FoldersShape => {
 	};
 	const folderSource = (key: string) => sourceIn(folderSources, `folder:${key}`, key);
 	const configSource = (file: string) => sourceIn(configSources, `config:${file}`, file);
-	const rejectionSource = (file: string) => sourceIn(rejectionSources, `rejection:${file}`, file);
+	const rejectionSource = (file: string) => sourceIn(rejectionSources, `rejection:${file}`, file, sameServed);
 
 	const diagnostics = facts.family<ReadonlyArray<RenderedDiagnostic>>("rejectionDiagnostics", (key) => {
 		const source = rejectionSources.get(key);
 		if (source === undefined) throw new Error(`no rejection source for "${key}"`);
-		return (read) => rejectionDiagnostics(read(source));
+		return (read) => {
+			const served = read(source);
+			return Option.isNone(served)
+				? []
+				: rejectionDiagnostics(Option.some(served.value.rejection), served.value.severity);
+		};
 	});
 
 	/**
@@ -561,7 +584,29 @@ export const makeFolders = (env: FoldersEnv): FoldersShape => {
 	 * it. A bundle file with none makes its entry `invalid`, which the set reports, so it serves nothing. A file no folder
 	 * holds serves nothing.
 	 */
-	const rejectionServed = (file: string): Option.Option<Rejection> => {
+	const rejectionServed = (file: string): Option.Option<ServedRejection> =>
+		Option.map(rejectionInForce(file), (rejection) => ({
+			rejection,
+			severity: rejection.role === "bundle" ? bundleSeverity(file) : "error",
+		}));
+
+	/**
+	 * The severity of `bundle-config-invalid` for a mounted bundle's file: the most severe that the folders holding it
+	 * configure, so what one project asked to see another does not hide. The default when no such folder is `Resolved`.
+	 */
+	const bundleSeverity = (file: string): ResolvedSeverity => {
+		const levels = [...records].flatMap(([key, record]) => {
+			const state = states.get(key);
+			return state?._tag === "Resolved" && pathsOf(record).has(file)
+				? [OkfitConfig.severityFor(state.set.config, "bundle-config-invalid")]
+				: [];
+		});
+		return levels.length === 0
+			? OkfitConfig.severityFor(OkfitConfig.DEFAULTS, "bundle-config-invalid")
+			: levels.reduce(stricterOf);
+	};
+
+	const rejectionInForce = (file: string): Option.Option<Rejection> => {
 		const rejection = configFiles.rejection(file);
 		if (Option.isSome(configFiles.lastGood(file)) || Option.isNone(rejection)) return rejection;
 		if (rejection.value.role === "bundle") return Option.none();
@@ -664,13 +709,13 @@ export const makeFolders = (env: FoldersEnv): FoldersShape => {
 			);
 		}
 		// A file the event did not touch can change what it shows too: a folder that holds it became `Failed` or resolved,
-		// or went, and `rejectionServed` reads those states.
+		// configures another severity, or went, and `rejectionServed` reads those states.
 		const read = new Set(touched);
 		for (const file of live) {
 			if (read.has(file)) continue;
 			const source = rejectionSource(file);
 			const next = rejectionServed(file);
-			if (!sameOption(facts.current(source), next)) changes.push(FactGraph.set(source, next));
+			if (!sameServed(facts.current(source), next)) changes.push(FactGraph.set(source, next));
 		}
 
 		// The roots: a root a folder reaches takes the inputs of its entry, and a root no folder reaches any more loses its
