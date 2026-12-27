@@ -1,5 +1,6 @@
 import { UntrustedText } from "@effected/kit";
 import type { LoadedConcept } from "@okfit/core";
+import type { CitedState } from "@okfit/engine";
 import { ConceptSummary as EngineConceptSummary, toConceptSummary as engineSummary } from "@okfit/engine";
 
 import type { ConceptSignal } from "@okfit/profiles";
@@ -32,8 +33,13 @@ export const cleanTags = (tags: ReadonlyArray<string>): string[] => [
  *
  * @internal
  */
-export const toConceptSummary = (concept: LoadedConcept, signal: ConceptSignal, bundle?: string): ConceptSummary => {
-	const summary = engineSummary(concept, signal, bundle);
+export const toConceptSummary = (
+	concept: LoadedConcept,
+	signal: ConceptSignal,
+	cited: CitedState,
+	bundle?: string,
+): ConceptSummary => {
+	const summary = engineSummary(concept, signal, cited, bundle);
 	return {
 		...summary,
 		id: UntrustedText.verbatim(summary.id),

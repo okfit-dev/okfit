@@ -5,7 +5,15 @@ import { ToolRefusal } from "@effected/mcp-kit";
 import { Derive } from "@okfit/core";
 
 import type { Distribution } from "@okfit/engine";
-import { belongsToCodeRepository, runStale, signalFor, staleSetReport, toTrustDrift } from "@okfit/engine";
+import {
+	belongsToCodeRepository,
+	citedFor,
+	citedSignals,
+	runStale,
+	signalFor,
+	staleSetReport,
+	toTrustDrift,
+} from "@okfit/engine";
 
 import { DateTime, Effect, Path } from "effect";
 
@@ -111,13 +119,14 @@ export const handleStaleReport = (projectRoot: string, params: StaleReportParams
 		if (isBundleRefusal(ctx)) return ctx;
 		const now = yield* resolveNow(params.now);
 		const signals = yield* toolSignals(ctx.bundle, ctx.config, now, ctx.own);
+		const cited = yield* citedSignals(ctx.entry, ctx.bundle, signals);
 		const items = Derive.staleReport(ctx.bundle, now).flatMap((entry) => {
 			const concept = ctx.bundle.concepts.get(entry.id);
 			return concept === undefined
 				? []
 				: [
 						{
-							summary: toConceptSummary(concept, signalFor(signals, concept.id)),
+							summary: toConceptSummary(concept, signalFor(signals, concept.id), citedFor(cited, concept.id).state),
 							stale_after: DateTime.formatIso(entry.staleAfter),
 							days_past: entry.daysPast,
 						},
@@ -130,7 +139,7 @@ export const handleStaleReport = (projectRoot: string, params: StaleReportParams
 				? []
 				: [
 						{
-							summary: toConceptSummary(concept, signal),
+							summary: toConceptSummary(concept, signal, citedFor(cited, concept.id).state),
 							reason: drift.reason,
 							edited_by: drift.edited_by,
 							edited_at: drift.edited_at,

@@ -4,7 +4,7 @@ import { ToolOutcome, ToolRefusal } from "@effected/mcp-kit";
 
 import type { ConceptId } from "@okfit/core";
 import type { ConceptNeighbor } from "@okfit/engine";
-import { ConceptQuery, referenceValues, resolveReference, signalFor } from "@okfit/engine";
+import { ConceptQuery, citedFor, citedSignals, referenceValues, resolveReference, signalFor } from "@okfit/engine";
 
 import { DateTime, Effect, Path } from "effect";
 
@@ -71,11 +71,24 @@ export const handleConceptNeighbors = (projectRoot: string, params: Params) =>
 
 		const signals = yield* toolSignals(ctx.bundle, ctx.config, yield* DateTime.now, ctx.own);
 
+		const cited = yield* citedSignals(
+			ctx.entry,
+			ctx.bundle,
+			signals,
+			[...result.outgoing, ...result.incoming].map(({ id }) => id),
+		);
+
 		const project = (neighbor: ConceptNeighbor) => ({
 			id: UntrustedText.verbatim(neighbor.id),
 			kind: neighbor.kind,
 			summary:
-				neighbor.concept === null ? null : toConceptSummary(neighbor.concept, signalFor(signals, neighbor.concept.id)),
+				neighbor.concept === null
+					? null
+					: toConceptSummary(
+							neighbor.concept,
+							signalFor(signals, neighbor.concept.id),
+							citedFor(cited, neighbor.concept.id).state,
+						),
 		});
 
 		// Only this concept's own written references; each is judged by the engine against the whole loaded set.

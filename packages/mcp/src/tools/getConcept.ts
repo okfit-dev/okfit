@@ -3,7 +3,7 @@ import { ToolOutcome } from "@effected/mcp-kit";
 
 import { Bundle, Derive, LoadedBundle } from "@okfit/core";
 
-import { ConceptQuery, SECRET_MASK, rawStatusOf, signalFor, toTrustDrift } from "@okfit/engine";
+import { ConceptQuery, SECRET_MASK, citedFor, citedSignals, rawStatusOf, signalFor, toTrustDrift } from "@okfit/engine";
 
 import { DateTime, Effect } from "effect";
 
@@ -28,7 +28,7 @@ import type { GetConceptParams } from "../schema/tools.js";
 import { GetConceptSuccess, GetConceptParams as Params } from "../schema/tools.js";
 
 const DESCRIPTION =
-	"Returns one concept by id (leading slash and trailing .md optional): frontmatter, raw markdown, path, every outgoing link (target is a concept, file or missing), its trust signal (tier, integrity, stale, drift) and, when deprecated, its current replacement's id or null. Secrets are masked: secrets.masked counts them, secrets.checked false means unchecked. Never write masked text back to the file.";
+	"Returns one concept by id (leading slash, .md optional): frontmatter, raw markdown, path, outgoing links (concept, file or missing), its trust signal (cited_changed: cited files changed since a human verified it) and, when deprecated, its current replacement's id or null. Secrets are masked: secrets.masked counts them, secrets.checked false means unchecked. Never write masked text back.";
 
 /**
  * No `dependencies`: since Effect 4.1 a declared dependency becomes a
@@ -80,6 +80,8 @@ export const handleGetConcept = (projectRoot: string, params: GetConceptParams) 
 		const signals = yield* toolSignals(ctx.bundle, ctx.config, yield* DateTime.now, ctx.own);
 		const signal = signalFor(signals, concept.id);
 		const drift = toTrustDrift(signal);
+		// Compared over the file's own text, since a masked one may cite something else; a value is told only where it is not hidden.
+		const cited = citedFor(yield* citedSignals(ctx.entry, ctx.bundle, signals, [asked.concept.id]), asked.concept.id);
 		const shared = {
 			ok: true as const,
 			bundle: ctx.name,
@@ -88,6 +90,10 @@ export const handleGetConcept = (projectRoot: string, params: GetConceptParams) 
 			integrity: signal.integrity,
 			stale: signal.stale,
 			staleness: signal.staleness,
+			cited: cited.state,
+			cited_changed: cited.changed.flatMap((value) =>
+				secrets.masked > 0 && !text.includes(value) ? [] : [UntrustedText.verbatim(value)],
+			),
 			// The signal is the file's own, since a mask would change its digest; the editor's name is text the file holds.
 			drift:
 				drift === null || secrets.masked === 0
