@@ -12,10 +12,10 @@ import type { ShellCommandWalk } from "@effected/shell";
 
 /**
  * One word: characters no shell gives a meaning, `'…'`, and `"…"` with nothing in it but text, `$name` and `${name}`. Printable
- * ASCII only. A `[` or `:` after a variable is a subscript or a modifier in zsh.
+ * ASCII only; between double quotes all of it but `!`, `"`, `$`, `\` and the backtick. A `[` or `:` after a variable is a subscript or a modifier in zsh.
  */
 const WORD =
-	/(?:~(?=\/))?(?:[A-Za-z0-9_./@+,-]|'[ -&(-~]*'|"(?:[ #%-[\]-_a-~]|\$(?:[A-Za-z_][A-Za-z0-9_]*(?![A-Za-z0-9_])|\{[A-Za-z_][A-Za-z0-9_]*\})(?![[:]))*")+/y;
+	/(?:~(?=\/))?(?:[A-Za-z0-9_./@+,-]|'[ -&(-~]*'|"(?:[A-Za-z0-9 #%&'()*+,./:;<=>?@[\]^_{|}~-]|\$(?:[A-Za-z_][A-Za-z0-9_]*(?![A-Za-z0-9_])|\{[A-Za-z_][A-Za-z0-9_]*\})(?![[:]))*")+/y;
 
 const BLANKS = /[ \t]+/y;
 

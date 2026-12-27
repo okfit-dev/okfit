@@ -10977,7 +10977,7 @@ const guardTargets = (command, cwd, deadline = noDeadline) => {
 	};
 };
 // src/guard/inert.ts
-const WORD = /(?:~(?=\/))?(?:[A-Za-z0-9_./@+,-]|'[ -&(-~]*'|"(?:[ #%-[\]-_a-~]|\$(?:[A-Za-z_][A-Za-z0-9_]*(?![A-Za-z0-9_])|\{[A-Za-z_][A-Za-z0-9_]*\})(?![[:]))*")+/y;
+const WORD = /(?:~(?=\/))?(?:[A-Za-z0-9_./@+,-]|'[ -&(-~]*'|"(?:[A-Za-z0-9 #%&'()*+,./:;<=>?@[\]^_{|}~-]|\$(?:[A-Za-z_][A-Za-z0-9_]*(?![A-Za-z0-9_])|\{[A-Za-z_][A-Za-z0-9_]*\})(?![[:]))*")+/y;
 const BLANKS = /[ \t]+/y;
 const JOINER = /[ \t]*(?:;|&&|\|\||\n)[ \t\n]*/y;
 const MAX_TEXT = 4096;
