@@ -7,7 +7,6 @@
 // runs; the control calls the same `Git` member without the mode and shows the program running, so the test can fail.
 // Real git in a temp directory outside the repository, under the kit's `GitFixture` environment.
 
-import { NodeServices } from "@effect/platform-node";
 import { assert, layer } from "@effect/vitest";
 import { Git } from "@effected/git";
 import { GitFixture } from "@effected/git/testing";
@@ -15,8 +14,9 @@ import { changeSince } from "@okfit/engine";
 import { asConsumerRepository } from "@okfit/profiles";
 import { DateTime, Effect, FileSystem, Layer, Path } from "effect";
 import { GitFixtureRewrite } from "../utils/network.js";
+import { PlainPlatform } from "../utils/platform.js";
 
-const TestLayer = Layer.mergeAll(Git.layer, GitFixtureRewrite).pipe(Layer.provideMerge(NodeServices.layer));
+const TestLayer = Layer.mergeAll(Git.layer, GitFixtureRewrite).pipe(Layer.provideMerge(PlainPlatform));
 
 /** A repository holding one committed concept under `okf/`, edited afterwards, whose config runs a marker-writing fsmonitor hook. */
 const makeCheckout = (dir: string, marker: string) =>

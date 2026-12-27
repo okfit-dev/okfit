@@ -19,7 +19,7 @@ import { VerifySelectionError } from "../errors.js";
  * passed over and the file it points to is verified under its own id (#534). `"symlink-escape"` is the same for a link
  * that leaves the bundle (or cannot be resolved): it has no file inside the bundle to verify instead.
  * `"changed-since-shown"` and `"content-unhashable"` are given only for a concept the person was shown (`shown` of
- * `runVerifyIds`, #605): the first when its text differs from what was shown, or it is gone; the second when its
+ * `runVerifyIds`, #605): the first when its text, or a file it cites, differs from what was shown, or it is gone; the second when its
  * content cannot be hashed, so there is nothing to bind a verification to.
  *
  * @public

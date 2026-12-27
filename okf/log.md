@@ -41,6 +41,8 @@
 * Updated Code that changed since a concept was verified is its own quiet signal, apart from drift
 * Added Some changes to cited code are seen late or not at all
 * Updated integrity frontmatter family
+* Updated A CLI command with no target acts on every bundle it may act on, and refuses before anything interactive
+* Updated CLI
 
 ## 2026-12-26
 

@@ -7,6 +7,8 @@ import { DateTime, Effect, Option, Path, Result, Schema } from "effect";
 import { changedConceptIds, escapedConceptIds } from "../changedDuringLoad.js";
 import type { NotRecorded } from "../cited/record.js";
 import { citedDigests } from "../cited/record.js";
+import type { CitedReview } from "../cited/review.js";
+import { NO_REVIEW, citedReview } from "../cited/review.js";
 import { citedSignals } from "../cited/signal.js";
 import { guardFiles, guardWrite } from "../config/access.js";
 import type { BundleEntry } from "../config/set.js";
@@ -81,6 +83,8 @@ export interface VerifyOptions {
 	readonly status?: "stable" | "draft";
 	/** The text of the concept file the person was shown (`DriftInspection.source`); absent when nothing was shown. */
 	readonly shown?: string;
+	/** The digest of each cited file when it was shown (`CitedReview.digests`); absent when nothing was shown. */
+	readonly shownCited?: ReadonlyMap<string, string>;
 }
 
 /** @internal */
@@ -162,10 +166,16 @@ interface PreparedVerify {
 	readonly statusFragment: string | null;
 	readonly priorAt: ReadonlyArray<string>;
 	readonly content: string;
+	/** The digest of each cited file, as the write records it. */
+	readonly resources: ReadonlyMap<string, string>;
 	readonly notRecorded: ReadonlyArray<NotRecorded>;
 	/** The file as it was read for the edit, BOM included: what must still be there when it is written. */
 	readonly before: string;
 }
+
+/** Whether a cited file the person was shown no longer has the digest it had then, or can no longer be read. */
+const citedMoved = (shown: ReadonlyMap<string, string> | undefined, now: ReadonlyMap<string, string>): boolean =>
+	shown !== undefined && [...shown].some(([value, digest]) => now.get(value) !== digest);
 
 /** `readConfined`, with an absent file answered as `changed-during-read`: the load read it, so it was there. */
 const readAgain = (root: string, target: string) =>
@@ -331,6 +341,7 @@ const prepareVerify = Effect.fn("Verify.prepareVerify")(function* (
 		statusFragment: statusEdit?.content ?? null,
 		priorAt,
 		content,
+		resources,
 		notRecorded,
 		before,
 	} satisfies PreparedVerify;
@@ -463,7 +474,8 @@ const resolveConcept = (bundle: LoadedBundle, rawId: string) =>
  * With `options.shown`, a concept whose text differs from what the person was shown, or that is gone, no longer loads
  * or changes under this run, fails with `VerifyConceptNotFoundError` (`changed-since-shown`), a dry run included, and
  * nothing is written (#605). The whole text counts, `status` and `stale_after` included: the content digest leaves out
- * the keys a verification writes, so it would let one undo an edit to them.
+ * the keys a verification writes, so it would let one undo an edit to them. With `options.shownCited`, the same holds for
+ * a cited file whose digest is no longer the one it had when it was shown.
  *
  * @public
  */
@@ -504,6 +516,9 @@ export const runVerify = Effect.fn("Verify.runVerify")(function* (options: Verif
 	const citedOf = yield* citedDigests(options.entry, bundle);
 	const prepared = yield* prepareVerify(bundle, citedOf, concept, actor, options.at, options.status, options.now);
 	if ("refused" in prepared) return yield* asShown(linkRefusal(bundle.root, id, prepared.refused));
+	if (citedMoved(options.shownCited, prepared.resources)) {
+		return yield* new VerifyConceptNotFoundError({ id, root: bundle.root, reason: "changed-since-shown" });
+	}
 	const prior = yield* Trust.signal(concept, options.config, options.at);
 
 	// Step 15 (I4/V-16): a temp file beside the real target, then a rename
@@ -547,11 +562,13 @@ export interface DriftInspection {
 	readonly boundAt?: DateTime.Utc;
 	/** The text of the concept file as inspected, without a BOM: what `runVerify` compares as `shown`. */
 	readonly source: string;
+	/** The cited files that changed since the verification, with their patches; empty when no `entry` was given. */
+	readonly cited: CitedReview;
 }
 
 /**
  * Read-only: is the concept's prior human verification drifted, and if so from
- * when was it bound? The CLI asks this before `runVerify` so it can show what
+ * when was it bound, and which files it cites changed? The CLI asks this before `runVerify` so it can show what
  * changed. Writes nothing. Fails with `VerifyStatusUnknownError` or `VerifyNotCurrentError` exactly when the write would
  * (a status outside the vocabulary and no `status` option; `now` before `generated.at`), so a prompt is never shown for a refusal.
  *
@@ -566,6 +583,8 @@ export const inspectDrift = Effect.fn("Verify.inspectDrift")(function* (options:
 	readonly clock?: DateTime.Utc;
 	/** The `--stable`/`--draft` the write will carry, if any. */
 	readonly status?: "stable" | "draft";
+	/** The bundle as its set resolved it: what its cited files are found through; absent: they are not looked at. */
+	readonly entry?: BundleEntry;
 }) {
 	const bundle = yield* Bundle.load({ root: options.bundleRoot });
 	const { id, concept } = yield* resolveConcept(bundle, options.id);
@@ -582,6 +601,7 @@ export const inspectDrift = Effect.fn("Verify.inspectDrift")(function* (options:
 		absolutePath: path.join(bundle.root, concept.path),
 		drift: signal.drift?.reason ?? null,
 		source: concept.document.source,
+		cited: options.entry === undefined ? NO_REVIEW : yield* (yield* citedReview(options.entry, bundle))(concept),
 		...(boundAt === undefined ? {} : { boundAt }),
 	} satisfies DriftInspection;
 });
@@ -861,6 +881,11 @@ export interface VerifyIdsOptions {
 	 * entry is not compared.
 	 */
 	readonly shown?: ReadonlyMap<string, string>;
+	/**
+	 * What the person was shown of the files a concept cites, by concept id: `CitedReview.digests`. A concept that cites a
+	 * file with another digest now is skipped as `changed-since-shown`. An id with no entry is not compared.
+	 */
+	readonly shownCited?: ReadonlyMap<string, ReadonlyMap<string, string>>;
 }
 
 /**
@@ -959,6 +984,10 @@ export const runVerifyIds = Effect.fn("Verify.runVerifyIds")(function* (options:
 		const plan = yield* prepareVerify(bundle, citedOf, concept, actor, options.at, status, options.now, staleAfter);
 		if ("refused" in plan) {
 			skipRefused(id, plan.refused);
+			continue;
+		}
+		if (citedMoved(options.shownCited?.get(id), plan.resources)) {
+			skip({ id, reason: "changed-since-shown" });
 			continue;
 		}
 		prepared.push({ id, conceptPath: concept.path, ...plan });
@@ -1088,33 +1117,60 @@ export const loadStaleCandidates = Effect.fn("Verify.loadStaleCandidates")(funct
 });
 
 /**
- * The verify picker's diff previews: for each drifted candidate, in candidate
- * order and one at a time, what changed in its file since its verification was
- * bound ({@link changeSince}). A candidate with no binding is `no-baseline`
- * `unbound` without touching git, and a git failure reading the history is
- * `no-baseline` `not-a-repository`, so a preview never fails the picker. Rows
- * that are not drifted get no entry. Reads only.
+ * What the picker shows of one row: what changed in the concept's own file when it drifted (`own`), and in the files it
+ * cites.
  *
  * @public
  */
-export const loadPreviews = Effect.fn("Verify.loadPreviews")(function* (candidates: ReadonlyArray<PickerCandidate>) {
-	const previews = new Map<string, ChangeSince>();
-	for (const candidate of candidates) {
-		if (candidate.integrity !== "drifted") continue;
-		const at = candidate.boundAt === null ? undefined : DateTime.make(candidate.boundAt);
-		const preview: ChangeSince =
-			at === undefined || Option.isNone(at)
-				? { _tag: "no-baseline", reason: "unbound" }
-				: yield* changeSince({ file: candidate.path, at: DateTime.toUtc(at.value) }).pipe(
-						// A repository whose own git config okfit will not run git under has no readable history either.
-						Effect.catchTags({
-							GitCommandError: () =>
-								Effect.succeed({ _tag: "no-baseline", reason: "not-a-repository" } satisfies ChangeSince),
-							RepositoryConfigRefusedError: () =>
-								Effect.succeed({ _tag: "no-baseline", reason: "not-a-repository" } satisfies ChangeSince),
-						}),
-					);
-		previews.set(candidate.id, preview);
-	}
-	return previews as ReadonlyMap<string, ChangeSince>;
+export interface RowPreview {
+	readonly own?: ChangeSince;
+	readonly cited: CitedReview;
+}
+
+/** How many rows have their previews read at once: each runs git a few times. */
+const PREVIEWS_AT_ONCE = 6;
+
+/**
+ * The verify picker's diff previews: for each drifted candidate, what changed in its file since its verification was
+ * bound ({@link changeSince}), and for each candidate with cited files that changed, the patch of each
+ * ({@link citedReview}; only with `entry`). A candidate with no binding is `no-baseline` `unbound` without touching git,
+ * and a git failure reading the history is `no-baseline` `not-a-repository`, so a preview never fails the picker. Rows
+ * with neither get no entry. Reads only.
+ *
+ * @public
+ */
+export const loadPreviews = Effect.fn("Verify.loadPreviews")(function* (
+	candidates: ReadonlyArray<PickerCandidate>,
+	entry?: BundleEntry,
+) {
+	const wanted = candidates.filter(({ integrity, cited }) => integrity === "drifted" || cited === "changed");
+	if (wanted.length === 0) return new Map() as ReadonlyMap<string, RowPreview>;
+	const bundle = entry === undefined ? undefined : yield* Bundle.load({ root: entry.root });
+	const review = entry === undefined || bundle === undefined ? undefined : yield* citedReview(entry, bundle);
+	const concepts = new Map<string, LoadedConcept>(bundle?.concepts ?? []);
+	const previews = yield* Effect.forEach(
+		wanted,
+		(candidate) =>
+			Effect.gen(function* () {
+				const concept = concepts.get(candidate.id);
+				const cited = review === undefined || concept === undefined ? NO_REVIEW : yield* review(concept);
+				const own = candidate.integrity === "drifted" ? { own: yield* ownChange(candidate) } : {};
+				return [candidate.id, { ...own, cited }] as const;
+			}),
+		{ concurrency: PREVIEWS_AT_ONCE },
+	);
+	return new Map(previews) as ReadonlyMap<string, RowPreview>;
 });
+
+const ownChange = (candidate: PickerCandidate) => {
+	const unreadable: ChangeSince = { _tag: "no-baseline", reason: "not-a-repository" };
+	const at = candidate.boundAt === null ? Option.none() : DateTime.make(candidate.boundAt);
+	if (Option.isNone(at)) return Effect.succeed<ChangeSince>({ _tag: "no-baseline", reason: "unbound" });
+	return changeSince({ file: candidate.path, at: DateTime.toUtc(at.value) }).pipe(
+		// A repository whose own git config okfit will not run git under has no readable history either.
+		Effect.catchTags({
+			GitCommandError: () => Effect.succeed(unreadable),
+			RepositoryConfigRefusedError: () => Effect.succeed(unreadable),
+		}),
+	);
+};

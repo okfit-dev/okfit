@@ -74,10 +74,21 @@ export const citedSiteOf = (entry: BundleEntry, bundle: LoadedBundle): CitedSite
 
 /** One cited file: the value as the concept writes it, where, and its digest or why there is none. @internal */
 export interface CitedFile extends ResourceValue {
+	/** The file's real path; only for one that was read. */
+	readonly real?: string;
 	readonly outcome:
 		| { readonly _tag: "Digest"; readonly digest: string }
 		| { readonly _tag: "None"; readonly reason: CitedReason };
 }
+
+/**
+ * Whether `real` lies in one of `directories`, by name whatever the case or the Unicode form, so a file is not outside a
+ * directory for being spelled another way.
+ *
+ * @internal
+ */
+export const isUnder = (directories: ReadonlyArray<string>, real: string, path: PathOps): boolean =>
+	directories.some((directory) => withinRoot(foldedName(directory), foldedName(real), path));
 
 /** Where a value leads: a file to read under a boundary, why it cannot be read, or nothing that counts as a cited file. */
 type Target = { readonly boundary: string; readonly real: string } | { readonly reason: CitedReason } | undefined;
@@ -101,7 +112,7 @@ export const readCited = Effect.fnUntraced(function* (
 	concept: LoadedConcept,
 	wanted: (value: string) => boolean = () => true,
 ) {
-	const { root, projectRoot, legacyFallbacks, scope = { bundles: [root], withheld: [] } } = site;
+	const { root, projectRoot, legacyFallbacks, scope = { bundles: [root], withheld: [], managed: [] } } = site;
 	const references = referenceDiskOf(disk);
 	const context: ReferenceContext = {
 		references: site.references,
@@ -135,10 +146,6 @@ export const readCited = Effect.fnUntraced(function* (
 			return { boundary: Option.isSome(inProject) ? projectRoot : root, real: found.real };
 		}).pipe(Effect.orElseSucceed(() => ({ reason: "unreadable" }) as const));
 
-	/** By name whatever the case or the Unicode form, so a file is not outside a directory for being spelled another way. */
-	const under = (directories: ReadonlyArray<string>, real: string): boolean =>
-		directories.some((directory) => withinRoot(foldedName(directory), foldedName(real), path));
-
 	const files: Array<CitedFile> = [];
 	const seen = new Set<string>();
 	for (const cited of resourceValuesOf(concept)) {
@@ -152,13 +159,13 @@ export const readCited = Effect.fnUntraced(function* (
 			continue;
 		}
 		const { boundary, real } = target;
-		if (under(scope.bundles, real)) continue;
+		if (isUnder(scope.bundles, real, path)) continue;
 		const info = yield* Effect.option(disk.stat(real));
 		if (Option.isSome(info) && info.value.type === "Directory") continue;
-		if (under(scope.withheld, real)) none("private");
+		if (isUnder(scope.withheld, real, path)) none("private");
 		else if (cited.value.length > MAX_VALUE) none("too-long");
 		else if (files.length >= MAX_CITED_FILES) none("over-limit");
-		else files.push({ ...cited, outcome: yield* disk.digest(boundary, real) });
+		else files.push({ ...cited, real, outcome: yield* disk.digest(boundary, real) });
 	}
 	return files as ReadonlyArray<CitedFile>;
 });

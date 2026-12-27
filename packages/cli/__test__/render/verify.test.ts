@@ -283,7 +283,7 @@ describe("humanVerifyBatch", () => {
 			],
 		});
 		assert.deepStrictEqual(lines, [
-			"skipped decisions/x: changed or was removed since it was shown, so it was not verified; run okfit verify again",
+			"skipped decisions/x: changed or was removed since it was shown, or code it cites did, so it was not verified; run okfit verify again",
 			"skipped decisions/y: its content cannot be hashed, so it was not verified",
 			"verified 0, skipped 2",
 		]);

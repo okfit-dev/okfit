@@ -386,8 +386,8 @@ with the exact fragment.
 
 Verifying a concept that has drifted since its last verification first
 prints the git diff since that verification, then asks to confirm; answering
-no writes nothing. If the concept changed or was removed while the question was
-on screen, nothing is written and the exit code is `64`; run it again. `--no-diff` skips the diff. Without a terminal the confirm
+no writes nothing. The same happens when code the concept cites has changed: the diff of each changed file is printed, up to 200 lines each. If the concept or that code changed or was removed while the question was
+on screen, nothing is written and the exit code is `64`; run it again. `--no-diff` skips the diffs and the question. Without a terminal the confirm
 cannot be asked, so the verification proceeds as it always did.
 
 `okfit verify --revoke <id>` removes the current actor's own `verified`

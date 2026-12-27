@@ -14,11 +14,11 @@ sources:
     title: The design question.
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T17:08:01Z
+  at: 2026-12-27T17:55:11Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 9c4cae1e32a5cb3e
+    body: 5f5d9234fef3b748
   verified:
     by: human:spencer
     at: 2026-12-27T17:35:02Z
@@ -40,12 +40,14 @@ A concept that a human verified cites code that then changes, in one of these wa
 - The concept cites a directory, not a file.
 - The code is in one repository and the concept in another.
 - The code is edited in VS Code while the concept is open.
+- The version that was verified was never committed.
 
 ## Symptom
 
 - **A directory.** Nothing is recorded and nothing is reported, whatever changes inside it. The same holds for a glob.
 - **Two repositories.** `okfit sync --staged` in the code's repository says nothing about the concepts elsewhere that cite the code. `resource-changed` appears when `okfit validate` next runs where the bundle is.
 - **The editor.** The extension watches Markdown and config files, not code. The finding appears when a concept of the bundle is next opened or saved, or on the refresh command. The finding compares files as saved, not an unsaved buffer.
+- **No commit has the version.** `okfit verify` compares with the last commit before the verification instead, and says so. The patch can then show changes the person had already seen.
 
 ## Why this is acceptable
 

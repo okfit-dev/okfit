@@ -135,7 +135,7 @@ const skippedReason = (entry: VerifySkip, input: VerifyBatchLines): string =>
 								: entry.reason === "symlink-escape"
 									? SYMLINK_ESCAPE_SKIP
 									: entry.reason === "changed-since-shown"
-										? "changed or was removed since it was shown, so it was not verified; run okfit verify again"
+										? "changed or was removed since it was shown, or code it cites did, so it was not verified; run okfit verify again"
 										: entry.reason === "content-unhashable"
 											? "its content cannot be hashed, so it was not verified"
 											: entry.reason;

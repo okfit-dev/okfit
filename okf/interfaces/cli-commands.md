@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T17:11:54Z
+  at: 2026-12-27T17:55:11Z
 tags:
   - architecture
 verified:
@@ -93,7 +93,7 @@ verified:
     at: 2026-12-27T17:34:59Z
 x-okfit-integrity:
   generated:
-    body: e162a10023e3b017
+    body: d3a79d93875171b2
   verified:
     by: human:spencer
     at: 2026-12-27T17:34:59Z
@@ -421,7 +421,7 @@ The dry run prints one fragment per concept in write order so the set can be con
   opens), while several read-only bundles are skipped and the run exits `0`: read-only is a
   declared state, not a failure. Ctrl-C between bundles leaves the earlier bundles written and
   the later ones untouched, and exits `130`. Each row carries the text of the
-  file it was made from, and a concept whose file differs when it is written is skipped as
+  file it was made from, and a concept whose file, or a file it cites, differs when it is written is skipped as
   `changed-since-shown`. Any change counts, one to `status`, `stale_after`, `generated` or `verified`
   alone too: the write would otherwise promote a concept someone just moved back to draft, or
   overwrite a new `stale_after`. A row whose content cannot be hashed is still listed.
@@ -442,7 +442,17 @@ Later, `okfit validate` reports a file that changed as `resource-changed`. The c
 
 In JSON, the single envelope and each entry of a batch's `concepts` carry `not_recorded`, a list of `{ value, reason }`.
 
-On a drifted concept, for a human audience on an interactive terminal, `okfit verify <id>` prints the git diff of the concept file from the last commit at or before the bound `at` to the working tree and asks to confirm. An `unbound` concept has no baseline, so it says so instead. `--no-diff` skips the diff and the confirm. Non-interactive and JSON runs carry no diff; the single-concept envelope gains an optional `prior_integrity`. When it showed what changed and asked, and the concept changed or was removed before the write, it fails with exit `64` (`VerifyConceptNotFoundError` reason `changed-since-shown`), names the concept and says to run `okfit verify` again. A run that showed nothing (`--no-diff`, a pipe) compares only the load with the write, and an edit or a deletion in between is the exit `64` of `changed-during-read`.
+### What changed is shown first
+
+On a drifted concept, for a human audience on an interactive terminal, `okfit verify <id>` prints the git diff of the concept file from the last commit at or before the bound `at` to the working tree and asks to confirm. An `unbound` concept has no baseline, so it says so instead. `--no-diff` skips the diff and the confirm. Non-interactive and JSON runs carry no diff; the single-concept envelope gains an optional `prior_integrity`. When it showed what changed and asked, and the concept or a file it cites changed or was removed before the write, it fails with exit `64` (`VerifyConceptNotFoundError` reason `changed-since-shown`), names the concept and says to run `okfit verify` again. A run that showed nothing (`--no-diff`, a pipe) compares only the load with the write, and an edit or a deletion in between is the exit `64` of `changed-during-read`.
+
+When a cited file changed, the prompt prints its patch too, whether or not the concept drifted. One patch is cut at 200 lines, and the last line says how many are missing.
+
+- The patch starts at the version that was verified. okfit finds it in git by its recorded digest, so a squash merge makes no difference.
+- When no commit it looks at has that version, the patch starts at the last commit before the verification, and the line above it says so.
+- When git has no such commit, or its history cannot be read, a line says why there is no patch.
+
+The picker shows the same patches in its preview pane, as many lines as fit. A line counts the changed files there was no room for. `--all`, `--type` and `stale --verify` show no patches.
 
 `okfit verify --revoke <target>...` removes every `verified` entry by the resolved
 current actor, so it can never remove someone else's attestation. When the

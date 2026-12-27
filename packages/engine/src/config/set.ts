@@ -205,6 +205,8 @@ export interface CitedScope {
 	readonly bundles: ReadonlyArray<string>;
 	/** The checkouts marked private that this bundle must not tell of; none for a bundle that is private itself. */
 	readonly withheld: ReadonlyArray<string>;
+	/** The checkouts okfit manages (any but `kind = "path"`): git reads a file in one under the strict allow-list. */
+	readonly managed: ReadonlyArray<string>;
 }
 
 /**
@@ -2400,9 +2402,12 @@ export const resolveBundleSetWith = (
 				}),
 			);
 		const bundleDirectories = drafts.flatMap((draft) => [draft.root, ...Option.toArray(draft.real)]);
-		const privateDirectories = checkouts
-			.filter((checkout) => checkout.private === true)
-			.flatMap(({ path: declaredPath, real }) => [declaredPath, ...(real === undefined ? [] : [real])]);
+		const directoriesOf = (wanted: (checkout: CheckoutEntry) => boolean): ReadonlyArray<string> =>
+			checkouts
+				.filter(wanted)
+				.flatMap(({ path: declaredPath, real }) => [declaredPath, ...(real === undefined ? [] : [real])]);
+		const privateDirectories = directoriesOf((checkout) => checkout.private === true);
+		const managedDirectories = directoriesOf((checkout) => checkout.kind !== "path");
 		const bundles: Array<BundleEntry> = [];
 		let ownEntry: BundleEntry | undefined;
 		// A bundle in no declared checkout is the project's own unless a repository of its own holds it, as for its code.
@@ -2433,6 +2438,7 @@ export const resolveBundleSetWith = (
 				citedScope: {
 					bundles: bundleDirectories,
 					withheld: privacy.private === undefined ? privateDirectories : [],
+					managed: managedDirectories,
 				},
 			} satisfies Partial<BundleEntry>;
 			if (draft === own) {

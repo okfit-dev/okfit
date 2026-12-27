@@ -107,7 +107,7 @@ describe("confirmReverify", () => {
 					yield* appendLine(root, "decisions/c.md", "Typed while the prompt was up.");
 					yield* confirm.type("y");
 					yield* confirm.press("enter");
-					assert.deepStrictEqual(yield* Fiber.join(fiber), { proceed: true, shown: source });
+					assert.deepStrictEqual(yield* Fiber.join(fiber), { proceed: true, shown: source, shownCited: new Map() });
 					assert.notStrictEqual(yield* sourceNow(root), source);
 				}),
 			),
@@ -246,6 +246,7 @@ describe("confirmReverify and a status outside the vocabulary (OKF 0.3 5.4)", ()
 						assert.deepStrictEqual(yield* Fiber.join(fiber), {
 							proceed: true,
 							shown: yield* sourceNow(root, "stable"),
+							shownCited: new Map(),
 						});
 					}),
 				),
@@ -259,7 +260,11 @@ describe("confirmReverify and a status outside the vocabulary (OKF 0.3 5.4)", ()
 						const confirm = yield* session.next({ contains: "Re-verify decisions/c?" });
 						yield* confirm.type("y");
 						yield* confirm.press("enter");
-						assert.deepStrictEqual(yield* Fiber.join(fiber), { proceed: true, shown: yield* sourceNow(root) });
+						assert.deepStrictEqual(yield* Fiber.join(fiber), {
+							proceed: true,
+							shown: yield* sourceNow(root),
+							shownCited: new Map(),
+						});
 					}),
 				),
 			);
@@ -343,5 +348,159 @@ describe("okfit verify <id> with the prompt up (#605)", () => {
 				),
 			);
 		}),
+	);
+});
+
+describe("okfit verify <id> on a concept that cites code that changed (#449)", () => {
+	const PROJECT = [
+		["okfit.toml", "schema = 1\n[types.Decision]\nrequire_verified = true\n"] as const,
+		["okf/index.md", "# Index\n"] as const,
+		[
+			"okf/limit.md",
+			"---\ntype: Decision\ntitle: Limit\nsources:\n  - resource: ../src/limit.ts\n---\n\nThe limit is five.\n",
+		] as const,
+		["src/limit.ts", "export const LIMIT = 5;\n"] as const,
+	];
+	const FIRST = DateTime.makeUnsafe("2026-10-01T00:00:00Z");
+
+	const run = (
+		root: string,
+		args: ReadonlyArray<string>,
+		at: DateTime.Utc,
+		interactive: boolean,
+		size: { readonly columns?: number; readonly rows?: number } = {},
+	) =>
+		Effect.gen(function* () {
+			const session = yield* CliUiTest.session({ interactive, ...size });
+			const fiber = yield* Effect.forkScoped(
+				Command.runWith(verifyCommand, { version: "0.0.0" })([...args, "--root", root]).pipe(
+					Effect.provideService(Now, at),
+					Effect.provide(session.layer),
+					Effect.provide(
+						Layer.mergeAll(CliEnv.layerTest({ audience: "human" }), CliLinks.layerTest("off"), CliExit.layer),
+					),
+					Effect.provide(cliPlatform),
+				),
+			);
+			return { session, fiber };
+		});
+
+	/** The project, committed and verified, with the limit changed since; the new line holds an escape sequence. */
+	const changed = (root: string) =>
+		Effect.gen(function* () {
+			git(root, ["-c", "init.defaultBranch=main", "init", "-q"]);
+			git(root, ["config", "user.name", "Ada"]);
+			git(root, ["config", "user.email", "ada@example.com"]);
+			git(root, ["config", "commit.gpgsign", "false"]);
+			git(root, ["add", "-A"]);
+			git(root, ["commit", "-q", "-m", "project"], "2026-09-30T00:00:00Z");
+			const { fiber } = yield* run(root, ["limit"], FIRST, false);
+			yield* Fiber.join(fiber);
+			yield* Effect.promise(() => writeFile(join(root, "src/limit.ts"), "export const LIMIT = 6; // \u001b[31mred\n"));
+		});
+
+	it.live("shows the patch of the cited file, nothing hidden, and records it on a yes", () =>
+		withBundle(PROJECT, (root) =>
+			Effect.scoped(
+				Effect.gen(function* () {
+					yield* changed(root);
+					const { session, fiber } = yield* run(root, ["limit"], NOW, true);
+					const confirm = yield* session.next({ contains: "Re-verify limit?" });
+					const out = yield* session.stdout;
+					assert.include(out, "limit cites ../src/limit.ts, which changed since it was verified");
+					assert.include(out, "-export const LIMIT = 5;");
+					assert.include(out, "+export const LIMIT = 6; // <U+001B>[31mred");
+					assert.notInclude(out, "\u001b[31mred");
+					yield* confirm.type("y");
+					yield* confirm.press("enter");
+					assert.strictEqual((yield* Fiber.await(fiber))._tag, "Success");
+					assert.include(yield* read(root, "okf/limit.md"), "at: 2026-10-10T00:00:00Z");
+				}),
+			),
+		),
+	);
+
+	it.live("refuses when the cited file changes while the prompt is up", () =>
+		withBundle(PROJECT, (root) =>
+			Effect.scoped(
+				Effect.gen(function* () {
+					yield* changed(root);
+					const { session, fiber } = yield* run(root, ["limit"], NOW, true);
+					const confirm = yield* session.next({ contains: "Re-verify limit?" });
+					yield* Effect.promise(() => writeFile(join(root, "src/limit.ts"), "export const LIMIT = 7;\n"));
+					yield* confirm.type("y");
+					yield* confirm.press("enter");
+					assert.include(String(yield* Fiber.await(fiber)), "or code it cites did");
+					assert.notInclude(yield* read(root, "okf/limit.md"), "2026-10-10");
+				}),
+			),
+		),
+	);
+
+	it.live("the picker previews the patch of the cited file, and writes what was shown", () =>
+		withBundle(PROJECT, (root) =>
+			Effect.scoped(
+				Effect.gen(function* () {
+					yield* changed(root);
+					const { session, fiber } = yield* run(root, [], NOW, true);
+					const list = yield* session.next({ contains: "Attest which concepts?" });
+					const frame = yield* list.plainFrame;
+					assert.include(frame, "limit  stable  code changed");
+					assert.include(frame, "../src/limit.ts: changed since");
+					assert.include(frame, "+export const LIMIT = 6; // <U+001B>[31mred");
+					yield* list.press("space", "enter");
+					const confirm = yield* session.next({ contains: "Attest 1 concept(s)" });
+					yield* confirm.press("enter");
+					assert.strictEqual((yield* Fiber.await(fiber))._tag, "Success");
+					assert.include(yield* read(root, "okf/limit.md"), "at: 2026-10-10T00:00:00Z");
+				}),
+			),
+		),
+	);
+
+	it.live("a pane too short for every patch counts the changed files it leaves out", () => {
+		const files = ["one", "two", "three", "four"];
+		const project = PROJECT.map(([path, text]) =>
+			path === "okf/limit.md"
+				? ([
+						path,
+						text.replace(
+							"../src/limit.ts\n",
+							`../src/limit.ts\n${files.map((f) => `  - resource: ../src/${f}.ts\n`).join("")}`,
+						),
+					] as const)
+				: ([path, text] as const),
+		);
+		const code = (n: number) => Array.from({ length: 6 }, (_, i) => `export const V${i} = ${n};\n`).join("");
+		return withBundle([...project, ...files.map((f) => [`src/${f}.ts`, code(1)] as const)], (root) =>
+			Effect.scoped(
+				Effect.gen(function* () {
+					yield* changed(root);
+					for (const f of files) yield* Effect.promise(() => writeFile(join(root, `src/${f}.ts`), code(2)));
+					const { session, fiber } = yield* run(root, [], NOW, true, { columns: 140, rows: 20 });
+					const list = yield* session.next({ contains: "Attest which concepts?" });
+					const frame = yield* list.plainFrame;
+					assert.include(frame, "../src/limit.ts: changed since");
+					assert.match(frame, /\d more changed file\(s\); okfit verify <id> shows them all/);
+					assert.notInclude(frame, "../src/four.ts: changed since");
+					yield* list.press("escape");
+					yield* Fiber.await(fiber);
+				}),
+			),
+		);
+	});
+
+	it.live("--no-diff verifies without showing or asking", () =>
+		withBundle(PROJECT, (root) =>
+			Effect.scoped(
+				Effect.gen(function* () {
+					yield* changed(root);
+					const { session, fiber } = yield* run(root, ["limit", "--no-diff"], NOW, true);
+					yield* Fiber.join(fiber);
+					assert.notInclude(yield* session.stdout, "which changed since");
+					assert.include(yield* read(root, "okf/limit.md"), "at: 2026-10-10T00:00:00Z");
+				}),
+			),
+		),
 	);
 });

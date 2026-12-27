@@ -4,8 +4,8 @@ import { CliUi, Confirm, MultiSelect } from "@effected/cli-kit/ui";
 import type {
 	BundleEntry,
 	BundleSet,
-	ChangeSince,
 	PickerCandidate,
+	RowPreview,
 	VerifyBundlePlan,
 	VerifySetPlan,
 } from "@okfit/engine";
@@ -23,6 +23,8 @@ export interface PickedBundle {
 	readonly entry: BundleEntry;
 	readonly by: string;
 	readonly ids: ReadonlyArray<string>;
+	/** The digests of the cited files the rows were previewed with, by concept id; absent when no row cites code that is recorded. */
+	readonly shownCited?: ReadonlyMap<string, ReadonlyMap<string, string>>;
 }
 
 /**
@@ -113,7 +115,7 @@ export const pickerSections = (
 /**
  * The list screen over `sections`. A list with no line to pin and no diff to preview is the kit's stock
  * `MultiSelect.screen`, exactly as before there were several bundles. Any other list is the same screen with the
- * footer lines pinned, the list filling the terminal and, when a row is drifted, the highlighted row's diff in its
+ * footer lines pinned, the list filling the terminal and, when a row drifted or cites code that changed, the highlighted row's diff in its
  * `aside` (`verify-preview.tsx`).
  *
  * @remarks
@@ -129,6 +131,8 @@ const screenPrompt = (input: {
 	readonly footer: ReadonlyArray<string>;
 	readonly pane: boolean;
 	readonly onFooterDrawn: (fit: PinnedFit) => void;
+	/** Told the previews of each `Ready` bundle, in order, before the first frame. */
+	readonly onPreviews: (previews: ReadonlyMap<string, RowPreview>) => void;
 }) =>
 	Effect.gen(function* () {
 		if (input.footer.length === 0 && !input.pane) {
@@ -138,13 +142,14 @@ const screenPrompt = (input: {
 		const candidates = input.ready.map(
 			(bundle) => new Map(bundle.candidates.map((candidate) => [candidate.id, candidate] as const)),
 		);
-		const previews: Array<ReadonlyMap<string, ChangeSince>> = [];
+		const previews: Array<ReadonlyMap<string, RowPreview>> = [];
 		for (const bundle of input.ready) {
-			previews.push(
+			const read =
 				input.pane && interactive
-					? yield* loadPreviews(bundle.candidates).pipe(repositoryTrustFor(bundle.entry))
-					: new Map(),
-			);
+					? yield* loadPreviews(bundle.candidates, bundle.entry).pipe(repositoryTrustFor(bundle.entry))
+					: new Map<string, RowPreview>();
+			input.onPreviews(read);
+			previews.push(read);
 		}
 		return yield* CliUi.prompt(
 			CliUi.lazy(() =>
@@ -177,8 +182,8 @@ const screenPrompt = (input: {
  * scrolls it (`requireDetail`) and yes is unavailable until its last line has been drawn; enter before that answers
  * no. A row's key is its bundle's name
  * and its id, so the same id in two bundles is two rows; a plan that repeats a bundle is a defect and dies before
- * anything mounts. When a row is drifted the list gains a preview pane showing the highlighted row's diff since its
- * verification was bound. Text that came from a bundle is cleaned where this module builds a string from it and again
+ * anything mounts. When a row drifted or cites code that changed the list gains a preview pane showing the highlighted row's diffs
+ * since its verification was bound. Text that came from a bundle is cleaned where this module builds a string from it and again
  * where the screen draws it; cleaning is idempotent, so the second pass changes nothing.
  *
  * Resolves to `undefined` (after printing why) when there is nothing to do, with no screen mounted: each `Ready`
@@ -246,7 +251,11 @@ export const pickConcepts = <E, R>(input: { readonly set: BundleSet }, source: P
 				bundle.candidates.length === 0 && grouped ? [`${headings[index] ?? ""}: nothing to verify`] : [],
 			),
 		];
-		const drifted = ready.some((bundle) => bundle.candidates.some((candidate) => candidate.integrity === "drifted"));
+		const changed = ready.some((bundle) =>
+			bundle.candidates.some(({ integrity, cited }) => integrity === "drifted" || cited === "changed"),
+		);
+		// The digests of the cited files each bundle's rows were previewed with, for the write to compare.
+		const shownCited: Array<ReadonlyMap<string, ReadonlyMap<string, string>>> = [];
 		// How many footer lines the kit drew on the frame the screen closed on. Until its first frame is committed it has
 		// drawn none (a prompt that fails `NotInteractive` never mounts), so every refusal is then said below.
 		const drawn = { footer: 0 };
@@ -256,7 +265,12 @@ export const pickConcepts = <E, R>(input: { readonly set: BundleSet }, source: P
 			sections,
 			ready,
 			footer,
-			pane: drifted,
+			pane: changed,
+			onPreviews: (previews) => {
+				shownCited.push(
+					new Map([...previews].flatMap(([id, { cited }]) => (cited.digests.size === 0 ? [] : [[id, cited.digests]]))),
+				);
+			},
 			onFooterDrawn: (fit) => {
 				drawn.footer = fit.shown;
 			},
@@ -274,7 +288,7 @@ export const pickConcepts = <E, R>(input: { readonly set: BundleSet }, source: P
 
 		const chosen = ready.flatMap((bundle, index) => {
 			const ids = picks.filter((pick) => pick.bundle === index).map((pick) => pick.id);
-			return ids.length === 0 ? [] : [{ bundle, ids }];
+			return ids.length === 0 ? [] : [{ bundle, ids, shownCited: shownCited[index] ?? new Map() }];
 		});
 		const drafts = chosen.reduce(
 			(count, { bundle, ids }) =>
@@ -304,7 +318,12 @@ export const pickConcepts = <E, R>(input: { readonly set: BundleSet }, source: P
 		);
 		if (!answer.confirmed) return yield* new Cancelled({ reason: "escape" });
 		return {
-			bundles: chosen.map(({ bundle, ids }) => ({ entry: bundle.entry, by: bundle.by, ids })),
+			bundles: chosen.map((each) => ({
+				entry: each.bundle.entry,
+				by: each.bundle.by,
+				ids: each.ids,
+				...(each.shownCited.size === 0 ? {} : { shownCited: each.shownCited }),
+			})),
 			promote: answer.toggles.promote ?? false,
 		} satisfies PickedConcepts;
 	});

@@ -375,13 +375,13 @@ describe("loadPreviews (verify picker diff preview)", () => {
 					candidate("u", join(dir, "u.md"), "drifted", null),
 				]);
 				assert.deepStrictEqual([...previews.keys()], ["a", "u"]);
-				const a = previews.get("a");
+				const a = previews.get("a")?.own;
 				assert.strictEqual(a?._tag, "diff");
 				if (a?._tag !== "diff") return;
 				assert.match(a.baseline, /^[0-9a-f]{7}$/);
 				assert.include(a.patch, "@@");
 				assert.include(a.patch, "+two");
-				assert.deepStrictEqual(previews.get("u"), { _tag: "no-baseline", reason: "unbound" });
+				assert.deepStrictEqual(previews.get("u")?.own, { _tag: "no-baseline", reason: "unbound" });
 			}).pipe(Effect.provide(layer)),
 		),
 	);
@@ -392,7 +392,7 @@ describe("loadPreviews (verify picker diff preview)", () => {
 				const file = join(dir, "a.md");
 				yield* Effect.promise(() => writeFile(file, "one\n"));
 				const previews = yield* loadPreviews([candidate("a", file, "drifted", "2026-09-05T00:00:00.000Z")]);
-				assert.deepStrictEqual(previews.get("a"), { _tag: "no-baseline", reason: "not-a-repository" });
+				assert.deepStrictEqual(previews.get("a")?.own, { _tag: "no-baseline", reason: "not-a-repository" });
 			}).pipe(Effect.provide(layer)),
 		),
 	);
@@ -406,7 +406,7 @@ describe("loadPreviews (verify picker diff preview)", () => {
 			const previews = yield* loadPreviews([
 				candidate("a", "/nowhere/a.md", "drifted", "2026-09-05T00:00:00.000Z"),
 			]).pipe(Effect.provide(Layer.mergeAll(failing, TestPlatform)));
-			assert.deepStrictEqual(previews.get("a"), { _tag: "no-baseline", reason: "not-a-repository" });
+			assert.deepStrictEqual(previews.get("a")?.own, { _tag: "no-baseline", reason: "not-a-repository" });
 		}),
 	);
 });

@@ -17,10 +17,10 @@ sources:
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T17:08:01Z
+  at: 2026-12-27T17:55:11Z
 x-okfit-integrity:
   generated:
-    body: 400ee38103a53d3e
+    body: bdedc7abc38b8c6b
   verified:
     by: human:spencer
     at: 2026-12-27T17:34:59Z
@@ -54,6 +54,7 @@ The maintainer ruled on 2026-12-23:
 The approved design also holds these:
 
 - `okfit verify` replaces the whole map each time and says which files it did not record. `okfit verify --all` leaves out concepts whose cited code changed, so nobody confirms unread code in bulk.
+- `okfit verify <id>` and the picker show what changed in the cited code before they ask. A file that changes after it was shown stops the write.
 - Only regular files outside every bundle count. URLs, directories, globs and concepts do not.
 - No digest is recorded for a file in a private checkout unless the citing bundle is private too, since a digest confirms a guess about the file.
 - A file is read as data, up to 1 MiB, inside its own project or checkout, with no git and no code from it. A concept's first 64 cited files are recorded. A file past a limit is a line of `okfit verify`, not a finding.

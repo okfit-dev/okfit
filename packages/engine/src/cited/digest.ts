@@ -28,6 +28,13 @@ const foldNewlines = (bytes: Uint8Array): Uint8Array => {
 	return out.subarray(0, length);
 };
 
+/**
+ * The digest {@link fileDigest} gives a file that holds `text`, for a version read from git.
+ *
+ * @internal
+ */
+export const textDigest = (text: string) => Derivation.digestBytes(foldNewlines(new TextEncoder().encode(text)));
+
 const none = (reason: Extract<FileDigest, { readonly _tag: "None" }>["reason"]): FileDigest => ({
 	_tag: "None",
 	reason,

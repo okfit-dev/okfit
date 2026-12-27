@@ -1211,7 +1211,7 @@ describe("runVerify covers what its prompt showed (#605)", () => {
 	const PLAIN = "---\ntype: Decision\ntitle: D\n---\n\n# D\n";
 	const UNHASHABLE = '---\ntype: Decision\ntitle: "x\\uD800"\n---\n';
 	const CHANGED =
-		'"decisions/d" changed or was removed since it was shown, so nothing was written; run okfit verify again';
+		'"decisions/d" changed or was removed since it was shown, or code it cites did, so nothing was written; run okfit verify again';
 
 	/** Inspects the concept `text` makes, runs `change` on its file, then verifies it with what the inspection showed. */
 	const inspectThenVerify = (text: string, change: (file: string) => Promise<void>, dryRun = false) =>
