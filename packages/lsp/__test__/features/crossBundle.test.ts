@@ -1,9 +1,11 @@
+import { cp, readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
 import type { Hover, Location } from "../../src/protocol/types.js";
 import { request } from "../utils/harness.js";
 import type { SetHarness } from "../utils/setHarness.js";
-import { makeSetHarness } from "../utils/setHarness.js";
+import { makeSetHarness, makeSetHarnessWith } from "../utils/setHarness.js";
 
 /** Hover and definition across bundles, over the `mounted-set` fixture: `orders.md` (bundle `api`) references `infra`. */
 
@@ -77,6 +79,34 @@ describe("references into another bundle", () => {
 				yield* h.loaded(API_ROOT);
 				const text = yield* h.read(ORDERS);
 				assert.isNull(yield* hoverAt(h, ORDERS, positionOf(text, "phantom:decisions/gone.md")));
+			}).pipe(Effect.scoped),
+		30_000,
+	);
+});
+
+describe("a bundle mounted from beside the workspace folder", () => {
+	/** The fixture's project moved into `project/`, the one workspace folder, with its checkouts left outside it. */
+	const beside = makeSetHarnessWith({
+		folders: ["project"],
+		prepare: (root) =>
+			Effect.promise(async () => {
+				await cp(join(root, "okf"), join(root, "project/okf"), { recursive: true });
+				await cp(join(root, ".config"), join(root, "project/.config"), { recursive: true });
+				const config = join(root, "project/.config/okfit.toml");
+				await writeFile(config, (await readFile(config, "utf8")).replaceAll('"mounts/', '"../mounts/'));
+			}),
+	});
+
+	it.live(
+		"is served when one of its pages is opened",
+		() =>
+			Effect.gen(function* () {
+				const h = yield* beside;
+				yield* h.open(ORDERS);
+				yield* h.loaded(API_ROOT);
+				const position = positionOf(yield* h.read(ORDERS), "shared:metrics/uptime.md");
+				assert.include(hoverText(yield* hoverAt(h, ORDERS, position)), "bundle: infra");
+				assert.strictEqual((yield* definitionAt(h, ORDERS, position))?.uri, h.uriOf(UPTIME));
 			}).pipe(Effect.scoped),
 		30_000,
 	);

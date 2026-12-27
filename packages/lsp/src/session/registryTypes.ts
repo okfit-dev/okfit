@@ -101,11 +101,11 @@ export interface SessionForOptions {
 export interface SessionLookup {
 	readonly handle: Option.Option<SessionHandle>;
 	/**
-	 * The bundle choice for the path: of the nearest folder that has a bundle over it, else of the owning folder. `undefined`
-	 * when no folder owns the path or the owning folder's set failed to resolve.
+	 * The bundle choice for the path: of the nearest folder that has a bundle over it, else of the owning folder, or of the
+	 * first folder when none owns the path. `undefined` when there is no folder or that one's set failed to resolve.
 	 */
 	readonly choice: BundlePathChoice | undefined;
-	/** The set resolution of the owning folder; `undefined` when no folder owns the path. */
+	/** The set resolution of the owning folder, or of the first one when none owns the path; `undefined` with no folder. */
 	readonly resolution: SetResolution | undefined;
 	/** The handles this resolve installed because their root's entry changed; each is already scheduled for a full revalidate. */
 	readonly changed: ReadonlyArray<SessionHandle>;
@@ -139,7 +139,8 @@ export interface SessionRegistryShape {
 	readonly removeFolders: (folders: ReadonlyArray<string>) => Effect.Effect<void>;
 	/**
 	 * Resolves the bundle set of every folder over `path` fresh, chooses the bundle by `path` (the nearest folder with one
-	 * decides) and gets or installs its session.
+	 * decides) and gets or installs its session. When none of them has a bundle there the other folders are asked, since a
+	 * checkout can be mounted from outside every folder.
 	 * With `{ resolve: true }` answers the whole {@link SessionLookup} (the path respelled onto the bundle root is
 	 * `choice.path`); without options answers the handle alone.
 	 */

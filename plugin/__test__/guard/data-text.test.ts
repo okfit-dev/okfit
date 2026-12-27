@@ -96,7 +96,7 @@ describe("an interpreter that only prints the words", () => {
 		]);
 	});
 
-	// The code check does not read a word the shell expands, so these are judged by the exception alone.
+	// The code check refuses most of these too, by what is fixed in them; this holds the exception to its own rule.
 	it.each([
 		`python3 -c "print('okfit trust $x')"`,
 		`python3 -c "print('okfit trust \${x}')"`,

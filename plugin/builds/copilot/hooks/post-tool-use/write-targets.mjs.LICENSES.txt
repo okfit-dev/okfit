@@ -1,6 +1,6 @@
 Licences of the third-party packages bundled into write-targets.mjs. okfit's own code is under okfit's licence.
 
-@effected/shell@0.8.0 (MIT)
+@effected/shell@0.8.1 (MIT)
 
 MIT License
 
@@ -26,7 +26,7 @@ SOFTWARE.
 
 ------------------------------------------------------------------------
 
-@effected/telemetry@0.1.0 (MIT)
+@effected/telemetry@0.1.1 (MIT)
 
 MIT License
 

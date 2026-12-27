@@ -7,7 +7,7 @@ resource: ../../plugin/pluginfinity.config.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T16:58:24Z
+  at: 2026-12-27T18:52:36Z
 tags:
   - architecture
 verified:
@@ -57,7 +57,7 @@ verified:
     at: 2026-12-27T17:34:59Z
 x-okfit-integrity:
   generated:
-    body: 637f10398f1b7362
+    body: a912006fd1cc079f
   verified:
     by: human:spencer
     at: 2026-12-27T17:34:59Z
@@ -575,6 +575,10 @@ because it sends or prints its words and a repository such as `okfit-dev/okfit` 
 `echo` and `printf` pass with `okfit trust` among their words and are denied when a word assigns `OKFIT_TRUSTED_ROOTS`, because
 `echo … >> ~/.zshrc` is how the assignment reaches a shell that reads it later and the check does not read the redirection to
 tell the two apart.
+
+What a substitution prints is a command when it stands where a command does. So `$(echo okfit trust --yes)` is denied by the substitution's own text, with backticks and behind `sudo` or `env` too, and `$(echo okfit) $(echo trust)` is read as one command. `source <(…)`, and `source` of a here-string or a heredoc, are read the same way. A substitution that is an argument or an assigned value (`x=$(…)`, `gh pr create --body "$(…)"`) is data and passes.
+
+A code string or a command string with a part the shell expands is judged by what is written around that part: `python3 -c "… okfit trust $x"`, `ssh host "okfit trust $x"` and `trap "okfit trust $x" EXIT` are denied, and `node -e "$x"` passes.
 
 A word that cannot be read (`"$dest"`) after a word naming `okfit` counts as `trust`, with one exception: in `cp`, `mv`, `mkdir` and `rm` it does not, because none of these starts a program its words name. A `trust` that is written out still counts. The exception is given only to a flat text, and anything else keeps the strict reading:
 

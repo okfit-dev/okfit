@@ -624,6 +624,31 @@ const trustAt = (
 	return trust < 0 ? [cli] : [cli, trust];
 };
 
+/** A word that holds the output of a command. */
+const SUBSTITUTION = /\$\(|`/;
+
+/**
+ * The grant in what a substitution prints where the shell runs it as a command (`$(echo okfit trust)`). What it prints is not known, so
+ * its own text is read loosely. When that names only the CLI, the substitutions right after it are read as its subcommand
+ * (`$(echo okfit) $(echo trust)`), up to the first plain word.
+ */
+const outputRunFinding = (words: ReadonlyArray<ShellWord>): TrustMatch | undefined => {
+	const first = words[0]?.joined;
+	if (first === undefined || !SUBSTITUTION.test(first) || readOnly(words.map(literalOf))) return undefined;
+	const alone = looseFinding(first);
+	if (alone !== undefined || !first.split(CODE_SEPARATORS).some(namesOkfit)) return alone;
+	const rest = words.slice(1);
+	const plain = rest.findIndex((word) => !SUBSTITUTION.test(word.joined) && !word.joined.startsWith("-"));
+	const next = (plain < 0 ? rest : rest.slice(0, plain)).map((word) => word.joined);
+	return next.length === 0 ? undefined : looseFinding([first, ...next].join(" "));
+};
+
+/** The builtins that run a file's lines in this shell, a process substitution or standard input among them. */
+const SOURCERS: ReadonlySet<string> = new Set([".", "source"]);
+
+/** Whether a text can hold the grant at all: a command string with an expansion in it is only read when it does. */
+const MAY_GRANT = new RegExp(`(?<![\\w-])trust(?![\\w-])|${VARIABLE}`);
+
 /** What one segment's words are doing, with the words as the shell would pass them. */
 const segmentFinding = (
 	segment: ShellSegment,
@@ -685,6 +710,31 @@ const segmentFinding = (
 	if (reader || printer) return undefined;
 
 	const words: ReadonlyArray<string | undefined> = [name, ...command.args.map(literalOf)];
+	/** The words after the name; one the shell expands has its text as written, but for its quotes. */
+	const parts = command.args.map((word, i) => ({ literal: words[i + 1], text: words[i + 1] ?? unquote(word.joined) }));
+
+	// A command with no name has the word that stands for it first among its arguments.
+	if (name === undefined) {
+		const found = outputRunFinding(command.args);
+		if (found !== undefined) return found;
+	}
+
+	if (base !== undefined && SOURCERS.has(base)) {
+		const inputs = [
+			...segment.heredocs.map((heredoc) => heredoc.joined),
+			...segment.redirections.flatMap(({ mode, target }) =>
+				mode === "hereString" && target.kind === "word" ? [unquote(target.joined)] : [],
+			),
+		];
+		for (const text of inputs) {
+			const found = nested(text);
+			if (found !== undefined) return found;
+		}
+		for (const word of command.args) {
+			const found = word.joined.startsWith("<(") ? looseFinding(word.joined) : undefined;
+			if (found !== undefined) return found;
+		}
+	}
 
 	// A shell or `eval`: its command string, a heredoc or here-string it reads, or a script it is piped.
 	if (base !== undefined && SHELLS.has(base)) {
@@ -713,9 +763,15 @@ const segmentFinding = (
 	// A command line given as one argument to another shell, `su`, `ssh`, `expect`, a `trap`, or a git alias.
 	const lines: Array<string> = [];
 	if (base !== undefined && STRING_RUNNERS.has(base)) {
-		for (const word of words.slice(1)) if (word !== undefined && /\s/.test(word)) lines.push(word);
+		for (const { literal, text } of parts) {
+			if (/\s/.test(text) && (literal !== undefined || MAY_GRANT.test(text))) lines.push(text);
+		}
 	}
-	if (base === "trap") for (const word of words.slice(1)) if (word !== undefined && word !== "") lines.push(word);
+	if (base === "trap") {
+		for (const { literal, text } of parts) {
+			if (text !== "" && (literal !== undefined || MAY_GRANT.test(text))) lines.push(text);
+		}
+	}
 	if (base === "git") lines.push(...gitConfigCommands(words));
 	if (ghGit >= 0) lines.push(...gitConfigCommands(["git", "clone", ...ghWords.slice(ghGit + 1)]));
 	for (const text of lines) {
@@ -752,8 +808,9 @@ const segmentFinding = (
 	}
 
 	if (base !== undefined && INTERPRETERS.has(base)) {
-		for (const word of words.slice(1)) {
-			const found = word === undefined ? undefined : codeFinding(word);
+		for (const { literal, text } of parts) {
+			// An expansion may be empty or hold a blank, so it separates what stands beside it.
+			const found = codeFinding(literal ?? text.replaceAll("$", " "));
 			// Code that only prints the words, in a command where nothing else can use what it prints. An assignment is refused, as for `echo`.
 			if (found !== undefined && !(found.finding === "trust" && inert())) return found;
 		}
@@ -797,7 +854,7 @@ const textFinding = (text: string, depth: number, check: Deadline): TrustMatch |
 /**
  * Whether a shell command grants profile code: runs `okfit trust` (any spelling of the CLI the parser resolves, through
  * `sh -c`, `eval`, a heredoc, a substitution, a wrapper such as `sudo`, `env`, `pnpm exec`, `npx`, `node …/okfit.js`, `xargs`
- * or `timeout`) without `--list` or `--dry-run`, or assigns `OKFIT_TRUSTED_ROOTS` (a prefix, `export`, `declare`, `env`).
+ * or `timeout`, or as the output of a substitution the shell runs) without `--list` or `--dry-run`, or assigns `OKFIT_TRUSTED_ROOTS` (a prefix, `export`, `declare`, `env`).
  * `untrust` is allowed: it only removes privilege.
  *
  * It depends on nothing the project says: no config, no CLI. A command the parser cannot read is read loosely instead, and a

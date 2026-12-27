@@ -418,7 +418,7 @@ export const makeDiagnosticsFeature = (
 ): Effect.Effect<DiagnosticsFeature> =>
 	Effect.gen(function* () {
 		const documents = yield* makeDocumentMemory();
-		/** Paths under a workspace folder that no served bundle contains, as of the last resolve; cleared by a watched change. */
+		/** Paths that no served bundle contains, as of the last resolve; cleared by a watched change. */
 		const unserved = new Set<string>();
 		/** Every open document as the editor names it, and the bundle it was last given to: none for one outside them all. */
 		const open = new Map<string, OpenBuffer>();

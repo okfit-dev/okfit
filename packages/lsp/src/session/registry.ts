@@ -76,22 +76,27 @@ export const makeSessionRegistry = (
 				// Every workspace folder over the path is resolved, the nearest first, so the answer does not depend on which of
 				// them a document was opened in before. The first with a bundle over the path decides the bundle; each other one
 				// that serves the same root records what it resolved, so the session keeps the narrowest access any of them sees.
+				// A checkout can lie outside every folder, so when none over the path has a bundle there the rest are asked.
 				let nearest: { readonly resolution: SetResolution; readonly choice: BundlePathChoice | undefined } | undefined;
 				let chosen: Extract<BundlePathChoice, { readonly _tag: "Chosen" }> | undefined;
 				const changed: Array<SessionHandle> = [];
-				const over = yield* resolveFolders([...foldersOver((yield* Ref.get(state)).folders.keys(), path)]);
-				for (const [folder, { resolution, held: isHeld }] of over) {
-					const choice =
-						isHeld && resolution._tag === "Resolved" ? bundleForPath(resolution.set, path, pathService) : undefined;
-					nearest ??= { resolution, choice };
-					if (!isHeld) continue;
-					changed.push(...(yield* reconcile([folder])));
-					if (resolution._tag === "Failed" || choice === undefined) continue;
-					if (choice._tag === "NotPresent" && chosen === undefined) yield* logNotPresent(folder, choice.entry);
-					if (choice._tag !== "Chosen") continue;
-					chosen ??= choice;
-					if (choice.entry.root === chosen.entry.root)
-						changed.push(...(yield* ensure(folder, choice.entry.root)).changed);
+				const folders = [...(yield* Ref.get(state)).folders.keys()];
+				const over = foldersOver(folders, path);
+				for (const asked of [over, folders.filter((folder) => !over.includes(folder))]) {
+					if (chosen !== undefined || asked.length === 0) continue;
+					for (const [folder, { resolution, held: isHeld }] of yield* resolveFolders(asked)) {
+						const choice =
+							isHeld && resolution._tag === "Resolved" ? bundleForPath(resolution.set, path, pathService) : undefined;
+						nearest ??= { resolution, choice };
+						if (!isHeld) continue;
+						changed.push(...(yield* reconcile([folder])));
+						if (resolution._tag === "Failed" || choice === undefined) continue;
+						if (choice._tag === "NotPresent" && chosen === undefined) yield* logNotPresent(folder, choice.entry);
+						if (choice._tag !== "Chosen") continue;
+						chosen ??= choice;
+						if (choice.entry.root === chosen.entry.root)
+							changed.push(...(yield* ensure(folder, choice.entry.root)).changed);
+					}
 				}
 				const live = chosen === undefined ? undefined : (yield* Ref.get(state)).roots.get(chosen.entry.root);
 				return {
