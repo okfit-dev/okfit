@@ -288,7 +288,7 @@ src/
                                 describeChecks (pure: the built-in registry plus the loaded profile's `checks`, each with its severity (a profile code's default is its manifest's `[codes]` default, passed as `severityFor`'s `declared`; so is the runner's severity family's)
                                 (`mixed` when its codes differ, or an override gives one of them another severity) and status: `planned` or `unavailable` (with its `reason`, one plain line) as declared, `disabled-by-front-end`
                                 for a `disabledChecks` id, `disabled-by-config` when every code is `off`, else `implemented`;
-                                `config-local-tracked` and `private-concept-named` are set-step findings and never listed), ConfigSourceState and
+                                `config-local-tracked`, `private-concept-named` and `checkout-unsettled` are set-step findings and never listed), ConfigSourceState and
                                 describeConfigStates (each config source `committed`, or `rejected` with its reason as one plain line,
                                 from `Engine.sources()`); `describeChecksOver` is the internal form over a registry the caller passes;
                                 `Engine.checkStatus(root)` adds `last_run` (age against the engine clock, the stored refresh reason) from
@@ -336,7 +336,7 @@ src/
                                   check that fails the same way for several documents leaves one diagnostic per document; the CLI and the MCP
                                   `validate_bundle` fold them with `foldCheckFailures` (render/failures.ts) after their own scope is applied
                                 - `EngineOptions.disabledChecks` ids that name no check (of the registry, of any named profile, or the set step's
-                                  `config-local-tracked` and `private-concept-named`) are logged once as a warning when the engine is built (`unknownDisabled`; the profile check ids come from the resolver's `checkIds` when one is provided: always for a folder engine, optionally (`Effect.serviceOption`) for one of given folders)
+                                  `config-local-tracked`, `private-concept-named` and `checkout-unsettled`) are logged once as a warning when the engine is built (`unknownDisabled`; the profile check ids come from the resolver's `checkIds` when one is provided: always for a folder engine, optionally (`Effect.serviceOption`) for one of given folders)
                                 - a refresh request on a `full` event also owes every memoized check that requires `git` or `disk`,
                                   and drops what `GitFacts`/`DiskFacts` kept for the root, so each asks afresh
                                 - a result stamped after the event's `now` is owed without asking the policy; a `check`
@@ -377,7 +377,7 @@ src/
     neededBundles.ts       -- neededBundles, narrowedTo (internal): which present bundles a selection needs (itself and those its
                                 declared reference roots overlap; not followed further); the one rule of runSet and the set step
     runSet.ts              -- runSet: gives the set to one fresh engine as a folder and validates the requested present entries in one event at
-                                `tier`, so the engine reads each needed bundle once and the set is resolved once, by the caller; answers `Engine.setRun`: each entry's issues and, on the `full` tier,
+                                `tier`, so the engine reads each needed bundle once and the set is resolved once, by the caller; answers `Engine.setRun`: each entry's issues, the set's `checkout-unsettled` and, on the `full` tier,
                                 the set's `config-local-tracked` and `private-concept-named`, less those in `disabledChecks`
     privateNames.ts        -- privateNameFindings: `private-concept-named`, a CLAUDE.md, AGENTS.md or README.md outside every bundle that names a
                                 concept of a private bundle (`BundleEntry.private`); its message, spans and logs never hold what was named
@@ -561,11 +561,14 @@ src/
     restore.ts                 -- restoreEntry: `settle --restore` (`@internal`)
     trust.ts                   -- which commits of the in-flight record the checkout holds and which okfit made (all `@internal`): readHeld,
                                   heldBy, heldBeyondBase (a failed git read is a typed failure, never "not held"), okfitMade, namesEntry,
-                                  hasTrailers, untrustedIndexes, awaitsMove, splitRetired, strandedBuilt, goneBuilt, retiredLeft,
+                                  hasTrailers, untrustedIndexes, awaitsMove, splitRetired, strandedBuilt, goneBuilt, orphansHeld, retiredLeft,
                                   readAdoption (a local commit okfit made and a stopped run never recorded), and the words and way back a
                                   refusal over unrecorded or lost commits prints (shownCommits, latestLocal, cleanTip, inFlightCommits,
                                   comesBack: whether a settle could put an entry's lost local commit back, madeEarlier: whether a
                                   commit reads as an older one okfit made for an entry in flight)
+    unsettled.ts               -- unsettledOf: the `checkout-unsettled` findings of a set and the records they were read from (`BundleSet.unsettled`,
+                                  set by `resolveFolder`; the set step asks for a set the caller gave), CHECKOUT_UNSETTLED (all `@internal`). The engine's steps load it and submit
+                                  loads the engine, so what it loads must not reach either: a cycle leaves trust.ts's `okf/local` ref undefined
   init/
     scaffold.ts                   -- CONFIG_RELATIVE_PATH, ScaffoldOptions, ScaffoldFile,
                                       configValue, targetPaths, files (pure/Effect-typed, no process);

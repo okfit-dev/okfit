@@ -68,6 +68,7 @@ export type {
 	CheckoutEntry,
 	PathPlacement,
 	ReferenceRoot,
+	UnsettledCheckouts,
 } from "./config/set.js";
 export {
 	BundleSetConfigError,

@@ -43,6 +43,7 @@ describe("which core codes a profile may default", () => {
 			"read_changed",
 			"config_local_tracked",
 			"private_concept_named",
+			"checkout_unsettled",
 			"config_unknown_key",
 			"config_okf_version_stale",
 			"config_misplaced_key",
@@ -71,6 +72,7 @@ describe("which core codes a profile may default", () => {
 			["symlink_escape", "symlink-escape"],
 			["config_local_tracked", "config-local-tracked"],
 			["private_concept_named", "private-concept-named"],
+			["checkout_unsettled", "checkout-unsettled"],
 			["scaffold_invalid", "scaffold-invalid"],
 		] as const) {
 			const problems = problemsOf(manifestWith({ [key]: "off" }));

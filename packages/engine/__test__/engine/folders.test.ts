@@ -77,7 +77,8 @@ describe("the engine's folders", () => {
 					return { resolved, set: yield* resolveBundleSet(resolved) };
 				}).pipe(Effect.provide(foldersPlatform));
 
-				assert.deepStrictEqual(state.set, direct.set);
+				// The engine also reads what the set's checkouts have left over: nothing here, with none declared.
+				assert.deepStrictEqual(state.set, { ...direct.set, unsettled: { findings: [], records: [] } });
 				assert.deepStrictEqual(state.resolved, direct.resolved);
 				// Non-vacuity: the tree gives a set with two bundles, and the local override reached the config.
 				assert.deepStrictEqual(names(state.set), ["kit", "patterns"]);

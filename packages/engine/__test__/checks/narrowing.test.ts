@@ -340,12 +340,13 @@ describe("a check id the engine does not have, asked to be switched off", () => 
 			logged.push(`${logLevel}:${String(Array.isArray(message) ? message.join(" ") : message)}`);
 		});
 		return Effect.gen(function* () {
-			// `untracked` is a check, `config-local-tracked` and `private-concept-named` are the set step's findings and `software-project/publications` a profile's check.
+			// `untracked` is a check, `config-local-tracked`, `private-concept-named` and `checkout-unsettled` are the set step's findings and `software-project/publications` a profile's check.
 			yield* makeGivenEngine({
 				disabledChecks: new Set([
 					"untracked",
 					"config-local-tracked",
 					"private-concept-named",
+					"checkout-unsettled",
 					"software-project/publications",
 					"untracked-typo",
 				]),
@@ -356,6 +357,7 @@ describe("a check id the engine does not have, asked to be switched off", () => 
 			assert.notInclude(warned[0] ?? "", '"untracked"');
 			assert.notInclude(warned[0] ?? "", "config-local-tracked");
 			assert.notInclude(warned[0] ?? "", "private-concept-named");
+			assert.notInclude(warned[0] ?? "", "checkout-unsettled");
 			assert.notInclude(warned[0] ?? "", "software-project/publications");
 			// Control: a set of known ids says nothing.
 			logged.length = 0;

@@ -5,7 +5,7 @@ import type { SettleJob } from "../settle/change.js";
 import { refusal, validateEntry } from "../settle/change.js";
 import { readStateIn, stoppedBackups } from "../settle/checkout.js";
 import type { SettleRun } from "../settle/entry.js";
-import { invalidIndexes, recordedCommits, shownPr } from "../settle/entry.js";
+import { invalidIndexes, recordedCommits } from "../settle/entry.js";
 import { makeLedger } from "../settle/ledger.js";
 import { checkoutMoves } from "../settle/moves.js";
 import { rebuildEntry } from "../settle/rebuild.js";
@@ -14,8 +14,8 @@ import { cleanTip, madeEarlier, readAdoption, shownCommits } from "../settle/tru
 import type { CheckoutEdits } from "./edits.js";
 import { OBJECT_ID, editsPatch, failWith, inCheckout, printable, shellWord } from "./edits.js";
 import type { InFlightEntry, InFlightFile } from "./inflight.js";
-import { InFlightRecord } from "./inflight.js";
-import { LOCAL_BRANCH } from "./publish.js";
+import { InFlightRecord, shownPr } from "./inflight.js";
+import { LOCAL_BRANCH } from "./policy.js";
 import type { SubmitOutcome } from "./run.js";
 
 /** The fixed messages of the update route's refusals: okfit's own text, from the vetted checkout name and topic. */

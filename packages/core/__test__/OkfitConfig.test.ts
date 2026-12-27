@@ -114,7 +114,7 @@ describe("OkfitConfig", () => {
 		assert.deepStrictEqual([d.actors, d.types, d.tags, d.extensions], [{ humans: [] }, {}, {}, {}]);
 		assert.deepStrictEqual(
 			[d.lint!.broken_links, d.lint!.unknown_type, d.lint!.legacy_timestamp, Object.keys(d.lint!).length],
-			["warn", "error", "info", 72],
+			["warn", "error", "info", 73],
 		);
 		assert.strictEqual(d.lint!.computation_missing, "warn");
 		assert.strictEqual(d.lint!.generated_at_future, "warn");
@@ -698,6 +698,7 @@ missing_index = "error"
 			"config-misplaced-key": "warning",
 			"config-local-tracked": "warning",
 			"private-concept-named": "warning",
+			"checkout-unsettled": "warning",
 			"bundle-config-invalid": "error",
 			"profile-unloadable": "error",
 			"profile-contract-unsupported": "error",

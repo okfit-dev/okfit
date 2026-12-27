@@ -6,6 +6,7 @@ import { provideConfig } from "../config/layer.js";
 import { resolveProjectConfig } from "../config/resolve.js";
 import type { BundleEntry } from "../config/set.js";
 import { resolveBundleSet } from "../config/set.js";
+import { CHECKOUT_UNSETTLED } from "../settle/unsettled.js";
 import { runSync } from "../sync/run.js";
 import { diagnosticsOf, runSet } from "../validate/runSet.js";
 
@@ -98,7 +99,9 @@ export const verifyTree = Effect.fn("Submit.verifyTree")(function* (tree: string
 	}
 
 	const now = yield* DateTime.now;
-	const out = yield* runSet({ set, bundles: present, now, tier: "edit" });
+	// What a checkout has left over is about this machine, not the edited tree: it never blocks a submit.
+	const disabledChecks = new Set([CHECKOUT_UNSETTLED]);
+	const out = yield* runSet({ set, bundles: present, now, tier: "edit", disabledChecks });
 
 	const blocking: Array<{ bundle: string; diagnostics: ReadonlyArray<TreeFinding> }> = [];
 	// A touched directory the edited tree no longer describes as a bundle was never validated: it blocks, so a

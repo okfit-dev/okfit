@@ -21,7 +21,7 @@ export interface SetRunOptions {
 	/** How much of the validation is owed; `full` by default. `edit` makes no git command (`--skip-provenance`). */
 	readonly tier?: RevalidateTier;
 	/**
-	 * The ids of the checks to leave out, `config-local-tracked` and `private-concept-named` (the set's own findings) among them, whatever the tier.
+	 * The ids of the checks to leave out, `config-local-tracked`, `private-concept-named` and `checkout-unsettled` (the set's own findings) among them, whatever the tier.
 	 *
 	 * @internal
 	 */
@@ -50,7 +50,7 @@ export interface SetRunResult {
 	/** `set.projectRoot`: what a bundle's path is reported relative to. */
 	readonly projectRoot: string;
 	readonly runs: ReadonlyArray<BundleRun>;
-	/** `set.issues` plus the findings of the run itself that belong to no bundle (`config-local-tracked`, `private-concept-named`). */
+	/** `set.issues` plus the findings of the run itself that belong to no bundle (`config-local-tracked`, `private-concept-named`, `checkout-unsettled`). */
 	readonly issues: ReadonlyArray<Diagnostic>;
 }
 
@@ -76,7 +76,8 @@ export const diagnosticsOf = (bundleRun: BundleRun): ReadonlyArray<Diagnostic> =
  * `bundle-config-invalid` error finding (whatever the lint is set to) naming the bundle and the refused keys, so the
  * other bundles still report. A bundle that has to be read and cannot be, or a refusal in the consumer's own
  * repository, fails the whole run, with the first failure in the order of `bundles`. The `full` tier adds the set's
- * `config-local-tracked` and `private-concept-named` findings unless they are disabled.
+ * `config-local-tracked` and `private-concept-named` findings, and either tier its `checkout-unsettled`, unless they are
+ * disabled.
  *
  * @public
  */

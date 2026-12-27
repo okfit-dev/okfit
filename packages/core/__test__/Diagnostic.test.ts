@@ -155,6 +155,7 @@ describe("Diagnostic", () => {
 				"config-misplaced-key",
 				"config-local-tracked",
 				"private-concept-named",
+				"checkout-unsettled",
 				"bundle-config-invalid",
 				"profile-unloadable",
 				"profile-contract-unsupported",

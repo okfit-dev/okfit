@@ -3,7 +3,7 @@ import { Effect, Option } from "effect";
 import type { MountGitError } from "../mounts/plumbing.js";
 import { OBJECT_ID, bundleRootsOf, failWith, inCheckout, isGenerated } from "../submit/edits.js";
 import type { InFlightEntry, InFlightFile, RetiredCommit } from "../submit/inflight.js";
-import { LOCAL_BRANCH } from "../submit/publish.js";
+import { LOCAL_BRANCH } from "../submit/policy.js";
 import type { SettleJob } from "./change.js";
 import { REASONS } from "./outcome.js";
 
@@ -323,6 +323,21 @@ export const strandedBuilt = (
 };
 
 /**
+ * The commits the checkout holds, retired or `built`, whose entry is gone: each holds every checkout move back. Asks git.
+ * Fails as {@link heldBy} does.
+ *
+ * @internal
+ */
+export const orphansHeld = (
+	job: TrustJob,
+	file: InFlightFile,
+): Effect.Effect<ReadonlyArray<RetiredCommit>, MountGitError, Git> =>
+	Effect.gen(function* () {
+		const held = yield* readHeld(job, file);
+		return [...splitRetired(file, held).orphans, ...(yield* strandedBuilt(job, file, held))];
+	});
+
+/**
  * Why a retired commit still holds the checkout back: `REASONS.unfinished` (a move to finish), `REASONS.orphanCommit`
  * (a held commit, retired or `built`, whose entry is gone), or none. No git call when the record names neither kind.
  * Fails as {@link heldBy} does.
@@ -337,9 +352,7 @@ export const retiredLeft = (
 		if (file.retired.length === 0 && file.built.length === 0) return Option.none();
 		// Unfinished whether held or not, so no commit is read for it.
 		if (splitRetired(file, new Set()).unfinished.length > 0) return Option.some(REASONS.unfinished);
-		const held = yield* readHeld(job, file);
-		const left = [...splitRetired(file, held).orphans, ...(yield* strandedBuilt(job, file, held))];
-		return left.length > 0 ? Option.some(REASONS.orphanCommit) : Option.none();
+		return (yield* orphansHeld(job, file)).length > 0 ? Option.some(REASONS.orphanCommit) : Option.none();
 	});
 
 /**
