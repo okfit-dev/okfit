@@ -66,12 +66,18 @@ const child = (node: unknown, field: string): SyntaxNode | undefined => {
 };
 const nameOf = (node: SyntaxNode | undefined): string => (node?.type === "Identifier" ? String(node.name) : "");
 
+/** A type's members with `undefined` and `null` left out: one for a type that is no union. */
+const presentTypes = (type: SyntaxNode | undefined): ReadonlyArray<SyntaxNode | undefined> =>
+	type?.type === "TSUnionType" && Array.isArray(type.types)
+		? type.types.filter((each) => !/^TS(?:Undefined|Null)Keyword$/.test(String(each?.type)))
+		: [type];
+
 /** Whether a field's type or its value is a `Map` or a `Set`, which no frontmatter holds: YAML gives scalars, lists and records. */
 const isCollection = (field: SyntaxNode): boolean => {
-	const type = child(child(child(field, "typeAnnotation"), "typeAnnotation"), "typeName");
+	const types = presentTypes(child(child(field, "typeAnnotation"), "typeAnnotation"));
 	const value = child(field, "value");
 	return (
-		/^(?:Readonly)?(?:Map|Set)$/.test(nameOf(type)) ||
+		types.every((type) => /^(?:Readonly)?(?:Map|Set)$/.test(nameOf(child(type, "typeName")))) ||
 		(value?.type === "NewExpression" && /^(?:Map|Set)$/.test(nameOf(child(value, "callee"))))
 	);
 };
@@ -345,6 +351,15 @@ describe("okfit's frontmatter keys are spelled in one place per package", () => 
 		expect(literalsIn("interface A { pins: Map<string, string> }\nconst b = { pins: a.pins };")).toEqual([]);
 	});
 
+	it("passes a parameter in a type and a map field that may be absent", () => {
+		expect(literalsIn("type F = (audience: string) => void;")).toEqual([]);
+		expect(literalsIn("interface A {\n\tf(a: 1, audience: string): void;\n}")).toEqual([]);
+		expect(literalsIn("abstract class A {\n\tabstract f(\n\t\taudience: string,\n\t): void;\n}")).toEqual([]);
+		expect(literalsIn("declare function f(audience: string): void;")).toEqual([]);
+		expect(literalsIn("interface A {\n\tpins: ReadonlyMap<string, string> | undefined;\n}")).toEqual([]);
+		expect(literalsIn("interface A {\n\tpins: undefined | Set<string> | null;\n}")).toEqual([]);
+	});
+
 	it("still catches every real key beside them", () => {
 		expect(literalsIn("const f = (audience: string) => ({ audience: audience });")).toEqual(["audience:"]);
 		expect(literalsIn("const f = (audience: string) => raw.audience;")).toEqual([".audience"]);
@@ -358,6 +373,9 @@ describe("okfit's frontmatter keys are spelled in one place per package", () => 
 			"'pins'",
 			".bounds",
 		]);
+		expect(literalsIn("interface A {\n\tpins: Map<string, string> | string;\n}")).toEqual(["pins:"]);
+		expect(literalsIn("interface A {\n\tpins: ReadonlyArray<string> | undefined;\n}")).toEqual(["pins:"]);
+		expect(literalsIn("type F = (a: { audience: string }) => void;")).toEqual(["audience:"]);
 		expect(literalsIn("const t = `---\nlinks_to: a\n---`;")).toEqual(["links_to:"]);
 		expect(literalsIn("const f = (surface: string) => `---\nsurface: x`;")).toEqual(["surface:"]);
 	});

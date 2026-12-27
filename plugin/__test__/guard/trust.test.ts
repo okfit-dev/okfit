@@ -641,6 +641,7 @@ describe("trustDenyReason", () => {
 				"okfit: refusing to run `okfit trust`.",
 				"Profile code runs with the user's permissions, so only the user grants it: an agent must not grant it, on its own or when asked to.",
 				"Give the user the command in a bash code block (one complete command per line) and let them run it in their own terminal. `okfit trust --list` and `okfit trust --dry-run` are allowed.",
+				"If the words are only text in this command (a note, a commit message, a test), write them to a file with your file tool, not with the shell, and give the command that file.",
 			].join("\n"),
 		);
 	});
@@ -650,7 +651,7 @@ describe("trustDenyReason", () => {
 			const found = findTrust(command);
 			return trustDenyReason(found?.finding ?? "too-long", found?.words)
 				.split("\n")
-				.slice(3);
+				.slice(4);
 		};
 
 		it.each([
@@ -683,8 +684,8 @@ describe("trustDenyReason", () => {
 				String.fromCharCode(code),
 			);
 			const reason = trustDenyReason("trust", [`/w${hidden.join("x")}okfit`, `"${"y".repeat(100_000)}"`]);
-			expect(reason.split("\n")).toHaveLength(4);
-			expect(reason.split("\n")[3]).toBe(
+			expect(reason.split("\n")).toHaveLength(5);
+			expect(reason.split("\n")[4]).toBe(
 				`Matched in the command (its own text, quoted): \`/w?${"x?".repeat(11)}okfit\`, then \`"${"y".repeat(39)}...\`.`,
 			);
 		});
@@ -696,6 +697,7 @@ describe("trustDenyReason", () => {
 				"okfit: refusing to set OKFIT_TRUSTED_ROOTS.",
 				"It grants profile code to every okfit run it reaches, with no review, so only the user sets it: an agent must not grant profile code, on its own or when asked to.",
 				"Give the user the command in a bash code block (one complete command per line) and let them run it in their own terminal.",
+				"If the words are only text in this command (a note, a commit message, a test), write them to a file with your file tool, not with the shell, and give the command that file.",
 			].join("\n"),
 		);
 	});

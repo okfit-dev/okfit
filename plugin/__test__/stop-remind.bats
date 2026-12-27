@@ -40,10 +40,10 @@ _claude_stop() {
 	hook_fixture Stop "$(jq -nc --arg s "$1" --argjson a "$2" '{session_id: $s, stop_hook_active: $a, cwd: "'"$PROJECT"'"}')"
 }
 
-# _copilot_stop session — Copilot's spelling: sessionId, and no stop_hook_active.
+# _copilot_stop session [active] — Copilot's spelling: sessionId; with no `active`, the input of a version that sends no stop_hook_active.
 _copilot_stop() {
 	local file="$BATS_TEST_TMPDIR/copilot-$RANDOM.json"
-	jq -nc --arg s "$1" '{sessionId: $s, cwd: "'"$PROJECT"'"}' >"$file"
+	jq -nc --arg s "$1" --argjson a "${2:-null}" '{sessionId: $s, cwd: "'"$PROJECT"'"} + (if $a == null then {} else {stop_hook_active: $a} end)' >"$file"
 	printf '%s\n' "$file"
 }
 
@@ -54,7 +54,7 @@ _run() {
 }
 
 _input() { # target session active
-	if [ "$1" = claude ]; then _claude_stop "$2" "${3:-false}"; else _copilot_stop "$2"; fi
+	if [ "$1" = claude ]; then _claude_stop "$2" "${3:-false}"; else _copilot_stop "$2" "${3:-}"; fi
 }
 
 # assert_blocks — the last run blocked the stop with the exact reminder, in the host's shape.
@@ -127,9 +127,11 @@ assert_blocks() {
 }
 
 @test "allows without asking the CLI when a stop hook is already active" {
-	_run claude "$(_claude_stop s1 true)"
-	assert_hook_noop
-	[ "$(_calls)" = 0 ]
+	for target in $TARGETS; do
+		_run "$target" "$(_input "$target" s1 true)"
+		assert_hook_noop
+		[ "$(_calls)" = 0 ]
+	done
 }
 
 @test "allows when nothing would be submitted" {

@@ -32,6 +32,9 @@ const VARIABLE = "OKFIT_TRUSTED_ROOTS";
 const HAND_OVER =
 	"Give the user the command in a bash code block (one complete command per line) and let them run it in their own terminal.";
 
+const ONLY_TEXT =
+	"If the words are only text in this command (a note, a commit message, a test), write them to a file with your file tool, not with the shell, and give the command that file.";
+
 const TOO_LONG_REASON = [
 	"okfit: refusing to run this command unchecked.",
 	"A word of an assignment in it is too long for the profile-code grant check to read, and only the user grants profile code.",
@@ -62,8 +65,9 @@ const shown = (word: string): string => {
 };
 
 /**
- * The refusal text for a finding: three lines joined by a newline, no trailing newline. It says the user grants profile
- * code and tells the agent to hand over the command in a bash code block. A fourth line quotes the words that matched, when they are given.
+ * The refusal text for a finding: its lines joined by a newline, no trailing newline. It says the user grants profile code, tells
+ * the agent to hand over the command in a bash code block and, but for `too-long`, to write text that is only data with its file
+ * tool. A last line quotes the words that matched, when they are given.
  */
 export const trustDenyReason = (finding: TrustFinding, words: ReadonlyArray<string> = []): string =>
 	[
@@ -81,11 +85,13 @@ const sentences = (finding: TrustFinding): string =>
 					"okfit: refusing to run `okfit trust`.",
 					"Profile code runs with the user's permissions, so only the user grants it: an agent must not grant it, on its own or when asked to.",
 					`${HAND_OVER} \`okfit trust --list\` and \`okfit trust --dry-run\` are allowed.`,
+					ONLY_TEXT,
 				].join("\n")
 			: [
 					`okfit: refusing to set ${VARIABLE}.`,
 					"It grants profile code to every okfit run it reaches, with no review, so only the user sets it: an agent must not grant profile code, on its own or when asked to.",
 					HAND_OVER,
+					ONLY_TEXT,
 				].join("\n");
 
 /** How many nested command strings (`bash -c`, `eval`, a heredoc fed to a shell) are followed. */
@@ -513,7 +519,7 @@ const CODE_SEPARATORS = /[\s"'`()<>{}[\],;:&|\\]+/;
  * A program's code string (`node -e`, `python -c`, `ruby -e`, `perl -e`, `deno eval`), read loosely: it assigns the variable, or
  * holds an `okfit` token and a later `trust` token, however they are joined (`spawnSync("okfit", ["trust"])` has no blank in it).
  * Code is never judged as a statement list, so an `okfit` and a `trust` in separate calls count. A `print("okfit trust")` is read
- * the same way, and is a false deny the contract names.
+ * the same way; the caller lets it pass only where `startsNoNamedProgram` shows that nothing can run what it prints.
  */
 const codeFinding = (code: string): TrustMatch | undefined => {
 	if (ROOTS_TEXT.test(code) || ROOTS_CODE.test(code) || ROOTS_CODE.test(unquote(code))) return rootsMatch();
@@ -748,7 +754,8 @@ const segmentFinding = (
 	if (base !== undefined && INTERPRETERS.has(base)) {
 		for (const word of words.slice(1)) {
 			const found = word === undefined ? undefined : codeFinding(word);
-			if (found !== undefined) return found;
+			// Code that only prints the words, in a command where nothing else can use what it prints. An assignment is refused, as for `echo`.
+			if (found !== undefined && !(found.finding === "trust" && inert())) return found;
 		}
 		for (const heredoc of segment.heredocs) {
 			const found = codeFinding(heredoc.joined);

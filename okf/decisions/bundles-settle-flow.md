@@ -49,11 +49,11 @@ sources:
     title: The five calls this Decision records, and the reason for background signing.
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T06:47:27Z
+  at: 2026-12-27T15:15:34Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 6f57ed2f42d69d88
+    body: 369b0b0c2d79e1fe
   verified:
     by: human:spencer
     at: 2026-12-27T06:47:27Z
@@ -586,7 +586,8 @@ flow.
   the next one: a submit with nothing to submit, refused by its first checks or with
   `--check`, and a settle with nothing in flight, with `--check`, or in the background
   behind an unfinished move or a commit left behind. A branch that stays blocks its topic
-  with `branch-exists`, which says so when a worktree has to be removed first: one with a
+  with `branch-exists`, which names the branch and the git commands that show its commits,
+  keep them and delete it, and says so when a worktree has to be removed first: one with a
   person's commit or edits, or one with no commit whose worktree is already gone.
 - The lock is in the git directory, which each linked worktree of a repository has for
   itself, while branches and the list of worktrees are shared. When two linked worktrees
@@ -602,7 +603,7 @@ flow.
   INT or HUP stops its group and removes its output). Settle is safe to
   interrupt: each move builds to the side and switches once, and a run that stops
   is repeated by the next one.
-- GitHub Copilot's session-start `source` values are unconfirmed. An unknown value
+- GitHub Copilot's session-start `source` is `startup`, `resume` or `new`, as its hooks reference says. Every value but `startup`, an unknown one too,
   runs the background mode, which never changes the checkout's files.
 
 ## Alternatives rejected

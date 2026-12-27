@@ -13,11 +13,11 @@ sources:
     title: decide runs the grant check before it asks the CLI anything, and fails open on an error of its own.
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T01:41:50Z
+  at: 2026-12-27T15:15:42Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: b2e8641d82a0ca94
+    body: 8a0dba54840e3aa3
 ---
 
 # The guard that keeps agents from granting profile code reads a shell command, not what a script, an alias or an environment file holds
@@ -36,6 +36,8 @@ is not thereby read.
 
 - An alias or a function defined in an earlier command or an rc file (`alias g='okfit trust --yes'; g`), and a command held in a
   variable (`c=...; "$c"` built from pieces).
+- An interpreter's code with a part the shell expands (`python3 -c "… $x"`): the check cannot give its text, so it does not read it.
+- The output of a command run as a command (`$(echo okfit trust --yes)`): `echo` passes, and what the shell does with its text is not followed.
 - A script file (`bash grant.sh`, `./grant.sh`, `source setup.sh`), a `package.json` script (`npm run setup`, `pnpm trust`), a
   Makefile or justfile target, and anything else that runs `okfit trust` from a file the check does not open.
 - Input to a program that is already running: `tmux send-keys 'okfit trust --yes' Enter`, a `screen -X stuff`, or a pseudo-terminal
@@ -59,7 +61,7 @@ past it.
 The call is allowed and the grant is made, or the variable is set for later runs. The guard also fails open: an error of its
 own, an unreadable tool input or a missing Node allows the call with one `okfit:` line on stderr. The other way costs a false
 deny: an interpreter's code that names `okfit` and `trust` as tokens is denied even when it only prints them
-(`python3 -c 'print("okfit trust")'`), so is a command a parser cannot finish when it names them as plain words, and so is a
+(`python3 - <<'E'` with such a `print`; one print by itself passes, see [the contract](../interfaces/plugin-hooks-contract.md)), so is a command a parser cannot finish when it names them as plain words, and so is a
 word over 8,192 characters in an `export`, `declare` or `env` segment.
 
 A path or a repository named `okfit` beside a word that cannot be read is denied too, unless the whole text is a flat list of `cp`, `mv`, `mkdir`, `rm`, `cd` and `echo` ([the contract](../interfaces/plugin-hooks-contract.md)). `cp /w/okfit "$dest"` passes. `cp /w/okfit "$dest" && pnpm build`, `git clone https://github.com/okfit-dev/okfit "$dir"` and a `for` over such paths do not: write the path out, or run the commands as separate calls.
