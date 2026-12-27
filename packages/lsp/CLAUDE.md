@@ -32,7 +32,7 @@ src/
                       bundle's root that holds a path; isConfigFileName(path): whether
                       a path is named like a config file okfit reads
                       (`okfit.toml`, `.okfit.toml` and their `.local`
-                      overlays). Shared by session/registry.ts,
+                      overlays). Shared by the registry (session/),
                       session/documents.ts and features/diagnostics.ts,
                       @internal, not in the barrel
   server.ts      -- serve(transport, options): wires initialize (folders,
@@ -155,7 +155,22 @@ src/
     repository.ts   -- makeRepositoryDocuments: the open documents outside every bundle that `[markdown] files` names
                        (`okf/decisions/repository-scope.md`): which are in the scope (git asked on open, save, a watched change and a
                        folder resolution, never on a keystroke), their findings over the buffer, and what the code actions read
-    registry.ts     -- makeSessionRegistry: bookkeeping over one window engine.
+    registryTypes.ts -- what the registry answers (SessionRegistryShape), takes (SessionRegistryOptions) and hands out
+                       (SessionHandle, SetResolution, SessionLookup). `makeWindow` is the seam the tests share with
+                       production: it builds the window, `makeWindowEngine` by default, and `__test__/utils/setWindow.ts`
+                       wraps that one to answer sets of its own
+    registryState.ts -- the registry's one State and the pure reads of it (which folder decides, what a folder sees of a root,
+                       whether that changed)
+    setResolution.ts -- the pure reads of one SetResolution: its config files, its bundles' outline, its mount directories
+    folders.ts      -- makeFolders: what each folder resolves to, through the window. Numbers and records the answers, reports them
+                       (`onResolve`, `onSetChanged`, `onStalled`, the log), counts the events (`newEvent`, `outdated`) and the late
+                       reads (`allowRetries`, `mayRetry`), and holds `mountPaths` and `moved`. Knows nothing of the roots
+    roots.ts        -- makeRoots: one handle per served root. `reconcile(folders)` moves each root once for all the folders of an
+                       event, so folders that share a root install and announce one handle; `follow` is that, then the bundles
+                       of a folder that recovered
+    configEvents.ts -- makeConfigChanged: `configChanged(paths)`, over the two above
+    registry.ts     -- makeSessionRegistry: puts those together, and holds the operations over both the folders and the roots
+                       (`sessionFor`, `warm`, `refresh*`, the folder set). Together they are bookkeeping over one window engine.
                        A folder's bundle set is `window.resolve(folder)`; the
                        registry builds and disposes no session, only a
                        `SessionHandle` per served bundle root (its entry, the
@@ -723,7 +738,7 @@ handle, so it gets a fresh lookup. A failed resolution is not cached (fixing
 git identity takes effect on the next request) and is logged at `logDebug`
 once per handle, never to stdout. `registerCodeActions` requires `Git` in
 its own `R`; it captures its context once, the same pattern
-`session/registry.ts` uses, so the handler passed to `transport.onRequest`
+the registry (`session/roots.ts`) uses, so the handler passed to `transport.onRequest`
 itself needs none.
 
 ## Read-only bundles

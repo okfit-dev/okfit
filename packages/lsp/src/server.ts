@@ -225,7 +225,7 @@ const serveUnder = (
 		// `registerConcepts` (built below, after `registry`) needs `registry`
 		// to exist first, but the registry's callbacks here need `registerConcepts`'s
 		// `forgetWarmup` -- the same box-a-forward-reference pattern
-		// `session/registry.ts`'s `buildSession` uses for its own scheduler
+		// `session/roots.ts`'s `buildSession` uses for its own scheduler
 		// callback. `forgetWarmup` is set once, right after `registerConcepts`
 		// resolves, before any callback can observe it unset.
 		const conceptsBox: { forgetWarmup: ((root: string) => Effect.Effect<void>) | undefined } = {

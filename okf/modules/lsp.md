@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T01:17:55Z
+  at: 2026-12-27T01:25:57Z
 x-okfit-integrity:
   generated:
-    body: a50a41fc2fa8e930
+    body: 10bc12e3955c4ef8
 ---
 
 # LSP
@@ -108,7 +108,9 @@ last good config](../decisions/lsp-keeps-last-good-config.md).
 
 The files a folder's resolution reads can sit on a disk that does not answer. One folder operation waits ten seconds for them in all (`CONFIG_READ_LIMIT`), however many folders it resolves, then goes on without the folders that were not read. A folder with a last good config keeps it, one with none is `Failed`, and the user gets one `window/showMessage` warning per folder. When the late read ends the server resolves the folders it could not read again by itself, at most three times in a row for each, validates the bundles of those it can read and places the open documents (`feature.onReadAgain`, `registry.refreshStalled`); an open, a save or a watched change tries again too and starts the count again (`registry.allowRetries`). At most three late reads are under way at once, and at three no folder is read until one of them ends. [The Decision](../decisions/lsp-keeps-last-good-config.md) has what that costs.
 
-A folder operation numbers its answers, and the registry never replaces an answer with an older one. A folder that is removed and added again while it is resolved is resolved for its new place. The registry also counts the events (an open, a save, a watched change, a change of the folder set, the `okfit.lsp.revalidate` and `okfit.lsp.refresh` commands) and notes how many there had been when each answer was asked for. The first full revalidate that needs a folder resolves it again only when its last answer is from before the latest event, and the others share that answer (`registry.refreshRoot`), so one event resolves each folder once and no revalidate validates against a config older than its event. The window drops a folder only after it has asked the registry, in the same turn, that it is still gone.
+A folder operation numbers its answers, and the registry never replaces an answer with an older one. A folder that is removed and added again while it is resolved is resolved for its new place. The registry also counts the events (an open, a save, a watched change, a change of the folder set, the `okfit.lsp.revalidate` and `okfit.lsp.refresh` commands) and notes how many there had been when each answer was asked for. The first full revalidate that needs a folder resolves it again only when its last answer is from before the latest event, and the others share that answer (`registry.refreshRoot`), so one event resolves each folder once and no revalidate validates against a config older than its event.
+
+The session registry is several files over one state (`session/registryState.ts`). `session/folders.ts` holds what each folder resolves to, `session/roots.ts` the handle of each served root, and `session/configEvents.ts` what a changed config file does. `session/registry.ts` puts them together. Folders that share a root and that one event resolved move it together, so the event installs and announces one handle for it. The window drops a folder only after it has asked the registry, in the same turn, that it is still gone.
 
 ## Profile files
 
@@ -325,7 +327,7 @@ so each is one plain line; a client shows them as text, never as markdown.
 `okfit/bundleChanged` has three reasons. `revalidated` and `dropped` name a bundle
 root. `set` names the workspace folder: its resolved set gained or lost a bundle,
 or a bundle mounted into it became present, not mounted or invalid. It is sent
-once per change, since the registry (`session/registry.ts`, `onSetChanged`)
+once per change, since the registry (`session/folders.ts`, `onSetChanged`)
 compares each resolution with the folder's last one and stores it in one step. A
 folder's first resolution is not a change, and the project's own bundle is served
 whatever its state, so its coming and going shows as `revalidated` and `dropped`. The server

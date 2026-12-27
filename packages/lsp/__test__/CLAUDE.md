@@ -45,6 +45,7 @@ __test__/
 
 ## Set tests
 
+- `utils/setWindow.ts`'s `windowAnswering(answer)` is the registry's `makeWindow` for a test that needs no config on disk: the real window, with every folder resolving to the set `answer` gives.
 - `fixtures/mounted-set/` (an own bundle `okf`, read checkout `knowledge` with `infra`, read-write checkout `notes` with `api` and an unparseable `broken`) and `fixtures/hostile-mount/` are copied per test by `utils/sets.ts`; `utils/setHarness.ts` serves one (`makeSetHarnessWith`, with `platform`, `fixture`, `prepare`) and `loaded` waits for a bundle's first revalidate.
 - `features/armedCheckout.int.test.ts` runs the real `Git` (`testPlatformWithRealGit`) under `utils/armedCheckout.ts`'s `scratchGitEnv` over a checkout armed with `core.fsmonitor` and `core.hooksPath`; it carries a positive control. Any test that runs git sets `scratchGitEnv` first and never touches the real global git config.
 - `e2e/utils/sandbox.ts`'s `makeSandbox(prefix, { fixture: "mounted-set" })` copies the set fixture.
