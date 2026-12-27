@@ -12,7 +12,7 @@ import type {
 	TypeRules,
 	UnknownLintKey,
 } from "@okfit/core";
-import { OkfitConfig, Shape, Style, TYPE_RULE_KEYS, unknownFamilyKeys } from "@okfit/core";
+import { OkfitConfig, Shape, Style, TYPE_RULE_KEYS, unknownFamilyKeys, unknownMarkdownRules } from "@okfit/core";
 import { Equal, Option } from "effect";
 import { scaffoldsOf } from "../config/scaffolds.js";
 import type { BundleInputs } from "../engine/events.js";
@@ -153,6 +153,7 @@ export const makeConfigFacts = (
 	}));
 	const unknownLintKeys = projection<ReadonlyArray<UnknownLintKey>>("unknownLintKeys", [], ({ config, profile }) => [
 		...unknownFamilyKeys(config, lintProfileOf(profile)),
+		...unknownMarkdownRules(config),
 		...Style.unknown(config),
 	]);
 	const overrideSelectors = projection<OverrideSelectors>("overrideSelectors", NO_OVERRIDES, (inputs) => {

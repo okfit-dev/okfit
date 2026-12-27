@@ -9,6 +9,7 @@ import { MarkdownCode, coreNamespaceOf } from "../../CoreCode.js";
 import { DiagnosticRange } from "../../Diagnostic.js";
 import { DiagnosticFix } from "../../DiagnosticFix.js";
 import type { MarkdownFile } from "../../Facts.js";
+import { lintKeyFor } from "../../LintTable.js";
 import type { MarkdownSettings } from "../../MarkdownSettings.js";
 import { INVISIBLE_CHARACTERS_CODE, invisibleCharacterFindings } from "./invisibleCharacters.js";
 
@@ -30,6 +31,38 @@ const CODED: ReadonlyArray<Coded> = rules.map((rule) => {
 export const BUILTIN_RULE_NAMES: ReadonlyArray<string> = [
 	...rules.flatMap(({ names }) => names),
 	INVISIBLE_CHARACTERS_CODE.slice("markdown/".length),
+];
+
+/**
+ * One markdown rule okfit has: a rule of markdownlint, or okfit's own.
+ *
+ * @public
+ */
+export interface MarkdownRule {
+	/** The code its findings carry: `markdown/line-length`. */
+	readonly code: MarkdownCode;
+	/** Its key in `[lint.markdown]`: `line_length`. */
+	readonly key: string;
+	/** Markdownlint's own name for it, `MD013`; `null` for a rule of okfit's own. */
+	readonly name: string | null;
+	/** What it asks, in a few words. */
+	readonly description: string;
+}
+
+/** Every rule, in the order of {@link MARKDOWN_CODES}. */
+export const MARKDOWN_RULE_LIST: ReadonlyArray<MarkdownRule> = [
+	...CODED.map(({ rule, code, alias }) => ({
+		code,
+		key: lintKeyFor(alias),
+		name: rule.name,
+		description: rule.description,
+	})),
+	{
+		code: INVISIBLE_CHARACTERS_CODE,
+		key: "no_invisible_characters",
+		name: null,
+		description: "No invisible or look-alike characters",
+	},
 ];
 
 /** The `group` of every fix a markdown rule offers. */

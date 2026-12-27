@@ -25,6 +25,7 @@ import { HeldReason, NO_STANDING, ProfileGrantState } from "../grants/held.js";
 import type { LoadedProfile } from "../profiles/load.js";
 import { ProfileCodeState } from "../profiles/load.js";
 import { JsonConfigSource, SetDiagnosticsField, copyConfigSources } from "./json.js";
+import { ContextMarkdownRule, describeMarkdownRules } from "./markdownRules.js";
 import { untrustedLine } from "./plainLine.js";
 import { SecurityStatus } from "./security.js";
 import { ReportSource } from "./source.js";
@@ -457,6 +458,8 @@ export const ContextEnvelope = Schema.Struct({
 	tags: Schema.Array(ContextTag),
 	/** The writing style the bundle selects with `[bundle] style`. Omitted when it selects none, or a name no style has. */
 	style: Schema.optionalKey(ContextStyle),
+	/** The markdown rules that report somewhere in the bundle, with their settings; one that is off everywhere is left out. */
+	markdown_rules: Schema.Array(ContextMarkdownRule),
 	/** Core's lint codes (`owner` is `core`) and the profile's own, sorted by code. */
 	codes: Schema.Array(ContextCode),
 	trust: Schema.NullOr(ContextTrust),
@@ -843,6 +846,7 @@ export const contextEnvelope = (input: {
 			}))
 			.toSorted((a, b) => byName(a.name, b.name)),
 		...(style === undefined ? {} : { style }),
+		markdown_rules: describeMarkdownRules(input.config),
 		codes: described.codes.map((code) => ({ ...code })),
 		trust: input.trust ?? null,
 		...(input.bundles === undefined

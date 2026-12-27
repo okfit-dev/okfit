@@ -4,6 +4,7 @@ import {
 	CheckStatusEntry,
 	ConfigSourceState,
 	ContextCode,
+	ContextMarkdownRule,
 	ContextProfileSource,
 	ContextTag,
 	ContextType,
@@ -81,6 +82,8 @@ export const DescribeVocabularyFound = Schema.Struct({
 	agent: Schema.NullOr(Schema.String),
 	types: Schema.Array(ContextType),
 	tags: Schema.Array(ContextTag),
+	/** The markdown rules that report somewhere in the bundle, with their settings. */
+	markdown_rules: Schema.Array(ContextMarkdownRule),
 	/** The codes the profile declares, each with its default and its severity under the config. */
 	codes: Schema.Array(ContextCode),
 	docs_presets: Schema.Array(DocsPreset),

@@ -1,6 +1,6 @@
 import { Option } from "effect";
 import type { LintProfile } from "../../FamilyConfig.js";
-import { unknownFamilyKeys } from "../../FamilyConfig.js";
+import { unknownFamilyKeys, unknownMarkdownRules } from "../../FamilyConfig.js";
 import type { OkfitConfig } from "../../OkfitConfig.js";
 import { OkfVersion } from "../../OkfVersion.js";
 import { Style } from "../../Style.js";
@@ -58,7 +58,9 @@ export const unknownConfigKeys = (config: OkfitConfig, profile: LintProfile | un
 	configUnknownKeyFindings(
 		Object.keys(config.extensions),
 		Object.keys(config.unknownPaths ?? {}).sort(),
-		[...unknownFamilyKeys(config, profile), ...Style.unknown(config)].map(({ message }) => message),
+		[...unknownFamilyKeys(config, profile), ...unknownMarkdownRules(config), ...Style.unknown(config)].map(
+			({ message }) => message,
+		),
 	).map(({ message }) => message);
 
 /**

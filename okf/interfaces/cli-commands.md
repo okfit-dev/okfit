@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T15:06:04Z
+  at: 2026-12-27T15:20:55Z
 tags:
   - architecture
 verified:
@@ -89,7 +89,7 @@ verified:
     at: 2026-12-27T12:59:52Z
 x-okfit-integrity:
   generated:
-    body: cd93b3bb954a9944
+    body: 12cf990bf3475c6b
   verified:
     by: human:spencer
     at: 2026-12-27T12:59:52Z
@@ -332,6 +332,8 @@ Each `types[]` entry gains:
 - `shape`: what a concept body of the type holds; `null` for a type that declares no [shape](okfit-config-schema.md#typesnameshape).
 
 `shape` is `{ lead, extra_sections, order, sections, notes }`, the declaration with its defaults filled in: each of `sections` is `{ id, heading, aliases, required, allow_empty, contains, min_links, min_words, role }` (the last two `null` when unset), those in `order` first, and `notes` says, one plain line each, what in the declaration has no effect. It is listed whether or not the config turns the `shape` check on; that check's entry in `checks` says so. Each `tags[]` entry gains `origin`. A profile's own words in these fields (`version`, `description`, a code's description, a scaffold option's description, and a section's heading and aliases) come back as one plain line of at most 500 characters. That holds in both formats, whichever bundle they are shown for. The project's own scaffold and shape text is printed as written in JSON. When the bundle selects a [writing style](okfit-config-schema.md#stylesname-and-bundle-style) the envelope also has `style`, `{ name, description, guidance }`: `description` is `null` when the style has none, and `guidance` is a list with what the style asks for, one line per rule and per phrase. The key is left out otherwise. Every text in it comes from a config, so each is one plain line of at most 500 characters in both formats, the project's own included. The human output prints it last, as a `style:` block. The human output adds `profile source:` and `profile description:` lines under `profile:`, and a `codes:` block after the checks. Under each type it adds a `scaffold: <file> (<option>*, ...)` line (`*` marks a required option, and every string is one plain line). The line ends with `; add by hand: <key>, ...` when the type has pending keys. For a type with a shape it then adds a `shape: <heading>*, <heading> (<what it must hold>)` line (`*` marks a required section) and a `shape note:` line for each note. A type or tag the project's files declare or change carries `(this project's)` or `(changed here)` when the bundle has a profile. The language server's `untracked`, `config-local-tracked` and `private-concept-named` checks are not shown here: `context` lists what the CLI runs.
+
+`markdown_rules` lists the Markdown rules that report somewhere in the bundle, one entry each: `{ code, key, name, description, severity }`. `key` is the rule's key in `[lint.markdown]` and `name` is markdownlint's own (`MD013`). `name` is `null` for a rule of okfit's or the project's own, and `description` is `null` for the project's own. `settings` holds what `[markdown.rules.<id>]` sets. `overrides` holds what each override changes for its files, as `{ files, kinds, severity }` or `{ files, kinds, settings }`. A key with nothing in it is left out. A rule that is off everywhere is not listed; one that only an override turns on has the severity `off` and its overrides.
 
 ### What is checked and what is not
 

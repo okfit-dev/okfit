@@ -131,6 +131,10 @@ shape does not name are allowed unless `extra_sections` is `forbid`. `okfit new`
 leaves them empty: write each one. Never fill a section with invented text to
 satisfy it: say what is missing in your report.
 
+The same answer lists `markdown_rules`: the Markdown rules that report in this
+bundle, with their settings and the files each override is for. Write to them.
+An okfit that does not report them tells you with `okfit validate` instead.
+
 ## The twenty-three rules
 
 1. Only `type` is required; never invent required fields beyond what the

@@ -1,5 +1,12 @@
 import { UntrustedText } from "@effected/kit";
-import type { ContextScaffold, ContextShape, ContextTag, ContextType, ProfileProse } from "@okfit/engine";
+import type {
+	ContextMarkdownRule,
+	ContextScaffold,
+	ContextShape,
+	ContextTag,
+	ContextType,
+	ProfileProse,
+} from "@okfit/engine";
 import {
 	contextEnvelope,
 	describeChecks,
@@ -24,7 +31,7 @@ import type { DescribeVocabularyParams } from "../schema/tools.js";
 import { DescribeVocabularySuccess, DescribeVocabularyParams as Params } from "../schema/tools.js";
 
 const DESCRIPTION =
-	"Returns one bundle's resolved okfit configuration: roots, profile and where it came from, agent actor, every concept type (its origin, how a new concept is scaffolded, its pending keys, its body sections) and tag, the profile's codes, docs_presets, checks (severity and status, never when last run) and config_states. Optional bundle name. Call this first, before filtering or writing any concept.";
+	"Returns one bundle's resolved okfit configuration: roots, profile and where it came from, agent actor, every concept type (its origin, how a new concept is scaffolded, its pending keys, its body sections) and tag, codes, markdown rules, docs_presets, checks (severity and status, never when last run) and config_states. Optional bundle name. Call this first, before filtering or writing any concept.";
 
 /**
  * No `dependencies`: since Effect 4.1 a declared dependency becomes a
@@ -89,6 +96,36 @@ const cleanShape = (shape: ContextShape | null, own: boolean): ContextShape | nu
 					aliases: section.aliases.map(untrustedLine),
 				})),
 			};
+
+/** A setting of a markdown rule with every string in it, keys included, made safe to hand an agent and to write back. */
+const cleanSetting = (value: unknown): unknown =>
+	typeof value === "string"
+		? UntrustedText.verbatim(value)
+		: Array.isArray(value)
+			? value.map(cleanSetting)
+			: typeof value === "object" && value !== null
+				? cleanSettings(value)
+				: value;
+
+const cleanSettings = (settings: object): Record<string, unknown> =>
+	Object.fromEntries(
+		Object.entries(settings).map(([key, value]) => [UntrustedText.verbatim(key), cleanSetting(value)]),
+	);
+
+/** A markdown rule made safe to hand an agent: its settings and globs are a config's text, the rest is okfit's own words or names. */
+const cleanMarkdownRule = ({ settings, overrides, ...rule }: ContextMarkdownRule): ContextMarkdownRule => ({
+	...rule,
+	...(settings === undefined ? {} : { settings: cleanSettings(settings) }),
+	...(overrides === undefined
+		? {}
+		: {
+				overrides: overrides.map(({ files, settings: set, ...override }) => ({
+					...override,
+					...(files === undefined ? {} : { files: files.map(UntrustedText.verbatim) }),
+					...(set === undefined ? {} : { settings: cleanSettings(set) }),
+				})),
+			}),
+});
 
 /**
  * The vocabulary a config declares, made safe to hand an agent. Every name (a type, a tag, a field, a required field,
@@ -207,6 +244,7 @@ export const handleDescribeVocabulary = (projectRoot: string, params: DescribeVo
 			agent: nullable(envelope.actors.agent, UntrustedText.verbatim),
 			types: vocabulary.types,
 			tags: vocabulary.tags,
+			markdown_rules: envelope.markdown_rules.map(cleanMarkdownRule),
 			codes: envelope.codes.map((code) => ({
 				...code,
 				code: UntrustedText.verbatim(code.code),
