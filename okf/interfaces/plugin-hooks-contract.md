@@ -7,7 +7,7 @@ resource: ../../plugin/pluginfinity.config.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T01:24:56Z
+  at: 2026-12-27T01:41:50Z
 tags:
   - architecture
 verified:
@@ -49,7 +49,7 @@ verified:
     at: 2026-12-26T22:57:57Z
 x-okfit-integrity:
   generated:
-    body: 62bb7b706fd7594e
+    body: 8b909fff6dd8f506
   verified:
     by: human:spencer
     at: 2026-12-26T22:57:57Z
@@ -559,13 +559,15 @@ because it sends or prints its words and a repository such as `okfit-dev/okfit` 
 `echo … >> ~/.zshrc` is how the assignment reaches a shell that reads it later and the check does not read the redirection to
 tell the two apart.
 
-A word that cannot be read (`"$dest"`) after a word naming `okfit` counts as `trust`, with one exception. It does not count in `cp`, `mv`, `mkdir`, `rm`, the list of a `for name in …`, `git clone` of an `https` address and `npm view` of okfit's own packages, because none of these starts a program its words name. A `trust` that is written out still counts. The exception is given only when all of this holds, and anything else keeps the strict reading:
+A word that cannot be read (`"$dest"`) after a word naming `okfit` counts as `trust`, with one exception: in `cp`, `mv`, `mkdir` and `rm` it does not, because none of these starts a program its words name. A `trust` that is written out still counts. The exception is given only to a flat text, and anything else keeps the strict reading:
 
-- Every command of the text, substitutions included, is on a short list: those seven, `ls`, `head`, `tail`, `wc`, `basename`, `dirname`, `mktemp`, and the builtins `cd`, `echo`, `pwd`, `true`, `false` and `:`. Each is written by its bare name, with no wrapper and no variable set before it.
-- The text defines no function, has no comment, writes to no file but `/dev/null`, sets only variables with a plain lower-case name (not `path`, which is `PATH` in zsh), and expands nothing but `$name`, `${name}` and `$(…)`.
-- `cp`, `mv` and `git clone` can put the CLI under another command's name. So there is at most one of them, it is the last program to start, and it is in no loop, pipe or background job. `cp` and `mv` of a file in a `bin`, `node_modules` or `dist` directory get no exception.
-- `git clone` takes a short list of options, and `npm view` only `--json`. A word that cannot be read must be one quoted argument that the text itself does not make an option: `"$dir"` passes, `$dir` and `dir=--template=x; … "$dir"` do not.
-- A nested command string (`sh -c '…'`, `eval`) never gets it.
+- The whole text is commands joined by a newline, `;`, `&&` or `||`. Each is one of those four, `cd` with one directory, or `echo`, by its bare name.
+- Each word is made of ASCII letters, digits and `_./@+,-`, of `'…'`, and of `"…"` that holds only text, `$name` and `${name}`. A `~/` may start it. So there is no brace, parenthesis, substitution, assignment, redirection, pipe, `&`, comment, backslash, glob or unquoted variable, and no reserved word of bash or zsh stands where a command does. Those two shells and the check's parser do not read all of these alike.
+- The parser found the same commands and words.
+- `cp` and `mv` can put the CLI under another command's name. So there is at most one of them, and only `cd` and `echo` may follow it. A file in a `bin`, `node_modules` or `dist` directory gets no exception.
+- The text is at most 4,096 characters. A nested command string (`sh -c '…'`, `eval`) never gets the exception.
+
+A `for` loop, `git clone` and `npm view` beside such a word are denied, though most of them are harmless.
 
 The check reads no config, takes no snapshot and asks the
 CLI nothing, so it denies in a project with no config and when `okfit context` fails, and it runs only for `Bash` (a `Write` or
@@ -591,7 +593,7 @@ The fourth line reads:
 Matched in the command (its own text, quoted): `/w/okfit`, then `"$dest"`.
 ```
 
-The words come from the command, so they are untrusted text: each is cut at 40 characters, with control, format and backtick characters removed. For an assignment it is the name before the `=`, never the value.
+The words come from the command, so they are untrusted text: each is cut at 40 characters, and every character that is not printable ASCII, and every backtick, becomes a `?`. Of a word shaped like an assignment or an address (it holds a `=` or a `:`) only the variable in it is shown, or the last part of its path, since the rest may be a secret.
 
 A third deny, with no fourth line, covers a word the check will not read: a word over 8,192 characters in a segment that assigns (`export`,
 `declare`, `typeset`, `readonly`, `local`, `env`) is refused, never skipped, so a command built to outlast the hook's timeout

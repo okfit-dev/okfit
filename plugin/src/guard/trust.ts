@@ -3,7 +3,7 @@ import { ShellCommand, ShellSyntax } from "@effected/shell";
 import { Option } from "effect";
 import type { Deadline } from "./deadline.js";
 import { noDeadline } from "./deadline.js";
-import { inertSegments } from "./inert.js";
+import { startsNoNamedProgram } from "./inert.js";
 
 /**
  * What the profile-code grant guard refuses: an agent granting profile code, which only the user may do.
@@ -42,17 +42,23 @@ const TOO_LONG_REASON = [
 const MAX_SHOWN_WORD = 40;
 
 /**
- * A matched word as a refusal shows it: on one line, with no control, format or backtick character in it, and cut short. It is
- * the command's own text, so it must not be able to look like a line of the refusal.
+ * The part of a matched word that can be shown. One shaped like an assignment or an address may hold a secret (`https://u:pw@h/$x`,
+ * `TOKEN=…$x`), so only the variable in it is, or the last part of its path.
+ */
+const publicPart = (word: string): string => {
+	if (!/[=:]/.test(word)) return word;
+	if (!/[$`]/.test(word)) return baseName(word).replace(/["']/g, "");
+	const name = /(?<!\\)\$\{?([A-Za-z_][A-Za-z0-9_]*)/.exec(word)?.[1];
+	return name === undefined ? "$..." : `$${name}`;
+};
+
+/**
+ * A matched word as a refusal shows it: printable ASCII with no backtick, everything else a `?`, and cut short. It is the command's
+ * own text, so it must not be able to look like the end of the quotation or a line of the refusal.
  */
 const shown = (word: string): string => {
-	const clean = Array.from(
-		word
-			.slice(0, 4 * MAX_SHOWN_WORD)
-			.replace(/[\p{C}\p{Z}`]+/gu, " ")
-			.trim(),
-	);
-	return `\`${clean.length > MAX_SHOWN_WORD || word.length > 4 * MAX_SHOWN_WORD ? `${clean.slice(0, MAX_SHOWN_WORD).join("")}…` : clean.join("")}\``;
+	const text = publicPart(word);
+	return `\`${text.slice(0, MAX_SHOWN_WORD).replace(/[^ -_a-~]/g, "?")}${text.length > MAX_SHOWN_WORD ? "..." : ""}\``;
 };
 
 /**
@@ -472,11 +478,7 @@ const assignsRoots = (text: string): boolean => ROOTS_TEXT.test(text) || ROOTS_T
 
 const trustMatch = (...words: ReadonlyArray<string>): TrustMatch => ({ finding: "trust", words });
 
-/** The match of an assignment: the word that makes it up to its `=`, never the value, or the variable's name when it is inside a longer text. */
-const rootsMatch = (word: string = VARIABLE): TrustMatch => ({
-	finding: "trusted-roots",
-	words: [word.split("=", 1)[0] ?? word],
-});
+const rootsMatch = (word: string = VARIABLE): TrustMatch => ({ finding: "trusted-roots", words: [word] });
 
 /** The first `okfit` word with a `trust` word after it that no read-only option follows, as a match. One backward pass. */
 const okfitThenTrust = (words: ReadonlyArray<string>): TrustMatch | undefined => {
@@ -621,7 +623,7 @@ const segmentFinding = (
 	segment: ShellSegment,
 	nested: (text: string) => TrustMatch | undefined,
 	source: string,
-	inert: (segment: ShellSegment) => boolean,
+	inert: () => boolean,
 ): TrustMatch | undefined => {
 	const command = ShellCommand.fromSegment(segment);
 	const name = Option.getOrUndefined(command.name);
@@ -641,7 +643,7 @@ const segmentFinding = (
 		const assigning = command.wrappers.includes("env") || (base !== undefined && ASSIGNERS.has(base));
 		for (const word of segment.words) {
 			const text = word.joined;
-			if (ROOTS_WORD.test(text) || ROOTS_WORD.test(unquote(text))) return rootsMatch(text);
+			if (ROOTS_WORD.test(text) || ROOTS_WORD.test(unquote(text))) return rootsMatch();
 			if (!assigning) continue;
 			if (text.length > MAX_ASSIGNING_WORD) return { finding: "too-long", words: [] };
 			if (COMPUTED_NAME.test(text)) return rootsMatch(text);
@@ -728,7 +730,7 @@ const segmentFinding = (
 	const at = trustAt(named, words);
 	// In a segment that starts nothing a word that cannot be read is no `trust`; one that is written out still counts.
 	const known = (word: string | undefined): string => word ?? "";
-	if (at !== undefined && !(inert(segment) && trustAt(named, words.map(known)) === undefined)) {
+	if (at !== undefined && !(inert() && trustAt(named, words.map(known)) === undefined)) {
 		return trustMatch(...at.map((i) => (i === 0 ? (name ?? "") : (command.args[i - 1]?.joined ?? ""))));
 	}
 
@@ -760,11 +762,10 @@ const scriptFinding = (script: ShellScript, source: string, depth: number, check
 	const walk = script.allCommands();
 	// Read at most once, and only for a segment that would be refused. A nested command string is read strictly: the text around it
 	// can hand it functions and variables.
-	let isInert: ((segment: ShellSegment) => boolean) | undefined;
-	const inert = (segment: ShellSegment): boolean => {
-		if (depth > 0) return false;
-		isInert ??= inertSegments(walk);
-		return isInert(segment);
+	let isInert: boolean | undefined;
+	const inert = (): boolean => {
+		isInert ??= depth === 0 && startsNoNamedProgram(source, walk);
+		return isInert;
 	};
 	let unreadable = walk.truncated;
 	for (const { script: each } of walk.scripts) {

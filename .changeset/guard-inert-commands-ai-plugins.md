@@ -4,5 +4,5 @@
 
 ## Bug Fixes
 
-* The profile-code grant guard no longer refuses a command that starts no program because it names a path or a repository called `okfit` beside a shell variable: `cp /w/okfit "$dest"`, `mv`, `mkdir`, `rm`, the list of a `for`, `git clone https://github.com/okfit-dev/okfit "$dir"` and `npm view @okfit/cli "$field"`. It still refuses them beside any command that could run what they name.
+* The profile-code grant guard no longer refuses `cp`, `mv`, `mkdir` or `rm` because it names a path called `okfit` beside a shell variable, such as `cp /w/okfit "$dest"`. It still does when the command holds anything but these, `cd` and `echo`.
 * A refusal of the grant guard quotes the words of the command that matched, so a false one can be recognized.

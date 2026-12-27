@@ -397,7 +397,7 @@ assert_grant_denied() {
 @test "allows a command that starts no program beside a path named okfit, and names the words of one it refuses" {
 	local command
 	for target in $TARGETS; do
-		for command in 'cp /w/okfit "$dest"' 'mkdir -p okfit "$x"' 'for d in /w/okfit "$other"; do ls "$d"; done' 'git clone https://github.com/okfit-dev/okfit "$dir"' 'npm view @okfit/cli "$field"'; do
+		for command in 'cp /w/okfit "$dest"' 'mkdir -p okfit "$x"' 'rm -r okfit "$x" && echo done' 'mv /w/okfit "$dest"'; do
 			_run "$target" "$(_bash_input "$target" "$command")"
 			assert_hook_exit 0
 			assert_hook_noop

@@ -172,7 +172,7 @@ fails open on an error of its own; a script in a file, an alias, a `package.json
 the command, `tmux send-keys`, `PROMPT_COMMAND`, `set -a`, `read`/`printf -v` into the variable, and a `Write`/`Edit` that puts the
 variable in an rc file or `.env` are not read. A search or a listing passes whatever text it names (`grep`, `rg`, `git grep`,
 `git log`, `gh pr` and the other readers in the contract), and so does `okfit trust --help` or `-h`; `echo` and `printf` pass except with
-an assignment of the variable. `inert.ts` lists the commands that start no program (`cp`, `mkdir`, `git clone https://…`), where an unreadable word beside a path named `okfit` is no `trust`. It holds allowlists only: a form nobody proved safe stays off them, and each way round it has a test in `__test__/guard/inert.test.ts`. `orientation.sh` adds one fixed line (the command only, matched against
+an assignment of the variable. `inert.ts` holds the one exception for an unreadable word beside a path named `okfit`: a flat text of `cp`, `mv`, `mkdir`, `rm`, `cd` and `echo`, matched by its own small grammar because bash, zsh and `@effected/shell` read braces, parentheses and reserved words differently. Widen it only with a proof for both shells; each way round it has a test in `__test__/guard/inert.test.ts`. `orientation.sh` adds one fixed line (the command only, matched against
 `okfit trust` and `okfit trust --foreign-owner`) when `okfit context` reports `profile_source.held.remedy`.
 
 The session and validate hooks source the pluginfinity hook library first, read input only

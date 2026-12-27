@@ -2630,7 +2630,7 @@ const asyncFinalizer = /*#__PURE__*/ makePrimitive({
 });
 const callback = (register, options) => callbackOptions(register, register.length >= 2, options?.blockedOn);
 const callbackNoSignal = (register, blockedOn) => callbackOptions(register, false, blockedOn);
-const never$1 = /*#__PURE__*/ (() => {
+const never = /*#__PURE__*/ (() => {
 	const self = /*#__PURE__*/ callback(constVoid);
 	self.blockedOn = self;
 	return self;
@@ -3142,7 +3142,7 @@ var ClockImpl = class {
 	}
 	sleepMillis(millis) {
 		if (millis <= 0) return yieldNow;
-		else if (!Number.isFinite(millis)) return never$1;
+		else if (!Number.isFinite(millis)) return never;
 		return callbackNoSignal((resume) => {
 			const continuation = millis > MAX_TIMER_MILLIS ? this.sleepMillis(millis - MAX_TIMER_MILLIS) : void_$1;
 			const handle = setTimeout(() => resume(continuation), Math.min(millis, MAX_TIMER_MILLIS));
@@ -6104,7 +6104,7 @@ const readAssignmentBuiltin = (name, word, args, wrapped) => {
 	}));
 };
 // ../node_modules/.pnpm/@effected+shell@0.7.0_effect@4.2.2/node_modules/@effected/shell/internal/envSplit.js
-const BLANKS = /* @__PURE__ */ new Set([
+const BLANKS$1 = /* @__PURE__ */ new Set([
 	" ",
 	"	",
 	"\n",
@@ -6148,7 +6148,7 @@ const splitEnvString = (text) => {
 		const c = text[i];
 		i += 1;
 		if (c === "\0") return void 0;
-		if (quote === "" && BLANKS.has(c)) {
+		if (quote === "" && BLANKS$1.has(c)) {
 			close(at);
 			continue;
 		}
@@ -6554,7 +6554,7 @@ const variableWord = ({ start, variable }) => {
 };
 const sameWord = (a, b) => a === b || a !== void 0 && b !== void 0 && a.start === b.start && a.end === b.end && a.raw === b.raw;
 const PRINTS_ONLY = /* @__PURE__ */ new Set(["--version", "--help"]);
-const PLAIN_NAME$1 = /^[\w./+:@%,=~-]+$/;
+const PLAIN_NAME = /^[\w./+:@%,=~-]+$/;
 const shellScript = (shell, args, vars) => {
 	const nextWord = shell === "bash" || shell === "dash";
 	let command = false;
@@ -6612,7 +6612,7 @@ const shellScript = (shell, args, vars) => {
 			elsewhere: file === "elsewhere"
 		};
 		if (shell !== "ksh" && shell !== "sh") return NO_STRING;
-		return name !== void 0 && PLAIN_NAME$1.test(name) ? NO_STRING : UNREAD;
+		return name !== void 0 && PLAIN_NAME.test(name) ? NO_STRING : UNREAD;
 	}
 	const script = word === void 0 ? void 0 : getOrUndefined(ShellWord.literalWith(word, vars));
 	return script === void 0 ? UNREAD : {
@@ -10461,14 +10461,14 @@ const WRITING_OPERATORS = /* @__PURE__ */ new Map([
 	["&>>", "edit"],
 	["<>", "edit"]
 ]);
-const literalOf$2 = (word) => getOrUndefined(word.literal);
+const literalOf$1 = (word) => getOrUndefined(word.literal);
 const plainVariable = (part, vars) => {
 	const name = part.expression;
 	if (!Object.hasOwn(vars, name)) return void 0;
 	return part.raw === `$${name}` || part.raw === `\${${name}}` ? vars[name] : void 0;
 };
 const textOf = (word, vars) => {
-	const literal = literalOf$2(word);
+	const literal = literalOf$1(word);
 	if (literal !== void 0 || vars === void 0) return literal;
 	let text = "";
 	for (const part of word.parts) switch (part.kind) {
@@ -10545,7 +10545,7 @@ const COMPOUND_HEAD = /* @__PURE__ */ new Set([
 const nestingAfter = (words, nesting) => {
 	let level = nesting;
 	for (const word of words) {
-		const text = literalOf$2(word);
+		const text = literalOf$1(word);
 		if (text === void 0) break;
 		if (COMPOUND_OPEN.has(text)) level++;
 		else if (COMPOUND_CLOSE.has(text)) level = Math.max(0, level - 1);
@@ -10557,13 +10557,13 @@ const nestingAfter = (words, nesting) => {
 };
 const commandWordOf = (words) => {
 	for (const word of words) {
-		const text = literalOf$2(word);
+		const text = literalOf$1(word);
 		if (text === void 0 || !(COMPOUND_OPEN.has(text) || COMPOUND_NEUTRAL.has(text) || text === "time")) return word;
 	}
 };
 const behindCoproc = (words) => {
 	for (const word of words) {
-		const text = literalOf$2(word);
+		const text = literalOf$1(word);
 		if (text === "coproc") return true;
 		if (text === void 0 || !(COMPOUND_OPEN.has(text) || COMPOUND_NEUTRAL.has(text) || text === "time")) return false;
 	}
@@ -10741,7 +10741,7 @@ const emit = (collector, kind, path, cwd) => {
 const collect = (source, cwd, depth, collector) => {
 	const walk = ShellSyntax.parse(source).allCommands();
 	if (walk.truncated) return false;
-	const walkHasCase = walk.scripts.some((nested) => nested.script.segments.some((segment) => segment.words.some((word) => literalOf$2(word) === "case")));
+	const walkHasCase = walk.scripts.some((nested) => nested.script.segments.some((segment) => segment.words.some((word) => literalOf$1(word) === "case")));
 	const cwdAt = [];
 	for (const nested of walk.scripts) {
 		const index = cwdAt.length;
@@ -10977,216 +10977,53 @@ const guardTargets = (command, cwd, deadline = noDeadline) => {
 	};
 };
 // src/guard/inert.ts
-const BUILTINS = /* @__PURE__ */ new Set([
-	"cd",
-	"echo",
-	"pwd",
-	"true",
-	"false",
-	":"
-]);
-const TOOLS = /* @__PURE__ */ new Set([
-	"basename",
-	"dirname",
-	"head",
-	"ls",
-	"mkdir",
-	"mktemp",
-	"rm",
-	"tail",
-	"wc"
-]);
+const WORD = /(?:~(?=\/))?(?:[A-Za-z0-9_./@+,-]|'[ -&(-~]*'|"(?:[ #%-[\]-_a-~]|\$(?:[A-Za-z_][A-Za-z0-9_]*(?![A-Za-z0-9_])|\{[A-Za-z_][A-Za-z0-9_]*\})(?![[:]))*")+/y;
+const BLANKS = /[ \t]+/y;
+const JOINER = /[ \t]*(?:;|&&|\|\||\n)[ \t\n]*/y;
+const MAX_TEXT = 4096;
+const BUILTINS = /* @__PURE__ */ new Set(["cd", "echo"]);
+const TOOLS = /* @__PURE__ */ new Set(["mkdir", "rm"]);
 const COPIERS = /* @__PURE__ */ new Set(["cp", "mv"]);
-const EXCUSED = /* @__PURE__ */ new Set([
-	"cp",
-	"mv",
-	"mkdir",
-	"rm"
-]);
-const LOOPS = /* @__PURE__ */ new Set([
-	"for",
-	"while",
-	"until"
-]);
-const KEYWORDS = /* @__PURE__ */ new Set([
-	"if",
-	"then",
-	"elif",
-	"else",
-	"fi",
-	"while",
-	"until",
-	"do",
-	"done",
-	"!",
-	"{",
-	"}"
-]);
-const PLAIN_NAME = /^[a-z][a-z0-9_]*$/;
-const SPECIAL_NAME = /^(?:npm_|zsh_|dis_)|path$|functions$|aliases$|^(?:argv|status|pipestatus|prompt|psvar|histchars|fignore|signals|watch|commands|builtins|options|parameters|modules|mapfile|history|dirstack|nameddirs|userdirs|widgets|keymaps|sysparams)$/;
-const settable = (name) => PLAIN_NAME.test(name) && !SPECIAL_NAME.test(name);
-const PLAIN_VARIABLE = /^\$(?:[A-Za-z_][A-Za-z0-9_]*|\{[A-Za-z_][A-Za-z0-9_]*\}|[0-9@*#?])$/;
-const plainWord = (word) => {
-	let variables = false;
-	for (const part of word.parts) switch (part.kind) {
-		case "singleQuoted":
-		case "ansiC":
-		case "commandSubstitution": break;
-		case "bare":
-			if (part.raw.includes("$")) return false;
-			break;
-		case "tilde":
-			if (part.raw !== "~") return false;
-			break;
-		case "glob":
-			if (part.raw !== "*" && part.raw !== "?") return false;
-			break;
-		case "variable":
-			if (!PLAIN_VARIABLE.test(part.raw)) return false;
-			variables = true;
-			break;
-		case "doubleQuoted":
-			if (part.localized) return false;
-			for (const piece of part.pieces) if (typeof piece === "string") {
-				if (piece.includes("$")) return false;
-			} else if (piece.kind === "variable") {
-				if (!PLAIN_VARIABLE.test(piece.raw)) return false;
-				variables = true;
-			} else if (piece.kind !== "commandSubstitution") return false;
-			break;
-		default: return false;
-	}
-	return !(variables && word.joined.includes("["));
-};
-const substitutes = (word) => word.parts.some((part) => part.kind === "commandSubstitution" || part.kind === "doubleQuoted" && part.expansions.some((each) => each.kind === "commandSubstitution"));
-const literalOf$1 = (word) => word === void 0 ? void 0 : getOrUndefined(word.literal);
-const HTTPS_REPOSITORY = /^https:\/\/[A-Za-z0-9.-]+(?::[0-9]+)?\/[A-Za-z0-9_./~-]+$/;
-const CLONE_FLAGS = /* @__PURE__ */ new Set([
-	"-q",
-	"--quiet",
-	"-v",
-	"--verbose",
-	"--progress",
-	"--bare",
-	"-n",
-	"--no-checkout",
-	"--single-branch",
-	"--no-single-branch",
-	"--no-tags"
-]);
-const CLONE_VALUES = /* @__PURE__ */ new Set([
-	"--depth",
-	"-b",
-	"--branch",
-	"-o",
-	"--origin"
-]);
-const CLONE_VALUE = /^[A-Za-z0-9_][A-Za-z0-9_./-]*$/;
-const NO_OPTION = /^[A-Za-z0-9_./]/;
-const startsPlainly = (word) => {
-	const literal = literalOf$1(word);
-	if (literal !== void 0) return NO_OPTION.test(literal);
-	const [first] = word.parts;
-	if (first?.kind === "tilde") return true;
-	if (first?.kind === "bare") return NO_OPTION.test(first.raw);
-	if (first?.kind !== "doubleQuoted") return false;
-	const [piece] = first.pieces;
-	return typeof piece === "string" && NO_OPTION.test(piece);
-};
-const isOneArgument = (word) => word.parts.every(({ kind }) => kind !== "variable" && kind !== "commandSubstitution" && kind !== "glob");
-const variableOf = (word) => {
-	const [part] = word.parts;
-	if (word.parts.length !== 1 || part?.kind !== "doubleQuoted" || part.pieces.length !== 1) return void 0;
-	const [piece] = part.pieces;
-	const name = typeof piece === "object" && piece.kind === "variable" ? piece.raw.replace(/[${}]/g, "") : "";
-	return /^[A-Za-z]/.test(name) ? name : void 0;
-};
-const isOperand = (word, suspects) => {
-	const name = variableOf(word);
-	return name === void 0 ? isOneArgument(word) && startsPlainly(word) : !suspects.has(name);
-};
-const plainClone = (args, suspects) => {
-	if (literalOf$1(args[0]) !== "clone") return false;
-	const operands = [];
-	for (let i = 1; i < args.length; i++) {
-		const word = args[i];
-		const literal = literalOf$1(word);
-		if (literal === "--") {
-			operands.push(...args.slice(i + 1));
-			break;
-		}
-		if (literal?.startsWith("-") === true) {
-			if (CLONE_FLAGS.has(literal)) continue;
-			const equals = literal.indexOf("=");
-			const value = equals < 0 ? literalOf$1(args[++i]) : literal.slice(equals + 1);
-			if (!CLONE_VALUES.has(equals < 0 ? literal : literal.slice(0, equals)) || !CLONE_VALUE.test(value ?? "")) return false;
-			continue;
-		}
-		if (operands.length === 2 || !isOperand(word, suspects)) return false;
-		operands.push(word);
-	}
-	return operands.length <= 2 && HTTPS_REPOSITORY.test(literalOf$1(operands[0]) ?? "");
-};
-const REGISTRY_PACKAGE = /^(?:okfit|@okfit\/(?:cli|plugin))(?:@(?:[0-9]+(?:\.[0-9]+){0,2}|[a-z]+))?$/;
-const registryView = (args, suspects) => literalOf$1(args[0]) === "view" && REGISTRY_PACKAGE.test(literalOf$1(args[1]) ?? "") && args.slice(2).every((word) => literalOf$1(word) === "--json" || isOperand(word, suspects));
-const plainFor = (segment, command) => segment.words[segment.words.length - command.args.length - 1]?.joined === "for" && settable(command.args[0]?.joined ?? "") && command.args[1]?.joined === "in";
 const CLI_FILE = /(?:^|\/)(?:\.?bin|node_modules|dist)\/|\.(?:[cm]?[jt]s|cmd|exe|ps1|bat)$/i;
-const never = () => false;
-const inertSegments = (walk) => {
-	const top = walk.scripts[0]?.script;
-	if (walk.truncated || top === void 0) return never;
-	const suspects = /* @__PURE__ */ new Set();
-	const commands = /* @__PURE__ */ new Map();
-	for (const { script } of walk.scripts) {
-		if (script.diagnostics.length > 0 || script.functions.length > 0 || script.comments.length > 0) return never;
-		for (const segment of script.segments) {
-			const command = ShellCommand.fromSegment(segment);
-			if (segment.role !== "command" || command.wrappers.length > 0 || command.evaluated.length > 0) return never;
-			if (segment.assignments.length > 0 && segment.words.length > 0) return never;
-			for (const { name, value } of segment.assignments) {
-				if (!settable(name) || !plainWord(value)) return never;
-				if (!startsPlainly(value)) suspects.add(name);
-			}
-			if (!segment.words.every(plainWord)) return never;
-			if (plainFor(segment, command) && !command.args.slice(2).every((word) => isOneArgument(word) && startsPlainly(word))) suspects.add(command.args[0].joined);
-			for (const { mode, target, variable } of segment.redirections) {
-				const to = target.kind === "word" ? literalOf$1(target) : void 0;
-				const discards = (mode === "output" || mode === "append") && to === "/dev/null";
-				if (isSome(variable) || !(discards || mode === "duplicate" && to !== void 0)) return never;
-			}
-			commands.set(segment, command);
-		}
+const flatCommands = (source) => {
+	const text = source.replace(/^[ \t\n]+|[ \t\n]+$/g, "");
+	let at = 0;
+	const take = (pattern) => {
+		pattern.lastIndex = at;
+		const found = pattern.exec(text)?.[0];
+		at += found?.length ?? 0;
+		return found;
+	};
+	const commands = [[]];
+	while (true) {
+		const word = take(WORD);
+		if (word === void 0) return void 0;
+		commands.at(-1)?.push(word);
+		if (at === text.length) return commands;
+		if (take(JOINER) !== void 0) commands.push([]);
+		else if (take(BLANKS) === void 0) return void 0;
 	}
-	const excused = /* @__PURE__ */ new Set();
-	let copier;
-	let loops = false;
-	let background = false;
-	for (const [segment, command] of commands) {
-		background ||= segment.background;
-		loops ||= segment.words.some((word) => LOOPS.has(word.joined));
-		const name = getOrUndefined(command.name);
-		if (name === void 0) {
-			if (!segment.words.every((word) => KEYWORDS.has(word.joined))) return never;
+};
+const parsedAlike = (walk, commands) => {
+	const script = walk.scripts[0]?.script;
+	return script !== void 0 && walk.scripts.length === 1 && !walk.truncated && script.diagnostics.length + script.functions.length + script.comments.length === 0 && script.segments.length === commands.length && script.segments.every(({ words, assignments, redirections }, i) => assignments.length + redirections.length === 0 && words.length === commands[i]?.length && words.every((word, j) => word.joined === commands[i]?.[j]));
+};
+const startsNoNamedProgram = (source, walk) => {
+	if (source.length > MAX_TEXT) return false;
+	const commands = flatCommands(source);
+	if (commands === void 0 || !parsedAlike(walk, commands)) return false;
+	let copied = false;
+	for (const [name = "", ...args] of commands) {
+		if (BUILTINS.has(name)) {
+			if (name === "cd" && args.length > 1) return false;
 			continue;
 		}
-		if (!segment.words.slice(0, -command.args.length - 1).every((word) => KEYWORDS.has(word.joined))) return never;
-		if (copier !== void 0 && (COPIERS.has(name) || name === "git")) return never;
-		const copies = COPIERS.has(name) || name === "git" && plainClone(command.args, suspects);
-		if (!copies && !BUILTINS.has(name) && !TOOLS.has(name) && !(name === "npm" && registryView(command.args, suspects)) && !(name === "for" && plainFor(segment, command))) return never;
-		if (copies) copier = segment;
-		if (COPIERS.has(name) && command.args.some((word) => CLI_FILE.test(literalOf$1(word) ?? ""))) continue;
-		if (EXCUSED.has(name) || name === "git" || name === "npm" || name === "for") excused.add(segment);
+		if (copied) return false;
+		if (TOOLS.has(name)) continue;
+		if (!COPIERS.has(name) || args.some((word) => CLI_FILE.test(word.replace(/['"]/g, "")))) return false;
+		copied = true;
 	}
-	if (copier !== void 0) {
-		if (loops || background) return never;
-		const last = top.segments.findLastIndex((segment) => {
-			const name = commands.get(segment)?.name;
-			return name !== void 0 && isSome(name) && !BUILTINS.has(name.value);
-		});
-		if (top.segments[last] !== copier || top.segments.some((segment) => segment.inPipeline)) return never;
-		if (top.segments.slice(last + 1).some(({ words, assignments }) => [...words, ...assignments.map(({ value }) => value)].some(substitutes))) return never;
-	}
-	return (segment) => excused.has(segment);
+	return true;
 };
 const VARIABLE = "OKFIT_TRUSTED_ROOTS";
 const HAND_OVER = "Give the user the command in a bash code block (one complete command per line) and let them run it in their own terminal.";
@@ -11196,9 +11033,15 @@ const TOO_LONG_REASON = [
 	"Split it into smaller commands, or give the user the command in a bash code block (one complete command per line) and let them run it in their own terminal."
 ].join("\n");
 const MAX_SHOWN_WORD = 40;
+const publicPart = (word) => {
+	if (!/[=:]/.test(word)) return word;
+	if (!/[$`]/.test(word)) return baseName(word).replace(/["']/g, "");
+	const name = /(?<!\\)\$\{?([A-Za-z_][A-Za-z0-9_]*)/.exec(word)?.[1];
+	return name === void 0 ? "$..." : `$${name}`;
+};
 const shown = (word) => {
-	const clean = Array.from(word.slice(0, 160).replace(/[\p{C}\p{Z}`]+/gu, " ").trim());
-	return `\`${clean.length > MAX_SHOWN_WORD || word.length > 160 ? `${clean.slice(0, MAX_SHOWN_WORD).join("")}…` : clean.join("")}\``;
+	const text = publicPart(word);
+	return `\`${text.slice(0, MAX_SHOWN_WORD).replace(/[^ -_a-~]/g, "?")}${text.length > MAX_SHOWN_WORD ? "..." : ""}\``;
 };
 const trustDenyReason = (finding, words = []) => [sentences(finding), ...words.length > 0 ? [`Matched in the command (its own text, quoted): ${words.map(shown).join(", then ")}.`] : []].join("\n");
 const sentences = (finding) => finding === "too-long" ? TOO_LONG_REASON : finding === "trust" ? [
@@ -11488,7 +11331,7 @@ const trustMatch = (...words) => ({
 });
 const rootsMatch = (word = VARIABLE) => ({
 	finding: "trusted-roots",
-	words: [word.split("=", 1)[0] ?? word]
+	words: [word]
 });
 const okfitThenTrust = (words) => {
 	const last = words.lastIndexOf("trust");
@@ -11596,7 +11439,7 @@ const segmentFinding = (segment, nested, source, inert) => {
 		const assigning = command.wrappers.includes("env") || base !== void 0 && ASSIGNERS.has(base);
 		for (const word of segment.words) {
 			const text = word.joined;
-			if (ROOTS_WORD.test(text) || ROOTS_WORD.test(unquote(text))) return rootsMatch(text);
+			if (ROOTS_WORD.test(text) || ROOTS_WORD.test(unquote(text))) return rootsMatch();
 			if (!assigning) continue;
 			if (text.length > 8192) return {
 				finding: "too-long",
@@ -11655,7 +11498,7 @@ const segmentFinding = (segment, nested, source, inert) => {
 	const named = base === "git" ? withoutGitDirectories(words) : ghRequest && ghGit >= 0 ? words.map((word, i) => i > 0 && i <= ghGit ? "" : word) : words;
 	const at = trustAt(named, words);
 	const known = (word) => word ?? "";
-	if (at !== void 0 && !(inert(segment) && trustAt(named, words.map(known)) === void 0)) return trustMatch(...at.map((i) => i === 0 ? name ?? "" : command.args[i - 1]?.joined ?? ""));
+	if (at !== void 0 && !(inert() && trustAt(named, words.map(known)) === void 0)) return trustMatch(...at.map((i) => i === 0 ? name ?? "" : command.args[i - 1]?.joined ?? ""));
 	if (base !== void 0 && RUNNERS.has(base) && words.includes(void 0) && words.includes("trust") && !readOnly(words)) return trustMatch(name ?? "", "trust");
 	if (base !== void 0 && INTERPRETERS.has(base)) {
 		for (const word of words.slice(1)) {
@@ -11671,10 +11514,9 @@ const segmentFinding = (segment, nested, source, inert) => {
 const scriptFinding = (script, source, depth, check) => {
 	const walk = script.allCommands();
 	let isInert;
-	const inert = (segment) => {
-		if (depth > 0) return false;
-		isInert ??= inertSegments(walk);
-		return isInert(segment);
+	const inert = () => {
+		isInert ??= depth === 0 && startsNoNamedProgram(source, walk);
+		return isInert;
 	};
 	let unreadable = walk.truncated;
 	for (const { script: each } of walk.scripts) {

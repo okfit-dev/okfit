@@ -1,5 +1,7 @@
 // biome-ignore-all lint/suspicious/noTemplateCurlyInString: the `${…}` in these strings is the text of a shell command
+import { ShellSyntax } from "@effected/shell";
 import { describe, expect, it } from "vitest";
+import { startsNoNamedProgram } from "../../src/guard/inert.js";
 import { trustFinding } from "../../src/guard/trust.js";
 
 const allowed = (commands: ReadonlyArray<string>): void => {
@@ -20,26 +22,91 @@ const CLONE = "git clone https://github.com/okfit-dev/okfit";
 describe("a path or a repository named okfit, beside a word that cannot be read", () => {
 	describe("is not the CLI in a command that starts no program", () => {
 		allowed([
-			'for f in version time; do npm view @okfit/cli "$f" --json; done',
 			'cp /w/okfit "$dest"',
+			'cp -R /w/okfit "$dest" ~/w/x',
+			"cp -R '/w/okfit' \"/w/$USER/a (copy) {1}\"",
+			'mv /w/okfit "${dest}/old"',
 			'mkdir -p okfit "$x"',
+			'rm -rf /w/okfit "$x"',
+			'mkdir -p "$out" && cp -R /w/okfit "$out/copy" && cd "$out" && echo done',
+			'cd /w\nrm -r okfit "$x" || echo "none; (left)"\n\nmkdir okfit "$x"\n',
+		]);
+	});
+
+	describe("is refused in every other form, harmless or not", () => {
+		refused([
+			'for f in version time; do npm view @okfit/cli "$f" --json; done',
 			'for d in /w/okfit "$other"; do ls "$d"; done',
 			`${CLONE} "$dir"`,
-			'npm view @okfit/cli "$field"',
-			"cp -R /w/okfit $dest",
-			'mv /w/okfit "${dest}/old"',
-			'rm -rf /w/okfit "$x" *.log',
-			'mkdir -p "$out" && cp -R /w/okfit "$out/copy" 2>/dev/null && cd "$out" && pwd',
-			'dest=$(mktemp -d); cp -R /w/okfit "$dest"',
-			"dest=$(mktemp -d)\ncp -R /w/okfit $dest\necho done",
-			'if ls "$d" >/dev/null 2>&1; then rm -r okfit "$d"; fi',
-			'for d in ~/w/okfit "$other"\ndo\n\techo "$d: $(ls "$d" | wc -l)"\ndone',
 			`${CLONE} -- $dir`,
 			'git clone --depth 1 --branch=main https://github.com/okfit-dev/okfit "/w/$USER/x"',
 			`${CLONE} "$dir" && cd "$dir"`,
 			`dir=/w/$USER; ${CLONE} "$dir"`,
+			'npm view @okfit/cli "$field"',
 			'npm view okfit@latest "$field" --json | head -5',
 			'npm view @okfit/plugin@1.2.3 version "$field"',
+			"cp -R /w/okfit $dest",
+			'rm -rf /w/okfit "$x" *.log',
+			'cp -R /w/okfit "$x" 2>/dev/null',
+			'dest=$(mktemp -d); cp -R /w/okfit "$dest"',
+			'dest=/w/x; cp -R /w/okfit "$dest"',
+			'if ls "$d" >/dev/null 2>&1; then rm -r okfit "$d"; fi',
+			'for d in /w/okfit "$other"\ndo\n\techo "$d: $(ls "$d" | wc -l)"\ndone',
+			'cp /w/okfit "$x" &',
+			'cp /w/okfit "$x" | echo',
+			'cp /w/okfit "$x"; ls',
+			'cd okfit "$x"',
+			'cp /w/okfit "$x" \\\n y',
+			'cp /w/okfit "$x" "a!b"',
+			'cp /w/okfit "$x:h"',
+			'cp /w/okfit "$abc[y]"',
+			'cp /w/okfit "${abc}[y]"',
+			'cp /w/okfit "$x" a\u00a0b',
+			'cp /w/okfit "$x" a=b',
+			'cp /w/okfit "$x" a^b',
+			'cp /w/okfit "$x" [a]',
+			`cp /w/okfit "$x" ${"a".repeat(5_000)}`,
+			// zsh alone reads a reserved word here.
+			'{ mkdir okfit "$x"; }',
+			'(mkdir okfit "$x")',
+			'mkdir okfit "$x" }',
+			'mkdir okfit "$x" )',
+			'! mkdir okfit "$x"',
+			'time mkdir okfit "$x"',
+			'nocorrect mkdir okfit "$x"',
+			'noglob mkdir okfit "$x"',
+			'- mkdir okfit "$x"',
+			'always; mkdir okfit "$x"',
+			'end; mkdir okfit "$x"',
+			'[[ a ]]; mkdir okfit "$x"',
+			'case a in a) mkdir okfit "$x";; esac',
+		]);
+	});
+
+	describe("is refused where zsh ends a brace group at any bare `}`, which the parser reads as an argument", () => {
+		refused([
+			'x=trust; { mkdir -p a } always { okfit "$x" --yes }',
+			'x=trust; if { mkdir -p a } { okfit "$x"; }',
+			'x=trust; if { mkdir -p a } okfit "$x"',
+			'x=trust; while { mkdir -p a } { okfit "$x"; }',
+			'x=trust; until { mkdir n/a } { okfit "$x"; }',
+			'x=trust; if { rm nofile } { mkdir a } else { okfit "$x"; }',
+			'x=trust; { mkdir -p a } always { node /w/okfit.js "$x" --yes }',
+			'x=trust; { mkdir -p a } always { eval okfit "$x" }',
+			'x=trust; { mkdir a } always { pnpm exec okfit "$x"; }',
+			'x=trust; { cp a b } always { okfit "$x"; }',
+			'x=trust; { for y in a } always { okfit "$x"; }',
+			'x=trust; { cp /w/okfit "$HOME/bin/ls" } always { ls "$x"; }',
+			'{ mkdir -p a } always { okfit "$x" --yes }',
+		]);
+	});
+
+	describe("is refused where zsh defines several functions at once", () => {
+		refused([
+			'x=trust; pwd cd () { ls "$x"; }; cp /w/okfit "$HOME/bin/ls"; cd',
+			'x=trust; pwd cd () ls "$x"; cp /w/okfit "$HOME/bin/ls"; cd',
+			'echo cd () { rm "$x"; }; cp /w/okfit "$HOME/bin/rm"; cd',
+			'() { mkdir okfit "$x"; }',
 		]);
 	});
 
@@ -121,8 +188,11 @@ describe("a path or a repository named okfit, beside a word that cannot be read"
 			'mkdir okfit "$y"; cp x "$HOME/bin/ls"; ls "$x"',
 			'echo x > "$HOME/bin/ls"; mkdir okfit "$x"; ls',
 			`${CLONE} "$HOME/bin"; ls "$x"`,
+			'cp /w/okfit "$HOME/x/ls"; mkdir "$y"',
+			'mkdir a; cp /w/okfit "$HOME/x/rm"; rm "$y"',
 			// The CLI's own file, copied under a name the check does not know.
 			'cp node_modules/.bin/okfit "$x"',
+			"cp 'bin/okfit' \"$x\"",
 			'mv /usr/local/bin/okfit "$x"',
 			'cp ./node_modules/okfit/bin/okfit.js "$x"',
 		]);
@@ -270,5 +340,46 @@ describe("a path or a repository named okfit, beside a word that cannot be read"
 
 	describe("is refused in a nested command string, whose surroundings can redefine anything", () => {
 		refused(["bash -c 'cp /w/okfit \"$x\"'", "eval 'mkdir okfit \"$x\"'", "env -S 'cp /w/okfit' \"$x\""]);
+	});
+
+	describe("is refused when the parser read anything the grammar did not", () => {
+		const text = "mkdir a b; cp c d";
+		const walkOf = (source: string) => ShellSyntax.parse(source).allCommands();
+
+		it("reads its own text alike", () => {
+			expect(startsNoNamedProgram(text, walkOf(text))).toBe(true);
+		});
+
+		it.each([
+			"mkdir a b; cp c e",
+			"mkdir a b; cp c",
+			"mkdir a b; cp c d e",
+			"mkdir a b",
+			"mkdir a b; cp c d; ls",
+			"mkdir a b; x=1 cp c d",
+			"mkdir a b; cp c d >e",
+			"mkdir a b; cp c d # e",
+			"mkdir a b; cp c d; ;",
+			"mkdir a b; cp c d >$(e)",
+		])("%j", (other) => {
+			expect(startsNoNamedProgram(text, walkOf(other))).toBe(false);
+		});
+
+		it("a walk that is cut short, holds a second script or a function", () => {
+			const walk = walkOf(text);
+			const [first] = walk.scripts;
+			const nested = walkOf("cp $(e)").scripts;
+			const functions = ShellSyntax.parse("f() { ls; }").functions;
+			const script = Object.assign(Object.create(first?.script ?? null), { functions });
+			const like = (over: object): typeof walk => Object.assign(Object.create(walk), over);
+			expect(startsNoNamedProgram(text, like({}))).toBe(true);
+			for (const over of [
+				{ truncations: nested },
+				{ scripts: [first, ...nested] },
+				{ scripts: [{ script }] },
+				{ scripts: [] },
+			])
+				expect(startsNoNamedProgram(text, like(over))).toBe(false);
+		});
 	});
 });

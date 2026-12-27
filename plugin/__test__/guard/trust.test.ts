@@ -662,6 +662,13 @@ describe("trustDenyReason", () => {
 			['python3 -c \'a = "okfit"; b = "trust"\'', "`okfit`, then `trust`"],
 			["OKFIT_TRUSTED_ROOTS=/secret okfit validate", "`OKFIT_TRUSTED_ROOTS`"],
 			["export $NAME=/secret", "`$NAME`"],
+			// A word shaped like an assignment or an address can hold a secret: only the variable in it is named.
+			['env "https://u:pw@h/$x?a=b"', "`$x`"],
+			['ln okfit "https://u:pw@h/a$x"', "`okfit`, then `$x`"],
+			['ln okfit TOKEN="pw$x"', "`okfit`, then `$x`"],
+			["ln okfit TOKEN=pw$(id)", "`okfit`, then `$...`"],
+			['ln "https://u:pw@h/okfit" "$x"', '`okfit`, then `"$x"`'],
+			['"https://u:pw@h/$x" trust', "`$x`, then `trust`"],
 		])("of %j", (command, words) => {
 			expect(matched(command)).toEqual([`Matched in the command (its own text, quoted): ${words}.`]);
 		});
@@ -671,14 +678,14 @@ describe("trustDenyReason", () => {
 			expect(matched(`export ${"x".repeat(9_000)}`)).toEqual([]);
 		});
 
-		it("keeps the command's text on one line, without control, format or backtick characters, and short", () => {
-			const hidden = [0x1b, 0x07, 0x0a, 0x0d, 0x2028, 0x202e, 0x200b, 0x60, 0xd800].map((code) =>
+		it("quotes printable ASCII only, so no look-alike fakes the quoting, and keeps it short", () => {
+			const hidden = [0x1b, 0x07, 0x0a, 0x0d, 0x2028, 0x202e, 0x200b, 0x60, 0xd800, 0x2bb, 0x1fef, 0xff40].map((code) =>
 				String.fromCharCode(code),
 			);
 			const reason = trustDenyReason("trust", [`/w${hidden.join("x")}okfit`, `"${"y".repeat(100_000)}"`]);
 			expect(reason.split("\n")).toHaveLength(4);
 			expect(reason.split("\n")[3]).toBe(
-				`Matched in the command (its own text, quoted): \`/w x x x x x x x x okfit\`, then \`"${"y".repeat(39)}…\`.`,
+				`Matched in the command (its own text, quoted): \`/w?${"x?".repeat(11)}okfit\`, then \`"${"y".repeat(39)}...\`.`,
 			);
 		});
 	});
