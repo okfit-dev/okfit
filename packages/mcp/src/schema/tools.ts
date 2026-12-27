@@ -546,7 +546,9 @@ export const ListedBundle = Schema.Struct({
 	error: Schema.optionalKey(Schema.String),
 	okf_version: Schema.NullOr(Schema.String),
 	profile: Schema.NullOr(Schema.String),
-	/** What made it read-only: checkout names, `[bundles.<name>]`, and `okfit.toml` for the bundle's own config; absent when read-write. */
+	/** Why it is not mounted, as one clause; absent in every other state. */
+	reason: Schema.optionalKey(Schema.String),
+	/** What made it read-only: checkout names, `[bundles.<name>]`, `okfit.toml` for the bundle's own config, and `code repository` for the bundle a mounted code repository has at home; absent when read-write. */
 	read_only_by: Schema.optionalKey(Schema.Array(Schema.String)),
 	/** Present and `true` when the config marks the bundle private: a public file must not name its concepts. */
 	private: Schema.optionalKey(Schema.Literal(true)),

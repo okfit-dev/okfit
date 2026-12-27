@@ -239,7 +239,7 @@ src/
     repository.ts                 -- askRepository, printRepository: the Markdown files outside every bundle that `lint` covers
                                       (`okf/decisions/repository-scope.md`): which targets are theirs, their findings, their text; namingScope: the refusal of a target that is in neither
     lint-fixes.ts                 -- fixOutside: the same `--fix` over the files outside the bundles; fixLint: `lint --fix` over one bundle or a set (the engine's `applyFixes` per bundle, the text, the `lint_fixes` data); checkCodes: the `--code` refusal
-    print-set.ts                  -- printSetText: validate/lint text over a set (a heading per bundle, the set's own
+    print-set.ts                  -- printSetText: validate/lint text over a set (a heading per bundle, one line for a mounted code repository's own, the set's own
                                       findings under `project`, one line per not-mounted bundle); one bundle prints as before
     format.ts                     -- Format: the --format human|json GlobalFlag.Setting, attached with
                                       Command.withGlobalFlags to the nine commands that have it (validate, context,

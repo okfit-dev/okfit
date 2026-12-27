@@ -17,10 +17,10 @@ sources:
     title: The bundle set model slice 1 built.
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T00:22:19Z
+  at: 2026-12-27T10:46:59Z
 x-okfit-integrity:
   generated:
-    body: 025fe22c9cc3d362
+    body: a3381f7b89373398
   verified:
     by: human:spencer
     at: 2026-12-27T04:03:24Z
@@ -189,6 +189,10 @@ drive submit and settle. How a router links into a bundle is a
 publications rule (a private bundle rendering into a public surface) stays with
 this epic; [the config now marks a bundle private](../decisions/private-bundles.md), and a lint reads the project's `CLAUDE.md`, `AGENTS.md` and `README.md` files (issue 735; built, not released). A mounted bundle is checked for secrets
 by the project's rules ([decision](../decisions/secrets-through-betterleaks.md)).
+
+## Mounting a code repository's own bundle (built, not released)
+
+A checkout of a code repository gives the bundle that repository has at home, governed by its own project config, always read-only, with its findings left to that repository. Every bundle that is not mounted now says why. See [which config governs](../decisions/config-authority.md) and [access](../decisions/bundle-access.md). Writing into a mounted code repository, and sending the change there as a pull request, is not planned yet.
 
 ## Slice 5: the okfit-action repository
 

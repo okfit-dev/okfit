@@ -47,6 +47,7 @@ const EXPECTED = [
 		own: false,
 		access: "read",
 		state: "not-mounted",
+		reason: "nothing is at its path",
 		concepts: null,
 		read_only_by: ["knowledge"],
 	},

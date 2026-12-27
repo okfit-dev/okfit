@@ -309,6 +309,8 @@ export const ContextBundleEnvelope = Schema.Struct({
 	/** What made it read-only: checkout names, `[bundles.<name>]`, and `okfit.toml` for the bundle's own config. Omitted when read-write. */
 	read_only_by: Schema.optionalKey(Schema.Array(Schema.String)),
 	state: Schema.Literals(["present", "not-mounted", "invalid"] satisfies ReadonlyArray<BundleState>),
+	/** Why it is `not-mounted`, as one clause. */
+	reason: Schema.optionalKey(Schema.String),
 	declared_in: Schema.Literals(["project", "local"]),
 	/** Present and `true` when the config marks it private: a public file must not name its concepts. */
 	private: Schema.optionalKey(Schema.Literal(true)),
@@ -341,6 +343,8 @@ export const ContextCheckoutEnvelope = Schema.Struct({
 	purpose: Schema.optionalKey(Schema.String),
 	layout: Schema.optionalKey(Schema.String),
 	start_here: Schema.optionalKey(Schema.String),
+	/** Why a present checkout gives no bundle, as one clause. */
+	no_bundles: Schema.optionalKey(Schema.String),
 	bundles: Schema.optionalKey(Schema.Array(Schema.String)),
 	/** Why `okfit bundles mount` would not act on it although it is declared: a left-over git directory, or a declaration that cannot be managed as written. */
 	blocked: Schema.optionalKey(Schema.Literals(["leftover-module", "config", "not-initialized"])),
@@ -850,6 +854,7 @@ export const contextEnvelope = (input: {
 						access: bundle.access,
 						...(bundle.readOnlyBy === undefined ? {} : { read_only_by: [...bundle.readOnlyBy] }),
 						state: bundle.state,
+						...(bundle.reason === undefined ? {} : { reason: bundle.reason }),
 						declared_in: bundle.declaredIn,
 						...(bundle.private === true ? { private: true as const } : {}),
 						description: bundle.description ?? null,
@@ -872,6 +877,7 @@ export const contextEnvelope = (input: {
 						...(checkout.purpose === undefined ? {} : { purpose: checkout.purpose }),
 						...(checkout.layout === undefined ? {} : { layout: checkout.layout }),
 						...(checkout.startHere === undefined ? {} : { start_here: checkout.startHere }),
+						...(checkout.noBundles === undefined ? {} : { no_bundles: checkout.noBundles }),
 						...(checkout.bundles === undefined ? {} : { bundles: [...checkout.bundles] }),
 						...(checkout.blocked === undefined ? {} : { blocked: checkout.blocked }),
 						...(checkout.submit === undefined

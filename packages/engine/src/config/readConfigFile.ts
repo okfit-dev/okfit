@@ -1,7 +1,7 @@
 import { ConfigFileReadError } from "@effected/config-file";
 import { OkfitConfig } from "@okfit/core";
 import type { FileSystem } from "effect";
-import { Effect, PlatformError } from "effect";
+import { Effect, Option, PlatformError } from "effect";
 import { ConfigMalformedError } from "../errors.js";
 
 /** The file at a bundle's or a checkout's root that governs it. */
@@ -48,3 +48,39 @@ export const readConfigFile: ConfigReader = (file) =>
 					}),
 		),
 	);
+
+/**
+ * Whether a filesystem failure is "the file is not there".
+ *
+ * @internal
+ */
+export const isNotFound = (error: PlatformError.PlatformError): boolean => error.reason._tag === "NotFound";
+
+/**
+ * Reads the config at `file`, `None` when nothing is there. Anything but a file fails before it is opened: a FIFO nobody
+ * writes to would never answer.
+ *
+ * @internal
+ */
+export const readRegular = (
+	fs: FileSystem.FileSystem,
+	read: ConfigReader,
+	file: string,
+): Effect.Effect<Option.Option<ConfigRead>, PlatformError.PlatformError, FileSystem.FileSystem> =>
+	Effect.gen(function* () {
+		const info = yield* fs.stat(file).pipe(
+			Effect.asSome,
+			Effect.catchIf(isNotFound, () => Effect.succeed(Option.none<FileSystem.File.Info>())),
+		);
+		if (Option.isNone(info)) return Option.none<ConfigRead>();
+		if (info.value.type !== "File") {
+			return yield* Effect.fail(
+				PlatformError.badArgument({
+					module: "FileSystem",
+					method: "readFile",
+					description: `not a regular file (${info.value.type})`,
+				}),
+			);
+		}
+		return Option.some(yield* read(file));
+	});

@@ -20,11 +20,11 @@ sources:
     title: The access ceiling a bundle sets in its own config.
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T17:44:39Z
+  at: 2026-12-27T11:23:23Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 879b2782c0c5d89a
+    body: 967933c288151cf5
   verified:
     by: human:spencer
     at: 2026-12-26T22:57:57Z
@@ -111,6 +111,12 @@ Access is `read` or `read-write`.
   The `PostToolUse` hook still notes an edit that landed in a read-only bundle
   ([the hook's scope](posttooluse-hook-scope.md)).
 
+## A mounted code repository
+
+**The bundle a mounted code repository has at home is always read-only.** Its [project config](config-authority.md) governs it, its pages cite that repository's code, and its changes belong in the pull requests that change that code. No access setting raises it: `access = "read-write"` on such a checkout still lets an agent edit the code there, and is reported as `config-misplaced-key` because it does not reach the bundle. `read_only_by` says `code repository`, a name no checkout can have since it holds a space. Every writer of okfit, both MCP write tools, the editor and the `PreToolUse` guard refuse it, and the refusal says to make the change in that repository. It does not matter which table names the bundle: the checkout itself, its `bundles` list, a `[bundles.<name>]` table or the project's own `[bundle]`. An `okfit.toml` inside the bundle does not change this either. While the repository's project config cannot be read, okfit cannot tell which bundle it names, so every bundle in that checkout is read-only. A session opened in that repository itself is not affected.
+
+A repository whose project config is the `okfit.toml` at the root of its one bundle holds knowledge and no code of its own. A `[bundles.<name>]` table that points at it, or its name in the checkout's `bundles`, keeps the declared access. With neither, it is mounted read-only like any other bundle found this way.
+
 ## A bundle's own ceiling
 
 **A bundle's own config may make it read-only wherever it is mounted, and the narrowest access wins.** The maintainer ruled this on 2026-12-21 (`issue 721`). The `okfit.toml` at the bundle's root says `[bundle] access = "read"`. `read` is the only value (any other is a decode error, as for every key with fixed values) and absence means no ceiling, so the key can only narrow. It joins the checkouts' access and the entry's access in the rule above, and a repository that mounts the bundle cannot raise it.
@@ -138,6 +144,8 @@ Letting the ceiling hold everyone, the repository that holds the bundle included
 Having no ceiling, and leaving the matter to the knowledge repository's own
 permissions and branch rules, would mean a bundle's owner could not make it
 read-only for consumers by config alone.
+
+Allowing writes into a mounted code repository's bundle was rejected for now. A concept there is verified against code that the consumer may have at another commit, and okfit's submit flow is made for knowledge repositories.
 
 ## Consequences
 

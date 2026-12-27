@@ -166,6 +166,8 @@ const isWritable = (started: Started, file: string) =>
 	});
 
 const FROM_K = 'It comes from checkout "kb".';
+/** What is said of `okf` itself, which `a`'s own config names: `a` is a code repository, and that is the first reason. */
+const FROM_CODE = "It belongs to a code repository";
 
 describe("a read-only bundle of one folder that lies inside a bundle of another", () => {
 	for (const order of [
@@ -272,8 +274,8 @@ describe("a read-only bundle of one folder that lies inside a bundle of another"
 					const started = yield* start(order.map(at));
 					if (fails) yield* started.drop(at("b"));
 					const file = at("a/okf/infra/one.md");
-					assert.include(yield* refusedBy(started, started.setStatus(file)), FROM_K);
-					assert.include(yield* disabledReason(started, file), FROM_K);
+					assert.include(yield* refusedBy(started, started.setStatus(file)), FROM_CODE);
+					assert.include(yield* disabledReason(started, file), FROM_CODE);
 					yield* started.registry.removeFolders([at("b")]);
 					yield* isWritable(started, file);
 				}).pipe(Effect.scoped, Effect.provide(testPlatformWithIdentity())),
@@ -326,7 +328,7 @@ describe("a read-only bundle of one folder that lies inside a bundle of another"
 
 	it.live("has a link to one of its files read-only when its own config makes it so", () =>
 		Effect.gen(function* () {
-			const at = yield* makeWorkspace(OWN, NO_MOUNT);
+			const at = yield* makeWorkspace(NO_MOUNT, NO_MOUNT);
 			yield* Effect.promise(async () => {
 				await writeFile(at("a/okf/infra/okfit.toml"), '[bundle]\naccess = "read"\nprofile = "none"\n');
 				await symlink("infra/one.md", at("a/okf/alias.md"));
@@ -429,9 +431,9 @@ describe("a bundle that two folders spell in another letter case", () => {
 						assert.deepStrictEqual([row?.access, row?.own], [handle.access, handle.own]);
 						const file = at("a/okf/top.md");
 						if (!isOne) return yield* isWritable(started, file);
-						assert.include(yield* refusedBy(started, started.setStatus(file)), FROM_K);
-						assert.include(yield* disabledReason(started, file), FROM_K);
-						assert.include(row?.readOnlyReason, FROM_K);
+						assert.include(yield* refusedBy(started, started.setStatus(file)), FROM_CODE);
+						assert.include(yield* disabledReason(started, file), FROM_CODE);
+						assert.include(row?.readOnlyReason, FROM_CODE);
 						yield* started.registry.removeFolders([at("b")]);
 						yield* isWritable(started, file);
 					}).pipe(Effect.scoped, Effect.provide(testPlatformWithIdentity())),
@@ -457,7 +459,7 @@ describe("a bundle that two folders spell in another letter case", () => {
 				broken.clear();
 				for (const path of failing) broken.add(path);
 				refused = 0;
-				if (isOne) assert.include(yield* refusedBy(started, started.setStatus(file)), FROM_K);
+				if (isOne) assert.include(yield* refusedBy(started, started.setStatus(file)), FROM_CODE);
 				else yield* isWritable(started, file);
 				assert.strictEqual(refused > 0, failing.length > 0, "control: the disk was asked");
 			}

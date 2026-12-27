@@ -20,11 +20,11 @@ sources:
     title: The validate hook over a set.
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T18:43:18Z
+  at: 2026-12-27T10:46:59Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 6f984b7bc2d41ddb
+    body: c3c136955a462adf
   verified:
     by: human:spencer
     at: 2026-12-26T22:57:57Z
@@ -52,14 +52,16 @@ every front end that assumed "the `[bundle]` bundle" needs an answer.
 ## Decision
 
 **A bundle that is not there is "not mounted".** A declared bundle whose
-directory is absent or empty, or that holds files but has no `okfit.toml`, has
-state `not-mounted`. It is listed with that state (a `bundles` entry, a `bundle
-<name> (<path>): not mounted` line) and nothing else is reported about it. It
+directory is absent or empty, or that holds files but has no `okfit.toml` and is not [the bundle a code repository's own config names](config-authority.md), has
+state `not-mounted`. It is listed with that state and the reason (a `bundles` entry with `reason`, a `bundle
+<name> (<path>): not mounted: <reason>` line) and nothing else is reported about it. It
 never changes an exit code. A managed checkout that `okfit bundles mount` cannot reach because the remote refuses access is `unavailable`, exit `0`, and leaves its bundles not mounted (see [mount pins](mount-pins.md)). A project that declares only its own
 `[bundle]` and whose root is missing keeps today's failure naming the root,
 because nothing declared a set, so nothing is optional. One that declares no bundle at all, with nothing at the default path, has nothing missing: `okfit validate` over it exits `0`. A named reference whose
 root is absent is `reference-not-mounted` (see [A reference to another bundle or
 to code is name:path](named-references.md)).
+
+**Every "not mounted" says why.** The reasons are that nothing is at the path, that the directory is empty, that it holds no `okfit.toml` (with the config names okfit looked for, in a checkout), and that the checkout's own `[bundle_set]` does not discover it. A checkout that is present and gives no bundle says so too, in `okfit bundles`, `okfit bundles add` and `okfit context`. A mount that silently did nothing looked the same as one that had not been made.
 
 **A bundle a checkout's link leads out of is not "not mounted": it is there,
 and hostile.** Under the one boundary rule (a symbolic link that physically

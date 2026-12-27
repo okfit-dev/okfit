@@ -82,12 +82,13 @@ export const mergeFresh = (
 		// The re-read runs no network command, so whether THIS command fetched the checkout is the write's to say.
 		const fetchedNow = Option.exists(report.git, (git) => git.fetchedNow === true);
 		// What the checkout's content says now replaces what the set said before the write.
-		const { bundlesProblem: _before, ...rest } = report;
+		const { bundlesProblem: _problem, noBundles: _none, ...rest } = report;
 		return {
 			...rest,
 			bundles: now.bundles,
 			...(Option.isSome(freshError) ? { error: freshError } : {}),
 			...(now.bundlesProblem === undefined ? {} : { bundlesProblem: now.bundlesProblem }),
+			...(now.noBundles === undefined ? {} : { noBundles: now.noBundles }),
 			...(keepState
 				? {}
 				: {

@@ -8,7 +8,7 @@ import { ENGINE_VERSION } from "../version.js";
 import type { Distribution } from "./distribution.js";
 import { DistributionField } from "./distribution.js";
 import { JsonBundle, JsonConfigSource, SetDiagnosticsField, copyConfigSources, setDiagnostics } from "./json.js";
-import { describeBundle, setLevelFindings } from "./set.js";
+import { describeListed, setLevelFindings } from "./set.js";
 
 /** One entry of the `items` array. @public */
 export const StaleItem = Schema.Struct({
@@ -210,7 +210,7 @@ export const staleSetReport = (input: {
 				items: result.items,
 				malformed: result.malformed,
 			})),
-			bundles: entries.map((entry) => describeBundle(input.path, set.projectRoot, entry, loadedOf.get(entry))),
+			bundles: entries.map((entry) => describeListed(input.path, set.projectRoot, entry, loadedOf.get(entry))),
 			configSources: set.sources,
 			// exactOptionalPropertyTypes: omit the key rather than set it to undefined.
 			...(input.distribution === undefined ? {} : { distribution: input.distribution }),

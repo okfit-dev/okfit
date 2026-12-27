@@ -55,6 +55,8 @@ export interface SetGraphResult {
 	readonly loaded: ReadonlyArray<{ readonly entry: BundleEntry; readonly bundle: LoadedBundle }>;
 	/** Every present bundle of the set by name, selected or not: what a cross edge's far end is read from. */
 	readonly present: ReadonlyMap<string, LoadedBundle>;
+	/** The mounted code repositories' bundles that could not be read, so the graph holds nothing of them. */
+	readonly unread: NonNullable<LoadedSet["unread"]>;
 	readonly graph: SetGraph;
 }
 
@@ -62,6 +64,8 @@ export interface SetGraphResult {
 export interface SetGraphOptions {
 	readonly set: BundleSet;
 	readonly bundles: ReadonlyArray<BundleEntry>;
+	/** The bundles asked for by name: one of them that cannot be read fails the run. */
+	readonly asked?: ReadonlyArray<BundleEntry>;
 }
 
 const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
@@ -146,7 +150,8 @@ export const siblingTarget = (
  * a different bundle, and a `sibling` for each relative body link the bundle's own graph classes `external` whose target
  * is a concept of another loaded bundle. Edges with the same source, target and `via` are reported once, however often
  * the concept repeats the link. A target that is absent, not a concept, or in a bundle that is not mounted adds
- * no edge and no diagnostic. A bundle that fails to load fails the whole run.
+ * no edge and no diagnostic. A bundle that fails to load fails the whole run, but for a mounted code repository's own one, which is
+ * listed in `unread` unless `asked` holds it.
  *
  * @public
  */
@@ -154,7 +159,7 @@ export const runSetGraph = (
 	options: SetGraphOptions,
 ): Effect.Effect<SetGraphResult, BundleLoadError | PlatformError.PlatformError, FileSystem.FileSystem | Path.Path> =>
 	Effect.gen(function* () {
-		const loadedSet = yield* loadSet(options.set);
+		const loadedSet = yield* loadSet(options.set, options.asked);
 		const loaded: Array<{ readonly entry: BundleEntry; readonly bundle: LoadedBundle }> = [];
 		for (const entry of options.bundles) {
 			const own = loadedSet.loaded.get(entry.root);
@@ -195,5 +200,5 @@ export const runSetGraph = (
 			const before = sorted[i - 1];
 			return before === undefined || ordered(before, edge) !== 0;
 		});
-		return { loaded, present, graph: { graphs, cross: distinct } };
+		return { loaded, present, unread: loadedSet.unread ?? [], graph: { graphs, cross: distinct } };
 	});

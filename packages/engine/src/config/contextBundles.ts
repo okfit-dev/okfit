@@ -5,6 +5,7 @@ import type { FileSystem } from "effect";
 import { Effect, Option, Path, Result } from "effect";
 import { escapesRoot } from "../confinement.js";
 import type { CheckoutReport } from "../mounts/run.js";
+import { absenceOf } from "./absence.js";
 import { readOnlyNames } from "./access.js";
 import type { BundleSet, BundleState } from "./set.js";
 
@@ -21,6 +22,8 @@ export interface ContextBundle {
 	/** What made it read-only, as `readOnlyNames` lists it. Absent for a read-write bundle. */
 	readonly readOnlyBy?: ReadonlyArray<string>;
 	readonly state: BundleState;
+	/** Why it is `not-mounted`, as one clause; absent in every other state. */
+	readonly reason?: string;
 	readonly declaredIn: "project" | "local";
 	/** The bundle is private: a public file must not name its concepts. Absent when it is not. */
 	readonly private?: true;
@@ -70,6 +73,8 @@ export interface ContextCheckout {
 	readonly startHere?: string;
 	/** The consumer's `bundles = [...]` as written, when it listed them. */
 	readonly bundles?: ReadonlyArray<string>;
+	/** Why a present checkout gives no bundle, as one clause. Absent when it gives one, or its bundles could not be resolved. */
+	readonly noBundles?: string;
 	/**
 	 * Why `okfit bundles mount` would not act on this checkout although it is declared (what the list says): a git
 	 * directory left over from an earlier submodule (`leftover-module`, the state stays `not-mounted`), a declaration
@@ -134,12 +139,14 @@ export const runContextSet = (
 		for (const entry of options.set.bundles) {
 			const relative = path.relative(options.set.projectRoot, entry.root);
 			const description = entry.state === "present" ? yield* indexDescription(entry.root) : undefined;
+			const reason = absenceOf(entry);
 			bundles.push({
 				name: entry.name,
 				path: relative === "" ? "." : relative.split(path.sep).join("/"),
 				access: entry.access,
 				...(entry.access === "read" ? { readOnlyBy: readOnlyNames(entry) } : {}),
 				state: entry.state,
+				...(reason === undefined ? {} : { reason }),
 				declaredIn: entry.declaredIn,
 				...(entry.private === undefined ? {} : { private: true as const }),
 				...(description === undefined ? {} : { description }),
@@ -163,6 +170,7 @@ export const runContextSet = (
 				...(Option.isSome(entry.layout) ? { layout: entry.layout.value } : {}),
 				...(Option.isSome(entry.startHere) ? { startHere: entry.startHere.value } : {}),
 				...(Option.isSome(entry.bundles) ? { bundles: entry.bundles.value } : {}),
+				...(entry.noBundles === undefined ? {} : { noBundles: entry.noBundles }),
 			};
 		});
 		return { bundles, checkouts };

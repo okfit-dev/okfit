@@ -8,6 +8,7 @@ import type { Context } from "effect";
 import { Effect, FileSystem, Option, Path, Result } from "effect";
 import { localTrackedFindings } from "../config/localTracked.js";
 import type { BundleEntry, BundleSet } from "../config/set.js";
+import { belongsToCodeRepository } from "../config/set.js";
 import type { SecretsStatus } from "../secrets/scanner.js";
 import type { RevalidateError } from "../session/tier.js";
 import { narrowedTo, neededBundles } from "../validate/neededBundles.js";
@@ -50,6 +51,8 @@ export interface RootPrep {
 	 * on the `edit` tier only the bundles that needed the load (the others go on with the context they have).
 	 */
 	readonly failure: BundleLoadError | undefined;
+	/** `failure` is this bundle's own, not that of another one it needs. */
+	readonly own: boolean;
 	/**
 	 * The bundle the set load already read for this root in this event, from the documents: the step validates it instead
 	 * of reading the root again.
@@ -240,6 +243,7 @@ export const makeSetSteps = (env: SetStepEnv): SetSteps => {
 		owner,
 		references: parts.references,
 		failure: parts.failure,
+		own: parts.own ?? false,
 		bundle: parts.bundle,
 	});
 
@@ -258,21 +262,32 @@ export const makeSetSteps = (env: SetStepEnv): SetSteps => {
 		readonly tier: EngineEvent["tier"];
 		readonly recomputed: Array<Recomputed>;
 		readonly read: Map<string, LoadedBundle>;
+		/** Filled with the failure of each mounted code repository's bundle that did not load, by resolved root. */
+		readonly unread: Map<string, BundleLoadError>;
 	}): Effect.Effect<LoadedSet, BundleLoadError> =>
 		Effect.gen(function* () {
-			const { set, needed, known, tier, recomputed, read } = request;
+			const { set, needed, known, tier, recomputed, read, unread } = request;
 			const loaded = new Map<string, { readonly name: string; readonly bundle: LoadedBundle }>();
 			for (const entry of set.bundles) {
 				if (entry.state !== "present" || !needed.has(entry.root)) continue;
 				const root = env.path.resolve(entry.root);
 				let bundle = read.get(root);
 				if (bundle === undefined) {
-					bundle = known(root)
-						? yield* env.reads.refresh({ root, tier, recomputed })
-						: yield* Bundle.load({ root: entry.root }).pipe(
-								Effect.provideService(FileSystem.FileSystem, env.fileSystem),
-								Effect.provideContext(env.context),
-							);
+					const answer = yield* Effect.result(
+						known(root)
+							? env.reads.refresh({ root, tier, recomputed })
+							: Bundle.load({ root: entry.root }).pipe(
+									Effect.provideService(FileSystem.FileSystem, env.fileSystem),
+									Effect.provideContext(env.context),
+								),
+					);
+					if (Result.isFailure(answer)) {
+						// The project cannot repair a code repository's bundle, so one that does not load is alone in it.
+						if (!belongsToCodeRepository(set.projectRoot, entry)) return yield* answer.failure;
+						unread.set(root, answer.failure);
+						continue;
+					}
+					bundle = answer.success;
 					if (known(root)) read.set(root, bundle);
 				}
 				loaded.set(entry.root, { name: entry.name, bundle });
@@ -365,6 +380,7 @@ export const makeSetSteps = (env: SetStepEnv): SetSteps => {
 				// on the `edit` tier only the bundles that needed the load do, and one whose context still serves (or that
 				// declares nothing) goes on as it would without a load.
 				const read = new Map<string, LoadedBundle>();
+				const unread = new Map<string, BundleLoadError>();
 				const loaded = yield* Effect.result(
 					loadFromDocuments({
 						set: bundleSet,
@@ -376,10 +392,16 @@ export const makeSetSteps = (env: SetStepEnv): SetSteps => {
 						tier: event.tier,
 						recomputed,
 						read,
+						unread,
 					}),
 				);
 				for (const member of members) {
 					const needsLoad = loading.includes(member);
+					const own = unread.get(member.root);
+					if (own !== undefined) {
+						prepared.set(member.root, rootPrep(member, { failure: own, own: true }));
+						continue;
+					}
 					if (Result.isFailure(loaded)) {
 						if (event.tier === "full" || needsLoad) {
 							prepared.set(member.root, rootPrep(member, { failure: loaded.failure }));
@@ -409,13 +431,19 @@ export const makeSetSteps = (env: SetStepEnv): SetSteps => {
 			return prepared;
 		});
 
+	const isCodeRepository = ({ folder, entry }: FolderOwner): boolean => {
+		const state = Option.getOrUndefined(env.stateOf(folder));
+		return state !== undefined && state._tag !== "Failed" && belongsToCodeRepository(state.set.projectRoot, entry);
+	};
+
 	const failed: SetSteps["failed"] = (prep, failure) => {
 		// A checkout whose own git config names a refused key is that bundle's finding, never its failure: the other
-		// bundles still report. A refusal in the consumer's own repository fails the bundle.
+		// bundles still report. Nothing a mounted code repository's bundle fails on is the project's failure either. A refusal in
+		// the consumer's own repository fails the bundle.
 		if (
 			prep !== undefined &&
-			failure instanceof RepositoryConfigRefusedError &&
-			Option.isSome(prep.owner.entry.checkout)
+			((failure instanceof RepositoryConfigRefusedError && Option.isSome(prep.owner.entry.checkout)) ||
+				isCodeRepository(prep.owner))
 		) {
 			return {
 				_tag: "Refused",
@@ -430,7 +458,8 @@ export const makeSetSteps = (env: SetStepEnv): SetSteps => {
 		Effect.gen(function* () {
 			attempts.add(root);
 			const prep = prepared.get(root);
-			if (prep?.failure !== undefined) return { _tag: "Failed", error: prep.failure } as const;
+			if (prep?.failure !== undefined)
+				return prep.own ? failed(prep, prep.failure) : ({ _tag: "Failed", error: prep.failure } as const);
 			// The context the step resolves references against is a source: the `references` check reads it, and it moves only
 			// when the context resolves differently (a keystroke's rebuilt context is the same value).
 			const context = prep?.references;

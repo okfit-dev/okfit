@@ -10,6 +10,7 @@ import {
 	exitForNamedInvalid,
 	jsonBundles,
 	printSources,
+	printUnreadable,
 	resolveSet,
 	setLevel,
 	unavailableLines,
@@ -85,7 +86,8 @@ export const graphCommand = Command.make(
 
 				// A listing: the set's own findings are shown and leave the exit code alone.
 				const setFindings = setLevel(project, cwd);
-				const result = yield* runSetGraph({ set, bundles: selected });
+				const result = yield* runSetGraph({ set, bundles: selected, ...(project.named ? { asked: selected } : {}) });
+				yield* printUnreadable(result.unread.map(({ entry }) => entry));
 				const loaded = new Map(result.loaded.map(({ entry, bundle }) => [entry.name, bundle]));
 
 				if (input.format === "json") {

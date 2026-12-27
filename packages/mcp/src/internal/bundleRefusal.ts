@@ -2,6 +2,7 @@ import type { Remediation } from "@effected/kit";
 import { UntrustedText } from "@effected/kit";
 import { ToolFailure, ToolOutcome, ToolRefusal } from "@effected/mcp-kit";
 import type { BundleChoice, BundleEntry } from "@okfit/engine";
+import { absenceOf } from "@okfit/engine";
 import { Option, Schema } from "effect";
 import { untrustedLine } from "./untrustedText.js";
 
@@ -146,9 +147,10 @@ const notPresent = (entry: BundleEntry, project_root: string): BundleRefusalEnve
 		);
 	}
 	const checkout = Option.getOrNull(entry.checkout);
+	const reason = absenceOf(entry);
 	return failure(
 		"BundleNotMounted",
-		`bundle "${entry.name}" is not mounted here${checkout === null ? "" : `: checkout "${checkout}" does not hold it`}`,
+		`bundle "${entry.name}" is not mounted here${reason !== undefined ? `: ${untrustedLine(reason)}` : checkout === null ? "" : `: checkout "${checkout}" does not hold it`}`,
 		{ hint: checkout === null ? "Run `okfit bundles`." : `Run \`okfit bundles mount ${checkout}\`.` },
 		{ bundle: entry.name, checkout, project_root },
 	);

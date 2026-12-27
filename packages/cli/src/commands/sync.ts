@@ -283,7 +283,7 @@ export const syncCommand = Command.make(
 						selected.length === 1
 							? only
 							: results.find((entry) => Option.isSome(project.own) && entry.entry.name === project.own.value.name);
-					const loaded = yield* loadedByName(set);
+					const loaded = yield* loadedByName(project);
 					const envelope = syncEnvelope({
 						okfitVersion: CLI_VERSION,
 						root: dataRoot(cwd, selected.length === 1 && only !== undefined ? only.result.bundleRoot : set.projectRoot),

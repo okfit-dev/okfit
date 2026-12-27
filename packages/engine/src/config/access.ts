@@ -17,6 +17,8 @@ export interface ReadOnlySource {
 	readonly ceiling?: BundleCeiling;
 	readonly ceilingRoot?: string;
 	readonly table?: true;
+	/** The bundle is a mounted code repository's own, which nothing writes from another project. */
+	readonly codeRepository?: true;
 }
 
 /**
@@ -27,10 +29,12 @@ export interface ReadOnlySource {
  */
 export const readOnlySource = (entry: BundleEntry): ReadOnlySource => {
 	const { ceiling } = entry;
+	const home = entry.repositoryBundle === true ? { codeRepository: true as const } : {};
 	const own =
 		ceiling === undefined
-			? {}
+			? home
 			: {
+					...home,
 					ceiling,
 					...(entry.ceilingRoot === undefined ? {} : { ceilingRoot: entry.ceilingRoot }),
 					...(entry.readOnlyTable === true ? { table: true as const } : {}),
@@ -41,7 +45,9 @@ export const readOnlySource = (entry: BundleEntry): ReadOnlySource => {
 			? { ...own, checkout: first, checkouts: entry.readOnlyBy }
 			: { ...own, checkout: first };
 	}
-	return ceiling === undefined && Option.isSome(entry.checkout) ? { checkout: entry.checkout.value } : own;
+	return ceiling === undefined && entry.repositoryBundle !== true && Option.isSome(entry.checkout)
+		? { checkout: entry.checkout.value }
+		: own;
 };
 
 /**
@@ -52,8 +58,16 @@ export const readOnlySource = (entry: BundleEntry): ReadOnlySource => {
 export const READ_ONLY_BY_CONFIG = "okfit.toml";
 
 /**
+ * How `read_only_by` says that the bundle is a mounted code repository's own, beside checkout names, which can hold no space.
+ *
+ * @public
+ */
+export const READ_ONLY_BY_REPOSITORY = "code repository";
+
+/**
  * The `read_only_by` of a listed bundle: the checkouts that narrowed it by name, `[bundles.<name>]` when that table did,
- * and `okfit.toml` when the bundle's own config did, or that of a bundle around it (or could not be read). Empty for a read-write bundle.
+ * and `okfit.toml` when the bundle's own config did, or that of a bundle around it (or could not be read), and
+ * `code repository` when it is a mounted code repository's own. Empty for a read-write bundle.
  *
  * @public
  */
@@ -61,6 +75,7 @@ export const readOnlyNames = (entry: BundleEntry): ReadonlyArray<string> => [
 	...(entry.readOnlyBy ?? []),
 	...(entry.readOnlyTable === true ? [`[bundles.${entry.name}]`] : []),
 	...(entry.ceiling === undefined ? [] : [READ_ONLY_BY_CONFIG]),
+	...(entry.repositoryBundle === true ? [READ_ONLY_BY_REPOSITORY] : []),
 ];
 
 /**

@@ -53,7 +53,7 @@ const NO_BUNDLES = 'no bundles: okfit.toml declares none and its discovery patte
 const NOT_MOUNTED_ONLY = {
 	"okfit.toml": '[checkouts.shared]\nrepo = "acme/shared"\npath = "bundles/shared"\nbundles = ["aa"]\n',
 };
-const NOT_MOUNTED = "bundle aa (bundles/shared/aa): not mounted";
+const NOT_MOUNTED = "bundle aa (bundles/shared/aa): not mounted: nothing is at its path";
 
 interface Envelope {
 	readonly bundles: ReadonlyArray<{ readonly name: string; readonly state: string }>;

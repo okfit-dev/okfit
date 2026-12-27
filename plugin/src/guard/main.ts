@@ -71,6 +71,13 @@ const ceilingReason = (path: string, root: ReadOnlyRoot, ceiling: NonNullable<Re
 /** The exact refusal text: three lines joined by a newline, no trailing newline. */
 export const denyReason = (path: string, root: ReadOnlyRoot): string => {
 	if (root.ceiling !== undefined) return ceilingReason(path, root, root.ceiling);
+	if (root.repository === true) {
+		return [
+			`okfit: refusing to write ${path}.`,
+			`It is inside bundle "${root.name}", which belongs to a code repository, which okfit never writes from another project.`,
+			"Make the change in that repository itself: no setting of this project can lift this.",
+		].join("\n");
+	}
 	return [
 		`okfit: refusing to write ${path}.`,
 		`It is inside ${root.kind} "${root.name}", which ${root.enclosing === true ? "the project around it" : "this project"} mounts read-only (access = "read" in ${root.where}).`,

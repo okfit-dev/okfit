@@ -225,6 +225,36 @@ describe("source.fixAll.okfit", () => {
 	);
 });
 
+describe("the fix actions in a mounted code repository's bundle", () => {
+	it.live("are disabled whatever access its checkout gives", () =>
+		Effect.gen(function* () {
+			const file = "mounts/lib/okf/plain.md";
+			const h = yield* makeSetHarnessWith({
+				clientCapabilities: DISABLED,
+				prepare: (root) =>
+					Effect.promise(async () => {
+						await mkdir(join(root, "mounts/lib/okf"), { recursive: true });
+						await mkdir(join(root, "mounts/lib/.config"), { recursive: true });
+						await writeFile(
+							join(root, "mounts/lib/.config/okfit.toml"),
+							`[bundle]\npath = "okf"\nprofile = "none"\n${RULES}`,
+						);
+						await writeFile(join(root, file), BAD, "utf8");
+						await appendFile(
+							join(root, ".config/okfit.toml"),
+							'\n[checkouts.lib]\nrepo = "acme/lib"\npath = "mounts/lib"\naccess = "read-write"\n',
+						);
+					}),
+			});
+			yield* h.open(file);
+			const published = yield* h.drainUntil((entry) => entry.uri === h.uriOf(file) && markdownOf(entry).length > 0);
+			const [action] = yield* ask(h, trailing(markdownOf(published)).slice(0, 1), { file });
+			assert.isUndefined(action?.edit);
+			assert.include(action?.disabled?.reason ?? "", "read-only");
+		}).pipe(Effect.scoped),
+	);
+});
+
 describe("the fix actions in a read-only bundle", () => {
 	const file = "mounts/knowledge/infra/plain.md";
 	const mounted = (clientCapabilities = {}) =>

@@ -233,7 +233,7 @@ const runBounded$1 = (command, args, options) => new Promise((resolve) => {
 });
 // src/guard/roots.ts
 const isRecord = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
-// src/guard/cache.ts
+join(".config", "okfit.toml");
 const resolveCli = (projectDir, env) => {
 	const override = env.OKFIT_CLI_CMD;
 	if (override !== void 0 && override !== "") {

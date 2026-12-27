@@ -45,6 +45,21 @@ export const JsonSecrets = Schema.Struct({
 export type JsonSecrets = typeof JsonSecrets.Type;
 
 /**
+ * How many findings of each severity a run left out of its report: see `uncounted` of {@link JsonBundle}.
+ *
+ * @public
+ */
+export const JsonUncounted = Schema.Struct({
+	errors: Schema.Number,
+	warnings: Schema.Number,
+	info: Schema.Number,
+	/** What reads differently under the `--target` version, which is no finding of the bundle; absent for none. */
+	migration_findings: Schema.optionalKey(Schema.Number),
+});
+/** @public */
+export type JsonUncounted = typeof JsonUncounted.Type;
+
+/**
  * One entry of the `bundles` array: a bundle of the run and what is known of it. `path` is the bundle root relative to
  * the project root, with forward slashes. `state` is `present`, `not-mounted` (declared, nothing there) or `invalid`
  * (its own config does not parse); for the last two `concepts` is `0` and `okf_version` and `profile` are `null`.
@@ -61,6 +76,13 @@ export const JsonBundle = Schema.Struct({
 	concepts: Schema.Number,
 	okf_version: Schema.NullOr(Schema.String),
 	profile: Schema.NullOr(Schema.String),
+	/** Why the bundle is `not-mounted`, or why a present code repository's one was not checked, as one clause; absent otherwise. */
+	reason: Schema.optionalKey(Schema.String),
+	/**
+	 * What a run over the set found in a mounted code repository's own bundle and does not count: these findings are not in
+	 * `diagnostics`, `summary` or `exit_code`. Absent for every other bundle, and when the run was asked about this one.
+	 */
+	uncounted: Schema.optionalKey(JsonUncounted),
 	/** Absent for a bundle that did not run, and for one whose config turns the check off. */
 	secrets: Schema.optionalKey(JsonSecrets),
 });

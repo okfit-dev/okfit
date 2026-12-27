@@ -189,7 +189,7 @@ const absentNode = (row: DeclaredBundle): TreeNode => ({
 	label: plainLine(row.name),
 	description: STATE_TEXT[row.state],
 	state: row.state,
-	tooltip: tooltipOf(row.purpose, row.root),
+	tooltip: tooltipOf(row.purpose, row.reason, row.root),
 	mount: row.mount,
 });
 

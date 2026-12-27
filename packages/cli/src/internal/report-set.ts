@@ -1,5 +1,13 @@
 import type { BundleSet, Distribution, JsonFixes, JsonLintFixes, RepositoryRun, SetRunResult } from "@okfit/engine";
-import { collect, collectSet, foldCheckFailures, forDiagnostics, setEnvelope, sort } from "@okfit/engine";
+import {
+	belongsToCodeRepository,
+	collect,
+	collectSet,
+	foldCheckFailures,
+	forDiagnostics,
+	setEnvelope,
+	sort,
+} from "@okfit/engine";
 import { Effect, Option, Path } from "effect";
 import { CLI_VERSION } from "../version.js";
 import { scopeSet } from "./bundle-set.js";
@@ -29,20 +37,28 @@ export const reportOf = (options: {
 		const collected = collectSet(
 			{ ...options.result, issues: options.named ? [] : options.result.issues },
 			yield* Path.Path,
+			{
+				listed: options.named || options.targets.length > 0,
+				reported: (d) => options.withoutConformance !== true || d.source !== "core.conformance",
+			},
 		);
 		const ran = options.result.runs.flatMap((run) =>
-			Option.isSome(run.result) ? [{ name: run.entry.name, bundle: run.result.value.bundle }] : [],
+			Option.isSome(run.result)
+				? [
+						{
+							name: run.entry.name,
+							bundle: run.result.value.bundle,
+							elsewhere: belongsToCodeRepository(options.result.projectRoot, run.entry),
+						},
+					]
+				: [],
+		);
+		const refused = options.result.runs.flatMap(({ entry, result }) =>
+			entry.state === "present" && Option.isNone(result) ? [entry] : [],
 		);
 		// A check that failed on several documents says so once, on the first document the run was asked about: the fold is
 		// after the narrowing, so a target that is not the first still shows the failure.
-		const scoped = yield* scopeSet(
-			options.withoutConformance === true
-				? collected.diagnostics.filter((d) => d.source !== "core.conformance")
-				: collected.diagnostics,
-			options.targets,
-			ran,
-			options.cwd,
-		);
+		const scoped = yield* scopeSet(collected.diagnostics, options.targets, ran, options.cwd, refused);
 		const inBundles = foldCheckFailures(scoped);
 		const { outside: run } = options;
 		const outside: RepositoryReport | undefined =

@@ -34,6 +34,17 @@ describe("okfit bundles add", () => {
 	const remote = (sandbox: Sandbox, bundle = "patterns") =>
 		makeRemote(remotesDir(sandbox), remoteFiles(bundle), { name: "shared" });
 
+	it.effect("says why a repository it mounted gives no bundle", () =>
+		Effect.gen(function* () {
+			const sandbox = yield* sandboxOf();
+			const plain = yield* makeRemote(remotesDir(sandbox), { "main.ts": "export {};\n" }, { name: "plain" });
+			yield* consumer(sandbox);
+			const added = yield* run(sandbox, ["bundles", "add", "acme/plain", "--url", plain.url]);
+			assert.strictEqual(added.exitCode, 0, added.stderr);
+			assert.include(added.stdout, "bundles: none: it holds no okfit config (looked for .okfit.toml,");
+		}),
+	);
+
 	it.effect(
 		"declares a submodule in the project config (rest byte-identical), mounts it, and validate sees the bundle",
 		() =>

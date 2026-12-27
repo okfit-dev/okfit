@@ -45,6 +45,25 @@ describe("readEnvelope", () => {
 		]);
 	});
 
+	it("holds a code repository's bundle, in a writable checkout or a read-only one", () => {
+		for (const access of ["read", "read-write"]) {
+			const by = access === "read" ? ["lib", "code repository"] : ["code repository"];
+			const env = readEnvelope({
+				...base,
+				checkouts: [checkout("lib", "../lib", access)],
+				bundles: [bundle("lib", "../lib/okf", "read", { read_only_by: by })],
+			});
+			expect(env?.roots[0]).toEqual({
+				path: "/lib/okf",
+				kind: "bundle",
+				name: "lib",
+				where: "the project config (/p/okfit.toml)",
+				repository: true,
+			});
+			expect(env?.roots.length).toBe(access === "read" ? 2 : 1);
+		}
+	});
+
 	const enclosing = {
 		name: "shared",
 		path: "/app/bundles/shared",

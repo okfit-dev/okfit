@@ -114,6 +114,8 @@ export interface CheckoutReport {
 	 * checkout is then listed with the bundles the set holds.
 	 */
 	readonly bundlesProblem?: string;
+	/** Why a present checkout gives no bundle although nothing went wrong, as one clause. */
+	readonly noBundles?: string;
 }
 
 /**
@@ -430,6 +432,7 @@ const run = (set: BundleSet, names: ReadonlyArray<string>, mode: Mode) =>
 			resolvedPath: resolvedPathOf(entry),
 			leftoverModule: Option.none(),
 			...(entry.bundlesProblem === undefined ? {} : { bundlesProblem: entry.bundlesProblem }),
+			...(entry.noBundles === undefined ? {} : { noBundles: entry.noBundles }),
 			...fields,
 		});
 

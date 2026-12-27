@@ -18,11 +18,11 @@ sources:
     title: The design questions this Decision answers.
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T01:30:57Z
+  at: 2026-12-27T10:46:59Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: c1cf25f7652be950
+    body: c6e3a19655cda979
   verified:
     by: human:spencer
     at: 2026-12-23T07:54:14Z
@@ -51,6 +51,8 @@ bundle it is the consumer's root, as before. For a bundle with its own
 run and in a standalone run alike. So a mounted bundle's relative path that
 climbs out of it is `resource-outside-project` (`info`) in both runs, and such a
 bundle names code through `[references]`. This keeps "the same findings alone".
+
+**A mounted code repository's own bundle keeps its repository as its root.** Such a bundle has no `okfit.toml` of its own: [the checkout's project config names it](config-authority.md), and its project root is the checkout's directory, as it is at home. So a path such as `../../src/index.ts` is checked rather than reported as outside the project. The checkout is still the boundary: a `[bundle] path` that leaves it, in its text or through a link, makes the bundle `invalid`, and nothing outside is read.
 
 **The read boundary widens by exactly the reference roots that resolved.**
 okfit may stat, list and ask git about a file outside a bundle's project root
@@ -156,7 +158,7 @@ have.
 
 ## Consequences
 
-A mounted bundle cannot cite code by a relative path out of itself; it uses
+A mounted bundle with its own `okfit.toml` cannot cite code by a relative path out of itself; it uses
 `[references]`. An unreadable directory inside a reference root reads as missing
 rather than failing, which is acceptable. This Decision widens the boundary of
 [repository-resources](repository-resources.md) and does not change its three

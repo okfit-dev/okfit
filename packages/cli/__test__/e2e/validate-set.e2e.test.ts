@@ -227,13 +227,13 @@ describe("okfit validate over a bundle set", () => {
 			const result = yield* runOkfit(["validate"], sandbox);
 			assert.strictEqual(result.exitCode, 0, result.stderr);
 			const lines = result.stdout.split("\n").filter((l) => l.includes("private"));
-			assert.deepStrictEqual(lines, ["bundle private (private): not mounted"]);
+			assert.deepStrictEqual(lines, ["bundle private (private): not mounted: nothing is at its path"]);
 			// nothing else is reported about it, and the others still ran
 			assert.include(result.stdout, "bundle kit (bundles/shared/kit)");
 
 			const named = yield* runOkfit(["validate", "--bundle", "private"], sandbox);
 			assert.strictEqual(named.exitCode, 0);
-			assert.strictEqual(named.stdout, "bundle private (private): not mounted\n");
+			assert.strictEqual(named.stdout, "bundle private (private): not mounted: nothing is at its path\n");
 
 			const json = yield* runOkfit(["validate", "--bundle", "private", "--format", "json"], sandbox);
 			const envelope = JSON.parse(json.stdout) as Envelope;

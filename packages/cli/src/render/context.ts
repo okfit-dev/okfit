@@ -5,7 +5,7 @@ import type {
 	ContextType,
 	SecurityStatus,
 } from "@okfit/engine";
-import { READ_ONLY_BY_CONFIG } from "@okfit/engine";
+import { READ_ONLY_BY_CONFIG, READ_ONLY_BY_REPOSITORY } from "@okfit/engine";
 import { oneLine } from "./text.js";
 
 /** `kind (a | b)` for an enum field, `resource (path)` for a path field, bare `layer` for free text. */
@@ -153,9 +153,11 @@ const bundleLines = (envelope: ContextEnvelope): ReadonlyArray<string> =>
 const readOnlyName = (name: string): string =>
 	name === READ_ONLY_BY_CONFIG
 		? "its own okfit.toml"
-		: name.startsWith("[")
-			? oneLine(name)
-			: `checkout ${oneLine(name)}`;
+		: name === READ_ONLY_BY_REPOSITORY
+			? "a code repository"
+			: name.startsWith("[")
+				? oneLine(name)
+				: `checkout ${oneLine(name)}`;
 
 /** The `bundles:` block, whatever the count. */
 const bundleListLines = (envelope: ContextEnvelope): ReadonlyArray<string> => {
@@ -164,6 +166,7 @@ const bundleListLines = (envelope: ContextEnvelope): ReadonlyArray<string> => {
 		"bundles:",
 		...bundles.flatMap((b) => [
 			`  ${oneLine(b.name)}  ${b.state}  ${b.access}  ${oneLine(b.path)}${b.private === true ? "  (private)" : ""}${b.declared_in === "local" ? "  (local)" : ""}`,
+			...(b.reason === undefined ? [] : [`    not mounted: ${oneLine(b.reason)}`]),
 			...(b.read_only_by === undefined ? [] : [`    read-only by: ${b.read_only_by.map(readOnlyName).join(", ")}`]),
 			...(b.description === null ? [] : [`    description: ${oneLine(b.description)}`]),
 			...(b.purpose === null ? [] : [`    purpose: ${oneLine(b.purpose)}`]),
@@ -202,6 +205,7 @@ const checkoutLines = (envelope: ContextEnvelope): ReadonlyArray<string> => {
 					: c.blocked === "config"
 						? ["    cannot be managed as declared; okfit bundles says why"]
 						: []),
+			...(c.no_bundles === undefined ? [] : [`    bundles: none: ${oneLine(c.no_bundles)}`]),
 			...(c.purpose === undefined ? [] : [`    purpose: ${oneLine(c.purpose)}`]),
 			...(c.layout === undefined ? [] : [`    layout: ${oneLine(c.layout)}`]),
 			...(c.start_here === undefined ? [] : [`    start here: ${oneLine(c.start_here)}`]),

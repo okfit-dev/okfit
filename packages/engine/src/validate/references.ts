@@ -9,9 +9,10 @@ import type {
 } from "@okfit/core";
 import { Bundle, Diagnostic, DiagnosticRange, Graph, Reference } from "@okfit/core";
 import { PUBLICATION_TYPE, ProfileKeys, Publications } from "@okfit/profiles";
-import type { PlatformError, Result } from "effect";
-import { Effect, FileSystem, Option, Path } from "effect";
+import type { PlatformError } from "effect";
+import { Effect, FileSystem, Option, Path, Result } from "effect";
 import type { BundleEntry, BundleSet, ReferenceRoot } from "../config/set.js";
+import { belongsToCodeRepository } from "../config/set.js";
 import { fieldPaths, locateDestination } from "../move/references.js";
 import type { PathOps, ResourceLocation } from "./repository.js";
 import { confinedReal, realOrAbsent, stripSuffix, withinRoot } from "./repository.js";
@@ -386,23 +387,33 @@ export interface LoadedSet {
 	readonly loaded: ReadonlyMap<string, { readonly name: string; readonly bundle: LoadedBundle }>;
 	/** Names of bundles declared only in the local config. */
 	readonly localOnly: ReadonlySet<string>;
+	/** The mounted code repositories' bundles that could not be read, which are passed over; absent when none was. */
+	readonly unread?: ReadonlyArray<{ readonly entry: BundleEntry; readonly error: BundleLoadError }>;
 }
 
 /**
  * Loads every present bundle of `set`, selected or not, so references can land in any of them. A bundle that fails to
- * load fails the whole load, as a single bundle does today.
+ * load fails the whole load, as a single bundle does today, but for a mounted code repository's own one: the project cannot
+ * repair it, so it is passed over and listed in `unread`, unless `asked` holds it.
  *
  * @public
  */
-export const loadSet = (set: BundleSet): Effect.Effect<LoadedSet, BundleLoadError, FileSystem.FileSystem | Path.Path> =>
+export const loadSet = (
+	set: BundleSet,
+	asked: ReadonlyArray<BundleEntry> = [],
+): Effect.Effect<LoadedSet, BundleLoadError, FileSystem.FileSystem | Path.Path> =>
 	Effect.gen(function* () {
 		const loaded = new Map<string, { readonly name: string; readonly bundle: LoadedBundle }>();
+		const unread: Array<{ readonly entry: BundleEntry; readonly error: BundleLoadError }> = [];
 		for (const entry of set.bundles) {
-			if (entry.state === "present")
-				loaded.set(entry.root, { name: entry.name, bundle: yield* Bundle.load({ root: entry.root }) });
+			if (entry.state !== "present") continue;
+			const bundle = yield* Effect.result(Bundle.load({ root: entry.root }));
+			if (Result.isSuccess(bundle)) loaded.set(entry.root, { name: entry.name, bundle: bundle.success });
+			else if (asked.includes(entry) || !belongsToCodeRepository(set.projectRoot, entry)) return yield* bundle.failure;
+			else unread.push({ entry, error: bundle.failure });
 		}
 		const localOnly = new Set(set.bundles.filter((entry) => entry.declaredIn === "local").map((entry) => entry.name));
-		return { loaded, localOnly };
+		return { loaded, localOnly, ...(unread.length === 0 ? {} : { unread }) };
 	});
 
 /**

@@ -1866,7 +1866,8 @@
 				"declared_in": "project",
 				"concepts": 0,
 				"okf_version": null,
-				"profile": null
+				"profile": null,
+				"reason": "nothing is at its path"
 			}
 		],
 		"config_sources": [

@@ -178,7 +178,7 @@ describe("a bundle that is one folder's own and another folder's mount", () => {
 					yield* load(h);
 					const { bundles } = yield* request<BundlesResult>(h.client, BUNDLES_REQUEST, {});
 					const reason = bundles.find((bundle) => bundle.rootUri === h.uriOf(INFRA))?.readOnlyReason;
-					assert.include(reason ?? "", 'It comes from checkout "knowledge".');
+					assert.include(reason ?? "", "It belongs to a code repository");
 
 					const uri = h.uriOf(CONCEPT);
 					const refused = yield* Effect.tryPromise({
@@ -261,7 +261,7 @@ describe("a bundle that is one folder's own and another folder's mount", () => {
 					const row = yield* infra;
 					assert.deepStrictEqual(yield* access, ["infra", false, "read"]);
 					assert.deepStrictEqual([row?.own, row?.access], [false, "read"]);
-					assert.include(row?.readOnlyReason, 'It comes from checkout "knowledge".');
+					assert.include(row?.readOnlyReason, "It belongs to a code repository");
 					assert.include(row?.readOnlyReason, `The config of the workspace folder ${h.root} does not load`);
 					assert.strictEqual(yield* Effect.flip(setStatus), row?.readOnlyReason);
 					const actions = yield* request<ReadonlyArray<CodeAction>>(h.client, "textDocument/codeAction", {
@@ -272,12 +272,17 @@ describe("a bundle that is one folder's own and another folder's mount", () => {
 					assert.isAbove(actions.length, 0);
 					for (const { disabled } of actions) assert.strictEqual(disabled?.reason, row?.readOnlyReason);
 
-					// It loads again, and mounts the bundle read-write: the limit is gone.
+					// It loads again and mounts the bundle read-write, and the checkout names it as no bundle of its own any more, so it
+					// is no code repository: the limit is gone.
+					const own = "mounts/knowledge/.okfit.toml";
+					yield* Effect.promise(() =>
+						writeFile(join(h.root, own), '[bundles.infra]\npath = "infra"\nprofile = "none"\n'),
+					);
 					yield* Effect.promise(() => writeFile(join(h.root, NOTES), discovering("api")));
 					yield* Effect.promise(() =>
 						writeFile(join(h.root, PROJECT), good.replace('access = "read"\n', 'access = "read-write"\n')),
 					);
-					yield* h.watch(PROJECT, NOTES);
+					yield* h.watch(PROJECT, NOTES, own);
 					const free = yield* infra;
 					assert.deepStrictEqual([free?.access, free?.readOnlyReason], ["read-write", undefined]);
 					assert.deepStrictEqual(yield* access, ["infra", false, "read-write"]);
@@ -306,7 +311,7 @@ describe("a bundle that is one folder's own and another folder's mount", () => {
 					const { bundles } = yield* request<BundlesResult>(h.client, BUNDLES_REQUEST, {});
 					const row = bundles.find((bundle) => bundle.rootUri === h.uriOf(INFRA));
 					assert.deepStrictEqual([row?.state, row?.own, row?.access], ["present", false, "read"]);
-					assert.include(row?.readOnlyReason, 'It comes from checkout "knowledge".');
+					assert.include(row?.readOnlyReason, "It belongs to a code repository");
 					const refused = yield* Effect.tryPromise({
 						try: () =>
 							h.client.sendRequest("workspace/executeCommand", {

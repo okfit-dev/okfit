@@ -977,7 +977,8 @@ export const okfitConfigFields = Schema.Struct({
 				bundles: Schema.optionalKey(
 					Schema.Array(ReferenceName).annotate({
 						title: "Selected bundles",
-						description: "Which of the repository's bundles to take. Absent: every bundle its root config discovers.",
+						description:
+							"Which of the repository's bundles to take. Absent: every bundle its root config discovers, and the bundle a code repository's own config names.",
 						examples: [["patterns", "kit"]],
 					}),
 				),
