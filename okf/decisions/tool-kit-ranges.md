@@ -15,10 +15,10 @@ sources:
     resource: "npm:@effected/pnpm-plugin-effected"
 generated:
   by: okfit/claude-code
-  at: 2026-11-12T02:37:58Z
+  at: 2026-12-27T14:42:28Z
 x-okfit-integrity:
   generated:
-    body: 9a6edb3eeca4000e
+    body: b368359fae0a8f14
   verified:
     by: human:spencer
     at: 2026-12-23T07:54:14Z
@@ -68,9 +68,7 @@ ships a `bin` without being listed as a tool[^tool-kit-pins-test].
 cost on every repository that installs okfit, once per kit round, and
 leaves okfit's behaviour changing between its own releases.
 
-**Bundle the closure into `dist`.** That is the full seal, since nothing
-would resolve at install time, but it gives up the per-package front-end
-installs and the packed-install proof the carrier's e2e suite runs today.
+**Bundle the closure into `dist` instead of pinning it.** This was first rejected outright. It has since been adopted for [the programs](programs-are-bundled.md), because it makes them start faster, and the per-package installs and the packed-install proof both survived it. The pins stay. They decide what is bundled, and `@okfit/engine` and the library entries of `@okfit/mcp` and `@okfit/lsp` still resolve the kit at install time.
 
 ## Consequences
 

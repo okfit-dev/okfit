@@ -28,6 +28,9 @@
 * Updated VS Code Extension
 * Updated Git inside a mounted checkout runs untrusted and acts only on a config it can vouch for
 * Updated MCP
+* Updated Tests run in tiers chosen by file name and three named lists, and e2e children run built siblings
+* Added The programs ship bundled, and the libraries do not
+* Updated Tool packages pin the kit exactly; libraries keep carets and peers
 
 ## 2026-12-26
 

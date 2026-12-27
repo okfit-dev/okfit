@@ -104,7 +104,7 @@ Exit codes: `0` clean, `1` lint/profile errors, `2` conformance errors, `3`
 infrastructure failure, `64` usage error, `130` interrupt. See `README.md`
 for the full table and the JSON envelope.
 
-To run the built bin by hand, after `pnpm build`, preload the sibling resolver, as the e2e tests do: `node --import /abs/path/to/repo/lib/test/built-siblings.mjs /abs/path/to/repo/packages/cli/dist/prod/npm/pkg/bin/okfit.js <args>` (the bare bin cannot resolve its `@okfit/*` siblings).
+To run the built bin by hand, after `pnpm build`: `node packages/cli/dist/prod/npm/pkg/bin/okfit.js <args>`. It is bundled, so it needs nothing else.
 
 Global audience flags (`--audience <human|agent|ci>`, `--human`, `--agent`,
 `--ci`, env `OKFIT_AUDIENCE`; more than one is exit `64`) are valid on every
@@ -308,7 +308,7 @@ Tests live in `__test__/`, never in `src/`; see `__test__/CLAUDE.md`.
   a peer of a dependency this package DOES import directly. Do not "clean up"
   an apparently-unused entry: removing one breaks whichever dependency
   declared it as a peer, at install time, not at a lint pass that can catch
-  it. `@okfit/cli` carries no `peerDependencies` block itself — it is where
+  it. `@okfit/cli`'s one peer is the optional `@betterleaks/sdk`, which stays outside the bundle — the package is where
   core's and profiles' Convention A dependency chain terminates, since a CLI
   bin is installed, never depended on.
 - `--format` is `CliFormat.flag(["json"], { aliases: { human: "auto" }, default: "human" })` declared once as the `Format` `GlobalFlag.Setting` (`internal/format.ts`) and attached with `Command.withGlobalFlags([Format])` to the nine commands that take it; handlers get the value through `withFormat` as `input.format`, and `main.ts`'s `renderUsageError` asks `setting(Format)` for the #485 envelope. `init` and the bare `query` group declare nothing, so `--format` there is an ordinary usage error. `graph` keeps a local flag (`custom: ["mermaid", "dot"]`, default `mermaid`) because effect 4.1.6 rejects two global settings with one flag name (spencerbeggs/effected#1435); `main.ts` checks its argv narrowly. JSON prints through `CliFormat.printJson(value, { indent: 0 })`, the same single-line bytes as before. Pass the explicit type arguments: `default` also feeds inference of the built-in set, which otherwise widens to include `human`.
@@ -321,9 +321,8 @@ Tests live in `__test__/`, never in `src/`; see `__test__/CLAUDE.md`.
 - Relative imports use `.js` extensions; built-ins use `node:`. Type imports
   are separate `import type` statements. TSDoc on every `src/`
   export: `@public` for what `index.ts` and `main.ts` export, `@internal` for the rest. Tab indentation.
-- There is no `effected.toml`. The bundler's default
-  suppression (`ae-forgotten-export` matching `_base`) is all this package
-  needs; `"Now"` moved to `@okfit/engine` with the symbol, and
+- `effected.toml` bundles every runtime dependency into the package and drops `dependencies` from the published manifest
+  (`okf/decisions/programs-are-bundled.md`). Its `bundle` list repeats `dependencies`: add a new one to both.
   `dist/prod/issues.json`'s `warnings` array stays empty.
 - Commits are conventional, DCO signed, and never on `main`.
 - Telemetry: `okf/interfaces/telemetry.md` is the contract for OTLP export at the three entry points.

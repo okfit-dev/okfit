@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T12:41:20Z
+  at: 2026-12-27T14:42:28Z
 tags:
   - architecture
 verified:
@@ -89,7 +89,7 @@ verified:
     at: 2026-12-27T12:59:52Z
 x-okfit-integrity:
   generated:
-    body: 1bf51a6bcb196503
+    body: b8ec3cfe35b86e34
   verified:
     by: human:spencer
     at: 2026-12-27T12:59:52Z
@@ -717,7 +717,7 @@ The state line, in the order its parts come:
 
 After a `mount` or `update` the set is resolved again and each checkout is read again (no network), so the state and the `bundles` shown are what is on disk now. The outcome (and whether it fetched) is the write's own. A row that is `unavailable` or failed keeps the state the write reported. **When the set cannot be resolved again** (the new checkouts make a set that cannot exist, for example two mounted repositories that each hold a bundle named `plan`) the write is never hidden. The outcome and state of every checkout print from the write's own reports (no `bundles:` line, as it cannot be known). Stderr gets `error: <the set error>`, a `hint:`, and `the checkouts above were changed on disk; fix the config and run okfit bundles again`; exit `64`. The hint names the checkouts (or this project's own bundle) that each hold the clashing bundle and what to narrow (`checkouts alpha and beta each hold a bundle named "plan"; set bundles = [...] on one of them to take only the bundles you want`). The list (and every later run) then fails with the same error and hint, as the bundle set always has for a duplicate name. `bundles add` prints its `added` line and the mount's outcome the same way.
 
-A git failure on one checkout (a fetch that fails as a git error, not a refusal) is said in the text list too: `failed <name>: <git's line>` above its row, as `mount` and `update` say it; the exit code is `1`. A checkout with no commit reads `present, no commits yet`. `update` of a checkout that is not mounted (nothing there, an empty directory, or a submodule registered and not initialised) prints `skipped <name>: not mounted (run okfit bundles mount <name>)` (reason `not-mounted`, exit `0`). A directory of other things still reads `the directory exists but is not a git repository`. A regular file or FIFO at the path reads `a file is in the way at <path>` (state `unmanaged-directory`, `file_in_the_way: true`). `mount` skips it the same way (reason `not-a-repository`, exit `0`) before any clone or submodule command runs. In the text output `failed <name>:` carries git's own `fatal:`, `error:`, `remote:` and `ssh:` lines. The command line is left out, and a `fatal:` inside a path on it is not git's. The joined lines, or with none of those the text, are cut at 300 code points. `--format json` keeps the whole text in `error`.
+A git failure on one checkout (a fetch that fails as a git error, not a refusal) is said in the text list too: `failed <name>: <git's line>` above its row, as `mount` and `update` say it; the exit code is `1`. A checkout with no commit reads `present, no commits yet`. A managed one whose own git config stopped okfit from running git there reads `present, git state not read`. A `path` checkout is the user's own, so its git config is never remarked on. `update` of a checkout that is not mounted (nothing there, an empty directory, or a submodule registered and not initialised) prints `skipped <name>: not mounted (run okfit bundles mount <name>)` (reason `not-mounted`, exit `0`). A directory of other things still reads `the directory exists but is not a git repository`. A regular file or FIFO at the path reads `a file is in the way at <path>` (state `unmanaged-directory`, `file_in_the_way: true`). `mount` skips it the same way (reason `not-a-repository`, exit `0`) before any clone or submodule command runs. In the text output `failed <name>:` carries git's own `fatal:`, `error:`, `remote:` and `ssh:` lines. The command line is left out, and a `fatal:` inside a path on it is not git's. The joined lines, or with none of those the text, are cut at 300 code points. `--format json` keeps the whole text in `error`.
 
 A checkout named like a subcommand (`add`, `mount`, `settle`, `submit`, `update`) is addressed after `--`: `okfit bundles --
 mount` lists the checkout `mount`, and `okfit bundles update -- mount` updates it. `bundles add` refuses those
