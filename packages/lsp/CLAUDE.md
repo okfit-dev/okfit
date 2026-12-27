@@ -187,12 +187,14 @@ src/
                        reports each live root whose folder holds an accepted
                        config to `onConfigAccepted`. `refreshRoot(handle)`
                        re-resolves the deciding folder of a root (a full revalidate
-                       starts with it), and the others that serve it when that one
+                       starts with it) unless it was resolved since the last event, and the others that serve it when that one
                        is stalled. `refreshStalled` resolves the stalled folders
                        again, at most three times in a row each, and announces
                        the roots of those it can read; the server queues it
                        (`feature.onReadAgain`) on `onLateReadEnd`. A user or
-                       file event calls `allowRetries(path?)` first, which
+                       file event calls `allowRetries(path?)` first (a command that validates again
+                       calls `newEvent`, which `allowRetries` and every folder change do too: what
+                       was resolved before it no longer serves a full revalidate), which
                        starts the count again; a request never does. After every resolution `onResolve`
                        gets the folder's set and the window's `rejections()`
                        (the set report is published from them), and so does
@@ -350,7 +352,8 @@ Tests live in `__test__/`, never in `src/`; see `__test__/CLAUDE.md`.
   once however many workspace folders share it; the diagnostics that differ
   under the new config reach the client through the next revalidate's diff. A
   full revalidate resolves its folder first (the same resolution a fresh open
-  does); an edit revalidate only validates.
+  does) unless the folder was resolved since the last event, so one event resolves
+  each folder once (`__test__/features/sharedResolution.test.ts`); an edit revalidate only validates.
 - **Dropped session.** Whenever a bundle root stops being served --
   `removeFolders`/`setFolders` dropping the last workspace folder that resolves
   to it (dropping one of several folders sharing a root disposes nothing), the

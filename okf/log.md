@@ -11,6 +11,9 @@
 * Updated The profile contract
 * Updated okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale
 * Updated okfit config file schema
+* Updated LSP
+* Updated Telemetry export at the three entry points
+* Updated The language server serves every present bundle, one bundle per document, chosen by path
 
 ## 2026-12-26
 

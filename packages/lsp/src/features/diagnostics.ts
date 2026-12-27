@@ -518,7 +518,9 @@ export const makeDiagnosticsFeature = (
 				yield* outside?.refresh ?? Effect.void;
 				// A set can also change without any config file being touched: a bundle or checkout that came or went, or a
 				// folder whose set failed to resolve (fixing its config, or anything under it, retries it).
-				const failed = yield* registry.failed;
+				// A failed one that this event resolved already failed again.
+				const outdated = yield* registry.outdated;
+				const failed = (yield* registry.failed).filter((folder) => outdated.includes(folder));
 				const moved = yield* registry.moved(paths);
 				const folders = (yield* registry.folders).filter(
 					(folder) =>
