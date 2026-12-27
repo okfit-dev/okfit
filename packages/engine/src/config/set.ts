@@ -172,6 +172,11 @@ export interface BundleEntry {
 	readonly declaredIn: "project" | "local";
 	/** The checkout the bundle sits in. */
 	readonly checkout: Option.Option<string>;
+	/**
+	 * Every declared checkout that holds the bundle is one okfit does not manage (`kind = "path"`, or no kind): the user
+	 * keeps that repository, so its git is read as the project's own is. Absent otherwise.
+	 */
+	readonly unmanagedCheckout?: true;
 	/** What the project that mounts the bundle says of the secrets in it; absent for the project's own `[bundle]` bundle. */
 	readonly secretsPolicy?: SecretsPolicy;
 	/** The modules of the project's own markdown rules, on its own `[bundle]` bundle alone: a mounted bundle is not judged by them. Absent for none. */
@@ -366,6 +371,8 @@ interface Draft {
 	readonly within: ReadonlyArray<string>;
 	/** Those of them whose `access = "read"` narrowed it: what a read-only refusal names. */
 	readonly readOnlyBy: ReadonlyArray<string>;
+	/** {@link BundleEntry.unmanagedCheckout}. */
+	readonly unmanagedCheckout?: true;
 	/** Its `[bundles.<name>]` table says `access = "read"`. */
 	readonly readOnlyTable: boolean;
 	/** A table that names it mounts it (`[bundles.<name>]` or a checkout's): not the own `[bundle]`, nor one the project discovers. */
@@ -1210,6 +1217,8 @@ interface Placement {
 	/** The project root and every resolved checkout, as walk anchors. */
 	readonly anchors: ReadonlyArray<BoundaryAnchor>;
 	readonly accessOf: (name: string) => Access;
+	/** What {@link BundleEntry.unmanagedCheckout} is for a path the checkouts `within` hold. */
+	readonly unmanaged: (within: ReadonlyArray<string>) => { readonly unmanagedCheckout?: true };
 	readonly purposeOf: (name: string) => Option.Option<string>;
 }
 
@@ -1277,6 +1286,10 @@ const placeCheckouts = (
 			known,
 			anchors,
 			accessOf: (name) => tableEntry(declared.checkouts, name)?.access ?? "read",
+			unmanaged: (within) =>
+				within.length > 0 && within.every((name) => (tableEntry(declared.checkouts, name)?.kind ?? "path") === "path")
+					? { unmanagedCheckout: true }
+					: {},
 			purposeOf: (name) => Option.fromNullishOr(tableEntry(declared.checkouts, name)?.purpose),
 		};
 	});
@@ -1328,6 +1341,7 @@ const placeDraft = (
 			purpose: innermost === undefined ? draft.purpose : purposeOf(innermost),
 			within: placed.within,
 			readOnlyBy: placed.within.filter((name) => accessOf(name) === "read"),
+			...placement.unmanaged(placed.within),
 			real: placed._tag === "resolved" ? Option.some(placed.real) : Option.none(),
 			blocked:
 				placed._tag === "absent"
@@ -1405,6 +1419,8 @@ export interface PathPlacement {
 	readonly within: ReadonlyArray<string>;
 	/** Those of them whose `access = "read"` forbid a write there. */
 	readonly readOnlyBy: ReadonlyArray<string>;
+	/** {@link BundleEntry.unmanagedCheckout}, for the path. */
+	readonly unmanagedCheckout?: true;
 }
 
 /**
@@ -1437,6 +1453,7 @@ export const placePaths = (input: {
 						: Option.none(),
 				within,
 				readOnlyBy: within.filter((name) => placement.accessOf(name) === "read"),
+				...(placed._tag === "leaves" ? {} : placement.unmanaged(within)),
 			});
 		}
 		return out;
@@ -2366,6 +2383,7 @@ export const resolveBundleSetWith = (
 				access: ceiling === undefined && Option.isNone(draft.codeRepository) ? draft.access : "read",
 				...(draft.readOnlyBy.length > 0 ? { readOnlyBy: draft.readOnlyBy } : {}),
 				...(draft.readOnlyTable ? { readOnlyTable: true as const } : {}),
+				...(draft.unmanagedCheckout === undefined ? {} : { unmanagedCheckout: draft.unmanagedCheckout }),
 				...(ceiling === undefined ? {} : { ceiling }),
 				...(holder?.root === undefined ? {} : { ceilingRoot: holder.root }),
 				ceilingScope,

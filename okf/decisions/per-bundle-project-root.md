@@ -25,11 +25,13 @@ x-okfit-integrity:
     body: c6e3a19655cda979
   verified:
     by: human:spencer
-    at: 2026-12-23T07:54:14Z
-    content: e7133cc20bd2f85c
+    at: 2026-12-27T12:59:52Z
+    content: b57d32a672494340
 verified:
   - by: human:spencer
     at: 2026-12-23T07:54:14Z
+  - by: human:spencer
+    at: 2026-12-27T12:59:52Z
 ---
 
 # A bundle's project root is its own, and a reference root widens what okfit may read

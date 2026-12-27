@@ -8,7 +8,7 @@ import { DateTime, Effect, FileSystem, Option, Path, Schema } from "effect";
 import type { Digest } from "effect/crypto";
 import { changedConceptIds, changedDirectories, changedFiles } from "../changedDuringLoad.js";
 import { guardFiles, guardWrite } from "../config/access.js";
-import { repositoryTrustFor } from "../config/repositoryTrust.js";
+import { repositoryTrustFor, strictInCheckout } from "../config/repositoryTrust.js";
 import type { BundleEntry } from "../config/set.js";
 import type { BundleReadOnlyError } from "../errors.js";
 import { SyncPlanStaleError } from "../errors.js";
@@ -144,8 +144,9 @@ export interface SyncResult {
 
 // The staged-mode reads run inside the bundle's repository under the kit's untrusted mode (`inBundleRepository`): its
 // configured commands (fsmonitor, filters, hooks) never run. The plan's trust comes from its entry (`repositoryTrustFor`):
-// the pin form for a bundle the resolver placed in no declared checkout, the strict allow-list otherwise. The restage
-// `add` is a write into the user's own repository and runs under that repository's config, so it is not wrapped. The
+// the pin form for a bundle in no declared checkout or in one of kind `path`, the strict allow-list otherwise, and for a
+// staged run in any checkout. The restage `add` is a write that runs under the repository's own config, so it is not
+// wrapped: in a checkout the strict reads before it have refused a config that names a program. The
 // reads share one `reuse: "scope"` discovery; none of them is a mutating member, so the cache is never cleared inside it.
 const readsInRepository = inBundleRepository;
 
@@ -432,7 +433,9 @@ export const planSync: (
 			entry: options.entry,
 		} satisfies SyncPlan;
 	},
-	(effect, options) => repositoryTrustFor(options.entry)(effect),
+	// A staged run ends in a `git add`, which runs the filters the repository's own config names.
+	(effect, options) =>
+		repositoryTrustFor(options.staged === undefined ? options.entry : strictInCheckout(options.entry))(effect),
 );
 
 /**

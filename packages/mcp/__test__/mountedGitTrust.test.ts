@@ -10,17 +10,17 @@ import { armCheckout, ranIn, runPlainGit, scratchGitEnv } from "./utils/hostileC
 // What the server's git does in a repository whose own git config names programs (an fsmonitor, a hooks path, a gpg
 // program). Two states are tested, because the engine treats them differently (`repositoryTrustFor`):
 //
-//   - a bundle in a DECLARED CHECKOUT (another repository's content) runs under the kit's strict allow-list, which
+//   - a bundle in a checkout OKFIT MANAGES (`kind = "clone"` here) runs under the kit's strict allow-list, which
 //     REFUSES a config naming a program: the server answers an error and starts no git. Nothing is neutralised there,
 //     so the first test proves the refusal and that nothing ran, not that a program was neutralised.
-//   - a bundle in the consumer's OWN repository runs in the pin form, which ACCEPTS the config and pins every program
+//   - a bundle in the consumer's OWN repository, or in a checkout of `kind = "path"`, runs in the pin form, which ACCEPTS the config and pins every program
 //     it names (`-c core.fsmonitor=false`, `-c gpg.program=...`): git runs, the findings come back, no program runs.
 //     The second test is the one that fails if the server's git stops being pinned: `log.showSignature` makes every
 //     history query verify the commit's signature through `gpg.program`.
 //
 // Every marker is written OUTSIDE the project, and a control shows plain git in an identical copy DOES write each
 // one. The environment is scratch: no host or system git config, file transport only. A hooks path is only a benign
-// key here (a declared checkout holding one is accepted and read): the server's git is read-only and runs no hook, so
+// key here (a managed checkout holding one is accepted and read): the server's git is read-only and runs no hook, so
 // no assertion about a hook running could fail.
 
 const NOW = "2030-01-01T00:00:00Z";
@@ -34,13 +34,18 @@ const STAMPED =
  * `which` says: the checkout `knowledge` (a DECLARED checkout, bundle `infra`) or the project itself (the consumer's
  * OWN repository, bundle `okf`).
  */
-const armed = (where: "checkout" | "project", which: ReadonlyArray<Armed>) =>
+const armed = (where: "clone" | "path" | "project", which: ReadonlyArray<Armed>) =>
 	Effect.gen(function* () {
 		yield* scratchGitEnv;
 		const root = yield* copyMountedSetProject();
-		const repo = where === "checkout" ? join(root, "mounts", "knowledge") : root;
-		const config = where === "checkout" ? join(repo, "infra", "okfit.toml") : join(root, ".config", "okfit.toml");
-		const concept = where === "checkout" ? join(repo, "infra", "decisions") : join(root, "okf", "decisions");
+		const repo = where === "project" ? root : join(root, "mounts", "knowledge");
+		if (where === "clone") {
+			// The first checkout of the project config is `knowledge`.
+			const project = join(root, ".config", "okfit.toml");
+			writeFileSync(project, readFileSync(project, "utf8").replace('kind = "path"', 'kind = "clone"'));
+		}
+		const config = where === "project" ? join(root, ".config", "okfit.toml") : join(repo, "infra", "okfit.toml");
+		const concept = where === "project" ? join(root, "okf", "decisions") : join(repo, "infra", "decisions");
 		// The first `profile = "none"` of the project config is the own bundle's.
 		writeFileSync(config, readFileSync(config, "utf8").replace('profile = "none"', 'profile = "software-project"'));
 		mkdirSync(concept, { recursive: true });
@@ -59,10 +64,10 @@ const armed = (where: "checkout" | "project", which: ReadonlyArray<Armed>) =>
 
 describe("validate_bundle in a repository whose own git config names programs", () => {
 	it.effect(
-		"refuses a declared checkout that names an fsmonitor or a gpg program, runs no git there and so runs neither",
+		"refuses a checkout okfit manages that names an fsmonitor or a gpg program, runs no git there and so runs neither",
 		() =>
 			Effect.gen(function* () {
-				const { root, markers } = yield* armed("checkout", ["fsmonitor", "gpg"]);
+				const { root, markers } = yield* armed("clone", ["fsmonitor", "gpg"]);
 				const harness = yield* makeHarness(root);
 				yield* harness.initialize;
 				for (const args of [{ bundle: "infra" }, { all: true }]) {
@@ -95,10 +100,10 @@ describe("validate_bundle in a repository whose own git config names programs", 
 	);
 
 	it.effect(
-		"reads a declared checkout whose config holds only a benign key (a hooks path): not refused, its history query runs",
+		"reads a checkout okfit manages whose config holds only a benign key (a hooks path): not refused, its history query runs",
 		() =>
 			Effect.gen(function* () {
-				const { root } = yield* armed("checkout", ["hook"]);
+				const { root } = yield* armed("clone", ["hook"]);
 				const harness = yield* makeHarness(root);
 				yield* harness.initialize;
 				for (const args of [{ bundle: "infra" }, { all: true }]) {
@@ -121,31 +126,38 @@ describe("validate_bundle in a repository whose own git config names programs", 
 		30_000,
 	);
 
-	it.effect(
-		"accepts the consumer's own repository naming an fsmonitor and a gpg program, runs its git queries pinned, and no program runs",
-		() =>
-			Effect.gen(function* () {
-				const { root, markers } = yield* armed("project", ["fsmonitor", "gpg"]);
-				const harness = yield* makeHarness(root);
-				yield* harness.initialize;
-				for (const args of [{}, { bundle: "okf" }]) {
-					const result = yield* harness.callTool("validate_bundle", { ...args, now: NOW });
-					const label = JSON.stringify(args);
-					assert.notOk(result.isError, result.content[0]?.text);
-					const diagnostics = (
-						result.structuredContent as { diagnostics: ReadonlyArray<{ code: string; file: string; bundle?: string }> }
-					).diagnostics;
-					// Git ran in the repository (it was not refused): the history query is what produces this finding, and
-					// with `log.showSignature` it is the query that would run `gpg.program` if the server's git were trusted.
-					assert.isTrue(
-						diagnostics.some(
-							(d) => d.code === "generated-at-drift" && d.file === "decisions/stamped.md" && d.bundle === "okf",
-						),
-						label,
-					);
-					assert.deepStrictEqual(ranIn(markers), [], `an armed program ran for ${label}`);
-				}
-			}).pipe(Effect.scoped),
-		30_000,
-	);
+	for (const [where, bundle, calls] of [
+		["project", "okf", [{}, { bundle: "okf" }]],
+		["path", "infra", [{ bundle: "infra" }, { all: true }]],
+	] as const) {
+		it.effect(
+			`accepts ${where === "project" ? "the consumer's own repository" : 'a checkout of kind "path"'} naming an fsmonitor and a gpg program, runs its git queries pinned, and no program runs`,
+			() =>
+				Effect.gen(function* () {
+					const { root, markers } = yield* armed(where, ["fsmonitor", "gpg"]);
+					const harness = yield* makeHarness(root);
+					yield* harness.initialize;
+					for (const args of calls) {
+						const result = yield* harness.callTool("validate_bundle", { ...args, now: NOW });
+						const label = JSON.stringify(args);
+						assert.notOk(result.isError, result.content[0]?.text);
+						const diagnostics = (
+							result.structuredContent as {
+								diagnostics: ReadonlyArray<{ code: string; file: string; bundle?: string }>;
+							}
+						).diagnostics;
+						// Git ran in the repository (it was not refused): the history query is what produces this finding, and
+						// with `log.showSignature` it is the query that would run `gpg.program` if the server's git were trusted.
+						assert.isTrue(
+							diagnostics.some(
+								(d) => d.code === "generated-at-drift" && d.file === "decisions/stamped.md" && d.bundle === bundle,
+							),
+							label,
+						);
+						assert.deepStrictEqual(ranIn(markers), [], `an armed program ran for ${label}`);
+					}
+				}).pipe(Effect.scoped),
+			30_000,
+		);
+	}
 });

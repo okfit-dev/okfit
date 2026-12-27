@@ -1,5 +1,5 @@
 // @module-tag int
-import { rmSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
@@ -10,7 +10,7 @@ import { testPlatformWithRealGit } from "../utils/platform.js";
 import { makeSetHarnessWith } from "../utils/setHarness.js";
 
 /**
- * A declared checkout whose own git config arms `core.fsmonitor` and `core.hooksPath` is refused: no program it names
+ * A checkout okfit manages whose own git config arms `core.fsmonitor` and `core.hooksPath` is refused: no program it names
  * runs, and the bundle in it carries one error finding on its root `index.md`. The own bundle still reports.
  */
 
@@ -25,6 +25,12 @@ const DANGLING_FILE = "mounts/knowledge/infra/decisions/dangling.md";
 const DANGLING =
 	"---\ntype: Decision\ntitle: Dangling\ndescription: Links nowhere.\nstatus: stable\ngenerated: { by: human:jsmith@acme, at: 2020-01-01T00:00:00Z }\n---\n\n# Dangling\n\nSee [Nowhere](nowhere.md).\n";
 
+/** Makes `knowledge`, the first checkout of the project's config, one okfit manages: its git is read under the strict list. */
+const manage = (root: string) => {
+	const config = join(root, ".config/okfit.toml");
+	writeFileSync(config, readFileSync(config, "utf8").replace('kind = "path"', 'kind = "clone"'));
+};
+
 describe("a refused checkout in the language server", () => {
 	it.live(
 		"is a finding on its bundle, runs no armed program, and leaves the own bundle reporting",
@@ -38,6 +44,7 @@ describe("a refused checkout in the language server", () => {
 					logger: logs.layer,
 					prepare: (root) =>
 						Effect.sync(() => {
+							manage(root);
 							const checkout = join(root, "mounts", "knowledge");
 							// A concept with `generated.at` and no digest: the provenance lint of a full revalidate asks git for its history.
 							writeFileSync(join(checkout, "infra", "decisions", "stamped.md"), STAMPED);
@@ -95,6 +102,7 @@ describe("a refused checkout in the language server", () => {
 					logger: logs.layer,
 					prepare: (root) =>
 						Effect.sync(() => {
+							manage(root);
 							writeFileSync(join(root, "mounts", "knowledge", "infra", "decisions", "dangling.md"), DANGLING);
 						}),
 				});

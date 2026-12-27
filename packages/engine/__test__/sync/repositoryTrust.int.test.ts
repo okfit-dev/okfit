@@ -182,14 +182,14 @@ layer(TrustLayer)("strict by default, pin only for the consumer's own repository
 
 describe("runSet", () => {
 	layer(TrustLayer)((it) => {
-		it.effect("a bundle in a declared checkout is read strictly, the consumer's own bundle in pin mode", () =>
+		it.effect("a bundle in a managed checkout is read strictly, the consumer's own bundle in pin mode", () =>
 			Effect.gen(function* () {
 				const fs = yield* FileSystem.FileSystem;
 				const path = yield* Path.Path;
 				const dir = yield* fs.realPath(yield* fs.makeTempDirectoryScoped({ prefix: "okfit-trust-set-" }));
 				const consumerFiles = {
 					"okfit.toml":
-						'[bundles.own]\npath = "own"\n[bundles.theirs]\npath = "co/pa/kb"\n[checkouts.pa]\nrepo = "o/pa"\npath = "co/pa"\nkind = "path"\n',
+						'[bundles.own]\npath = "own"\n[bundles.theirs]\npath = "co/pa/kb"\n[checkouts.pa]\nrepo = "o/pa"\npath = "co/pa"\nkind = "clone"\n',
 					"own/okfit.toml": '[bundle]\npath = "."\nprofile = "none"\n',
 					"own/a.md": CONCEPT,
 					".gitignore": "co/\n",
@@ -226,6 +226,84 @@ describe("runSet", () => {
 				assert.strictEqual(findings[0]?.code, "bundle-config-invalid");
 				for (const key of STRICT_REFUSED) assert.include(findings[0]?.message ?? "", key);
 			}),
+		);
+
+		/** `lib` with ordinary keys and a program in its own git config, mounted as `checkouts` says; `ran` is the program's mark. */
+		const mounted = (checkouts: string) =>
+			Effect.gen(function* () {
+				const fs = yield* FileSystem.FileSystem;
+				const path = yield* Path.Path;
+				const dir = yield* fs.realPath(yield* fs.makeTempDirectoryScoped({ prefix: "okfit-trust-path-" }));
+				const lib = path.join(dir, "outer", "lib");
+				const ran = path.join(dir, "ran");
+				const program = path.join(dir, "program.sh");
+				yield* fs.writeFileString(program, `#!/bin/sh\nprintf ran >> '${ran}'\ncat\n`);
+				yield* fs.chmod(program, 0o755);
+				const monitor = path.join(dir, "monitor.sh");
+				yield* fs.writeFileString(monitor, `#!/bin/sh\nprintf ran >> '${ran}'\n`);
+				yield* fs.chmod(monitor, 0o755);
+				yield* writeTree(dir, {
+					"app/okfit.toml": `[bundles.theirs]\npath = "../outer/lib/kb"\naccess = "read-write"\n${checkouts}`,
+				});
+				yield* writeTree(lib, {
+					".gitattributes": "*.md filter=up\n",
+					"kb/okfit.toml": '[bundle]\npath = "."\nprofile = "none"\n',
+					"kb/a.md": CONCEPT,
+				});
+				yield* GitFixture.git(lib, ["init", "-q", "-b", "main"]);
+				yield* GitFixture.git(lib, ["add", "-A"]);
+				yield* GitFixture.git(lib, ["commit", "-q", "-m", "seed"]);
+				for (const [key, value] of [...ORDINARY, ["filter.up.clean", program], ["core.fsmonitor", monitor]] as const)
+					yield* GitFixture.git(lib, ["config", "--local", key, value]);
+				const set = yield* setAt(path.join(dir, "app"));
+				const [entry] = set.bundles;
+				if (entry === undefined) return assert.fail("the set has no bundle");
+				const sync = (staged: boolean) =>
+					planSync({
+						bundleRoot: entry.root,
+						config: entry.config,
+						modes: new Set(["generated"]),
+						dryRun: true,
+						entry,
+						...(staged ? { staged: { at: NOW } } : {}),
+					});
+				return { lib, ran, sync, concept: path.join(lib, "kb", "a.md") };
+			});
+		const LIB = '[checkouts.lib]\nrepo = "o/lib"\npath = "../outer/lib"\naccess = "read-write"\n';
+		const OUTER = '[checkouts.outer]\nrepo = "o/outer"\npath = "../outer"\naccess = "read-write"\n';
+
+		for (const [title, checkouts, read] of [
+			["of kind path", `${LIB}kind = "path"\n`, true],
+			["with no kind, which is path", LIB, true],
+			["of kind path inside another of kind path", `${LIB}${OUTER}kind = "path"\n`, true],
+			["of kind clone", `${LIB}kind = "clone"\n`, false],
+			["of kind path inside one okfit manages", `${LIB}kind = "path"\n${OUTER}kind = "clone"\n`, false],
+			["okfit manages inside one of kind path", `${LIB}kind = "clone"\n${OUTER}kind = "path"\n`, false],
+		] as const) {
+			it.effect(`a checkout ${title} is ${read ? "read as the consumer's own repository" : "read strictly"}`, () =>
+				Effect.gen(function* () {
+					const fs = yield* FileSystem.FileSystem;
+					const { ran, sync } = yield* mounted(checkouts);
+					if (read) assert.deepStrictEqual((yield* sync(false)).result.generated.written, ["a"]);
+					else assert.includeMembers([...(refusedKeysOf(yield* Effect.flip(sync(false))) ?? [])], STRICT_REFUSED);
+					assert.isFalse(yield* fs.exists(ran), "a program its git config names ran");
+				}),
+			);
+		}
+
+		it.effect(
+			"a staged run in a checkout of kind path is refused: it would end in a git add, which runs its filters",
+			() =>
+				Effect.gen(function* () {
+					const fs = yield* FileSystem.FileSystem;
+					const { lib, ran, sync, concept } = yield* mounted(`${LIB}kind = "path"\n`);
+					yield* fs.writeFileString(concept, `${CONCEPT}\nMore.\n`);
+					yield* GitFixture.git(lib, ["add", "kb/a.md"]);
+					assert.isTrue(yield* fs.exists(ran), "control: a git add runs the program");
+					yield* fs.remove(ran);
+					assert.includeMembers([...(refusedKeysOf(yield* Effect.flip(sync(true))) ?? [])], STRICT_REFUSED);
+					assert.isFalse(yield* fs.exists(ran));
+				}),
 		);
 	});
 });

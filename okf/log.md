@@ -26,6 +26,8 @@
 * Updated Access is read or read-write, and okfit's own writers refuse a read-only bundle
 * Updated Checkout
 * Updated VS Code Extension
+* Updated Git inside a mounted checkout runs untrusted and acts only on a config it can vouch for
+* Updated MCP
 
 ## 2026-12-26
 

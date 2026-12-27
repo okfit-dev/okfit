@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T00:22:19Z
+  at: 2026-12-27T12:41:20Z
 x-okfit-integrity:
   generated:
-    body: 48ec43629a7ef02a
+    body: 118ea94f5c741101
 ---
 
 # Profiles
@@ -239,7 +239,7 @@ wraps a read in the kit's untrusted mode, strict by default; `asConsumerReposito
 grants the pin form for a scope and `asDeclaredCheckout` seals a scope strict, both
 through the `RepositoryTrust` reference. `refusedRepositoryKeys` and
 `RepositoryConfigRefusedError` carry a kit refusal with its keys redacted. The engine
-decides who is granted: see [Git in a mounted checkout runs
+decides who is granted (the consumer's own repository and a checkout of `kind = "path"`): see [Git in a mounted checkout runs
 untrusted](../decisions/untrusted-checkout-git.md).
 
 ## Derivation is package-global

@@ -8,7 +8,7 @@ tags:
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T01:17:55Z
+  at: 2026-12-27T12:41:20Z
 sources:
   - resource: ../../packages/lsp/src/session/registry.ts
     title: The registry of sessions keyed by bundle root, the set resolution and the access it holds.
@@ -20,11 +20,11 @@ sources:
     title: The publisher, the set report and the refused-checkout finding.
 x-okfit-integrity:
   generated:
-    body: da5ee06d90b6f5c7
+    body: 59c69a6f98e08d86
   verified:
     by: human:spencer
-    at: 2026-12-27T04:03:24Z
-    content: d95129c5744735e3
+    at: 2026-12-27T12:59:52Z
+    content: dc40a3ecce2fd33d
 verified:
   - by: human:spencer
     at: 2026-12-23T07:54:14Z
@@ -32,6 +32,8 @@ verified:
     at: 2026-12-24T02:21:58Z
   - by: human:spencer
     at: 2026-12-27T04:03:24Z
+  - by: human:spencer
+    at: 2026-12-27T12:59:52Z
 ---
 
 # The language server serves every present bundle, one bundle per document, chosen by path
@@ -84,8 +86,8 @@ tag characters, no line breaks) before it is published, and the hover, which is 
 as Markdown, has its Markdown escaped (the colon included, so no bare URL autolinks), so
 a mounted concept cannot paint or inject into the editor.
 
-**A refused checkout is a finding on its bundle.** When a checkout's own git config names
-a key okfit will not run git under (`core.fsmonitor`, `core.hooksPath`), no program it
+**A refused checkout is a finding on its bundle.** When the git config of a
+checkout okfit manages names a key it will not run git under (`core.fsmonitor`), no program it
 names runs, and its bundle carries one `bundle-config-invalid` error finding on its root
 `index.md`, always an error whatever the lint is set to (the same finding `runSet`
 reports). The session stays; the next revalidate that succeeds clears it.

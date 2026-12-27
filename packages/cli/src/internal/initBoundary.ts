@@ -43,7 +43,7 @@ export class InitBoundaryError extends Schema.TaggedError<InitBoundaryError>()("
  *
  * Answers the declared checkout that holds the bundle's directory (the innermost), `None` when none does: the placement
  * the self-validate's git trust comes from (`repositoryTrustFor`), so a bundle in the consumer's own repository reads
- * its config in the pin form and a bundle in a declared checkout stays strict.
+ * its config in the pin form, as does a checkout of kind `path`, and a bundle in a checkout okfit manages stays strict.
  *
  * @internal
  */
@@ -122,5 +122,8 @@ export const placeInitTargets = (input: {
 		}
 		yield* refuseCeiling;
 		const [root] = placed;
-		return { checkout: Option.fromUndefinedOr(root?.within.at(-1)) };
+		return {
+			checkout: Option.fromUndefinedOr(root?.within.at(-1)),
+			...(root?.unmanagedCheckout === undefined ? {} : { unmanagedCheckout: root.unmanagedCheckout }),
+		};
 	});
