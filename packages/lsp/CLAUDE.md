@@ -149,7 +149,7 @@ src/
                        else the first (the engine's `decidingView`). `access` is the narrowest of all, `own` is all of
                        them, `limit` is the entry a refusal's reason is
                        from, and the folder it is of when that one's config stopped loading. `declaredOf` (registryState.ts)
-                       is what every folder's last loaded set declares of the root, an invalid mount included: it
+                       is what every folder's last loaded set declares of the root, an invalid mount and one whose own config cannot be read (`ceiling: "unread"`) included: it
                        narrows `access` and `own`, and does nothing else. Shared by the handles and the `okfit/bundles` rows.
                        Only a change of what the deciding folder sees, or of the
                        access, installs a handle that is announced

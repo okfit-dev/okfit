@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T02:44:59Z
+  at: 2026-12-27T02:52:29Z
 x-okfit-integrity:
   generated:
-    body: 0a5920435417ad12
+    body: 1cabda629bf5680d
 ---
 
 # LSP
@@ -373,7 +373,7 @@ the bundle when any does; its `own` is false when any folder mounts it, so a cli
 hides a project's own missing bundle still shows one that is a missing mount. Only
 folders the server has resolved count; `okfit/concepts` and `okfit/bundles` resolve every one.
 
-Two of those answers count every folder that declares the root, not only those that serve it. A project that mounts a bundle with `access = "read"` keeps it read-only when the bundle's own config breaks and the mount is `invalid`. For a bundle whose config it cannot read, the engine reports `read` even where the project says `read-write`. The server then goes by what the project wrote. When a link takes the bundle out of its checkout, the engine does not say which checkout made it read-only, so `read` stands.
+Two of those answers count every folder that declares the root, not only those that serve it. A project that mounts a bundle with `access = "read"` keeps it read-only when the bundle's own config breaks and the mount is `invalid`. A bundle whose own config cannot be read is read-only too, whatever the project says, because that config may say `access = "read"`. The reason then says that the config could not be read. The server refuses every edit command in that bundle until its config loads, also when another folder has it as its own.
 
 A folder whose config stops loading serves nothing, but what its last config that loaded declares still counts. So a broken config never makes a bundle writable through another folder, and never makes another repository's text the user's own. This narrows `access` and `own` and nothing else: it decides no entry, keeps no root alive and changes no finding. It ends when the folder loads again or leaves the workspace. A read-write access that the folder had grants nothing. The refusal, the disabled actions and the `okfit/bundles` row name the folder whose config does not load. A command looks at the access when it starts and again just before it sends its edit.
 

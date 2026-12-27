@@ -4,7 +4,7 @@
  * @packageDocumentation
  */
 
-import type { BundleEntry, BundleSet } from "@okfit/engine";
+import type { BundleSet } from "@okfit/engine";
 import type { Scope } from "effect";
 import { Equal, Option } from "effect";
 import { isUnder } from "../internal/paths.js";
@@ -72,25 +72,11 @@ export const seesNow = (current: State, folder: string, root: string): Seen | un
 };
 
 /**
- * Whether the project's config has `entry` read-only. The engine also gives `read` to a bundle whose own config it cannot
- * read, whatever the project says: that is the bundle's doing, and another folder that serves it can read it. Where the
- * engine refused the bundle's directory it does not say which checkouts hold it, so `read` stands.
- */
-const isDeclaredRead = ({ access, ceiling, readOnlyBy, readOnlyTable, realRoot, state }: BundleEntry): boolean =>
-	access === "read" &&
-	!(
-		state === "invalid" &&
-		ceiling === "unread" &&
-		realRoot !== undefined &&
-		readOnlyTable !== true &&
-		(readOnlyBy ?? []).length === 0
-	);
-
-/**
  * What the folders declare of `root` in their last config that loaded, whatever the state of the bundle there: a mounted
  * bundle that breaks its own config, or a folder whose config stops loading, never widens what may be written or turns
  * another repository's text into the user's own. It holds until the folder loads again or is removed. A folder that loads
  * gives the limit before one that does not, and the first of the workspace among equals. A read-write access grants nothing.
+ * The engine gives `read` to a bundle whose own config it cannot read, since that may say so: this counts as any other.
  */
 export const declaredOf = (current: State, root: string): Declared => {
 	let loading: ReadOnlyLimit | undefined;
@@ -102,7 +88,7 @@ export const declaredOf = (current: State, root: string): Declared => {
 		if (last === undefined || set === undefined) continue;
 		const entries = set.bundles.filter((entry) => entry.root === root);
 		mounted ||= entries.some((entry) => !isOwn(set, entry));
-		const entry = entries.find(isDeclaredRead);
+		const entry = entries.find(({ access }) => access === "read");
 		if (entry === undefined) continue;
 		if (last.resolution._tag === "Resolved") loading ??= { entry, unloaded: undefined };
 		else failed ??= { entry, unloaded: folder };

@@ -1,4 +1,4 @@
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { LspUri } from "@effected/lsp";
@@ -323,6 +323,84 @@ describe("a bundle that is one folder's own and another folder's mount", () => {
 				}).pipe(Effect.scoped),
 			30_000,
 		);
+	}
+
+	/** The two ways the bundle's own config stops being readable for the project that mounts it. */
+	const BREAKS = [
+		["does not parse", (file: string, _root: string) => writeFile(file, "[bundle\n")],
+		[
+			"becomes a link out of the checkout",
+			async (file: string, root: string) => {
+				await writeFile(join(root, "elsewhere.toml"), '[bundle]\nprofile = "none"\n');
+				await rm(file);
+				await symlink(join(root, "elsewhere.toml"), file);
+			},
+		],
+	] as const;
+	for (const folders of [...ORDERS, [""]]) {
+		for (const [how, breaks] of BREAKS) {
+			for (const when of ["before", "after"] as const) {
+				it.live(
+					`is not written once its own config, which made it read-only, ${how} ${when} the start (folders ${JSON.stringify(folders)})`,
+					() =>
+						Effect.gen(function* () {
+							const config = `${INFRA}/okfit.toml`;
+							const h = yield* makeSetHarnessWith({
+								folders,
+								prepare: (root) =>
+									Effect.andThen(
+										ownProject(root),
+										Effect.promise(async () => {
+											const text = await readFile(join(root, PROJECT), "utf8");
+											await writeFile(
+												join(root, PROJECT),
+												text.replace('access = "read"\n', 'access = "read-write"\n'),
+											);
+											await writeFile(join(root, config), '[bundle]\naccess = "read"\nprofile = "none"\n');
+											if (when === "before") await breaks(join(root, config), root);
+										}),
+									),
+							});
+							yield* load(h);
+							const setStatus = Effect.tryPromise({
+								try: () =>
+									h.client.sendRequest("workspace/executeCommand", {
+										command: "okfit.lsp.setStatus",
+										arguments: [h.uriOf(CONCEPT), "draft"],
+									}),
+								catch: (error) => error as { readonly message: string; readonly data: { readonly _tag: string } },
+							}).pipe(Effect.flip);
+							if (when === "after") {
+								const before = yield* setStatus;
+								assert.include(before.message, 'Its own okfit.toml sets access = "read"', "control");
+								yield* Effect.promise(() => breaks(join(h.root, config), h.root));
+								yield* h.watch(config);
+							}
+							for (let round = 0; round < 3; round++) {
+								const refused = yield* setStatus;
+								const { bundles } = yield* request<BundlesResult>(h.client, BUNDLES_REQUEST, {});
+								const row = bundles.find((bundle) => bundle.rootUri === h.uriOf(INFRA));
+								assert.strictEqual(row?.access, "read");
+								// Text that broke after the start leaves the last good config in force, which says it is read-only.
+								const said =
+									when === "after" && how === "does not parse"
+										? 'Its own okfit.toml sets access = "read"'
+										: "Its own okfit.toml could not be read";
+								assert.include(row?.readOnlyReason, said);
+								assert.notInclude(row?.readOnlyReason, "checkout");
+								// The project alone does not serve a bundle whose config it cannot read, so there is none to write.
+								if (row?.state === "invalid") assert.strictEqual(refused.data._tag, "BundleInvalid");
+								else assert.strictEqual(refused.message, row?.readOnlyReason);
+							}
+							assert.deepStrictEqual(
+								h.serverRequests.filter(({ method }) => method === "workspace/applyEdit"),
+								[],
+							);
+						}).pipe(Effect.scoped),
+					30_000,
+				);
+			}
+		}
 	}
 
 	it.live(

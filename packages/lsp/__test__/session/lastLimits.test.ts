@@ -244,30 +244,24 @@ describe("a folder whose config stops loading keeps the read-only limits of its 
 		}).pipe(Effect.scoped, Effect.provide(platform)),
 	);
 
-	for (const [says, over, access] of [
-		["nothing of it", { realRoot: ROOT }, "read-write"],
-		["it in its own table", { realRoot: ROOT, readOnlyTable: true }, "read"],
-		["it on a checkout", { realRoot: ROOT, readOnlyBy: ["wide"] }, "read"],
-		["what cannot be told, since its root was refused", {}, "read"],
-	] as const) {
-		it.effect(
-			`a read that the engine assumes for a config it cannot read counts only as the project's says: ${says}`,
-			() =>
-				Effect.gen(function* () {
-					const entry = mounted("/m", "read", { state: "invalid", ceiling: "unread", ...over });
-					const { registry } = yield* makeRegistry(
-						new Map([
-							["/m", entry],
-							["/k", own()],
-						]),
-					);
-					yield* registry.setFolders(["/m", "/k"]);
-					yield* registry.warm("/m", "/k");
-					const held = yield* only(registry);
-					assert.deepStrictEqual([held.access, held.own], [access, false]);
-				}).pipe(Effect.scoped, Effect.provide(platform)),
-		);
-	}
+	it.effect("a mount whose own config cannot be read limits the bundle, whatever the project says, and says why", () =>
+		Effect.gen(function* () {
+			const unread = resolved(
+				setOf([entryAt(ROOT, { name: "infra", access: "read", state: "invalid", ceiling: "unread", realRoot: ROOT })]),
+			);
+			const { registry } = yield* makeRegistry(
+				new Map([
+					["/m", unread],
+					["/k", own()],
+				]),
+			);
+			yield* registry.setFolders(["/m", "/k"]);
+			yield* registry.warm("/m", "/k");
+			const held = yield* only(registry);
+			assert.deepStrictEqual([held.access, held.own], ["read", false]);
+			assert.include(readOnlyReason(held), "Its own okfit.toml could not be read");
+		}).pipe(Effect.scoped, Effect.provide(platform)),
+	);
 
 	it.effect("a folder that never loaded limits nothing", () =>
 		Effect.gen(function* () {
