@@ -149,8 +149,8 @@ export const decideStop = (request: StopRequest, deps: StopDeps): StopVerdict =>
 		if (rows.length === 0 && records.lines.length === 0) return ALLOW;
 		const current = fingerprint(rows, request.project_dir, deps.read, records.extra);
 		if (deps.state.read(request.session_id) === current) return ALLOW;
-		// Remember before blocking: a reminder that cannot be remembered would repeat on every stop (Copilot sends no
-		// stop_hook_active), so a failed write allows.
+		// Remember before blocking: a reminder that cannot be remembered would repeat on every stop (a host may
+		// send no stop_hook_active, as older GitHub Copilot versions do not), so a failed write allows.
 		try {
 			deps.state.write(request.session_id, current);
 		} catch {

@@ -356,6 +356,7 @@ assert_grant_denied() {
 	}
 	[[ "$reason" == *"Give the user the command in a bash code block"* ]]
 	[[ "$reason" == *"only the user"* ]]
+	[[ "$reason" == *"write them to a file with your file tool"* ]]
 }
 
 @test "denies okfit trust in every spelling, on both hosts, and never asks the CLI" {
@@ -405,6 +406,17 @@ assert_grant_denied() {
 		_run "$target" "$(_bash_input "$target" 'cp /w/okfit "$dest"; "$dest" "$x"')"
 		assert_hook_exit 0
 		[[ "$output" == *'Matched in the command (its own text, quoted): `/w/okfit`, then `\"$dest\"`.'* ]]
+	done
+}
+
+@test "allows an interpreter that only prints the grant command, and denies one whose output a shell reads" {
+	local print="python3 -c 'print(\"okfit trust\")'"
+	for target in $TARGETS; do
+		_run "$target" "$(_bash_input "$target" "$print")"
+		assert_hook_exit 0
+		assert_hook_noop
+		_run "$target" "$(_bash_input "$target" "$print | sh")"
+		assert_grant_denied "$target" 'okfit: refusing to run `okfit trust`.'
 	done
 }
 

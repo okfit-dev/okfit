@@ -67,13 +67,14 @@ _doc() { # one checkout row's outcomes json, extra keys json
 # _settle_lines — the settle lines of the last run's context.
 _settle_lines() { context_text | grep '^  okfit settle: ' || true; }
 
-@test "startup runs the foreground settle; resume, clear and compact run it with --remote-only" {
+# GitHub Copilot documents `startup`, `resume` and `new`; the rest are Claude Code's.
+@test "startup runs the foreground settle; resume, new, clear and compact run it with --remote-only" {
 	local target source
 	for target in $TARGETS; do
 		_run "$target" startup
 		assert_hook_exit 0
 		[ "$(grep '^bundles settle' "$STUB_DIR/calls" | tail -1)" = "bundles settle --format json" ]
-		for source in resume clear compact; do
+		for source in resume new clear compact; do
 			rm -f "$STUB_DIR/calls"
 			_run "$target" "$source"
 			assert_hook_exit 0

@@ -37,6 +37,21 @@ const COPIERS: ReadonlySet<string> = new Set(["cp", "mv"]);
 /** The CLI's own file rather than a directory of that name: copied, it runs under a name the check does not know. */
 const CLI_FILE = /(?:^|\/)(?:\.?bin|node_modules|dist)\/|\.(?:[cm]?[jt]s|cmd|exe|ps1|bat)$/i;
 
+/** Interpreters whose whole code can be read as one print ({@link PRINT}), with the option that takes the code. */
+const PRINTING: ReadonlyMap<string, string> = new Map([
+	["python", "-c"],
+	["python3", "-c"],
+	["node", "-e"],
+]);
+
+/**
+ * Code that is one call that prints one plain text, as the shell word it is written in: `'print("…")'` or `"console.log('…')"`. One
+ * quoted run whose inside holds neither kind of quote but the two that end the text, no backslash and, between double quotes,
+ * nothing the shell expands: bash, zsh (with `RC_QUOTES` too) and the interpreter all end the text at the same place. Python and
+ * JavaScript put no code inside such a text; Ruby, Perl and PHP do, so they are not in {@link PRINTING}.
+ */
+const PRINT = /^(?:'(?:print|console\.log)\("[ !#-&(-[\]-~]*"\);?'|"(?:print|console\.log)\('[ #%&(-[\]-_a-~]*'\);?")$/;
+
 /** The commands of a text as lists of words, as written; `undefined` when any of it is outside the grammar. */
 const flatCommands = (source: string): ReadonlyArray<ReadonlyArray<string>> | undefined => {
 	const text = source.replace(/^[ \t\n]+|[ \t\n]+$/g, "");
@@ -89,6 +104,8 @@ export const startsNoNamedProgram = (source: string, walk: ShellCommandWalk): bo
 		// Once a file is put somewhere, any program that starts later may be the CLI under that program's name.
 		if (copied) return false;
 		if (TOOLS.has(name)) continue;
+		// Its output goes to the caller: the grammar has no pipe, redirection or substitution that could hand it to a shell.
+		if (args.length === 2 && args[0] === PRINTING.get(name) && PRINT.test(args[1] ?? "")) continue;
 		if (!COPIERS.has(name) || args.some((word) => CLI_FILE.test(word.replace(/['"]/g, "")))) return false;
 		copied = true;
 	}

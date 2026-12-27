@@ -7,7 +7,7 @@ resource: ../../plugin/pluginfinity.config.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T10:46:59Z
+  at: 2026-12-27T15:15:42Z
 tags:
   - architecture
 verified:
@@ -53,7 +53,7 @@ verified:
     at: 2026-12-27T12:59:52Z
 x-okfit-integrity:
   generated:
-    body: ff52cae3fb8d3007
+    body: 1f8e972f43f8280e
   verified:
     by: human:spencer
     at: 2026-12-27T12:59:52Z
@@ -196,9 +196,8 @@ and says not to edit files there takes that note's place, and `okfit init` is no
 **Settle (in-flight pull requests).** When `context` reports a managed, present,
 read-write checkout, the hook makes one more call, `okfit bundles settle --format json`:
 in the foreground for source `startup`, with `--remote-only` (which never changes a
-checkout's files) for `resume`, `clear`, `compact` and any other source. The `source`
-values GitHub Copilot sends are not confirmed by a host document, so every value but
-`startup` runs the background mode, whatever it is or when it is missing: the safe side,
+checkout's files) for `resume`, `clear`, `compact` and any other source. GitHub Copilot sends `startup`, `resume` or `new`, as its [hooks reference](https://docs.github.com/en/copilot/reference/hooks-reference) says for `sessionStart` (read on 2026-12-27), so its `new` runs the background mode.
+Every value but `startup` does, whatever it is or when it is missing: the safe side,
 since it never changes those files. The call has
 its own 8-second limit, polled in bash because macOS has no `timeout`: past it the hook sends TERM to the call's process group (so a grandchild of a multi-word `OKFIT_CLI_CMD` dies too; where job control is unavailable only the child is signalled), polls for up to one more second, then always sends KILL to the group (harmless when the group is gone, and it ends a grandchild that ignored TERM after its parent ended), and never waits on a process that is still alive. A TERM, INT or HUP to the hook itself stops that group the same way (TERM, one second of grace, then KILL), removes the call's temporary file and ends the hook (exit 143, which the hook library logs and fails open on); one landing between the start of the child and the hook holding its pid still stops it. The hook sets no `EXIT` trap, which would replace the library's. A known, negligible limit: the shell reaps the child on its own, so for up to one polling tick a signal could name a pid already reaped, which needs the pid to be reused within that tick. Only exit `0`, `1` or
 `64` with a document of schema `okfit.bundles.settle/1` is read (exit `1` and `64` still
@@ -581,14 +580,25 @@ A word that cannot be read (`"$dest"`) after a word naming `okfit` counts as `tr
 
 A `for` loop, `git clone` and `npm view` beside such a word are denied, though most of them are harmless.
 
+An interpreter's code that only prints the words passes in the same flat text and nowhere else. The command is exactly `python -c`, `python3 -c` or `node -e` and one code word. That word is one quoted run that holds one `print("…")` or `console.log("…")` of one plain text (or the same with the two kinds of quote swapped), with no backslash, no other quote and nothing the shell expands. Python and JavaScript run no code inside such a text. The flat text has no pipe, redirection, substitution, function, assignment or `&`, so what is printed goes to the agent and to no shell or file. `python3 -c 'print("okfit trust")'` passes, and `… | sh`, `eval "$(…)"`, `… > x.sh`, two statements and an f-string do not. Ruby, Perl and PHP put code inside a double-quoted text, so their prints stay denied. An assignment of the variable stays denied, as for `echo`.
+
+Three more shapes name the command as data and are false denies that stay, because nothing in the command shows that the text cannot run:
+
+- **A heredoc with a quoted delimiter written to a file, beside a shell that runs a script file** (`cat > msg.txt <<'E'` … `E`, then `bash commit.sh msg.txt`). The heredoc by itself passes, and so it does before `git`, `gh`, `pnpm` and other commands that are no shell. But the check does not open `commit.sh`, which is given the file and may run it, and `bash msg.txt`, `cp msg.txt x.sh; bash x.sh` and `bash "$(ls -t | head -1)"` run it for sure. A name such as `notes.md` proves nothing: a shell runs any file.
+- **The same heredoc when its body assigns `OKFIT_TRUSTED_ROOTS`.** The file can be sourced or be read as an environment file later, whatever it is called.
+- **A shell function called with a repository's name and a variable** (`g(){ git grep -nE "$@"; }; g "owner/okfit" $REV`), and a program named by a path or a variable. The check does not follow a function, which can be defined again or removed before the call. `grep`, `git grep` and `gh` called by their own names pass with such words.
+
+The refusal tells the agent what to do in all of them: write the text with its file tool and give the command the file.
+
 The check reads no config, takes no snapshot and asks the
 CLI nothing, so it denies in a project with no config and when `okfit context` fails, and it runs only for `Bash` (a `Write` or
-`Edit` that puts the variable in a file is not read). Each deny is three fixed lines, the reason the host shows the agent, and a fourth that quotes the words that matched. For `okfit trust`:
+`Edit` that puts the variable in a file is not read). Each deny is four fixed lines, the reason the host shows the agent, and a fifth that quotes the words that matched. For `okfit trust`:
 
 ```text
 okfit: refusing to run `okfit trust`.
 Profile code runs with the user's permissions, so only the user grants it: an agent must not grant it, on its own or when asked to.
 Give the user the command in a bash code block (one complete command per line) and let them run it in their own terminal. `okfit trust --list` and `okfit trust --dry-run` are allowed.
+If the words are only text in this command (a note, a commit message, a test), write them to a file with your file tool, not with the shell, and give the command that file.
 ```
 
 and for the variable:
@@ -597,9 +607,10 @@ and for the variable:
 okfit: refusing to set OKFIT_TRUSTED_ROOTS.
 It grants profile code to every okfit run it reaches, with no review, so only the user sets it: an agent must not grant profile code, on its own or when asked to.
 Give the user the command in a bash code block (one complete command per line) and let them run it in their own terminal.
+If the words are only text in this command (a note, a commit message, a test), write them to a file with your file tool, not with the shell, and give the command that file.
 ```
 
-The fourth line reads:
+The fifth line reads:
 
 ```text
 Matched in the command (its own text, quoted): `/w/okfit`, then `"$dest"`.
@@ -607,7 +618,7 @@ Matched in the command (its own text, quoted): `/w/okfit`, then `"$dest"`.
 
 The words come from the command, so they are untrusted text: each is cut at 40 characters, and every character that is not printable ASCII, and every backtick, becomes a `?`. Of a word shaped like an assignment or an address (it holds a `=` or a `:`) only the variable in it is shown, or the last part of its path, since the rest may be a secret.
 
-A third deny, with no fourth line, covers a word the check will not read: a word over 8,192 characters in a segment that assigns (`export`,
+A third deny, with three fixed lines and no quoted words, covers a word the check will not read: a word over 8,192 characters in a segment that assigns (`export`,
 `declare`, `typeset`, `readonly`, `local`, `env`) is refused, never skipped, so a command built to outlast the hook's timeout
 (which the host answers by running the tool unchecked) gets no further. Every pattern the check applies runs in linear time in
 the command's length, and a plain long word of a command that assigns nothing (`echo`, `git commit -m`) is read as before:
@@ -621,8 +632,7 @@ Split it into smaller commands, or give the user the command in a bash code bloc
 Not read, and so not denied (the list is illustrative, not complete, and is kept in [the Limitation](../limitations/guard-grant-unread-spellings.md)):
 a script in a file, an alias, a `package.json` script or a Makefile target, a variable that holds the command, `tmux send-keys`,
 `PROMPT_COMMAND`, `set -a`, `read` or `printf -v` into the variable, and a `Write` or `Edit` that persists it (an rc file,
-`.env`); a spelling the parser reads as something else is denied loosely (a command that names `okfit` and `trust` as tokens in an interpreter's code is denied even when it only prints them, as
-`python3 -c 'print("okfit trust")'`). The check
+`.env`); a spelling the parser reads as something else is denied loosely (a command that names `okfit` and `trust` as tokens in an interpreter's code is denied even when it only prints them, but for the one print above). The check
 fails open on an error of its own, like the rest of the guard, and honours `OKFIT_HOOKS=off`.
 
 **Fail open.** No Node, no CLI found, a CLI that fails or prints something
@@ -644,8 +654,7 @@ elapses is the host's behaviour, and the hook allows on any error.
 
 **Request.** The bash wrapper sends one JSON line on stdin to the bundled
 `remind.mjs`: `{stop_hook_active, session_id, project_dir}`. Copilot sends
-`sessionId` and no `stop_hook_active`; `hook_envelope` maps the first and the
-second reads as `false`. A request with `stop_hook_active: true` is allowed
+`sessionId`, which `hook_envelope` maps. Its hooks reference (read on 2026-12-27) documents a `stop_hook_active` like Claude Code's, and says that it ends the turn itself after 8 blocks in a row; an input without the field reads as `false`. A request with `stop_hook_active: true` is allowed
 without asking the CLI, so a block never loops.
 
 **What it asks.** One CLI spawn per stop at most. Before it, the hook reads the
@@ -723,7 +732,7 @@ okfit: <checkout> has unsubmitted knowledge edits. Finish the okf-finalize sweep
 ```
 
 **Fail open.** No Node, no CLI, a CLI that fails or prints something unreadable,
-a state file that cannot be written (Copilot sends no `stop_hook_active`, so a reminder that cannot be remembered would repeat on every stop; it allows with a stderr line), unreadable
+a state file that cannot be written (a host may send no `stop_hook_active`, so a reminder that cannot be remembered would repeat on every stop; it allows with a stderr line), unreadable
 input or any exception allows the stop, with a stderr line that starts `okfit:`.
 `OKFIT_HOOKS=off` is a no-op.
 
