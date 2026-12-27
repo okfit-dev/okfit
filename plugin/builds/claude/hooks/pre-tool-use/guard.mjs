@@ -6044,7 +6044,7 @@ var ShellAssignment = class extends Class("ShellAssignment")({
 	}
 };
 // ../node_modules/.pnpm/@effected+shell@0.7.0_effect@4.2.2/node_modules/@effected/shell/ShellAssignmentBuiltin.js
-const BUILTINS = /* @__PURE__ */ new Map([
+const BUILTINS$1 = /* @__PURE__ */ new Map([
 	["declare", true],
 	["typeset", true],
 	["local", true],
@@ -6065,7 +6065,7 @@ var ShellAssignmentBuiltin = class extends Class("ShellAssignmentBuiltin")({
 	associativeFrom: Option(Number$1)
 }) {};
 const readAssignmentBuiltin = (name, word, args, wrapped) => {
-	const plus = BUILTINS.get(name);
+	const plus = BUILTINS$1.get(name);
 	if (plus === void 0) return none$1();
 	const options = [];
 	let resolved = true;
@@ -6104,7 +6104,7 @@ const readAssignmentBuiltin = (name, word, args, wrapped) => {
 	}));
 };
 // ../node_modules/.pnpm/@effected+shell@0.7.0_effect@4.2.2/node_modules/@effected/shell/internal/envSplit.js
-const BLANKS = /* @__PURE__ */ new Set([
+const BLANKS$1 = /* @__PURE__ */ new Set([
 	" ",
 	"	",
 	"\n",
@@ -6148,7 +6148,7 @@ const splitEnvString = (text) => {
 		const c = text[i];
 		i += 1;
 		if (c === "\0") return void 0;
-		if (quote === "" && BLANKS.has(c)) {
+		if (quote === "" && BLANKS$1.has(c)) {
 			close(at);
 			continue;
 		}
@@ -10976,6 +10976,55 @@ const guardTargets = (command, cwd, deadline = noDeadline) => {
 		complete: true
 	};
 };
+// src/guard/inert.ts
+const WORD = /(?:~(?=\/))?(?:[A-Za-z0-9_./@+,-]|'[ -&(-~]*'|"(?:[A-Za-z0-9 #%&'()*+,./:;<=>?@[\]^_{|}~-]|\$(?:[A-Za-z_][A-Za-z0-9_]*(?![A-Za-z0-9_])|\{[A-Za-z_][A-Za-z0-9_]*\})(?![[:]))*")+/y;
+const BLANKS = /[ \t]+/y;
+const JOINER = /[ \t]*(?:;|&&|\|\||\n)[ \t\n]*/y;
+const MAX_TEXT = 4096;
+const BUILTINS = /* @__PURE__ */ new Set(["cd", "echo"]);
+const TOOLS = /* @__PURE__ */ new Set(["mkdir", "rm"]);
+const COPIERS = /* @__PURE__ */ new Set(["cp", "mv"]);
+const CLI_FILE = /(?:^|\/)(?:\.?bin|node_modules|dist)\/|\.(?:[cm]?[jt]s|cmd|exe|ps1|bat)$/i;
+const flatCommands = (source) => {
+	const text = source.replace(/^[ \t\n]+|[ \t\n]+$/g, "");
+	let at = 0;
+	const take = (pattern) => {
+		pattern.lastIndex = at;
+		const found = pattern.exec(text)?.[0];
+		at += found?.length ?? 0;
+		return found;
+	};
+	const commands = [[]];
+	while (true) {
+		const word = take(WORD);
+		if (word === void 0) return void 0;
+		commands.at(-1)?.push(word);
+		if (at === text.length) return commands;
+		if (take(JOINER) !== void 0) commands.push([]);
+		else if (take(BLANKS) === void 0) return void 0;
+	}
+};
+const parsedAlike = (walk, commands) => {
+	const script = walk.scripts[0]?.script;
+	return script !== void 0 && walk.scripts.length === 1 && !walk.truncated && script.diagnostics.length + script.functions.length + script.comments.length === 0 && script.segments.length === commands.length && script.segments.every(({ words, assignments, redirections }, i) => assignments.length + redirections.length === 0 && words.length === commands[i]?.length && words.every((word, j) => word.joined === commands[i]?.[j]));
+};
+const startsNoNamedProgram = (source, walk) => {
+	if (source.length > MAX_TEXT) return false;
+	const commands = flatCommands(source);
+	if (commands === void 0 || !parsedAlike(walk, commands)) return false;
+	let copied = false;
+	for (const [name = "", ...args] of commands) {
+		if (BUILTINS.has(name)) {
+			if (name === "cd" && args.length > 1) return false;
+			continue;
+		}
+		if (copied) return false;
+		if (TOOLS.has(name)) continue;
+		if (!COPIERS.has(name) || args.some((word) => CLI_FILE.test(word.replace(/['"]/g, "")))) return false;
+		copied = true;
+	}
+	return true;
+};
 const VARIABLE = "OKFIT_TRUSTED_ROOTS";
 const HAND_OVER = "Give the user the command in a bash code block (one complete command per line) and let them run it in their own terminal.";
 const TOO_LONG_REASON = [
@@ -10983,7 +11032,19 @@ const TOO_LONG_REASON = [
 	"A word of an assignment in it is too long for the profile-code grant check to read, and only the user grants profile code.",
 	"Split it into smaller commands, or give the user the command in a bash code block (one complete command per line) and let them run it in their own terminal."
 ].join("\n");
-const trustDenyReason = (finding) => finding === "too-long" ? TOO_LONG_REASON : finding === "trust" ? [
+const MAX_SHOWN_WORD = 40;
+const publicPart = (word) => {
+	if (!/[=:]/.test(word)) return word;
+	if (!/[$`]/.test(word)) return baseName(word).replace(/["']/g, "");
+	const name = /(?<!\\)\$\{?([A-Za-z_][A-Za-z0-9_]*)/.exec(word)?.[1];
+	return name === void 0 ? "$..." : `$${name}`;
+};
+const shown = (word) => {
+	const text = publicPart(word);
+	return `\`${text.slice(0, MAX_SHOWN_WORD).replace(/[^ -_a-~]/g, "?")}${text.length > MAX_SHOWN_WORD ? "..." : ""}\``;
+};
+const trustDenyReason = (finding, words = []) => [sentences(finding), ...words.length > 0 ? [`Matched in the command (its own text, quoted): ${words.map(shown).join(", then ")}.`] : []].join("\n");
+const sentences = (finding) => finding === "too-long" ? TOO_LONG_REASON : finding === "trust" ? [
 	"okfit: refusing to run `okfit trust`.",
 	"Profile code runs with the user's permissions, so only the user grants it: an agent must not grant it, on its own or when asked to.",
 	`${HAND_OVER} \`okfit trust --list\` and \`okfit trust --dry-run\` are allowed.`
@@ -11264,24 +11325,35 @@ const ROOTS_TEXT = new RegExp(`(?:^|[\\s;&|("'\`])(?:(?:export|declare|typeset|r
 const ROOTS_CODE = new RegExp(`${VARIABLE}["'\\]}\\s]*(?:\\+?=(?!=)|:)`);
 const COMPUTED_NAME = /^["']?[^=\s$`]*[$`][^=\s]*=/;
 const assignsRoots = (text) => ROOTS_TEXT.test(text) || ROOTS_TEXT.test(unquote(text));
+const trustMatch = (...words) => ({
+	finding: "trust",
+	words
+});
+const rootsMatch = (word = VARIABLE) => ({
+	finding: "trusted-roots",
+	words: [word]
+});
 const okfitThenTrust = (words) => {
 	const last = words.lastIndexOf("trust");
-	if (last < 0) return false;
+	if (last < 0) return void 0;
 	const readOnlyAt = readOnlyFrom(words);
-	for (let i = 0; i < last; i++) if (namesOkfit(words[i]) && !readOnlyAt(i + 1)) return true;
-	return false;
+	for (let i = 0; i < last; i++) {
+		const word = words[i];
+		if (namesOkfit(word) && !readOnlyAt(i + 1)) return trustMatch(word, "trust");
+	}
 };
 const looseFinding = (text) => {
-	if (ROOTS_TEXT.test(text)) return "trusted-roots";
+	if (ROOTS_TEXT.test(text)) return rootsMatch();
 	for (const statement of text.split(/[;&|\n]+/)) {
 		const words = statement.split(/[\s"'`()<>{}\\]+/).filter((word) => word !== "");
-		if (okfitThenTrust(words)) return "trust";
+		const found = okfitThenTrust(words);
+		if (found !== void 0) return found;
 	}
 };
 const CODE_SEPARATORS = /[\s"'`()<>{}[\],;:&|\\]+/;
 const codeFinding = (code) => {
-	if (ROOTS_TEXT.test(code) || ROOTS_CODE.test(code) || ROOTS_CODE.test(unquote(code))) return "trusted-roots";
-	return okfitThenTrust(code.split(CODE_SEPARATORS).filter((word) => word !== "")) ? "trust" : void 0;
+	if (ROOTS_TEXT.test(code) || ROOTS_CODE.test(code) || ROOTS_CODE.test(unquote(code))) return rootsMatch();
+	return okfitThenTrust(code.split(CODE_SEPARATORS).filter((word) => word !== ""));
 };
 const quoted = (words) => words.map((word) => word === void 0 ? "\"$_\"" : `'${word.replaceAll("'", "'\\''")}'`).join(" ");
 const envSplitStrings = (words) => {
@@ -11346,7 +11418,14 @@ const FILE_WRITERS = /* @__PURE__ */ new Set([
 	"dd",
 	"sponge"
 ]);
-const segmentFinding = (segment, nested, source) => {
+const trustAt = (named, words) => {
+	const trustFrom = runsTrustFrom(words);
+	const cli = named.findIndex((word, i) => word !== void 0 && (namesOkfit(word) || underOkfitPackage(word)) && trustFrom(i + 1));
+	if (cli < 0) return void 0;
+	const trust = words.findIndex((word, i) => i > cli && words[i - 1] !== "--audience" && (word === void 0 || word === "trust"));
+	return trust < 0 ? [cli] : [cli, trust];
+};
+const segmentFinding = (segment, nested, source, inert) => {
 	const command = ShellCommand.fromSegment(segment);
 	const name = getOrUndefined(command.name);
 	const base = name === void 0 ? void 0 : baseName(name);
@@ -11355,20 +11434,23 @@ const segmentFinding = (segment, nested, source) => {
 	const ghGit = ghWords.indexOf("--");
 	const ghRequest = GH_REQUESTS.has(ghWords[0] ?? "");
 	const printer = base !== void 0 && (PRINTERS.has(base) || ghGit < 0 && ghRequest);
-	if (segment.assignments.some((assignment) => assignment.name === VARIABLE)) return "trusted-roots";
+	if (segment.assignments.some((assignment) => assignment.name === VARIABLE)) return rootsMatch();
 	if (!reader) {
 		const assigning = command.wrappers.includes("env") || base !== void 0 && ASSIGNERS.has(base);
 		for (const word of segment.words) {
 			const text = word.joined;
-			if (ROOTS_WORD.test(text) || ROOTS_WORD.test(unquote(text))) return "trusted-roots";
+			if (ROOTS_WORD.test(text) || ROOTS_WORD.test(unquote(text))) return rootsMatch();
 			if (!assigning) continue;
-			if (text.length > 8192) return "too-long";
-			if (COMPUTED_NAME.test(text)) return "trusted-roots";
+			if (text.length > 8192) return {
+				finding: "too-long",
+				words: []
+			};
+			if (COMPUTED_NAME.test(text)) return rootsMatch(text);
 		}
 	}
 	if (segment.redirections.some((redirection) => redirection.writes) || base !== void 0 && FILE_WRITERS.has(base)) {
-		for (const heredoc of segment.heredocs) if (assignsRoots(heredoc.joined)) return "trusted-roots";
-		for (const redirection of segment.redirections) if (redirection.mode === "hereString" && redirection.target.kind === "word" && assignsRoots(redirection.target.joined)) return "trusted-roots";
+		for (const heredoc of segment.heredocs) if (assignsRoots(heredoc.joined)) return rootsMatch();
+		for (const redirection of segment.redirections) if (redirection.mode === "hereString" && redirection.target.kind === "word" && assignsRoots(redirection.target.joined)) return rootsMatch();
 	}
 	for (const text of envSplitStrings(segment.words.map(literalOf))) {
 		const split = getOrUndefined(ShellCommand.splitString(text));
@@ -11412,14 +11494,12 @@ const segmentFinding = (segment, nested, source) => {
 		const found = nested(text);
 		if (found !== void 0) return found;
 	}
-	if (name === void 0 && command.args.length > 0 && words.includes("trust") && !readOnly(words)) return "trust";
-	const trustFrom = runsTrustFrom(words);
+	if (name === void 0 && command.args.length > 0 && words.includes("trust") && !readOnly(words)) return trustMatch(segment.words[0]?.joined ?? "", "trust");
 	const named = base === "git" ? withoutGitDirectories(words) : ghRequest && ghGit >= 0 ? words.map((word, i) => i > 0 && i <= ghGit ? "" : word) : words;
-	for (let i = 0; i < named.length; i++) {
-		const word = named[i];
-		if (word !== void 0 && (namesOkfit(word) || underOkfitPackage(word)) && trustFrom(i + 1)) return "trust";
-	}
-	if (base !== void 0 && RUNNERS.has(base) && words.includes(void 0) && words.includes("trust") && !readOnly(words)) return "trust";
+	const at = trustAt(named, words);
+	const known = (word) => word ?? "";
+	if (at !== void 0 && !(inert() && trustAt(named, words.map(known)) === void 0)) return trustMatch(...at.map((i) => i === 0 ? name ?? "" : command.args[i - 1]?.joined ?? ""));
+	if (base !== void 0 && RUNNERS.has(base) && words.includes(void 0) && words.includes("trust") && !readOnly(words)) return trustMatch(name ?? "", "trust");
 	if (base !== void 0 && INTERPRETERS.has(base)) {
 		for (const word of words.slice(1)) {
 			const found = word === void 0 ? void 0 : codeFinding(word);
@@ -11433,19 +11513,24 @@ const segmentFinding = (segment, nested, source) => {
 };
 const scriptFinding = (script, source, depth, check) => {
 	const walk = script.allCommands();
+	let isInert;
+	const inert = () => {
+		isInert ??= depth === 0 && startsNoNamedProgram(source, walk);
+		return isInert;
+	};
 	let unreadable = walk.truncated;
 	for (const { script: each } of walk.scripts) {
 		if (each.diagnostics.length > 0) unreadable = true;
 		for (const segment of each.segments) {
 			check();
-			const found = segmentFinding(segment, (text) => depth >= MAX_NESTING ? looseFinding(text) : textFinding(text, depth + 1, check), source);
+			const found = segmentFinding(segment, (text) => depth >= MAX_NESTING ? looseFinding(text) : textFinding(text, depth + 1, check), source, inert);
 			if (found !== void 0) return found;
 		}
 	}
 	return unreadable ? looseFinding(source) : void 0;
 };
 const textFinding = (text, depth, check) => scriptFinding(ShellSyntax.parse(text), text, depth, check);
-const trustFinding = (command, check = noDeadline) => textFinding(command, 0, check);
+const findTrust = (command, check = noDeadline) => textFinding(command, 0, check);
 // src/guard/main.ts
 const WRITE_TOOLS = [
 	"Write",
@@ -11525,10 +11610,10 @@ const decide = (input, deps) => {
 			reason: TOO_COMPLEX_REASON
 		};
 		if (isBash) {
-			const finding = trustFinding(subject, deadlineAt(Math.min(now() + GUARD_BUDGET_MS, hardCap), now));
-			if (finding !== void 0) return {
+			const found = findTrust(subject, deadlineAt(Math.min(now() + GUARD_BUDGET_MS, hardCap), now));
+			if (found !== void 0) return {
 				decision: "deny",
-				reason: trustDenyReason(finding)
+				reason: trustDenyReason(found.finding, found.words)
 			};
 		}
 		const snapshot = deps.snapshot(request.project_dir, Math.min(left, CLI_TIMEOUT_MS));

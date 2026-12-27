@@ -13,11 +13,11 @@ sources:
     title: decide runs the grant check before it asks the CLI anything, and fails open on an error of its own.
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T03:59:50Z
+  at: 2026-12-27T01:41:50Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: 8a0a1e61dee52aef
+    body: b2e8641d82a0ca94
 ---
 
 # The guard that keeps agents from granting profile code reads a shell command, not what a script, an alias or an environment file holds
@@ -61,6 +61,10 @@ own, an unreadable tool input or a missing Node allows the call with one `okfit:
 deny: an interpreter's code that names `okfit` and `trust` as tokens is denied even when it only prints them
 (`python3 -c 'print("okfit trust")'`), so is a command a parser cannot finish when it names them as plain words, and so is a
 word over 8,192 characters in an `export`, `declare` or `env` segment.
+
+A path or a repository named `okfit` beside a word that cannot be read is denied too, unless the whole text is a flat list of `cp`, `mv`, `mkdir`, `rm`, `cd` and `echo` ([the contract](../interfaces/plugin-hooks-contract.md)). `cp /w/okfit "$dest"` passes. `cp /w/okfit "$dest" && pnpm build`, `git clone https://github.com/okfit-dev/okfit "$dir"` and a `for` over such paths do not: write the path out, or run the commands as separate calls.
+
+A copy of the CLI made in one call and run in a later one was never caught (`cp okfit ./x`, then `./x` with the grant as its argument), because each call is read by itself. The exception adds the same copy to a place a variable names.
 
 ## Why it is acceptable, and what would fix it
 

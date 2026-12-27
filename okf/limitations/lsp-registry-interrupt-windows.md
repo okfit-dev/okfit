@@ -8,22 +8,24 @@ tags:
 sources:
   - id: registry
     resource: ../../packages/lsp/src/session/registry.ts
+  - id: roots
+    resource: ../../packages/lsp/src/session/roots.ts
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T06:09:29Z
+  at: 2026-12-27T01:25:57Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: 284259077839885f
+    body: 383ceace00104628
 ---
 
 # Two narrow interrupt windows in the LSP session registry are documented, not closed
 
 ## Condition
 
-`packages/lsp/src/session/registry.ts` has two places where a fiber
+The session registry (`packages/lsp/src/session/registry.ts` and `roots.ts`) has two places where a fiber
 interrupt landing between a state transition and the effect that follows
-it produces an outcome the registry does not clean up after[^registry]:
+it produces an outcome the registry does not clean up after[^registry][^roots]:
 
 1. **A release's swap-then-dispose gap.** When a bundle root stops being
    served (`dropFolders` removing its last folder, or `moveRoot` when no
@@ -71,3 +73,4 @@ a build that loses the install race.
 - [LSP](../modules/lsp.md) -- the module this limitation bounds.
 
 [^registry]: `../../packages/lsp/src/session/registry.ts`
+[^roots]: `../../packages/lsp/src/session/roots.ts`

@@ -512,9 +512,9 @@ export const registerCodeActions = (
 				const others = yield* otherActions(params, uri, path.value, disabledSupport);
 				const all = [...others, ...(yield* suppressActions(params, uri, path.value, disabledSupport))];
 				const owner = Option.getOrUndefined(yield* registry.sessionAt(path.value));
-				if (all.length === 0 || owner === undefined || owner.access === "read") return all;
-				// The bundle may be written, but the file can lie in one inside it whose own config makes it read-only.
-				const reason = yield* heldReason(owner, path.value);
+				if (all.length === 0 || owner?.access === "read") return all;
+				// The bundle may be written, or there is none, but the file can lie in one that is read-only all the same.
+				const reason = yield* heldReason(registry, owner, path.value);
 				if (reason === undefined) return all;
 				if (!disabledSupport) return [];
 				return all.map(({ edit: _edit, command: _command, isPreferred: _isPreferred, ...action }) => ({

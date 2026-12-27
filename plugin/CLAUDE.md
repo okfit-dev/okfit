@@ -38,7 +38,7 @@ plugin/
     pre-tool-use/guard.mjs             -- built from src/guard/ by `pnpm build:hooks`; git-ignored
     stop/remind.sh                     -- bash wrapper: maps the Stop event onto remind.mjs and emits the block
     stop/remind.mjs                    -- built from src/stop/; reminds once per distinct set of unsubmitted edits; git-ignored
-  src/guard/                           -- main, roots, path, targets, patch, deadline, cache: the access guard's TypeScript; trust: the profile-code grant guard (see below)
+  src/guard/                           -- main, roots, path, targets, patch, deadline, cache: the access guard's TypeScript; trust, inert: the profile-code grant guard (see below)
   src/validate/write-targets.ts        -- the validate hook's shell reader, on src/guard/targets.ts
   src/stop/                            -- main, fingerprint, record: the Stop reminder's TypeScript (runs the CLI through guard/cache.ts; record.ts reads a checkout's in-flight record, version 2, and is shared with the monitor)
   src/settle-monitor/                  -- main, lines: the settle monitor (`linesFor` is pure; main polls `okfit bundles settle --remote-only`)
@@ -172,7 +172,7 @@ fails open on an error of its own; a script in a file, an alias, a `package.json
 the command, `tmux send-keys`, `PROMPT_COMMAND`, `set -a`, `read`/`printf -v` into the variable, and a `Write`/`Edit` that puts the
 variable in an rc file or `.env` are not read. A search or a listing passes whatever text it names (`grep`, `rg`, `git grep`,
 `git log`, `gh pr` and the other readers in the contract), and so does `okfit trust --help` or `-h`; `echo` and `printf` pass except with
-an assignment of the variable. `orientation.sh` adds one fixed line (the command only, matched against
+an assignment of the variable. `inert.ts` holds the one exception for an unreadable word beside a path named `okfit`: a flat text of `cp`, `mv`, `mkdir`, `rm`, `cd` and `echo`, matched by its own small grammar because bash, zsh and `@effected/shell` read braces, parentheses and reserved words differently. Widen it only with a proof for both shells; each way round it has a test in `__test__/guard/inert.test.ts`. `orientation.sh` adds one fixed line (the command only, matched against
 `okfit trust` and `okfit trust --foreign-owner`) when `okfit context` reports `profile_source.held.remedy`.
 
 The session and validate hooks source the pluginfinity hook library first, read input only

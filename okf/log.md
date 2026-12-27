@@ -1,5 +1,24 @@
 # Log
 
+## 2026-12-27
+
+* Updated A check is declared in core as data with an Effect run, and the engine reruns it by what it read
+* Updated A profile is a manifest plus an optional module that gets okfit's runtime as an argument
+* Updated Core
+* Updated Engine
+* Updated Profiles
+* Updated Several bundles, mounted bundles and visibility
+* Updated The profile contract
+* Updated okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale
+* Updated okfit config file schema
+* Updated okfit-mcp — MCP tool and resource contract
+* Updated LSP
+* Updated Telemetry export at the three entry points
+* Updated The language server serves every present bundle, one bundle per document, chosen by path
+* Updated Two narrow interrupt windows in the LSP session registry are documented, not closed
+* Updated Agent plugin hooks contract
+* Updated The guard that keeps agents from granting profile code reads a shell command, not what a script, an alias or an environment file holds
+
 ## 2026-12-26
 
 * Updated A bundle's own config governs validation and the consumer's governs presence, location, access and context

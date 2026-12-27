@@ -11,4 +11,4 @@
 
 ## Other
 
-* A profile's code module receives `ProfileFacts`, the fourteen facts it had before, as a frozen object. Facts added for core's own checks are not part of the profile contract
+* A profile's code module receives `ProfileFacts`, a frozen object of the facts it had before and `ReferencedConcepts`. Facts added for core's own checks are not part of the profile contract

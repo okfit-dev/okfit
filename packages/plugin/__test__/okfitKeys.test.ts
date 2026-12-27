@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { parseAst } from "vitest/node";
 
 const ROOT = resolve(import.meta.dirname, "..", "..", "..");
 
@@ -48,6 +49,79 @@ const FIELD_PATTERNS: ReadonlyArray<RegExp> = [
 	new RegExp(`(?<=(?:^|[{,(])\\s*)(?:${distinctive})\\s*:`),
 	new RegExp(`(?<!ProfileKeys)\\.(?:${distinctive})\\b`),
 ];
+
+const DISTINCTIVE_NAMES: ReadonlySet<string> = new Set(DISTINCTIVE);
+
+/** A node of the syntax tree, read by the few fields this file needs. */
+interface SyntaxNode {
+	readonly type: string;
+	readonly start: number;
+	readonly [field: string]: unknown;
+}
+const isNode = (value: unknown): value is SyntaxNode =>
+	typeof value === "object" && value !== null && typeof (value as SyntaxNode).type === "string";
+const child = (node: unknown, field: string): SyntaxNode | undefined => {
+	const value = isNode(node) ? node[field] : undefined;
+	return isNode(value) ? value : undefined;
+};
+const nameOf = (node: SyntaxNode | undefined): string => (node?.type === "Identifier" ? String(node.name) : "");
+
+/** Whether a field's type or its value is a `Map` or a `Set`, which no frontmatter holds: YAML gives scalars, lists and records. */
+const isCollection = (field: SyntaxNode): boolean => {
+	const type = child(child(child(field, "typeAnnotation"), "typeAnnotation"), "typeName");
+	const value = child(field, "value");
+	return (
+		/^(?:Readonly)?(?:Map|Set)$/.test(nameOf(type)) ||
+		(value?.type === "NewExpression" && /^(?:Map|Set)$/.test(nameOf(child(value, "callee"))))
+	);
+};
+
+/** The methods and the size of a `Map` or a `Set`: a member read before one of them reads a collection. */
+const COLLECTION_MEMBER = /^(?:get|set|has|add|delete|clear|size)$/;
+
+/**
+ * `source` with the field names blanked where the syntax shows they are no frontmatter key: the name of a parameter
+ * (`(audience: string) =>`), and a field that holds a `Map` or a `Set` (its declaration, its initializer, a call of its methods,
+ * and, in a file that declares it, every unquoted use). An object key, a member read and a type member of any other type stay, as
+ * does all text in strings and templates.
+ */
+const withoutOtherNames = (source: string, file: string): string => {
+	if (!FIELD_PATTERNS.some((pattern) => new RegExp(pattern, "m").test(source))) return source;
+	const collections = new Set<string>();
+	const uses: Array<SyntaxNode> = [];
+	const others: Array<SyntaxNode> = [];
+	const visit = (node: SyntaxNode, parent: SyntaxNode | undefined): void => {
+		if (Array.isArray(node.params)) {
+			for (const param of node.params) {
+				const declared = child(param, "parameter") ?? param;
+				const name = child(declared, "left") ?? declared;
+				if (isNode(name) && DISTINCTIVE_NAMES.has(nameOf(name))) others.push(name);
+			}
+		}
+		const name = node.computed === true ? undefined : (child(node, "key") ?? child(node, "property"));
+		if (name !== undefined && DISTINCTIVE_NAMES.has(nameOf(name))) {
+			if (node.type === "TSPropertySignature" || node.type === "PropertyDefinition") {
+				if (isCollection(node)) collections.add(nameOf(name));
+				uses.push(name);
+			} else if (node.type === "Property") {
+				(isCollection(node) ? others : uses).push(name);
+			} else if (node.type === "MemberExpression") {
+				const read = parent?.type === "MemberExpression" && parent.object === node && parent.computed !== true;
+				(read && COLLECTION_MEMBER.test(nameOf(child(parent, "property"))) ? others : uses).push(name);
+			}
+		}
+		for (const value of Object.values(node)) {
+			for (const each of Array.isArray(value) ? value : [value]) if (isNode(each)) visit(each, node);
+		}
+	};
+	visit(parseAst(source, { lang: file.endsWith("x") ? "tsx" : "ts" }) as unknown as SyntaxNode, undefined);
+	let out = source;
+	for (const node of [...others, ...uses.filter((use) => collections.has(nameOf(use)))]) {
+		const { length } = nameOf(node);
+		out = out.slice(0, node.start) + " ".repeat(length) + out.slice(node.start + length);
+	}
+	return out;
+};
 
 /** The text of `source` with line and block comments blanked; string, template and regex-free scanning. */
 const stripComments = (source: string): string => {
@@ -113,8 +187,8 @@ interface Hit {
 	readonly match: string;
 }
 
-const hitsIn = (source: string): ReadonlyArray<Hit> =>
-	stripComments(source)
+const hitsIn = (source: string, file = "source.ts"): ReadonlyArray<Hit> =>
+	stripComments(withoutOtherNames(source, file))
 		.split("\n")
 		.flatMap((text, index) =>
 			PATTERNS.flatMap((pattern) => {
@@ -185,7 +259,6 @@ const NOT_A_KEY: ReadonlyArray<Allowed> = [
 		line: /candidates\.push\(\{ absolute, scope: "repository" \}\)/,
 		reason: "a ResourceScope value",
 	},
-	{ file: "packages/profiles/src/Canonical.ts", line: /\(renders: unknown\)/, reason: "a parameter name" },
 	{
 		file: "packages/profiles/src/software-project/manifest.ts",
 		line: /directory: "runbooks"/,
@@ -262,6 +335,33 @@ describe("okfit's frontmatter keys are spelled in one place per package", () => 
 		expect(literalsIn("const v = ProfileKeys.renders;")).toEqual([]);
 	});
 
+	it("passes a parameter and a field that holds a map, which are no frontmatter key", () => {
+		expect(literalsIn("const f = (audience: string, renders?: unknown) => 1;")).toEqual([]);
+		expect(literalsIn("function f(\n\taudience: Audience,\n): void {}")).toEqual([]);
+		expect(literalsIn("class A {\n\tconstructor(readonly a: A, surface: B) {}\n}")).toEqual([]);
+		expect(literalsIn("interface A {\n\treadonly a: 1;\n\tpins: ReadonlyMap<string, string>;\n}")).toEqual([]);
+		expect(literalsIn("class A {\n\tpins = 1;\n\tbounds: Set<string> = new Set();\n}")).toEqual([]);
+		expect(literalsIn("const a = { pins: new Map() }; a.pins.get(k);")).toEqual([]);
+		expect(literalsIn("interface A { pins: Map<string, string> }\nconst b = { pins: a.pins };")).toEqual([]);
+	});
+
+	it("still catches every real key beside them", () => {
+		expect(literalsIn("const f = (audience: string) => ({ audience: audience });")).toEqual(["audience:"]);
+		expect(literalsIn("const f = (audience: string) => raw.audience;")).toEqual([".audience"]);
+		expect(literalsIn("const f = (renders: unknown) => raw['renders'];")).toEqual(["'renders'"]);
+		expect(literalsIn("const f = (a = { surface: 1 }) => a;")).toEqual(["surface:"]);
+		expect(literalsIn("const f = ({ surface: a }: B) => a;")).toEqual(["surface:"]);
+		expect(literalsIn("interface Raw {\n\trenders: string;\n}")).toEqual(["renders:"]);
+		expect(literalsIn("const o = { pins: [digest] };")).toEqual(["pins:"]);
+		expect(literalsIn("const v = raw.pins; const w = raw.pins.length;")).toEqual([".pins"]);
+		expect(literalsIn("interface A { pins: Map<string, string> }\nconst k = 'pins'; const v = a.bounds;")).toEqual([
+			"'pins'",
+			".bounds",
+		]);
+		expect(literalsIn("const t = `---\nlinks_to: a\n---`;")).toEqual(["links_to:"]);
+		expect(literalsIn("const f = (surface: string) => `---\nsurface: x`;")).toEqual(["surface:"]);
+	});
+
 	it("no source file outside the allowlist holds a quoted key literal, non-vacuously", () => {
 		const files = sourceFiles();
 		expect(files.length).toBeGreaterThan(100);
@@ -271,7 +371,7 @@ describe("okfit's frontmatter keys are spelled in one place per package", () => 
 		const offenders = files.flatMap((file) => {
 			const name = relative(ROOT, file);
 			if (ALLOWED.has(name)) return [];
-			return hitsIn(readFileSync(file, "utf8"))
+			return hitsIn(readFileSync(file, "utf8"), name)
 				.filter((hit) => !NOT_A_KEY.some((site) => site.file === name && site.line.test(hit.text)))
 				.map((hit) => `${name}:${hit.line}: ${hit.text.trim()}`);
 		});
@@ -280,7 +380,7 @@ describe("okfit's frontmatter keys are spelled in one place per package", () => 
 
 	it("every allowlisted site still matches a line, so a stale entry fails", () => {
 		const stale = NOT_A_KEY.filter((site) => {
-			const hits = hitsIn(readFileSync(join(ROOT, site.file), "utf8"));
+			const hits = hitsIn(readFileSync(join(ROOT, site.file), "utf8"), site.file);
 			return !hits.some((hit) => site.line.test(hit.text));
 		});
 		expect(stale.map((site) => `${site.file} ${site.line}`)).toEqual([]);

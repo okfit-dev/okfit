@@ -92,6 +92,7 @@ describe("describeProfile", () => {
 					contract: 1,
 					path: null,
 					code_state: "none",
+					code_owner_note: null,
 					state: "committed",
 					held: null,
 					grant: null,
@@ -153,6 +154,20 @@ describe("describeProfile", () => {
 		}),
 	);
 
+	it.effect("carries the note that the working directory's owner stood in for the user, as the resolver words it", () =>
+		Effect.gen(function* () {
+			const loaded = yield* load();
+			const note = "the user was taken to be the owner of the working directory";
+			const described = describeProfile({
+				config: merged(loaded),
+				profile: Option.some(loaded),
+				profileProse: profileProseOf(loaded.config, { extensions: {} }),
+				codeOwnerNote: note,
+			});
+			assert.strictEqual(described.source?.code_owner_note, note);
+		}),
+	);
+
 	it.effect("has no source and core's codes alone for a bundle with no profile", () =>
 		Effect.sync(() => {
 			const described = describeProfile({
@@ -182,6 +197,8 @@ describe("the context envelope for a profile", () => {
 			const recipe = built.types.find((type) => type.name === "Recipe");
 			assert.strictEqual(recipe?.origin, "profile");
 			assert.isNull(recipe?.scaffold_error);
+			// `serves` is optional, so `okfit new` leaves the key it fills to the author unless it is given.
+			assert.deepStrictEqual(recipe?.pending, ["x-okfit-serves"]);
 			assert.deepStrictEqual(recipe?.scaffold, {
 				file: "recipes/{slug}.md",
 				options: [
@@ -249,6 +266,7 @@ describe("the context envelope for a profile", () => {
 			const built = contextEnvelope({ ...base, config: merged(loaded), profileDescription: describe_(loaded) });
 			const recipe = built.types.find((type) => type.name === "Recipe");
 			assert.isNull(recipe?.scaffold);
+			assert.deepStrictEqual(recipe?.pending, []);
 			assert.match(String(recipe?.scaffold_error), /Recipe/);
 			assert.notMatch(String(recipe?.scaffold_error), /\n/);
 		}),
@@ -369,6 +387,7 @@ describe("the context envelope cleans what a profile says", () => {
 			const built = contextEnvelope({ ...base, config: merged(loaded), profileDescription: describe_(loaded) });
 			const recipe = built.types.find((entry) => entry.name === "Recipe");
 			assert.isNull(recipe?.scaffold);
+			assert.deepStrictEqual(recipe?.pending, []);
 			assert.notMatch(String(recipe?.scaffold_error), UNSAFE);
 		}),
 	);

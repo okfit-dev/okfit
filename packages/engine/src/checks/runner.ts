@@ -51,6 +51,7 @@ import { EngineFacts, citedNamesOf, sameCitedReferences, sameReferenceContext } 
 import { makeFileFacts, readsKinds, severityAtFile } from "./fileFacts.js";
 import type { GitUsage, Outside } from "./outside.js";
 import { isWithoutGit, makeOutside } from "./outside.js";
+import { makeReferencedConcepts } from "./referencedConcepts.js";
 import { profileChecksOf, rankOf, withoutDisabled } from "./registry.js";
 import type { CodeScope } from "./severity.js";
 import { configuredScope, isConfigurableCode, mountedSecretScope, offEverywhere, scopesOf } from "./severity.js";
@@ -127,8 +128,9 @@ export interface Runner {
 	 * config fails the call. `refresh` is a refresh request: every answer kept for the root, and every disk answer, is
 	 * forgotten, so the checks that read them (which {@link Runner.due} owes again for the same request) ask afresh.
 	 *
-	 * On either tier it also makes the secret scanners the root needs and answers the changes that say so, for the engine to
-	 * commit before it asks {@link Runner.due}.
+	 * On either tier it also makes the secret scanners the root needs and works out `Facts.ReferencedConcepts` from the
+	 * bundle just read and the context the set step committed ({@link Runner.references}), and answers the changes that say
+	 * so, for the engine to commit before it asks {@link Runner.due}.
 	 */
 	readonly refreshServices: (
 		root: string,
@@ -390,7 +392,7 @@ const refusalOf = (cause: Cause.Cause<unknown>): RepositoryConfigRefusedError | 
  * `Facts.MarkdownSettings` to the settings of the markdown rules at the document, `Facts.LinkTargets` to
  * the bundle's link targets, `Facts.Bundle` to the assembled bundle, `Facts.Layout`, `Facts.DeclaredVersion` and
  * `Facts.Walk` to its projections,
- * `EngineFacts.ProjectRoot` to the bundle's inputs and `EngineFacts.References` to the set step's context), to the
+ * `EngineFacts.ProjectRoot` to the bundle's inputs and `EngineFacts.References` to the set step's context, `Facts.ReferencedConcepts` to what those resolve to), to the
  * config projections over the bundle's inputs (`TypeRules`, `Shapes`, `Tags`, `Scaffolds`, `Actors`,
  * `ConfigFile`, `UnknownLintKeys`, `OverrideSelectors`, `NonConcepts`, `EngineFacts.DeclaredReferences`) and to the
  * engine's clock (`Facts.Now`); a key it cannot resolve, a set-scope check that is implemented, or two checks with one id
@@ -519,6 +521,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		[Facts.Walk, (root) => documents.walkFindings(root)],
 		[EngineFacts.ProjectRoot, (root) => configFacts.projectRoot(root)],
 		[EngineFacts.References, (root) => references.get(root)],
+		[Facts.ReferencedConcepts, (root) => referencedConcepts.source(root)],
 		[EngineFacts.DeclaredReferences, (root) => configFacts.declaredReferences(root)],
 		[
 			EngineFacts.FileText,
@@ -642,6 +645,14 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		});
 		return outsideHeld;
 	};
+	const referencedConcepts = makeReferencedConcepts({
+		facts,
+		documents,
+		inputsOf: env.inputsOf,
+		references,
+		context: env.context,
+		disk: () => outside().disk,
+	});
 	const requiresOf = (check: AnyCheck, state: OutsideState): boolean => check.requires?.includes(state) === true;
 	/**
 	 * Whether a check reads the outside state (git, disk): what a refresh request asks afresh besides an opaque check.
@@ -1499,6 +1510,15 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 	const needsSecrets = (root: string): boolean =>
 		activeFor(root).some((check) => requiresOf(check, "secrets") && !disabled(root, check));
 
+	/** Whether a check that can run for the root reads `key`: a fact nothing reads is not worked out. */
+	const readsFact = (root: string, key: FactKey<unknown>): boolean =>
+		activeFor(root).some(
+			(check) =>
+				[check.reads, check.refresh !== undefined && "reads" in check.refresh ? check.refresh.reads : {}].some(
+					(reads) => Object.values(reads).includes(key),
+				) && !disabled(root, check),
+		);
+
 	/**
 	 * Whether a result stored for the root holds an answer of git, so the revision it was made at is worth reading now.
 	 */
@@ -1758,8 +1778,8 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		clock,
 		diskRevision,
 		references,
-		refreshServices: (root, tier, refresh = false) =>
-			Effect.suspend(() => {
+		refreshServices: (root, tier, refresh = false) => {
+			const services = Effect.suspend(() => {
 				const secrets = needsSecrets(root) ? env.secrets?.refresh(root, tier) : undefined;
 				const changes = secrets ?? Effect.succeed<ReadonlyArray<Change>>([]);
 				if (tier !== "full") return changes;
@@ -1770,7 +1790,15 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 				const services = outside();
 				services.begin(root);
 				return askedGit(root) ? Effect.andThen(services.revisionNow(root), changes) : changes;
-			}),
+			});
+			// After the services: a refresh request has then forgotten what the disk answered before it.
+			return Effect.flatMap(services, (changes) =>
+				Effect.map(referencedConcepts.refresh(root, readsFact(root, Facts.ReferencedConcepts)), (more) => [
+					...changes,
+					...more,
+				]),
+			);
+		},
 		due,
 		run: (runs, now, under = (self) => self) =>
 			Effect.forEach(runs, (owed) => execute(owed, now, under), { concurrency: CONCURRENCY }),
@@ -1827,6 +1855,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			outsideHeld?.release(root);
 			env.secrets?.release(root);
 			references.remove(root);
+			referencedConcepts.release(root);
 			withRules.delete(root);
 			for (const check of registry)
 				for (const code of configurableCodesOf(check)) severities.remove(severityKey(root, code));

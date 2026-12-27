@@ -18,7 +18,7 @@ src/
     styles.ts           -- `PLAIN`, the writing style `plain`: declared, selected by nobody, in our own words
     register.ts         -- `register(api)`: the two checks, built from `api` (`api.Check`, `api.Facts`, `api.Diagnostic`, `api.Effect`), never core imported by value
     project.ts          -- the `software-project/project` check (bundle scope, memoized, reads `Facts.Bundle`): `project-missing`, `project-multiple`, `project-not-at-root`
-    publications.ts     -- the `software-project/publications` check (bundle scope, memoized, reads `Facts.Bundle`, needs Digest): `publication-drift`, `publication-orphan` (never for a named source, `Publications.isNamedSource`: the engine's `references` check reports it);
+    publications.ts     -- the `software-project/publications` check (bundle scope, memoized, reads `Facts.Bundle` and `Facts.ReferencedConcepts`, needs Digest): `publication-drift` (a named source, `Publications.isNamedSource`, by the digest that fact holds, named only as the page wrote it), `publication-orphan` (never for a named source: the engine's `references` check reports it);
                          honours `off` per code, so a code set to `off` hashes no source
     presets/            -- the docs presets as manifest data (`DOCS_PRESETS`, one file per preset family)
   Trust.ts            -- Trust facade: signal/signals, evaluate, `verified-drift` as a check; `Trust.check` (@internal; memoized, document scope, reads

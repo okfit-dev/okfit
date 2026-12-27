@@ -707,6 +707,7 @@ const EXPOSED = [
 	"LinkTargets",
 	"NonConcepts",
 	"Now",
+	"ReferencedConcepts",
 	"Scaffolds",
 	"SupersededByTarget",
 	"Tags",
@@ -715,7 +716,7 @@ const EXPOSED = [
 ];
 
 describe("Profile, the contract object", () => {
-	it("exposes exactly fourteen facts to a profile, each the handle core's own checks read", () => {
+	it("exposes exactly fifteen facts to a profile, each the handle core's own checks read", () => {
 		assert.deepStrictEqual(
 			Object.keys(ProfileFacts).sort(),
 			EXPOSED,

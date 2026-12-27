@@ -17,14 +17,14 @@ sources:
     title: The bundle set model slice 1 built.
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T21:28:30Z
+  at: 2026-12-27T00:22:19Z
 x-okfit-integrity:
   generated:
-    body: 52fe8d7ade8d2431
+    body: 025fe22c9cc3d362
   verified:
     by: human:spencer
-    at: 2026-12-23T22:36:54Z
-    content: a1089aa941abf3f2
+    at: 2026-12-27T04:03:24Z
+    content: c395545bfc7d3bb2
 verified:
   - by: human:spencer
     at: 2026-12-05T23:43:52Z
@@ -36,6 +36,8 @@ verified:
     at: 2026-12-23T18:30:05Z
   - by: human:spencer
     at: 2026-12-23T22:36:54Z
+  - by: human:spencer
+    at: 2026-12-27T04:03:24Z
 ---
 
 # Several bundles, mounted bundles and visibility
@@ -207,7 +209,6 @@ written form and the present or absent checks.
   path into a sibling bundle ([limitation](../limitations/mv-cross-bundle-references.md)).
 - An id several bundles hold and `mv` still need one bundle
   ([limitation](../limitations/one-bundle-commands.md)).
-- Drift is not reported for a render source in another bundle (#720).
 - `[contribute]` is acted on only by `okfit bundles submit` and `okfit bundles settle`,
   and a checkout's `kind` only by `mount`, `update` and `submit`; the knowledge repository's
   `[contribute]` does not narrow a bundle's access.

@@ -32,7 +32,7 @@ src/
                       bundle's root that holds a path; isConfigFileName(path): whether
                       a path is named like a config file okfit reads
                       (`okfit.toml`, `.okfit.toml` and their `.local`
-                      overlays). Shared by session/registry.ts,
+                      overlays). Shared by the registry (session/),
                       session/documents.ts and features/diagnostics.ts,
                       @internal, not in the barrel
   server.ts      -- serve(transport, options): wires initialize (folders,
@@ -147,15 +147,36 @@ src/
                        first in workspace order that holds the profile's code
                        (`entry.held`), else the first whose own bundle it is,
                        else the first (the engine's `decidingView`). `access` is the narrowest of all, `own` is all of
-                       them, `readOnlyEntry` is the entry a refusal's reason is
-                       from. Shared by the handles and the `okfit/bundles` rows.
+                       them, `limit` is the entry a refusal's reason is
+                       from, and the folder it is of when that one's config stopped loading. `declaredOf` (registryState.ts)
+                       is what every folder's last loaded set declares of the root, an invalid mount and one whose own config cannot be read (`ceiling: "unread"`) included: it
+                       narrows `access` and `own`, and does nothing else. A read-only bundle around the root limits it too; one inside it does not. `fileLimitOf` is the same for one file, by the roots that hold it. Shared by the handles and the `okfit/bundles` rows.
                        Only a change of what the deciding folder sees, or of the
                        access, installs a handle that is announced
                        (`__test__/features/sharedRoot.test.ts`)
+    places.ts       -- placeOf, filePlaceOf (@internal): where a root or a file is, by device and inode of it and of each
+                       directory above it, never by folding case. `folders.ts` asks for every root before it records an answer
+                       (`State.places`), and `declaredOf` and `fileLimitOf` compare roots by it
     repository.ts   -- makeRepositoryDocuments: the open documents outside every bundle that `[markdown] files` names
                        (`okf/decisions/repository-scope.md`): which are in the scope (git asked on open, save, a watched change and a
                        folder resolution, never on a keystroke), their findings over the buffer, and what the code actions read
-    registry.ts     -- makeSessionRegistry: bookkeeping over one window engine.
+    registryTypes.ts -- what the registry answers (SessionRegistryShape), takes (SessionRegistryOptions) and hands out
+                       (SessionHandle, SetResolution, SessionLookup). `makeWindow` is the seam the tests share with
+                       production: it builds the window, `makeWindowEngine` by default, and `__test__/utils/setWindow.ts`
+                       wraps that one to answer sets of its own
+    registryState.ts -- the registry's one State and the pure reads of it (which folder decides, what a folder sees of a root,
+                       whether that changed)
+    setResolution.ts -- the pure reads of one SetResolution: its config files, its bundles' outline, its mount directories
+    folders.ts      -- makeFolders: what each folder resolves to, through the window. Numbers and records the answers, reports them
+                       (`onResolve`, `onSetChanged`, `onStalled`, the log), counts the events (`newEvent`, `outdated`) and the late
+                       reads (`allowRetries`, `mayRetry`), and holds `mountPaths` and `moved`. Knows nothing of the roots
+    roots.ts        -- makeRoots: one handle per served root. `reconcile(folders)` moves each root once for all the folders of an
+                       event, so folders that share a root install and announce one handle; `follow` is that, then the bundles
+                       of a folder that recovered. `ensure` installs a root for every folder that sees it, not only the
+                       one that asked
+    configEvents.ts -- makeConfigChanged: `configChanged(paths)`, over the two above
+    registry.ts     -- makeSessionRegistry: puts those together, and holds the operations over both the folders and the roots
+                       (`sessionFor`, `warm`, `refresh*`, the folder set). Together they are bookkeeping over one window engine.
                        A folder's bundle set is `window.resolve(folder)`; the
                        registry builds and disposes no session, only a
                        `SessionHandle` per served bundle root (its entry, the
@@ -187,12 +208,14 @@ src/
                        reports each live root whose folder holds an accepted
                        config to `onConfigAccepted`. `refreshRoot(handle)`
                        re-resolves the deciding folder of a root (a full revalidate
-                       starts with it), and the others that serve it when that one
+                       starts with it) unless it was resolved since the last event, and the others that serve it when that one
                        is stalled. `refreshStalled` resolves the stalled folders
                        again, at most three times in a row each, and announces
                        the roots of those it can read; the server queues it
                        (`feature.onReadAgain`) on `onLateReadEnd`. A user or
-                       file event calls `allowRetries(path?)` first, which
+                       file event calls `allowRetries(path?)` first (a command that validates again
+                       calls `newEvent`, which `allowRetries` and every folder change do too: what
+                       was resolved before it no longer serves a full revalidate), which
                        starts the count again; a request never does. After every resolution `onResolve`
                        gets the folder's set and the window's `rejections()`
                        (the set report is published from them), and so does
@@ -267,9 +290,10 @@ src/
                        window's rejections of config files under (or named by) the folder's
                        set, grouped by the file each is published on (the config file when
                        none is named)
-    refusals.ts     -- writeRefusal, fileRefusal, heldReason, readOnlyReason (@internal; the two file ones also hold a file of a read-only bundle inside a writable one): the typed `LspError`
+    refusals.ts     -- writeRefusal, fileRefusal, heldReason, readOnlyReason (@internal; the two file ones also hold a file of a read-only bundle inside or around a writable one, of any folder (`registry.fileLimit`) or by its own config, and a link to such a file (`filePlaceOf`)): the typed `LspError`
                        (code -32803, data `{ _tag, bundle?, bundles }`) a command answers for a file
-                       in no bundle, in an invalid or not-mounted bundle, or in a read-only one
+                       in no bundle, in an invalid or not-mounted bundle, or in a read-only one. A command asks before it
+                       starts and again in `sendEdit` (commands.ts), the one place that sends an edit
     crossBundle.ts  -- following a named reference into another bundle for hover and definition
     locate.ts       -- position and identity helpers navigation.ts,
                        hover.ts and symbols.ts share (all @internal, not in
@@ -350,7 +374,8 @@ Tests live in `__test__/`, never in `src/`; see `__test__/CLAUDE.md`.
   once however many workspace folders share it; the diagnostics that differ
   under the new config reach the client through the next revalidate's diff. A
   full revalidate resolves its folder first (the same resolution a fresh open
-  does); an edit revalidate only validates.
+  does) unless the folder was resolved since the last event, so one event resolves
+  each folder once (`__test__/features/sharedResolution.test.ts`); an edit revalidate only validates.
 - **Dropped session.** Whenever a bundle root stops being served --
   `removeFolders`/`setFolders` dropping the last workspace folder that resolves
   to it (dropping one of several folders sharing a root disposes nothing), the
@@ -572,7 +597,7 @@ implementations. `INITIALIZE_RESULT.capabilities.experimental` advertises
   folder's set (`registry.refreshFolder`, nothing warmed up) and answers the
   engine's `bundleRows` over it, a not-mounted or invalid bundle included: a row,
   never an error. Rows are in declaration order, one per root across folders with
-  the narrowest access. The count comes from the bundle a session holds, else from
+  the narrowest access (`registry.declared` adds what a folder that stopped loading, or an invalid mount, declares). The count comes from the bundle a session holds, else from
   disk. Texts are cleaned here (`untrustedLine`, the path `verbatim`), and
   `readOnlyReason` and `mount` (a missing checkout okfit manages) are added. A
   folder whose set does not resolve has no rows.
@@ -720,7 +745,7 @@ handle, so it gets a fresh lookup. A failed resolution is not cached (fixing
 git identity takes effect on the next request) and is logged at `logDebug`
 once per handle, never to stdout. `registerCodeActions` requires `Git` in
 its own `R`; it captures its context once, the same pattern
-`session/registry.ts` uses, so the handler passed to `transport.onRequest`
+the registry (`session/roots.ts`) uses, so the handler passed to `transport.onRequest`
 itself needs none.
 
 ## Read-only bundles

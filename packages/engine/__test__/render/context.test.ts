@@ -95,6 +95,7 @@ describe("contextEnvelope", () => {
 						origin: "project",
 						scaffold: { file: "{slug}.md", options: DERIVED_OPTIONS },
 						scaffold_error: null,
+						pending: [],
 						shape: null,
 					},
 					{
@@ -136,6 +137,7 @@ describe("contextEnvelope", () => {
 							],
 						},
 						scaffold_error: null,
+						pending: [],
 						shape: null,
 					},
 				],
@@ -380,6 +382,7 @@ describe("contextEnvelope", () => {
 					origin: "project",
 					scaffold: { file: "{slug}.md", options: DERIVED_OPTIONS },
 					scaffold_error: null,
+					pending: [],
 					shape: null,
 				},
 			]);

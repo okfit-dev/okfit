@@ -7,7 +7,7 @@ resource: ../../packages/engine/src/telemetry.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T18:40:31Z
+  at: 2026-12-27T01:17:55Z
 tags:
   - observability
 sources:
@@ -73,11 +73,11 @@ sources:
     title: The refresh policy and Check.run span tests
 x-okfit-integrity:
   generated:
-    body: 7291d0a0a4c08c14
+    body: 7b623342cc0c64ad
   verified:
     by: human:spencer
-    at: 2026-12-26T22:57:57Z
-    content: 226b2b806b7471e7
+    at: 2026-12-27T04:03:24Z
+    content: ce4984e8acd9d062
 verified:
   - by: human:spencer
     at: 2026-12-07T19:19:28Z
@@ -89,6 +89,8 @@ verified:
     at: 2026-12-23T07:54:14Z
   - by: human:spencer
     at: 2026-12-26T22:57:57Z
+  - by: human:spencer
+    at: 2026-12-27T04:03:24Z
 ---
 
 # Telemetry export at the three entry points
@@ -188,19 +190,18 @@ A notification's span covers the work the notification causes, not its receipt. 
 
 A debounced revalidate is never a child of a message span. A debounce coalesces several messages and has no single cause, so the scheduler starts its chain without the scheduling fiber's parent span, and the chain's `Engine.dispatch` spans are roots whichever message scheduled it. A revalidate a request waits on (the warm-up in `okfit/concepts`, the `okfit.lsp.revalidate` command) is a root too. The folder resolution a `didOpen` or an `okfit/concepts` request makes itself is a different case: it runs inside the message's unit, so its `Engine.dispatch` is a child of the message span. A `didChange` for a document no session owns resolves its folder in a root `Engine.dispatch`, since it has no span to sit under; the `okfit.lsp.revalidate` command's revalidate is a root by the same scheduler rule. No test pins either of those two.[^lsp-served-spans][^lsp-server]
 
-One `initialize`, `initialized`, `didOpen`, `didChange`, `shutdown` and `exit` export seven roots, in the order they start:[^lsp-e2e]
+One `initialize`, `initialized`, `didOpen`, `didChange`, `shutdown` and `exit` export six roots, in the order they start:[^lsp-e2e]
 
 1. The `initialize` request, with no children.
 2. The `initialized` notification, with no children.
 3. The `textDocument/didOpen` notification, with exactly one child: the `Engine.dispatch` that resolves the folder on `didOpen`, which holds the config-read spans and `BundleSet.resolve`. The suite sends 2 and 3 back to back and they run on separate fibers, so it accepts either order.
-4. An `Engine.dispatch`, a root: the folder resolution at the start of the `didOpen` full revalidate.
-5. An `Engine.dispatch`, a root: that full revalidate's step.
-6. An `Engine.dispatch`, a root: the `didChange` edit revalidate's step.
-7. The `shutdown` request, with no children. It ends last.
+4. An `Engine.dispatch`, a root: the step of the `didOpen` full revalidate, which answers from the folder resolution of 3.
+5. An `Engine.dispatch`, a root: the `didChange` edit revalidate's step.
+6. The `shutdown` request, with no children. It ends last.
 
 `didChange`, `exit` and the sentinel have no span. No span lives as long as the server, and no root brackets the session; the suite asserts both.[^lsp-e2e] `Validate.run` sits under `Engine.bundleStep` under `Engine.dispatch`, and `BundleSet.resolve` appears only under an `Engine.dispatch`.[^lsp-e2e] An engine's steps run under the dispatch that asked for them, never under the span the engine was built in.[^engine-spans-test]
 
-Individual span names and attributes are not a contract and may change between releases. That includes the language server's message spans: their names and `effected.lsp.method` are the kit's, and the seven-root picture above is what the e2e suite pins today, not a promise. The naming rule and the attribute rule are.
+Individual span names and attributes are not a contract and may change between releases. That includes the language server's message spans: their names and `effected.lsp.method` are the kit's, and the six-root picture above is what the e2e suite pins today, not a promise. The naming rule and the attribute rule are.
 
 ## When spans are delivered
 

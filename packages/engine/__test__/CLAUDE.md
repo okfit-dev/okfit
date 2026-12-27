@@ -53,6 +53,7 @@ __test__/
                         # `softwareProject`, which resolves the loaded profile once per test: two calls are two loaded profiles; `softwareProjectConfig` and
                         # `softwareProjectLayout`, what it contributes to a config and to `okfit init`), loadProfile's refusals,
                         # a manifest's default severity through the runner and `describeChecks`, and the `software-project` built-in loading through the one loader;
+                        # checks/referencedConcepts.test.ts: `Facts.ReferencedConcepts` and `publication-drift` for a source in another bundle, over a folder engine
                         # profiles/profileApi.test.ts: `register` gets the frozen `ProfileFacts`, and a module that reaches for another fact is refused
   config/              # config/anchor.ts, config/layer.ts, config/resolve.ts; config/shapeLayers.test.ts: a type's `shape` across a profile,
                         # the project file and the local file (`false`, then a table, starts from nothing)

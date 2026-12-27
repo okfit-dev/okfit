@@ -8,7 +8,7 @@ tags:
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T23:37:37Z
+  at: 2026-12-27T01:17:55Z
 sources:
   - resource: ../../packages/lsp/src/session/registry.ts
     title: The registry of sessions keyed by bundle root, the set resolution and the access it holds.
@@ -20,16 +20,18 @@ sources:
     title: The publisher, the set report and the refused-checkout finding.
 x-okfit-integrity:
   generated:
-    body: 5e2513b77e61bcff
+    body: da5ee06d90b6f5c7
   verified:
     by: human:spencer
-    at: 2026-12-24T02:21:58Z
-    content: 4444159d48ae5e0b
+    at: 2026-12-27T04:03:24Z
+    content: d95129c5744735e3
 verified:
   - by: human:spencer
     at: 2026-12-23T07:54:14Z
   - by: human:spencer
     at: 2026-12-24T02:21:58Z
+  - by: human:spencer
+    at: 2026-12-27T04:03:24Z
 ---
 
 # The language server serves every present bundle, one bundle per document, chosen by path
@@ -54,7 +56,7 @@ guessed; a Markdown file of [the repository scope](repository-scope.md) gets the
 **The set is resolved at the moments it can have changed.** On open, save, a watched
 file change, a full revalidate and a command the folder's set is resolved again; a root
 whose entry changed gets a fresh handle and a full revalidate, and a root the set no
-longer serves is released. An edit revalidate (every keystroke) does not
+longer serves is released. One event resolves a folder once, however many of its bundles are validated for it, and a full revalidate never answers from a resolution that was asked for before the event. An edit revalidate (every keystroke) does not
 resolve: it reuses the reference context the last full revalidate built, so typing never
 reloads the set.
 

@@ -92,7 +92,7 @@ const withoutKeys = (list: unknown, names: ReadonlyArray<string>): unknown =>
  * `context`'s additions since the snapshot, taken out. The check status: the JSON keys `checks` and `config_states` and the
  * text's count line and the lines of seven checks, `secrets` (where the scanner has no build), `shape` (the profile sets its codes `off`),
  * `hard-wrapped-paragraph`, `cited-concept-missing` and `markdown` (off until a config sets them), `style-avoid` and `style-sentence-length` (off until a style is selected); any other check's line still fails. What the profile says of itself (profile contract, task 6): `profile_source`, `codes`, a type's `origin`,
- * `scaffold`, `scaffold_error` and `shape`, a tag's `origin`, and in the text the `profile source:` and
+ * `scaffold`, `scaffold_error`, `pending` and `shape`, a tag's `origin`, and in the text the `profile source:` and
  * `profile description:` lines, the `codes:` block and each type's `scaffold:` and `shape:` lines. What is checked here and what
  * is not: the JSON key `security` and the text's `security:` block.
  */
@@ -115,7 +115,7 @@ const withoutCheckStatus = (isJson: boolean, stdout: string): unknown => {
 			.filter(([key]) => !["checks", "config_states", "profile_source", "codes", "security"].includes(key))
 			.map(([key, value]) =>
 				key === "types"
-					? [key, withoutKeys(value, ["origin", "scaffold", "scaffold_error", "shape"])]
+					? [key, withoutKeys(value, ["origin", "scaffold", "scaffold_error", "pending", "shape"])]
 					: key === "tags"
 						? [key, withoutKeys(value, ["origin"])]
 						: [key, value],

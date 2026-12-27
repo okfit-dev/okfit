@@ -370,6 +370,64 @@ const fileProblem = (file: string): typeof ScaffoldFileInvalid.Type.problem | un
 	return file.endsWith(".md") ? undefined : "not-markdown";
 };
 
+/** `template` with each placeholder replaced by its value, one with none by nothing. */
+const expandWith = (template: string, lookup: (name: string) => string | undefined): string =>
+	parseTemplate(template)
+		.map((segment) => ("text" in segment ? segment.text : (lookup(segment.placeholder) ?? "")))
+		.join("");
+
+/** The frontmatter of a concept `definition` makes, before it is written as YAML, with `generated` when there is one. */
+const frontmatterOf = (
+	definition: ScaffoldDefinition,
+	lookup: (name: string) => string | undefined,
+	generated: { readonly by: Actor; readonly at: string } | undefined,
+): Readonly<Record<string, unknown>> => {
+	/** A template that is only an option left unset has no value at all: its key (or list item) is left out. */
+	const isUnset = (template: string): boolean => {
+		const segments = parseTemplate(template);
+		const only = segments.length === 1 ? segments[0] : undefined;
+		return only !== undefined && "placeholder" in only && lookup(only.placeholder) === undefined;
+	};
+	// A null prototype: a key named `__proto__` is an ordinary key here, never the object's prototype.
+	const frontmatter: Record<string, unknown> = Object.create(null);
+	frontmatter.type = definition.type;
+	for (const [key, value] of Object.entries(definition.frontmatter)) {
+		if (SCAFFOLD_RESERVED_KEYS.includes(key)) continue;
+		if (typeof value === "string") {
+			if (!isUnset(value)) frontmatter[key] = expandWith(value, lookup);
+		} else if (Array.isArray(value)) {
+			const items = value.filter((item) => !isUnset(item)).map((item) => expandWith(item, lookup));
+			if (items.length > 0 || value.length === 0) frontmatter[key] = items;
+		} else {
+			frontmatter[key] = value;
+		}
+	}
+	if (generated !== undefined) frontmatter.generated = generated;
+	return frontmatter;
+};
+
+/** The keys the type requires that `frontmatter` lacks: the one rule behind `RenderedConcept.pending` and `Scaffold.pending`. */
+const lacking = (
+	definition: ScaffoldDefinition,
+	frontmatter: Readonly<Record<string, unknown>>,
+): ReadonlyArray<string> => definition.required.filter((key) => Concept.isAbsent(frontmatter[key]));
+
+/** What stands for a value or a time not yet known: that it is there is all `pendingOf` asks. */
+const GIVEN = "given";
+
+const pendingOf = (definition: ScaffoldDefinition, context: Pick<RenderContext, "actor">): ReadonlyArray<string> => {
+	// `render` fails without a title when a template uses `{slug}`, so a concept that is made has one.
+	const titled = placeholdersIn(definition).includes("slug");
+	const lookup = (name: string): string | undefined =>
+		name === "slug" ||
+		(name === "title" && titled) ||
+		(Object.hasOwn(definition.options, name) && definition.options[name]?.required === true)
+			? GIVEN
+			: undefined;
+	const generated = context.actor === undefined ? undefined : { by: context.actor, at: GIVEN };
+	return lacking(definition, frontmatterOf(definition, lookup, generated));
+};
+
 const renderConcept = (
 	definition: ScaffoldDefinition,
 	options: Readonly<Record<string, string>>,
@@ -437,48 +495,26 @@ const renderConcept = (
 	}
 
 	const lookup = (name: string): string | undefined => (name === "slug" ? slug : values[name]);
-	const expand = (template: string): string =>
-		parseTemplate(template)
-			.map((segment) => ("text" in segment ? segment.text : (lookup(segment.placeholder) ?? "")))
-			.join("");
-	/** A template that is only an option left unset has no value at all: its key (or list item) is left out. */
-	const isUnset = (template: string): boolean => {
-		const segments = parseTemplate(template);
-		const only = segments.length === 1 ? segments[0] : undefined;
-		return only !== undefined && "placeholder" in only && lookup(only.placeholder) === undefined;
-	};
 
-	const file = expand(definition.file);
+	const file = expandWith(definition.file, lookup);
 	const problem = fileProblem(file);
 	if (problem !== undefined) return Result.fail(new ScaffoldFileInvalid({ type, file, problem }));
 
-	// A null prototype: a key named `__proto__` is an ordinary key here, never the object's prototype.
-	const frontmatter: Record<string, unknown> = Object.create(null);
-	frontmatter.type = type;
-	for (const [key, value] of Object.entries(definition.frontmatter)) {
-		if (SCAFFOLD_RESERVED_KEYS.includes(key)) continue;
-		if (typeof value === "string") {
-			if (!isUnset(value)) frontmatter[key] = expand(value);
-		} else if (Array.isArray(value)) {
-			const items = value.filter((item) => !isUnset(item)).map(expand);
-			if (items.length > 0 || value.length === 0) frontmatter[key] = items;
-		} else {
-			frontmatter[key] = value;
-		}
-	}
-	if (context.actor !== undefined) {
-		frontmatter.generated = { by: context.actor, at: Schema.encodeSync(Timestamp)(context.now) };
-	}
+	const frontmatter = frontmatterOf(
+		definition,
+		lookup,
+		context.actor === undefined ? undefined : { by: context.actor, at: Schema.encodeSync(Timestamp)(context.now) },
+	);
 
 	const yaml = YamlFrontmatter.encodeResult(frontmatter);
 	if (Result.isFailure(yaml)) return Result.fail(new ScaffoldEncodeFailed({ type, error: yaml.failure }));
 
-	const body = expand(definition.body);
+	const body = expandWith(definition.body, lookup);
 	const closedBody = body === "" || body.endsWith("\n") ? body : `${body}\n`;
 	return Result.succeed({
 		file,
 		text: `---\n${yaml.success}---\n${closedBody === "" ? "" : `\n${closedBody}`}`,
-		pending: definition.required.filter((key) => Concept.isAbsent(frontmatter[key])),
+		pending: lacking(definition, frontmatter),
 	});
 };
 
@@ -498,6 +534,9 @@ const renderConcept = (
  *   not take, an option it does not take, a required option left out, a value refused (outside its enum, holding a
  *   control, bidi or invisible character), or a file name that cannot be written. `pending` lists the required keys
  *   the concept lacks. `generated.by` and `generated.at` are the context's actor and clock.
+ * - `pending(definition, { actor? })`: the `pending` a render gives for the required options alone, known without rendering:
+ *   the required keys the author adds by hand, or fills with an option the scaffold does not require. `actor` is the
+ *   render's, since `generated` is written only with one.
  * - `slug(title)`: the file-name slug of a title: lower case, punctuation dropped, spaces as hyphens, trimmed; `""` for
  *   none.
  *
@@ -518,5 +557,6 @@ export const Scaffold: {
 		options: Readonly<Record<string, string>>,
 		context: RenderContext,
 	) => Result.Result<RenderedConcept, ScaffoldError>;
+	readonly pending: (definition: ScaffoldDefinition, context: Pick<RenderContext, "actor">) => ReadonlyArray<string>;
 	readonly slug: (title: string) => string;
-} = { of: scaffoldOf, render: renderConcept, slug: slugOf };
+} = { of: scaffoldOf, render: renderConcept, pending: pendingOf, slug: slugOf };

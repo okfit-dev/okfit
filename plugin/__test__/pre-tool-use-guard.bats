@@ -394,6 +394,20 @@ assert_grant_denied() {
 	done
 }
 
+@test "allows a command that starts no program beside a path named okfit, and names the words of one it refuses" {
+	local command
+	for target in $TARGETS; do
+		for command in 'cp /w/okfit "$dest"' 'mkdir -p okfit "$x"' 'rm -r okfit "$x" && echo done' 'mv /w/okfit "$dest"'; do
+			_run "$target" "$(_bash_input "$target" "$command")"
+			assert_hook_exit 0
+			assert_hook_noop
+		done
+		_run "$target" "$(_bash_input "$target" 'cp /w/okfit "$dest"; "$dest" "$x"')"
+		assert_hook_exit 0
+		[[ "$output" == *'Matched in the command (its own text, quoted): `/w/okfit`, then `\"$dest\"`.'* ]]
+	done
+}
+
 @test "denies a command that assigns OKFIT_TRUSTED_ROOTS, and allows one that only reads it" {
 	local command
 	for target in $TARGETS; do

@@ -21,7 +21,8 @@ import { EngineFacts } from "./engineFacts.js";
 /** The reads of resources a lookup makes, from the disk the engine serves. */
 const resourceDiskOf = (disk: DiskFactsShape): ResourceDisk => ({ realPath: disk.realPath, lstat: disk.lstat });
 
-const referenceDiskOf = (disk: DiskFactsShape): ReferenceDisk => ({
+/** @internal */
+export const referenceDiskOf = (disk: DiskFactsShape): ReferenceDisk => ({
 	realOrAbsent: (target) => realOrAbsentOn(disk, target),
 	confinedReal: disk.confinedReal,
 	exists: disk.exists,

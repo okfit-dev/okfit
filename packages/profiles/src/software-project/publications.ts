@@ -1,4 +1,12 @@
-import type { AnyCheck, Diagnostic, DiagnosticSeverity, LoadedBundle, LoadedConcept, ProfileApi } from "@okfit/core";
+import type {
+	AnyCheck,
+	Diagnostic,
+	DiagnosticSeverity,
+	LoadedBundle,
+	LoadedConcept,
+	ProfileApi,
+	ReferencedConcepts,
+} from "@okfit/core";
 import { ConceptId } from "@okfit/core";
 import { Option } from "effect";
 import { Derivation } from "../Derivation.js";
@@ -17,12 +25,14 @@ const compare = (a: Diagnostic, b: Diagnostic): number =>
 type Severity = DiagnosticSeverity | "off";
 
 /**
- * Every finding of every Publication in `bundle`, sorted by file then code: the body of `software-project/publications`. A code at
- * `off` is not reported, and when drift is `off` no digest is computed.
+ * Every finding of every Publication in `bundle`, sorted by file then code: the body of `software-project/publications`. A source
+ * that is a concept of another bundle is judged by its digest in `referenced`. A code at `off` is not reported, and when
+ * drift is `off` no digest is computed.
  */
 const publicationFindings = (
 	api: ProfileApi,
 	bundle: LoadedBundle,
+	referenced: ReferencedConcepts,
 	driftSeverity: Severity,
 	orphanSeverity: Severity,
 ) =>
@@ -97,10 +107,12 @@ const publicationFindings = (
 					onNone: () => undefined,
 					onSome: (key) => bundle.concepts.get(key),
 				});
-				if (source === undefined) {
-					// A `<name>:<path>` source is the engine's `references` check to judge: it knows which names the bundle
-					// declares. Its text is another bundle's, which this check cannot read, so it is never drift here either.
-					if (!isNamedSource(entry.path) && orphanSeverity !== "off") {
+				const named = source === undefined && isNamedSource(entry.path) ? entry.path.trim() : undefined;
+				const elsewhere = named === undefined ? undefined : referenced.get(named);
+				if (source === undefined && elsewhere === undefined) {
+					// A `<name>:<path>` source that is no concept of a loaded bundle is the engine's `references` check to judge:
+					// it knows which names the bundle declares.
+					if (named === undefined && orphanSeverity !== "off") {
 						push(
 							concept,
 							ORPHAN,
@@ -112,12 +124,14 @@ const publicationFindings = (
 					continue;
 				}
 				if (driftSeverity === "off") continue;
+				// A source in another bundle goes by the text of the page alone: that bundle may be private.
+				const name = named ?? sourceId;
 				if (entry.body === undefined) {
-					stale.push(`${sourceId} (never stamped)`);
+					stale.push(`${name} (never stamped)`);
 					continue;
 				}
-				const current = yield* Derivation.bodyDigest(source.document.source);
-				if (current !== entry.body) stale.push(`${sourceId} (changed)`);
+				const current = source === undefined ? elsewhere?.body : yield* Derivation.bodyDigest(source.document.source);
+				if (current !== entry.body) stale.push(`${name} (changed)`);
 			}
 			if (stale.length > 0 && driftSeverity !== "off") {
 				push(
@@ -136,10 +150,11 @@ const publicationFindings = (
  * `software-project/publications`: `publication-orphan` when an `x-okfit-surface` or `x-okfit-renders[].path` does not
  * resolve to a bundle concept (or `renders` is malformed), and `publication-drift` when a rendered source's body digest
  * no longer matches the stamped `x-okfit-renders[].body`. A source written as a named reference (`<name>:<path>`) that is
- * no concept of the bundle is left to the engine's `references` check. Memoized over the assembled bundle, which holds
- * every source of its own a page renders, so it reads nothing on disk and needs only `Digest`; it reruns when any
- * document moves. The runner gives each finding its configured severity and drops an `off` one, and tells the check which
- * of its codes are `off`, so a bundle with drift `off` hashes no source.
+ * no concept of the bundle drifts by the digest `Facts.ReferencedConcepts` gives for it; one that is not there is left to
+ * the engine's `references` check. Memoized over the assembled bundle, which holds every source of its own a page renders,
+ * and that fact, so it reads nothing on disk and needs only `Digest`; it reruns when any document moves or a referenced
+ * concept's body does. The runner gives each finding its configured severity and drops an `off` one, and tells the check which
+ * of its codes are `off`, so with drift `off` it hashes no source.
  */
 export const publicationsCheck = (api: ProfileApi): AnyCheck =>
 	api.Check.make({
@@ -149,11 +164,12 @@ export const publicationsCheck = (api: ProfileApi): AnyCheck =>
 		scope: "bundle",
 		status: "implemented",
 		kind: "memoized",
-		reads: { bundle: api.Facts.Bundle },
-		run: ({ values: { bundle }, off }) =>
+		reads: { bundle: api.Facts.Bundle, referenced: api.Facts.ReferencedConcepts },
+		run: ({ values: { bundle, referenced }, off }) =>
 			publicationFindings(
 				api,
 				bundle,
+				referenced,
 				off?.has(DRIFT) === true ? "off" : "warning",
 				off?.has(ORPHAN) === true ? "off" : "error",
 			),

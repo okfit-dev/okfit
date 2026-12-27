@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-25T04:31:07Z
+  at: 2026-12-27T01:34:28Z
 x-okfit-integrity:
   generated:
-    body: e909a98d3f7ed50b
+    body: a85ed14aedf2389a
 ---
 
 # Core
@@ -300,7 +300,9 @@ it is shaped so is [the Decision](../decisions/profile-contract.md). `LintConfig
 sub-table or key that sets nothing under the bundle's profile. A manifest may carry `[overrides]` and `[markdown.rules]`, the same
 schemas as the config's. `Scaffold.ts` renders a type's scaffold purely (`Scaffold.of`,
 `Scaffold.render`, `Scaffold.slug`): `{ file, text, pending }` or a typed error, with time and actor as arguments, and
-refuses control, bidi and other invisible characters in a value, a body or a file path. `Facts.TypeRules`, `Tags`
+refuses control, bidi and other invisible characters in a value, a body or a file path.
+`Scaffold.pending` answers the `pending` of a render given the required options alone, by the same rule and with nothing rendered; `okfit context` lists it for each type.
+`Facts.TypeRules`, `Tags`
 and `Scaffolds` are the narrow config projections a check reads.
 
 ## Document shapes
@@ -396,7 +398,7 @@ and the engine reruns it by what it read](../decisions/engine-check-contract.md)
   part of the config (the type rules, the actor lists, the config file's own
   keys, the non-concept list), so another key's change does not rerun a check. A
   document-scope check may read a fact of any scope. A profile gets `ProfileFacts`,
-  a frozen list of fourteen, and not `Facts`: a new fact is left out of it on purpose
+  a frozen list of fifteen, and not `Facts`: a new fact is left out of it on purpose
   ([The profile contract](../interfaces/profile-contract.md#the-code-module)).
 - **Outside state is a service.** `OutsideFacts.ts` declares `GitFacts` and
   `DiskFacts` (and their shapes, `EngineFactServices`, `OutsideState`) that the

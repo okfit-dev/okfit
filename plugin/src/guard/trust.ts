@@ -3,6 +3,7 @@ import { ShellCommand, ShellSyntax } from "@effected/shell";
 import { Option } from "effect";
 import type { Deadline } from "./deadline.js";
 import { noDeadline } from "./deadline.js";
+import { startsNoNamedProgram } from "./inert.js";
 
 /**
  * What the profile-code grant guard refuses: an agent granting profile code, which only the user may do.
@@ -13,6 +14,12 @@ import { noDeadline } from "./deadline.js";
  * - `too-long`: an assignment with a word too long to read, which the guard refuses instead of skipping.
  */
 export type TrustFinding = "trust" | "trusted-roots" | "too-long";
+
+/** A finding with the words of the command that made it, as written there (none for `too-long`). They are untrusted text. */
+export interface TrustMatch {
+	readonly finding: TrustFinding;
+	readonly words: ReadonlyArray<string>;
+}
 
 /**
  * The longest word of an assigning segment (`export`, `declare`, `env`, …) the guard judges. A longer one is refused: no
@@ -31,11 +38,42 @@ const TOO_LONG_REASON = [
 	"Split it into smaller commands, or give the user the command in a bash code block (one complete command per line) and let them run it in their own terminal.",
 ].join("\n");
 
+/** The most characters of one matched word a refusal shows. */
+const MAX_SHOWN_WORD = 40;
+
+/**
+ * The part of a matched word that can be shown. One shaped like an assignment or an address may hold a secret (`https://u:pw@h/$x`,
+ * `TOKEN=…$x`), so only the variable in it is, or the last part of its path.
+ */
+const publicPart = (word: string): string => {
+	if (!/[=:]/.test(word)) return word;
+	if (!/[$`]/.test(word)) return baseName(word).replace(/["']/g, "");
+	const name = /(?<!\\)\$\{?([A-Za-z_][A-Za-z0-9_]*)/.exec(word)?.[1];
+	return name === undefined ? "$..." : `$${name}`;
+};
+
+/**
+ * A matched word as a refusal shows it: printable ASCII with no backtick, everything else a `?`, and cut short. It is the command's
+ * own text, so it must not be able to look like the end of the quotation or a line of the refusal.
+ */
+const shown = (word: string): string => {
+	const text = publicPart(word);
+	return `\`${text.slice(0, MAX_SHOWN_WORD).replace(/[^ -_a-~]/g, "?")}${text.length > MAX_SHOWN_WORD ? "..." : ""}\``;
+};
+
 /**
  * The refusal text for a finding: three lines joined by a newline, no trailing newline. It says the user grants profile
- * code and tells the agent to hand over the command in a bash code block.
+ * code and tells the agent to hand over the command in a bash code block. A fourth line quotes the words that matched, when they are given.
  */
-export const trustDenyReason = (finding: TrustFinding): string =>
+export const trustDenyReason = (finding: TrustFinding, words: ReadonlyArray<string> = []): string =>
+	[
+		sentences(finding),
+		...(words.length > 0
+			? [`Matched in the command (its own text, quoted): ${words.map(shown).join(", then ")}.`]
+			: []),
+	].join("\n");
+
+const sentences = (finding: TrustFinding): string =>
 	finding === "too-long"
 		? TOO_LONG_REASON
 		: finding === "trust"
@@ -438,26 +476,32 @@ const COMPUTED_NAME = /^["']?[^=\s$`]*[$`][^=\s]*=/;
 /** Whether a text assigns the variable, as written or after quote removal (a rc file the shell later reads removes quotes too). */
 const assignsRoots = (text: string): boolean => ROOTS_TEXT.test(text) || ROOTS_TEXT.test(unquote(text));
 
-/** Whether the words hold an `okfit` word with a `trust` word after it that no read-only option follows. One backward pass. */
-const okfitThenTrust = (words: ReadonlyArray<string>): boolean => {
+const trustMatch = (...words: ReadonlyArray<string>): TrustMatch => ({ finding: "trust", words });
+
+const rootsMatch = (word: string = VARIABLE): TrustMatch => ({ finding: "trusted-roots", words: [word] });
+
+/** The first `okfit` word with a `trust` word after it that no read-only option follows, as a match. One backward pass. */
+const okfitThenTrust = (words: ReadonlyArray<string>): TrustMatch | undefined => {
 	const last = words.lastIndexOf("trust");
-	if (last < 0) return false;
+	if (last < 0) return undefined;
 	const readOnlyAt = readOnlyFrom(words);
 	for (let i = 0; i < last; i++) {
-		if (namesOkfit(words[i] as string) && !readOnlyAt(i + 1)) return true;
+		const word = words[i] as string;
+		if (namesOkfit(word) && !readOnlyAt(i + 1)) return trustMatch(word, "trust");
 	}
-	return false;
+	return undefined;
 };
 
 /**
  * A command text read loosely, for what the parser cannot give words for (an unreadable command, a script piped to a
  * shell): an `okfit` word followed by a `trust` word in one statement, or an assignment.
  */
-const looseFinding = (text: string): TrustFinding | undefined => {
-	if (ROOTS_TEXT.test(text)) return "trusted-roots";
+const looseFinding = (text: string): TrustMatch | undefined => {
+	if (ROOTS_TEXT.test(text)) return rootsMatch();
 	for (const statement of text.split(/[;&|\n]+/)) {
 		const words = statement.split(/[\s"'`()<>{}\\]+/).filter((word) => word !== "");
-		if (okfitThenTrust(words)) return "trust";
+		const found = okfitThenTrust(words);
+		if (found !== undefined) return found;
 	}
 	return undefined;
 };
@@ -471,9 +515,9 @@ const CODE_SEPARATORS = /[\s"'`()<>{}[\],;:&|\\]+/;
  * Code is never judged as a statement list, so an `okfit` and a `trust` in separate calls count. A `print("okfit trust")` is read
  * the same way, and is a false deny the contract names.
  */
-const codeFinding = (code: string): TrustFinding | undefined => {
-	if (ROOTS_TEXT.test(code) || ROOTS_CODE.test(code) || ROOTS_CODE.test(unquote(code))) return "trusted-roots";
-	return okfitThenTrust(code.split(CODE_SEPARATORS).filter((word) => word !== "")) ? "trust" : undefined;
+const codeFinding = (code: string): TrustMatch | undefined => {
+	if (ROOTS_TEXT.test(code) || ROOTS_CODE.test(code) || ROOTS_CODE.test(unquote(code))) return rootsMatch();
+	return okfitThenTrust(code.split(CODE_SEPARATORS).filter((word) => word !== ""));
 };
 
 /** Words as one command line, each quoted; a word that is not known becomes one the parser cannot read either. */
@@ -555,12 +599,32 @@ const gitConfigCommands = (words: ReadonlyArray<string | undefined>): ReadonlyAr
 /** Commands that write what they are fed (a here-string, a heredoc) to the file they are given. */
 const FILE_WRITERS: ReadonlySet<string> = new Set(["tee", "dd", "sponge"]);
 
+/**
+ * The indexes of the word of `named` taken for the CLI and of the word of `words` after it taken for `trust` (one that says so, or
+ * one that cannot be read); `undefined` when there is none.
+ */
+const trustAt = (
+	named: ReadonlyArray<string | undefined>,
+	words: ReadonlyArray<string | undefined>,
+): ReadonlyArray<number> | undefined => {
+	const trustFrom = runsTrustFrom(words);
+	const cli = named.findIndex(
+		(word, i) => word !== undefined && (namesOkfit(word) || underOkfitPackage(word)) && trustFrom(i + 1),
+	);
+	if (cli < 0) return undefined;
+	const trust = words.findIndex(
+		(word, i) => i > cli && words[i - 1] !== "--audience" && (word === undefined || word === "trust"),
+	);
+	return trust < 0 ? [cli] : [cli, trust];
+};
+
 /** What one segment's words are doing, with the words as the shell would pass them. */
 const segmentFinding = (
 	segment: ShellSegment,
-	nested: (text: string) => TrustFinding | undefined,
+	nested: (text: string) => TrustMatch | undefined,
 	source: string,
-): TrustFinding | undefined => {
+	inert: () => boolean,
+): TrustMatch | undefined => {
 	const command = ShellCommand.fromSegment(segment);
 	const name = Option.getOrUndefined(command.name);
 	const base = name === undefined ? undefined : baseName(name);
@@ -573,16 +637,16 @@ const segmentFinding = (
 	const printer = base !== undefined && (PRINTERS.has(base) || (ghGit < 0 && ghRequest));
 
 	// An assignment prefix (`OKFIT_TRUSTED_ROOTS=* okfit validate`, or on its own).
-	if (segment.assignments.some((assignment) => assignment.name === VARIABLE)) return "trusted-roots";
+	if (segment.assignments.some((assignment) => assignment.name === VARIABLE)) return rootsMatch();
 
 	if (!reader) {
 		const assigning = command.wrappers.includes("env") || (base !== undefined && ASSIGNERS.has(base));
 		for (const word of segment.words) {
 			const text = word.joined;
-			if (ROOTS_WORD.test(text) || ROOTS_WORD.test(unquote(text))) return "trusted-roots";
+			if (ROOTS_WORD.test(text) || ROOTS_WORD.test(unquote(text))) return rootsMatch();
 			if (!assigning) continue;
-			if (text.length > MAX_ASSIGNING_WORD) return "too-long";
-			if (COMPUTED_NAME.test(text)) return "trusted-roots";
+			if (text.length > MAX_ASSIGNING_WORD) return { finding: "too-long", words: [] };
+			if (COMPUTED_NAME.test(text)) return rootsMatch(text);
 		}
 	}
 
@@ -592,14 +656,14 @@ const segmentFinding = (
 		segment.redirections.some((redirection) => redirection.writes) ||
 		(base !== undefined && FILE_WRITERS.has(base))
 	) {
-		for (const heredoc of segment.heredocs) if (assignsRoots(heredoc.joined)) return "trusted-roots";
+		for (const heredoc of segment.heredocs) if (assignsRoots(heredoc.joined)) return rootsMatch();
 		for (const redirection of segment.redirections) {
 			if (
 				redirection.mode === "hereString" &&
 				redirection.target.kind === "word" &&
 				assignsRoots(redirection.target.joined)
 			) {
-				return "trusted-roots";
+				return rootsMatch();
 			}
 		}
 	}
@@ -654,18 +718,20 @@ const segmentFinding = (
 	}
 
 	// A command that cannot be named, with a `trust` word: `$X trust`.
-	if (name === undefined && command.args.length > 0 && words.includes("trust") && !readOnly(words)) return "trust";
+	if (name === undefined && command.args.length > 0 && words.includes("trust") && !readOnly(words))
+		return trustMatch(segment.words[0]?.joined ?? "", "trust");
 
-	const trustFrom = runsTrustFrom(words);
 	const named =
 		base === "git"
 			? withoutGitDirectories(words)
 			: ghRequest && ghGit >= 0
 				? words.map((word, i) => (i > 0 && i <= ghGit ? "" : word))
 				: words;
-	for (let i = 0; i < named.length; i++) {
-		const word = named[i];
-		if (word !== undefined && (namesOkfit(word) || underOkfitPackage(word)) && trustFrom(i + 1)) return "trust";
+	const at = trustAt(named, words);
+	// In a segment that starts nothing a word that cannot be read is no `trust`; one that is written out still counts.
+	const known = (word: string | undefined): string => word ?? "";
+	if (at !== undefined && !(inert() && trustAt(named, words.map(known)) === undefined)) {
+		return trustMatch(...at.map((i) => (i === 0 ? (name ?? "") : (command.args[i - 1]?.joined ?? ""))));
 	}
 
 	// A runner given a word it cannot read may be running `okfit`: any `trust` word then counts.
@@ -676,7 +742,7 @@ const segmentFinding = (
 		words.includes("trust") &&
 		!readOnly(words)
 	) {
-		return "trust";
+		return trustMatch(name ?? "", "trust");
 	}
 
 	if (base !== undefined && INTERPRETERS.has(base)) {
@@ -692,13 +758,15 @@ const segmentFinding = (
 	return undefined;
 };
 
-const scriptFinding = (
-	script: ShellScript,
-	source: string,
-	depth: number,
-	check: Deadline,
-): TrustFinding | undefined => {
+const scriptFinding = (script: ShellScript, source: string, depth: number, check: Deadline): TrustMatch | undefined => {
 	const walk = script.allCommands();
+	// Read at most once, and only for a segment that would be refused. A nested command string is read strictly: the text around it
+	// can hand it functions and variables.
+	let isInert: boolean | undefined;
+	const inert = (): boolean => {
+		isInert ??= depth === 0 && startsNoNamedProgram(source, walk);
+		return isInert;
+	};
 	let unreadable = walk.truncated;
 	for (const { script: each } of walk.scripts) {
 		if (each.diagnostics.length > 0) unreadable = true;
@@ -708,6 +776,7 @@ const scriptFinding = (
 				segment,
 				(text) => (depth >= MAX_NESTING ? looseFinding(text) : textFinding(text, depth + 1, check)),
 				source,
+				inert,
 			);
 			if (found !== undefined) return found;
 		}
@@ -715,7 +784,7 @@ const scriptFinding = (
 	return unreadable ? looseFinding(source) : undefined;
 };
 
-const textFinding = (text: string, depth: number, check: Deadline): TrustFinding | undefined =>
+const textFinding = (text: string, depth: number, check: Deadline): TrustMatch | undefined =>
 	scriptFinding(ShellSyntax.parse(text), text, depth, check);
 
 /**
@@ -729,4 +798,8 @@ const textFinding = (text: string, depth: number, check: Deadline): TrustFinding
  * interpreter's own code are not read at all. Throws only what `check` throws.
  */
 export const trustFinding = (command: string, check: Deadline = noDeadline): TrustFinding | undefined =>
+	findTrust(command, check)?.finding;
+
+/** {@link trustFinding} with the words that matched, for the refusal. */
+export const findTrust = (command: string, check: Deadline = noDeadline): TrustMatch | undefined =>
 	textFinding(command, 0, check);

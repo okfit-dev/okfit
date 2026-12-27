@@ -514,6 +514,51 @@ describe("a required key whose value is a list or a structure", () => {
 		const filled = rendered(Scaffold.render(definition, { title: "T", area: "core" }, { now }));
 		assert.deepStrictEqual(filled.pending, ["description"]);
 	});
+
+	describe("Scaffold.pending, the same list with no concept made", () => {
+		/** What `render` leaves pending when it is given the required options (and a title for the file name) alone. */
+		const renderedPending = (definition: ReturnType<typeof definitionOf>, withActor: boolean) => {
+			const options = Object.fromEntries(
+				Object.entries(definition.options)
+					.filter(([name, option]) => option.required === true || name === "title")
+					.map(([name, option]) => [name, Object.keys(option.values ?? {})[0] ?? "x"]),
+			);
+			return rendered(Scaffold.render(definition, options, withActor ? { now, actor } : { now })).pending;
+		};
+
+		it("answers what render does for a list field, a structured key, a complete type and an optional option", () => {
+			const note: OkfitConfig = {
+				concepts: { required: ["title", "generated"], tags: { required: [] } },
+				types: {
+					Note: {
+						required: ["x-area", "x-literal", "x-empty", "tags"],
+						scaffold: {
+							options: { title: { description: "t" }, area: { description: "a" } },
+							frontmatter: { title: "{title}", "x-area": "{area}", "x-literal": "v", "x-empty": [], tags: ["{area}"] },
+							file: "{slug}.md",
+							body: "# {title}\n",
+						},
+					},
+				},
+				extensions: {},
+			};
+			const cases: ReadonlyArray<readonly [string, OkfitConfig, ReadonlyArray<string>]> = [
+				["Publication", publication, ["x-okfit-renders"]],
+				["Reference", softwareProject, ["sources"]],
+				["Module", softwareProject, []],
+				["Decision", softwareProject, []],
+				["Note", note, ["x-area", "x-empty", "tags"]],
+			];
+			for (const [type, config, expected] of cases) {
+				const definition = definitionOf(type, config);
+				assert.deepStrictEqual(Scaffold.pending(definition, { actor }), expected, type);
+				assert.deepStrictEqual(Scaffold.pending(definition, { actor }), renderedPending(definition, true), type);
+				assert.deepStrictEqual(Scaffold.pending(definition, {}), renderedPending(definition, false), type);
+			}
+			// `generated` is written only for a config that names an agent.
+			assert.include(Scaffold.pending(definitionOf("Note", note), {}), "generated");
+		});
+	});
 });
 
 describe("a declared piece over derived pieces", () => {

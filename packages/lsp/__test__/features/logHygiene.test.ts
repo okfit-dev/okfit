@@ -10,6 +10,7 @@ import { makeRecordingTransport } from "../utils/fakeTransport.js";
 import { HOSTILE, captureLogs, isPlainLine } from "../utils/logs.js";
 import { testPlatform } from "../utils/platform.js";
 import { entryAt, setOf } from "../utils/sets.js";
+import { windowAnswering } from "../utils/setWindow.js";
 
 /** Another repository's text reaches a log line only as one plain, capped line. */
 const CAP = 2000;
@@ -23,8 +24,12 @@ describe("log lines that carry a mounted repository's text", () => {
 				maxWait: "10 seconds",
 				onRevalidate: () => Effect.void,
 				onDispose: () => Effect.void,
-				resolveSet: () =>
-					Effect.succeed({ _tag: "Failed", message: HOSTILE, configPath: Option.none(), range: Option.none() }),
+				makeWindow: windowAnswering(() => ({
+					_tag: "Failed",
+					message: HOSTILE,
+					configPath: Option.none(),
+					range: Option.none(),
+				})),
 			});
 			yield* registry.setFolders(["/p"]);
 			yield* registry.sessionFor("/p/x.md", { resolve: true });

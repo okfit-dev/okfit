@@ -139,6 +139,32 @@ export interface BundleLayout {
 }
 
 /**
+ * A concept of another bundle that a named reference of the bundle resolves to, as {@link Facts.ReferencedConcepts} holds
+ * it: which concept it is, and a digest of its body. It holds no text, no frontmatter and no path on disk of that bundle.
+ *
+ * @public
+ */
+export interface ReferencedConcept {
+	/** The name of the bundle that holds the concept, as the consumer's config names it. */
+	readonly bundle: string;
+	/** The concept's id in that bundle. */
+	readonly id: string;
+	/**
+	 * The digest of the concept's body: the first 16 lowercase hexadecimal characters of its SHA-256, the frontmatter left
+	 * out, so a change of the frontmatter alone leaves it.
+	 */
+	readonly body: string;
+}
+
+/**
+ * What {@link Facts.ReferencedConcepts} holds: each {@link ReferencedConcept} by the reference as written, without the
+ * space around it (`kit:modules/core.md`). Two spellings of one concept are two entries.
+ *
+ * @public
+ */
+export type ReferencedConcepts = ReadonlyMap<string, ReferencedConcept>;
+
+/**
  * One Markdown file as {@link Facts.Markdown} holds it, whatever the file is to the bundle: its text and the parse of
  * that text.
  *
@@ -258,6 +284,14 @@ export const Facts = {
 	 * file's parse gives are the document's (`Facts.Document`).
 	 */
 	Walk: key<ReadonlyArray<Diagnostic>>("Walk", "bundle"),
+	/**
+	 * The named references (`<name>:<path>`) in the bundle's path fields and body links that resolve to a concept of a
+	 * loaded bundle: the one way a check reads another bundle. A reference that is not declared, not mounted or missing, that
+	 * could not be read, or that is a plain file is left out, and the map is empty for a bundle that declares no reference.
+	 * Two values are equal when they hold the same keys with the same bundle, id and digest, so an edit elsewhere in the
+	 * other bundle reruns no reader. On an `edit` event the other bundles are as the last load left them.
+	 */
+	ReferencedConcepts: key<ReferencedConcepts>("ReferencedConcepts", "bundle"),
 } as const;
 
 /**
@@ -282,4 +316,5 @@ export const ProfileFacts = Object.freeze({
 	Layout: Facts.Layout,
 	DeclaredVersion: Facts.DeclaredVersion,
 	Walk: Facts.Walk,
+	ReferencedConcepts: Facts.ReferencedConcepts,
 });
