@@ -16,7 +16,7 @@ import { Effect, Option } from "effect";
 import { URI_OPTIONS } from "../convert/platform.js";
 import type { LspTransportShape } from "../protocol/LspTransport.js";
 import type { SessionRegistryShape } from "../session/registry.js";
-import type { Seen } from "../session/serving.js";
+import type { Declared, Seen } from "../session/serving.js";
 import { seenIn, servingOf } from "../session/serving.js";
 import { readOnlyReasonOf } from "./refusals.js";
 
@@ -73,25 +73,26 @@ interface Listed {
 /**
  * The one row of a root the folders of `listed` declare, whatever their order in it: the deciding folder's, chosen as a
  * session's is, among those that hold the bundle when any does. It is the project's own only when no folder mounts it.
+ * `declared` is what the registry has of the root, which counts the folders that have no rows because they do not load.
  */
-const declaredBundle = (listed: readonly [Listed, ...ReadonlyArray<Listed>]): DeclaredBundle => {
+const declaredBundle = (listed: readonly [Listed, ...ReadonlyArray<Listed>], declared: Declared): DeclaredBundle => {
 	const [first, ...rest] = listed.filter(({ row }) => row.state === "present");
 	const answering: readonly [Listed, ...ReadonlyArray<Listed>] = first === undefined ? listed : [first, ...rest];
 	const [one, ...others] = answering;
-	const { decides, access, readOnlyEntry } = servingOf([one.seen, ...others.map(({ seen }) => seen)]);
+	const { decides, access, limit } = servingOf([one.seen, ...others.map(({ seen }) => seen)], declared);
 	const { row } = answering.find(({ seen }) => seen === decides) ?? one;
 	return {
 		root: decides.entry.root,
 		rootUri: LspUri.fromPath(decides.entry.root, URI_OPTIONS),
 		name: untrustedLine(row.name),
 		path: UntrustedText.verbatim(row.path),
-		own: listed.every(({ seen }) => seen.own),
+		own: !declared.mounted && listed.every(({ seen }) => seen.own),
 		access,
 		state: row.state,
 		purpose: row.purpose === null ? null : untrustedLine(row.purpose),
 		description: row.description === null ? null : untrustedLine(row.description),
 		concepts: row.concepts,
-		readOnlyReason: readOnlyEntry === undefined ? undefined : readOnlyReasonOf(readOnlyEntry),
+		readOnlyReason: limit === undefined ? undefined : readOnlyReasonOf(limit),
 		mount: answering.map(({ set, seen }) => mountOf(set, seen.entry)).find((checkout) => checkout !== undefined),
 		secrets: answering.find(({ secrets }) => secrets !== undefined)?.secrets,
 	};
@@ -100,7 +101,7 @@ const declaredBundle = (listed: readonly [Listed, ...ReadonlyArray<Listed>]): De
 /**
  * Wires `okfit/bundles` onto `transport`: every workspace folder's set is resolved afresh and answered in declaration
  * order, folder by folder. A root several folders declare is one row, the deciding folder's (`session/serving.ts`), with the
- * narrowest access any of them gives it and the reason of the one that does. A concept count comes from the bundle a session already holds, else from disk; nothing is warmed up. A
+ * narrowest access any of them gives it and the reason of the one that does, a folder that stopped loading included. A concept count comes from the bundle a session already holds, else from disk; nothing is warmed up. A
  * folder whose set does not resolve has no rows: its failure is a diagnostic on its config file.
  *
  * @internal
@@ -137,7 +138,11 @@ export const registerBundles = (
 						else declared.push(listing);
 					}
 				}
-				return { bundles: [...roots.values()].map(declaredBundle) };
+				return {
+					bundles: yield* Effect.forEach(roots, ([root, listed]) =>
+						Effect.map(registry.declared(root), (declared) => declaredBundle(listed, declared)),
+					),
+				};
 			}).pipe(Effect.provideContext(services)),
 		);
 	});

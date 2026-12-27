@@ -147,8 +147,10 @@ src/
                        first in workspace order that holds the profile's code
                        (`entry.held`), else the first whose own bundle it is,
                        else the first (the engine's `decidingView`). `access` is the narrowest of all, `own` is all of
-                       them, `readOnlyEntry` is the entry a refusal's reason is
-                       from. Shared by the handles and the `okfit/bundles` rows.
+                       them, `limit` is the entry a refusal's reason is
+                       from, and the folder it is of when that one's config stopped loading. `declaredOf` (registryState.ts)
+                       is what every folder's last loaded set declares of the root, an invalid mount and one whose own config cannot be read (`ceiling: "unread"`) included: it
+                       narrows `access` and `own`, and does nothing else. `fileLimitOf` is the same for one file, by the roots that hold it. Shared by the handles and the `okfit/bundles` rows.
                        Only a change of what the deciding folder sees, or of the
                        access, installs a handle that is announced
                        (`__test__/features/sharedRoot.test.ts`)
@@ -285,9 +287,10 @@ src/
                        window's rejections of config files under (or named by) the folder's
                        set, grouped by the file each is published on (the config file when
                        none is named)
-    refusals.ts     -- writeRefusal, fileRefusal, heldReason, readOnlyReason (@internal; the two file ones also hold a file of a read-only bundle inside a writable one): the typed `LspError`
+    refusals.ts     -- writeRefusal, fileRefusal, heldReason, readOnlyReason (@internal; the two file ones also hold a file of a read-only bundle inside or around a writable one, of any folder (`registry.fileLimit`) or by its own config): the typed `LspError`
                        (code -32803, data `{ _tag, bundle?, bundles }`) a command answers for a file
-                       in no bundle, in an invalid or not-mounted bundle, or in a read-only one
+                       in no bundle, in an invalid or not-mounted bundle, or in a read-only one. A command asks before it
+                       starts and again in `sendEdit` (commands.ts), the one place that sends an edit
     crossBundle.ts  -- following a named reference into another bundle for hover and definition
     locate.ts       -- position and identity helpers navigation.ts,
                        hover.ts and symbols.ts share (all @internal, not in
@@ -591,7 +594,7 @@ implementations. `INITIALIZE_RESULT.capabilities.experimental` advertises
   folder's set (`registry.refreshFolder`, nothing warmed up) and answers the
   engine's `bundleRows` over it, a not-mounted or invalid bundle included: a row,
   never an error. Rows are in declaration order, one per root across folders with
-  the narrowest access. The count comes from the bundle a session holds, else from
+  the narrowest access (`registry.declared` adds what a folder that stopped loading, or an invalid mount, declares). The count comes from the bundle a session holds, else from
   disk. Texts are cleaned here (`untrustedLine`, the path `verbatim`), and
   `readOnlyReason` and `mount` (a missing checkout okfit manages) are added. A
   folder whose set does not resolve has no rows.

@@ -15,6 +15,7 @@ import type { Duration, Effect, FileSystem, Option, Path } from "effect";
 import { Context } from "effect";
 import type { Digest } from "effect/crypto";
 import type { Scheduler } from "./scheduler.js";
+import type { Declared, ReadOnlyLimit } from "./serving.js";
 import type { RootSession, makeWindowEngine } from "./window.js";
 
 /**
@@ -41,17 +42,21 @@ export interface SessionHandle {
 	/** The bundle's name in its set (`entry.name`). */
 	readonly name: string;
 	/**
-	 * Whether the bundle is the project's own (`set.own`) for every live workspace folder that serves it. One that is another
-	 * folder's mount is another repository's text, so `false` wins, as `read` does for the access.
+	 * Whether the bundle is the project's own (`set.own`) for every live workspace folder that declares it. One that is another
+	 * folder's mount is another repository's text, so `false` wins, as `read` does for the access, and as long.
 	 */
 	readonly own: boolean;
-	/** The narrowest access any live workspace folder resolved for this root: `read` wins over `read-write`. */
+	/**
+	 * The narrowest access any live workspace folder declares for this root, whatever the bundle's state there: `read` wins
+	 * over `read-write`. A folder whose config stopped loading keeps the `read` of its last one that did, and an answer counts
+	 * from the step that records it.
+	 */
 	readonly access: "read" | "read-write";
 	/**
-	 * The entry that makes the bundle read-only, whose own name and checkouts a refusal gives; it can be another folder's
-	 * than `entry`. `undefined` while the access is `read-write`.
+	 * What makes the bundle read-only, whose own name and checkouts a refusal gives; it can be another folder's than `entry`.
+	 * `undefined` while the access is `read-write`.
 	 */
-	readonly readOnlyEntry: BundleEntry | undefined;
+	readonly limit: ReadOnlyLimit | undefined;
 	/** {@link SessionHandle.folder}'s entry, which the handle was installed from. */
 	readonly entry: BundleEntry;
 	/** The window engine's view of the root: its buffers and what its last validation left. */
@@ -212,6 +217,13 @@ export interface SessionRegistryShape {
 	 * is gone from disk, or one it holds as not mounted is there, and a changed path is at, under or above it.
 	 */
 	readonly moved: (paths: ReadonlyArray<string>) => Effect.Effect<ReadonlyArray<string>>;
+	/** What the folders declare of the bundle at `root`, whether or not they serve it or it has a session. */
+	readonly declared: (root: string) => Effect.Effect<Declared>;
+	/**
+	 * What has the file at one of `spellings` (as it is named, and by real path) read-only: a bundle that holds it in any
+	 * folder's last config that loaded, also when the file was looked up through another bundle inside or around that one.
+	 */
+	readonly fileLimit: (spellings: ReadonlyArray<string>) => Effect.Effect<ReadOnlyLimit | undefined>;
 	/**
 	 * Resolves the sets of `folders`, in one event, and installs a session for every present bundle that has none; answers
 	 * every live session of the sets.

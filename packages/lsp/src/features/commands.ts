@@ -56,7 +56,7 @@ import type {
 	WorkspaceEdit,
 } from "../protocol/types.js";
 import type { OpenDocuments } from "../session/documents.js";
-import type { SessionHandle, SessionRegistryShape } from "../session/registry.js";
+import type { SessionHandle, SessionLookup, SessionRegistryShape } from "../session/registry.js";
 import type { EditFailure, EditTarget } from "./edits.js";
 import {
 	derivedStatusOf,
@@ -70,7 +70,7 @@ import {
 	versionedEdit,
 } from "./edits.js";
 import { MIGRATE_BUNDLE_TITLE, MIGRATION_TITLES } from "./names.js";
-import { fileRefusal } from "./refusals.js";
+import { fileRefusal, heldRefusal, readOnlyReasonOf, spellingsOf, writeRefusal } from "./refusals.js";
 
 /** `[uri, status]` for `okfit.lsp.setStatus`. */
 const SetStatusArgs = Schema.Tuple([Schema.String, Status]);
@@ -105,37 +105,76 @@ const toLspError = (failure: EditFailure): LspError =>
 const notAConcept: LspError = toLspError({ _tag: "NotAConcept" });
 
 /**
+ * Sends `params` to the client as `workspace/applyEdit` and answers its result verbatim, unless one of `files` cannot be
+ * written any more: a command waits (for a revalidate, a plan, git) after its first look at the access, and a config read
+ * meanwhile can narrow it. The one way a command sends an edit.
+ */
+const sendEdit = (
+	registry: SessionRegistryShape,
+	transport: LspTransportShape,
+	lookup: SessionLookup,
+	files: ReadonlyArray<string>,
+	params: ApplyWorkspaceEditParams,
+): Effect.Effect<ApplyWorkspaceEditResult, LspError, FileSystem.FileSystem | Path.Path> =>
+	Effect.gen(function* () {
+		const spellings = (yield* Effect.forEach(files, spellingsOf)).flat();
+		for (const file of files) {
+			const refusal = yield* fileRefusal(registry, lookup, file);
+			if (refusal !== null) return yield* Effect.fail(refusal);
+		}
+		// That look reads the disk, so it waits too: the last word is the access on record now.
+		const refusal = writeRefusal(lookup);
+		if (refusal !== null) return yield* Effect.fail(refusal);
+		const limit = yield* registry.fileLimit(spellings);
+		if (limit !== undefined) return yield* Effect.fail(heldRefusal(lookup, readOnlyReasonOf(limit)));
+		return yield* transport.sendRequest<ApplyWorkspaceEditParams, ApplyWorkspaceEditResult>(
+			"workspace/applyEdit",
+			params,
+		);
+	});
+
+/**
  * Send `edits` to the client as a single-file, versioned `workspace/applyEdit`
  * under `label`, and answer its result verbatim -- the round trip
  * `okfit.lsp.setStatus` and `okfit.lsp.markVerified` both make, differing
  * only in which edits they compute and what they label the edit.
  */
 const applyConceptEdit = (
+	registry: SessionRegistryShape,
 	transport: LspTransportShape,
+	{ lookup, path }: Writable,
 	uri: string,
 	target: EditTarget,
 	label: string,
 	edits: ReadonlyArray<TextEdit>,
-): Effect.Effect<ApplyWorkspaceEditResult, LspError> =>
-	transport.sendRequest<ApplyWorkspaceEditParams, ApplyWorkspaceEditResult>("workspace/applyEdit", {
+): Effect.Effect<ApplyWorkspaceEditResult, LspError, FileSystem.FileSystem | Path.Path> =>
+	sendEdit(registry, transport, lookup, [path], {
 		label,
 		edit: versionedEdit(uri, target, edits),
 	});
 
+/** The file a write command names, and what the registry found for it. */
+interface Writable {
+	readonly path: string;
+	readonly lookup: SessionLookup;
+}
+
 /**
  * Resolves the file's bundle set fresh and fails with the refusal (`refusals.ts`) when its bundle cannot be written: a
  * read-only, invalid or absent bundle, a file in none, or a set that did not resolve. Runs before anything else a
- * write command does.
+ * write command does; {@link sendEdit} asks again at the end.
  */
 const guardWrite = (
 	registry: SessionRegistryShape,
 	uri: string,
-): Effect.Effect<void, LspError, FileSystem.FileSystem | Path.Path> =>
+): Effect.Effect<Writable, LspError, FileSystem.FileSystem | Path.Path> =>
 	Effect.gen(function* () {
 		const path = LspUri.toPath(uri, URI_OPTIONS);
 		if (Option.isNone(path)) return yield* Effect.fail(notAConcept);
-		const refusal = yield* fileRefusal(yield* registry.sessionFor(path.value, { resolve: true }), path.value);
+		const lookup = yield* registry.sessionFor(path.value, { resolve: true });
+		const refusal = yield* fileRefusal(registry, lookup, path.value);
 		if (refusal !== null) return yield* Effect.fail(refusal);
+		return { path: path.value, lookup };
 	});
 
 /** The concept at `uri` as the editor currently holds it, or `notAConcept`. */
@@ -166,10 +205,10 @@ const handleSetStatus = (
 ): Effect.Effect<ApplyWorkspaceEditResult, LspError, FileSystem.FileSystem | Path.Path> =>
 	Effect.gen(function* () {
 		const [uri, status] = yield* decodeArgs(SetStatusArgs, args, "okfit.lsp.setStatus expects [uri, status]");
-		yield* guardWrite(registry, uri);
+		const writable = yield* guardWrite(registry, uri);
 		const target = yield* targetFor(registry, documents, uri);
 		const edits = yield* statusTextEdits(target, status).pipe(Effect.mapError(toLspError));
-		return yield* applyConceptEdit(transport, uri, target, `Set status: ${status}`, edits);
+		return yield* applyConceptEdit(registry, transport, writable, uri, target, `Set status: ${status}`, edits);
 	});
 
 const handleMarkVerified = (
@@ -180,7 +219,7 @@ const handleMarkVerified = (
 ): Effect.Effect<ApplyWorkspaceEditResult, LspError, Git | Digest.Digest | FileSystem.FileSystem | Path.Path> =>
 	Effect.gen(function* () {
 		const [uri] = yield* decodeArgs(MarkVerifiedArgs, args, "okfit.lsp.markVerified expects [uri]");
-		yield* guardWrite(registry, uri);
+		const writable = yield* guardWrite(registry, uri);
 		const target = yield* targetFor(registry, documents, uri);
 		const derived = derivedStatusOf(target.status);
 		if (derived === "draft") return yield* Effect.fail(toLspError({ _tag: "DraftCannotBeVerified" }));
@@ -193,7 +232,7 @@ const handleMarkVerified = (
 		const actor = yield* resolveActor(target.handle).pipe(Effect.mapError(toLspError));
 		const now = yield* DateTime.now;
 		const edits = yield* verifiedTextEdits(target, actor, now).pipe(Effect.mapError(toLspError));
-		return yield* applyConceptEdit(transport, uri, target, "Mark verified", edits);
+		return yield* applyConceptEdit(registry, transport, writable, uri, target, "Mark verified", edits);
 	});
 
 const handleVerifyAndMarkStable = (
@@ -204,7 +243,7 @@ const handleVerifyAndMarkStable = (
 ): Effect.Effect<ApplyWorkspaceEditResult, LspError, Git | Digest.Digest | FileSystem.FileSystem | Path.Path> =>
 	Effect.gen(function* () {
 		const [uri] = yield* decodeArgs(VerifyAndMarkStableArgs, args, "okfit.lsp.verifyAndMarkStable expects [uri]");
-		yield* guardWrite(registry, uri);
+		const writable = yield* guardWrite(registry, uri);
 		const target = yield* targetFor(registry, documents, uri);
 		const derived = derivedStatusOf(target.status);
 		if (derived === "unknown") {
@@ -216,7 +255,7 @@ const handleVerifyAndMarkStable = (
 		const actor = yield* resolveActor(target.handle).pipe(Effect.mapError(toLspError));
 		const now = yield* DateTime.now;
 		const edits = yield* verifiedStableTextEdits(target, actor, now).pipe(Effect.mapError(toLspError));
-		return yield* applyConceptEdit(transport, uri, target, "Mark verified and stable", edits);
+		return yield* applyConceptEdit(registry, transport, writable, uri, target, "Mark verified and stable", edits);
 	});
 
 /** Result of `okfit.lsp.revalidate` and `okfit.lsp.refresh`. @public */
@@ -300,13 +339,11 @@ const handleApplyMigrationFix = (
 			"okfit.lsp.applyMigrationFix expects [uri, kind]",
 		);
 		const failWith = (message: string) => Effect.fail(new LspError({ code: -32803, message }));
-		yield* guardWrite(registry, uri);
-		const path = LspUri.toPath(uri, URI_OPTIONS);
-		const owner = Option.isSome(path) ? yield* registry.sessionFor(path.value) : Option.none();
-		if (Option.isNone(path) || Option.isNone(owner)) return yield* failWith("the file is not in a bundle");
-		const handle = owner.value;
-		const relative = path.value.slice(handle.bundleRoot.length + 1);
-		const opened = yield* documents.get(path.value);
+		const { lookup, path } = yield* guardWrite(registry, uri);
+		if (Option.isNone(lookup.handle)) return yield* failWith("the file is not in a bundle");
+		const handle = lookup.handle.value;
+		const relative = path.slice(handle.bundleRoot.length + 1);
+		const opened = yield* documents.get(path);
 		const startVersion = Option.isSome(opened) ? opened.value.version : null;
 		yield* Effect.andThen(handle.scheduler.schedule("edit"), handle.scheduler.settle);
 		const now = yield* DateTime.now;
@@ -318,7 +355,7 @@ const handleApplyMigrationFix = (
 		if (refusals.length > 0) return yield* failWith(refusals.map(migrationRefusalText).join("; "));
 		const edit = planned.value.edits.find((entry) => entry.path === relative);
 		if (edit === undefined) return yield* failWith("nothing left to fix");
-		const current = yield* documents.get(path.value);
+		const current = yield* documents.get(path);
 		const version = Option.isSome(current) ? current.value.version : null;
 		if (version !== startVersion || Option.isSome(current) !== Option.isSome(opened)) {
 			return yield* failWith("the document changed while the fix was planned; try again");
@@ -329,7 +366,7 @@ const handleApplyMigrationFix = (
 		// refuses a link at the file or above it (the plan never edits one) and checks again after the read. A refusal
 		// is sorted by what stands at the path now.
 		if (Option.isNone(current)) {
-			const moved = yield* movedOnDisk(handle, path.value, relative, edit.before);
+			const moved = yield* movedOnDisk(handle, path, relative, edit.before);
 			if (moved !== undefined) return yield* failWith(moved);
 		}
 		// The buffer as the client holds it, else the file as the plan read it (no BOM). The plan's text restores a file's
@@ -343,7 +380,7 @@ const handleApplyMigrationFix = (
 			version,
 			Option.toArray(LspEdit.replacement(before, after)),
 		);
-		return yield* transport.sendRequest<ApplyWorkspaceEditParams, ApplyWorkspaceEditResult>("workspace/applyEdit", {
+		return yield* sendEdit(registry, transport, lookup, [path], {
 			label: title,
 			edit: workspaceEdit,
 		});
@@ -383,10 +420,7 @@ const handleApplyMigrationFixes = (
 	Effect.gen(function* () {
 		const [uri] = yield* decodeArgs(ApplyMigrationFixesArgs, args, "okfit.lsp.applyMigrationFixes expects [uri]");
 		const failWith = (message: string) => Effect.fail(new LspError({ code: -32803, message }));
-		yield* guardWrite(registry, uri);
-		const path = LspUri.toPath(uri, URI_OPTIONS);
-		if (Option.isNone(path)) return yield* Effect.fail(notAConcept);
-		const lookup = yield* registry.sessionFor(path.value, { resolve: true });
+		const { lookup } = yield* guardWrite(registry, uri);
 		if (Option.isNone(lookup.handle)) return yield* failWith("the file is not in a bundle");
 		const handle = lookup.handle.value;
 		yield* Effect.andThen(handle.scheduler.schedule("edit"), handle.scheduler.settle);
@@ -396,8 +430,9 @@ const handleApplyMigrationFixes = (
 		if (Option.isNone(planned)) return yield* failWith("the bundle already reads as OKF 0.3; nothing to migrate");
 		const plan = planned.value;
 		const { join } = yield* Path.Path;
-		for (const edit of plan.edits) {
-			const held = yield* fileRefusal(lookup, join(handle.bundleRoot, edit.path));
+		const files = plan.edits.map((edit) => join(handle.bundleRoot, edit.path));
+		for (const file of files) {
+			const held = yield* fileRefusal(registry, lookup, file);
 			if (held !== null) return yield* Effect.fail(held);
 		}
 
@@ -440,10 +475,10 @@ const handleApplyMigrationFixes = (
 		if (changes.length === 0) {
 			return yield* failWith(refused.length === 0 ? "nothing left to fix" : refusalLine(refused));
 		}
-		const answer = yield* transport.sendRequest<ApplyWorkspaceEditParams, ApplyWorkspaceEditResult>(
-			"workspace/applyEdit",
-			{ label: MIGRATE_BUNDLE_TITLE, edit: { documentChanges: changes } },
-		);
+		const answer = yield* sendEdit(registry, transport, lookup, files, {
+			label: MIGRATE_BUNDLE_TITLE,
+			edit: { documentChanges: changes },
+		});
 		if (answer.applied && (refused.length > 0 || plan.drifts.length > 0)) {
 			const parts = [
 				...(refused.length > 0 ? [`Not fixed: ${refusalLine(refused)}.`] : []),

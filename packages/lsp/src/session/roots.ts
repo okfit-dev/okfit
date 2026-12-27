@@ -10,7 +10,7 @@ import { Effect, Exit, Option, Ref, Scope } from "effect";
 import { holdingRoot } from "../internal/paths.js";
 import type { Recorded } from "./folders.js";
 import type { Built, RootEntry, State } from "./registryState.js";
-import { sameSeen, seenBy, seesNow, servingIn } from "./registryState.js";
+import { declaredOf, sameSeen, seenBy, seesNow, servingIn } from "./registryState.js";
 import type { SessionHandle, SessionRegistryOptions, SetResolution } from "./registryTypes.js";
 import type { Scheduler } from "./scheduler.js";
 import { makeScheduler } from "./scheduler.js";
@@ -48,35 +48,40 @@ export const makeRoots = (options: SessionRegistryOptions, state: Ref.Ref<State>
 		shared: Built["shared"],
 		scheduler: Scheduler,
 		session: RootSession = window.session(entry.root, entry.config, entry.profileProse),
-	): SessionHandle => ({
-		folder,
-		bundleRoot: entry.root,
-		name: entry.name,
-		get own() {
-			return shared.current.own;
-		},
-		get access() {
-			return shared.current.access;
-		},
-		get readOnlyEntry() {
-			return shared.current.readOnlyEntry;
-		},
-		entry,
-		session,
-		scheduler,
-	});
+	): SessionHandle => {
+		// An answer that narrows the root holds from the step that records it, before the root is moved to follow it.
+		const declared = () => declaredOf(Ref.getUnsafe(state), entry.root);
+		const limit = () => shared.current.limit ?? declared().limit;
+		return {
+			folder,
+			bundleRoot: entry.root,
+			name: entry.name,
+			get own() {
+				return shared.current.own && !declared().mounted;
+			},
+			get access() {
+				return limit() === undefined ? "read-write" : "read";
+			},
+			get limit() {
+				return limit();
+			},
+			entry,
+			session,
+			scheduler,
+		};
+	};
 
 	/**
-	 * `old` once `folders` serve its root, in the workspace's order `order`; `undefined` when none does. The handle is
+	 * `old` once `folders` serve its root in the state `current`; `undefined` when none does. The handle is
 	 * replaced, and `changed` holds the new one, when another folder decides, when what that folder sees differs, or when
 	 * the access does: any other change of a folder is no change of the root.
 	 */
 	const served = (
 		old: RootEntry,
-		order: State["folders"],
+		current: State,
 		folders: ReadonlyMap<string, Seen>,
 	): { readonly entry: RootEntry; readonly changed: ReadonlyArray<SessionHandle> } | undefined => {
-		const serving = servingIn(order, folders.values());
+		const serving = servingIn(current, old.handle.bundleRoot, folders.values());
 		if (serving === undefined) return undefined;
 		const before = old.serving;
 		const same = before.access === serving.access && sameSeen(before.decides, serving.decides);
@@ -141,7 +146,7 @@ export const makeRoots = (options: SessionRegistryOptions, state: Ref.Ref<State>
 				] => {
 					const old = current.roots.get(root);
 					if (old === undefined) return [{ disposed: undefined, changed: [] }, current];
-					const next = served(old, current.folders, update(old.folders, current));
+					const next = served(old, current, update(old.folders, current));
 					const roots = new Map(current.roots);
 					if (next === undefined) roots.delete(root);
 					else roots.set(root, next.entry);
@@ -209,7 +214,7 @@ export const makeRoots = (options: SessionRegistryOptions, state: Ref.Ref<State>
 				const live = current.roots.get(root);
 				if (live !== undefined) return { handle: live.handle, changed };
 				const folders = seenBy(current, root);
-				const serving = folders.has(folder) ? servingIn(current.folders, folders.values()) : undefined;
+				const serving = folders.has(folder) ? servingIn(current, root, folders.values()) : undefined;
 				if (serving === undefined) return { handle: undefined, changed };
 				const built = yield* buildSession(serving);
 				const installed = yield* Ref.modify(state, (now): readonly [boolean, State] => {

@@ -7,14 +7,15 @@ import { UntrustedText } from "@effected/kit";
  * @packageDocumentation
  */
 
-import type { BundleEntry } from "@okfit/engine";
 import { BundleReadOnlyError, assertFilesWritable, readOnlySource, untrustedLine } from "@okfit/engine";
 import type { FileSystem, Path } from "effect";
 import { Effect, Option } from "effect";
 
 import { LspError } from "../errors.js";
 
-import type { SessionHandle, SessionLookup } from "../session/registry.js";
+import type { SessionHandle, SessionLookup, SessionRegistryShape } from "../session/registry.js";
+import type { ReadOnlyLimit } from "../session/serving.js";
+import { realSpelling } from "../session/userFiles.js";
 
 /** The refusal kinds a client can branch on (`LspError.data._tag`). */
 export type RefusalTag = "BundleReadOnly" | "BundleInvalid" | "NotInBundle" | "ConfigInvalid";
@@ -31,28 +32,50 @@ export interface RefusalData {
 /** The JSON-RPC "request failed" code every refusal uses. */
 const REQUEST_FAILED = -32803;
 
-/** The text of the `BundleReadOnlyError` for `entry`, as one plain line. */
-export const readOnlyReasonOf = (entry: BundleEntry): string =>
-	untrustedLine(new BundleReadOnlyError({ bundle: entry.name, root: entry.root, ...readOnlySource(entry) }).message);
+/**
+ * The text of the `BundleReadOnlyError` for the entry of `limit`, as one plain line, and which folder's config does not load
+ * when the entry is of its last one that did.
+ */
+export const readOnlyReasonOf = ({ entry, unloaded }: ReadOnlyLimit): string => {
+	const reason = untrustedLine(
+		new BundleReadOnlyError({ bundle: entry.name, root: entry.root, ...readOnlySource(entry) }).message,
+	);
+	return unloaded === undefined
+		? reason
+		: `${reason} The config of the workspace folder ${untrustedLine(unloaded)} does not load, so its last one that did still holds.`;
+};
 
-/** {@link readOnlyReasonOf} the entry that makes `handle`'s bundle read-only, which another folder than its own may hold. */
-export const readOnlyReason = (handle: SessionHandle): string => readOnlyReasonOf(handle.readOnlyEntry ?? handle.entry);
+/** {@link readOnlyReasonOf} what makes `handle`'s bundle read-only, which another folder than its own may hold. */
+export const readOnlyReason = (handle: SessionHandle): string =>
+	readOnlyReasonOf(handle.limit ?? { entry: handle.entry, unloaded: undefined });
+
+/** The paths a file is known by, as `SessionRegistryShape.fileLimit` takes them. */
+export const spellingsOf = (
+	path: string,
+): Effect.Effect<ReadonlyArray<string>, never, FileSystem.FileSystem | Path.Path> =>
+	Effect.map(realSpelling(path), (real) => [path, real]);
 
 /**
- * Why the file at `path` in `handle`'s bundle cannot be written: the bundle is read-only, or the file lies in one inside it
- * whose own config makes it so. `undefined` when it can.
+ * Why the file at `path`, of `handle`'s bundle if any, cannot be written: the bundle is read-only, any folder of the
+ * workspace has a bundle read-only that holds the file, or the file lies in one inside the bundle whose own config makes it
+ * so. `undefined` when it can.
  *
  * @internal
  */
 export const heldReason = (
-	handle: SessionHandle,
+	registry: SessionRegistryShape,
+	handle: SessionHandle | undefined,
 	path: string,
 ): Effect.Effect<string | undefined, never, FileSystem.FileSystem | Path.Path> =>
-	handle.access === "read"
-		? Effect.succeed(readOnlyReason(handle))
-		: assertFilesWritable(handle.entry, [path]).pipe(
-				Effect.match({ onSuccess: () => undefined, onFailure: (error) => untrustedLine(error.message) }),
-			);
+	Effect.gen(function* () {
+		if (handle?.access === "read") return readOnlyReason(handle);
+		const limit = yield* registry.fileLimit(yield* spellingsOf(path));
+		if (limit !== undefined) return readOnlyReasonOf(limit);
+		if (handle === undefined) return undefined;
+		return yield* assertFilesWritable(handle.entry, [path]).pipe(
+			Effect.match({ onSuccess: () => undefined, onFailure: (error) => untrustedLine(error.message) }),
+		);
+	});
 
 const refusal = (message: string, data: RefusalData): LspError => new LspError({ code: REQUEST_FAILED, message, data });
 
@@ -99,24 +122,31 @@ export const writeRefusal = (lookup: SessionLookup): LspError | null => {
 		: null;
 };
 
+/** The refusal of a file of `lookup`'s bundle that `reason` keeps read-only. */
+export const heldRefusal = (lookup: SessionLookup, reason: string): LspError =>
+	refusal(reason, {
+		_tag: "BundleReadOnly",
+		...Option.match(lookup.handle, { onNone: () => ({}), onSome: ({ name }) => ({ bundle: name }) }),
+		bundles:
+			lookup.resolution?._tag === "Resolved"
+				? lookup.resolution.set.bundles.filter(({ state }) => state === "present").map(({ name }) => name)
+				: [],
+	});
+
 /**
- * {@link writeRefusal} for the file at `path`, and the same refusal when a bundle inside the file's own holds it read-only.
+ * {@link writeRefusal} for the file at `path`, and the same refusal when a bundle inside or around the file's own holds it
+ * read-only ({@link heldReason}).
  *
  * @internal
  */
 export const fileRefusal = (
+	registry: SessionRegistryShape,
 	lookup: SessionLookup,
 	path: string,
 ): Effect.Effect<LspError | null, never, FileSystem.FileSystem | Path.Path> =>
 	Effect.gen(function* () {
 		const refused = writeRefusal(lookup);
-		const handle = Option.getOrUndefined(lookup.handle);
-		if (refused !== null || handle === undefined) return refused;
-		const reason = yield* heldReason(handle, path);
-		if (reason === undefined) return null;
-		const bundles =
-			lookup.resolution?._tag === "Resolved"
-				? lookup.resolution.set.bundles.filter(({ state }) => state === "present").map(({ name }) => name)
-				: [];
-		return refusal(reason, { _tag: "BundleReadOnly", bundle: handle.name, bundles });
+		if (refused !== null) return refused;
+		const reason = yield* heldReason(registry, Option.getOrUndefined(lookup.handle), path);
+		return reason === undefined ? null : heldRefusal(lookup, reason);
 	});

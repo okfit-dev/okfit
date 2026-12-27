@@ -41,7 +41,7 @@ export const makeFakeRegistry = (
 		name: "fake",
 		own: true,
 		access: "read-write",
-		readOnlyEntry: undefined,
+		limit: undefined,
 		entry,
 		session,
 		scheduler: {
@@ -79,6 +79,8 @@ export const makeFakeRegistry = (
 		configChanged: unused("configChanged"),
 		mountPaths: Effect.succeed([]),
 		moved: () => Effect.succeed([]),
+		declared: () => Effect.succeed({ limit: undefined, mounted: false }),
+		fileLimit: () => Effect.undefined,
 		warm: unused("warm"),
 		referenceContext: unused("referenceContext"),
 		failed: Effect.succeed([]),
