@@ -49,8 +49,8 @@ export interface SessionHandle {
 	readonly own: boolean;
 	/**
 	 * The narrowest access any live workspace folder declares for this root, whatever the bundle's state there: `read` wins
-	 * over `read-write`. A folder whose config stopped loading keeps the `read` of its last one that did, and an answer counts
-	 * from the step that records it.
+	 * over `read-write`, also that of a bundle around this one, whose files these are too. A folder whose config stopped
+	 * loading keeps the `read` of its last one that did, and an answer counts from the step that records it.
 	 */
 	readonly access: "read" | "read-write";
 	/**
@@ -218,7 +218,7 @@ export interface SessionRegistryShape {
 	 * is gone from disk, or one it holds as not mounted is there, and a changed path is at, under or above it.
 	 */
 	readonly moved: (paths: ReadonlyArray<string>) => Effect.Effect<ReadonlyArray<string>>;
-	/** What the folders declare of the bundle at `root`, whether or not they serve it or it has a session. */
+	/** What the folders declare of the bundle at `root`, and of one around it, whether or not they serve it or it has a session. */
 	readonly declared: (root: string) => Effect.Effect<Declared>;
 	/**
 	 * What has one of the files at `places` read-only: a bundle that holds it in any folder's last config that loaded, also

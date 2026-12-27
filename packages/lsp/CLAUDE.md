@@ -150,7 +150,7 @@ src/
                        them, `limit` is the entry a refusal's reason is
                        from, and the folder it is of when that one's config stopped loading. `declaredOf` (registryState.ts)
                        is what every folder's last loaded set declares of the root, an invalid mount and one whose own config cannot be read (`ceiling: "unread"`) included: it
-                       narrows `access` and `own`, and does nothing else. `fileLimitOf` is the same for one file, by the roots that hold it. Shared by the handles and the `okfit/bundles` rows.
+                       narrows `access` and `own`, and does nothing else. A read-only bundle around the root limits it too; one inside it does not. `fileLimitOf` is the same for one file, by the roots that hold it. Shared by the handles and the `okfit/bundles` rows.
                        Only a change of what the deciding folder sees, or of the
                        access, installs a handle that is announced
                        (`__test__/features/sharedRoot.test.ts`)

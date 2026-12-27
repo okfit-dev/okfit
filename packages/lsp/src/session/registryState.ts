@@ -112,18 +112,6 @@ const limitWhere = (current: State, holds: (entry: BundleEntry) => boolean): Rea
 };
 
 /**
- * What the folders declare of `root`, however each spells it, in their last config that loaded ({@link limitWhere}). A mount never turns into the
- * user's own text because its folder stops loading.
- */
-export const declaredOf = (current: State, root: string): Declared => ({
-	limit: limitWhere(current, (entry) => isSameRoot(current, entry.root, root)),
-	mounted: [...current.folders.keys()].some((folder) => {
-		const set = current.settled.get(folder)?.loaded;
-		return set?.bundles.some((entry) => isSameRoot(current, entry.root, root) && !isOwn(set, entry)) === true;
-	}),
-});
-
-/**
  * What has one of the files at `files` read-only, whichever bundle it is asked for through: a bundle of any folder that
  * holds it. Folders can place bundles inside one another's, which one set cannot.
  */
@@ -135,6 +123,25 @@ export const fileLimitOf = (current: State, files: ReadonlyArray<FilePlace>): Re
 				spellings.some((path) => holdingRoot(entry, path) !== undefined) || (id !== undefined && over.includes(id)),
 		);
 	});
+
+/** What has `root` itself read-only, however each folder spells it, and not a bundle around it ({@link limitWhere}). */
+export const rootLimitOf = (current: State, root: string): ReadOnlyLimit | undefined =>
+	limitWhere(current, (entry) => isSameRoot(current, entry.root, root));
+
+/**
+ * What the folders declare of `root`, however each spells it, in their last config that loaded. A bundle that is read-only
+ * around it limits it too, as {@link fileLimitOf} does each of its files; one inside it does not. A mount never turns into
+ * the user's own text because its folder stops loading.
+ */
+export const declaredOf = (current: State, root: string): Declared => ({
+	limit:
+		rootLimitOf(current, root) ??
+		fileLimitOf(current, [{ spellings: [root], over: current.places.get(root)?.over ?? [] }]),
+	mounted: [...current.folders.keys()].some((folder) => {
+		const set = current.settled.get(folder)?.loaded;
+		return set?.bundles.some((entry) => isSameRoot(current, entry.root, root) && !isOwn(set, entry)) === true;
+	}),
+});
 
 /** {@link servingOf} for what `seen` see of `root`, in the workspace's order; `undefined` when no folder is left. */
 export const servingIn = (current: State, root: string, seen: Iterable<Seen>): Serving | undefined => {

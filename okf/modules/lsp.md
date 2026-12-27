@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T03:20:57Z
+  at: 2026-12-27T03:25:34Z
 x-okfit-integrity:
   generated:
-    body: f826ca5673c48d3e
+    body: 8264079aa78100a3
 ---
 
 # LSP
@@ -377,7 +377,7 @@ Two of those answers count every folder that declares the root, not only those t
 
 A folder whose config stops loading serves nothing, but what its last config that loaded declares still counts. So a broken config never makes a bundle writable through another folder, and never makes another repository's text the user's own. This narrows `access` and `own` and nothing else: it decides no entry, keeps no root alive and changes no finding. It ends when the folder loads again or leaves the workspace. A read-write access that the folder had grants nothing. The refusal, the disabled actions and the `okfit/bundles` row name the folder whose config does not load. A command looks at the access when it starts and again just before it sends its edit.
 
-Two folders can place bundles inside one another, which the engine refuses within one set. A file is read-only when any folder has a bundle read-only that holds it, whichever bundle the command or the action went through. This works both ways. A read-only bundle inside another folder's bundle keeps its own files read-only, and the rest of the outer bundle can be written. A read-only bundle around another folder's bundle keeps that one's files read-only too, as the engine does for a bundle whose own config says `access = "read"`. The folder counts by its last config that loaded. A link to a read-only file is read-only too, since an editor writes through it. `applyMigrationFixes` stops when one file it would change is read-only.
+Two folders can place bundles inside one another, which the engine refuses within one set. A file is read-only when any folder has a bundle read-only that holds it, whichever bundle the command or the action went through. This works both ways. A read-only bundle inside another folder's bundle keeps its own files read-only, and the rest of the outer bundle can be written. A read-only bundle around another folder's bundle keeps that one's files read-only too, as the engine does for a bundle whose own config says `access = "read"`. The session and the `okfit/bundles` row of a bundle say `read` then, with the reason that a command gives. The outer bundle stays `read-write` when only a bundle inside it is read-only. The folder counts by its last config that loaded. A link to a read-only file is read-only too, since an editor writes through it. `applyMigrationFixes` stops when one file it would change is read-only.
 
 For the access and `own`, two spellings of one directory are one bundle: a mount that says `../A` for the folder `a`, on a disk that finds a name in any letter case. The server asks the disk for the device and inode of each root, and never folds the case itself, so `A` and `a` stay two bundles on a disk that keeps them apart. It asks again each time a folder resolves. Each spelling still has its own session and its own `okfit/bundles` row, since the engine keys a bundle by the path of its root.
 

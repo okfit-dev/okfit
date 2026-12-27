@@ -233,6 +233,39 @@ describe("a read-only bundle of one folder that lies inside a bundle of another"
 				}).pipe(Effect.scoped, Effect.provide(testPlatformWithIdentity())),
 			);
 
+			for (const [says, outer, a, b] of [
+				["around it", true, OWN.replace("okf", "okf/infra"), mounting("../a", "okf")],
+				["inside it", false, OWN, MOUNT],
+			] as const) {
+				it.live(
+					`the row and the session of a bundle with a read-only one ${says} say what a command on its files answers ${title}`,
+					() =>
+						Effect.gen(function* () {
+							const at = yield* makeWorkspace(a, b);
+							const started = yield* start(order.map(at));
+							if (fails) yield* started.drop(at("b"));
+							const [root, file] = outer
+								? [at("a/okf/infra"), at("a/okf/infra/one.md")]
+								: [at("a/okf"), at("a/okf/top.md")];
+							const said = Effect.gen(function* () {
+								const row = (yield* started.rows).find((bundle) => bundle.root === root);
+								const handle = (yield* started.registry.sessions).find(({ bundleRoot }) => bundleRoot === root);
+								assert.strictEqual(handle?.access, row?.access);
+								assert.deepStrictEqual([handle?.own, row?.own], [true, true]);
+								return { access: row?.access, reason: row?.readOnlyReason };
+							});
+							if (!outer) {
+								assert.deepStrictEqual(yield* said, { access: "read-write", reason: undefined });
+								return yield* isWritable(started, file);
+							}
+							const reason = yield* refusedBy(started, started.setStatus(file));
+							assert.deepStrictEqual(yield* said, { access: "read", reason });
+							yield* started.registry.removeFolders([at("b")]);
+							assert.deepStrictEqual(yield* said, { access: "read-write", reason: undefined });
+						}).pipe(Effect.scoped, Effect.provide(testPlatformWithIdentity())),
+				);
+			}
+
 			it.live(`the other way round, a read-only bundle holds one of another folder inside it ${title}`, () =>
 				Effect.gen(function* () {
 					const at = yield* makeWorkspace(OWN.replace("okf", "okf/infra"), mounting("../a", "okf"));
