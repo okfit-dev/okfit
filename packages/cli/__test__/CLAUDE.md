@@ -127,6 +127,7 @@ __test__/
   system config passes `nodeArgs: ["--import", <utils/systemTier.mjs>]` and names a
   temp directory in `OKFIT_TEST_SYSTEM_TIER`, a variable only that preload reads
   (`e2e/system-tier.e2e.test.ts`).
+- **A limit on a child counts real time.** `it.effect` runs on a test clock that stands still, so a limit on that clock never ends a child (#812). `runOkfit`'s `timeout` uses the real clock itself and ends a hung child with `SIGKILL`; `e2e/run-limit.e2e.test.ts` proves it. Any other limit needs `it.live`.
 - **E2E is hermetic.** Every e2e test that touches config discovery or XDG
   paths uses `e2e/utils/fixtures.ts`'s `makeSandbox()` for a fresh `HOME`,
   `XDG_CONFIG_HOME`, `XDG_STATE_HOME`, `XDG_CACHE_HOME`, `XDG_DATA_HOME`, and
