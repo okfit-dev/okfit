@@ -98,11 +98,15 @@ export const runRefusal = (set: BundleSet) => (cause: RevalidateError) => {
 };
 
 /**
- * The checks of the set itself that ask git (whether the local config is tracked, whether a public file names a private
- * bundle's concept), by the ids `EngineOptions.disabledChecks` reads: a call that names one bundle reports neither, so it
- * does not run them. The bundle's own untracked-resource check stays on.
+ * The checks of the set itself (whether the local config is tracked, whether a public file names a private bundle's
+ * concept, what a checkout has left over), by the ids `EngineOptions.disabledChecks` reads: a call that names one bundle
+ * reports none of them, so it does not run them. The bundle's own untracked-resource check stays on.
  */
-const SET_GIT_CHECKS: ReadonlySet<string> = new Set(["config-local-tracked", "private-concept-named"]);
+const SET_CHECKS: ReadonlySet<string> = new Set([
+	"config-local-tracked",
+	"private-concept-named",
+	"checkout-unsettled",
+]);
 
 /**
  * Resolves the project's folder on a fresh engine, hands any `documents` to it as open buffers and runs the chosen bundle
@@ -130,7 +134,7 @@ export const handleValidateBundle = (projectRoot: string, params: ValidateBundle
 		if (all && params.documents !== undefined) return conflictingInputs(["all", "documents"]);
 		// One engine for the call, built in its scope: it holds no last good value, so a rejected config fails the call as
 		// the CLI's run does. The folder is resolved once; the documents are then handed to the engine as open buffers.
-		const engine = yield* makeEngine(params.bundle === undefined ? {} : { disabledChecks: SET_GIT_CHECKS });
+		const engine = yield* makeEngine(params.bundle === undefined ? {} : { disabledChecks: SET_CHECKS });
 		// The instant is read once: the folder is resolved and the run is made at the same time.
 		const now = yield* resolveNow(params.now);
 		const { set } = yield* resolveServedFolder(engine, projectRoot, { now, tier: "full" });

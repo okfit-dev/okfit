@@ -1,4 +1,4 @@
-import { mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import { assert, describe, it } from "@effect/vitest";
 import { Git } from "@effected/git";
@@ -21,6 +21,7 @@ type Structured = Record<string, unknown> & {
 		readonly bundle?: string;
 		readonly file?: string;
 		readonly severity?: string;
+		readonly message?: string;
 	}>;
 	readonly bundles?: ReadonlyArray<{ readonly name: string }>;
 	readonly error?: { readonly _tag: string; readonly inputs?: ReadonlyArray<string> };
@@ -316,6 +317,47 @@ describe("validate_bundle and the findings of the set itself", () => {
 				assert.notInclude(
 					codes(yield* harness.callTool("validate_bundle", { bundle: "okf", now: NOW })),
 					"private-concept-named",
+				);
+			}).pipe(Effect.scoped),
+		30_000,
+	);
+
+	it.effect(
+		"reports a checkout with an unfinished move, once and as a finding of no bundle, and not for a named bundle",
+		() =>
+			Effect.gen(function* () {
+				const root = yield* project;
+				const config = `${root}/.config/okfit.toml`;
+				const kb =
+					'\n[checkouts.kb]\nrepo = "acme/kb"\nkind = "clone"\npath = "kb"\naccess = "read-write"\nbundles = []\n';
+				writeFileSync(config, `${readFileSync(config, "utf8")}${kb}`);
+				mkdirSync(`${root}/kb/.git`, { recursive: true });
+				writeFileSync(`${root}/kb/okfit.toml`, "[contribute]\n");
+				writeFileSync(
+					`${root}/kb/.git/okfit-submit.json`,
+					JSON.stringify({
+						version: 2,
+						entries: [],
+						retired: [],
+						built: [],
+						carried: { commit: "a".repeat(40), switched: true },
+					}),
+				);
+				const harness = yield* makeHarness(root);
+				yield* harness.initialize;
+				const found = (
+					(yield* harness.callTool("validate_bundle", { now: NOW })).structuredContent as Structured
+				).diagnostics?.filter((d) => d.code === "checkout-unsettled");
+				assert.lengthOf(found ?? [], 1);
+				assert.deepInclude(found?.[0], {
+					file: ".config/okfit.toml",
+					severity: "warning",
+					message: "an earlier checkout move in kb is unfinished; run okfit bundles settle kb",
+				});
+				assert.isUndefined(found?.[0]?.bundle);
+				assert.notInclude(
+					codes(yield* harness.callTool("validate_bundle", { bundle: "okf", now: NOW })),
+					"checkout-unsettled",
 				);
 			}).pipe(Effect.scoped),
 		30_000,
