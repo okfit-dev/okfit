@@ -1,5 +1,25 @@
 # @okfit/plugin
 
+## 0.6.18
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @okfit/cli | dependency | updated | 0.25.0 | 0.26.0 |
+| @okfit/lsp | dependency | updated | 0.14.0 | 0.15.0 |
+| @okfit/mcp | dependency | updated | 0.19.0 | 0.20.0 |
+
+### Maintenance
+
+- The repository moved to `okfit-dev/okfit`: the `repository`, `homepage` and `bugs` links in `package.json` now point at the new home [#761][#761]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#761]: https://github.com/okfit-dev/okfit/pull/761
+
 ## 0.6.17
 
 ### Dependencies
