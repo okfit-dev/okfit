@@ -178,6 +178,35 @@ describe("okfit context prints a profile's text clean", () => {
 		}),
 	);
 
+	it.effect(
+		"human: says on the scaffold line which keys are left to add by hand, and nothing when there are none",
+		() =>
+			Effect.sync(() => {
+				const config = {
+					extensions: {},
+					types: { Reference: { required: ["sources", "tags"] }, Topic: {} },
+				};
+				const lines = humanContext(
+					contextEnvelope({
+						projectRoot: "/repo",
+						bundleRoot: "/repo/okf",
+						configPath: null,
+						profile: null,
+						profileRequested: null,
+						indexPath: "/repo/okf/index.md",
+						indexExists: true,
+						config,
+						checks: [],
+						configStates: [],
+					}),
+				).filter((line) => line.startsWith("    scaffold:"));
+				assert.deepStrictEqual(lines, [
+					"    scaffold: {slug}.md (title*, description*); add by hand: sources, tags",
+					"    scaffold: {slug}.md (title*, description*)",
+				]);
+			}),
+	);
+
 	it.effect("human: prints one plain line for each new field even when the envelope was handed raw text", () =>
 		Effect.sync(() => {
 			// The renderer does not rely on the builder having cleaned: whatever the envelope holds is one line on a terminal.
@@ -205,6 +234,7 @@ describe("okfit context prints a profile's text clean", () => {
 					contract: 1,
 					path: HOSTILE_PROSE,
 					code_state: "ran" as const,
+					code_owner_note: null,
 					state: "rejected" as const,
 					held: null,
 					grant: null,
@@ -223,6 +253,7 @@ describe("okfit context prints a profile's text clean", () => {
 					{
 						...note,
 						origin: "both" as const,
+						pending: [HOSTILE_PROSE],
 						scaffold: {
 							file: HOSTILE_PROSE,
 							options: [{ name: HOSTILE_PROSE, description: HOSTILE_PROSE, required: true, kind: null, values: null }],

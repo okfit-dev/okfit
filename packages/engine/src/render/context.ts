@@ -7,6 +7,7 @@ import {
 	LintLevel,
 	OkfitConfig,
 	Profile,
+	Scaffold,
 	Shape,
 	Style,
 } from "@okfit/core";
@@ -156,6 +157,12 @@ export const ContextType = Schema.Struct({
 	 */
 	scaffold: Schema.NullOr(ContextScaffold),
 	scaffold_error: Schema.NullOr(Schema.String),
+	/**
+	 * The keys the type requires that `okfit new` leaves out when it is given the options `scaffold` marks required and no
+	 * other: the author adds them by hand, or gives the option that fills one. Empty when there are none, and when `scaffold`
+	 * is `null` (nothing is made then).
+	 */
+	pending: Schema.Array(Schema.String),
 	/** What a concept body of the type holds, or `null` for a type that declares no shape (or `shape = false`). */
 	shape: Schema.NullOr(ContextShape),
 });
@@ -228,7 +235,10 @@ export type ContextProfileGrant = typeof ContextProfileGrant.Type;
  * manifest is `committed` or `rejected`. `builtin`, `path` and `package`, `ran`, `none`, `disallowed` and `untrusted`, and
  * `committed` are produced today (in the last two the manifest is read and the code never runs); `rejected` is reserved: a profile that does not load is
  * reported as a `profile-unloadable` or `profile-contract-unsupported` finding on the config file and the bundle has no
- * `profile_source`. `code_state` is the loader's `ProfileCodeState` and `origin` its `ProfileOrigin`.
+ * `profile_source`. `code_state` is the loader's `ProfileCodeState` and `origin` its `ProfileOrigin`. `code_owner_note` is
+ * okfit's own sentence saying that the owner of the working directory was taken to be the user (the platform reports no user
+ * id), which is the weaker check of who may have profile code run; `null` when the user is known. It is about the project, so
+ * it is the same for every bundle and every profile, one with no code included.
  *
  * @public
  */
@@ -240,6 +250,7 @@ export const ContextProfileSource = Schema.Struct({
 	contract: Schema.Int,
 	path: Schema.NullOr(Schema.String),
 	code_state: ProfileCodeState,
+	code_owner_note: Schema.NullOr(Schema.String),
 	state: Schema.Literals(["committed", "rejected"]),
 	held: Schema.NullOr(ContextProfileHeld),
 	grant: Schema.NullOr(ContextProfileGrant),
@@ -483,6 +494,7 @@ export interface ProfileDescription {
 			readonly origin: ContextOrigin;
 			readonly scaffold: ContextScaffold | null;
 			readonly scaffoldError: string | null;
+			readonly pending: ReadonlyArray<string>;
 			readonly shape: ContextShape | null;
 		}
 	>;
@@ -631,24 +643,32 @@ export const describeProfile = (input: {
 	readonly profileProse: ProfileProse;
 	/** The bundle's `held` and `grant` (its entry's); absent, the profile is described as needing no grant. */
 	readonly standing?: ProfileStanding;
+	/** The project's `ResolvedProjectConfig.codeOwnerNote`; absent becomes `null` on the wire. */
+	readonly codeOwnerNote?: string | undefined;
 }): ProfileDescription => {
 	const { config, profile, profileProse } = input;
 	const standing = input.standing ?? NO_STANDING;
 	// What the types and tags were before the project's files: no layer declares one, so none takes part.
 	const base = mergeConfig({ profile: Option.getOrUndefined(profile)?.config });
 	const scaffolds = scaffoldsOf(config, profile);
+	const actor = config.actors?.agent;
 	const types = new Map(
 		Object.keys(config.types ?? {}).map((name) => {
 			const scaffold = scaffolds[name];
 			const entry =
 				scaffold === undefined
-					? { scaffold: null, scaffoldError: null }
+					? { scaffold: null, scaffoldError: null, pending: [] }
 					: Result.match(scaffold, {
 							onSuccess: (definition) => ({
 								scaffold: scaffoldEntry(definition, name, config, profileProse),
 								scaffoldError: null,
+								pending: Scaffold.pending(definition, actor === undefined ? {} : { actor }),
 							}),
-							onFailure: (failure) => ({ scaffold: null, scaffoldError: untrustedLine(failure.message) }),
+							onFailure: (failure) => ({
+								scaffold: null,
+								scaffoldError: untrustedLine(failure.message),
+								pending: [],
+							}),
 						});
 			return [
 				name,
@@ -682,6 +702,7 @@ export const describeProfile = (input: {
 					contract,
 					path: loaded.path ?? null,
 					code_state: loaded.code,
+					code_owner_note: input.codeOwnerNote ?? null,
 					state: "committed",
 					held: standing.held === undefined ? null : { reason: standing.held.reason, remedy: standing.held.remedy },
 					grant:
@@ -805,6 +826,7 @@ export const contextEnvelope = (input: {
 					origin: typeInfo?.origin ?? "project",
 					scaffold: typeInfo?.scaffold ?? null,
 					scaffold_error: typeInfo?.scaffoldError ?? null,
+					pending: typeInfo?.pending ?? [],
 					shape: typeInfo?.shape ?? null,
 				};
 			})

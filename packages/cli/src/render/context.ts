@@ -75,11 +75,13 @@ const optionList = (options: ReadonlyArray<ContextScaffoldOption>): string =>
 
 /**
  * What `okfit new` does with a type: its file pattern and options (`*` marks a required one), or why its scaffold does
- * not fit. Empty for a type with neither.
+ * not fit. A type whose new concept lacks keys it requires has them at the end of the line. Empty for a type with neither.
  */
 const scaffoldLines = (type: ContextType): ReadonlyArray<string> =>
 	type.scaffold !== null
-		? [`    scaffold: ${oneLine(type.scaffold.file)} (${optionList(type.scaffold.options)})`]
+		? [
+				`    scaffold: ${oneLine(type.scaffold.file)} (${optionList(type.scaffold.options)})${type.pending.length === 0 ? "" : `; add by hand: ${type.pending.map(oneLine).join(", ")}`}`,
+			]
 		: type.scaffold_error !== null
 			? [`    scaffold: does not fit: ${oneLine(type.scaffold_error)}`]
 			: [];
