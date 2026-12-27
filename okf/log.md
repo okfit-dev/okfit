@@ -29,6 +29,11 @@
 * Updated Git inside a mounted checkout runs untrusted and acts only on a config it can vouch for
 * Updated MCP
 * Updated AI Plugins
+* Updated A file that is not valid UTF-8 is refused by name, never rewritten
+* Updated The MCP server is Effect-native and lists the stateless 2026-07-28 adapter first
+* Updated The MCP server serves the bundle set one bundle per call, chosen by a bundle input
+* Updated The MCP server writes through one tool per kind of change, and only changes okfit can work out by itself
+* Updated The language and MCP servers survive a stray crash once serving, and exit on one before
 
 ## 2026-12-26
 

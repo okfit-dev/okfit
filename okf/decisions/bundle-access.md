@@ -20,11 +20,11 @@ sources:
     title: The access ceiling a bundle sets in its own config.
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T11:23:23Z
+  at: 2026-12-27T15:14:29Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 967933c288151cf5
+    body: e32a3953f4ceff02
   verified:
     by: human:spencer
     at: 2026-12-27T12:59:52Z
@@ -60,7 +60,7 @@ Access is `read` or `read-write`.
   bundle's real root. A checkout's `access` **defaults to `read`** when omitted.
   So an entry may narrow a checkout's access and never widen it, and, relative
   to the project root in use, okfit's writers (`sync`, `verify`, `mv`, `validate --fix`, `okfit init` and the MCP
-  server's `apply_migration_fixes`) never write into a `read` checkout through an
+  server's write tools) never write into a `read` checkout through an
   alias, a nested checkout, a `[bundles.<name>]` entry or the own `[bundle]`. The
   own `[bundle]` is read-write only when no checkout contains it. A read-only
   refusal names the checkouts whose `access = "read"` made the bundle read-only. Containment is by real path
@@ -71,7 +71,7 @@ Access is `read` or `read-write`.
   and is followed. The design says the knowledge repository's `[contribute]`
   combines too; `[contribute]` is not consulted for access, so only
   the checkouts, the bundle's own table and the bundle's own config decide.
-- Each MCP write tool (`apply_migration_fixes`, `apply_lint_fixes`) refuses a `[bundle]`
+- Each MCP write tool (`apply_migration_fixes`, `apply_lint_fixes`, `apply_generated_stamps`) refuses a `[bundle]`
   bundle a `read` checkout contains, unless it is a dry run. `okfit init`
   refuses a bundle directory a `read` checkout contains (exit 64) before it
   creates anything; into a `read-write` checkout's bundle directory it writes,
@@ -115,7 +115,7 @@ Access is `read` or `read-write`.
 
 ## A mounted code repository
 
-**The bundle a mounted code repository has at home is always read-only.** Its [project config](config-authority.md) governs it, its pages cite that repository's code, and its changes belong in the pull requests that change that code. No access setting raises it: `access = "read-write"` on such a checkout still lets an agent edit the code there, and is reported as `config-misplaced-key` because it does not reach the bundle. `read_only_by` says `code repository`, a name no checkout can have since it holds a space. Every writer of okfit, both MCP write tools, the editor and the `PreToolUse` guard refuse it, and the refusal says to make the change in that repository. It does not matter which table names the bundle: the checkout itself, its `bundles` list, a `[bundles.<name>]` table or the project's own `[bundle]`. An `okfit.toml` inside the bundle does not change this either. While the repository's project config cannot be read, okfit cannot tell which bundle it names, so every bundle in that checkout is read-only. A session opened in that repository itself is not affected.
+**The bundle a mounted code repository has at home is always read-only.** Its [project config](config-authority.md) governs it, its pages cite that repository's code, and its changes belong in the pull requests that change that code. No access setting raises it: `access = "read-write"` on such a checkout still lets an agent edit the code there, and is reported as `config-misplaced-key` because it does not reach the bundle. `read_only_by` says `code repository`, a name no checkout can have since it holds a space. Every writer of okfit, the MCP write tools, the editor and the `PreToolUse` guard refuse it, and the refusal says to make the change in that repository. It does not matter which table names the bundle: the checkout itself, its `bundles` list, a `[bundles.<name>]` table or the project's own `[bundle]`. An `okfit.toml` inside the bundle does not change this either. While the repository's project config cannot be read, okfit cannot tell which bundle it names, so every bundle in that checkout is read-only. A session opened in that repository itself is not affected.
 
 A repository whose project config is the `okfit.toml` at the root of its one bundle holds knowledge and no code of its own. A `[bundles.<name>]` table that points at it, or its name in the checkout's `bundles`, keeps the declared access. With neither, it is mounted read-only like any other bundle found this way.
 
@@ -156,7 +156,7 @@ A mounted bundle's `okfit.toml` is read once and answers both its validation and
 The engine's `entry` option is required on every writer (for the migration fixes
 it is in `ApplyMigrationFixesOptions`), and a caller that omits it writes nothing;
 the CLI and the MCP server's
-`apply_migration_fixes` pass it, and the language server calls no writer (the
+write tools pass it, and the language server calls no writer (the
 editor applies its edits). A
 mounted bundle with a default checkout access is read-only until the consumer
 writes `access = "read-write"`.
