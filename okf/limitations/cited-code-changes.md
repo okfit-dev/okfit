@@ -15,10 +15,20 @@ sources:
 generated:
   by: okfit/claude-code
   at: 2026-12-27T17:08:01Z
-status: draft
+status: stable
 x-okfit-integrity:
   generated:
     body: 9c4cae1e32a5cb3e
+  verified:
+    by: human:spencer
+    at: 2026-12-27T17:35:02Z
+    content: 6ef2633bc77fd291
+    resources:
+      '../../packages/engine/src/cited/files.ts': ea9095ecda359ff4
+      '../../packages/engine/src/checks/engineChecks.ts': 2be79e4e2929b9e9
+verified:
+  - by: human:spencer
+    at: 2026-12-27T17:35:02Z
 ---
 
 # Some changes to cited code are seen late or not at all

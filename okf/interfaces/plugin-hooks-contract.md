@@ -53,13 +53,17 @@ verified:
     at: 2026-12-27T12:59:52Z
   - by: human:spencer
     at: 2026-12-27T15:41:36Z
+  - by: human:spencer
+    at: 2026-12-27T17:34:59Z
 x-okfit-integrity:
   generated:
     body: 637f10398f1b7362
   verified:
     by: human:spencer
-    at: 2026-12-27T15:41:36Z
-    content: cb0ad9c6c80c6e74
+    at: 2026-12-27T17:34:59Z
+    content: a87968020f97d07b
+    resources:
+      '../../plugin/pluginfinity.config.ts': 8923ddd92038d85a
 ---
 
 # Agent plugin hooks contract

@@ -23,11 +23,16 @@ x-okfit-integrity:
     body: 400ee38103a53d3e
   verified:
     by: human:spencer
-    at: 2026-12-24T02:23:14Z
-    content: 17f7d42d591f45a5
+    at: 2026-12-27T17:34:59Z
+    content: aba5c5ad936c5394
+    resources:
+      '../../packages/core/src/Integrity.ts': c96e1dbbce8f6a07
+      '../../packages/engine/src/cited/files.ts': ea9095ecda359ff4
 verified:
   - by: human:spencer
     at: 2026-12-24T02:23:14Z
+  - by: human:spencer
+    at: 2026-12-27T17:34:59Z
 ---
 
 # Code that changed since a concept was verified is its own quiet signal, apart from drift
