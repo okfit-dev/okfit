@@ -1,13 +1,16 @@
-import { mkdir, readFile, symlink, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, stat, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { LspUri } from "@effected/lsp";
-import { DateTime, Effect, Option } from "effect";
+import { DateTime, Effect, FileSystem, Option, PlatformError } from "effect";
 import { URI_OPTIONS } from "../../src/convert/platform.js";
 import type { LspError } from "../../src/errors.js";
 import { registerCodeActions } from "../../src/features/actions.js";
+import type { BundlesResult } from "../../src/features/bundles.js";
+import { BUNDLES_REQUEST, registerBundles } from "../../src/features/bundles.js";
 import { registerCommands } from "../../src/features/commands.js";
 import type { RefusalData } from "../../src/features/refusals.js";
+import { heldReason } from "../../src/features/refusals.js";
 import type { LspTransportShape } from "../../src/protocol/LspTransport.js";
 import type { CodeAction } from "../../src/protocol/types.js";
 import type { OpenDocuments } from "../../src/session/documents.js";
@@ -40,6 +43,9 @@ const makeWorkspace = (a: string, b: string) =>
 			for (const directory of ["a/okf/infra", "a/okf/infra-2", "b"]) await mkdir(at(directory), { recursive: true });
 			await writeFile(at("a/.okfit.toml"), a);
 			await writeFile(at("b/.okfit.toml"), b);
+			// What a checkout that mounts the directory looks for: with it the bundle is there, not `invalid`.
+			for (const bundle of ["okf", "okf/infra"])
+				await writeFile(at(`a/${bundle}/okfit.toml`), '[bundle]\nprofile = "none"\n');
 			await writeFile(at("a/okf/index.md"), '---\nokf_version: "0.2"\n---\n\n# Index\n');
 			for (const file of ["top.md", "infra/one.md", "infra-2/two.md"])
 				await writeFile(at(`a/okf/${file}`), concept("Text."));
@@ -68,6 +74,7 @@ const makeFeatures = (registry: SessionRegistryShape, documents: OpenDocuments, 
 			disabledSupport: () => true,
 			...(outside === undefined ? {} : { outside }),
 		});
+		yield* registerBundles(transport, registry);
 		const ask = (method: string, params: unknown) => handlers.get(method)?.(params) ?? Effect.die("no handler");
 		const uri = (file: string) => LspUri.fromPath(file, URI_OPTIONS);
 		return {
@@ -76,6 +83,7 @@ const makeFeatures = (registry: SessionRegistryShape, documents: OpenDocuments, 
 				ask("workspace/executeCommand", { command: "okfit.lsp.setStatus", arguments: [uri(file), "draft"] }),
 			migrate: (file: string) =>
 				ask("workspace/executeCommand", { command: "okfit.lsp.applyMigrationFixes", arguments: [uri(file)] }),
+			rows: Effect.map(ask(BUNDLES_REQUEST, {}), (answer) => (answer as BundlesResult).bundles),
 			actions: (file: string, diagnostics: ReadonlyArray<unknown> = []) =>
 				Effect.map(
 					ask("textDocument/codeAction", {
@@ -225,6 +233,39 @@ describe("a read-only bundle of one folder that lies inside a bundle of another"
 				}).pipe(Effect.scoped, Effect.provide(testPlatformWithIdentity())),
 			);
 
+			for (const [says, outer, a, b] of [
+				["around it", true, OWN.replace("okf", "okf/infra"), mounting("../a", "okf")],
+				["inside it", false, OWN, MOUNT],
+			] as const) {
+				it.live(
+					`the row and the session of a bundle with a read-only one ${says} say what a command on its files answers ${title}`,
+					() =>
+						Effect.gen(function* () {
+							const at = yield* makeWorkspace(a, b);
+							const started = yield* start(order.map(at));
+							if (fails) yield* started.drop(at("b"));
+							const [root, file] = outer
+								? [at("a/okf/infra"), at("a/okf/infra/one.md")]
+								: [at("a/okf"), at("a/okf/top.md")];
+							const said = Effect.gen(function* () {
+								const row = (yield* started.rows).find((bundle) => bundle.root === root);
+								const handle = (yield* started.registry.sessions).find(({ bundleRoot }) => bundleRoot === root);
+								assert.strictEqual(handle?.access, row?.access);
+								assert.deepStrictEqual([handle?.own, row?.own], [true, true]);
+								return { access: row?.access, reason: row?.readOnlyReason };
+							});
+							if (!outer) {
+								assert.deepStrictEqual(yield* said, { access: "read-write", reason: undefined });
+								return yield* isWritable(started, file);
+							}
+							const reason = yield* refusedBy(started, started.setStatus(file));
+							assert.deepStrictEqual(yield* said, { access: "read", reason });
+							yield* started.registry.removeFolders([at("b")]);
+							assert.deepStrictEqual(yield* said, { access: "read-write", reason: undefined });
+						}).pipe(Effect.scoped, Effect.provide(testPlatformWithIdentity())),
+				);
+			}
+
 			it.live(`the other way round, a read-only bundle holds one of another folder inside it ${title}`, () =>
 				Effect.gen(function* () {
 					const at = yield* makeWorkspace(OWN.replace("okf", "okf/infra"), mounting("../a", "okf"));
@@ -262,6 +303,59 @@ describe("a read-only bundle of one folder that lies inside a bundle of another"
 				}).pipe(Effect.scoped, Effect.provide(testPlatformWithIdentity())),
 		);
 	}
+
+	for (const fails of [false, true]) {
+		it.live(
+			`has a link to one of its files read-only, and no other link (the folder that mounts it ${fails ? "does not load" : "loads"})`,
+			() =>
+				Effect.gen(function* () {
+					const at = yield* makeWorkspace(OWN, MOUNT);
+					yield* Effect.promise(async () => {
+						await symlink("infra/one.md", at("a/okf/alias.md"));
+						await symlink("infra-2/two.md", at("a/okf/alias-2.md"));
+					});
+					const started = yield* start([at("a"), at("b")]);
+					if (fails) yield* started.drop(at("b"));
+					const alias = at("a/okf/alias.md");
+					assert.include(yield* refusedBy(started, started.setStatus(alias)), FROM_K);
+					assert.include(yield* disabledReason(started, alias), FROM_K);
+					yield* isWritable(started, at("a/okf/alias-2.md"));
+				}).pipe(Effect.scoped, Effect.provide(testPlatformWithIdentity())),
+		);
+	}
+
+	it.live("has a link to one of its files read-only when its own config makes it so", () =>
+		Effect.gen(function* () {
+			const at = yield* makeWorkspace(OWN, NO_MOUNT);
+			yield* Effect.promise(async () => {
+				await writeFile(at("a/okf/infra/okfit.toml"), '[bundle]\naccess = "read"\nprofile = "none"\n');
+				await symlink("infra/one.md", at("a/okf/alias.md"));
+				await writeFile(at(".okfit.toml"), mounting("a", "okf").replace('"read"', '"read-write"'));
+			});
+			const started = yield* start([at("")]);
+			yield* refusedBy(started, started.setStatus(at("a/okf/infra/one.md")));
+			yield* refusedBy(started, started.setStatus(at("a/okf/alias.md")));
+			yield* isWritable(started, at("a/okf/top.md"));
+		}).pipe(Effect.scoped, Effect.provide(testPlatformWithIdentity())),
+	);
+
+	it.live("answers for a dangling link, a link loop and a file that is not there yet", () =>
+		Effect.gen(function* () {
+			const at = yield* makeWorkspace(OWN, MOUNT);
+			yield* Effect.promise(async () => {
+				await symlink("nowhere/x.md", at("a/okf/dangling.md"));
+				await symlink("loop.md", at("a/okf/loop.md"));
+			});
+			const { registry } = yield* start([at("a"), at("b")]);
+			const reasonOf = (file: string) =>
+				Effect.flatMap(registry.sessionAt(at(file)), (handle) =>
+					heldReason(registry, Option.getOrUndefined(handle), at(file)),
+				);
+			for (const file of ["dangling.md", "loop.md", "new.md", "new/new.md"])
+				assert.isUndefined(yield* reasonOf(`a/okf/${file}`), file);
+			assert.include(yield* reasonOf("a/okf/infra/new/new.md"), FROM_K);
+		}).pipe(Effect.scoped, Effect.provide(testPlatformWithIdentity())),
+	);
 
 	it.live("has its files read-only for the actions of a document that no bundle holds while its folder fails", () =>
 		Effect.gen(function* () {
@@ -304,6 +398,101 @@ describe("a read-only bundle of one folder that lies inside a bundle of another"
 			}));
 			assert.include(yield* refusedBy(started, started.setStatus(at("a/okf/infra/one.md"))), FROM_K);
 			assert.isTrue(narrowed, "the mount must come while the command runs");
+		}).pipe(Effect.scoped, Effect.provide(testPlatformWithIdentity())),
+	);
+});
+
+describe("a bundle that two folders spell in another letter case", () => {
+	for (const order of [
+		["a", "b"],
+		["b", "a"],
+	]) {
+		for (const fails of [false, true]) {
+			it.live(
+				`is one bundle on a disk that finds a name in any case, and two on one that does not (folders ${order.join(" ")}, the folder that mounts it ${fails ? "does not load" : "loads"})`,
+				() =>
+					Effect.gen(function* () {
+						const at = yield* makeWorkspace(OWN, mounting("../A", "okf"));
+						const isOne = yield* Effect.promise(() =>
+							stat(at("A")).then(
+								() => true,
+								() => false,
+							),
+						);
+						// Where `A` is another directory it is made, so that the mount is there on either disk.
+						if (!isOne) yield* Effect.promise(() => cp(at("a"), at("A"), { recursive: true }));
+						const started = yield* start(order.map(at));
+						if (fails) yield* started.drop(at("b"));
+						const handle = Option.getOrThrow(yield* started.registry.sessionAt(at("a/okf/top.md")));
+						assert.deepStrictEqual([handle.access, handle.own], isOne ? ["read", false] : ["read-write", true]);
+						const row = (yield* started.rows).find(({ root }) => root === at("a/okf"));
+						assert.deepStrictEqual([row?.access, row?.own], [handle.access, handle.own]);
+						const file = at("a/okf/top.md");
+						if (!isOne) return yield* isWritable(started, file);
+						assert.include(yield* refusedBy(started, started.setStatus(file)), FROM_K);
+						assert.include(yield* disabledReason(started, file), FROM_K);
+						assert.include(row?.readOnlyReason, FROM_K);
+						yield* started.registry.removeFolders([at("b")]);
+						yield* isWritable(started, file);
+					}).pipe(Effect.scoped, Effect.provide(testPlatformWithIdentity())),
+			);
+		}
+	}
+
+	it.live("stays read-only while the disk does not say where the mounted directory is", () => {
+		const broken = new Set<string>();
+		let refused = 0;
+		return Effect.gen(function* () {
+			const at = yield* makeWorkspace(OWN, mounting("../A", "okf"));
+			const isOne = yield* Effect.promise(() =>
+				stat(at("A")).then(
+					() => true,
+					() => false,
+				),
+			);
+			if (!isOne) yield* Effect.promise(() => cp(at("a"), at("A"), { recursive: true }));
+			const started = yield* start([at("a"), at("b")]);
+			const file = at("a/okf/top.md");
+			for (const failing of [[], [at("A/okf")], [at("A")]]) {
+				broken.clear();
+				for (const path of failing) broken.add(path);
+				refused = 0;
+				if (isOne) assert.include(yield* refusedBy(started, started.setStatus(file)), FROM_K);
+				else yield* isWritable(started, file);
+				assert.strictEqual(refused > 0, failing.length > 0, "control: the disk was asked");
+			}
+		}).pipe(
+			Effect.updateService(FileSystem.FileSystem, (fs) => ({
+				...fs,
+				stat: (path) =>
+					Effect.suspend(() => {
+						if (!broken.has(path)) return fs.stat(path);
+						refused++;
+						return Effect.fail(
+							PlatformError.systemError({ _tag: "Unknown", module: "FileSystem", method: "stat", description: "EIO" }),
+						);
+					}),
+			})),
+			Effect.scoped,
+			Effect.provide(testPlatformWithIdentity()),
+		);
+	});
+
+	it.live("holds a file of a nested bundle that is spelled in another case", () =>
+		Effect.gen(function* () {
+			const at = yield* makeWorkspace(OWN, mounting("../a/OKF", "infra"));
+			const isOne = yield* Effect.promise(() =>
+				stat(at("a/OKF")).then(
+					() => true,
+					() => false,
+				),
+			);
+			if (!isOne) yield* Effect.promise(() => cp(at("a/okf"), at("a/OKF"), { recursive: true }));
+			const started = yield* start([at("a"), at("b")]);
+			const file = at("a/okf/infra/one.md");
+			if (isOne) assert.include(yield* refusedBy(started, started.setStatus(file)), FROM_K);
+			else yield* isWritable(started, file);
+			yield* isWritable(started, at("a/okf/infra-2/two.md"));
 		}).pipe(Effect.scoped, Effect.provide(testPlatformWithIdentity())),
 	);
 });

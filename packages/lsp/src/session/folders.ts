@@ -5,15 +5,18 @@
  * @packageDocumentation
  */
 
-import { Effect, Fiber, Path, Queue, Ref, Semaphore } from "effect";
+import type { FileSystem } from "effect";
+import { Effect, Fiber, Option, Path, Queue, Ref, Semaphore } from "effect";
 import { logLine } from "../internal/logLine.js";
 import { isUnder } from "../internal/paths.js";
+import type { Place } from "./places.js";
+import { placeOf } from "./places.js";
 import type { Settled, State } from "./registryState.js";
-import { foldersOver } from "./registryState.js";
+import { foldersOver, rootsIn } from "./registryState.js";
 import type { SessionRegistryOptions, SessionRegistryShape, SetResolution } from "./registryTypes.js";
 import { mountTurnsOf, outlineOf, placesOf, resolutionOf, showsRejectionOf } from "./setResolution.js";
 import type { FoldersOutcome, WindowEngine } from "./window.js";
-import { makeWindowEngine } from "./window.js";
+import { CONFIG_READ_LIMIT, makeWindowEngine } from "./window.js";
 
 /** How many times in a row a folder whose files are read too slowly is resolved again with no user or file event. */
 const MOST_RETRIES = 3;
@@ -69,6 +72,7 @@ const recordedOf = (taken: ReadonlyMap<string, Recording>): ReadonlyMap<string, 
 export const makeFolders = (options: SessionRegistryOptions, state: Ref.Ref<State>) =>
 	Effect.gen(function* () {
 		const pathService = yield* Path.Path;
+		const services = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
 		const registryScope = yield* Effect.scope;
 		/** How many reads that ran over have ended, and the word that one did. */
 		let ended = 0;
@@ -157,6 +161,32 @@ export const makeFolders = (options: SessionRegistryOptions, state: Ref.Ref<Stat
 				Fiber.join,
 			);
 
+		/**
+		 * Asks the disk where the bundle roots are that count once `answers` are recorded, those of the folders that keep what
+		 * they had included: a directory can have been replaced since. Not for a folder whose files cannot be read in time,
+		 * nor longer than one read may take: a root that is not answered for, or that the disk fails on, stays
+		 * where it was. The answers wait for it, so a request that is cancelled meanwhile does not lose them.
+		 */
+		const locate = (
+			answers: Iterable<Pick<Answer, "stalled" | "resolution">>,
+		): Effect.Effect<ReadonlyMap<string, Place>> =>
+			Effect.gen(function* () {
+				const asked = rootsIn((yield* Ref.get(state)).settled, ({ stalled }) => stalled);
+				for (const { stalled, resolution } of answers)
+					if (!stalled && resolution._tag === "Resolved")
+						for (const { root } of resolution.set.bundles) asked.add(root);
+				const found = yield* Effect.forEach(
+					asked,
+					(root) =>
+						Effect.map(
+							Effect.interruptible(placeOf(root)).pipe(Effect.timeout(CONFIG_READ_LIMIT), Effect.option),
+							Option.map((place) => [root, place] as const),
+						),
+					{ concurrency: "unbounded" },
+				);
+				return new Map(found.flatMap(Option.toArray));
+			}).pipe(Effect.provideContext(services), Effect.uninterruptible);
+
 		/** Held while set reports are published or cleared, so of two of one folder the later is the newer. */
 		const publishTurn = yield* Semaphore.make(1);
 		/** The rejection of each config file, as text, that the published set reports were made from. */
@@ -207,7 +237,7 @@ export const makeFolders = (options: SessionRegistryOptions, state: Ref.Ref<Stat
 		 * folder was removed and added again meanwhile, so the answer is about a folder the window may have dropped since:
 		 * nothing is recorded, and the folder is to be resolved for its new place.
 		 */
-		const record = (folder: string, answer: Answer): Effect.Effect<Recording> =>
+		const record = (folder: string, answer: Answer, located: ReadonlyMap<string, Place>): Effect.Effect<Recording> =>
 			Effect.gen(function* () {
 				const { resolution } = answer;
 				const taken = yield* Ref.modify(
@@ -234,7 +264,16 @@ export const makeFolders = (options: SessionRegistryOptions, state: Ref.Ref<Stat
 						const settled = new Map(current.settled).set(folder, { sequence, events, stalled, resolution, loaded });
 						return [
 							{ _tag: "Taken", before },
-							{ ...current, settled },
+							{
+								...current,
+								settled,
+								places: new Map(
+									[...rootsIn(settled)].flatMap((root) => {
+										const place = located.get(root) ?? current.places.get(root);
+										return place === undefined ? [] : [[root, place] as const];
+									}),
+								),
+							},
 						];
 					},
 				);
@@ -287,7 +326,7 @@ export const makeFolders = (options: SessionRegistryOptions, state: Ref.Ref<Stat
 			Effect.gen(function* () {
 				for (;;) {
 					const answer = yield* resolveOnly(folder);
-					const recorded = yield* record(folder, answer);
+					const recorded = yield* record(folder, answer, yield* locate([answer]));
 					if (recorded._tag === "Recorded") {
 						yield* report(new Map([[folder, recorded]]));
 						return { held: true, ...recorded };
@@ -309,6 +348,7 @@ export const makeFolders = (options: SessionRegistryOptions, state: Ref.Ref<Stat
 		): Effect.Effect<ReadonlyMap<string, Recorded>> =>
 			Effect.gen(function* () {
 				const taken = new Map<string, Recording>();
+				const answers = new Map<string, Answer>();
 				const { settled: held } = yield* Ref.get(state);
 				for (const [folder, place] of places) {
 					const now = outcome.states.get(folder);
@@ -322,8 +362,10 @@ export const makeFolders = (options: SessionRegistryOptions, state: Ref.Ref<Stat
 						overran: outcome.overran.has(folder),
 						resolution: resolutionOf(now),
 					};
-					taken.set(folder, yield* record(folder, answer));
+					answers.set(folder, answer);
 				}
+				const located = yield* locate(answers.values());
+				for (const [folder, answer] of answers) taken.set(folder, yield* record(folder, answer, located));
 				const recorded = recordedOf(taken);
 				yield* report(recorded);
 				return recorded;

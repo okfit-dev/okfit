@@ -14,6 +14,7 @@ import type { GitHistory } from "@okfit/profiles";
 import type { Duration, Effect, FileSystem, Option, Path } from "effect";
 import { Context } from "effect";
 import type { Digest } from "effect/crypto";
+import type { FilePlace } from "./places.js";
 import type { Scheduler } from "./scheduler.js";
 import type { Declared, ReadOnlyLimit } from "./serving.js";
 import type { RootSession, makeWindowEngine } from "./window.js";
@@ -48,8 +49,8 @@ export interface SessionHandle {
 	readonly own: boolean;
 	/**
 	 * The narrowest access any live workspace folder declares for this root, whatever the bundle's state there: `read` wins
-	 * over `read-write`. A folder whose config stopped loading keeps the `read` of its last one that did, and an answer counts
-	 * from the step that records it.
+	 * over `read-write`, also that of a bundle around this one, whose files these are too. A folder whose config stopped
+	 * loading keeps the `read` of its last one that did, and an answer counts from the step that records it.
 	 */
 	readonly access: "read" | "read-write";
 	/**
@@ -217,13 +218,13 @@ export interface SessionRegistryShape {
 	 * is gone from disk, or one it holds as not mounted is there, and a changed path is at, under or above it.
 	 */
 	readonly moved: (paths: ReadonlyArray<string>) => Effect.Effect<ReadonlyArray<string>>;
-	/** What the folders declare of the bundle at `root`, whether or not they serve it or it has a session. */
+	/** What the folders declare of the bundle at `root`, and of one around it, whether or not they serve it or it has a session. */
 	readonly declared: (root: string) => Effect.Effect<Declared>;
 	/**
-	 * What has the file at one of `spellings` (as it is named, and by real path) read-only: a bundle that holds it in any
-	 * folder's last config that loaded, also when the file was looked up through another bundle inside or around that one.
+	 * What has one of the files at `places` read-only: a bundle that holds it in any folder's last config that loaded, also
+	 * when the file was looked up through another bundle inside or around that one.
 	 */
-	readonly fileLimit: (spellings: ReadonlyArray<string>) => Effect.Effect<ReadOnlyLimit | undefined>;
+	readonly fileLimit: (places: ReadonlyArray<FilePlace>) => Effect.Effect<ReadOnlyLimit | undefined>;
 	/**
 	 * Resolves the sets of `folders`, in one event, and installs a session for every present bundle that has none; answers
 	 * every live session of the sets.

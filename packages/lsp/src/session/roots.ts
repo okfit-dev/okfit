@@ -10,7 +10,7 @@ import { Effect, Exit, Option, Ref, Scope } from "effect";
 import { holdingRoot } from "../internal/paths.js";
 import type { Recorded } from "./folders.js";
 import type { Built, RootEntry, State } from "./registryState.js";
-import { declaredOf, sameSeen, seenBy, seesNow, servingIn } from "./registryState.js";
+import { declaredOf, rootLimitOf, sameSeen, seenBy, seesNow, servingIn } from "./registryState.js";
 import type { SessionHandle, SessionRegistryOptions, SetResolution } from "./registryTypes.js";
 import type { Scheduler } from "./scheduler.js";
 import { makeScheduler } from "./scheduler.js";
@@ -234,14 +234,12 @@ export const makeRoots = (options: SessionRegistryOptions, state: Ref.Ref<State>
 		Effect.map(Ref.get(state), (current) => {
 			// Two folders' sets can place different roots over one file. Which session answers must not depend on which was
 			// installed first: the narrowest access wins (a read-only bundle's file never gets a writable session), then the
-			// deepest root.
+			// deepest root. Its own access: one that a bundle around it narrows does not come before that bundle.
+			const isReadOnly = ({ bundleRoot }: SessionHandle) => rootLimitOf(current, bundleRoot) !== undefined;
 			const holding = [...current.roots.values()]
 				.map((entry) => entry.handle)
 				.filter(({ entry }) => holdingRoot(entry, path) !== undefined)
-				.sort(
-					(a, b) =>
-						Number(b.access === "read") - Number(a.access === "read") || b.bundleRoot.length - a.bundleRoot.length,
-				);
+				.sort((a, b) => Number(isReadOnly(b)) - Number(isReadOnly(a)) || b.bundleRoot.length - a.bundleRoot.length);
 			return Option.fromNullishOr(holding[0]);
 		});
 

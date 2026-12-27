@@ -298,7 +298,7 @@ export const makeSessionRegistry = (
 			mountPaths: book.mountPaths,
 			moved: book.moved,
 			declared: (root) => Effect.map(Ref.get(state), (current) => declaredOf(current, root)),
-			fileLimit: (spellings) => Effect.map(Ref.get(state), (current) => fileLimitOf(current, spellings)),
+			fileLimit: (places) => Effect.map(Ref.get(state), (current) => fileLimitOf(current, places)),
 			warm,
 			referenceContext,
 			failed: book.failed,

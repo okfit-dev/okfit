@@ -13,9 +13,9 @@ import { Effect, Option } from "effect";
 
 import { LspError } from "../errors.js";
 
+import { filePlaceOf } from "../session/places.js";
 import type { SessionHandle, SessionLookup, SessionRegistryShape } from "../session/registry.js";
 import type { ReadOnlyLimit } from "../session/serving.js";
-import { realSpelling } from "../session/userFiles.js";
 
 /** The refusal kinds a client can branch on (`LspError.data._tag`). */
 export type RefusalTag = "BundleReadOnly" | "BundleInvalid" | "NotInBundle" | "ConfigInvalid";
@@ -49,12 +49,6 @@ export const readOnlyReasonOf = ({ entry, unloaded }: ReadOnlyLimit): string => 
 export const readOnlyReason = (handle: SessionHandle): string =>
 	readOnlyReasonOf(handle.limit ?? { entry: handle.entry, unloaded: undefined });
 
-/** The paths a file is known by, as `SessionRegistryShape.fileLimit` takes them. */
-export const spellingsOf = (
-	path: string,
-): Effect.Effect<ReadonlyArray<string>, never, FileSystem.FileSystem | Path.Path> =>
-	Effect.map(realSpelling(path), (real) => [path, real]);
-
 /**
  * Why the file at `path`, of `handle`'s bundle if any, cannot be written: the bundle is read-only, any folder of the
  * workspace has a bundle read-only that holds the file, or the file lies in one inside the bundle whose own config makes it
@@ -69,10 +63,12 @@ export const heldReason = (
 ): Effect.Effect<string | undefined, never, FileSystem.FileSystem | Path.Path> =>
 	Effect.gen(function* () {
 		if (handle?.access === "read") return readOnlyReason(handle);
-		const limit = yield* registry.fileLimit(yield* spellingsOf(path));
+		const place = yield* filePlaceOf(path);
+		const limit = yield* registry.fileLimit([place]);
 		if (limit !== undefined) return readOnlyReasonOf(limit);
 		if (handle === undefined) return undefined;
-		return yield* assertFilesWritable(handle.entry, [path]).pipe(
+		// The engine's guard looks at a file's directory alone, since its own writers refuse every link: an editor follows them.
+		return yield* assertFilesWritable(handle.entry, place.spellings).pipe(
 			Effect.match({ onSuccess: () => undefined, onFailure: (error) => untrustedLine(error.message) }),
 		);
 	});
