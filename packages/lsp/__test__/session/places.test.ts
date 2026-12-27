@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { MemoryFileSystem } from "@effected/memfs";
-import { Effect, Layer, Path } from "effect";
+import { Effect, FileSystem, Layer, Option, Path, PlatformError } from "effect";
 import { filePlaceOf, placeOf } from "../../src/session/places.js";
 
 const volume = (caseSensitive: boolean) =>
@@ -22,6 +22,33 @@ describe("where a directory is", () => {
 					const file = yield* filePlaceOf("/w/A/okf/one.md");
 					assert.strictEqual(file.over.includes(here.id ?? ""), !caseSensitive);
 				}).pipe(Effect.provide(volume(caseSensitive))),
+		);
+	}
+
+	for (const failing of ["/w/a/okf", "/w/a"]) {
+		it.effect(`is not told when the disk fails on ${failing}, and a file there keeps its spellings`, () =>
+			Effect.gen(function* () {
+				assert.isTrue(Option.isNone(yield* Effect.option(placeOf("/w/a/okf"))));
+				const file = yield* filePlaceOf("/w/a/okf/one.md");
+				assert.deepStrictEqual(file.spellings, ["/w/a/okf/one.md"]);
+				assert.isNotEmpty(file.over, "the other directories above it still count");
+			}).pipe(
+				Effect.updateService(FileSystem.FileSystem, (fs) => ({
+					...fs,
+					stat: (path) =>
+						path === failing
+							? Effect.fail(
+									PlatformError.systemError({
+										_tag: "Unknown",
+										module: "FileSystem",
+										method: "stat",
+										description: "EIO",
+									}),
+								)
+							: fs.stat(path),
+				})),
+				Effect.provide(volume(true)),
+			),
 		);
 	}
 

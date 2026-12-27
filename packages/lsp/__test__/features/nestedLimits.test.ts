@@ -2,7 +2,7 @@ import { cp, mkdir, readFile, stat, symlink, writeFile } from "node:fs/promises"
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { LspUri } from "@effected/lsp";
-import { DateTime, Effect, Option } from "effect";
+import { DateTime, Effect, FileSystem, Option, PlatformError } from "effect";
 import { URI_OPTIONS } from "../../src/convert/platform.js";
 import type { LspError } from "../../src/errors.js";
 import { registerCodeActions } from "../../src/features/actions.js";
@@ -438,6 +438,45 @@ describe("a bundle that two folders spell in another letter case", () => {
 			);
 		}
 	}
+
+	it.live("stays read-only while the disk does not say where the mounted directory is", () => {
+		const broken = new Set<string>();
+		let refused = 0;
+		return Effect.gen(function* () {
+			const at = yield* makeWorkspace(OWN, mounting("../A", "okf"));
+			const isOne = yield* Effect.promise(() =>
+				stat(at("A")).then(
+					() => true,
+					() => false,
+				),
+			);
+			if (!isOne) yield* Effect.promise(() => cp(at("a"), at("A"), { recursive: true }));
+			const started = yield* start([at("a"), at("b")]);
+			const file = at("a/okf/top.md");
+			for (const failing of [[], [at("A/okf")], [at("A")]]) {
+				broken.clear();
+				for (const path of failing) broken.add(path);
+				refused = 0;
+				if (isOne) assert.include(yield* refusedBy(started, started.setStatus(file)), FROM_K);
+				else yield* isWritable(started, file);
+				assert.strictEqual(refused > 0, failing.length > 0, "control: the disk was asked");
+			}
+		}).pipe(
+			Effect.updateService(FileSystem.FileSystem, (fs) => ({
+				...fs,
+				stat: (path) =>
+					Effect.suspend(() => {
+						if (!broken.has(path)) return fs.stat(path);
+						refused++;
+						return Effect.fail(
+							PlatformError.systemError({ _tag: "Unknown", module: "FileSystem", method: "stat", description: "EIO" }),
+						);
+					}),
+			})),
+			Effect.scoped,
+			Effect.provide(testPlatformWithIdentity()),
+		);
+	});
 
 	it.live("holds a file of a nested bundle that is spelled in another case", () =>
 		Effect.gen(function* () {

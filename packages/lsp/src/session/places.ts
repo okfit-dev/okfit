@@ -6,6 +6,7 @@
  * @packageDocumentation
  */
 
+import type { PlatformError } from "effect";
 import { Effect, FileSystem, Option, Path } from "effect";
 import { realSpelling } from "./userFiles.js";
 
@@ -27,45 +28,57 @@ export interface FilePlace {
 
 type Services = FileSystem.FileSystem | Path.Path;
 
-/** The device and inode of `target`, or its real path where the platform reports no inode; `undefined` when it is not there. */
-const idOf = (target: string): Effect.Effect<string | undefined, never, FileSystem.FileSystem> =>
+/**
+ * The device and inode of `target`, or its real path where the platform reports no inode; `undefined` when it is not there.
+ * Any other failure says nothing of where it is, and is the caller's.
+ */
+const idOf = (target: string): Effect.Effect<string | undefined, PlatformError.PlatformError, FileSystem.FileSystem> =>
 	Effect.flatMap(FileSystem.FileSystem, (fs) =>
 		fs.stat(target).pipe(
 			Effect.flatMap(({ dev, ino }) =>
 				Option.isSome(ino) && ino.value !== 0n ? Effect.succeed(`${dev}:${ino.value}`) : fs.realPath(target),
 			),
-			Effect.orElseSucceed(() => undefined),
+			Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(undefined)),
 		),
 	);
 
 /** What the disk calls `real`, a real path, and each directory above it; the ones that are not there are left out. */
-const idsOver = (real: string): Effect.Effect<ReadonlyArray<string>, never, Services> =>
+const idsOver = <E>(
+	real: string,
+	id: (target: string) => Effect.Effect<string | undefined, E, FileSystem.FileSystem>,
+): Effect.Effect<ReadonlyArray<string>, E, Services> =>
 	Effect.gen(function* () {
 		const path = yield* Path.Path;
 		const chain = [real];
 		for (let at = real; path.dirname(at) !== at; at = path.dirname(at)) chain.push(path.dirname(at));
-		const ids = yield* Effect.forEach(chain, idOf, { concurrency: "unbounded" });
+		const ids = yield* Effect.forEach(chain, id, { concurrency: "unbounded" });
 		return ids.filter((id) => id !== undefined);
 	});
 
-/** Where `directory` is. */
-export const placeOf = (directory: string): Effect.Effect<Place, never, Services> =>
+/**
+ * Where `directory` is. Fails when the disk does not say, for it or for a directory above it: only one that is not found is
+ * not there.
+ */
+export const placeOf = (directory: string): Effect.Effect<Place, PlatformError.PlatformError, Services> =>
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
 		// Its own link counts: a mounted directory can be one.
-		const real = yield* Effect.catch(fs.realPath(directory), () => realSpelling(directory));
-		return { id: yield* idOf(directory), over: yield* idsOver(real) };
+		const real = yield* fs
+			.realPath(directory)
+			.pipe(Effect.catchReason("PlatformError", "NotFound", () => realSpelling(directory)));
+		return { id: yield* idOf(directory), over: yield* idsOver(real, idOf) };
 	});
 
 /**
- * Where the file at `path` is. A link that dangles or loops, and a file that is not there, are where they are named. Opens
- * nothing.
+ * Where the file at `path` is. A link that dangles or loops, and a file that is not there, are where they are named. A
+ * directory the disk fails on is left out, and the spellings still count. Opens nothing.
  */
 export const filePlaceOf = (path: string): Effect.Effect<FilePlace, never, Services> =>
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
 		const { dirname } = yield* Path.Path;
 		const real = [yield* realSpelling(path), ...Option.toArray(yield* Effect.option(fs.realPath(path)))];
-		const over = yield* Effect.forEach(new Set(real.map((file) => dirname(file))), idsOver);
+		const told = (target: string) => Effect.orElseSucceed(idOf(target), () => undefined);
+		const over = yield* Effect.forEach(new Set(real.map((file) => dirname(file))), (at) => idsOver(at, told));
 		return { spellings: [...new Set([path, ...real])], over: [...new Set(over.flat())] };
 	});

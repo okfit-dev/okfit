@@ -164,8 +164,8 @@ export const makeFolders = (options: SessionRegistryOptions, state: Ref.Ref<Stat
 		/**
 		 * Asks the disk where the bundle roots are that count once `answers` are recorded, those of the folders that keep what
 		 * they had included: a directory can have been replaced since. Not for a folder whose files cannot be read in time,
-		 * nor longer than one read may take: a root that is not answered for stays where it was. The answers wait for it, so
-		 * a request that is cancelled meanwhile does not lose them.
+		 * nor longer than one read may take: a root that is not answered for, or that the disk fails on, stays
+		 * where it was. The answers wait for it, so a request that is cancelled meanwhile does not lose them.
 		 */
 		const locate = (
 			answers: Iterable<Pick<Answer, "stalled" | "resolution">>,
@@ -179,7 +179,7 @@ export const makeFolders = (options: SessionRegistryOptions, state: Ref.Ref<Stat
 					asked,
 					(root) =>
 						Effect.map(
-							Effect.interruptible(placeOf(root)).pipe(Effect.timeoutOption(CONFIG_READ_LIMIT)),
+							Effect.interruptible(placeOf(root)).pipe(Effect.timeout(CONFIG_READ_LIMIT), Effect.option),
 							Option.map((place) => [root, place] as const),
 						),
 					{ concurrency: "unbounded" },

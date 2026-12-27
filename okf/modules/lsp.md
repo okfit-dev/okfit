@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T03:25:34Z
+  at: 2026-12-27T03:33:24Z
 x-okfit-integrity:
   generated:
-    body: 8264079aa78100a3
+    body: 1b97f0f16a4d0e98
 ---
 
 # LSP
@@ -381,7 +381,7 @@ Two folders can place bundles inside one another, which the engine refuses withi
 
 For the access and `own`, two spellings of one directory are one bundle: a mount that says `../A` for the folder `a`, on a disk that finds a name in any letter case. The server asks the disk for the device and inode of each root, and never folds the case itself, so `A` and `a` stay two bundles on a disk that keeps them apart. It asks again each time a folder resolves. Each spelling still has its own session and its own `okfit/bundles` row, since the engine keys a bundle by the path of its root.
 
-There is one known limit. The server knows only what it has seen load: a folder whose config has not loaded since it was added declares nothing, so another folder can write a bundle that it mounts read-only. The same holds after a restart of the server.
+There are three known limits. The server knows only what it has seen load: a folder whose config has not loaded since it was added declares nothing, so another folder can write a bundle that it mounts read-only. The same holds after a restart of the server. A code action goes by where the roots were when their folders last resolved, while a command resolves them first. A second hard link to a file of a read-only bundle is not seen as that file.
 
 ## The transport seam
 
