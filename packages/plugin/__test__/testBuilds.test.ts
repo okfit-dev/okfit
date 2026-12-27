@@ -162,6 +162,7 @@ const E2E_BUILD_READS: ReadonlyMap<string, ReadonlyArray<string>> = new Map([
 	["packages/cli/__test__/e2e/utils/okfit.ts", ["@okfit/cli"]],
 	["packages/lsp/__test__/e2e/utils/lspBin.ts", ["@okfit/lsp"]],
 	["packages/mcp/__test__/e2e/utils/bins.ts", ["@okfit/mcp", "@okfit/cli"]],
+	["packages/plugin/__test__/e2e/selfContained.e2e.test.ts", ["@okfit/cli", "@okfit/mcp", "@okfit/lsp"]],
 	["plugin/__test__/guard/real.e2e.test.ts", ["@okfit/cli"]],
 ]);
 

@@ -468,6 +468,9 @@ importers:
 
   packages/cli:
     dependencies:
+      '@betterleaks/sdk':
+        specifier: ^2.0.3
+        version: 2.0.3
       '@effect/platform-node':
         specifier: catalog:effected:exact
         version: 4.2.2(effect@4.2.2)(redis@6.4.0)
@@ -731,6 +734,9 @@ importers:
 
   packages/lsp:
     dependencies:
+      '@betterleaks/sdk':
+        specifier: ^2.0.3
+        version: 2.0.3
       '@effect/platform-node':
         specifier: catalog:effected:exact
         version: 4.2.2(effect@4.2.2)(redis@6.4.0)
@@ -822,6 +828,9 @@ importers:
 
   packages/mcp:
     dependencies:
+      '@betterleaks/sdk':
+        specifier: ^2.0.3
+        version: 2.0.3
       '@effect/platform-node':
         specifier: catalog:effected:exact
         version: 4.2.2(effect@4.2.2)(redis@6.4.0)

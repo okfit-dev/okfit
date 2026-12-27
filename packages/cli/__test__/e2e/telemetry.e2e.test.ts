@@ -52,7 +52,12 @@ const FIXED_NOW = "2026-09-05T00:00:00Z";
 /** The preload that records every module the child loads, and the built files the run and the exporter live in. */
 const LOAD_OBSERVER = pathToFileURL(resolve(import.meta.dirname, "utils", "loadObserver.mjs")).href;
 const BUILT_MAIN = pathToFileURL(resolve(dirname(BIN), "..", "main.js")).href;
-const BUILT_TELEMETRY = pathToFileURL(resolve(dirname(BIN), "..", "telemetry.js")).href;
+/** The exporter's file, which the bundler names with a hash: the one `main.js` imports when an endpoint is set. */
+const BUILT_TELEMETRY = new URL(
+	/import\("(\.\/telemetry-[^"]+\.js)"\)/.exec(readFileSync(new URL(BUILT_MAIN), "utf8"))?.[1] ??
+		"./no-exporter-import.js",
+	BUILT_MAIN,
+).href;
 
 /** The variables that turn export on for a collector at `url`. */
 const exportEnv = (url: string): Record<string, string> => ({

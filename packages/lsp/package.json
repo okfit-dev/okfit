@@ -65,6 +65,14 @@
 		"vitest": "catalog:vitest",
 		"vscode-jsonrpc": "^10.0.0"
 	},
+	"peerDependencies": {
+		"@betterleaks/sdk": "^2.0.3"
+	},
+	"peerDependenciesMeta": {
+		"@betterleaks/sdk": {
+			"optional": true
+		}
+	},
 	"engines": {
 		"node": ">=24.11.0"
 	},

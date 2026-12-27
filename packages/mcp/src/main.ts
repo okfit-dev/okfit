@@ -5,7 +5,6 @@
  */
 
 import { McpGuard } from "@effected/mcp-kit/guard";
-import type { Distribution } from "@okfit/engine";
 
 /**
  * Options `@okfit/plugin`'s `okfit-mcp` bin shim (and only it, today) passes
@@ -16,7 +15,7 @@ import type { Distribution } from "@okfit/engine";
  * @public
  */
 export interface MainOptions {
-	readonly distribution?: Distribution;
+	readonly distribution?: { readonly name: string; readonly version: string };
 }
 
 /**
@@ -25,8 +24,8 @@ export interface MainOptions {
  * `McpGuard.run` (`@effected/mcp-kit/guard`, itself free of static runtime
  * imports) installs the crash guards before `load` evaluates the server
  * graph, so a throw during module evaluation is still reported on stderr.
- * This module therefore carries no other static runtime import (`Distribution`
- * is type-only). The guard launches the server with `McpStdio.launch` and
+ * This module therefore carries no other static runtime import (`MainOptions`
+ * spells out the one type it needs). The guard launches the server with `McpStdio.launch` and
  * `McpStdio.teardown` (stdin EOF exits `0`, not `130`).
  *
  * Policy is `exitBeforeConnect` for both events. Every tool reloads the
