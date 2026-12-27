@@ -355,16 +355,27 @@ describe("resolveBundleSet: governing config", () => {
 		),
 	);
 
-	it.effect("an invalid config's issue takes its severity from defaults, never from the consumer's lint table", () =>
+	it.effect("an invalid config's issue is at the severity the consumer configures, as every other set finding is", () =>
 		withDir("okfit-set-", (dir) =>
 			Effect.gen(function* () {
-				// the consumer's own lint table does not govern a mounted bundle; an invalid file has no lint table of its own,
-				// so the default severity (error) applies and the issue stays.
-				yield* writeTree(dir, {
-					...mounted("[bundle\n"),
-					"okfit.toml": '[bundles.mm]\npath = "mm"\n[lint]\nbundle_config_invalid = "off"\n',
-				});
-				assert.strictEqual(entryNamed(yield* setAt(dir), "mm").issues.length, 1);
+				// The file has no lint table of its own that could be read, so the consumer's decides, as it does for a
+				// checkout's root config and for a config that leads out of its checkout.
+				for (const [level, severities] of [
+					["off", []],
+					["warn", ["warning"]],
+					["error", ["error"]],
+				] as const) {
+					yield* writeTree(dir, {
+						...mounted("[bundle\n"),
+						"okfit.toml": `[bundles.mm]\npath = "mm"\n[lint]\nbundle_config_invalid = "${level}"\n`,
+					});
+					const entry = entryNamed(yield* setAt(dir), "mm");
+					assert.strictEqual(entry.state, "invalid", level);
+					assert.deepStrictEqual<unknown>(
+						entry.issues.map(({ severity }) => severity),
+						severities,
+					);
+				}
 			}),
 		),
 	);
