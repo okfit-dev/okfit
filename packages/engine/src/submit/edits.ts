@@ -399,11 +399,12 @@ function inTemporaryTree<A, E, R>(
 					const stood = (yield* git.worktreeList(dir).pipe(Effect.orElseSucceed(() => []))).some(
 						(each) => each.branch === `refs/heads/${branch}`,
 					);
+					const named = shellWord(branch);
 					return yield* refuse(
 						"branch-exists",
 						stood
-							? `the checkout already has a local branch "${branch}" with a worktree on it (git worktree list names it); save what you need from both, remove the worktree and delete the branch, or pick another topic`
-							: `the checkout already has a local branch "${branch}"; delete it or pick another topic`,
+							? `the checkout already has a local branch "${branch}" with a worktree on it; in the checkout, find the worktree with git worktree list, save what you need from both, then run git worktree remove <path> and git branch -D ${named}, or pick another topic`
+							: `the checkout already has a local branch "${branch}", and okfit cannot tell that it holds no work of yours; in the checkout, see its commits with git log ${named} --not --remotes, keep them with git branch <name> ${named} if you need them, then run git branch -D ${named}, or pick another topic`,
 					);
 				}
 			});
