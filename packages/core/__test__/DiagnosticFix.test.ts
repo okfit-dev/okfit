@@ -305,6 +305,90 @@ describe("which fixes of the markdown rules are safe", () => {
 	);
 });
 
+/**
+ * The fixes of `text` that okfit marks `safe` (or not), judged by the kit's `fixReport`: how many, the text it `applied`, the
+ * text okfit `composed`, and what it withheld. `fixReport` takes the kit's findings and not okfit's diagnostics, so the
+ * kit's own finding stands for each: both come from the same rules, in one order. okfit's own rule has none.
+ */
+const judged = (text: string, safe: boolean, on?: ReadonlyArray<string>) =>
+	Effect.map(lint(text, on), (all) => {
+		const names = on?.map((code) => code.slice("markdown/".length));
+		const kit = MarkdownLint.lint(
+			text,
+			rules.filter((rule) => names === undefined || rule.names.some((name) => names.includes(name))),
+		);
+		const found = all.filter(({ code }) => code !== "markdown/no-invisible-characters");
+		assert.lengthOf(found, kit.length);
+		const chosen = found.flatMap((diagnostic, index) => {
+			const finding = kit[index];
+			if (diagnostic.fix?.safe !== safe || finding === undefined) return [];
+			assert.include(finding.ruleNames, diagnostic.code.slice("markdown/".length));
+			return [{ diagnostic, finding }];
+		});
+		const report = MarkdownLint.fixReport(
+			text,
+			chosen.map(({ finding }) => finding),
+		);
+		return {
+			count: chosen.length,
+			composed: MarkdownFixes.compose(
+				text,
+				chosen.map(({ diagnostic }) => diagnostic),
+			),
+			applied: report.text,
+			withheld: report.withheld.map(({ diagnostic, reason }) => [diagnostic.ruleNames[0], reason] as const),
+		};
+	});
+
+describe("the safe fixes, judged by the kit's own check of what a fix loses", () => {
+	it.effect("it withholds none, for every rule whose fix can be safe", () =>
+		Effect.gen(function* () {
+			for (const [text, name] of [
+				["one   \n\ntwo\n", "no-trailing-spaces"],
+				["one\ttwo\n", "no-hard-tabs"],
+				["a\n\n\n\nb\n", "no-multiple-blanks"],
+				["#  A\n", "no-multiple-space-atx"],
+				["## A  ##\n", "no-multiple-space-closed-atx"],
+				["# A\ntext\n", "blanks-around-headings"],
+				["  # A\n", "heading-start-left"],
+				[">  a\n", "no-multiple-space-blockquote"],
+				["a\n```sh\nls\n```\nb\n", "blanks-around-fences"],
+				["a\n- b\n", "blanks-around-lists"],
+				["See https://a.example now\n", "no-bare-urls"],
+				["[ a ](b.md)\n", "no-space-in-links"],
+				["a", "single-trailing-newline"],
+				["a\n\n| a |\n| - |\n| b |\n# A\n", "blanks-around-tables"],
+				["| a | b |\n| --- | --- |\n|b|c |\n", "table-column-style"],
+			] as const) {
+				const { count, withheld } = yield* judged(text, true, [`markdown/${name}`]);
+				assert.isAbove(count, 0, name);
+				assert.deepStrictEqual(withheld, [], name);
+			}
+		}),
+	);
+
+	it.effect.prop(
+		"it withholds none when they are applied together",
+		[Schema.Array(Schema.Literals([...LINES, "## C  ##", "| a | b |\n|---|---|\n| c | d |"])), Schema.Boolean],
+		([lines, ended]) =>
+			Effect.gen(function* () {
+				const text = `${lines.join("\n")}${ended ? "\n" : ""}`;
+				const { applied, composed, withheld } = yield* judged(text, true);
+				assert.deepStrictEqual(withheld, [], JSON.stringify(text));
+				assert.strictEqual(applied, composed, JSON.stringify(text));
+			}),
+		{ timeout: 60_000, arbitrary: { runs: 1000, size: 8, seed: "safe-fixes" } },
+	);
+
+	it.effect("it withholds a suggestion that changes the content, so the checks above can fail", () =>
+		Effect.gen(function* () {
+			// The heading ends the paragraph, so the line after it becomes code.
+			const { withheld } = yield* judged("a\n#H\n\tb\n", false, ["markdown/no-missing-space-atx"]);
+			assert.deepStrictEqual(withheld, [["MD018", "content-change"]]);
+		}),
+	);
+});
+
 describe("the fix of a missing section", () => {
 	it.effect("inserts the empty section as a suggestion, and is absent when there is no place for it", () =>
 		Effect.gen(function* () {
