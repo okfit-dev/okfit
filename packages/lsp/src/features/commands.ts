@@ -240,6 +240,7 @@ const handleRevalidate = (
 		const rootPath = rootUri === undefined ? Option.none<string>() : LspUri.toPath(rootUri, URI_OPTIONS);
 		const targets =
 			rootUri === undefined ? handles : handles.filter((handle) => Option.contains(rootPath, handle.bundleRoot));
+		yield* registry.newEvent;
 		yield* Effect.forEach(
 			targets,
 			(handle) =>

@@ -131,6 +131,58 @@ describe("a resolution older than a config change (#634)", () => {
 	);
 });
 
+describe("the resolution that the revalidates of one event share (#624)", () => {
+	it.effect("is never one that was asked for before the event", () =>
+		Effect.gen(function* () {
+			const { root, good, registry, reports, write, served } = yield* setup;
+			const [handle] = yield* registry.sessions;
+			if (handle === undefined) return assert.fail("control: the bundle is served");
+			const severity = Effect.map(registry.refreshRoot(handle), (found) =>
+				severityOf(Option.getOrUndefined(found)?.resolution),
+			);
+			yield* registry.newEvent;
+			const gate = gateAt("resolved");
+			const older = yield* Effect.forkChild(registry.refreshRoot(handle), { startImmediately: true });
+			yield* Deferred.await(gate.arrived);
+			// The older revalidate has read the config when it changes, and its answer is recorded after the event begins.
+			yield* write(good + OFF);
+			yield* registry.newEvent;
+			const newer = yield* Effect.forkChild(severity, { startImmediately: true });
+			yield* Deferred.succeed(gate.release, undefined);
+			assert.notStrictEqual(
+				severityOf(Option.getOrUndefined(yield* Fiber.join(older))?.resolution),
+				"off",
+				"control: the older one read the config as it was",
+			);
+			assert.strictEqual(yield* Fiber.join(newer), "off");
+			assert.strictEqual(yield* served, "off");
+			assert.deepStrictEqual(yield* registry.outdated, []);
+
+			const before = reports.length;
+			assert.strictEqual(yield* severity, "off");
+			assert.strictEqual(reports.length, before, "the next revalidate of the event resolves nothing");
+			yield* registry.refreshFolder(root);
+			assert.strictEqual(reports.length, before + 1, "control: a resolution is reported");
+		}).pipe(Effect.scoped, Effect.provide(platform)),
+	);
+
+	it.effect("is not the answer of a config event that did not read the folder", () =>
+		Effect.gen(function* () {
+			const { root, config, good, registry, write } = yield* setup;
+			yield* registry.newEvent;
+			yield* registry.configChanged([config]);
+			assert.deepStrictEqual(yield* registry.outdated, [root], "the text of the file is the one on record");
+			yield* write(good + OFF);
+			yield* registry.configChanged([config]);
+			assert.deepStrictEqual(yield* registry.outdated, []);
+			yield* registry.newEvent;
+			yield* write("[lint\nbroken = ");
+			yield* registry.configChanged([config]);
+			assert.deepStrictEqual(yield* registry.outdated, [], "the text was read, and refused");
+		}).pipe(Effect.scoped, Effect.provide(platform)),
+	);
+});
+
 describe("a folder removed and added again while it is resolved (#635)", () => {
 	/** Whether the window and the registry agree on `root`. */
 	const agreed = (root: string, registry: { readonly folders: Effect.Effect<ReadonlyArray<string>> }) =>

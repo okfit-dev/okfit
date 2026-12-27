@@ -321,10 +321,10 @@ describe("okfit-lsp telemetry", () => {
 	//   1. `initialize` (request);
 	//   2. `initialized` (notification), and 3. `textDocument/didOpen` (notification), in either order: the two are sent
 	//      back to back and run on fibers of their own;
-	//   4. the `Engine.dispatch` that resolves the folder at the start of the `didOpen` full revalidate (a root);
-	//   5. that full revalidate's bundle step (a root);
-	//   6. the `didChange` edit revalidate's bundle step (a root);
-	//   7. `shutdown` (request).
+	//   4. the bundle step of the `didOpen` full revalidate (a root), which answers from the folder resolution of the
+	//      `didOpen` and makes none of its own;
+	//   5. the `didChange` edit revalidate's bundle step (a root);
+	//   6. `shutdown` (request).
 	// The one other `Engine.dispatch`, the folder resolution `didOpen` itself makes (`FolderAdded`: it reads the config
 	// files), is a child of the `didOpen` span. A span that lives as long as the server is the failure this guards: it
 	// ends only when the layer is released, so its children would name a parent that had not ended, or it would arrive
@@ -368,14 +368,14 @@ describe("okfit-lsp telemetry", () => {
 					? SESSION_SPAN
 					: `${span.name === REQUEST_SPAN ? "request" : "notification"} ${String(span.attributes[METHOD_KEY])}`;
 			const labels = byStart.map(label);
-			// Seven roots, and no `didChange` or `exit` span among them.
-			assert.strictEqual(labels.length, 7, labels.join(", "));
+			// Six roots, and no `didChange` or `exit` span among them.
+			assert.strictEqual(labels.length, 6, labels.join(", "));
 			assert.strictEqual(labels[0], "request initialize");
 			assert.deepStrictEqual(
 				new Set(labels.slice(1, 3)),
 				new Set(["notification initialized", "notification textDocument/didOpen"]),
 			);
-			assert.deepStrictEqual(labels.slice(3), [SESSION_SPAN, SESSION_SPAN, SESSION_SPAN, "request shutdown"]);
+			assert.deepStrictEqual(labels.slice(3), [SESSION_SPAN, SESSION_SPAN, "request shutdown"]);
 			assert.isFalse(spans.some((span) => span.attributes[METHOD_KEY] === "textDocument/didChange"));
 			assert.isFalse(spans.some((span) => span.attributes[METHOD_KEY] === "exit"));
 			// A message span holds its method and nothing else: no params, no request id, no error.
@@ -387,8 +387,8 @@ describe("okfit-lsp telemetry", () => {
 				assert.strictEqual(message.kind, "server", label(message));
 				assert.notStrictEqual(message.status.code, 2, label(message));
 			}
-			// The three dispatches that are roots are the debounced revalidates, in the order they start; each is a root
-			// because no message causes it alone. The `Engine.dispatch` under `didOpen` is the fourth, and a child.
+			// The two dispatches that are roots are the debounced revalidates, in the order they start; each is a root
+			// because no message causes it alone. The `Engine.dispatch` under `didOpen` is the third, and a child.
 			const dispatchRoots = byStart.filter((root) => root.name === SESSION_SPAN);
 			const childrenOf = (root: OtlpExportedSpan) =>
 				new Set(spans.filter((span) => span.parentSpanId === root.spanId).map((span) => span.name));
@@ -401,7 +401,6 @@ describe("okfit-lsp telemetry", () => {
 					childrenOf(root).has("Engine.bundleStep"),
 				]),
 				[
-					["edit", 1, 0, true, false],
 					["full", 0, 1, false, true],
 					["edit", 0, 1, false, true],
 				],
@@ -444,12 +443,12 @@ describe("okfit-lsp telemetry", () => {
 			assert.strictEqual(runs.length, 2);
 			for (const run of runs) assert.deepStrictEqual(ancestorChain(run), ["Engine.bundleStep", SESSION_SPAN]);
 			// A set resolves only inside an `Engine.dispatch`: the folder resolution under `didOpen` (a child of that
-			// message's span), then the one at the start of the full revalidate (a root).
+			// message's span), once, since the full revalidate it schedules answers from it.
 			const resolves = byStartTime(spans.filter((span) => span.name === "BundleSet.resolve"));
-			assert.deepStrictEqual(resolves.map(ancestorChain), [[SESSION_SPAN, DID_OPEN], [SESSION_SPAN]]);
+			assert.deepStrictEqual(resolves.map(ancestorChain), [[SESSION_SPAN, DID_OPEN]]);
 			// A config file the engine reads is one kit span with no attributes (opened at `Debug`, so sampled here at the
 			// default level), under the dispatch that resolved the folder: the one under `didOpen`, which sits under that
-			// message's span (the resolution at the start of the revalidate has the config on record and reads nothing).
+			// message's span.
 			const reads = spans.filter((span) => span.name === CONFIG_READ_SPAN);
 			assert.isAbove(reads.length, 0);
 			for (const read of reads) {

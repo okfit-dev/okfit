@@ -123,11 +123,12 @@ describe("serve's message spans", () => {
 			const notification = spans.find((span) => span.name === NOTIFICATION_SPAN);
 			assert.deepStrictEqual([...(notification?.attributes.keys() ?? [])], [METHOD_KEY]);
 			assert.isTrue(Option.isNone(notification?.parentSpanId ?? Option.some("missing")));
-			// Three dispatches, in the order they start: the folder resolution the unit makes (a child), then the full
-			// revalidate's own resolution and step, which a debounce started and no message caused alone (roots).
+			// Two dispatches, in the order they start: the folder resolution the unit makes (a child), then the full
+			// revalidate's step, which a debounce started and no message caused alone (a root). The revalidate answers from
+			// the unit's resolution, so it makes none of its own.
 			assert.deepStrictEqual(
 				ancestry(spans, dispatches(spans)),
-				[[NOTIFICATION_SPAN], [], []],
+				[[NOTIFICATION_SPAN], []],
 				dispatches(spans)
 					.map((span) => labelled(spans, span))
 					.join("\n"),
@@ -191,11 +192,7 @@ describe("serve's message spans", () => {
 				"textDocument/didClose",
 			]);
 			// A save resolves its folder in the unit (a child), as an open does; the full revalidate it schedules is a root.
-			assert.deepStrictEqual(ancestry(spans, dispatches(spans.slice(afterOpen, afterSave))), [
-				[NOTIFICATION_SPAN],
-				[],
-				[],
-			]);
+			assert.deepStrictEqual(ancestry(spans, dispatches(spans.slice(afterOpen, afterSave))), [[NOTIFICATION_SPAN], []]);
 			// A close resolves nothing: its edit revalidate is the only dispatch, and a root.
 			assert.deepStrictEqual(ancestry(spans, dispatches(spans.slice(afterSave))), [[]]);
 		}).pipe(Effect.scoped, Effect.provide(SpanCapture.layer)),
@@ -211,8 +208,8 @@ describe("serve's message spans", () => {
 				yield* served.request("okfit/concepts", {});
 				const spans = yield* capture.spans;
 				// The request resolves the folder itself (a child); the warm-up it schedules and settles is its own chain: the
-				// revalidate's folder resolution and its step are roots, though the request is still open while they run.
-				assert.deepStrictEqual(ancestry(spans, dispatches(spans)), [[REQUEST_SPAN], [], []]);
+				// revalidate's step is a root, though the request is still open while it runs.
+				assert.deepStrictEqual(ancestry(spans, dispatches(spans)), [[REQUEST_SPAN], []]);
 				const step = dispatches(spans).find(
 					(span) => span.attributes.get("okfit.tier") === "full" && span.attributes.get("okfit.bundles.count") === 1,
 				);

@@ -12,6 +12,10 @@
 * Updated okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale
 * Updated okfit config file schema
 * Updated okfit-mcp — MCP tool and resource contract
+* Updated LSP
+* Updated Telemetry export at the three entry points
+* Updated The language server serves every present bundle, one bundle per document, chosen by path
+* Updated Two narrow interrupt windows in the LSP session registry are documented, not closed
 
 ## 2026-12-26
 

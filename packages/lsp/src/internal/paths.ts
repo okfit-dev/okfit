@@ -1,5 +1,5 @@
 /**
- * Shared path helpers for `session/documents.ts`, `session/registry.ts` and `features/diagnostics.ts`: containment and
+ * Shared path helpers for `session/documents.ts`, the registry (`session/`) and `features/diagnostics.ts`: containment and
  * the config file name rule.
  * Not part of the public surface.
  *

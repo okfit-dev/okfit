@@ -8,12 +8,13 @@ import type { SessionHandle, SessionRegistryShape, SetResolution } from "../../s
 import { makeSessionRegistry } from "../../src/session/registry.js";
 import { testPlatform } from "../utils/platform.js";
 import { copyMountedSet, entryAt, presentEntry, setOf } from "../utils/sets.js";
+import { windowAnswering } from "../utils/setWindow.js";
 
 const platform = testPlatform();
 
 const resolved = (set: BundleSet): SetResolution => ({ _tag: "Resolved", set });
 
-/** A registry over `resolveSet` doubles: `folders` answer whatever `answers` holds now, and every call is counted. */
+/** A registry over a window of set doubles (`windowAnswering`): folders answer whatever `answers` holds now, and every call is counted. */
 const makeRegistry = (answers: Map<string, SetResolution>) =>
 	Effect.gen(function* () {
 		const resolves: Array<string> = [];
@@ -25,18 +26,17 @@ const makeRegistry = (answers: Map<string, SetResolution>) =>
 			onRevalidate: () => Effect.void,
 			onDispose: (handle) => Effect.sync(() => void disposed.push(handle.name)),
 			onEntryChanged: (handle) => Effect.sync(() => void entryChanged.push(handle.name)),
-			resolveSet: (folder) =>
-				Effect.sync(() => {
-					resolves.push(folder);
-					return (
-						answers.get(folder) ?? {
-							_tag: "Failed",
-							message: "no double",
-							configPath: Option.none(),
-							range: Option.none(),
-						}
-					);
-				}),
+			makeWindow: windowAnswering((folder) => {
+				resolves.push(folder);
+				return (
+					answers.get(folder) ?? {
+						_tag: "Failed",
+						message: "no double",
+						configPath: Option.none(),
+						range: Option.none(),
+					}
+				);
+			}),
 		});
 		return { registry, resolves, disposed, entryChanged };
 	});
@@ -393,6 +393,92 @@ describe("SessionRegistry over a bundle set", () => {
 			assert.strictEqual((yield* only(registry)).name, "from /a");
 			assert.lengthOf(entryChanged, 2);
 			assert.deepStrictEqual(disposed, []);
+		}).pipe(Effect.scoped, Effect.provide(platform)),
+	);
+
+	it.effect("a config event that changes what two folders see of a root they share announces it once", () =>
+		Effect.gen(function* () {
+			const answers = new Map([
+				["/a", mounts(mountedBy("/a"))],
+				["/k", owns(ownOf("/k"))],
+			]);
+			const { registry, disposed, entryChanged } = yield* makeRegistry(answers);
+			yield* registry.setFolders(["/a", "/k"]);
+			for (const folder of ["/k", "/a"]) yield* registry.warm(folder);
+			assert.deepStrictEqual(entryChanged, [], "control: nothing changed yet");
+
+			// One folder narrows the access, and the other, which decides the entry, sees another profile.
+			answers.set("/a", mounts(mountedBy("/a", { access: "read" })));
+			answers.set("/k", owns(ownOf("/k", { profileName: "other" })));
+			yield* registry.configChanged(["/a/okfit.toml", "/k/okfit.toml"]);
+			const handle = yield* only(registry);
+			assert.deepStrictEqual([handle.access, handle.entry.profileName], ["read", "other"]);
+			assert.lengthOf(entryChanged, 1);
+
+			// Both fail, and one event serves the root again for both.
+			answers.clear();
+			yield* registry.configChanged(["/a/okfit.toml"]);
+			assert.lengthOf(disposed, 1);
+			answers.set("/a", mounts(mountedBy("/a")));
+			answers.set("/k", owns(ownOf("/k")));
+			yield* registry.configChanged(["/a/okfit.toml"]);
+			assert.strictEqual((yield* only(registry)).name, "own of /k");
+			assert.lengthOf(entryChanged, 2, "once for both folders");
+		}).pipe(Effect.scoped, Effect.provide(platform)),
+	);
+
+	for (const workspace of [
+		["/a", "/b"],
+		["/b", "/a"],
+	]) {
+		for (const joins of [false, true]) {
+			for (const [event, run] of [
+				["a config event", (registry: SessionRegistryShape) => registry.configChanged(["/a/okfit.toml"])],
+				["a refresh of both", (registry: SessionRegistryShape) => registry.refreshFolders(workspace)],
+			] as const) {
+				it.effect(
+					`a root that a recovering folder installs is served for every folder that sees it (${workspace.join(" ")}, ${event}, the other folder ${joins ? "gains it too" : "had it"})`,
+					() =>
+						Effect.gen(function* () {
+							const readOnly = mounts(mountedBy("/b", { access: "read" }));
+							const answers = new Map([["/b", joins ? nothing : readOnly]]);
+							const { registry, disposed, entryChanged } = yield* makeRegistry(answers);
+							yield* registry.setFolders(workspace);
+							// Resolves both, and installs no session.
+							yield* registry.refreshFolders(workspace);
+							assert.deepStrictEqual(yield* registry.failed, ["/a"], "control: only the one folder failed");
+							assert.deepStrictEqual(yield* registry.sessions, [], "control: the root has no session");
+
+							answers.set("/a", owns(ownOf("/a")));
+							answers.set("/b", readOnly);
+							yield* run(registry);
+							assert.strictEqual((yield* only(registry)).access, "read");
+							assert.lengthOf(entryChanged, 1);
+
+							yield* registry.removeFolders(["/a"]);
+							const left = yield* only(registry);
+							assert.deepStrictEqual([left.folder, left.access], ["/b", "read"]);
+							assert.deepStrictEqual(disposed, []);
+						}).pipe(Effect.scoped, Effect.provide(platform)),
+				);
+			}
+		}
+	}
+
+	it.effect("a root that one config event moves from one folder to another stays served", () =>
+		Effect.gen(function* () {
+			const answers = new Map([
+				["/a", mounts(mountedBy("/a"))],
+				["/k", nothing],
+			]);
+			const { registry, disposed, entryChanged } = yield* makeRegistry(answers);
+			yield* registry.setFolders(["/a", "/k"]);
+			for (const folder of ["/a", "/k"]) yield* registry.warm(folder);
+			answers.set("/a", nothing);
+			answers.set("/k", owns(ownOf("/k")));
+			yield* registry.configChanged(["/a/okfit.toml", "/k/okfit.toml"]);
+			assert.strictEqual((yield* only(registry)).name, "own of /k");
+			assert.deepStrictEqual([disposed, entryChanged], [[], ["own of /k"]]);
 		}).pipe(Effect.scoped, Effect.provide(platform)),
 	);
 
