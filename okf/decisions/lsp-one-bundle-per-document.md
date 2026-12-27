@@ -23,13 +23,15 @@ x-okfit-integrity:
     body: da5ee06d90b6f5c7
   verified:
     by: human:spencer
-    at: 2026-12-24T02:21:58Z
-    content: 4444159d48ae5e0b
+    at: 2026-12-27T04:03:24Z
+    content: d95129c5744735e3
 verified:
   - by: human:spencer
     at: 2026-12-23T07:54:14Z
   - by: human:spencer
     at: 2026-12-24T02:21:58Z
+  - by: human:spencer
+    at: 2026-12-27T04:03:24Z
 ---
 
 # The language server serves every present bundle, one bundle per document, chosen by path

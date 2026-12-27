@@ -31,13 +31,15 @@ x-okfit-integrity:
     body: 46d610ee63a154cd
   verified:
     by: human:spencer
-    at: 2026-12-26T22:57:57Z
-    content: a602070c13d070ad
+    at: 2026-12-27T04:03:24Z
+    content: aaad914b1f345b42
 verified:
   - by: human:spencer
     at: 2026-12-23T07:54:14Z
   - by: human:spencer
     at: 2026-12-26T22:57:57Z
+  - by: human:spencer
+    at: 2026-12-27T04:03:24Z
 ---
 
 # A profile is a manifest plus an optional module that gets okfit's runtime as an argument
