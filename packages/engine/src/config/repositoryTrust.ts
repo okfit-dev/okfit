@@ -11,7 +11,7 @@ import type { BundleEntry } from "./set.js";
  * (`asDeclaredCheckout`). With no entry nothing is granted, so the reads stay strict: a caller that does not know whose
  * repository it reads fails closed.
  *
- * It is for reads. What ends in a git write in a checkout stays strict (`sync --staged`): see {@link strictInCheckout}.
+ * It is for reads. What ends in a git write in a checkout stays strict (`sync --staged`), by `strictInCheckout`.
  *
  * @public
  */
