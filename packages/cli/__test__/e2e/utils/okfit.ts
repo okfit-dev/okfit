@@ -4,7 +4,7 @@ import type { RunCollectError } from "@effected/commands";
 import { Run } from "@effected/commands"; // CMD/Run.d.ts:452
 import { ENGINE_VERSION } from "@okfit/engine";
 import type { Duration } from "effect";
-import { Effect, Stream } from "effect";
+import { Clock, Effect, Stream } from "effect";
 import type { ChildProcessSpawner } from "effect/process";
 import { ChildProcess } from "effect/process";
 import { SIBLINGS_IMPORT, SIBLINGS_MODE } from "../../../../../lib/test/e2e-siblings.mjs";
@@ -87,7 +87,8 @@ export const runOkfit = (
 		readonly nodeArgs?: ReadonlyArray<string>;
 		/**
 		 * End the child after this long, with `SIGKILL` a second after `SIGTERM`, and fail the run. For a run that may never
-		 * end: a child blocked in an `open` ignores `SIGTERM`, and the test's own timeout would leave it running.
+		 * end: a child blocked in an `open` ignores `SIGTERM`, and the test's own timeout would leave it running. It counts
+		 * real time, under `it.effect` too: a child does not wait for the test clock, which stands still.
 		 */
 		readonly timeout?: Duration.Input;
 	},
@@ -104,4 +105,7 @@ export const runOkfit = (
 			options.cwd,
 		),
 		options.timeout === undefined ? {} : { timeout: options.timeout, killGrace: "1 second" },
-	).pipe(Effect.map((run) => ({ ...run, stderr: run.stderr.replace(NO_BUILD, "") })));
+	).pipe(
+		Effect.provideService(Clock.Clock, Clock.Clock.defaultValue()),
+		Effect.map((run) => ({ ...run, stderr: run.stderr.replace(NO_BUILD, "") })),
+	);
