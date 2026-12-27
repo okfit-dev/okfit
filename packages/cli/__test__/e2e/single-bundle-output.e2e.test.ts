@@ -94,7 +94,7 @@ const withoutKeys = (list: unknown, names: ReadonlyArray<string>): unknown =>
  * `hard-wrapped-paragraph`, `cited-concept-missing` and `markdown` (off until a config sets them), `style-avoid` and `style-sentence-length` (off until a style is selected); any other check's line still fails. What the profile says of itself (profile contract, task 6): `profile_source`, `codes`, a type's `origin`,
  * `scaffold`, `scaffold_error`, `pending` and `shape`, a tag's `origin`, and in the text the `profile source:` and
  * `profile description:` lines, the `codes:` block and each type's `scaffold:` and `shape:` lines. What is checked here and what
- * is not: the JSON key `security` and the text's `security:` block.
+ * is not: the JSON key `security` and the text's `security:` block. The markdown rules: the JSON key `markdown_rules`.
  */
 const withoutCheckStatus = (isJson: boolean, stdout: string): unknown => {
 	if (!isJson) {
@@ -112,7 +112,9 @@ const withoutCheckStatus = (isJson: boolean, stdout: string): unknown => {
 	const parsed = JSON.parse(stdout) as Record<string, unknown>;
 	return Object.fromEntries(
 		Object.entries(parsed)
-			.filter(([key]) => !["checks", "config_states", "profile_source", "codes", "security"].includes(key))
+			.filter(
+				([key]) => !["checks", "config_states", "profile_source", "codes", "markdown_rules", "security"].includes(key),
+			)
 			.map(([key, value]) =>
 				key === "types"
 					? [key, withoutKeys(value, ["origin", "scaffold", "scaffold_error", "pending", "shape"])]

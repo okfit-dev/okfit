@@ -198,6 +198,15 @@ describe("okfit context --format json", () => {
 					actors: { agent: null },
 					types: SOFTWARE_PROJECT_TYPES,
 					tags: SOFTWARE_PROJECT_TAGS,
+					markdown_rules: [
+						{
+							code: "markdown/no-invisible-characters",
+							key: "no_invisible_characters",
+							name: null,
+							description: "No invisible or look-alike characters",
+							severity: "warning",
+						},
+					],
 					codes: SOFTWARE_PROJECT_CODES,
 					trust: null,
 					checks: SOFTWARE_PROJECT_CHECKS,
