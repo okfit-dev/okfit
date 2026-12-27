@@ -4,7 +4,9 @@ import type { Path } from "effect";
 import { Option } from "effect";
 import { absenceOf } from "../config/absence.js";
 import type { BundleEntry, BundleSet } from "../config/set.js";
+import { belongsToCodeRepository } from "../config/set.js";
 import { secretsReport } from "../secrets/describe.js";
+import { whyNotValidated } from "../validate/refusedCheckout.js";
 import type { SetRunResult } from "../validate/runSet.js";
 import { diagnosticsOf } from "../validate/runSet.js";
 import type { Distribution } from "./distribution.js";
@@ -70,11 +72,12 @@ export interface CollectSetOptions {
 /** The findings of one bundle by severity, a failed check once, as the report on that bundle alone counts them. */
 const uncountedOf = (found: ReadonlyArray<RenderedDiagnostic>): JsonUncounted => {
 	const counts = { errors: 0, warnings: 0, info: 0 };
+	let migration = 0;
 	for (const { severity, source } of foldCheckFailures(sort(found))) {
-		if (source === "migrate") continue;
-		counts[severity === "error" ? "errors" : severity === "warning" ? "warnings" : "info"]++;
+		if (source === "migrate") migration++;
+		else counts[severity === "error" ? "errors" : severity === "warning" ? "warnings" : "info"]++;
 	}
-	return counts;
+	return migration === 0 ? counts : { ...counts, migration_findings: migration };
 };
 
 /**
@@ -85,7 +88,7 @@ const uncountedOf = (found: ReadonlyArray<RenderedDiagnostic>): JsonUncounted =>
  * A bundle named in the run stamps every finding it has, even when it is the only one, so a consumer never branches on
  * the count. The set's own findings (`SetRunResult.issues`) belong to no bundle and carry no `bundle`. A bundle that
  * is `not-mounted` or `invalid` is listed with `concepts: 0` and `null` for `okf_version` and `profile`; an invalid one
- * still reports its own config finding. The findings of a mounted code repository's own bundle that ran are that
+ * still reports its own config finding. The findings of a mounted code repository's own bundle that is present are that
  * repository's to fix: unless the run was asked about it (`listed`) they are only counted, in its `uncounted`. The exit code is `forDiagnostics` over `diagnostics`, the worst across bundles.
  *
  * @public
@@ -101,10 +104,10 @@ export const collectSet = (result: SetRunResult, path: Path.Path, options: Colle
 	let concepts = 0;
 	for (const run of result.runs) {
 		const { entry } = run;
+		const left = belongsToCodeRepository(result.projectRoot, entry) && options.listed !== true;
 		if (Option.isSome(run.result)) {
 			const ran = run.result.value;
 			const found = collect(ran.report.conformance, ran.report.lint, ran.profileDiagnostics, ran.migration, entry.name);
-			const left = entry.repositoryBundle === true && options.listed !== true;
 			if (!left) add(found);
 			concepts += ran.bundle.concepts.size;
 			const secrets = Option.getOrUndefined(run.secrets ?? Option.none());
@@ -114,8 +117,15 @@ export const collectSet = (result: SetRunResult, path: Path.Path, options: Colle
 				...(secrets === undefined ? {} : { secrets: secretsReport(path, result.projectRoot, secrets) }),
 			});
 		} else {
-			add(collect([], diagnosticsOf(run), [], [], entry.name));
-			bundles.push(describeBundle(path, result.projectRoot, entry, undefined));
+			const issues = diagnosticsOf(run);
+			const found = collect([], issues, [], [], entry.name);
+			const why = left && entry.state === "present" ? whyNotValidated(entry.name, issues) : undefined;
+			// One that could not be read at all is that repository's to repair; one placed wrong is still the project's finding.
+			if (why === undefined) add(found);
+			bundles.push({
+				...describeBundle(path, result.projectRoot, entry, undefined),
+				...(why === undefined ? {} : { reason: why, uncounted: uncountedOf(found) }),
+			});
 		}
 	}
 	return { diagnostics: sort(diagnostics), bundles, concepts };

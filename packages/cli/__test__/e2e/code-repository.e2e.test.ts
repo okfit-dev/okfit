@@ -5,7 +5,7 @@
 // A checkout of a code repository gives the bundle that repository has at home: read here, never written from here, and
 // its findings are its own to fix. Spawns the built bin.
 
-import { readFile } from "node:fs/promises";
+import { appendFile, chmod, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
@@ -50,7 +50,12 @@ const document = (stdout: string) =>
 			readonly name: string;
 			readonly access: string;
 			readonly reason?: string;
-			readonly uncounted?: { readonly errors: number; readonly warnings: number; readonly info: number };
+			readonly uncounted?: {
+				readonly errors: number;
+				readonly warnings: number;
+				readonly info: number;
+				readonly migration_findings?: number;
+			};
 		}>;
 		readonly checkouts: ReadonlyArray<{ readonly no_bundles?: string }>;
 	};
@@ -86,14 +91,25 @@ describe("a mounted code repository", () => {
 
 	it.effect("asked for by name, or by a file of it, reports what it reports at home", () =>
 		Effect.gen(function* () {
-			const sandbox = yield* sandboxed(project());
+			// Links to code, an override and a reference of its own: each is judged from the repository's directory.
+			const sandbox = yield* sandboxed({
+				...project(),
+				"lib/.config/okfit.toml": `repo = "acme/lib"\n${lib["lib/.config/okfit.toml"]}[references.self]\nrepo = "acme/lib"\n[overrides.loose]\nfiles = ["okf/loose/**"]\nlint = { broken_links = "off" }\n`,
+				"lib/src/main.ts": "export {};\n",
+				"lib/okf/code.md": note("resource: ../src/main.ts\n", "See [main](../src/main.ts).\n"),
+				"lib/okf/gone.md": note("resource: ../src/gone.ts\n"),
+				"lib/okf/named.md": note("resource: self:src/nothing.ts\n"),
+				"lib/okf/loose/one.md": note("", "See [nothing](./missing.md).\n"),
+			});
 			const named = yield* okfit(sandbox, "validate", "--bundle", "lib", "--format", "json");
 			assert.strictEqual(named.exitCode, 2, named.stdout);
 			const home = yield* okfit({ ...sandbox, cwd: join(sandbox.cwd, "lib") }, "validate", "--format", "json");
 			assert.strictEqual(home.exitCode, 2, home.stdout);
 			const strip = (stdout: string) => document(stdout).diagnostics.map(({ bundle: _, ...finding }) => finding);
 			assert.deepStrictEqual(strip(named.stdout), strip(home.stdout));
-			assert.isAbove(strip(home.stdout).length, 2);
+			const codes = new Set(document(home.stdout).diagnostics.map(({ code }) => code));
+			assert.includeMembers([...codes], ["broken-links", "source-resource-missing", "reference-missing"]);
+			assert.notIncludeMembers([...codes], ["config-unknown-key", "override-unmatched"]);
 			assert.isUndefined(document(named.stdout).bundles[0]?.uncounted);
 
 			const file = yield* okfit(sandbox, "validate", "lib/okf/bad.md");
@@ -175,6 +191,87 @@ describe("a mounted code repository", () => {
 			const context = yield* okfit(sandbox, "context");
 			assert.include(context.stdout, "not mounted: nothing is at its path");
 			assert.include(context.stdout, "it holds no okfit config");
+		}),
+	);
+
+	it.effect("one whose git config okfit will not run git under is not checked, and says so on its one line", () =>
+		Effect.gen(function* () {
+			// A resource is asked of git, so the checkout's own git config has to be judged.
+			const sandbox = yield* sandboxed({
+				...project(),
+				"lib/main.ts": "export {};\n",
+				"lib/okf/code.md": note("resource: ../main.ts\n"),
+			});
+			yield* Effect.promise(async () => {
+				await initRepo(join(sandbox.cwd, "lib"), sandbox.env);
+				await appendFile(join(sandbox.cwd, "lib/.git/config"), "[commit]\n\ttemplate = .gitmessage\n");
+			});
+			const all = yield* okfit(sandbox, "validate");
+			assert.strictEqual(all.exitCode, 0, all.stdout);
+			assert.include(all.stdout, "bundle lib (lib/okf): read-only, not checked: ");
+			assert.include(all.stdout, "commit.template");
+			const json = document((yield* okfit(sandbox, "validate", "--format", "json")).stdout);
+			assert.deepStrictEqual(json.diagnostics, []);
+			assert.include(json.bundles[1]?.reason ?? "", "commit.template");
+			const named = yield* okfit(sandbox, "validate", "--bundle", "lib");
+			assert.strictEqual(named.exitCode, 1, named.stdout);
+			assert.include(named.stdout, "commit.template");
+		}),
+	);
+
+	it.effect("one with a file that cannot be read stops no command of the project", () =>
+		Effect.gen(function* () {
+			const sandbox = yield* sandboxed(project());
+			yield* Effect.promise(() => chmod(join(sandbox.cwd, "lib/okf/good.md"), 0));
+			for (const args of [["validate"], ["lint"]]) {
+				const ran = yield* okfit(sandbox, ...args);
+				assert.strictEqual(ran.exitCode, 0, `${args.join(" ")}: ${ran.stdout}${ran.stderr}`);
+				assert.include(ran.stdout, "bundle lib (lib/okf): read-only, not checked: ");
+			}
+			for (const args of [["stale"], ["query", "list"], ["query", "get", "idea"], ["graph"]]) {
+				const ran = yield* okfit(sandbox, ...args);
+				assert.strictEqual(ran.exitCode, 0, `${args.join(" ")}: ${ran.stdout}${ran.stderr}`);
+				assert.include(ran.stderr, 'note: could not read bundle "lib"', args.join(" "));
+				const named = yield* okfit(sandbox, ...args, "--bundle", "lib");
+				assert.notStrictEqual(named.exitCode, 0, `${args.join(" ")} --bundle lib: ${named.stdout}`);
+			}
+			const named = yield* okfit(sandbox, "validate", "--bundle", "lib");
+			assert.notStrictEqual(named.exitCode, 0, named.stdout);
+		}),
+	);
+
+	it.effect("an id both hold is the project's, and one only it holds is found", () =>
+		Effect.gen(function* () {
+			const sandbox = yield* sandboxed({ ...project(), "lib/okf/idea.md": note("", "Theirs: [x](./missing.md).\n") });
+			const got = yield* okfit(sandbox, "query", "get", "idea");
+			assert.strictEqual(got.exitCode, 0, got.stderr);
+			assert.notInclude(got.stdout, "Theirs");
+			const checked = yield* okfit(sandbox, "validate", "idea");
+			assert.strictEqual(checked.exitCode, 0, checked.stdout);
+			assert.notInclude(checked.stdout, "missing.md");
+			assert.strictEqual((yield* okfit(sandbox, "validate", "bad")).exitCode, 1);
+			const other = yield* okfit(sandbox, "query", "get", "untitled");
+			assert.strictEqual(other.exitCode, 0, other.stderr);
+			yield* Effect.promise(() => initRepo(sandbox.cwd, sandbox.env));
+			const moved = yield* okfit(sandbox, "mv", "idea", "thought");
+			assert.strictEqual(moved.exitCode, 0, moved.stderr);
+			assert.include(yield* Effect.promise(() => readFile(join(sandbox.cwd, "lib/okf/idea.md"), "utf8")), "Theirs");
+		}),
+	);
+
+	it.effect("what a newer OKF version reads differently in it is counted on its line too", () =>
+		Effect.gen(function* () {
+			const sandbox = yield* sandboxed({
+				...project(),
+				"okf/index.md": '---\nokf_version: "0.3"\n---\n\n# Index\n',
+			});
+			const all = yield* okfit(sandbox, "validate", "--target", "0.3");
+			assert.match(
+				all.stdout,
+				/bundle lib .* \d+ migration findings? \(okfit validate --target 0\.3 --bundle lib lists them\)/,
+			);
+			const json = document((yield* okfit(sandbox, "validate", "--target", "0.3", "--format", "json")).stdout);
+			assert.isAbove(json.bundles[1]?.uncounted?.migration_findings ?? 0, 0);
 		}),
 	);
 });

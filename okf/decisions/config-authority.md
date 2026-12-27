@@ -14,11 +14,11 @@ sources:
     title: The design questions this Decision answers.
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T10:46:59Z
+  at: 2026-12-27T11:11:32Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 15f3ee046dcae15c
+    body: 346a54852f47ddfa
   verified:
     by: human:spencer
     at: 2026-12-26T22:57:57Z
@@ -53,7 +53,7 @@ the split has to be one rule.
   [severity layers](../modules/engine.md#severity-layers), of which a selected writing style is the only one, go between the last two), and supplies the
   profile, lint table, writing style, types, tags, actors, staleness and `[references]`. It
   travels with the bundle. Its `[overrides]` govern its files, and their globs are relative to its root.
-- **A mounted code repository's own bundle is governed by that repository's project config.** Most code repositories keep a bundle at `okf/` and a config such as `.config/okfit.toml` that names it, with no `okfit.toml` in the bundle. When a checkout holds no bundle with its own `okfit.toml` at that place, okfit reads the checkout's project config (`.okfit.toml`, `okfit.toml`, then `.config/okfit.toml`, the first there is) and mounts the bundle its `[bundle]` names, under its `[bundle] name` or else the checkout's name. That config supplies the profile, lints and vocabulary, and the bundle's [project root](per-bundle-project-root.md) is the checkout, so it validates here as it does at home. An `okfit.toml` in the bundle, when there is one, governs instead.
+- **A mounted code repository's own bundle is governed by that repository's project config.** Most code repositories keep a bundle at `okf/` and a config such as `.config/okfit.toml` that names it, with no `okfit.toml` in the bundle. When a checkout holds no bundle with its own `okfit.toml` at that place, okfit reads the checkout's project config (`.okfit.toml`, `okfit.toml`, then `.config/okfit.toml`, the first there is) and mounts the bundle its `[bundle]` names, under its `[bundle] name` or else the checkout's name. That config supplies the profile, lints and vocabulary, and the bundle's [project root](per-bundle-project-root.md) is the checkout, so it validates here as it does at home. An `okfit.toml` in the bundle, when there is one, governs instead. A name that belongs to another declared checkout is not taken, and a config that names a directory outside its repository names nothing of the project's: the bundle is `invalid`.
 - **The consumer's config governs presence, location, access and context.** It
   says which bundles and checkouts exist, where, with what `access`, and what
   `purpose` an agent is told. It cannot change a validation key of a mounted

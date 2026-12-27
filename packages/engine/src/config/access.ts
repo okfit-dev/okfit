@@ -18,7 +18,7 @@ export interface ReadOnlySource {
 	readonly ceilingRoot?: string;
 	readonly table?: true;
 	/** The bundle is a mounted code repository's own, which nothing writes from another project. */
-	readonly repository?: true;
+	readonly codeRepository?: true;
 }
 
 /**
@@ -29,12 +29,12 @@ export interface ReadOnlySource {
  */
 export const readOnlySource = (entry: BundleEntry): ReadOnlySource => {
 	const { ceiling } = entry;
-	const repository = entry.repositoryBundle === true ? { repository: true as const } : {};
+	const home = entry.repositoryBundle === true ? { codeRepository: true as const } : {};
 	const own =
 		ceiling === undefined
-			? repository
+			? home
 			: {
-					...repository,
+					...home,
 					ceiling,
 					...(entry.ceilingRoot === undefined ? {} : { ceilingRoot: entry.ceilingRoot }),
 					...(entry.readOnlyTable === true ? { table: true as const } : {}),

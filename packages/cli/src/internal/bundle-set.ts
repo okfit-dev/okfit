@@ -15,6 +15,7 @@ import type {
 import {
 	Targets,
 	absenceOf,
+	belongsToCodeRepository,
 	chooseBundle,
 	collect,
 	describeBundle,
@@ -335,7 +336,7 @@ export const printSkipped = (skipped: ReadonlyArray<BundleEntry>) =>
 					: source.checkout !== undefined
 						? [`checkout "${oneLine(source.checkout)}"`]
 						: []),
-				...(source.repository === true ? ["a code repository"] : []),
+				...(source.codeRepository === true ? ["a code repository"] : []),
 				...(source.table === true ? [`[bundles.${oneLine(entry.name)}]`] : []),
 				...(source.ceiling === undefined
 					? []
@@ -443,7 +444,7 @@ const ownerByPath = (entries: ReadonlyArray<BundleEntry>, arg: string, cwd: stri
  * @remarks
  * `--bundle` must agree with a path argument that lies in another bundle (a usage error). Arguments that lie in
  * different bundles are a usage error: a command acts on one bundle at a time. An id several bundles hold is
- * ambiguous and names the bundles. An id none holds fails with the target error of the first bundle.
+ * ambiguous and names the bundles, but a mounted code repository's own bundle gives way to the project's. An id none holds fails with the target error of the first bundle.
  *
  * One bundle that cannot be read fails the id lookup. With `tolerant` it is passed over when a readable one holds the
  * target; when none does, its load failure is still the answer, since it may be the holder.
@@ -484,10 +485,11 @@ export const holdingBundle = (
 		if (first === undefined) return yield* noneAvailable(project, cwd, "to resolve the target in");
 		if (candidates.length === 1) return first;
 		const loads = options?.tolerant === true ? yield* loadEach(project.set) : undefined;
-		const unread = loads?.map(({ bundle }) => bundle).find(Result.isFailure)?.failure;
+		const whole = loads === undefined ? yield* loadSet(project.set) : undefined;
+		const unread = loads?.map(({ bundle }) => bundle).find(Result.isFailure)?.failure ?? whole?.unread?.[0]?.error;
 		const loaded =
 			loads === undefined
-				? new Map([...(yield* loadSet(project.set)).loaded].map(([root, { bundle }]) => [root, bundle]))
+				? new Map([...(whole?.loaded ?? [])].map(([root, { bundle }]) => [root, bundle]))
 				: new Map(
 						loads.flatMap(({ entry, bundle }) =>
 							Result.isSuccess(bundle) ? [[entry.root, bundle.success] as const] : [],
@@ -509,11 +511,15 @@ export const holdingBundle = (
 				}
 			}
 		}
-		const [holder] = holders;
-		if (holder !== undefined && holders.length === 1) return holder;
-		if (holders.length > 1) {
+		const competing = preferring(holders, (entry) => belongsToCodeRepository(project.set.projectRoot, entry));
+		const [holder] = competing;
+		if (holder !== undefined && competing.length === 1) {
+			yield* printUnreadable((whole?.unread ?? []).map(({ entry }) => entry));
+			return holder;
+		}
+		if (competing.length > 1) {
 			return yield* usage(
-				`${args.join(", ")} is held by bundles ${holders.map((h) => h.name).join(", ")}; name one with --bundle`,
+				`${args.join(", ")} is held by bundles ${competing.map((h) => h.name).join(", ")}; name one with --bundle`,
 			);
 		}
 		if (args.length > 1 && [...heldBy.values()].every((names) => names.length > 0)) {
@@ -717,34 +723,46 @@ export const documentBundle = (project: ProjectSet, documentPath: string, cwd: s
 		);
 	});
 
+/** A bundle of a run that targets are looked up in; `elsewhere` for a mounted code repository's own (`belongsToCodeRepository`). */
+export interface ScopedBundle {
+	readonly name: string;
+	readonly bundle: LoadedBundle;
+	readonly elsewhere?: boolean;
+}
+
+/** `all` without the ones `gives` picks, unless that leaves none. */
+const preferring = <A>(all: ReadonlyArray<A>, gives: (one: A) => boolean): ReadonlyArray<A> => {
+	const kept = all.filter((one) => !gives(one));
+	return kept.length > 0 ? kept : all;
+};
+
 /**
  * The files each bundle of `ran` holds of the named `targets`, by bundle name (bundle-relative paths): a bundle that holds
  * none of them has no entry.
  *
  * @remarks
- * A target no bundle holds fails with the error the first bundle gives for it, as the single-bundle run does.
+ * A target no bundle holds fails with the error the first bundle gives for it, as the single-bundle run does. An id both
+ * a bundle of the project and a mounted code repository's own hold is the project's.
  */
-export const targetScopes = (
-	targets: ReadonlyArray<string>,
-	ran: ReadonlyArray<{ readonly name: string; readonly bundle: LoadedBundle }>,
-	cwd: string,
-) =>
+export const targetScopes = (targets: ReadonlyArray<string>, ran: ReadonlyArray<ScopedBundle>, cwd: string) =>
 	Effect.gen(function* () {
 		const [only] = ran;
 		const scopes = new Map<string, Set<string>>();
 		if (only === undefined) return scopes;
 		for (const target of targets) {
-			let held = false;
-			for (const { name, bundle } of ran) {
-				const found = yield* Effect.result(Targets.resolve([target], bundle, cwd, { files: true }));
-				if (found._tag !== "Success") continue;
-				held = true;
+			const holders: Array<{ readonly of: ScopedBundle; readonly paths: ReadonlyArray<string> }> = [];
+			for (const of of ran) {
+				const found = yield* Effect.result(Targets.resolve([target], of.bundle, cwd, { files: true }));
+				if (found._tag === "Success") holders.push({ of, paths: found.success.map((resolved) => resolved.path) });
+			}
+			for (const { of, paths } of preferring(holders, (holder) => holder.of.elsewhere === true)) {
+				const { name } = of;
 				const scope = scopes.get(name) ?? new Set<string>();
-				for (const resolved of found.success) scope.add(resolved.path);
+				for (const path of paths) scope.add(path);
 				scopes.set(name, scope);
 			}
 			// A target none holds is the single-bundle error, from the first bundle.
-			if (!held) yield* Targets.resolve([target], only.bundle, cwd, { files: true });
+			if (holders.length === 0) yield* Targets.resolve([target], only.bundle, cwd, { files: true });
 		}
 		return scopes;
 	});
@@ -759,7 +777,7 @@ export const targetScopes = (
 export const scopeSet = (
 	diagnostics: ReadonlyArray<RenderedDiagnostic>,
 	targets: ReadonlyArray<string>,
-	ran: ReadonlyArray<{ readonly name: string; readonly bundle: LoadedBundle }>,
+	ran: ReadonlyArray<ScopedBundle>,
 	cwd: string,
 ) =>
 	Effect.gen(function* () {
@@ -777,9 +795,17 @@ export const scopeSet = (
 		);
 	});
 
-/** Every present bundle of the set, loaded, by name: what a JSON envelope's `bundles` counts concepts from. */
-export const loadedByName = (set: BundleSet) =>
-	Effect.map(loadSet(set), (loaded) => new Map([...loaded.loaded.values()].map(({ name, bundle }) => [name, bundle])));
+/**
+ * Every present bundle of the set, loaded, by name: what a JSON envelope's `bundles` counts concepts from. A mounted code
+ * repository's own one that cannot be read is a note on stderr, unless `--bundle` names it.
+ */
+export const loadedByName = (project: ProjectSet) =>
+	Effect.gen(function* () {
+		const named = namedOf(project);
+		const { loaded, unread = [] } = yield* loadSet(project.set, named === undefined ? [] : [named]);
+		yield* printUnreadable(unread.map(({ entry }) => entry));
+		return new Map([...loaded.values()].map(({ name, bundle }) => [name, bundle]));
+	});
 
 /**
  * With `--bundle X`, every positional target must be X's: a target that lies in another declared bundle (a path inside

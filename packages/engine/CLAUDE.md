@@ -74,7 +74,7 @@ src/
     identity.ts            -- diskIdentity (`@internal`): a path's device and inode, so two spellings of one directory compare equal
     absence.ts             -- absenceOf (`@public`): why a bundle is not mounted, in words, for every front end
     projectBundle.ts       -- repositoryConfig, repositoryBundle, PROJECT_CONFIG_LIST (`@internal`): the bundle a mounted code repository has at home, from
-                              its project config (`.okfit.toml`, `okfit.toml`, `.config/okfit.toml`); `set.ts` places it, read-only, with `repositoryBundle`
+                              its project config (`.okfit.toml`, `okfit.toml`, `.config/okfit.toml`); `set.ts` places it, read-only, with `repositoryBundle`, whichever table names it (`belongsToCodeRepository`: its state is not the project's)
     readConfigFile.ts      -- readRegular, isNotFound (`@internal`), readConfigFile, ConfigReader, ConfigRead (`@internal`): one governing `okfit.toml`, read and decoded
     set.ts                 -- resolveBundleSet (`resolveBundleSetWith(resolved, readConfigFile)`; `@internal` `ConfigReader`/`ConfigRead`
                               answer for every config file of the set), selectBundles, describesOwnBundle (pure: does the config, local overlay

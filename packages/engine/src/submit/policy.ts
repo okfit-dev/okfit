@@ -73,7 +73,7 @@ const refuse = (checkout: CheckoutEntry, code: typeof SubmitRefusalCode.Type, me
 
 /**
  * The submit policy of a checkout, or the first of its own gates it fails: invalid, not present, unmanaged,
- * read-only, then no `[contribute]` table.
+ * read-only (by its access, or as a code repository), then no `[contribute]` table.
  *
  * @public
  */
@@ -89,6 +89,13 @@ export const policyOf = (
 	}
 	if (!checkout.managed) return refuse(checkout, "unmanaged", `checkout ${checkout.name} is not managed by okfit`);
 	if (checkout.access === "read") return refuse(checkout, "read-only", `checkout ${checkout.name} is read-only`);
+	if (checkout.codeRepository === true) {
+		return refuse(
+			checkout,
+			"read-only",
+			`checkout ${checkout.name} is a code repository, whose bundle is read-only wherever it is mounted; make the change in that repository`,
+		);
+	}
 	if (Option.isNone(checkout.contribute)) {
 		return refuse(checkout, "no-contribute", `checkout ${checkout.name} declares no [contribute] table`);
 	}

@@ -722,7 +722,7 @@ export class BundleReadOnlyError extends Schema.TaggedError<BundleReadOnlyError>
 	/** The project's `[bundles.<name>]` table narrowed the bundle too; set only beside `ceiling`. */
 	table: Schema.optionalKey(Schema.Literal(true)),
 	/** The bundle is the one a mounted code repository has at home: no setting of the project that mounts it opens it. */
-	repository: Schema.optionalKey(Schema.Literal(true)),
+	codeRepository: Schema.optionalKey(Schema.Literal(true)),
 }) {
 	override readonly [Runtime.errorExitCode] = 64;
 	override get message(): string {
@@ -743,7 +743,7 @@ export class BundleReadOnlyError extends Schema.TaggedError<BundleReadOnlyError>
 				...own,
 			].join(" ");
 		}
-		if (this.repository === true) {
+		if (this.codeRepository === true) {
 			const from = this.checkout === undefined ? "" : ` (checkout "${this.checkout}")`;
 			return [
 				`Bundle "${this.bundle}" is read-only in this repository.`,

@@ -15,12 +15,22 @@ const counted = (count: number, word: string): ReadonlyArray<string> =>
 const uncountedLine = (
 	set: BundleSet,
 	entry: BundleEntry,
-	{ errors, warnings, info }: NonNullable<JsonBundle["uncounted"]>,
-	command: "validate" | "lint",
+	{
+		uncounted,
+		reason,
+	}: { readonly uncounted: NonNullable<JsonBundle["uncounted"]>; readonly reason?: string | undefined },
+	command: string,
 ): string => {
-	const parts = [...counted(errors, "error"), ...counted(warnings, "warning")];
-	const found = parts.length > 0 ? parts.join(", ") : info > 0 ? `${info} info` : "no findings";
-	const lists = errors + warnings + info === 0 ? "" : ` (okfit ${command} --bundle ${oneLine(entry.name)} lists them)`;
+	if (reason !== undefined) return `${bundleHeading(set, entry)}: read-only, not checked: ${oneLine(reason)}`;
+	const { errors, warnings, info, migration_findings: migration = 0 } = uncounted;
+	const parts = [
+		...counted(errors, "error"),
+		...counted(warnings, "warning"),
+		...(errors + warnings === 0 && info > 0 ? [`${info} info`] : []),
+		...counted(migration, "migration finding"),
+	];
+	const found = parts.length > 0 ? parts.join(", ") : "no findings";
+	const lists = parts.length === 0 ? "" : ` (okfit ${command} --bundle ${oneLine(entry.name)} lists them)`;
 	return `${bundleHeading(set, entry)}: read-only, ${found}${lists}`;
 };
 
@@ -68,11 +78,21 @@ export const printSetText = Effect.fn("Cli.printSetText")(function* (options: {
 		// A file of the bundle and one outside it can have the same name.
 		(outside !== undefined && outside.diagnostics.length > 0);
 
-	const uncounted = new Map(options.bundles.flatMap((b) => (b.uncounted === undefined ? [] : [[b.name, b.uncounted]])));
+	const uncounted = new Map(
+		options.bundles.flatMap(({ name, uncounted, reason }) =>
+			uncounted === undefined ? [] : [[name, { uncounted, reason }] as const],
+		),
+	);
+	const command = options.target === undefined ? options.command : `${options.command} --target ${options.target}`;
 
 	const printRun = (entry: BundleEntry, run: BundleRun) =>
 		Effect.gen(function* () {
 			const mine = diagnostics.filter((d) => d.bundle === entry.name);
+			const left = uncounted.get(entry.name);
+			if (left !== undefined) {
+				yield* Console.log(uncountedLine(set, entry, left, command));
+				return;
+			}
 			if (Option.isNone(run.result)) {
 				if (entry.state === "not-mounted") {
 					yield* Console.log(notMountedLine(set, entry));
@@ -85,11 +105,6 @@ export const printSetText = Effect.fn("Cli.printSetText")(function* (options: {
 						annotationDir: annotationDir(cwd, entry.root, workspace),
 					}),
 				);
-				return;
-			}
-			const left = uncounted.get(entry.name);
-			if (left !== undefined) {
-				yield* Console.log(uncountedLine(set, entry, left, options.command));
 				return;
 			}
 			if (grouped) yield* Console.log(bundleHeading(set, entry));

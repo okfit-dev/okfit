@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T10:46:59Z
+  at: 2026-12-27T11:11:32Z
 tags:
   - architecture
 verified:
@@ -87,7 +87,7 @@ verified:
     at: 2026-12-27T04:03:24Z
 x-okfit-integrity:
   generated:
-    body: 9b2fecdef7558706
+    body: c1ee9036f9a695f6
   verified:
     by: human:spencer
     at: 2026-12-27T04:03:24Z
@@ -221,9 +221,13 @@ A checkout of a code repository gives the bundle that repository has at home, go
 bundle effected (../effected/okf): read-only, 28 errors, 11 warnings (okfit validate --bundle effected lists them)
 ```
 
-- These findings do not count toward the exit code, `summary` or `diagnostics`. The bundle's entry in `bundles` has `uncounted: { errors, warnings, info }` instead.
+- These findings do not count toward the exit code, `summary` or `diagnostics`. The bundle's entry in `bundles` has `uncounted: { errors, warnings, info }` instead. With `--target` it also has `migration_findings` when there are any.
+- A bundle that cannot be read, or whose checkout has git settings okfit will not run git under, does not stop the run or change its exit code. Its line says `read-only, not checked: <reason>`, and `reason` holds the same in JSON.
+- `stale`, `query` and `graph` pass over such an unreadable bundle with one note on stderr, unless `--bundle` names it.
+- An id that both this bundle and one of the project's hold means the project's. `--bundle` or a path reaches this one.
+- `bundles submit` and `bundles settle` refuse a checkout that holds nothing but this bundle, with the code `read-only`.
 - `--bundle <name>`, or a target file in the bundle, lists and counts them as for any other bundle.
-- A config of that repository that is broken, cannot be read or leads out of it is counted as a finding, and so is a broken link from another bundle into this one.
+- A project config of that repository that is broken, cannot be read or leads out of it is counted as a finding, and so is a broken link from another bundle into this one.
 
 ## okfit validate
 

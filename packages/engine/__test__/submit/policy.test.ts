@@ -34,6 +34,10 @@ describe("policyOf", () => {
 		assert.strictEqual(refusalCode(checkout({ contribute: Option.none() })), "no-contribute");
 	});
 
+	it("a code repository is read-only whatever its access and [contribute] say", () => {
+		assert.strictEqual(refusalCode(checkout({ codeRepository: true })), "read-only");
+	});
+
 	it("an empty table takes the defaults", () => {
 		const result = policyOf(withContribute({}), {} as never);
 		assert.isTrue(Result.isSuccess(result));

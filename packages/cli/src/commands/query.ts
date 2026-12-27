@@ -159,7 +159,7 @@ const run = <A, E, R>(
 /** The present bundles of the run, each loaded, with its trust signals: what `listInSet` takes. */
 const membersOf = (project: ProjectSet, now: DateTime.Utc) =>
 	Effect.gen(function* () {
-		const loaded = yield* loadedByName(project.set);
+		const loaded = yield* loadedByName(project);
 		const members: Array<SetConceptMember> = [];
 		for (const entry of project.selected) {
 			const bundle = loaded.get(entry.name);
@@ -344,6 +344,8 @@ export const queryNeighborsCommand = Command.make(
 				const entry = yield* holdingBundle(project, [input.id], cwd);
 				// Every present bundle is in the graph, so a concept in another bundle that points here is an incoming edge.
 				const graph = yield* runSetGraph({ set, bundles: set.bundles });
+				const failed = graph.unread.find((one) => one.entry === entry);
+				if (failed !== undefined) return yield* failed.error;
 				const home = graph.present.get(entry.name);
 				if (home === undefined) return yield* new QueryConceptNotFoundError({ id: input.id, reason: "not-a-concept" });
 				const [target] = yield* Targets.resolve([input.id], home, cwd);
@@ -479,6 +481,7 @@ const browse = (input: Omit<QueryInput, "format">) =>
 							yield* printUnreadable(readable.unreadable);
 							return yield* runSetGraph({ set: readable.set, bundles: readable.acting });
 						});
+				yield* printUnreadable(graph.unread.map((one) => one.entry));
 				const rows: Array<ConceptSummary> = [];
 				const members: Array<{
 					readonly name: string;

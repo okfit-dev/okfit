@@ -72,6 +72,7 @@ export type {
 export {
 	BundleSetConfigError,
 	UnknownBundleError,
+	belongsToCodeRepository,
 	ceilingOver,
 	describesOwnBundle,
 	ownNameFromDirectory,

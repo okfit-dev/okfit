@@ -283,7 +283,7 @@ export const loadContextWithReferences = (
 		if (isBundleRefusal(picked)) return picked;
 		const { set, entry } = picked;
 		const own = isOwn(set, entry);
-		const loaded = yield* loadSet(set).pipe(Effect.mapError(loadError(entry, own)));
+		const loaded = yield* loadSet(set, [entry]).pipe(Effect.mapError(loadError(entry, own)));
 		const chosen = loaded.loaded.get(entry.root);
 		if (chosen !== undefined && own) yield* (yield* OwnBundleLoaded)(chosen.bundle);
 		if (chosen === undefined) {

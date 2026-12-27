@@ -6,13 +6,14 @@ import {
 	Now,
 	StaleEnvelope,
 	VerifySelectionError,
+	belongsToCodeRepository,
 	jsonError,
 	provideConfig,
 	runStale,
 	staleEnvelope,
 	staleSetReport,
 } from "@okfit/engine";
-import { Console, DateTime, Effect, Option, Path, Schema } from "effect";
+import { Console, DateTime, Effect, Option, Path, Result, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
 import { bundleFlag, configFlag, noLocalFlag, verboseFlag } from "../internal/bundle-flag.js";
 import {
@@ -20,6 +21,7 @@ import {
 	bundleHeading,
 	exitForNamedInvalid,
 	printSources,
+	printUnreadable,
 	resolveSet,
 	setLevel,
 	unavailableLines,
@@ -104,7 +106,11 @@ export const staleCommand = Command.make(
 
 				const ran: Array<{ readonly entry: BundleEntry; readonly result: StaleRunResult }> = [];
 				for (const entry of entries) {
-					if (entry.state === "present") ran.push({ entry, result: yield* runStale({ root: entry.root, now }) });
+					if (entry.state !== "present") continue;
+					const answer = yield* Effect.result(runStale({ root: entry.root, now }));
+					if (Result.isSuccess(answer)) ran.push({ entry, result: answer.success });
+					else if (project.named || !belongsToCodeRepository(set.projectRoot, entry)) return yield* answer.failure;
+					else yield* printUnreadable([entry]);
 				}
 
 				if (input.format === "json") {

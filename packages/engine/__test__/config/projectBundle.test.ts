@@ -215,7 +215,7 @@ describe("what the bundle is called", () => {
 		),
 	);
 
-	it.effect("a listed directory with an okfit.toml of its own keeps its access, as before", () =>
+	it.effect("a listed directory with an okfit.toml of its own is still the repository's when its config names it", () =>
 		withDir("okfit-project-", (dir) =>
 			Effect.gen(function* () {
 				yield* writeTree(dir, {
@@ -224,8 +224,9 @@ describe("what the bundle is called", () => {
 					"lib/okf/okfit.toml": '[bundle]\npath = "."\n',
 				});
 				const entry = entryNamed(yield* setAt(join(dir, "app")), "okf");
-				assert.isUndefined(entry.repositoryBundle);
-				assert.strictEqual(entry.access, "read-write");
+				assert.strictEqual(entry.configPath, join(dir, "lib", "okf", "okfit.toml"));
+				assert.strictEqual(entry.repositoryBundle, true);
+				assert.strictEqual(entry.access, "read");
 			}),
 		),
 	);
@@ -245,7 +246,7 @@ describe("what the bundle is called", () => {
 		),
 	);
 
-	it.effect("a [bundles] table over a directory with its own okfit.toml keeps what it said before", () =>
+	it.effect("a [bundles] table over a directory with its own okfit.toml does not open it either", () =>
 		withDir("okfit-project-", (dir) =>
 			Effect.gen(function* () {
 				yield* writeTree(dir, {
@@ -256,7 +257,7 @@ describe("what the bundle is called", () => {
 				const set = yield* setAt(join(dir, "app"));
 				assert.deepStrictEqual(
 					set.bundles.map((b) => [b.name, b.access, b.repositoryBundle ?? false]),
-					[["mine", "read-write", false]],
+					[["mine", "read", true]],
 				);
 			}),
 		),
@@ -273,6 +274,146 @@ describe("what the bundle is called", () => {
 				const set = yield* setAt(join(dir, "app"));
 				assert.deepStrictEqual(names(set), ["okf"]);
 				assert.include(set.checkouts[0]?.noBundles ?? "", 'lies inside bundle "okf"');
+			}),
+		),
+	);
+
+	it.effect("a repository that is one bundle, its okfit.toml at the bundle's root, keeps the access of a table", () =>
+		withDir("okfit-project-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, {
+					"app/okfit.toml": `[bundles.vault]\npath = "../vault"\n${checkout("vault", 'access = "read-write"\n')}`,
+					"vault/okfit.toml": '[bundle]\npath = "."\n',
+					"vault/a.md": concept,
+				});
+				const set = yield* setAt(join(dir, "app"));
+				assert.deepStrictEqual(
+					set.bundles.map((b) => [b.name, b.state, b.access, b.repositoryBundle ?? false]),
+					[["vault", "present", "read-write", false]],
+				);
+				assert.deepStrictEqual(set.issues, []);
+				assert.isUndefined(set.checkouts[0]?.codeRepository);
+				assert.isUndefined(set.checkouts[0]?.noBundles);
+			}),
+		),
+	);
+
+	it.effect("a config that names one of the project's own bundles does not take it over", () =>
+		withDir("okfit-project-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, {
+					"app/okfit.toml": `[bundles.notes]\npath = "notes"\n${checkout("lib")}`,
+					"app/notes/okfit.toml": '[bundle]\npath = "."\n',
+					"app/notes/a.md": concept,
+					...repository("lib", ".config/okfit.toml", '[bundle]\nname = "notes"\npath = "../app/notes"\n'),
+				});
+				const set = yield* setAt(join(dir, "app"));
+				assert.deepStrictEqual(
+					set.bundles.map((b) => [b.name, b.state, b.access, b.repositoryBundle ?? false]),
+					[
+						["notes", "present", "read-write", false],
+						["lib", "invalid", "read", true],
+					],
+				);
+			}),
+		),
+	);
+
+	for (const [what, bundles] of [
+		["with no list", ""],
+		["beside another listed one", 'bundles = ["docs"]\n'],
+		["with bundles = []", "bundles = []\n"],
+	] as const) {
+		it.effect(`a [bundles] table does not open it ${what}`, () =>
+			withDir("okfit-project-", (dir) =>
+				Effect.gen(function* () {
+					yield* writeTree(dir, {
+						"app/okfit.toml": `[bundles.mine]\npath = "../lib/okf"\n${checkout("lib", `${bundles}access = "read-write"\n`)}`,
+						...repository("lib"),
+						"lib/okf/okfit.toml": '[bundle]\npath = "."\n',
+						"lib/docs/okfit.toml": '[bundle]\npath = "."\n',
+						"lib/docs/b.md": concept,
+					});
+					const set = yield* setAt(join(dir, "app"));
+					const mine = entryNamed(set, "mine");
+					assert.deepStrictEqual([mine.state, mine.access, mine.repositoryBundle], ["present", "read", true]);
+					const docs = set.bundles.find((b) => b.name === "docs");
+					assert.strictEqual(docs?.access, bundles.includes("docs") ? "read-write" : undefined);
+					assert.strictEqual(set.checkouts[0]?.codeRepository, docs === undefined ? true : undefined);
+				}),
+			),
+		);
+	}
+
+	it.effect(
+		"the project's own [bundle] on a code repository's bundle is read-only, and still the project's to check",
+		() =>
+			withDir("okfit-project-", (dir) =>
+				Effect.gen(function* () {
+					yield* writeTree(dir, {
+						"app/okfit.toml": `[bundle]\npath = "../lib/okf"\n${checkout("lib", 'access = "read-write"\n')}`,
+						...repository("lib"),
+					});
+					const set = yield* setAt(join(dir, "app"));
+					assert.deepStrictEqual(
+						set.bundles.map((b) => [b.name, b.access, b.repositoryBundle, b.projectRoot]),
+						[["okf", "read", true, join(dir, "app")]],
+					);
+				}),
+			),
+	);
+
+	it.effect("a declared checkout's name is not another repository's to take", () =>
+		withDir("okfit-project-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, {
+					"app/okfit.toml": `${checkout("lib")}${checkout("kit")}`,
+					...repository("lib", ".config/okfit.toml", '[bundle]\nname = "kit"\npath = "okf"\n'),
+					...repository("kit"),
+				});
+				const set = yield* setAt(join(dir, "app"));
+				assert.deepStrictEqual(
+					set.bundles.map((b) => [b.name, b.root]),
+					[
+						["lib", join(dir, "lib", "okf")],
+						["kit", join(dir, "kit", "okf")],
+					],
+				);
+			}),
+		),
+	);
+
+	it.effect("a listed directory with a config of its own comes before the name the repository gives its bundle", () =>
+		withDir("okfit-project-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, {
+					"app/okfit.toml": checkout("lib", 'bundles = ["docs"]\n'),
+					...repository("lib", ".config/okfit.toml", '[bundle]\nname = "docs"\npath = "okf"\n'),
+					"lib/docs/okfit.toml": '[bundle]\npath = "."\n',
+					"lib/docs/b.md": concept,
+				});
+				const docs = entryNamed(yield* setAt(join(dir, "app")), "docs");
+				assert.strictEqual(docs.root, join(dir, "lib", "docs"));
+				assert.isUndefined(docs.repositoryBundle);
+			}),
+		),
+	);
+
+	it.effect("a broken project config keeps the listed directories that have a config of their own, read-only", () =>
+		withDir("okfit-project-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, {
+					"app/okfit.toml": checkout("lib", 'bundles = ["docs", "okf"]\naccess = "read-write"\n'),
+					...repository("lib", ".config/okfit.toml", "not toml ["),
+					"lib/docs/okfit.toml": '[bundle]\npath = "."\n',
+					"lib/docs/b.md": concept,
+				});
+				const set = yield* setAt(join(dir, "app"));
+				assert.deepStrictEqual(
+					set.bundles.map((b) => [b.name, b.state, b.access]),
+					[["docs", "present", "read"]],
+				);
+				assert.isTrue(set.issues.some((issue) => issue.code === "bundle-config-invalid" && issue.severity === "error"));
 			}),
 		),
 	);

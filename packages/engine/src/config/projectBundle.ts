@@ -106,6 +106,8 @@ export interface RepositoryBundle {
 	readonly outside?: string;
 	/** The `okfit.toml` at the bundle's own root governs it, not the repository's config. */
 	readonly ownConfig: boolean;
+	/** The repository's config is the `okfit.toml` at the bundle's root: a knowledge repository of one bundle, not a code repository. */
+	readonly standalone: boolean;
 }
 
 /**
@@ -126,9 +128,10 @@ export const repositoryBundle = (input: {
 		if (bundle === undefined) return undefined;
 		const written = bundle.path ?? DEFAULT_BUNDLE_PATH;
 		const root = path.resolve(dir, written);
-		if (!withinRoot(dir, root, path)) return { name: bundle.name, root, outside: written, ownConfig: false };
+		if (!withinRoot(dir, root, path))
+			return { name: bundle.name, root, outside: written, ownConfig: false, standalone: false };
 		const file = path.join(root, GOVERNING_FILE);
-		if (file === found.file) return { name: bundle.name, root, ownConfig: false };
+		if (file === found.file) return { name: bundle.name, root, ownConfig: false, standalone: true };
 		const placed = yield* resolveBoundary({ target: file, anchors: input.anchors, checkouts: input.checkouts });
-		return { name: bundle.name, root, ownConfig: placed._tag !== "absent" };
+		return { name: bundle.name, root, ownConfig: placed._tag !== "absent", standalone: false };
 	});

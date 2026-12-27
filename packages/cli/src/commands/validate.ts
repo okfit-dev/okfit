@@ -9,6 +9,7 @@ import {
 	Now,
 	Targets,
 	applyMigrationFixes,
+	belongsToCodeRepository,
 	failureExitCode,
 	jsonError,
 	makeEngine,
@@ -297,7 +298,11 @@ export const validateCommand = Command.make(
 								? undefined
 								: yield* targetScopes(
 										input.targets,
-										fixRuns.map((run) => ({ name: run.entry.name, bundle: run.bundle })),
+										fixRuns.map((run) => ({
+											name: run.entry.name,
+											bundle: run.bundle,
+											elsewhere: belongsToCodeRepository(set.projectRoot, run.entry),
+										})),
 										cwd,
 									);
 						const inScope = fixRuns.filter((run) => scopes === undefined || scopes.has(run.entry.name));

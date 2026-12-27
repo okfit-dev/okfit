@@ -9,7 +9,14 @@ import type {
 	RevalidateTier,
 	SetRunResult,
 } from "@okfit/engine";
-import { FixWriteError, applyFixes, failureExitCode, fixRepository, unknownFixCodes } from "@okfit/engine";
+import {
+	FixWriteError,
+	applyFixes,
+	belongsToCodeRepository,
+	failureExitCode,
+	fixRepository,
+	unknownFixCodes,
+} from "@okfit/engine";
 import type { DateTime } from "effect";
 import { Console, Effect, Option, Result } from "effect";
 import { oneLine } from "../render/text.js";
@@ -98,7 +105,16 @@ export const fixLint = (input: {
 		const { set, dryRun, targets, text } = input;
 		const present = input.result.runs.filter((run) => run.entry.state === "present");
 		const loaded = present.flatMap(({ entry, result }) =>
-			Option.isSome(result) ? [{ entry, name: entry.name, bundle: result.value.bundle }] : [],
+			Option.isSome(result)
+				? [
+						{
+							entry,
+							name: entry.name,
+							bundle: result.value.bundle,
+							elsewhere: belongsToCodeRepository(set.projectRoot, entry),
+						},
+					]
+				: [],
 		);
 		const scopes = targets.length === 0 ? undefined : yield* targetScopes(targets, loaded, input.cwd);
 		const inScope = loaded.map(({ entry }) => entry).filter(({ name }) => scopes === undefined || scopes.has(name));

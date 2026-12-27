@@ -1,5 +1,13 @@
 import type { BundleSet, Distribution, JsonFixes, JsonLintFixes, RepositoryRun, SetRunResult } from "@okfit/engine";
-import { collect, collectSet, foldCheckFailures, forDiagnostics, setEnvelope, sort } from "@okfit/engine";
+import {
+	belongsToCodeRepository,
+	collect,
+	collectSet,
+	foldCheckFailures,
+	forDiagnostics,
+	setEnvelope,
+	sort,
+} from "@okfit/engine";
 import { Effect, Option, Path } from "effect";
 import { CLI_VERSION } from "../version.js";
 import { scopeSet } from "./bundle-set.js";
@@ -35,7 +43,15 @@ export const reportOf = (options: {
 			},
 		);
 		const ran = options.result.runs.flatMap((run) =>
-			Option.isSome(run.result) ? [{ name: run.entry.name, bundle: run.result.value.bundle }] : [],
+			Option.isSome(run.result)
+				? [
+						{
+							name: run.entry.name,
+							bundle: run.result.value.bundle,
+							elsewhere: belongsToCodeRepository(options.result.projectRoot, run.entry),
+						},
+					]
+				: [],
 		);
 		// A check that failed on several documents says so once, on the first document the run was asked about: the fold is
 		// after the narrowing, so a target that is not the first still shows the failure.

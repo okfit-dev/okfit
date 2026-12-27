@@ -49,7 +49,13 @@ export type JsonSecrets = typeof JsonSecrets.Type;
  *
  * @public
  */
-export const JsonUncounted = Schema.Struct({ errors: Schema.Number, warnings: Schema.Number, info: Schema.Number });
+export const JsonUncounted = Schema.Struct({
+	errors: Schema.Number,
+	warnings: Schema.Number,
+	info: Schema.Number,
+	/** What reads differently under the `--target` version, which is no finding of the bundle; absent for none. */
+	migration_findings: Schema.optionalKey(Schema.Number),
+});
 /** @public */
 export type JsonUncounted = typeof JsonUncounted.Type;
 
@@ -70,7 +76,7 @@ export const JsonBundle = Schema.Struct({
 	concepts: Schema.Number,
 	okf_version: Schema.NullOr(Schema.String),
 	profile: Schema.NullOr(Schema.String),
-	/** Why the bundle is `not-mounted`, as one clause; absent in every other state. */
+	/** Why the bundle is `not-mounted`, or why a present code repository's one was not checked, as one clause; absent otherwise. */
 	reason: Schema.optionalKey(Schema.String),
 	/**
 	 * What a run over the set found in a mounted code repository's own bundle and does not count: these findings are not in
