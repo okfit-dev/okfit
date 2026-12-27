@@ -2,7 +2,7 @@ import { writeFileSync } from "node:fs";
 import { assert, describe, it } from "@effect/vitest";
 import { Git } from "@effected/git";
 import type { ContextShape } from "@okfit/engine";
-import { ProfileResolver } from "@okfit/engine";
+import { ProcessOwner, ProfileResolver } from "@okfit/engine";
 import { Effect, Layer } from "effect";
 import { handleDescribeVocabulary } from "../src/tools/describeVocabulary.js";
 import { copyFixtureProject, copyMountedSetProject } from "./utils/fixtureProject.js";
@@ -36,12 +36,14 @@ interface Found {
 		readonly version: string | null;
 		readonly description: string | null;
 		readonly code_state: string;
+		readonly code_owner_note: string | null;
 	} | null;
 	readonly codes: ReadonlyArray<{ readonly code: string; readonly owner: string; readonly description: string }>;
 	readonly types: ReadonlyArray<{
 		readonly name: string;
 		readonly origin: string;
 		readonly scaffold_error: string | null;
+		readonly pending: ReadonlyArray<string>;
 		readonly shape: ContextShape | null;
 		readonly scaffold: { readonly file: string; readonly options: ReadonlyArray<ScaffoldOptions> } | null;
 		readonly description: string | null;
@@ -211,6 +213,39 @@ describe("describe_vocabulary over a mounted bundle's scaffold", () => {
 			assert.include(String(failed?.scaffold_error), "Bad");
 			assert.notMatch(String(failed?.scaffold_error), UNSAFE);
 		}).pipe(Effect.scoped),
+	);
+});
+
+describe("describe_vocabulary's facts `okfit new` and a hold would tell", () => {
+	it.effect(
+		"lists the keys a new concept of a mounted bundle's type is left without, and an empty list for a type with none",
+		() =>
+			Effect.gen(function* () {
+				const root = yield* copyMountedSetProject();
+				writeFileSync(
+					`${root}/mounts/notes/api/okfit.toml`,
+					`[bundle]\nprofile = "none"\n\n[types.Note]\ndescription = "A note."\nrequired = ["sources", "tags"]\n\n[types.Topic]\ndescription = "A topic."\n`,
+				);
+				const found = (yield* handleDescribeVocabulary(root, { bundle: "api" }).pipe(
+					Effect.provide(Hostile),
+					Effect.provide(Services),
+				)) as unknown as Found;
+				const pending = (type: string) => found.types.find((entry) => entry.name === type)?.pending;
+				assert.deepStrictEqual(pending("Note"), ["sources", "tags"]);
+				assert.deepStrictEqual(pending("Topic"), []);
+			}).pipe(Effect.scoped),
+	);
+
+	it.effect("says when the working directory's owner stood in for the user, and null when the user is known", () =>
+		Effect.gen(function* () {
+			const noteUnder = (owner: { readonly uid: number | undefined; readonly workingDirectory?: true }) =>
+				vocabulary("").pipe(
+					Effect.provideService(ProcessOwner, owner),
+					Effect.map((found) => (found as unknown as Found).profile_source?.code_owner_note),
+				);
+			assert.include(yield* noteUnder({ uid: undefined, workingDirectory: true }), "owner of the working directory");
+			assert.isNull(yield* noteUnder({ uid: process.getuid?.() ?? 0 }));
+		}),
 	);
 });
 

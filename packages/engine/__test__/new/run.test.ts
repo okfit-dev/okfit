@@ -10,6 +10,7 @@ import { NO_PROFILE_PROSE } from "../../src/config/prose.js";
 import type { BundleEntry } from "../../src/config/set.js";
 import { BundleReadOnlyError, NewError } from "../../src/errors.js";
 import { planNew, runNew } from "../../src/new/run.js";
+import { describeProfile } from "../../src/render/context.js";
 import { entryOf } from "../utils/entry.js";
 import { HANG_TIMEOUT } from "../utils/linkFixture.js";
 import type { TestServices } from "../utils/platform.js";
@@ -197,6 +198,10 @@ describe("runNew", () => {
 					now: NOW,
 				});
 				assert.deepStrictEqual(result.pending, ["sources"]);
+				// `okfit context` lists the same keys before anything is made.
+				const described = describeProfile({ config, profile: yield* profile, profileProse: NO_PROFILE_PROSE });
+				assert.deepStrictEqual(described.types.get("Decision")?.pending, result.pending);
+				assert.deepStrictEqual(described.types.get("Reference")?.pending, ["sources"]);
 			}),
 		),
 	);

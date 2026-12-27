@@ -826,7 +826,7 @@ one above:
  "config_path": null,
  "profile": "software-project",
  "profile_requested": null,
- "profile_source": { "origin": "builtin", "name": "software-project", "version": null, "description": "...", "contract": 1, "path": null, "code_state": "ran", "state": "committed" },
+ "profile_source": { "origin": "builtin", "name": "software-project", "version": null, "description": "...", "contract": 1, "path": null, "code_state": "ran", "code_owner_note": null, "state": "committed", "held": null, "grant": null },
  "index_path": "/abs/path/to/my-repo/okf/index.md",
  "index_exists": true,
  "actors": { "agent": null },
@@ -862,6 +862,10 @@ for a type with no shape), and each entry of `tags` an `origin`. A profile's own
 (`version`, `description`, a code's and a scaffold option's description, a section's heading and
 aliases) is one plain line of at most 500 characters; the human format adds a `profile source:` line,
 a `codes:` block, and a `scaffold:` and a `shape:` line under each type.
+
+Each entry of `types` also has `pending`: the required keys `okfit new` leaves out when it is given only the options `scaffold` marks required, such as a Reference's `sources`. The list is empty when there are none. The human format ends the `scaffold:` line with them (`; add by hand: sources`).
+
+`profile_source.code_owner_note` is `null` when okfit knows which user runs it. On a platform that reports no user id, such as Windows, it says that the owner of the working directory was taken to be the user.
 
 `style` (`{ name, description, guidance }`) is there only when the bundle selects a writing style with `[bundle] style`. `guidance` is what the style asks of a writer, one line per rule and per phrase; the human format prints it as a `style:` block at the end.
 

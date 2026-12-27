@@ -17,14 +17,14 @@ import { McpToolError } from "../errors.js";
 
 import { isBundleRefusal } from "../internal/bundleRefusal.js";
 
-import { isOwnName, resolveSet, selectEntry } from "../internal/servedSet.js";
+import { isOwnName, resolveProject, selectEntry } from "../internal/servedSet.js";
 
 import { unattributedLine, untrustedLine } from "../internal/untrustedText.js";
 import type { DescribeVocabularyParams } from "../schema/tools.js";
 import { DescribeVocabularySuccess, DescribeVocabularyParams as Params } from "../schema/tools.js";
 
 const DESCRIPTION =
-	"Returns one bundle's resolved okfit configuration: roots, profile and where it came from, agent actor, every concept type (its origin, how a new concept is scaffolded, the sections its body holds) and tag, the profile's codes, docs_presets, checks (severity and status, never when last run) and config_states. Optional bundle name. Call this first, before filtering or writing any concept.";
+	"Returns one bundle's resolved okfit configuration: roots, profile and where it came from, agent actor, every concept type (its origin, how a new concept is scaffolded, its pending keys, its body sections) and tag, the profile's codes, docs_presets, checks (severity and status, never when last run) and config_states. Optional bundle name. Call this first, before filtering or writing any concept.";
 
 /**
  * No `dependencies`: since Effect 4.1 a declared dependency becomes a
@@ -121,6 +121,7 @@ const cleanVocabulary = (
 			scaffold: cleanScaffold(type.scaffold, own),
 			// One plain line already; a mounted bundle's is cut like its other prose.
 			scaffold_error: nullable(type.scaffold_error, (text) => (own ? text : untrustedLine(text))),
+			pending: type.pending.map(UntrustedText.verbatim),
 			shape: cleanShape(type.shape, own),
 			fields: type.fields.map((field) => ({
 				name: UntrustedText.verbatim(field.name),
@@ -146,7 +147,7 @@ const cleanVocabulary = (
 export const handleDescribeVocabulary = (projectRoot: string, params: DescribeVocabularyParams) =>
 	Effect.gen(function* () {
 		// The config and the set are enough: describing a bundle never loads it.
-		const set = yield* resolveSet(projectRoot);
+		const { resolved, set } = yield* resolveProject(projectRoot);
 		const entry = yield* selectEntry(set, params.bundle, { allowAbsentOwn: true });
 		if (isBundleRefusal(entry)) return entry;
 		// Nothing is run, so no check carries a `last_run`; the secret scanner is made and closed, to say whether it can be.
@@ -168,6 +169,7 @@ export const handleDescribeVocabulary = (projectRoot: string, params: DescribeVo
 			profile: entry.profile,
 			profileProse: entry.profileProse,
 			standing: { held: entry.held, grant: entry.grant },
+			codeOwnerNote: resolved.codeOwnerNote,
 		});
 		const envelope = contextEnvelope({
 			projectRoot: entry.projectRoot,

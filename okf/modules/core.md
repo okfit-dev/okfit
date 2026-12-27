@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T00:22:19Z
+  at: 2026-12-27T01:34:28Z
 x-okfit-integrity:
   generated:
-    body: 750b4cbb4e41b121
+    body: a85ed14aedf2389a
 ---
 
 # Core
@@ -300,7 +300,9 @@ it is shaped so is [the Decision](../decisions/profile-contract.md). `LintConfig
 sub-table or key that sets nothing under the bundle's profile. A manifest may carry `[overrides]` and `[markdown.rules]`, the same
 schemas as the config's. `Scaffold.ts` renders a type's scaffold purely (`Scaffold.of`,
 `Scaffold.render`, `Scaffold.slug`): `{ file, text, pending }` or a typed error, with time and actor as arguments, and
-refuses control, bidi and other invisible characters in a value, a body or a file path. `Facts.TypeRules`, `Tags`
+refuses control, bidi and other invisible characters in a value, a body or a file path.
+`Scaffold.pending` answers the `pending` of a render given the required options alone, by the same rule and with nothing rendered; `okfit context` lists it for each type.
+`Facts.TypeRules`, `Tags`
 and `Scaffolds` are the narrow config projections a check reads.
 
 ## Document shapes

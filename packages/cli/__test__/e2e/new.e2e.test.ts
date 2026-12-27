@@ -456,6 +456,7 @@ interface ContextType {
 	readonly name: string;
 	readonly scaffold: null | { readonly file: string; readonly options: ReadonlyArray<ContextOption> };
 	readonly scaffold_error?: string | null;
+	readonly pending: ReadonlyArray<string>;
 }
 
 /** A value that satisfies one option of a scaffold: an enum's first value, an existing path, or a plain word. */
@@ -499,6 +500,7 @@ describe("okfit new makes a concept that validates, for every type of software-p
 					const result = yield* run(["new", name, ...sets, "--format", "json"]);
 					assert.strictEqual(result.exitCode, 0, `${name}: ${result.stderr}${result.stdout}`);
 					pendingOf.set(name, (JSON.parse(result.stdout) as { pending: ReadonlyArray<string> }).pending);
+					assert.deepStrictEqual(type?.pending, pendingOf.get(name), `${name}: what context said before it was made`);
 				}
 				const validated = JSON.parse((yield* run(["validate", "--format", "json"])).stdout) as {
 					readonly diagnostics: ReadonlyArray<{

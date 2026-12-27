@@ -239,6 +239,24 @@ describe("okfit context --format json", () => {
 		}).pipe(Effect.provide(NodeServices.layer)),
 	);
 
+	it.effect("says when the owner of the working directory stood in for a user the platform reports no id for", () =>
+		Effect.gen(function* () {
+			const sandbox = yield* Effect.promise(() => makeSandbox());
+			yield* Effect.promise(() => copyFixtureInto(CLEAN_FIXTURE, sandbox.cwd));
+			const noteUnder = (nodeArgs: ReadonlyArray<string>) =>
+				Effect.map(
+					runOkfit(["context", "--format", "json"], { ...sandbox, nodeArgs }),
+					({ stdout }) =>
+						(JSON.parse(stdout) as { profile_source: { code_owner_note: string | null } }).profile_source
+							.code_owner_note,
+				);
+			// A platform with no user id (Windows) is one whose `process` has no `getuid`.
+			const noUid = "--import=data:text/javascript,process.getuid=undefined";
+			assert.include(yield* noteUnder([noUid]), "owner of the working directory");
+			if (process.getuid !== undefined) assert.isNull(yield* noteUnder([]));
+		}).pipe(Effect.provide(NodeServices.layer)),
+	);
+
 	it.effect(
 		"--index-text returns the root index.md's text and size; without the flag neither key is there (#524)",
 		() =>
