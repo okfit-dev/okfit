@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-25T05:10:39Z
+  at: 2026-12-27T00:22:19Z
 x-okfit-integrity:
   generated:
-    body: babd4844b5887c91
+    body: 397b9ad3f8b8db51
   verified:
     by: human:spencer
     at: 2026-12-26T22:57:57Z
@@ -498,6 +498,8 @@ comments cover, after an `edit` event has held back what it must. A report with 
 none is kept as before. See [Suppressions](../decisions/suppressions.md).
 
 A bundle that declares no reference holds an `undefined` reference context, whatever the set holds, so another bundle's edit does not move what its `references` check reads. A project root of `""` stays `""` (never the working directory), and the `resources`, `untracked` and `surfaces` checks report nothing for it. The surfaces check's compiled glob patterns are kept per engine (one cache for each `DiskFacts`), not at module level. `checks/configFacts.ts` gives a check only its part of the config (`Facts.TypeRules`, `Actors`, `ConfigFile`, `NonConcepts`), each under structural equality over the root's inputs. Two of them are about the config itself. They are `UnknownLintKeys` (core's `unknownFamilyKeys` under the bundle's profile) and `OverrideSelectors` (what each override selects, without one that selects exactly what the profile's own does, and the prefix from the bundle root to the project root). `Facts.Shapes` (`shapes[root]`) is one of these projections: a map of every type's resolved [shape](core.md#document-shapes), one for the bundle, with no entry for a type that declares none or `false`. Two maps are equal when every shape in them is, so a config rebuilt from the same declarations, or an edit of any other key, reruns nothing. An edit of one type's shape reruns the `shape` check for every document of the bundle, and no reader of `TypeRules`, which holds no `shape`. A `full` step reads the whole bundle through the overlay (`Bundle.read`, whose span sits under `Engine.bundleStep`) and commits it. An `edit` step re-reads only the files touched since the root was last read (`Bundle.readFile`, no span), and reads the whole bundle when it has nothing to go on. A file whose read refuses drops out of the bundle with its finding where `Bundle.load` puts it, and the next good read brings it back. A deleted document releases its text, its parse and its stored check results.
+
+`referencedConcepts[root]` (`Facts.ReferencedConcepts`, `checks/referencedConcepts.ts`) holds the bundle's named references that are a concept of a loaded bundle, each with a digest of its body. It is a source, because resolving reads the disk and a digest is an Effect. `Runner.refreshServices` works it out after the step has read the bundle, from the context the set step committed. The engine commits it before it asks which checks are owed. The values are those of the `references` check, and the disk answers are the same ones. A value whose read fails is left out, and that check says so. Nothing is resolved or hashed when no check that runs reads the fact, or when the bundle declares no reference. A concept is hashed once for as long as its text stays the same.
 
 The contract a check is written against is in
 [Core](core.md#the-check-contract-and-the-split-loader); the choices behind it

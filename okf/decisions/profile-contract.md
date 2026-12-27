@@ -12,21 +12,23 @@ sources:
     title: Facts and ProfileFacts, the frozen list a profile's code gets.
   - resource: https://github.com/okfit-dev/okfit/issues/736
     title: The question of what ProfileApi promises when core adds a fact.
+  - resource: https://github.com/okfit-dev/okfit/issues/720
+    title: Drift of a page rendered from a concept in another bundle, which the fifteenth fact was added for.
   - resource: ../../packages/engine/src/profiles/load.ts
     title: The one loader and the check-to-manifest match.
   - resource: ../../packages/engine/__test__/profiles/profileApi.test.ts
-    title: The test that pins the nine members and the fourteen facts.
+    title: The test that pins the nine members and the fifteen facts.
   - resource: ../../packages/profiles/src/builtin.ts
     title: BUILTIN_PROFILES, the list the okfit distribution ships.
   - resource: ../interfaces/profile-contract.md
     title: What the contract is, from a profile author's side.
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T17:46:52Z
+  at: 2026-12-27T00:22:19Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 9420db2f941b1a28
+    body: 46d610ee63a154cd
   verified:
     by: human:spencer
     at: 2026-12-26T22:57:57Z
@@ -63,12 +65,14 @@ must still describe its vocabulary when its code is withheld. The contract itsel
   profile that uses it with `profile-contract-unsupported` and its clear message, not with `manifest-invalid` or `code-failed`; a
   version-floor key in the manifest was rejected, because the contract major already is the floor.
 - **`ProfileApi` is frozen at the surface it has today, and grows later by additions (Spencer, on issue 736).**
-  `api.Facts` is `ProfileFacts`, the fourteen facts a profile had when the ruling was made, and not core's whole `Facts`.
+  `api.Facts` is `ProfileFacts`, the fourteen facts a profile had when the ruling was made and one added since, and not core's whole `Facts`.
   A new core fact is left out on purpose, so core can add one for its own checks, as it did for document shapes, without
   promising it to every profile; putting one in the list is a decision of its own. Growing the surface before freezing it
   was rejected, and so was marking a part of it unstable.
   - The members are nine: `contract`, `Check`, `Facts`, `Diagnostic`, `DiagnosticRange`, `DiagnosticFix`, `Effect`, `Path` and `Digest`.
-  - The facts are fourteen: `Document`, `LinkTargets`, `SupersededByTarget`, `Bundle`, `Now`, `TypeRules`, `Tags`, `Scaffolds`, `Actors`, `ConfigFile`, `NonConcepts`, `Layout`, `DeclaredVersion` and `Walk`.
+  - The facts are fifteen: `Document`, `LinkTargets`, `SupersededByTarget`, `Bundle`, `Now`, `TypeRules`, `Tags`, `Scaffolds`, `Actors`, `ConfigFile`, `NonConcepts`, `Layout`, `DeclaredVersion`, `Walk` and `ReferencedConcepts`.
+  - `ReferencedConcepts` is the one addition so far (Spencer, on issue 720). A page can be rendered from a concept of another bundle, and only the profile knows what such a page is. The fact gives the bundle, the id and the digest of the body for each named reference that is a concept of a loaded bundle, and nothing else.
+  - Two other ways were rejected. Handing over the whole concept shows a profile the text of other bundles, private ones included, and is hard to take back. A check of the engine's own would have the engine name a profile and its codes.
   - The limits that come with it are accepted for 1.0.0: a profile's check cannot read git history, the disk, a heading outline, prose or its own settings, and cannot declare a refresh policy. A core check can.
   - A test pins both lists exactly, by value and by type, and fails when one is added or removed, with this reason as its message.
 - **Contract versions start to increment at okfit 1.0.0, not before (Spencer, 2026-12-21).** Until then contract 1

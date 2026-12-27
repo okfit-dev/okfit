@@ -10,10 +10,10 @@ tags:
   - config
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T18:16:01Z
+  at: 2026-12-27T00:22:19Z
 x-okfit-integrity:
   generated:
-    body: b5fb088c6086fa87
+    body: 7ea71017318330e5
 ---
 
 # The profile contract
@@ -88,11 +88,19 @@ characters from the title and the text, ignores a `group`, and drops a fix whose
 inside a character or a CRLF, that throws when it is read, or that is not of this form; the finding is reported all the same.
 Several inserts at one offset are written in the order they are listed, before a replacement that starts there.
 
-`api.Facts` is `ProfileFacts`, a frozen object of fourteen facts and not every fact core has: `Document`,
+`api.Facts` is `ProfileFacts`, a frozen object of fifteen facts and not every fact core has: `Document`,
 `LinkTargets`, `SupersededByTarget`, `Bundle`, `Now`, `TypeRules`, `Tags`, `Scaffolds`, `Actors`, `ConfigFile`,
-`NonConcepts`, `Layout`, `DeclaredVersion` and `Walk`. A fact core adds for its own checks (`Outline`, `OutlineShape`,
+`NonConcepts`, `Layout`, `DeclaredVersion`, `Walk` and `ReferencedConcepts`. A fact core adds for its own checks (`Outline`, `OutlineShape`,
 `Markdown`, `MarkdownSettings`, `Shapes`, `Prose`, `Style`, `OverrideSelectors` and `UnknownLintKeys` today) is not in it and is no part of the contract until it is added on purpose
 ([why](../decisions/profile-contract.md)).
+
+A check reads another bundle only through a published fact, and never loads one. That fact is `ReferencedConcepts` (bundle scope). It is a read-only map from a named reference to `{ bundle, id, body }`:
+
+- The key is the reference as the bundle wrote it, with no space around it, such as `kit:modules/core.md`.
+- `bundle` is the name of the bundle in the set, and `id` is the concept's id there.
+- `body` is the digest of the concept's body, the one `x-okfit-renders[].body` is stamped with. A change of its frontmatter alone leaves it.
+
+The map holds the path fields and body links that are a concept of a loaded bundle. It leaves out a name that is not declared, a bundle that is not mounted, a path that is missing or cannot be read, and a plain file. It is empty for a bundle that declares no references. It carries no text, frontmatter or path on disk of the other bundle. A check that reads it reruns only when an entry changes. On a keystroke the other bundles are as the last load left them.
 
 ## The contract version
 

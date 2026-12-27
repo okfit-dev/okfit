@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T18:16:01Z
+  at: 2026-12-27T00:22:19Z
 x-okfit-integrity:
   generated:
-    body: 22b36f5301aaed11
+    body: 48ec43629a7ef02a
 ---
 
 # Profiles
@@ -199,8 +199,8 @@ finding anchors the same way, at the misplaced Project concept's `type` value;
 The `software-project/publications` check (`src/software-project/publications.ts`)
 runs the `software-project/publication-drift` and
 `software-project/publication-orphan` lints over concepts of type `Publication`: a memoized
-bundle-scope check reading `Facts.Bundle`, requiring `Digest.Digest` and no
-outside state (a rendered source's body is a concept's own source in the bundle); it hashes no source while the runner
+bundle-scope check reading `Facts.Bundle` and `Facts.ReferencedConcepts`, requiring `Digest.Digest` and no
+outside state (a rendered source's body is a concept's own source in the bundle, or a digest that fact holds); it hashes no source while the runner
 reports `software-project/publication-drift` as `off`. Their keys are
 `publication_drift` (default `warn`) and `publication_orphan` (default `error`) in
 `[lint.software-project]`; the old top-level `[lint]` spellings are gone with no
@@ -211,9 +211,10 @@ resolves to no bundle concept or to a concept whose type is not `Surface`
 (the message names the actual type), an `x-okfit-renders[].path` that resolves to
 nothing and is not a named source, an empty `x-okfit-renders` list, or a malformed one. An absent `x-okfit-surface` is
 skipped here and left to `required-key-missing`. `Publications.isNamedSource(raw)` says whether a
-render source has the shape `<name>:<path>`; one that has it is left to the engine's `references` check
-(`reference-undeclared`, `reference-missing` or `reference-not-mounted`), and neither check reports its
-drift (#720).
+render source has the shape `<name>:<path>`; one that has it is never an orphan.
+
+A source of that shape that is a concept of a loaded bundle drifts like any other. The check compares its stamp with the digest `Facts.ReferencedConcepts` holds under the text the page wrote. The message names the source by that text and says nothing else of the other bundle, which may be private. A page that mixes sources of its own and of other bundles gets one finding. Any other source of that shape is left to the engine's `references` check (`reference-undeclared`, `reference-missing` or `reference-not-mounted`).
+
 `Publications.resolveRef(from, raw)` resolves a reference to a bundle-relative
 id: a leading `/` starts from the bundle root, anything else from the
 referencing file's directory; a `#` or `?` suffix is stripped and the value is

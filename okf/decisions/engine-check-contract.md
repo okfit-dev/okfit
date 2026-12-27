@@ -44,11 +44,11 @@ sources:
     title: The engine foundation epic.
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T19:44:31Z
+  at: 2026-12-27T00:22:19Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 4539d6cb990287e3
+    body: 1a40684281b9fbed
   verified:
     by: human:spencer
     at: 2026-12-26T22:57:57Z
@@ -163,6 +163,7 @@ the walk) and facts over them.
   `confinedReal`, `relativeWithin` and `matches` through the overlay file system,
   kept per disk revision, so an open buffer is what a check sees. A bundle
   outside git answers nothing from the git tier and reports no failure.
+- **A check reads another bundle only through a published fact, never by loading it (Spencer, on issue 720).** A check cannot read a file, so the engine resolves the references and hashes what they name. `Facts.ReferencedConcepts` holds the result: for each named reference that is a concept of a loaded bundle, the bundle's name, the id and the digest of the body. Resolving reads the disk and a digest is an Effect, so no fact can compute it. It is a source the engine commits before it asks which checks are owed, and only when a check that runs reads it. Its equality is by content, so an edit elsewhere in the other bundle reruns no check.
 - **Trust is assumed (Spencer).** Profile code runs in the okfit process with
   the user's permissions. Limiting what a check may require is for knowing when
   to rerun it, not for containing it; the protection is the checkout trust and

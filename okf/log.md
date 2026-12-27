@@ -1,5 +1,17 @@
 # Log
 
+## 2026-12-27
+
+* Updated A check is declared in core as data with an Effect run, and the engine reruns it by what it read
+* Updated A profile is a manifest plus an optional module that gets okfit's runtime as an argument
+* Updated Core
+* Updated Engine
+* Updated Profiles
+* Updated Several bundles, mounted bundles and visibility
+* Updated The profile contract
+* Updated okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale
+* Updated okfit config file schema
+
 ## 2026-12-26
 
 * Updated A bundle's own config governs validation and the consumer's governs presence, location, access and context

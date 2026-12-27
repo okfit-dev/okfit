@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-25T04:31:07Z
+  at: 2026-12-27T00:22:19Z
 x-okfit-integrity:
   generated:
-    body: e909a98d3f7ed50b
+    body: 750b4cbb4e41b121
 ---
 
 # Core
@@ -396,7 +396,7 @@ and the engine reruns it by what it read](../decisions/engine-check-contract.md)
   part of the config (the type rules, the actor lists, the config file's own
   keys, the non-concept list), so another key's change does not rerun a check. A
   document-scope check may read a fact of any scope. A profile gets `ProfileFacts`,
-  a frozen list of fourteen, and not `Facts`: a new fact is left out of it on purpose
+  a frozen list of fifteen, and not `Facts`: a new fact is left out of it on purpose
   ([The profile contract](../interfaces/profile-contract.md#the-code-module)).
 - **Outside state is a service.** `OutsideFacts.ts` declares `GitFacts` and
   `DiskFacts` (and their shapes, `EngineFactServices`, `OutsideState`) that the
