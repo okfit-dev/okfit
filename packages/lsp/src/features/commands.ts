@@ -38,8 +38,8 @@ import { AtomicFile } from "@effected/files";
 import type { Git } from "@effected/git";
 import { LspEdit, LspUri } from "@effected/lsp";
 import { Status } from "@okfit/core";
-import type { MigrationFixPlan } from "@okfit/engine";
-import { classifyLink, migrationRefusalText, untrustedLine } from "@okfit/engine";
+import type { CitedRecord, MigrationFixPlan } from "@okfit/engine";
+import { citedDigests, classifyLink, migrationRefusalText, notRecordedText, untrustedLine } from "@okfit/engine";
 import type { FileSystem } from "effect";
 import { DateTime, Effect, Option, Path, Result, Schema, Semaphore } from "effect";
 import type { Digest } from "effect/crypto";
@@ -60,6 +60,7 @@ import { filePlaceOf } from "../session/places.js";
 import type { SessionHandle, SessionLookup, SessionRegistryShape } from "../session/registry.js";
 import type { EditFailure, EditTarget } from "./edits.js";
 import {
+	conceptIn,
 	derivedStatusOf,
 	describeFailure,
 	editTarget,
@@ -212,6 +213,32 @@ const handleSetStatus = (
 		return yield* applyConceptEdit(registry, transport, writable, uri, target, `Set status: ${status}`, edits);
 	});
 
+/** Reads the files the concept cites, now that the user asked: their digests go in the edit. */
+const citedOf = (
+	target: EditTarget,
+): Effect.Effect<CitedRecord, LspError, Digest.Digest | FileSystem.FileSystem | Path.Path> =>
+	Effect.gen(function* () {
+		const bundle = yield* target.handle.session.bundle();
+		const concept = conceptIn(target);
+		if (Option.isNone(bundle) || concept === undefined) return yield* Effect.fail(notAConcept);
+		return yield* (yield* citedDigests(target.handle.entry, bundle.value))(concept);
+	});
+
+/** Tells the user which cited files a verification that was applied did not record. */
+const tellNotRecorded = (
+	transport: LspTransportShape,
+	answer: ApplyWorkspaceEditResult,
+	{ notRecorded }: CitedRecord,
+): Effect.Effect<ApplyWorkspaceEditResult> =>
+	Effect.gen(function* () {
+		if (answer.applied && notRecorded.length > 0)
+			yield* transport.sendNotification("window/showMessage", {
+				type: MESSAGE_INFO,
+				message: logLine(`okfit verified the concept; ${notRecorded.map(notRecordedText).join("; ")}`),
+			});
+		return answer;
+	});
+
 const handleMarkVerified = (
 	registry: SessionRegistryShape,
 	documents: OpenDocuments,
@@ -232,8 +259,10 @@ const handleMarkVerified = (
 		}
 		const actor = yield* resolveActor(target.handle).pipe(Effect.mapError(toLspError));
 		const now = yield* DateTime.now;
-		const edits = yield* verifiedTextEdits(target, actor, now).pipe(Effect.mapError(toLspError));
-		return yield* applyConceptEdit(registry, transport, writable, uri, target, "Mark verified", edits);
+		const cited = yield* citedOf(target);
+		const edits = yield* verifiedTextEdits(target, actor, now, cited).pipe(Effect.mapError(toLspError));
+		const answer = yield* applyConceptEdit(registry, transport, writable, uri, target, "Mark verified", edits);
+		return yield* tellNotRecorded(transport, answer, cited);
 	});
 
 const handleVerifyAndMarkStable = (
@@ -255,8 +284,18 @@ const handleVerifyAndMarkStable = (
 		if (derived !== "draft") return yield* Effect.fail(toLspError({ _tag: "NotADraft" }));
 		const actor = yield* resolveActor(target.handle).pipe(Effect.mapError(toLspError));
 		const now = yield* DateTime.now;
-		const edits = yield* verifiedStableTextEdits(target, actor, now).pipe(Effect.mapError(toLspError));
-		return yield* applyConceptEdit(registry, transport, writable, uri, target, "Mark verified and stable", edits);
+		const cited = yield* citedOf(target);
+		const edits = yield* verifiedStableTextEdits(target, actor, now, cited).pipe(Effect.mapError(toLspError));
+		const answer = yield* applyConceptEdit(
+			registry,
+			transport,
+			writable,
+			uri,
+			target,
+			"Mark verified and stable",
+			edits,
+		);
+		return yield* tellNotRecorded(transport, answer, cited);
 	});
 
 /** Result of `okfit.lsp.revalidate` and `okfit.lsp.refresh`. @public */
