@@ -1,5 +1,23 @@
 # @okfit/core
 
+## 0.23.0
+
+### Features
+
+- `MARKDOWN_RULES` lists every Markdown rule with its code, its `[lint.markdown]` key, markdownlint's name for it and what it asks. `unknownMarkdownRules` finds the names in a config that are no rule. [#827][#827]
+
+### Documentation
+
+- The config schema's text for a checkout's `bundles` says that a code repository's own bundle is taken too. [#818][#818]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#818]: https://github.com/okfit-dev/okfit/pull/818
+
+[#827]: https://github.com/okfit-dev/okfit/pull/827
+
 ## 0.22.0
 
 ### Breaking Changes

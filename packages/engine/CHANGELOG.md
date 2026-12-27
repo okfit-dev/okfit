@@ -1,5 +1,44 @@
 # @okfit/engine
 
+## 0.34.0
+
+### Features
+
+- The context envelope lists the Markdown rules that report in a bundle, with their settings and overrides, as `markdown_rules`.
+- A name in `[lint.markdown]` or `[markdown.rules]` that is no rule is now `config-unknown-key`. A rule written by its number is told the name to use: `MD013 is written "line_length"`.
+- `stampConcepts` refreshes the `generated` stamp of named concepts through the plan and write of `okfit sync`. [#827][#827]
+- A checkout of a code repository now gives the bundle that repository has at home, governed by that repository's own config (`.okfit.toml`, `okfit.toml` or `.config/okfit.toml`) and with the repository as its project root. `BundleEntry.repositoryBundle` marks it, its access is always `read`, and `BundleReadOnlyError.codeRepository` says why. `belongsToCodeRepository` tells it from the project's own bundle.
+- `collectSet` takes `{ listed, reported }`. Findings of a mounted code repository's bundle are counted in the new `uncounted` of its `bundles` entry, and not in `diagnostics`, unless `listed` is `true`. One that cannot be read does not fail `runSet`, `loadSet` or `runSetGraph`: it is a finding, or listed in `unread`.
+- Every bundle that is not mounted says why: `BundleEntry.absence`, `absenceOf`, and `reason` in the JSON envelopes. A checkout that gives no bundle has `noBundles` (`no_bundles` in JSON).
+- `policyOf` refuses to submit or settle a checkout that holds only a code repository's own bundle. [#818][#818]
+- `BundleEntry.unmanagedCheckout` (also on `PathPlacement`) marks a bundle that only checkouts of `kind = "path"` hold. `repositoryTrustFor` reads the git of such a bundle in the pin form, as it does the project's own. A staged `planSync` stays strict in every checkout. [#820][#820]
+
+### Bug Fixes
+
+- A mounted bundle's config that does not load is reported at the severity your `[lint] bundle_config_invalid` sets, not always as an error. When several folders of a workspace hold the file, the most severe of their settings counts.
+- The `branch-exists` refusal of a submit names the branch and the git commands to look at it, keep it and delete it. [#827][#827]
+
+### Performance
+
+- The check for untracked cited files lists a repository's tracked paths once per run, not once per concept. Validating a bundle of 475 concepts in a repository of 11,700 files takes 2.8 s instead of 4.3 s. [#827][#827]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @okfit/core | dependency | updated | 0.22.0 | 0.23.0 |
+| @okfit/profiles | dependency | updated | 0.19.0 | 0.19.1 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#818]: https://github.com/okfit-dev/okfit/pull/818
+
+[#820]: https://github.com/okfit-dev/okfit/pull/820
+
+[#827]: https://github.com/okfit-dev/okfit/pull/827
+
 ## 0.33.0
 
 ### Breaking Changes

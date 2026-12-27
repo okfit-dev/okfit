@@ -1,5 +1,13 @@
 # @okfit/profiles
 
+## 0.19.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @okfit/core | dependency | updated | 0.22.0 | 0.23.0 |
+
 ## 0.19.0
 
 ### Breaking Changes

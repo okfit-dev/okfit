@@ -1,5 +1,46 @@
 # @okfit/cli
 
+## 0.27.0
+
+### Features
+
+- `okfit context` lists the Markdown rules that are on, with their settings.
+- A name in `[lint.markdown]` or `[markdown.rules]` that is no rule is now `config-unknown-key`. A rule written by its number is told the name to use: `MD013 is written "line_length"`. [#827][#827]
+- A project can mount another code repository and read the bundle it has at home, without adding a config to that bundle. It is validated by that repository's own config and is always read-only.
+- `okfit validate` and `okfit lint` print a mounted code repository's bundle as one line with its counts, and its findings no longer decide the exit code. `--bundle <name>` lists them. One that cannot be read stops no command, and an id it shares with the project means the project's.
+- A bundle that is not mounted says why, and `okfit bundles`, `okfit bundles add` and `okfit context` say why a checkout gives no bundle. [#818][#818]
+- okfit reads git in a checkout of `kind = "path"` (the default) the way it reads it in the project's own repository. A working clone with ordinary settings, such as `commit.template` or `core.fsmonitor`, is now checked instead of refused, and no program its git config names is run. A checkout okfit manages keeps the strict rule, and so does `okfit sync --staged` in any checkout. [#820][#820]
+
+### Bug Fixes
+
+- `okfit bundles` no longer says `no commits yet` or `git config okfit cannot vouch for` about a checkout of `kind = "path"`, which is yours to configure. A managed checkout whose git config stops okfit from reading it now says `git state not read`.
+- `okfit validate` over several bundles names each bundle by the same path in its heading and its count line. [#827][#827]
+- A mounted bundle's config that does not load is reported at the severity your `[lint] bundle_config_invalid` sets, not always as an error.
+- When a leftover local branch blocks `okfit bundles submit`, the message names it and gives the git commands to look at it, keep it and delete it. [#827][#827]
+
+### Performance
+
+- okfit starts about three times faster (`okfit --version` takes 0.15 s instead of 0.47 s), and `@okfit/cli` installs with no dependencies. The code it needs is inside the package, with its licence notices in `THIRD_PARTY_LICENSES.txt`.
+- `okfit query get`, `query neighbors`, `verify` and `mv` find the bundle that holds an id by its file, so with several bundles mounted they no longer read them all to find it. [#827][#827]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @okfit/core | dependency | updated | 0.22.0 | 0.23.0 |
+| @okfit/engine | dependency | updated | 0.33.0 | 0.34.0 |
+| @okfit/profiles | dependency | updated | 0.19.0 | 0.19.1 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#818]: https://github.com/okfit-dev/okfit/pull/818
+
+[#820]: https://github.com/okfit-dev/okfit/pull/820
+
+[#827]: https://github.com/okfit-dev/okfit/pull/827
+
 ## 0.26.0
 
 ### Breaking Changes
