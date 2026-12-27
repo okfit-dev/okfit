@@ -492,14 +492,14 @@ _cli_version_stub() {
 	[[ "$(context_text)" != *"expects CLI >="* ]]
 }
 
-@test "a 0.17 CLI is told to upgrade under the built default floor (#487)" {
-	_cli_version_stub 0.17.9
+@test "a CLI older than the built default floor is told to upgrade (#487, #708)" {
+	_cli_version_stub 0.24.9
 	for target in $TARGETS; do
 		_run "$target"
 		assert_hook_exit 0
-		[[ "$(context_text)" == *"expects CLI >= 0.18.0; this project resolves 0.17.9. Update @okfit/cli"* ]]
+		[[ "$(context_text)" == *"expects CLI >= 0.25.0; this project resolves 0.24.9. Update @okfit/cli"* ]]
 	done
-	_cli_version_stub 0.18.0
+	_cli_version_stub 0.25.0
 	for target in $TARGETS; do
 		_run "$target"
 		assert_hook_exit 0
