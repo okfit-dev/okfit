@@ -98,6 +98,10 @@ export const printSetText = Effect.fn("Cli.printSetText")(function* (options: {
 					yield* Console.log(notMountedLine(set, entry));
 					return;
 				}
+				if (entry.state === "present" && mine.length === 0) {
+					yield* Console.log(`${bundleHeading(set, entry)}: not checked`);
+					return;
+				}
 				if (grouped) yield* Console.log(bundleHeading(set, entry));
 				yield* Doc.print(
 					humanDoc(mine, {

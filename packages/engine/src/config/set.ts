@@ -1738,9 +1738,8 @@ export const resolveBundleSetWith = (
 					return yield* Effect.forEach(direct, (candidate) =>
 						Effect.gen(function* () {
 							if (candidate.root === bundle.root) return bundle.standalone ? candidate : own(candidate.name, false);
-							return candidate.name === called && !(yield* governsItself(candidate))
-								? own(candidate.name, false)
-								: candidate;
+							if (candidate.name !== called || (yield* governsItself(candidate))) return candidate;
+							return bundle.standalone ? { ...candidate, root: bundle.root } : own(candidate.name, false);
 						}),
 					);
 				}
@@ -1820,6 +1819,7 @@ export const resolveBundleSetWith = (
 				(rootPlaced._tag === "leaves" || (rootPlaced._tag === "resolved" && !withinRoot(real, rootPlaced.real, path)))
 			) {
 				candidates = [];
+				codeBundles.set(name, "unknown");
 				issues.push(
 					...problemIssue(
 						name,
@@ -1837,12 +1837,14 @@ export const resolveBundleSetWith = (
 					rootRead._tag === "Success" ? Option.getOrUndefined(rootRead.success) : undefined;
 				if (rootRead._tag === "Failure") {
 					candidates = [];
+					codeBundles.set(name, "unknown");
 					issues.push(...unreadableIssue(name, rootConfigFile, rootRead.failure));
 				} else if (rootConfig === undefined) {
 					// no root config: `bundles = [...]` names directories directly
 				} else if (!rootConfig.ok) {
 					// The checkout's own config is the only way to know which bundles it holds: resolve none of them.
 					candidates = [];
+					codeBundles.set(name, "unknown");
 					issues.push(
 						...problemIssue(
 							name,
@@ -1897,9 +1899,11 @@ export const resolveBundleSetWith = (
 				noBundles.set(name, `the [bundle_set] of its ${GOVERNING_FILE} finds no bundle`);
 			}
 			// Not a knowledge repository: the bundle it has at home, through the project config it uses there. `bundles = []`
-			// turns it down, but a path of the project's own config that leads into the checkout still has to be judged by it.
+			// turns it down, but a path of the project's own config that leads into the checkout still has to be judged by it. So
+			// has a bundle the project's own discovery finds there; a config that cannot be read is then no finding of its own.
 			const turnedDown = checkout.bundles?.length === 0;
-			if (present && real !== undefined && !isSet && !problems.has(name) && (!turnedDown || (yield* leadsInto(real)))) {
+			if (present && real !== undefined && !isSet && !problems.has(name)) {
+				const judged = !turnedDown || (yield* leadsInto(real));
 				const looked = yield* Effect.result(
 					Effect.gen(function* () {
 						const answer = yield* repositoryConfig({
@@ -1919,12 +1923,12 @@ export const resolveBundleSetWith = (
 				if (looked._tag === "Failure") {
 					candidates = [];
 					codeBundles.set(name, "unknown");
-					issues.push(...unreadableIssue(name, dir, looked.failure));
+					if (judged) issues.push(...unreadableIssue(name, dir, looked.failure));
 				} else {
 					const { answer, bundle } = looked.success;
 					if (answer._tag === "Problem") {
 						codeBundles.set(name, "unknown");
-						issues.push(...problemIssue(name, answer.file, answer.message));
+						if (judged) issues.push(...problemIssue(name, answer.file, answer.message));
 					} else if (
 						answer._tag === "Found" &&
 						bundle !== undefined &&

@@ -53,9 +53,12 @@ export const reportOf = (options: {
 					]
 				: [],
 		);
+		const refused = options.result.runs.flatMap(({ entry, result }) =>
+			entry.state === "present" && Option.isNone(result) ? [entry] : [],
+		);
 		// A check that failed on several documents says so once, on the first document the run was asked about: the fold is
 		// after the narrowing, so a target that is not the first still shows the failure.
-		const scoped = yield* scopeSet(collected.diagnostics, options.targets, ran, options.cwd);
+		const scoped = yield* scopeSet(collected.diagnostics, options.targets, ran, options.cwd, refused);
 		const inBundles = foldCheckFailures(scoped);
 		const { outside: run } = options;
 		const outside: RepositoryReport | undefined =

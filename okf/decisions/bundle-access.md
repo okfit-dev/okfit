@@ -20,11 +20,11 @@ sources:
     title: The access ceiling a bundle sets in its own config.
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T11:11:32Z
+  at: 2026-12-27T11:23:23Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 038d926d3727e48c
+    body: 967933c288151cf5
   verified:
     by: human:spencer
     at: 2026-12-26T22:57:57Z
@@ -115,7 +115,7 @@ Access is `read` or `read-write`.
 
 **The bundle a mounted code repository has at home is always read-only.** Its [project config](config-authority.md) governs it, its pages cite that repository's code, and its changes belong in the pull requests that change that code. No access setting raises it: `access = "read-write"` on such a checkout still lets an agent edit the code there, and is reported as `config-misplaced-key` because it does not reach the bundle. `read_only_by` says `code repository`, a name no checkout can have since it holds a space. Every writer of okfit, both MCP write tools, the editor and the `PreToolUse` guard refuse it, and the refusal says to make the change in that repository. It does not matter which table names the bundle: the checkout itself, its `bundles` list, a `[bundles.<name>]` table or the project's own `[bundle]`. An `okfit.toml` inside the bundle does not change this either. While the repository's project config cannot be read, okfit cannot tell which bundle it names, so every bundle in that checkout is read-only. A session opened in that repository itself is not affected.
 
-A repository whose project config is the `okfit.toml` at the root of its one bundle holds knowledge and no code of its own. A `[bundles.<name>]` table that points at it keeps the access it states, within the checkout's.
+A repository whose project config is the `okfit.toml` at the root of its one bundle holds knowledge and no code of its own. A `[bundles.<name>]` table that points at it, or its name in the checkout's `bundles`, keeps the declared access. With neither, it is mounted read-only like any other bundle found this way.
 
 ## A bundle's own ceiling
 

@@ -58,6 +58,17 @@ export const describeBundle = (
 	};
 };
 
+/**
+ * {@link describeBundle} for a listing, which says why a present bundle it could not read counts no concepts.
+ *
+ * @public
+ */
+export const describeListed = (...args: Parameters<typeof describeBundle>): JsonBundle => {
+	const [, , entry, loaded] = args;
+	const row = describeBundle(...args);
+	return entry.state === "present" && loaded === undefined ? { ...row, reason: "it could not be read" } : row;
+};
+
 /** What of a run {@link collectSet} reports. @public */
 export interface CollectSetOptions {
 	/**

@@ -111,7 +111,8 @@ export interface RepositoryBundle {
 }
 
 /**
- * What the `[bundle]` table of `found` names in the repository at `dir`, or `undefined` when it has no such table.
+ * The bundle `found` gives the repository at `dir` at home: the one its `[bundle]` table names, or with no such table and
+ * no set declared the default directory, when that is there (`describesOwnBundle` is the same rule). `undefined` for none.
  *
  * @internal
  */
@@ -124,12 +125,19 @@ export const repositoryBundle = (input: {
 	Effect.gen(function* () {
 		const path = yield* Path.Path;
 		const { found, dir } = input;
-		const bundle = found.config.bundle;
-		if (bundle === undefined) return undefined;
+		const { config } = found;
+		const declaresSet =
+			config.bundles !== undefined || config.checkouts !== undefined || config.bundle_set !== undefined;
+		if (config.bundle === undefined && declaresSet) return undefined;
+		const bundle = config.bundle ?? {};
 		const written = bundle.path ?? DEFAULT_BUNDLE_PATH;
 		const root = path.resolve(dir, written);
 		if (!withinRoot(dir, root, path))
 			return { name: bundle.name, root, outside: written, ownConfig: false, standalone: false };
+		if (config.bundle === undefined) {
+			const there = yield* resolveBoundary({ target: root, anchors: input.anchors, checkouts: input.checkouts });
+			if (there._tag === "absent") return undefined;
+		}
 		const file = path.join(root, GOVERNING_FILE);
 		if (file === found.file) return { name: bundle.name, root, ownConfig: false, standalone: true };
 		const placed = yield* resolveBoundary({ target: file, anchors: input.anchors, checkouts: input.checkouts });

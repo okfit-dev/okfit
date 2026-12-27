@@ -34,7 +34,7 @@ const opened = Effect.gen(function* () {
 	yield* fs.writeFileString(`${root}/mounts/lib/okf/open.md`, "---\ntype: Note\n");
 	const harness = yield* makeHarness(root);
 	yield* harness.initialize;
-	return harness;
+	return { ...harness, root };
 }).pipe(Effect.provide(NodeFileSystem.layer));
 
 describe("a mounted code repository over MCP", () => {
@@ -61,6 +61,18 @@ describe("a mounted code repository over MCP", () => {
 			assert.isUndefined(lib?.reason);
 			assert.strictEqual(bundles.find((b) => b.name === "ghost")?.reason, "nothing is at its path");
 		}).pipe(Effect.scoped),
+	);
+
+	it.effect("stale_report over the set passes over one that cannot be read, and says so in its row", () =>
+		Effect.gen(function* () {
+			const harness = yield* opened;
+			const fs = yield* FileSystem.FileSystem;
+			yield* fs.chmod(`${harness.root}/mounts/lib/okf/open.md`, 0);
+			const answer = yield* harness.callTool("stale_report", { all: true });
+			const { bundles } = answer.structuredContent as unknown as Listed;
+			assert.strictEqual(bundles.find((b) => b.name === "lib")?.reason, "it could not be read");
+			assert.isUndefined(bundles.find((b) => b.name === "infra")?.reason);
+		}).pipe(Effect.scoped, Effect.provide(NodeFileSystem.layer)),
 	);
 
 	it.effect("a write into it is refused, and a call on a bundle that is not mounted says why", () =>

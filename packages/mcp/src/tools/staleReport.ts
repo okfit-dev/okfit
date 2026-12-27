@@ -5,7 +5,7 @@ import { ToolRefusal } from "@effected/mcp-kit";
 import { Derive } from "@okfit/core";
 
 import type { Distribution } from "@okfit/engine";
-import { runStale, signalFor, staleSetReport, toTrustDrift } from "@okfit/engine";
+import { belongsToCodeRepository, runStale, signalFor, staleSetReport, toTrustDrift } from "@okfit/engine";
 
 import { DateTime, Effect, Path } from "effect";
 
@@ -54,17 +54,21 @@ export const staleReport = Tool.make("stale_report", {
 
 /**
  * The set's stale report: the engine's `staleSetReport` over every bundle, the builder `okfit stale --format json`
- * calls too. A bundle that fails to load is a refused call naming it.
+ * calls too. A bundle that fails to load is a refused call naming it, but for a mounted code repository's own one, whose
+ * row then has the `reason`.
  */
 const staleSet = (projectRoot: string, params: StaleReportParams, distribution: Distribution | undefined) =>
 	Effect.gen(function* () {
 		const set = yield* resolveSet(projectRoot);
 		const now = yield* resolveNow(params.now);
-		const ran = yield* Effect.forEach(
+		const reports = yield* Effect.forEach(
 			set.bundles.filter((entry) => entry.state === "present"),
 			(entry) =>
 				runStale({ root: entry.root, now }).pipe(
-					Effect.map((result) => ({ entry, result })),
+					Effect.map((result) => [{ entry, result }]),
+					Effect.catch((cause) =>
+						belongsToCodeRepository(set.projectRoot, entry) ? Effect.succeed([]) : Effect.fail(cause),
+					),
 					Effect.mapError((cause) =>
 						ToolRefusal.refuse(
 							`bundle "${entry.name}": ${bundleText(ErrorText.describe(cause), isOwnName(set, entry.name))}`,
@@ -75,6 +79,7 @@ const staleSet = (projectRoot: string, params: StaleReportParams, distribution: 
 					),
 				),
 		);
+		const ran = reports.flat();
 		const report = staleSetReport({
 			okfitVersion: MCP_VERSION,
 			producer: "@okfit/mcp",

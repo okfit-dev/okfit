@@ -64,6 +64,8 @@ export interface SetGraphResult {
 export interface SetGraphOptions {
 	readonly set: BundleSet;
 	readonly bundles: ReadonlyArray<BundleEntry>;
+	/** The bundles asked for by name: one of them that cannot be read fails the run. */
+	readonly asked?: ReadonlyArray<BundleEntry>;
 }
 
 const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
@@ -149,7 +151,7 @@ export const siblingTarget = (
  * is a concept of another loaded bundle. Edges with the same source, target and `via` are reported once, however often
  * the concept repeats the link. A target that is absent, not a concept, or in a bundle that is not mounted adds
  * no edge and no diagnostic. A bundle that fails to load fails the whole run, but for a mounted code repository's own one, which is
- * listed in `unread` unless it is the one bundle asked for.
+ * listed in `unread` unless `asked` holds it.
  *
  * @public
  */
@@ -157,7 +159,7 @@ export const runSetGraph = (
 	options: SetGraphOptions,
 ): Effect.Effect<SetGraphResult, BundleLoadError | PlatformError.PlatformError, FileSystem.FileSystem | Path.Path> =>
 	Effect.gen(function* () {
-		const loadedSet = yield* loadSet(options.set, options.bundles.length === 1 ? options.bundles : []);
+		const loadedSet = yield* loadSet(options.set, options.asked);
 		const loaded: Array<{ readonly entry: BundleEntry; readonly bundle: LoadedBundle }> = [];
 		for (const entry of options.bundles) {
 			const own = loadedSet.loaded.get(entry.root);

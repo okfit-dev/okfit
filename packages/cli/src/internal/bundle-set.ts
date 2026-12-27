@@ -18,7 +18,7 @@ import {
 	belongsToCodeRepository,
 	chooseBundle,
 	collect,
-	describeBundle,
+	describeListed,
 	enclosingCheckout,
 	forDiagnostics,
 	loadEach,
@@ -206,7 +206,7 @@ export const unavailableLines = (set: BundleSet, entry: BundleEntry): ReadonlyAr
 				`${bundleHeading(set, entry)}: invalid`,
 				...collect([], entry.issues, [], [], entry.name).map((finding) => line(finding)),
 			]
-		: [notMountedLine(set, entry)];
+		: [entry.state === "present" ? `${bundleHeading(set, entry)}: could not be read` : notMountedLine(set, entry)];
 
 /**
  * What a set that holds no bundle at all says, as one line. Pure: the caller hands it the config path as it is to be
@@ -308,7 +308,7 @@ export const exitForNamedInvalid = (project: ProjectSet, options: { readonly pri
 
 /**
  * The `bundles` array of a JSON envelope for `entries`, with each bundle's concept count and OKF version from `loaded`:
- * the engine's `describeBundle` per entry, the one builder the validate envelope uses too.
+ * the engine's `describeListed` per entry, the one builder the validate envelope uses too.
  */
 export const jsonBundles = (
 	path: Path.Path,
@@ -317,7 +317,7 @@ export const jsonBundles = (
 	loaded: ReadonlyMap<string, LoadedBundle>,
 ): ReadonlyArray<JsonBundle> =>
 	entries.map((entry) =>
-		describeBundle(path, set.projectRoot, entry, entry.state === "present" ? loaded.get(entry.name) : undefined),
+		describeListed(path, set.projectRoot, entry, entry.state === "present" ? loaded.get(entry.name) : undefined),
 	);
 
 /** `--verbose`: each loaded config file and its tier, one line each, on stderr. */
@@ -772,17 +772,45 @@ export const targetScopes = (targets: ReadonlyArray<string>, ran: ReadonlyArray<
  *
  * @remarks
  * With one bundle this is the single-bundle narrowing over that bundle's findings. With several, a finding survives when it is
- * about a file its bundle resolved a target to (see {@link targetScopes} and `aboutFiles`).
+ * about a file its bundle resolved a target to (see {@link targetScopes} and `aboutFiles`). `refused` are the bundles that
+ * were to run and could not be read: a target inside one, or any target when nothing ran, gives the finding that says why.
  */
 export const scopeSet = (
 	diagnostics: ReadonlyArray<RenderedDiagnostic>,
 	targets: ReadonlyArray<string>,
 	ran: ReadonlyArray<ScopedBundle>,
 	cwd: string,
+	refused: ReadonlyArray<BundleEntry> = [],
 ) =>
 	Effect.gen(function* () {
+		if (targets.length === 0) return diagnostics;
+		const path = yield* Path.Path;
 		const [only] = ran;
-		if (targets.length === 0 || only === undefined) return targets.length === 0 ? diagnostics : [];
+		const holding = refused.filter((entry) =>
+			targets.some((target) => only === undefined || inside(path, entry.root, path.resolve(cwd, target))),
+		);
+		// Nobody can look a target up in a bundle that was not read, so why it was not is the answer.
+		const why = diagnostics.filter(({ bundle }) => holding.some(({ name }) => name === bundle));
+		const others = targets.filter(
+			(target) => !holding.some((entry) => inside(path, entry.root, path.resolve(cwd, target))),
+		);
+		if (only === undefined || others.length === 0) return why;
+		return [...why, ...(yield* scopeRan(diagnostics, others, only, ran, cwd))];
+	});
+
+const inside = (path: Path.Path, root: string, target: string): boolean => {
+	const relative = path.relative(root, target);
+	return relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
+};
+
+const scopeRan = (
+	diagnostics: ReadonlyArray<RenderedDiagnostic>,
+	targets: ReadonlyArray<string>,
+	only: ScopedBundle,
+	ran: ReadonlyArray<ScopedBundle>,
+	cwd: string,
+) =>
+	Effect.gen(function* () {
 		if (ran.length === 1) {
 			// A finding of no bundle is about a file of the project, which can have the name of a file in the bundle.
 			const inBundle = diagnostics.filter((diagnostic) => diagnostic.bundle !== undefined);

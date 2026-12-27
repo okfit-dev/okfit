@@ -326,7 +326,7 @@ export {
 	securityStatus,
 } from "./render/security.js";
 export type { CollectSetOptions, CollectedSet } from "./render/set.js";
-export { collectSet, describeBundle, setEnvelope, setLevelFindings } from "./render/set.js";
+export { collectSet, describeBundle, describeListed, setEnvelope, setLevelFindings } from "./render/set.js";
 export type { RenderedDiagnostic } from "./render/sort.js";
 export { collect, sort } from "./render/sort.js";
 export type { DiagnosticSource } from "./render/source.js";

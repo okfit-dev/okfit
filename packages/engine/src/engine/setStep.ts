@@ -51,6 +51,8 @@ export interface RootPrep {
 	 * on the `edit` tier only the bundles that needed the load (the others go on with the context they have).
 	 */
 	readonly failure: BundleLoadError | undefined;
+	/** `failure` is this bundle's own, not that of another one it needs. */
+	readonly own: boolean;
 	/**
 	 * The bundle the set load already read for this root in this event, from the documents: the step validates it instead
 	 * of reading the root again.
@@ -241,6 +243,7 @@ export const makeSetSteps = (env: SetStepEnv): SetSteps => {
 		owner,
 		references: parts.references,
 		failure: parts.failure,
+		own: parts.own ?? false,
 		bundle: parts.bundle,
 	});
 
@@ -396,7 +399,7 @@ export const makeSetSteps = (env: SetStepEnv): SetSteps => {
 					const needsLoad = loading.includes(member);
 					const own = unread.get(member.root);
 					if (own !== undefined) {
-						prepared.set(member.root, rootPrep(member, { failure: own }));
+						prepared.set(member.root, rootPrep(member, { failure: own, own: true }));
 						continue;
 					}
 					if (Result.isFailure(loaded)) {
@@ -455,7 +458,8 @@ export const makeSetSteps = (env: SetStepEnv): SetSteps => {
 		Effect.gen(function* () {
 			attempts.add(root);
 			const prep = prepared.get(root);
-			if (prep?.failure !== undefined) return failed(prep, prep.failure);
+			if (prep?.failure !== undefined)
+				return prep.own ? failed(prep, prep.failure) : ({ _tag: "Failed", error: prep.failure } as const);
 			// The context the step resolves references against is a source: the `references` check reads it, and it moves only
 			// when the context resolves differently (a keystroke's rebuilt context is the same value).
 			const context = prep?.references;

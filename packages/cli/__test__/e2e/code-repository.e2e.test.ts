@@ -235,8 +235,55 @@ describe("a mounted code repository", () => {
 				const named = yield* okfit(sandbox, ...args, "--bundle", "lib");
 				assert.notStrictEqual(named.exitCode, 0, `${args.join(" ")} --bundle lib: ${named.stdout}`);
 			}
-			const named = yield* okfit(sandbox, "validate", "--bundle", "lib");
-			assert.notStrictEqual(named.exitCode, 0, named.stdout);
+			// A target in it can be looked up nowhere, so why the bundle was not read is the answer, never silence.
+			for (const args of [["--bundle", "lib"], ["--bundle", "lib", "lib/okf/bad.md"], ["lib/okf/bad.md"]]) {
+				const named = yield* okfit(sandbox, "validate", ...args);
+				assert.strictEqual(named.exitCode, 1, `${args.join(" ")}: ${named.stdout}${named.stderr}`);
+				assert.include(named.stdout, 'bundle "lib" was not validated: ', args.join(" "));
+			}
+			const mine = yield* okfit(sandbox, "validate", "idea");
+			assert.strictEqual(mine.exitCode, 0, mine.stdout);
+			assert.include(mine.stdout, "bundle lib (lib/okf): not checked");
+			const stale = yield* okfit(sandbox, "stale");
+			assert.include(stale.stdout, "bundle lib (lib/okf): could not be read");
+			for (const args of [["stale"], ["query", "list"]]) {
+				const { bundles } = document((yield* okfit(sandbox, ...args, "--format", "json")).stdout);
+				assert.strictEqual(bundles[1]?.reason, "it could not be read", args.join(" "));
+			}
+		}),
+	);
+
+	it.effect("one that cannot be read is not passed off as clean when it is the only bundle", () =>
+		Effect.gen(function* () {
+			const sandbox = yield* sandboxed({
+				...lib,
+				"okfit.toml": '[checkouts.lib]\nrepo = "acme/lib"\npath = "lib"\n',
+			});
+			yield* Effect.promise(() => chmod(join(sandbox.cwd, "lib/okf/good.md"), 0));
+			for (const target of ["lib/okf/bad.md", "nosuch"]) {
+				const ran = yield* okfit(sandbox, "validate", target);
+				assert.strictEqual(ran.exitCode, 1, `${target}: ${ran.stdout}${ran.stderr}`);
+				assert.include(ran.stdout, "was not validated", target);
+			}
+			const graph = yield* okfit(sandbox, "graph");
+			assert.strictEqual(graph.exitCode, 0, graph.stderr);
+			assert.include(graph.stderr, 'note: could not read bundle "lib"');
+		}),
+	);
+
+	it.effect("the project's own bundle failing is not blamed on it", () =>
+		Effect.gen(function* () {
+			const sandbox = yield* sandboxed({
+				...project(),
+				"lib/.config/okfit.toml": `${lib["lib/.config/okfit.toml"]}[references.app]\nrepo = "acme/app"\npath = "okf"\n`,
+				"lib/okf/theirs.md": note("resource: app:idea.md\n"),
+			});
+			yield* Effect.promise(() => chmod(join(sandbox.cwd, "okf/idea.md"), 0));
+			for (const args of [[], ["--bundle", "lib"]]) {
+				const ran = yield* okfit(sandbox, "validate", ...args);
+				assert.strictEqual(ran.exitCode, 3, `${args.join(" ")}: ${ran.stdout}`);
+				assert.notInclude(ran.stdout, 'bundle "lib" was not validated');
+			}
 		}),
 	);
 
