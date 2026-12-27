@@ -12,6 +12,32 @@ type State = "tracked" | "ignored" | "untracked";
 /** The members of git the classification asks: the kit's `Git` has them, and so does the engine's `GitFacts`. */
 type ClassifyGit = Pick<GitFactsShape, "submoduleStatus" | "lsFiles" | "checkIgnore">;
 
+/** The entries one `Git.lsFiles` answers. */
+type IndexEntries = Effect.Success<ReturnType<ClassifyGit["lsFiles"]>>;
+
+const trackedByIndex = new WeakMap<IndexEntries, ReadonlySet<string>>();
+
+/**
+ * Every path an index lists and every directory above one: what is tracked. Built once for each answer of git. The engine
+ * serves one answer to every document that cites a file, and an index can hold tens of thousands of paths.
+ */
+const trackedPaths = (entries: IndexEntries): ReadonlySet<string> => {
+	const known = trackedByIndex.get(entries);
+	if (known !== undefined) return known;
+	const tracked = new Set<string>();
+	for (const { path } of entries) {
+		tracked.add(path);
+		// A directory already there has its own parents there too.
+		for (let at = path.lastIndexOf("/"); at > 0; at = path.lastIndexOf("/", at - 1)) {
+			const directory = path.slice(0, at);
+			if (tracked.has(directory)) break;
+			tracked.add(directory);
+		}
+	}
+	trackedByIndex.set(entries, tracked);
+	return tracked;
+};
+
 /**
  * Classifies repo-relative paths (all existing on disk) against ONE repository (`whole`: from the whole index, not a pathspec):
  * a path inside a registered submodule is delegated to that submodule's own
@@ -65,13 +91,7 @@ const classify = (
 			for (const rel of own) result.set(rel, "tracked");
 			return result;
 		}
-		// A path is tracked when the index lists it, or a file under it (a directory): the listed paths and their parent
-		// directories are built once, so each `rel` costs a lookup.
-		const tracked = new Set<string>();
-		for (const { path } of entries.value) {
-			tracked.add(path);
-			for (let at = path.lastIndexOf("/"); at > 0; at = path.lastIndexOf("/", at - 1)) tracked.add(path.slice(0, at));
-		}
+		const tracked = trackedPaths(entries.value);
 		const notTracked: Array<string> = [];
 		for (const rel of own) {
 			if (tracked.has(rel)) result.set(rel, "tracked");
