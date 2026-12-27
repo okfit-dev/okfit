@@ -163,7 +163,7 @@ The same guard also keeps an agent from granting profile code (`src/guard/trust.
 `@effected/shell` and denies one that runs `okfit trust` without an exact `--list` or `--dry-run` (every spelling the parser
 resolves: `pnpm exec`, `npx`, `node …/okfit.js`, `sh -c`, `eval`, heredocs, substitutions, `sudo`/`env`/`timeout`/`xargs`
 wrappers, `env -S`, `fish`/`su`/`ssh`/`expect` command strings, `trap` bodies, git aliases, an interpreter's code string, the
-Windows names), or that assigns `OKFIT_TRUSTED_ROOTS` (a prefix, `export`, `declare`, `env`, a quote-split name, a heredoc written
+output of a substitution run as a command or sourced, the Windows names; a code or command string with an expansion in it is judged by what is written around it), or that assigns `OKFIT_TRUSTED_ROOTS` (a prefix, `export`, `declare`, `env`, a quote-split name, a heredoc written
 to a file). Every pattern runs in linear time, and a word over 8,192 characters in an assigning segment is denied unread. `okfit untrust` is allowed. This part
 reads no config and no CLI answer, so it applies whatever the project says and when `okfit context` fails; it honours
 `OKFIT_HOOKS=off` like every hook. The deny says the user grants profile code and to give them the command in a `bash` code

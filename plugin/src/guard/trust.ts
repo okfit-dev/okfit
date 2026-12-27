@@ -854,7 +854,7 @@ const textFinding = (text: string, depth: number, check: Deadline): TrustMatch |
 /**
  * Whether a shell command grants profile code: runs `okfit trust` (any spelling of the CLI the parser resolves, through
  * `sh -c`, `eval`, a heredoc, a substitution, a wrapper such as `sudo`, `env`, `pnpm exec`, `npx`, `node …/okfit.js`, `xargs`
- * or `timeout`) without `--list` or `--dry-run`, or assigns `OKFIT_TRUSTED_ROOTS` (a prefix, `export`, `declare`, `env`).
+ * or `timeout`, or as the output of a substitution the shell runs) without `--list` or `--dry-run`, or assigns `OKFIT_TRUSTED_ROOTS` (a prefix, `export`, `declare`, `env`).
  * `untrust` is allowed: it only removes privilege.
  *
  * It depends on nothing the project says: no config, no CLI. A command the parser cannot read is read loosely instead, and a
