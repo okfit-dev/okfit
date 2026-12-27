@@ -8,6 +8,7 @@ import type { LspError } from "../../src/errors.js";
 import { registerCodeActions } from "../../src/features/actions.js";
 import { registerCommands } from "../../src/features/commands.js";
 import type { RefusalData } from "../../src/features/refusals.js";
+import { heldReason } from "../../src/features/refusals.js";
 import type { LspTransportShape } from "../../src/protocol/LspTransport.js";
 import type { CodeAction } from "../../src/protocol/types.js";
 import type { OpenDocuments } from "../../src/session/documents.js";
@@ -40,6 +41,9 @@ const makeWorkspace = (a: string, b: string) =>
 			for (const directory of ["a/okf/infra", "a/okf/infra-2", "b"]) await mkdir(at(directory), { recursive: true });
 			await writeFile(at("a/.okfit.toml"), a);
 			await writeFile(at("b/.okfit.toml"), b);
+			// What a checkout that mounts the directory looks for: with it the bundle is there, not `invalid`.
+			for (const bundle of ["okf", "okf/infra"])
+				await writeFile(at(`a/${bundle}/okfit.toml`), '[bundle]\nprofile = "none"\n');
 			await writeFile(at("a/okf/index.md"), '---\nokf_version: "0.2"\n---\n\n# Index\n');
 			for (const file of ["top.md", "infra/one.md", "infra-2/two.md"])
 				await writeFile(at(`a/okf/${file}`), concept("Text."));
@@ -262,6 +266,59 @@ describe("a read-only bundle of one folder that lies inside a bundle of another"
 				}).pipe(Effect.scoped, Effect.provide(testPlatformWithIdentity())),
 		);
 	}
+
+	for (const fails of [false, true]) {
+		it.live(
+			`has a link to one of its files read-only, and no other link (the folder that mounts it ${fails ? "does not load" : "loads"})`,
+			() =>
+				Effect.gen(function* () {
+					const at = yield* makeWorkspace(OWN, MOUNT);
+					yield* Effect.promise(async () => {
+						await symlink("infra/one.md", at("a/okf/alias.md"));
+						await symlink("infra-2/two.md", at("a/okf/alias-2.md"));
+					});
+					const started = yield* start([at("a"), at("b")]);
+					if (fails) yield* started.drop(at("b"));
+					const alias = at("a/okf/alias.md");
+					assert.include(yield* refusedBy(started, started.setStatus(alias)), FROM_K);
+					assert.include(yield* disabledReason(started, alias), FROM_K);
+					yield* isWritable(started, at("a/okf/alias-2.md"));
+				}).pipe(Effect.scoped, Effect.provide(testPlatformWithIdentity())),
+		);
+	}
+
+	it.live("has a link to one of its files read-only when its own config makes it so", () =>
+		Effect.gen(function* () {
+			const at = yield* makeWorkspace(OWN, NO_MOUNT);
+			yield* Effect.promise(async () => {
+				await writeFile(at("a/okf/infra/okfit.toml"), '[bundle]\naccess = "read"\nprofile = "none"\n');
+				await symlink("infra/one.md", at("a/okf/alias.md"));
+				await writeFile(at(".okfit.toml"), mounting("a", "okf").replace('"read"', '"read-write"'));
+			});
+			const started = yield* start([at("")]);
+			yield* refusedBy(started, started.setStatus(at("a/okf/infra/one.md")));
+			yield* refusedBy(started, started.setStatus(at("a/okf/alias.md")));
+			yield* isWritable(started, at("a/okf/top.md"));
+		}).pipe(Effect.scoped, Effect.provide(testPlatformWithIdentity())),
+	);
+
+	it.live("answers for a dangling link, a link loop and a file that is not there yet", () =>
+		Effect.gen(function* () {
+			const at = yield* makeWorkspace(OWN, MOUNT);
+			yield* Effect.promise(async () => {
+				await symlink("nowhere/x.md", at("a/okf/dangling.md"));
+				await symlink("loop.md", at("a/okf/loop.md"));
+			});
+			const { registry } = yield* start([at("a"), at("b")]);
+			const reasonOf = (file: string) =>
+				Effect.flatMap(registry.sessionAt(at(file)), (handle) =>
+					heldReason(registry, Option.getOrUndefined(handle), at(file)),
+				);
+			for (const file of ["dangling.md", "loop.md", "new.md", "new/new.md"])
+				assert.isUndefined(yield* reasonOf(`a/okf/${file}`), file);
+			assert.include(yield* reasonOf("a/okf/infra/new/new.md"), FROM_K);
+		}).pipe(Effect.scoped, Effect.provide(testPlatformWithIdentity())),
+	);
 
 	it.live("has its files read-only for the actions of a document that no bundle holds while its folder fails", () =>
 		Effect.gen(function* () {

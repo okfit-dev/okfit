@@ -8,8 +8,8 @@ import { UntrustedText } from "@effected/kit";
  */
 
 import { BundleReadOnlyError, assertFilesWritable, readOnlySource, untrustedLine } from "@okfit/engine";
-import type { FileSystem, Path } from "effect";
-import { Effect, Option } from "effect";
+import type { Path } from "effect";
+import { Effect, FileSystem, Option } from "effect";
 
 import { LspError } from "../errors.js";
 
@@ -49,11 +49,19 @@ export const readOnlyReasonOf = ({ entry, unloaded }: ReadOnlyLimit): string => 
 export const readOnlyReason = (handle: SessionHandle): string =>
 	readOnlyReasonOf(handle.limit ?? { entry: handle.entry, unloaded: undefined });
 
-/** The paths a file is known by, as `SessionRegistryShape.fileLimit` takes them. */
+/**
+ * The paths a file is known by, as `SessionRegistryShape.fileLimit` takes them: as it is named, with its directory by real
+ * path, and the file a link there leads to. That one is left out when it cannot be told: the link dangles or loops, or
+ * nothing is there. Opens nothing.
+ */
 export const spellingsOf = (
 	path: string,
 ): Effect.Effect<ReadonlyArray<string>, never, FileSystem.FileSystem | Path.Path> =>
-	Effect.map(realSpelling(path), (real) => [path, real]);
+	Effect.gen(function* () {
+		const fs = yield* FileSystem.FileSystem;
+		const real = yield* Effect.option(fs.realPath(path));
+		return [...new Set([path, yield* realSpelling(path), ...Option.toArray(real)])];
+	});
 
 /**
  * Why the file at `path`, of `handle`'s bundle if any, cannot be written: the bundle is read-only, any folder of the
@@ -69,10 +77,12 @@ export const heldReason = (
 ): Effect.Effect<string | undefined, never, FileSystem.FileSystem | Path.Path> =>
 	Effect.gen(function* () {
 		if (handle?.access === "read") return readOnlyReason(handle);
-		const limit = yield* registry.fileLimit(yield* spellingsOf(path));
+		const spellings = yield* spellingsOf(path);
+		const limit = yield* registry.fileLimit(spellings);
 		if (limit !== undefined) return readOnlyReasonOf(limit);
 		if (handle === undefined) return undefined;
-		return yield* assertFilesWritable(handle.entry, [path]).pipe(
+		// The engine's guard looks at a file's directory alone, since its own writers refuse every link: an editor follows them.
+		return yield* assertFilesWritable(handle.entry, spellings).pipe(
 			Effect.match({ onSuccess: () => undefined, onFailure: (error) => untrustedLine(error.message) }),
 		);
 	});
