@@ -130,6 +130,10 @@ narrows the plan-to-write window to check-to-rename without closing it (upstream
 spencerbeggs/effected#1452). Every other tool and resource only reads the bundle
 and the config.
 
+## The program is bundled
+
+`effected.toml` bundles `./main`, which the bin runs, and leaves the library entry `.` with its imports (`okf/decisions/programs-are-bundled.md`). Its `bundle` list repeats `dependencies`: add a new one to both.
+
 ## Resources follow the own bundle
 
 Resources are for the project's own bundle only (a sole mounted bundle gets none:

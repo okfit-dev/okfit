@@ -1074,6 +1074,7 @@ Classified by filename suffix, as the root `vitest.config.ts` already does:
 - Effect v4 only, at the version in `catalog:effected`. Consult
   `.repos/effect/packages/effect/src` for what v4 exports; `node_modules`
   wins on disagreement.
+- `effected.toml` bundles `./main`, which the bin runs, and leaves the library entry `.` with its imports (`okf/decisions/programs-are-bundled.md`). Its `bundle` list repeats `dependencies`: add a new one to both.
 - Relative imports use `.js` extensions; built-ins use `node:`. Type
   imports are separate `import type` statements. TSDoc `@public` on every
   barrel export; an implementation helper shared across files but kept out
