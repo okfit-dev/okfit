@@ -56,6 +56,7 @@ import type {
 	WorkspaceEdit,
 } from "../protocol/types.js";
 import type { OpenDocuments } from "../session/documents.js";
+import { filePlaceOf } from "../session/places.js";
 import type { SessionHandle, SessionLookup, SessionRegistryShape } from "../session/registry.js";
 import type { EditFailure, EditTarget } from "./edits.js";
 import {
@@ -70,7 +71,7 @@ import {
 	versionedEdit,
 } from "./edits.js";
 import { MIGRATE_BUNDLE_TITLE, MIGRATION_TITLES } from "./names.js";
-import { fileRefusal, heldRefusal, readOnlyReasonOf, spellingsOf, writeRefusal } from "./refusals.js";
+import { fileRefusal, heldRefusal, readOnlyReasonOf, writeRefusal } from "./refusals.js";
 
 /** `[uri, status]` for `okfit.lsp.setStatus`. */
 const SetStatusArgs = Schema.Tuple([Schema.String, Status]);
@@ -117,7 +118,7 @@ const sendEdit = (
 	params: ApplyWorkspaceEditParams,
 ): Effect.Effect<ApplyWorkspaceEditResult, LspError, FileSystem.FileSystem | Path.Path> =>
 	Effect.gen(function* () {
-		const spellings = (yield* Effect.forEach(files, spellingsOf)).flat();
+		const places = yield* Effect.forEach(files, filePlaceOf);
 		for (const file of files) {
 			const refusal = yield* fileRefusal(registry, lookup, file);
 			if (refusal !== null) return yield* Effect.fail(refusal);
@@ -125,7 +126,7 @@ const sendEdit = (
 		// That look reads the disk, so it waits too: the last word is the access on record now.
 		const refusal = writeRefusal(lookup);
 		if (refusal !== null) return yield* Effect.fail(refusal);
-		const limit = yield* registry.fileLimit(spellings);
+		const limit = yield* registry.fileLimit(places);
 		if (limit !== undefined) return yield* Effect.fail(heldRefusal(lookup, readOnlyReasonOf(limit)));
 		return yield* transport.sendRequest<ApplyWorkspaceEditParams, ApplyWorkspaceEditResult>(
 			"workspace/applyEdit",

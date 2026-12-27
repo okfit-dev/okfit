@@ -8,6 +8,7 @@ import type { BundleEntry, BundleSet } from "@okfit/engine";
 import type { Scope } from "effect";
 import { Equal, Option } from "effect";
 import { holdingRoot, isUnder } from "../internal/paths.js";
+import type { FilePlace, Place } from "./places.js";
 import type { SessionHandle, SetResolution } from "./registryTypes.js";
 import type { Declared, ReadOnlyLimit, Seen, Serving } from "./serving.js";
 import { isOwn, seenIn, servingOf } from "./serving.js";
@@ -53,14 +54,34 @@ export interface State {
 	readonly nextPlace: number;
 	readonly settled: ReadonlyMap<string, Settled>;
 	readonly roots: ReadonlyMap<string, RootEntry>;
+	/** Where each bundle root of the sets in `settled` is on the disk, by its path, as last asked when a folder was recorded. */
+	readonly places: ReadonlyMap<string, Place>;
 }
 
 /** The state of a registry that holds no folder. */
-export const NO_FOLDERS: State = { folders: new Map(), nextPlace: 0, settled: new Map(), roots: new Map() };
+export const NO_FOLDERS: State = {
+	folders: new Map(),
+	nextPlace: 0,
+	settled: new Map(),
+	roots: new Map(),
+	places: new Map(),
+};
 
 /** The folders whose files could not be read in time when they were last asked for. */
 export const stalledNow = ({ settled }: State): ReadonlySet<string> =>
 	new Set([...settled].flatMap(([folder, last]) => (last.stalled ? [folder] : [])));
+
+/** The bundle roots of every folder's last config that loaded, but for those of a folder in `except`. */
+export const rootsIn = (settled: State["settled"], except: (last: Settled) => boolean = () => false): Set<string> =>
+	new Set(
+		[...settled.values()].flatMap((last) => (except(last) ? [] : (last.loaded?.bundles ?? []).map(({ root }) => root))),
+	);
+
+/** Whether the roots `a` and `b` are one directory, however each is spelled. */
+const isSameRoot = ({ places }: State, a: string, b: string): boolean => {
+	const id = places.get(a)?.id;
+	return a === b || (id !== undefined && id === places.get(b)?.id);
+};
 
 /** What `folder` sees of `root` as it last resolved; `undefined` when it does not serve the root. */
 export const seesNow = (current: State, folder: string, root: string): Seen | undefined => {
@@ -91,23 +112,29 @@ const limitWhere = (current: State, holds: (entry: BundleEntry) => boolean): Rea
 };
 
 /**
- * What the folders declare of `root` in their last config that loaded ({@link limitWhere}). A mount never turns into the
+ * What the folders declare of `root`, however each spells it, in their last config that loaded ({@link limitWhere}). A mount never turns into the
  * user's own text because its folder stops loading.
  */
 export const declaredOf = (current: State, root: string): Declared => ({
-	limit: limitWhere(current, (entry) => entry.root === root),
+	limit: limitWhere(current, (entry) => isSameRoot(current, entry.root, root)),
 	mounted: [...current.folders.keys()].some((folder) => {
 		const set = current.settled.get(folder)?.loaded;
-		return set?.bundles.some((entry) => entry.root === root && !isOwn(set, entry)) === true;
+		return set?.bundles.some((entry) => isSameRoot(current, entry.root, root) && !isOwn(set, entry)) === true;
 	}),
 });
 
 /**
- * What has a file read-only, whichever bundle it is asked for through: a bundle of any folder that holds one of
- * `spellings`, the paths the file is known by. Folders can place bundles inside one another's, which one set cannot.
+ * What has one of the files at `files` read-only, whichever bundle it is asked for through: a bundle of any folder that
+ * holds it. Folders can place bundles inside one another's, which one set cannot.
  */
-export const fileLimitOf = (current: State, spellings: ReadonlyArray<string>): ReadOnlyLimit | undefined =>
-	limitWhere(current, (entry) => spellings.some((path) => holdingRoot(entry, path) !== undefined));
+export const fileLimitOf = (current: State, files: ReadonlyArray<FilePlace>): ReadOnlyLimit | undefined =>
+	limitWhere(current, (entry) => {
+		const id = current.places.get(entry.root)?.id;
+		return files.some(
+			({ spellings, over }) =>
+				spellings.some((path) => holdingRoot(entry, path) !== undefined) || (id !== undefined && over.includes(id)),
+		);
+	});
 
 /** {@link servingOf} for what `seen` see of `root`, in the workspace's order; `undefined` when no folder is left. */
 export const servingIn = (current: State, root: string, seen: Iterable<Seen>): Serving | undefined => {

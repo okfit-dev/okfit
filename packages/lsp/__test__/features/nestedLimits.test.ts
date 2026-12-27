@@ -1,4 +1,4 @@
-import { mkdir, readFile, symlink, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, stat, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { LspUri } from "@effected/lsp";
@@ -6,6 +6,8 @@ import { DateTime, Effect, Option } from "effect";
 import { URI_OPTIONS } from "../../src/convert/platform.js";
 import type { LspError } from "../../src/errors.js";
 import { registerCodeActions } from "../../src/features/actions.js";
+import type { BundlesResult } from "../../src/features/bundles.js";
+import { BUNDLES_REQUEST, registerBundles } from "../../src/features/bundles.js";
 import { registerCommands } from "../../src/features/commands.js";
 import type { RefusalData } from "../../src/features/refusals.js";
 import { heldReason } from "../../src/features/refusals.js";
@@ -72,6 +74,7 @@ const makeFeatures = (registry: SessionRegistryShape, documents: OpenDocuments, 
 			disabledSupport: () => true,
 			...(outside === undefined ? {} : { outside }),
 		});
+		yield* registerBundles(transport, registry);
 		const ask = (method: string, params: unknown) => handlers.get(method)?.(params) ?? Effect.die("no handler");
 		const uri = (file: string) => LspUri.fromPath(file, URI_OPTIONS);
 		return {
@@ -80,6 +83,7 @@ const makeFeatures = (registry: SessionRegistryShape, documents: OpenDocuments, 
 				ask("workspace/executeCommand", { command: "okfit.lsp.setStatus", arguments: [uri(file), "draft"] }),
 			migrate: (file: string) =>
 				ask("workspace/executeCommand", { command: "okfit.lsp.applyMigrationFixes", arguments: [uri(file)] }),
+			rows: Effect.map(ask(BUNDLES_REQUEST, {}), (answer) => (answer as BundlesResult).bundles),
 			actions: (file: string, diagnostics: ReadonlyArray<unknown> = []) =>
 				Effect.map(
 					ask("textDocument/codeAction", {
@@ -361,6 +365,62 @@ describe("a read-only bundle of one folder that lies inside a bundle of another"
 			}));
 			assert.include(yield* refusedBy(started, started.setStatus(at("a/okf/infra/one.md"))), FROM_K);
 			assert.isTrue(narrowed, "the mount must come while the command runs");
+		}).pipe(Effect.scoped, Effect.provide(testPlatformWithIdentity())),
+	);
+});
+
+describe("a bundle that two folders spell in another letter case", () => {
+	for (const order of [
+		["a", "b"],
+		["b", "a"],
+	]) {
+		for (const fails of [false, true]) {
+			it.live(
+				`is one bundle on a disk that finds a name in any case, and two on one that does not (folders ${order.join(" ")}, the folder that mounts it ${fails ? "does not load" : "loads"})`,
+				() =>
+					Effect.gen(function* () {
+						const at = yield* makeWorkspace(OWN, mounting("../A", "okf"));
+						const isOne = yield* Effect.promise(() =>
+							stat(at("A")).then(
+								() => true,
+								() => false,
+							),
+						);
+						// Where `A` is another directory it is made, so that the mount is there on either disk.
+						if (!isOne) yield* Effect.promise(() => cp(at("a"), at("A"), { recursive: true }));
+						const started = yield* start(order.map(at));
+						if (fails) yield* started.drop(at("b"));
+						const handle = Option.getOrThrow(yield* started.registry.sessionAt(at("a/okf/top.md")));
+						assert.deepStrictEqual([handle.access, handle.own], isOne ? ["read", false] : ["read-write", true]);
+						const row = (yield* started.rows).find(({ root }) => root === at("a/okf"));
+						assert.deepStrictEqual([row?.access, row?.own], [handle.access, handle.own]);
+						const file = at("a/okf/top.md");
+						if (!isOne) return yield* isWritable(started, file);
+						assert.include(yield* refusedBy(started, started.setStatus(file)), FROM_K);
+						assert.include(yield* disabledReason(started, file), FROM_K);
+						assert.include(row?.readOnlyReason, FROM_K);
+						yield* started.registry.removeFolders([at("b")]);
+						yield* isWritable(started, file);
+					}).pipe(Effect.scoped, Effect.provide(testPlatformWithIdentity())),
+			);
+		}
+	}
+
+	it.live("holds a file of a nested bundle that is spelled in another case", () =>
+		Effect.gen(function* () {
+			const at = yield* makeWorkspace(OWN, mounting("../a/OKF", "infra"));
+			const isOne = yield* Effect.promise(() =>
+				stat(at("a/OKF")).then(
+					() => true,
+					() => false,
+				),
+			);
+			if (!isOne) yield* Effect.promise(() => cp(at("a/okf"), at("a/OKF"), { recursive: true }));
+			const started = yield* start([at("a"), at("b")]);
+			const file = at("a/okf/infra/one.md");
+			if (isOne) assert.include(yield* refusedBy(started, started.setStatus(file)), FROM_K);
+			else yield* isWritable(started, file);
+			yield* isWritable(started, at("a/okf/infra-2/two.md"));
 		}).pipe(Effect.scoped, Effect.provide(testPlatformWithIdentity())),
 	);
 });
