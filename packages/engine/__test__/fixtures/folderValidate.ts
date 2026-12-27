@@ -63,7 +63,7 @@ export const STAMPED =
 /** An own bundle and a declared checkout whose bundle `infra` runs the provenance lint (so it reaches the checkout's git). */
 export const REFUSED_TREE: Readonly<Record<string, string>> = {
 	"okfit.toml":
-		'[bundle]\npath = "okf"\nprofile = "none"\n\n[checkouts.knowledge]\nrepo = "acme/knowledge"\npath = "mounts/knowledge"\nkind = "path"\nbundles = ["infra"]\n',
+		'[bundle]\npath = "okf"\nprofile = "none"\n\n[checkouts.knowledge]\nrepo = "acme/knowledge"\npath = "mounts/knowledge"\nkind = "clone"\nbundles = ["infra"]\n',
 	"okf/index.md": "# Index\n",
 	"mounts/knowledge/infra/okfit.toml": '[bundle]\nprofile = "software-project"\n',
 	"mounts/knowledge/infra/index.md": "# Index\n",

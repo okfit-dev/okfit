@@ -27,7 +27,7 @@ describe("runSet over a set with a refused checkout", () => {
 			Effect.gen(function* () {
 				yield* writeTree(dir, {
 					"okfit.toml":
-						'[bundle]\npath = "okf"\nprofile = "none"\n\n[checkouts.knowledge]\nrepo = "acme/knowledge"\npath = "mounts/knowledge"\nkind = "path"\nbundles = ["infra"]\n',
+						'[bundle]\npath = "okf"\nprofile = "none"\n\n[checkouts.knowledge]\nrepo = "acme/knowledge"\npath = "mounts/knowledge"\nkind = "clone"\nbundles = ["infra"]\n',
 					"okf/index.md": "# Index\n",
 					"mounts/knowledge/infra/okfit.toml": '[bundle]\nprofile = "software-project"\n',
 					"mounts/knowledge/infra/index.md": "# Index\n",
@@ -63,7 +63,7 @@ describe("runSet over a set with a refused checkout", () => {
 				Effect.gen(function* () {
 					yield* writeTree(dir, {
 						"okfit.toml":
-							'[bundle]\npath = "okf"\nprofile = "none"\n\n[checkouts.knowledge]\nrepo = "acme/knowledge"\npath = "mounts/knowledge"\nkind = "path"\nbundles = ["infra"]\n',
+							'[bundle]\npath = "okf"\nprofile = "none"\n\n[checkouts.knowledge]\nrepo = "acme/knowledge"\npath = "mounts/knowledge"\nkind = "clone"\nbundles = ["infra"]\n',
 						"okf/index.md": "# Index\n",
 						"mounts/knowledge/infra/okfit.toml": '[bundle]\nprofile = "software-project"\n',
 						"mounts/knowledge/infra/index.md": "# Index\n",
@@ -92,7 +92,7 @@ describe("runSet over a set with a refused checkout", () => {
 			withDir("okfit-runset-refused-level-", (dir) =>
 				Effect.gen(function* () {
 					yield* writeTree(dir, {
-						"okfit.toml": `[bundle]\npath = "okf"\nprofile = "none"\n\n[lint]\nbundle_config_invalid = "${level}"\n\n[checkouts.knowledge]\nrepo = "acme/knowledge"\npath = "mounts/knowledge"\nkind = "path"\nbundles = ["infra"]\n`,
+						"okfit.toml": `[bundle]\npath = "okf"\nprofile = "none"\n\n[lint]\nbundle_config_invalid = "${level}"\n\n[checkouts.knowledge]\nrepo = "acme/knowledge"\npath = "mounts/knowledge"\nkind = "clone"\nbundles = ["infra"]\n`,
 						"okf/index.md": "# Index\n",
 						"mounts/knowledge/infra/okfit.toml": '[bundle]\nprofile = "software-project"\n',
 						"mounts/knowledge/infra/index.md": "# Index\n",
