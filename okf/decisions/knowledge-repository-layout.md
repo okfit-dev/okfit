@@ -21,11 +21,13 @@ x-okfit-integrity:
     body: ec907363c994a6b3
   verified:
     by: human:spencer
-    at: 2026-12-23T07:54:14Z
-    content: ab9b913543deea70
+    at: 2026-12-27T12:59:52Z
+    content: 63196f6ab95fb625
 verified:
   - by: human:spencer
     at: 2026-12-23T07:54:14Z
+  - by: human:spencer
+    at: 2026-12-27T12:59:52Z
 ---
 
 # A knowledge repository is flat, one directory per bundle, and one or several repositories are both supported
