@@ -702,6 +702,7 @@ missing_index = "error"
 			"config-misplaced-key": "warning",
 			"config-local-tracked": "warning",
 			"private-concept-named": "warning",
+			"checkout-unsettled": "warning",
 			"bundle-config-invalid": "error",
 			"profile-unloadable": "error",
 			"profile-contract-unsupported": "error",

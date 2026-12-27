@@ -8,6 +8,7 @@
 // GitHub; GH_TOKEN is a placeholder only the token lookup reads.
 
 import { existsSync } from "node:fs";
+import { appendFile } from "node:fs/promises";
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { REASONS } from "@okfit/engine";
@@ -136,6 +137,59 @@ describe("okfit bundles settle", () => {
 			}),
 		);
 	}
+
+	it.effect("validate and lint report an unfinished move until the drop settle names empties the record", () =>
+		Effect.gen(function* () {
+			const world = yield* settleSandbox("okfit-settle-");
+			const commit = yield* localCommit(world, "fix-b");
+			const unfinished = badEntry({
+				topic: "fix-b",
+				branch: "okf/fix-b",
+				pr: 13,
+				paths: ["alpha/fix-b.md"],
+				pushedCommit: "b".repeat(40),
+			});
+			yield* writeRecord(world, [unfinished], [{ topic: "fix-b", commit }]);
+			const line =
+				"okfit.toml:3:2 warning checkout-unsettled an earlier update's checkout move for fix-b in kb (#13) is unfinished; run okfit bundles settle kb";
+			for (const args of [["validate"], ["validate", "--skip-provenance"], ["lint"]]) {
+				const result = yield* run(world.sandbox, args);
+				const found = result.stdout.split("\n").filter((each) => each.includes("checkout-unsettled"));
+				assert.deepStrictEqual(found, [line], args.join(" "));
+			}
+			const json = yield* run(world.sandbox, ["validate", "--format", "json"]);
+			const found = (
+				JSON.parse(json.stdout) as { diagnostics: ReadonlyArray<{ code: string; bundle?: string }> }
+			).diagnostics.filter((each) => each.code === "checkout-unsettled");
+			assert.lengthOf(found, 1);
+			assert.isUndefined(found[0]?.bundle, "a finding of the set belongs to no bundle");
+			assert.notInclude((yield* run(world.sandbox, ["validate", "--bundle", "alpha"])).stdout, "checkout-unsettled");
+			yield* run(world.sandbox, ["bundles", "settle", "kb", "--drop", "fix-b"], TOKEN);
+			assert.deepStrictEqual((yield* readRecord(world)).retired, []);
+			assert.notInclude((yield* run(world.sandbox, ["validate"])).stdout, "checkout-unsettled");
+		}),
+	);
+
+	it.effect(
+		"checkout-unsettled at error fails validate alone: sync --staged and stale neither print nor count it",
+		() =>
+			Effect.gen(function* () {
+				const world = yield* settleSandbox("okfit-settle-");
+				yield* writeRecord(world, [badEntry({ state: "needs-resolution" })]);
+				const warned = yield* run(world.sandbox, ["validate"]);
+				assert.strictEqual(warned.exitCode, 0, "a warning never changes the exit code");
+				assert.include(warned.stdout, "needs your resolution");
+				yield* Effect.promise(() =>
+					appendFile(join(world.sandbox.cwd, "okfit.toml"), '\n[lint]\ncheckout_unsettled = "error"\n'),
+				);
+				assert.strictEqual((yield* run(world.sandbox, ["validate"])).exitCode, 1);
+				for (const args of [["sync", "--staged"], ["stale"], ["context"]]) {
+					const result = yield* run(world.sandbox, args);
+					assert.strictEqual(result.exitCode, 0, `${args.join(" ")}: ${result.stdout}${result.stderr}`);
+					assert.notInclude(`${result.stdout}${result.stderr}`, "needs your resolution", args.join(" "));
+				}
+			}),
+	);
 
 	it.effect("a hostile record prints no escape sequence, no forged line and no message in either format", () =>
 		Effect.gen(function* () {

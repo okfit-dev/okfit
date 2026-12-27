@@ -2,7 +2,8 @@ import { Git } from "@effected/git";
 import { Effect, Option } from "effect";
 import type { CheckoutEntry } from "../config/set.js";
 import { inCheckout as untrusted } from "./edits.js";
-import { LOCAL_BRANCH, REPLAY_PREFIX } from "./publish.js";
+import { LOCAL_BRANCH } from "./policy.js";
+import { REPLAY_PREFIX } from "./publish.js";
 
 /**
  * The branch a checkout follows on `origin`, from what is on disk: the declared `branch`, else `origin/HEAD`, else the

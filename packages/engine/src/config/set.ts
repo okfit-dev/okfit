@@ -282,6 +282,18 @@ export interface CheckoutEntry {
 }
 
 /**
+ * What the checkouts okfit submits from have left over, by their in-flight records on this machine.
+ *
+ * @public
+ */
+export interface UnsettledCheckouts {
+	/** The `checkout-unsettled` findings: a checkout move that did not finish, a pull request that needs a person, a record that cannot be read. */
+	readonly findings: ReadonlyArray<Diagnostic>;
+	/** The absolute paths of the records that were looked for, there or not: a change to one can change the findings. */
+	readonly records: ReadonlyArray<string>;
+}
+
+/**
  * The bundles and checkouts one resolved config describes.
  *
  * @public
@@ -307,6 +319,11 @@ export interface BundleSet {
 	 * a bundle name, an unknown key of a config that describes no bundle of its own.
 	 */
 	readonly issues: ReadonlyArray<Diagnostic>;
+	/**
+	 * What its checkouts have left over, as it was when an engine resolved the folder. Kept apart from `issues`, which
+	 * commands that validate nothing also print and count. Absent for a set no engine resolved: a run reads it itself.
+	 */
+	readonly unsettled?: UnsettledCheckouts;
 }
 
 /**

@@ -1573,6 +1573,28 @@
 						}
 					}
 				},
+				"checkout_unsettled": {
+					"type": "string",
+					"enum": [
+						"off",
+						"info",
+						"warn",
+						"error"
+					],
+					"title": "checkout-unsettled",
+					"description": "A checkout okfit submits from has work left over: a move of the checkout that did not finish, a pull request that needs a person, or a record of them that cannot be read. It is read from this machine alone. Default \"warn\".",
+					"default": "warn",
+					"x-taplo": {
+						"docs": {
+							"enumValues": [
+								"Never reported.",
+								"Reported as information.",
+								"Reported as a warning.",
+								"Reported as an error."
+							]
+						}
+					}
+				},
 				"bundle_config_invalid": {
 					"type": "string",
 					"enum": [
@@ -3399,6 +3421,28 @@
 								],
 								"title": "private-concept-named",
 								"description": "A CLAUDE.md, AGENTS.md or README.md of the project, outside every bundle and checkout, names a concept of a bundle the config marks `private = true`. The finding never says which concept. Default \"warn\".",
+								"default": "warn",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"checkout_unsettled": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "checkout-unsettled",
+								"description": "A checkout okfit submits from has work left over: a move of the checkout that did not finish, a pull request that needs a person, or a record of them that cannot be read. It is read from this machine alone. Default \"warn\".",
 								"default": "warn",
 								"x-taplo": {
 									"docs": {

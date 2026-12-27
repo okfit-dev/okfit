@@ -265,6 +265,7 @@ describe("okfitConfigDocumentFields", () => {
 				["config_misplaced_key", "config-misplaced-key"],
 				["config_local_tracked", "config-local-tracked"],
 				["private_concept_named", "private-concept-named"],
+				["checkout_unsettled", "checkout-unsettled"],
 				["bundle_config_invalid", "bundle-config-invalid"],
 				["profile_unloadable", "profile-unloadable"],
 				["profile_contract_unsupported", "profile-contract-unsupported"],

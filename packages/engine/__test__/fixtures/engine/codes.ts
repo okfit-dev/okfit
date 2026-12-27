@@ -53,6 +53,12 @@ export const UNCOVERED_CODES: ReadonlyArray<UncoveredCode> = [
 		reason:
 			"the reports are made with no secret scanner, which has no build for every platform they are made on; the engine's test finds secrets through a fake one",
 	},
+	{
+		code: "checkout-unsettled",
+		test: "packages/engine/__test__/settle/unsettled.test.ts",
+		reason:
+			"it reads the record in the git directory of a mounted checkout, and these projects mount none; its test writes records into one, and unsettledRun.int.test.ts runs it through the engine",
+	},
 ];
 
 /** The pinned instant of the seeded commits (`seedRepo`): a concept stamped with it has no `generated-at-drift`. */

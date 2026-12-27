@@ -210,12 +210,14 @@ export interface SessionRegistryShape {
 	 * The directories whose coming or going changes a set: every declared checkout and every bundle that is not a project's
 	 * own, there or not, of each folder's last resolution, and the directories above each inside its project. What a client is
 	 * asked to watch, since an editor that sees a directory removed as a whole reports nothing in it. Most wanted first: what
-	 * a project's own config names comes before what a checkout holds.
+	 * a project's own config names comes before what a checkout holds. The in-flight records of the checkouts okfit
+	 * submits from are among them, there or not: a settle writes one outside the editor.
 	 */
 	readonly mountPaths: Effect.Effect<ReadonlyArray<string>>;
 	/**
 	 * The folders whose last resolution one of the changes in `paths` made wrong: a bundle or checkout it holds as present
-	 * is gone from disk, or one it holds as not mounted is there, and a changed path is at, under or above it.
+	 * is gone from disk, or one it holds as not mounted is there, and a changed path is at, under or above it. And a folder
+	 * whose checkouts' in-flight records (`checkout-unsettled`) are among `paths`.
 	 */
 	readonly moved: (paths: ReadonlyArray<string>) => Effect.Effect<ReadonlyArray<string>>;
 	/** What the folders declare of the bundle at `root`, and of one around it, whether or not they serve it or it has a session. */

@@ -107,6 +107,23 @@ export interface InFlightFile {
 }
 
 /**
+ * The topic an outcome names: the record's own when it is a topic, else `#<n>`, the entry's position in the record
+ * from 1 (what `drop` takes for it).
+ *
+ * @internal
+ */
+export const shownTopic = (entry: InFlightEntry, index: number): string =>
+	isTopic(entry.topic) ? entry.topic : `#${index + 1}`;
+
+/**
+ * The pull request number an outcome names: a positive safe integer, else `0`.
+ *
+ * @internal
+ */
+export const shownPr = (entry: InFlightEntry): number =>
+	Option.match(entry.pr, { onNone: () => 0, onSome: (n) => (Number.isSafeInteger(n) && n > 0 ? n : 0) });
+
+/**
  * A local commit as the record may hold it: `""` (the entry's edits are working changes) or a full object id. Anything
  * else (a ref name, an option-like string) fails the decode, so no reader ever hands git a record value as a name.
  */
@@ -175,7 +192,12 @@ const Conflicted = Schema.Array(
 );
 
 const VERSION = 2;
-const FILE = "okfit-submit.json";
+/**
+ * The in-flight record's file name in the git directory.
+ *
+ * @internal
+ */
+export const IN_FLIGHT_FILE = "okfit-submit.json";
 
 /**
  * The in-flight record kept in a repository's git directory (`okfit-submit.json`, `{ version: 2, entries, conflicted, retired, built }`, and `carried` while a move is being made; a version 1 file reads with the settle fields at their defaults, and a `conflicted` of plain paths with baseline 0). The
@@ -202,7 +224,7 @@ export class InFlightRecord extends Context.Service<
 			const fail = (file: string, message: string) => new InFlightRecordError({ path: file, message });
 
 			const read = Effect.fn("InFlightRecord.read")(function* (gitDir: string) {
-				const file = path.join(gitDir, FILE);
+				const file = path.join(gitDir, IN_FLIGHT_FILE);
 				const text = yield* provide(AtomicFile.readText(file, { confineTo: gitDir })).pipe(
 					Effect.map(({ text }) => Option.some(text)),
 					Effect.catchTag("AtomicFileReadError", ({ cause }) =>
@@ -280,7 +302,7 @@ export class InFlightRecord extends Context.Service<
 			});
 
 			const write = Effect.fn("InFlightRecord.write")(function* (gitDir: string, value: InFlightFile) {
-				const file = path.join(gitDir, FILE);
+				const file = path.join(gitDir, IN_FLIGHT_FILE);
 				const entries = yield* Schema.encodeEffect(EntriesV2)(value.entries).pipe(
 					Effect.mapError(() => fail(file, "the in-flight entries cannot be encoded")),
 				);

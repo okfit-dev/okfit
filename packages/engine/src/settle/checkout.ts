@@ -13,8 +13,8 @@ import { OBJECT_ID, bundleRootsOf, failWith, inCheckout, isGenerated, printable,
 import type { CarriedEdits, ConflictedPath, InFlightEntry, InFlightRecordError } from "../submit/inflight.js";
 import { clearLeftoverTrees, holdsOnlyOkfits, isTempTree } from "../submit/leftoverTrees.js";
 import { withCheckoutLock } from "../submit/lock.js";
-import { isTopic } from "../submit/policy.js";
-import { LOCAL_BRANCH, sameBytes, wouldLose } from "../submit/publish.js";
+import { LOCAL_BRANCH, isTopic } from "../submit/policy.js";
+import { sameBytes, wouldLose } from "../submit/publish.js";
 import { pin, setAside, unpin } from "./carried.js";
 import type { SettleJob } from "./change.js";
 import { REFUSAL, assertAllowed, commitPatch, detachedTree, entryPatch, refusal, validateEntry } from "./change.js";

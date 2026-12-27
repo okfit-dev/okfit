@@ -81,7 +81,8 @@ export interface EngineOptions {
 	 * The ids of the checks a front end switches off: a disabled check is not run and reports nothing, and its codes are
 	 * not reported by anything else. `config-local-tracked`, the set step's finding that the local config file is tracked
 	 * by git, and `private-concept-named`, its finding that a public file names a private bundle's concept, are read from
-	 * the same set. The language server passes `untracked` and those two, leaving all three to a save-time
+	 * the same set, as is `checkout-unsettled`, its finding that a checkout has work left over. The language server passes
+	 * `untracked`, `config-local-tracked` and `private-concept-named`, leaving all three to a save-time
 	 * `okfit validate`. Absent, every check runs.
 	 */
 	readonly disabledChecks?: ReadonlySet<string>;
@@ -265,7 +266,7 @@ export interface Engine {
 	 * folder's run carries that result with its own entry's issues.
 	 *
 	 * The set's findings are those of the last event that ran the set step: an edit-tier event publishes `set.issues`
-	 * alone, so it drops a `config-local-tracked` finding a full-tier event published, as `runSet` does
+	 * and `checkout-unsettled` alone, so it drops a `config-local-tracked` finding a full-tier event published, as `runSet` does
 	 * on the `edit` tier.
 	 */
 	readonly setRun: (folder: string, entries: ReadonlyArray<BundleEntry>) => Effect.Effect<Option.Option<SetRunResult>>;

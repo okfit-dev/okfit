@@ -98,7 +98,7 @@ export const withoutDisabled = (
 			);
 
 /** The ids of the set step's own findings: names a front end may switch off, and no check. */
-const SET_STEP_IDS: ReadonlyArray<string> = ["config-local-tracked", "private-concept-named"];
+const SET_STEP_IDS: ReadonlyArray<string> = ["config-local-tracked", "private-concept-named", "checkout-unsettled"];
 
 /**
  * The ids in `disabled` that name nothing the engine can switch off: no check of `checks`, none of `profileChecks` (the

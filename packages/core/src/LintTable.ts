@@ -378,6 +378,14 @@ export const LintTable = Schema.Struct({
 			default: "warn",
 		}),
 	),
+	checkout_unsettled: Schema.optionalKey(
+		LintLevel.annotate({
+			title: "checkout-unsettled",
+			description:
+				'A checkout okfit submits from has work left over: a move of the checkout that did not finish, a pull request that needs a person, or a record of them that cannot be read. It is read from this machine alone. Default "warn".',
+			default: "warn",
+		}),
+	),
 	bundle_config_invalid: Schema.optionalKey(
 		LintLevel.annotate({
 			title: "bundle-config-invalid",
@@ -698,6 +706,7 @@ export const PROFILE_MAY_DEFAULT: Readonly<Record<LintKey, boolean>> = Object.fr
 	config_misplaced_key: false,
 	config_local_tracked: false,
 	private_concept_named: false,
+	checkout_unsettled: false,
 	bundle_config_invalid: false,
 	profile_unloadable: false,
 	profile_contract_unsupported: false,

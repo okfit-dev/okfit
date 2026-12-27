@@ -7,8 +7,8 @@ import { OBJECT_ID, failWith, inCheckout, printable } from "../submit/edits.js";
 import type { HeadChecks, SettleStanding } from "../submit/github.js";
 import { SubmitGitHub, checkName, classifyForSettle } from "../submit/github.js";
 import type { InFlightEntry, InFlightFile, InFlightRecordError } from "../submit/inflight.js";
+import { shownPr, shownTopic } from "../submit/inflight.js";
 import type { SubmitRefusal } from "../submit/policy.js";
-import { isTopic } from "../submit/policy.js";
 import type { Signing } from "../submit/signing.js";
 import type { SettleJob } from "./change.js";
 import { REFUSAL, checkEntry, dropTracking, fetchTip, hasNamespace } from "./change.js";
@@ -54,19 +54,6 @@ export type Step =
 	| { readonly _tag: "Land"; readonly index: number }
 	| { readonly _tag: "Withdraw"; readonly index: number }
 	| { readonly _tag: "Resolve"; readonly index: number; readonly paths: ReadonlyArray<string> };
-
-/**
- * The topic an outcome names: the record's own when it is a topic, else `#<n>`, the entry's position in the record
- * from 1 (what `drop` takes for it).
- *
- * @internal
- */
-export const shownTopic = (entry: InFlightEntry, index: number): string =>
-	isTopic(entry.topic) ? entry.topic : `#${index + 1}`;
-
-/** The pull request number an outcome names: a positive safe integer, else `0`. */
-export const shownPr = (entry: InFlightEntry): number =>
-	Option.match(entry.pr, { onNone: () => 0, onSome: (n) => (Number.isSafeInteger(n) && n > 0 ? n : 0) });
 
 /**
  * Why an entry is invalid, or none: a branch pattern with no namespace, or a record value `validateEntry` refuses. An

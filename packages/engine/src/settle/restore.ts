@@ -4,13 +4,13 @@ import type { At } from "../submit/blobs.js";
 import { filesOf, sameAt } from "../submit/blobs.js";
 import { bundleRootsOf, failWith, inCheckout, isGenerated, printable } from "../submit/edits.js";
 import type { ConflictedPath } from "../submit/inflight.js";
+import { shownPr, shownTopic } from "../submit/inflight.js";
 import { missingFrom } from "../submit/whole.js";
 import type { Write } from "../submit/writeBack.js";
 import { listedAs, readForWrite, writeFiles } from "../submit/writeBack.js";
 import { dropTracking, fetchTip, requirePushed, validateEntry } from "./change.js";
 import { saveEdits } from "./checkout.js";
 import type { SettleRun } from "./entry.js";
-import { shownPr, shownTopic } from "./entry.js";
 import type { SettleOutcome } from "./outcome.js";
 import { REASONS } from "./outcome.js";
 

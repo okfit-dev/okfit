@@ -49,11 +49,11 @@ sources:
     title: The five calls this Decision records, and the reason for background signing.
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T15:15:34Z
+  at: 2026-12-27T16:58:24Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 369b0b0c2d79e1fe
+    body: e8dee0f01b7a182d
   verified:
     by: human:spencer
     at: 2026-12-27T15:41:36Z
@@ -495,6 +495,8 @@ reason or path. The session-start line also names the backup files a settle kept
 the user's call, so the line names the command and never orders it. Diagnostic text goes to the CLI's stderr, never into JSON, and no
 hook or monitor relays it. `settle` is a reserved
 checkout name.
+
+An unfinished move and a pull request that needs a person are also a finding, `checkout-unsettled`, in the editor and in `okfit validate`. Hooks and the monitor speak to an agent, and a person who works without one saw neither. The finding is read from the in-flight record alone and says what the monitor says, in the same words. It decides what is unfinished as settle does, so it goes when settle has finished the move. [What it reports](../interfaces/cli-commands.md#work-a-checkout-has-left-over) is in the CLI contract.
 
 ### Known limits
 

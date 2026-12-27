@@ -14,18 +14,10 @@ import {
 	withReplayTree,
 } from "./edits.js";
 import type { SubmitPolicy } from "./policy.js";
-import { branchFor, matchesNeedsApproval } from "./policy.js";
+import { LOCAL_BRANCH, branchFor, matchesNeedsApproval } from "./policy.js";
 import type { Signing } from "./signing.js";
 import type { TreeVerdict } from "./verifyTree.js";
 import { verifyTree } from "./verifyTree.js";
-
-/**
- * The local branch a writable checkout sits on after a submit: `origin/<followed>` plus one local commit per
- * in-flight pull request.
- *
- * @internal
- */
-export const LOCAL_BRANCH = "okf/local";
 
 /**
  * The prefix of the temporary local branch a replay builds on; it never outlives the replay.

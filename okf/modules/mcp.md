@@ -7,10 +7,10 @@ resource: ../../packages/mcp
 x-okfit-kind: package
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T15:14:20Z
+  at: 2026-12-27T16:58:24Z
 x-okfit-integrity:
   generated:
-    body: ec3a195b2261d1df
+    body: 8d50f56c776bbbc3
   verified:
     by: human:spencer
     at: 2026-12-27T15:41:36Z
@@ -69,7 +69,7 @@ Three tools write: `apply_migration_fixes` the two safe OKF 0.3 fixes, inside th
 `makeEngine` in its own scope, resolves the project folder once, selects the bundle, hands any
 `documents` to the engine as open buffers (`openDocuments`) and validates through `runEntries`, so the report equals
 the CLI's for the same tree (`__test__/tools/validateEngine.test.ts`). With a `bundle` named the engine is built without the
-two checks of the set itself that ask git (`config-local-tracked` and `private-concept-named`), whose findings the report leaves out. A named bundle fails only when it,
+three checks of the set itself (`config-local-tracked`, `private-concept-named` and `checkout-unsettled`), whose findings the report leaves out. A named bundle fails only when it,
 or a bundle its references point into, cannot be loaded, the same as `okfit validate --bundle`. A call's
 spans read `tools/call validate_bundle` > `Engine.dispatch` > `Engine.bundleStep` > `Validate.run`. The other tools
 and the resources do not run on the engine yet: an engine built per call holds nothing between calls, so reading

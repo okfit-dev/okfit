@@ -51,6 +51,24 @@ describe("setReportFor", () => {
 		}).pipe(Effect.provide(Path.layer)),
 	);
 
+	it.effect("adds what the checkouts have left over, with its range only on the file it names", () =>
+		Effect.gen(function* () {
+			const path = yield* Path.Path;
+			const range = DiagnosticRange.fromOffset("[checkouts.kb]\n", 1, 12);
+			const left = (file: string) =>
+				Diagnostic.make({ file, code: "checkout-unsettled", severity: "warning", message: "left over", range });
+			const placed = (file: string) => {
+				const resolution = resolved([]);
+				if (resolution._tag === "Failed") return assert.fail("the set resolved");
+				const unsettled = { findings: [left(file)], records: [] };
+				const report = setReportFor("/p", { ...resolution, set: { ...resolution.set, unsettled } }, path);
+				return [...report].map(([target, [only]]) => [target, only?.range]);
+			};
+			assert.deepStrictEqual(placed(".config/okfit.local.toml"), [["/p/.config/okfit.local.toml", range]]);
+			assert.deepStrictEqual(placed("../okfit.toml"), [["/p/.config/okfit.toml", undefined]]);
+		}).pipe(Effect.provide(Path.layer)),
+	);
+
 	it.effect("adds the issues of an invalid bundle, once when the set repeats them", () =>
 		Effect.gen(function* () {
 			const path = yield* Path.Path;

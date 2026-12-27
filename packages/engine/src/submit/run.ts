@@ -10,7 +10,7 @@ import { UnknownCheckoutError } from "../mounts/run.js";
 import type { SettleJob } from "../settle/change.js";
 import type { ReportedBackups } from "../settle/checkout.js";
 import { finishReported } from "../settle/checkout.js";
-import { invalidReason, recordedCommits, shownTopic } from "../settle/entry.js";
+import { invalidReason, recordedCommits } from "../settle/entry.js";
 import type { SettleReport } from "../settle/outcome.js";
 import { REASONS } from "../settle/outcome.js";
 import { cleanTip, comesBack, inFlightCommits, latestLocal, retiredLeft, shownCommits } from "../settle/trust.js";
@@ -20,23 +20,15 @@ import { followedOffline } from "./followed.js";
 import type { PullRequestStanding } from "./github.js";
 import { SubmitGitHub, classify, isPublicRepository } from "./github.js";
 import type { ConflictedPath, InFlightEntry, InFlightFile, RetiredCommit } from "./inflight.js";
-import { InFlightRecord } from "./inflight.js";
+import { InFlightRecord, shownTopic } from "./inflight.js";
 import { clearReplayLeftovers } from "./leftoverTrees.js";
 import { withCheckoutLock } from "./lock.js";
 import { recordedConflicts } from "./markers.js";
 import type { SubmitPolicy } from "./policy.js";
-import { SubmitRefusal, isTopic, matchesNeedsApproval, policyOf } from "./policy.js";
-import {
-	LOCAL_REMOTE_MESSAGE,
-	NOT_CANDIDATE,
-	checkoutOrigin,
-	followedOf,
-	githubSession,
-	scrubber,
-} from "./preflight.js";
+import { LOCAL_BRANCH, NOT_CANDIDATE, SubmitRefusal, isTopic, matchesNeedsApproval, policyOf } from "./policy.js";
+import { LOCAL_REMOTE_MESSAGE, checkoutOrigin, followedOf, githubSession, scrubber } from "./preflight.js";
 import type { Publish } from "./publish.js";
 import {
-	LOCAL_BRANCH,
 	SubmitInvalid,
 	SubmitNothing,
 	moveCheckout,

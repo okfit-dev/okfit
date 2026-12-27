@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T17:08:01Z
+  at: 2026-12-27T17:11:54Z
 tags:
   - architecture
 verified:
@@ -91,7 +91,7 @@ verified:
     at: 2026-12-27T15:41:36Z
 x-okfit-integrity:
   generated:
-    body: d3f0edff131cb1ce
+    body: e162a10023e3b017
   verified:
     by: human:spencer
     at: 2026-12-27T15:41:36Z
@@ -138,7 +138,7 @@ in the run the output is what a single-bundle project always printed.
 
 Per command, over several bundles:
 
-- **`validate` and `lint`** validate every present selected bundle by its own config, profile and project root and print each under a `bundle <name> (<path>)` heading with its own summary. The findings of the set itself (`config-local-tracked`, `private-concept-named`, a checkout's `bundle-config-invalid`) come first under a `project` heading, and are left out when `--bundle` names one. `--skip-provenance` also leaves out the first two, which ask git. A bundle that is not mounted is the line `bundle <name> (<path>): not mounted: <reason>`. A [mounted code repository's own bundle](#a-mounted-code-repository) is one line with its counts. Positional targets narrow the findings to the bundle that holds them. The exit code is the worst across bundles, and a not-mounted bundle never changes it. Both load the bundles the run selects and the present bundles their declared `[references]` point into, and no others; the references of those bundles are not followed. A reference whose root covers several bundles needs all of them. A bundle the run needs and cannot read fails it (exit `3`); any other unreadable bundle does not matter, also to the check that each positional target is the named bundle's own. One rule holds every checkout: a symbolic link that physically lives inside a declared checkout may not lead outside that checkout, and a symbolic link that lives anywhere else belongs to the consumer and is followed. A bundle whose path (from any table, the own `[bundle]` included, through any alias) or `okfit.toml` goes through a link that leaves its checkout is `invalid`. It is not loaded, and it carries one `bundle-config-invalid` finding (default `error`, so exit `1`) that names the checkout and the link. A checkout whose own path goes through another checkout's link out contributes no bundles and puts one such finding under `project`. A path inside a checkout that cannot be read (a permission failure on a directory the checkout controls) makes that bundle, or that checkout, `invalid` the same way, never a failed command. The same failure in the consumer's own files is still exit `3`. A checkout whose directory is the project root or contains it (`path = "."`) is a config error, exit `64`, naming the checkout. The boundary and access are judged from the project root okfit is run against; running okfit with a root inside a checkout treats that directory as the project. Every command that resolves the bundle set, whether it reads or writes, then prints one note on stderr, once and in every output format: `note: <root> lies inside checkout "<name>", declared by <config>; okfit treats it as its own project`. A command that writes says so too because the `access` that config gives the checkout is not consulted from there. `init`, `trust --list`, `untrust --all` and `untrust --prune` resolve no set and do not print it. It changes no exit code. `validate --fix` and `--document` over several bundles are described under [okfit validate](#okfit-validate).
+- **`validate` and `lint`** validate every present selected bundle by its own config, profile and project root and print each under a `bundle <name> (<path>)` heading with its own summary. The findings of the set itself (`config-local-tracked`, `private-concept-named`, [`checkout-unsettled`](#work-a-checkout-has-left-over), a checkout's `bundle-config-invalid`) come first under a `project` heading, and are left out when `--bundle` names one. `--skip-provenance` also leaves out the first two, which ask git. A bundle that is not mounted is the line `bundle <name> (<path>): not mounted: <reason>`. A [mounted code repository's own bundle](#a-mounted-code-repository) is one line with its counts. Positional targets narrow the findings to the bundle that holds them. The exit code is the worst across bundles, and a not-mounted bundle never changes it. Both load the bundles the run selects and the present bundles their declared `[references]` point into, and no others; the references of those bundles are not followed. A reference whose root covers several bundles needs all of them. A bundle the run needs and cannot read fails it (exit `3`); any other unreadable bundle does not matter, also to the check that each positional target is the named bundle's own. One rule holds every checkout: a symbolic link that physically lives inside a declared checkout may not lead outside that checkout, and a symbolic link that lives anywhere else belongs to the consumer and is followed. A bundle whose path (from any table, the own `[bundle]` included, through any alias) or `okfit.toml` goes through a link that leaves its checkout is `invalid`. It is not loaded, and it carries one `bundle-config-invalid` finding (default `error`, so exit `1`) that names the checkout and the link. A checkout whose own path goes through another checkout's link out contributes no bundles and puts one such finding under `project`. A path inside a checkout that cannot be read (a permission failure on a directory the checkout controls) makes that bundle, or that checkout, `invalid` the same way, never a failed command. The same failure in the consumer's own files is still exit `3`. A checkout whose directory is the project root or contains it (`path = "."`) is a config error, exit `64`, naming the checkout. The boundary and access are judged from the project root okfit is run against; running okfit with a root inside a checkout treats that directory as the project. Every command that resolves the bundle set, whether it reads or writes, then prints one note on stderr, once and in every output format: `note: <root> lies inside checkout "<name>", declared by <config>; okfit treats it as its own project`. A command that writes says so too because the `access` that config gives the checkout is not consulted from there. `init`, `trust --list`, `untrust --all` and `untrust --prune` resolve no set and do not print it. It changes no exit code. `validate --fix` and `--document` over several bundles are described under [okfit validate](#okfit-validate).
 - **`graph`** draws each bundle's graph and then the edges that cross bundles
   (named references and relative sibling links), as comments in Mermaid and DOT
   output; with several bundles each is introduced by a comment heading. It loads
@@ -234,6 +234,19 @@ bundle effected (../effected/okf): read-only, 28 errors, 11 warnings (okfit vali
 - `bundles submit` and `bundles settle` refuse a checkout that holds nothing but this bundle, with the code `read-only`.
 - `--bundle <name>`, or a target file in the bundle, lists and counts them as for any other bundle.
 - A project config of that repository that is broken, cannot be read or leads out of it is counted as a finding, and so is a broken link from another bundle into this one.
+
+### Work a checkout has left over
+
+`checkout-unsettled` (default `warn`) is a finding of the set. `validate` and `lint` print it, on both tiers. `sync`, `stale` and the listings neither print nor count it. okfit reads it from the in-flight record of each checkout that `okfit bundles submit` may write to. It makes no network request and writes nothing. It asks git only when the record names old commits and no entry waits for them. A project with no such checkout reads nothing.
+
+| State of the record | Finding |
+| --- | --- |
+| A move of the checkout did not finish | One for the checkout, naming the topics and pull requests. Nothing else about that checkout is reported. |
+| A pull request needs a person (`needs-resolution`) | One for each, with the next command. |
+| The record cannot be read | One for the checkout. `okfit bundles settle <checkout>` then says why. |
+| A pull request is only open | None. |
+
+The finding sits at the checkout's table in the project's config file, or at the start of the file when it has no such table. A checkout that only the local config file declares has its finding on that file. The message holds okfit's own phrases, the checkout's name, a topic and a pull request number, and no other text of the record. Dropping an entry is the user's call, so a message names that command and never orders it.
 
 ## okfit validate
 

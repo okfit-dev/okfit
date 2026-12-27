@@ -12,13 +12,6 @@ import type { SubmitGitHub } from "./github.js";
 import { resolveToken } from "./github.js";
 import { SubmitRefusal } from "./policy.js";
 
-/**
- * Policy refusals that only say "not a candidate": skipped, not refused, when no checkout is named.
- *
- * @internal
- */
-export const NOT_CANDIDATE: ReadonlySet<string> = new Set<string>(["invalid", "not-present", "unmanaged", "read-only"]);
-
 /** @internal */
 export const LOCAL_REMOTE_MESSAGE =
 	"the checkout's origin is not a network remote (a repository on this machine, or a helper transport); okfit submits only to a network remote, because a push to a local repository runs its own hooks";
