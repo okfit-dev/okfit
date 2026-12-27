@@ -10,7 +10,7 @@ tags:
 status: draft
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T00:18:09Z
+  at: 2026-12-27T17:08:01Z
 sources:
   - id: integrity-ts
     resource: ../../packages/core/src/Integrity.ts
@@ -19,9 +19,13 @@ sources:
   - id: issue-722
     resource: https://github.com/okfit-dev/okfit/issues/722
     title: The key for the digests of cited files.
+  - id: cited-files-ts
+    resource: ../../packages/engine/src/cited/files.ts
+  - id: cited-signal-ts
+    resource: ../../packages/engine/src/cited/signal.ts
 x-okfit-integrity:
   generated:
-    body: 6850143a6fb19bfc
+    body: a7bf2c5d0bcb49e2
 ---
 
 # integrity frontmatter family
@@ -45,11 +49,11 @@ x-okfit-integrity:
   and sync's `unchanged` check read it.
 - `x-okfit-integrity.verified` binds one `verified` entry to the content it covered.
   `by` and `at` are the join key into `verified`; `content` is the content
-  digest. `okfit verify` writes it in the same edit as the entry. Only a
-  human run of `okfit verify` writes it.
+  digest. `okfit verify` and the editor's verify actions write it in the same edit as the entry.
+  Only a human's own verification writes it.
 - Both keys are optional, and `x-okfit-integrity` is omitted when empty.
 
-## Digests of cited files: read, not written yet
+## Digests of cited files
 
 ```yaml
 x-okfit-integrity:
@@ -64,10 +68,42 @@ x-okfit-integrity:
 
 `x-okfit-integrity.verified.resources` maps each cited value, exactly as the concept writes it, to a digest of that file when the human verified the concept. The digest is the first 16 hex characters of SHA-256 over the file's bytes with CRLF folded to LF.
 
-- The key is optional. Without it, or without an entry for a value, nothing was recorded for that file. That is true of every verification made so far.
+- The key is optional. Without it, or without an entry for a value, nothing was recorded for that file. That is true of every verification made before okfit wrote the key.
 - An entry whose digest is unreadable is reported as `value-malformed` and dropped alone. A value that is not a mapping is reported the same way and reads as no entries. Neither voids the verification beside it.
-- `okfit sync` leaves the map as it is.
-- No okfit command writes the map today, `okfit verify` replaces the whole `verified` slot and so drops one, and no lint compares it with the files. Do not use the key for anything else. What will write and check it is in [the Decision on changed code](../decisions/cited-code-changed-signal.md).
+- `okfit sync` leaves the map as it is. Every verification writes the whole map anew, and `okfit verify --revoke` removes it with the slot.
+
+### What is recorded
+
+The values are the concept's `resource` and each `sources[].resource`. Each must name a regular file that lies in the project or in a declared checkout, and in no bundle. A URL, a directory, a glob and a concept are not cited files.
+
+Verifying says of each other file why it was not recorded:
+
+| Reason | Text |
+| --- | --- |
+| `not-present` | `not present here`: the checkout the name stands for is not mounted |
+| `private` | `in a private checkout`: a digest would confirm a guess about a file others may not see. A bundle that is private too records it |
+| `missing` | `no such file` |
+| `outside-project` | `outside the project`: the path leaves the project, and no reference names where it lands |
+| `too-large` | `larger than 1 MiB` |
+| `lfs-pointer` | `a Git LFS pointer, not the file it stands for` |
+| `not-regular` | `not a regular file`: a named pipe, a socket or a device, which okfit never opens |
+| `unreadable` | `could not be read`, or a link out of the checkout |
+| `over-limit` | `past the first 64 files the concept cites` |
+| `too-long` | `too long a value to record`: more than 500 characters |
+
+### How it is checked
+
+okfit computes a `cited` signal from the map, beside `integrity` and apart from it. The first state of the table that fits wins, from `changed` down. It is computed for a concept whose verification is `current`, and is `none` for any other.
+
+| State | Meaning |
+| --- | --- |
+| `none` | The concept cites no such file, or its integrity is not `current` |
+| `changed` | At least one file has another digest. The `resource-changed` lint names each |
+| `not-checked` | None is known to have changed, and at least one is not present or could not be read |
+| `not-recorded` | None is known to have changed, and at least one has no recorded digest. A verification that has no map, made before okfit wrote one, reads so as long as one file can be read |
+| `unchanged` | Every cited file has the digest it had |
+
+A state never changes the concept's trust tier or its integrity. What it means for a reader is in [the Decision on changed code](../decisions/cited-code-changed-signal.md).
 
 ## Digest format
 

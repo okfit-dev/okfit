@@ -37,6 +37,10 @@
 * Updated The MCP server serves the bundle set one bundle per call, chosen by a bundle input
 * Updated The MCP server writes through one tool per kind of change, and only changes okfit can work out by itself
 * Updated The language and MCP servers survive a stray crash once serving, and exit on one before
+* Updated A reference to another bundle or to code is name:path, declared per bundle, with four outcomes
+* Updated Code that changed since a concept was verified is its own quiet signal, apart from drift
+* Added Some changes to cited code are seen late or not at all
+* Updated integrity frontmatter family
 
 ## 2026-12-26
 

@@ -182,6 +182,10 @@ src/
                                `AtomicFile.checkConfined` call: Confined, Inside with the real location `resolved` or `wouldResolve`, or Outside
                                by the refusal's own `linkLeads`; a link loop and a dangling link whose text leads back to itself are Outside,
                                never a failure or a hang)
+  cited/                    -- the files a concept cites (`okf/decisions/cited-code-changed-signal.md`):
+                                digest.ts (fileDigest: one file, confined, bounded, never a special file), files.ts (readCited, the one function recording and
+                                checking share; CITED_REASONS), record.ts (citedDigests: the map a verification writes, and what it left out),
+                                signal.ts (CitedState, citedSignals over a bundle in one pass, changedFinding). `Engine.cited` answers for one concept
   context/
     run.ts                 -- runContext: index.md escapesRoot/stat only, never Bundle.load; an escaping index is absent
   trust/
@@ -274,7 +278,7 @@ src/
                                 `GitFacts`/`DiskFacts`: `resources` and `surfaces` and `references` (`requires: ["disk"]`) and `untracked`
                                 (`requires: ["git", "disk"]`, so never on an `edit` event); the bodies are the lints' own
                                 (`resourceFindings`, `surfaceFindings`, `referenceFindings`, `untrackedFindings`), shared so the two cannot
-                                drift; `secrets` (`requires: ["secrets"]`) reads only `EngineFacts.FileText`, a file's raw text; `EngineOptions.disabledChecks` (check ids) marks a check `disabled-by-front-end`, so it is not run and reports nothing),
+                                drift; `cited-code` (`requires: ["disk"]`, `onEdit: "skip"`: it reads cited files, so no keystroke runs it; `resource-changed`); `secrets` (`requires: ["secrets"]`) reads only `EngineFacts.FileText`, a file's raw text; `EngineOptions.disabledChecks` (check ids) marks a check `disabled-by-front-end`, so it is not run and reports nothing),
                                 engineFacts.ts (EngineFacts.ProjectRoot, the bundle's project root; EngineFacts.References, the set step's
                                 reference context per bundle, a source family compared structurally by `sameReferenceContext`;
                                 EngineFacts.DeclaredReferences, the names under the bundle's own `[references]`, sorted (a projection in configFacts.ts);

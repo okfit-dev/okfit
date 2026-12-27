@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T15:14:20Z
+  at: 2026-12-27T17:08:01Z
 x-okfit-integrity:
   generated:
-    body: cd7bc26b52243bb7
+    body: 76df74d7bf41888b
   verified:
     by: human:spencer
     at: 2026-12-27T15:41:36Z
@@ -107,6 +107,13 @@ Every `verified` write (`runVerify`, `runVerifyBatch`, `runVerifyIds`) also bind
 - Absent, when `now` is not given or `generated.at` is not later than `now` (only `--at` is early).
 
 `runVerifyBatch`, `runVerifyIds` and both pickers do not fail on such a concept. `select.ts#notCurrentDetail` skips it with the reason `not-current` and a `notCurrent` detail (`VerifySkip`). `runVerify`'s refusal also reads that function, so the `kind` and `blockedBy` are computed once. `skipped` of `runVerifyIds` is in the order the ids were given. `loadPickerCandidates` and `loadStaleCandidates` drop the row and return it in `leftOut` as a `VerifySkip` (`id`, `reason`, `notCurrent`), sorted by id. An id list where every concept is not current writes nothing and succeeds (#470).
+
+`cited/` reads the files a concept cites, for [the signal of changed code](../decisions/cited-code-changed-signal.md). `readCited` in `cited/files.ts` is the one function that resolves, reads and digests them. Recording and checking both call it, so the two cannot disagree on what a value names. `cited/record.ts` makes the map a verification writes. `cited/signal.ts` compares a map with the files and makes the `resource-changed` findings.
+
+- A file is read through `readConfinedPrefix` in its reference root: regular files only, at most 1 MiB, no git.
+- The `cited-code` check reads through `DiskFacts.digest`, which keeps a digest until the next `full` event. The check is declared `onEdit: "skip"`, so a keystroke reads no cited file.
+- `Engine.cited` answers the same signal for one concept, for a hover or an editor action.
+- The verify, query, context and picker programs compute it for their bundle in one pass with `citedSignals`. Only a concept whose integrity is `current` has files read.
 
 `verify/revoke.ts` implements `--revoke`: it removes the current actor's own `verified` entries, clears `x-okfit-integrity.verified` when it was bound to one of them (and `x-okfit-integrity` when empty), removes the `verified` key when its list empties, and reports `removed`, `binding_cleared` and `revoked_by`. It fails with a typed error when there is nothing to revoke. `verify/diff.ts` builds the git diff from the last commit at or before the bound `at` to the working tree, and the verify envelope gains an optional `prior_integrity`.
 

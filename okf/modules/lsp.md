@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T14:46:50Z
+  at: 2026-12-27T17:08:01Z
 x-okfit-integrity:
   generated:
-    body: 1be747c0bf13ab0b
+    body: d9380d3464c5d85e
 ---
 
 # LSP
@@ -157,6 +157,8 @@ handle. On a `verified-drift` diagnostic it offers a preferred `Re-verify as
 <actor>` quick fix. The already-verified check uses the profiles package's
 `Trust.evaluate` (given the concept's `generated`, so a binding older than the
 last change is not already verified), and the Re-verify quick fix needs the `verified-drift` diagnostic, so with that lint off only `Mark verified` is offered.
+A `resource-changed` diagnostic offers the same quick fix. For a concept that cites something, a verify action carries a command
+and no edit: the cited files are read when it is chosen, not at each cursor move. A message then names the files that were not recorded.
 On a lint diagnostic of any Markdown file it offers `Suppress <code> on this line` and `Suppress <code> in this file`,
 which write an `okfit-disable-next-line` or an `okfit-disable-file` comment
 ([Suppressions](../decisions/suppressions.md)). `features/suppressEdits.ts` tries each edit over the text and offers it only

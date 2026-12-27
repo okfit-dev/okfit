@@ -7,7 +7,7 @@ resource: ../../packages/mcp/src
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T15:14:20Z
+  at: 2026-12-27T17:08:01Z
 tags:
   - architecture
 verified:
@@ -71,7 +71,7 @@ verified:
     at: 2026-12-27T15:41:36Z
 x-okfit-integrity:
   generated:
-    body: a3ce517b9994ddd0
+    body: f0309adb6d4963cf
   verified:
     by: human:spencer
     at: 2026-12-27T15:41:36Z
@@ -114,7 +114,7 @@ is refused by name](../decisions/invalid-utf8-files.md)).
 
 Why each write tool is a tool of its own, and what none of them writes: [The MCP server writes through one tool per kind of change, and only changes okfit can work out by itself](../decisions/mcp-writes-only-safe-fixes.md). Each atomic write is confined to the bundle root (a link at the file or below the root is refused, checked again before the temp file opens and just before the rename); a link swapped in between that last check and the rename call can still redirect the rename, because the file system names files by path (spencerbeggs/effected#1452).
 
-Every concept summary carries `tier`, `integrity`, `stale` and `staleness` (`fresh`, `stale`, `unknown` or `malformed`), computed from the profile's `Trust.evaluate` whether or not the `verified-drift` lint is on, and `raw_status`: the `status` value as written when it is outside the vocabulary (so `status` is `unknown`), otherwise `null`. A `status` filter value of `unknown` selects those concepts.
+Every concept summary carries `tier`, `integrity`, `stale` and `staleness` (`fresh`, `stale`, `unknown` or `malformed`), computed from the profile's `Trust.evaluate` whether or not the `verified-drift` lint is on, and `raw_status`: the `status` value as written when it is outside the vocabulary (so `status` is `unknown`), otherwise `null`. A `status` filter value of `unknown` selects those concepts. A summary also carries `cited`, the state of [the files the concept cites](integrity-frontmatter.md#how-it-is-checked): `none`, `unchanged`, `changed`, `not-checked` or `not-recorded`. `list_concepts` takes `code_changed: true` to keep the concepts with a changed file, and `get_concept` names those files in `cited_changed`.
 
 `docs_presets` lists the resolved profile's docs-surface presets, each with `name`, `description`, `additive` and `surfaces` (`file`, `frontmatter`, `body`); the docs skills write those surfaces as Surface concepts. It is `[]` when the profile is `none` or unresolved.
 

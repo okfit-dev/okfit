@@ -13,7 +13,7 @@ okfit lint [targets...] [--root <dir>] [--config <file>] [--format human|json] [
 okfit init [--root <dir>] [--profile <name>] [--bundle <dir>] [--config-location <name>] [--knowledge-repo | --add-bundle <name>] [--config <file>] [--help]
 okfit context [--root <dir>] [--trust] [--index-text] [--config <file>] [--format human|json] [--help]
 okfit verify [<target>...] [--root <dir>] [--all] [--type <Type>]... [--stable|--draft] [--revoke] [--no-diff] [--config <file>] [--at <iso>] [--dry-run] [--format human|json] [--help]
-okfit query list [--root <dir>] [--type <Type>]... [--tag <tag>]... [--status draft|stable|deprecated]... [--verified|--unverified] [--drifted] [--stale] [--config <file>] [--format human|json]
+okfit query list [--root <dir>] [--type <Type>]... [--tag <tag>]... [--status draft|stable|deprecated]... [--verified|--unverified] [--drifted] [--code-changed] [--stale] [--config <file>] [--format human|json]
 okfit query get <targets...> [--root <dir>] [--config <file>] [--format human|json]
 okfit query neighbors <id> [--root <dir>] [--config <file>] [--format human|json]
 okfit sync [--root <dir>] [--config <file>] [--only generated|index|log]... [--since <YYYY-MM-DD>] [--staged] [--publication <id>] [--dry-run] [--yes] [--format human|json] [--help]
@@ -306,7 +306,7 @@ how many concepts are drifted (edited since a human verified them), stale
 (past `stale_after`) or without a current verification (tier `unverified`), plus the first five drifted and
 stale ids, sorted. In human output it is a `trust:` line; in JSON it is the
 `trust` object (`concepts`, `drifted`, `stale`, `unverified`, `drifted_ids`,
-`stale_ids`). Without the flag `context` never loads the bundle and `trust`
+`stale_ids`, `code_changed`, `code_not_recorded`). Without the flag `context` never loads the bundle and `trust`
 is `null`. The Claude Code session-start hook passes `--trust`.
 
 `okfit context --index-text` also reads the root `index.md`, confined to the
@@ -338,7 +338,9 @@ concept changes after it: under OKF 0.3 §5.3 only a `verified` entry whose
 `at` is equal to or later than `generated.at` is current, and the
 `verified-before-change` lint (default `warn`) reports a concept whose trust
 tier dropped for that reason. The two lints do not overlap: `verified-drift`
-does not repeat a before-change verification. `<id>` is a concept id with or
+does not repeat a before-change verification. The binding also holds a digest of each file
+the concept cites, so the `resource-changed` lint (default `info`) can say when that code
+changed. A file that could not be recorded is a `not recorded: <value> (<reason>)` line. `<id>` is a concept id with or
 without a leading slash or trailing `.md`. The actor is always your own git
 identity, resolved from `git config okfit.actor` first, then `[actors].humans`,
 `user.email` and `user.name`; there is no `--by`. When `[actors].humans` is non-empty it is
@@ -433,9 +435,9 @@ layer (the same one the MCP `list_concepts`, `get_concept` and
   `--tag <tag>` (repeatable, each must be declared by a bundle of the run),
   `--status draft|stable|deprecated` (repeatable), `--verified` (a human's
   verification is current), `--unverified` (no current verification, tier `unverified`), `--drifted`
-  (edited since a human verified it) and `--stale` (`stale_after` passed).
+  (edited since a human verified it), `--code-changed` (a file it cites changed since then) and `--stale` (`stale_after` passed).
   Each line reads `id  status  trust  type  title`, where `trust` is
-  `drifted` or the concept's trust tier, followed by `,stale` when stale or
+  `drifted` or the concept's trust tier, followed by `,code-changed` when a cited file changed, then `,stale` when stale or
   `,malformed-stale_after` when `stale_after` cannot be read.
 - `okfit query get <id> [--root <dir>]` prints one concept: the summary fields, plus
   `tier:`, `integrity:` (`current`, `none`, or `drifted (<reason>[; edited by

@@ -715,6 +715,10 @@ The action set, in order, after any migration quick fix:
   check): a preferred `Re-verify as <actor>` quickfix, the same edit as Mark
   verified. When it is offered the identical `Mark verified by <actor>` action
   is skipped; with the lint off (no diagnostic) only `Mark verified` appears.
+  A `resource-changed` diagnostic offers the same.
+- **A verify action on a concept that cites something carries a command, not an edit.** Its digests of the cited files are
+  read when it is chosen (`features/commands.ts`), because a client asks for code actions at each cursor move. What
+  was not recorded is one `window/showMessage`. A concept that cites nothing keeps its embedded edit.
 - **Status actions** (kind `okfit.status`): `Set status: <status>` for each
   status the raw frontmatter `status` is not already -- all three when there
   is no explicit status, so an implicit `stable` can be made explicit -- in

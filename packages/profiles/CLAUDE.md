@@ -37,7 +37,7 @@ src/
                          repositoryTrustFor, since the build does not strip @internal from the emitted types),
                          RepositoryConfigRefusedError (a refusal, keys redacted) and refusedRepositoryKeys
   BodyProvenance.ts   -- BodyCommitted | BodyUncommitted tagged union
-  Derivation.ts       -- Writer, GitIdentity, the four actor errors (HumanActorUnresolvedError, AgentActorUnconfiguredError, ActorConfigInvalidError, HumanActorNotAllowedError), Derivation facade: body, digest, bodyDigest, contentDigest, generatedAt, humanActorId, generatedBy, verifier, staleAfter
+  Derivation.ts       -- Writer, GitIdentity, the four actor errors (HumanActorUnresolvedError, AgentActorUnconfiguredError, ActorConfigInvalidError, HumanActorNotAllowedError), Derivation facade: body, digest, bodyDigest, contentDigest, generatedAt, digestBytes (bytes, CRLF folded to LF: a cited file's digest), humanActorId, generatedBy, verifier, staleAfter
                          bodyDigest/contentDigest are 16-hex SHA-256 prefixes via core's `Digest` service (`effect/crypto`) (issue #19); core holds the field, never computes it
   Canonical.ts        -- Canonical facade: contentInput (a Result: the exact string a content digest hashes, via
                          @effected/jsonc's RFC 8785 canonicalization), EXCLUDED_KEYS; ContentUnhashableError (an

@@ -167,6 +167,7 @@ validation on the file without any further setup.
   | `style_sentence_length` | `off` |
   | `hard_wrapped_paragraph` | `off` |
   | `cited_concept_missing` | `off` |
+  | `resource_changed` | `info` |
   | `override_unmatched` | `warn` |
   | `path_hidden_character` | `warn` |
   | `suppression_unused` | `warn` |

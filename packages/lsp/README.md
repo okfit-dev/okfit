@@ -163,7 +163,10 @@ block, a table, the frontmatter or an `index.md`.
 Hover on a concept shows its `integrity` (`current`, `drifted` or `none`),
 inlay hints append `· drifted` to a drifted concept's hint, and a
 `verified-drift` diagnostic carries a preferred `Re-verify as <actor>` quick
-fix. `okfit/concepts` entries carry `tier` and `integrity` beside `status`.
+fix. So does a `resource-changed` diagnostic, for a cited file that changed since
+a human verified the concept, and the hover then has a `cited code` line. A verify
+action on a concept that cites files reads them when it is chosen, and a message
+names any file it did not record. `okfit/concepts` entries carry `tier` and `integrity` beside `status`.
 
 ## Status
 
