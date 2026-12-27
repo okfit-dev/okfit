@@ -1,5 +1,6 @@
 import { McpProcess } from "@effected/mcp-kit/testing";
-import { Effect } from "effect";
+import type { Duration } from "effect";
+import { Clock, Effect } from "effect";
 import { ChildProcess } from "effect/process";
 import { MCP_BIN, REPO_ROOT, SIBLINGS_IMPORT } from "./bins.js";
 
@@ -7,10 +8,13 @@ import { MCP_BIN, REPO_ROOT, SIBLINGS_IMPORT } from "./bins.js";
  * Spawns the built bin as a long-lived server over `@effected/mcp-kit/testing`'s
  * `McpProcess`, which provides `send`/`nextLine`/`closeStdin`/`exitCode`/
  * `stderrSoFar` plus `readUntilResponse` (used to skip past
- * interleaved notifications).
+ * interleaved notifications). When the scope closes, a server that has not
+ * ended a second after `SIGTERM` gets `SIGKILL`, so a hung one is not left.
  */
 export const spawnMcp = (env: Readonly<Record<string, string>>) =>
-	McpProcess.spawn(ChildProcess.make(process.execPath, [...SIBLINGS_IMPORT, MCP_BIN], { env }));
+	McpProcess.spawn(
+		ChildProcess.make(process.execPath, [...SIBLINGS_IMPORT, MCP_BIN], { env, forceKillAfter: "1 second" }),
+	);
 
 export const ENV = {
 	PATH: process.env.PATH ?? "",
@@ -29,6 +33,16 @@ export const INITIALIZE = {
 		clientInfo: { name: "okfit-e2e", version: "0.0.0" },
 	},
 } as const;
+
+/**
+ * The server's exit code, or a failure when it has not exited within `limit`. The limit counts real time, under
+ * `it.effect` too: a child does not wait for the test clock, which stands still.
+ */
+export const exitedWithin = (server: McpProcess, limit: Duration.Input) =>
+	server.exitCode.pipe(
+		Effect.timeoutOrElse({ duration: limit, orElse: () => Effect.fail("did not exit" as const) }),
+		Effect.provideService(Clock.Clock, Clock.Clock.defaultValue()),
+	);
 
 /**
  * This server sends `notifications/tools/list_changed` and (once, sometimes

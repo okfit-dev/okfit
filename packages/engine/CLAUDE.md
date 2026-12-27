@@ -533,7 +533,10 @@ src/
                                   with `links: "resolve"`: contained by real path,
                                   strict UTF-8; BOM and the file's first newline; a refused read is a `skip` answer from the refusal's
                                   own `linkLeads` and `changed` reason, symlinked, symlink-escape or changed-during-read), Newline, withNewline, toLf
-    run.ts                        -- SkipReason, SyncMode/Options/Result, runSync
+    run.ts                        -- SkipReason, SyncMode/Options/Result, runSync; `SyncOptions.concepts` narrows generated mode to the named concepts
+    stamp.ts                      -- stampConcepts (MCP `apply_generated_stamps`): generated mode over the named concepts, one file written at a time
+                                  through applySyncPlan; what is refused is a skip, a failed write is FixWriteError
+    skipText.ts                   -- syncSkipText: the sentence of each SkipReason, for the CLI and MCP; the caller says how to sync again
   submit/
     inflight.ts               -- InFlightRecord (`okfit-submit.json` in the checkout's git directory, version 2; reads version 1),
                                   InFlightEntry, InFlightFile, InFlightRecordError
@@ -580,6 +583,7 @@ src/
                                     `read_only_by`; `concepts` null when absent or unloadable), raw text; MCP's `list_bundles` and the LSP's
                                     `okfit/bundles` answer from it, the second with the bundles it already holds (`load`)
     stale.ts                         -- staleSetReport (the stale envelope of a run over entries of a set, as `okfit stale --format json` prints it)
+    markdownRules.ts          the markdown rules that report in a bundle, for the context envelope
     plainLine.ts                     -- plainLine, untrustedLine (500), UNTRUSTED_LINE_CAP: thin wrappers over the kit's `UntrustedText.line` (invisible/bidi/TAG removed, controls, breaks and blank fillers to a space, whitespace collapsed; a joiner between pictographs kept); names and paths use `UntrustedText.verbatim` directly, and the CLI's oneLine calls `UntrustedText.line` in `whitespace: "preserve"` mode
     source.ts                        -- DiagnosticSource (the typed set: core's CodeSource and "migrate"), KNOWN_SOURCES, ReportSource (the open string of published JSON)
     sort.ts                          -- RenderedDiagnostic, collect (a lint finding of a core-owned family takes the family's source), sort (pure)

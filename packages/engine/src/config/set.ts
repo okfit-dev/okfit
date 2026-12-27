@@ -183,7 +183,7 @@ export interface BundleEntry {
 	readonly ruleModules?: ReadonlyArray<RuleModule>;
 	readonly purpose: Option.Option<string>;
 	readonly references: ReadonlyMap<string, ReferenceRoot>;
-	/** `config-misplaced-key` and `bundle-config-invalid`, at the severity of the bundle's own config. */
+	/** `config-misplaced-key` at the severity of the bundle's own config, `bundle-config-invalid` at that of the consumer's. */
 	readonly issues: ReadonlyArray<Diagnostic>;
 }
 
@@ -780,7 +780,7 @@ const readGoverning = (
 			return {
 				...refused,
 				configPath: file,
-				issues: severityIssue(defaults.config, "bundle-config-invalid", file, answer.message),
+				issues: severityIssue(options.issueConfig, "bundle-config-invalid", file, answer.message),
 			};
 		}
 		const parsed = answer.config;

@@ -1,5 +1,7 @@
 import type {
 	ContextEnvelope,
+	ContextMarkdownRule,
+	ContextMarkdownRuleOverride,
 	ContextScaffoldOption,
 	ContextShapeSection,
 	ContextType,
@@ -123,6 +125,34 @@ const styleLines = ({ style }: ContextEnvelope): ReadonlyArray<string> =>
 				`style: ${oneLine(style.name)}${style.description === null ? "" : `  ${oneLine(style.description)}`}`,
 				...style.guidance.map((line) => `  ${oneLine(line)}`),
 			];
+
+/** The files an override of a markdown rule is for: its globs, then its kinds. */
+const overrideFiles = ({ files, kinds }: ContextMarkdownRuleOverride): string =>
+	[...(files ?? []), ...(kinds ?? [])].map(oneLine).join(", ");
+
+/**
+ * The `markdown rules:` block: the rules of each severity on one line, then a line for each rule with settings and for each
+ * override of one. Nothing when only okfit's own rule reports, as it does in every bundle.
+ */
+const markdownRuleLines = ({ markdown_rules }: ContextEnvelope): ReadonlyArray<string> => {
+	const nameOf = (rule: ContextMarkdownRule): string => oneLine(rule.code.slice("markdown/".length));
+	if (markdown_rules.every(({ code }) => code === "markdown/no-invisible-characters")) return [];
+	return [
+		"",
+		"markdown rules:",
+		...(["error", "warning", "info"] as const).flatMap((severity) => {
+			const names = markdown_rules.filter((rule) => rule.severity === severity).map(nameOf);
+			return names.length === 0 ? [] : [`  ${severity}: ${names.join(", ")}`];
+		}),
+		...markdown_rules.flatMap((rule) => [
+			...(rule.settings === undefined ? [] : [`  ${nameOf(rule)}: ${oneLine(JSON.stringify(rule.settings))}`]),
+			...(rule.overrides ?? []).map(
+				(override) =>
+					`  ${nameOf(rule)} in ${overrideFiles(override)}: ${override.severity ?? oneLine(JSON.stringify(override.settings))}`,
+			),
+		]),
+	];
+};
 
 /** The one-line drift legend; the session-start hook prints the same sentence. */
 const DRIFT_LEGEND =
@@ -359,4 +389,5 @@ const humanBundle = (envelope: ContextEnvelope, bundleRoot: string, notMounted?:
 	"tags:",
 	...envelope.tags.map((t) => `  ${oneLine(t.name)}  ${oneLine(t.description ?? "")}${originNote(envelope, t.origin)}`),
 	...styleLines(envelope),
+	...markdownRuleLines(envelope),
 ];

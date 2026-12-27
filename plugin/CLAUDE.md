@@ -172,7 +172,7 @@ fails open on an error of its own; a script in a file, an alias, a `package.json
 the command, `tmux send-keys`, `PROMPT_COMMAND`, `set -a`, `read`/`printf -v` into the variable, and a `Write`/`Edit` that puts the
 variable in an rc file or `.env` are not read. A search or a listing passes whatever text it names (`grep`, `rg`, `git grep`,
 `git log`, `gh pr` and the other readers in the contract), and so does `okfit trust --help` or `-h`; `echo` and `printf` pass except with
-an assignment of the variable. `inert.ts` holds the one exception for an unreadable word beside a path named `okfit`: a flat text of `cp`, `mv`, `mkdir`, `rm`, `cd` and `echo`, matched by its own small grammar because bash, zsh and `@effected/shell` read braces, parentheses and reserved words differently. Widen it only with a proof for both shells; each way round it has a test in `__test__/guard/inert.test.ts`. `orientation.sh` adds one fixed line (the command only, matched against
+an assignment of the variable. `inert.ts` holds the one exception for an unreadable word beside a path named `okfit`: a flat text of `cp`, `mv`, `mkdir`, `rm`, `cd` and `echo`, matched by its own small grammar because bash, zsh and `@effected/shell` read braces, parentheses and reserved words differently. The same grammar lets `python -c`, `python3 -c` and `node -e` pass when the code is one print of one plain text. Widen it only with a proof for both shells; each way round it has a test in `__test__/guard/inert.test.ts` or `data-text.test.ts`, which also pins the false denies that stay (a heredoc written to a file beside `bash <script>`, a shell function). The refusal tells an agent to write text that is only data with its file tool. `orientation.sh` adds one fixed line (the command only, matched against
 `okfit trust` and `okfit trust --foreign-owner`) when `okfit context` reports `profile_source.held.remedy`.
 
 The session and validate hooks source the pluginfinity hook library first, read input only
@@ -186,9 +186,9 @@ non-zero exit fails open and is logged under
 log inputs while debugging.
 
 The config registers `mcpServers.mcp`, running `bin/start-mcp.sh`, which
-exposes ten tools: eight read-only ones (named in `agents/okf-docs.md`'s `tools:`
-block; `okf-publisher` lists six of them) and two write tools:
-`apply_migration_fixes`, which only the `okf-upgrade` skill names, and `apply_lint_fixes`, which none names. The agents
+exposes eleven tools: eight read-only ones (named in `agents/okf-docs.md`'s `tools:`
+block; `okf-publisher` lists six of them) and three write tools:
+`apply_migration_fixes`, which only the `okf-upgrade` skill names, and `apply_lint_fixes` and `apply_generated_stamps`, which none names. The agents
 keep read tools only (`mcp__plugin_okfit_mcp__*` on Claude Code, `mcp/<tool>` on Copilot). It
 also registers `lspServers.okfit`, running `bin/start-lsp.sh --stdio`
 through `sh` for `.md`. Both launchers export `OKFIT_PROJECT_DIR` only when

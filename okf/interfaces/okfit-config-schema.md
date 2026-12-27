@@ -7,7 +7,7 @@ resource: ../../packages/core/src/OkfitConfig.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T10:46:59Z
+  at: 2026-12-27T15:20:55Z
 tags:
   - architecture
 verified:
@@ -63,13 +63,15 @@ verified:
     at: 2026-12-27T04:03:24Z
   - by: human:spencer
     at: 2026-12-27T12:59:52Z
+  - by: human:spencer
+    at: 2026-12-27T15:41:36Z
 x-okfit-integrity:
   generated:
-    body: 6e161b9bf6532a6d
+    body: 50bd7f750711dbcb
   verified:
     by: human:spencer
-    at: 2026-12-27T12:59:52Z
-    content: 834a6761df220c7d
+    at: 2026-12-27T15:41:36Z
+    content: 5f7c0d9bfac13e35
 ---
 
 # okfit config file schema
@@ -366,6 +368,8 @@ set in `[lint.markdown]`: `enabled` and `severity`, which markdownlint reads in 
 Some settings are, or become part of, a regular expression (`front_matter_title`, `ignored_pattern`, a heading of
 `required-headings` that starts with `%`, the `punctuation` of `no-emphasis-as-heading`), and
 [a bad one can hang the run](../limitations/markdown-rule-patterns.md).
+
+`okfit context` and the MCP server's `describe_vocabulary` list the rules that are on, with their settings. A name that is no rule, here or in `[lint.markdown]`, is `config-unknown-key`. A rule written by its number is told the name to use (`MD013 is written "line_length"`). When the config names modules of its own rules, okfit cannot tell a misspelt name from one of theirs, so it reports only the numbers.
 
 A rule's settings at a file are this table, then the `markdown.rules` table of each override that selects the file, in the
 order of the ids. Each merges over the one before it key by key, and a list replaces the whole list. So an override

@@ -255,7 +255,7 @@ layer(submitPlatform)("clearReplayLeftovers", (it) => {
 				if (outcome._tag === "Failed") {
 					assert.strictEqual(
 						outcome.message,
-						'the checkout already has a local branch "okfit-submit/fix-a" with a worktree on it (git worktree list names it); save what you need from both, remove the worktree and delete the branch, or pick another topic',
+						'the checkout already has a local branch "okfit-submit/fix-a" with a worktree on it; in the checkout, find the worktree with git worktree list, save what you need from both, then run git worktree remove <path> and git branch -D okfit-submit/fix-a, or pick another topic',
 					);
 				}
 				yield* GitFixture.git(world.checkout, ["worktree", "remove", "--force", tree]);
@@ -264,6 +264,29 @@ layer(submitPlatform)("clearReplayLeftovers", (it) => {
 			}).pipe(Effect.provide(github.layer));
 		},
 	);
+
+	it.effect("a branch with a person's commit and no worktree: branch-exists names the commands, and they work", () => {
+		const github = fakeGitHub();
+		return Effect.gen(function* () {
+			const world = yield* makeWorld();
+			const tree = yield* plantLeftover(world, "fix-a", { tree: join(world.dir, "mine") });
+			yield* commitIn(tree, "my work");
+			yield* GitFixture.git(world.checkout, ["worktree", "remove", "--force", tree]);
+			const outcome = yield* submitFixA(world);
+			assert.strictEqual(outcome._tag, "Failed", JSON.stringify(outcome));
+			if (outcome._tag === "Failed") {
+				assert.strictEqual(
+					outcome.message,
+					'the checkout already has a local branch "okfit-submit/fix-a", and okfit cannot tell that it holds no work of yours; in the checkout, see its commits with git log okfit-submit/fix-a --not --remotes, keep them with git branch <name> okfit-submit/fix-a if you need them, then run git branch -D okfit-submit/fix-a, or pick another topic',
+				);
+			}
+			const log = ["log", "--format=%s", "okfit-submit/fix-a", "--not", "--remotes"];
+			assert.strictEqual((yield* GitFixture.git(world.checkout, log)).trim(), "my work");
+			yield* GitFixture.git(world.checkout, ["branch", "kept", "okfit-submit/fix-a"]);
+			yield* GitFixture.git(world.checkout, ["branch", "-q", "-D", "okfit-submit/fix-a"]);
+			assert.strictEqual((yield* submitFixA(world))._tag, "Submitted");
+		}).pipe(Effect.provide(github.layer));
+	});
 
 	it.effect("a person's commit on a leftover worktree's detached HEAD: the worktree stays", () =>
 		Effect.gen(function* () {

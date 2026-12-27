@@ -21,6 +21,7 @@ describe("the ok discriminator on the encoded success", () => {
 				["stale_report", { now: NOW }],
 				["apply_migration_fixes", { target: "0.3", dry_run: true }],
 				["apply_lint_fixes", { dry_run: true }],
+				["apply_generated_stamps", { ids: [], dry_run: true }],
 				["get_concept", { id: "metrics/rooted" }],
 				["concept_neighbors", { id: "metrics/rooted" }],
 			];

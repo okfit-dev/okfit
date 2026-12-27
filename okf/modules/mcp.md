@@ -7,14 +7,14 @@ resource: ../../packages/mcp
 x-okfit-kind: package
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T12:41:20Z
+  at: 2026-12-27T15:14:20Z
 x-okfit-integrity:
   generated:
-    body: 04c1bca7c15f83c7
+    body: ec3a195b2261d1df
   verified:
     by: human:spencer
-    at: 2026-12-27T12:59:52Z
-    content: f12d3ef51b479a79
+    at: 2026-12-27T15:41:36Z
+    content: 373a8b4ca6f9ff15
 verified:
   - by: human:spencer
     at: 2026-12-23T20:32:26Z
@@ -26,6 +26,8 @@ verified:
     at: 2026-12-26T22:57:57Z
   - by: human:spencer
     at: 2026-12-27T12:59:52Z
+  - by: human:spencer
+    at: 2026-12-27T15:41:36Z
 ---
 
 # MCP
@@ -34,7 +36,7 @@ verified:
 
 `@okfit/mcp` is the `okfit-mcp` bin. It implements MCP tools over
 `@okfit/core` and the engine's bundle set: `list_bundles`, `list_concepts`, `get_concept`, `concept_neighbors`,
-`stale_report`, `validate_bundle`, `lint_text`, `describe_vocabulary` and the write tools `apply_migration_fixes` and `apply_lint_fixes` — see
+`stale_report`, `validate_bundle`, `lint_text`, `describe_vocabulary` and the write tools `apply_migration_fixes`, `apply_lint_fixes` and `apply_generated_stamps` — see
 `okf/interfaces/okfit-mcp.md` for the exact contract. It gives agents
 structured access to an OKF bundle (`packages/mcp/README.md:3`). `describe_vocabulary` also returns the
 resolved profile's `docs_presets`, the `checks` that profile runs with their status and the
@@ -61,7 +63,7 @@ scanners the server keeps between calls). A bundle's `secrets` in its report, an
 instructions carry a trust paragraph, while the resource descriptions stay
 unchanged because a snapshot taken at registration would mislead later.
 
-Two tools write: `apply_migration_fixes` the two safe OKF 0.3 fixes, inside the bundle, and `apply_lint_fixes` the safe lint fixes, in one bundle or in the files `[markdown] files` names. Refused fixes are returned as data, the calls of both are serialised by one semaphore, and `generated.at`, `verified` and the config are never touched. See [The MCP server writes through one tool per kind of change, and only changes okfit can work out by itself](../decisions/mcp-writes-only-safe-fixes.md).
+Three tools write: `apply_migration_fixes` the two safe OKF 0.3 fixes, inside the bundle; `apply_lint_fixes` the safe lint fixes, in one bundle or in the files `[markdown] files` names; and `apply_generated_stamps` the `generated` stamps of the committed concepts a call names, as `okfit sync --only generated` does. What is refused is returned as data, the calls of the three are serialised by one semaphore, and `verified` and the config are never touched. Only `apply_generated_stamps` writes `generated.at`. See [The MCP server writes through one tool per kind of change, and only changes okfit can work out by itself](../decisions/mcp-writes-only-safe-fixes.md).
 
 `validate_bundle` runs on the engine's folder recipe, as `okfit validate` does: each call builds one
 `makeEngine` in its own scope, resolves the project folder once, selects the bundle, hands any
@@ -104,7 +106,7 @@ equivalents](../decisions/effected-kit-adoption.md).
 
 The server implements MCP over stdio, on `@effected/mcp-kit`'s
 `McpStdio`/`McpToolkit` (themselves built on `effect/ai/McpServer`):
-eight read-only tools, two write tools and the own bundle's concept resources; the resources read
+eight read-only tools, three write tools and the own bundle's concept resources; the resources read
 confined to the bundle at the moment of reading (core's `readConfinedString`: open, resolve, compare identity); see
 `okf/interfaces/okfit-mcp.md`. `list_concepts`, `get_concept` and
 `concept_neighbors` delegate to [Engine](engine.md)'s `ConceptQuery`; the
@@ -140,7 +142,7 @@ on](../decisions/comparable-version.md)),
 request with their build logs on stderr; its three-adapter `protocols` list and the exported
 `SERVER_INSTRUCTIONS` string -- see [The MCP server is Effect-native and
 lists the stateless 2026-07-28 adapter
-first](../decisions/mcp-protocol-versions.md)), `toolkit.ts` (`OkfitToolkit`, the ten tools plus
+first](../decisions/mcp-protocol-versions.md)), `toolkit.ts` (`OkfitToolkit`, the eleven tools plus
 handler wiring and the write tools' semaphore; tools declare no `dependencies`, because in Effect 4.1 a
 declared dependency becomes a per-request `McpRequest` requirement --
 `ToolsLayer` instead captures the platform services (the exported

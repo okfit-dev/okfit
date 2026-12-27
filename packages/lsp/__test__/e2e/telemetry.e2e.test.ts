@@ -39,7 +39,12 @@ import {
 
 const LOAD_OBSERVER = pathToFileURL(resolve(import.meta.dirname, "utils", "loadObserver.mjs")).href;
 const BUILT_MAIN = pathToFileURL(resolve(dirname(LSP_BIN), "..", "main.js")).href;
-const BUILT_TELEMETRY = pathToFileURL(resolve(dirname(LSP_BIN), "..", "telemetry.js")).href;
+/** The exporter's file, which the bundler names with a hash: the one `main.js` imports when an endpoint is set. */
+const BUILT_TELEMETRY = new URL(
+	/import\("(\.\/telemetry-[^"]+\.js)"\)/.exec(readFileSync(new URL(BUILT_MAIN), "utf8"))?.[1] ??
+		"./no-exporter-import.js",
+	BUILT_MAIN,
+).href;
 
 /** The version the built server reports as `service.version`: the package's own, which the build stamps into `version.ts`. */
 const PACKAGE_VERSION = (

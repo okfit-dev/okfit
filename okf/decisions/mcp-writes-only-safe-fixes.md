@@ -1,19 +1,23 @@
 ---
 type: Decision
 title: The MCP server writes through one tool per kind of change, and only changes okfit can work out by itself
-description: "okfit-mcp keeps its other tools read-only and has two that write, apply_migration_fixes and apply_lint_fixes, one per kind of change, each limited to changes that take no judgement; none writes generated.at, verified, a recorded verification or the config, each names the verified concepts it changed, and a link swapped in between the last check and the rename can still race."
+description: "okfit-mcp keeps its other tools read-only and has three that write, apply_migration_fixes, apply_lint_fixes and apply_generated_stamps, one per kind of change, each limited to changes that take no judgement; none writes verified, a recorded verification or the config, only apply_generated_stamps writes generated.at, each names the verified concepts it changed, and a link swapped in between the last check and the rename can still race."
 tags:
   - architecture
   - security
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T17:44:39Z
+  at: 2026-12-27T15:14:29Z
 sources:
   - resource: ../../packages/mcp/src/tools/applyMigrationFixes.ts
     title: The tool, its annotations, the semaphore and the refusals.
   - resource: ../../packages/mcp/src/tools/applyLintFixes.ts
     title: The tool for the safe lint fixes.
+  - resource: ../../packages/mcp/src/tools/applyGeneratedStamps.ts
+    title: The tool for the generated stamps.
+  - resource: ../../packages/engine/src/sync/stamp.ts
+    title: The sync of the named concepts alone, which that tool runs.
   - resource: https://github.com/okfit-dev/okfit/issues/724
     title: The ruling that allowed more write tools, and its guards.
   - resource: ../../packages/mcp/src/server.ts
@@ -24,11 +28,11 @@ sources:
     title: The kit gap that leaves the check-to-rename window open.
 x-okfit-integrity:
   generated:
-    body: 7446c6bdffeae15a
+    body: 5e6ffd31954ceb4c
   verified:
     by: human:spencer
-    at: 2026-12-26T22:57:57Z
-    content: e65555ade787db18
+    at: 2026-12-27T15:41:36Z
+    content: c5bf1bee72a2a089
 verified:
   - by: human:spencer
     at: 2026-11-28T19:32:11Z
@@ -42,6 +46,8 @@ verified:
     at: 2026-12-24T02:21:58Z
   - by: human:spencer
     at: 2026-12-26T22:57:57Z
+  - by: human:spencer
+    at: 2026-12-27T15:41:36Z
 ---
 
 # The MCP server writes through one tool per kind of change, and only changes okfit can work out by itself
@@ -56,15 +62,24 @@ as safe: declaring `okf_version` and rooting a path that resolves only from
 the bundle root. The owner ruled that the server gains a write tool for
 exactly those two, which ends the "every tool is read-only" promise.
 
-On 2026-12-23 the owner allowed more write tools, under one rule and the guards below.
+On 2026-12-23 the owner ruled that the server may have more write tools, under the one rule and the guards that open the Decision below. The ruling allows two kinds of change beside the migration: the safe lint fixes, and refreshing the `generated` stamp of named concepts, which an agent without a shell could not do after an edit.
 
 ## Decision
 
 **A write tool makes only a change okfit can work out by itself.** No judgement is involved in it. Every write tool offers a dry run, refuses a read-only bundle, stays inside the bundle or the files `[markdown] files` names, never touches `verified` or the config, and lists the verified concepts it changed so that a human can verify them again.
 
-**One tool per kind of change,** not one generic tool, so a client can allow each separately. There are two: `apply_migration_fixes`, which the rest of this section describes, and `apply_lint_fixes`.
+**One tool per kind of change,** not one generic tool, so a client can allow each separately. There are three: `apply_migration_fixes`, which the rest of this section describes, `apply_lint_fixes` and `apply_generated_stamps`.
 
 **`apply_lint_fixes` writes what `okfit lint --fix` writes,** through [the same planner and the same writer](fixes-on-diagnostics.md): the safe fixes of what is found, never a suggestion. It acts on one bundle, the project's own by default, or with `outside: true` on [the files outside every bundle](repository-scope.md) that `[markdown] files` names. `files` and `codes` narrow it, and one that names nothing is refused before anything is written. A write into a read-only bundle is answered as data, `BundleReadOnly`, since the caller can still ask for the plan. A lint fix is an ordinary edit, so it records no digest again, and a fix from a profile's check that would change `verified`, `generated` or a recorded digest is refused. It runs under the same semaphore as the migration's tool.
+
+**`apply_generated_stamps` writes what `okfit sync --only generated` writes,** for the concepts `ids` names and no other. It runs sync's own plan and write, so the two cannot differ:
+
+- `generated.at` is derived from git, and the body's digest is recorded beside it. The tool takes no time and no actor from the caller, because either would be a claim and not something okfit worked out.
+- A concept whose edit is not committed is refused as data (`dirty` or `untracked`), as [sync skips it](uncommitted-provenance.md). The one place where the clock may stand in for the commit is [the pre-commit hook](sync-staged-stamps.md), and an MCP call is not one. So the order for an agent is edit, commit, stamp.
+- A concept with no `generated` block gets one with `actors.agent` as its author, and is refused as data (`generated-missing`) when no agent is configured. An existing block keeps its author.
+- A concept whose stamp is already of its text is `unchanged`, so a second call writes nothing.
+- An id that names no concept refuses the whole call as data, before anything is written.
+- `drifts` names the verified concepts it wrote whose verification does not hold for them. It writes one file at a time under the shared semaphore; a file that changed since the plan is refused as data and the others are written.
 
 **A separate tool, `apply_migration_fixes`, not a `fix` flag on
 `validate_bundle`.** A tool that only reads keeps its read-only annotation, so
@@ -92,7 +107,7 @@ names the files already written, because nothing is rolled back. The message
 ends with a period, so the remediation hint that follows reads as its own
 sentence.
 
-**Guards.**
+**Guards of `apply_migration_fixes`.**
 
 - It writes only the two fixes, and only inside the bundle root.
 - Nothing is ever written through a link, even one that stays inside the bundle.
@@ -142,13 +157,13 @@ them to its own buffers; the server never writes a file.
 
 One generic write tool would have to be allowed or refused as a whole, and each kind of change added to it later would be allowed by a permission given for another. A `fix: true` argument on `validate_bundle` would turn a read tool into one
 that sometimes writes, and a client could no longer allow it unattended. A
-general converter would write cases that need a human's judgement. Leaving
+general converter would write cases that need a human's judgement. Stamping an uncommitted concept with the current time was rejected: outside a pre-commit hook nothing says that the text will be committed now, so the stamp would be a guess. Leaving
 the server read-only would leave an agent with no shell unable to finish a
 migration the report starts.
 
 ## Consequences
 
-- The server instructions say every tool but the two apply tools is
+- The server instructions say every tool but the three apply tools is
   read-only, and the interface concept lists every tool.
 - The server still has no state to corrupt: every tool reloads the bundle per
   call, and a write tool writes each file atomically.

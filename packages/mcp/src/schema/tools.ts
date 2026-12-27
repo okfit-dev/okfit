@@ -4,6 +4,7 @@ import {
 	CheckStatusEntry,
 	ConfigSourceState,
 	ContextCode,
+	ContextMarkdownRule,
 	ContextProfileSource,
 	ContextTag,
 	ContextType,
@@ -11,6 +12,7 @@ import {
 	JsonEnvelope,
 	JsonFixes,
 	SecurityStatus,
+	SkipReason,
 	StaleEnvelope,
 	TrustDrift,
 } from "@okfit/engine";
@@ -80,6 +82,8 @@ export const DescribeVocabularyFound = Schema.Struct({
 	agent: Schema.NullOr(Schema.String),
 	types: Schema.Array(ContextType),
 	tags: Schema.Array(ContextTag),
+	/** The markdown rules that report somewhere in the bundle, with their settings. */
+	markdown_rules: Schema.Array(ContextMarkdownRule),
 	/** The codes the profile declares, each with its default and its severity under the config. */
 	codes: Schema.Array(ContextCode),
 	docs_presets: Schema.Array(DocsPreset),
@@ -530,6 +534,52 @@ export const ApplyLintFixesSuccess = ToolOutcome.envelope(
 );
 /** @public */
 export type ApplyLintFixesSuccess = typeof ApplyLintFixesSuccess.Type;
+
+/**
+ * `apply_generated_stamps`' arguments. No `now`, as for `apply_migration_fixes`.
+ *
+ * @public
+ */
+export const ApplyGeneratedStampsParams = Schema.Struct({
+	bundle: BundleParam,
+	ids: Schema.Array(Schema.String).annotate({
+		description: "Ids of the concepts to stamp, as list_concepts gives them",
+	}),
+	dry_run: Schema.optionalKey(
+		Schema.Boolean.annotate({ description: "Plan and report without writing anything; default false" }),
+	),
+});
+/** @public */
+export type ApplyGeneratedStampsParams = typeof ApplyGeneratedStampsParams.Type;
+
+/** `apply_generated_stamps`' present result, the `ok: true` member: what `okfit sync --only generated` reports for the named concepts. @public */
+export const ApplyGeneratedStampsFound = Schema.Struct({
+	...ToolOutcome.ok,
+	bundle: Schema.String,
+	...RootFields,
+	/** The concepts written, or with `dry_run` that would be, and the `generated.at` each then has (`null` when it has none). */
+	applied: Schema.Array(
+		Schema.Struct({ id: Schema.String, path: Schema.String, generated_at: Schema.NullOr(Schema.String) }),
+	),
+	/** The ids whose stamp is already of the text they have. */
+	unchanged: Schema.Array(Schema.String),
+	/** The concepts that were not stamped, and why. */
+	refused: Schema.Array(Schema.Struct({ id: Schema.String, code: SkipReason, reason: Schema.String })),
+	/** The ids of the verified concepts among `applied` whose verification does not hold for them: a human verifies them again. */
+	drifts: Schema.Array(Schema.String),
+	dry_run: Schema.Boolean,
+});
+/** @public */
+export type ApplyGeneratedStampsFound = typeof ApplyGeneratedStampsFound.Type;
+
+/** `apply_generated_stamps`' result: the plan or write report, or the refusal when an id names no concept, no one bundle can be chosen or the bundle is read-only. @public */
+export const ApplyGeneratedStampsSuccess = ToolOutcome.envelope(
+	ApplyGeneratedStampsFound,
+	[ConceptNotFound, BundleReadOnly, ...BundleRefusalMembers],
+	{ identifier: "ApplyGeneratedStampsRefusal" },
+);
+/** @public */
+export type ApplyGeneratedStampsSuccess = typeof ApplyGeneratedStampsSuccess.Type;
 
 /** One row of `list_bundles`: a bundle of the set, with the shared fields `okfit validate --format json` reports. @public */
 export const ListedBundle = Schema.Struct({

@@ -295,6 +295,7 @@ export {
 	jsonError,
 	setDiagnostics,
 } from "./render/json.js";
+export { ContextMarkdownRule, ContextMarkdownRuleOverride } from "./render/markdownRules.js";
 export { MoveEnvelope, moveEnvelope } from "./render/move.js";
 export { NewEnvelope, newEnvelope } from "./render/new.js";
 export { UNTRUSTED_LINE_CAP, plainLine, untrustedLine } from "./render/plainLine.js";
@@ -435,8 +436,11 @@ export type {
 	SyncSkip,
 } from "./sync/run.js";
 export { SkipReason, applySyncPlan, planSync, runSync } from "./sync/run.js";
+export { syncSkipText } from "./sync/skipText.js";
 export type { StagedSecrets } from "./sync/stagedSecrets.js";
 export { stagedSecrets } from "./sync/stagedSecrets.js";
+export type { StampConceptsOptions, StampedConcept, StampedConcepts } from "./sync/stamp.js";
+export { stampConcepts } from "./sync/stamp.js";
 export type { PendingWrite } from "./sync/write.js";
 export type { ResolvedTarget } from "./targets/resolve.js";
 export { Targets } from "./targets/resolve.js";

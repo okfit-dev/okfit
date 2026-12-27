@@ -37,7 +37,7 @@ sources:
     title: "ci: run CLI e2e tests in their own job against a built CLI instead of tsx spawns"
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T00:31:17Z
+  at: 2026-12-27T14:42:28Z
 verified:
   - by: human:spencer
     at: 2026-12-10T03:07:45Z
@@ -53,13 +53,15 @@ verified:
     at: 2026-12-23T18:30:05Z
   - by: human:spencer
     at: 2026-12-24T02:21:58Z
+  - by: human:spencer
+    at: 2026-12-27T15:41:36Z
 x-okfit-integrity:
   generated:
-    body: 85bf27c01432908d
+    body: be76a178400c3cd8
   verified:
     by: human:spencer
-    at: 2026-12-24T02:21:58Z
-    content: 128b32257e5dd047
+    at: 2026-12-27T15:41:36Z
+    content: 4b797d0645066636
 ---
 
 # Tests run in tiers chosen by file name and three named lists, and e2e children run built siblings
@@ -183,7 +185,7 @@ names the same case at either depth. The fact graph's own loop fuzz lives in the
 kit's `@effected/facts` package. A test that reads the depth must be named in
 `DEPTH_AWARE_TESTS`.
 
-**E2E children run the built siblings.** Every e2e child preloads
+**E2E children run the built siblings.** [The programs are bundled](programs-are-bundled.md), so a child finds its siblings inside the bin; the hook below still serves the library entries. Every e2e child preloads
 `lib/test/built-siblings.mjs`, a resolve hook that maps `@okfit/<name>` to
 `packages/<name>/dist/prod/npm/pkg`. It has no source fallback: a missing build
 throws a message that says to build first. `lib/test/e2e-siblings.mjs` is the

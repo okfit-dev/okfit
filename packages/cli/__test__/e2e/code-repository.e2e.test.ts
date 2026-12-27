@@ -257,7 +257,15 @@ describe("a mounted code repository", () => {
 				assert.strictEqual(ran.exitCode, 0, `${args.join(" ")}: ${ran.stdout}${ran.stderr}`);
 				assert.include(ran.stdout, "bundle lib (lib/okf): read-only, not checked: ");
 			}
-			for (const args of [["stale"], ["query", "list"], ["query", "get", "idea"], ["graph"]]) {
+			// Only the project's bundle has a file for `idea`, so the other is not opened and there is nothing to note.
+			const got = yield* okfit(sandbox, "query", "get", "idea");
+			assert.strictEqual(got.exitCode, 0, got.stderr);
+			assert.strictEqual(got.stderr, "");
+			// No bundle has a file for this id, so the ones that open are searched, and the one that does not is named.
+			const nowhere = yield* okfit(sandbox, "query", "get", "nosuch");
+			assert.notStrictEqual(nowhere.exitCode, 0, nowhere.stdout);
+			assert.match(nowhere.stderr, /lib/);
+			for (const args of [["stale"], ["query", "list"], ["graph"]]) {
 				const ran = yield* okfit(sandbox, ...args);
 				assert.strictEqual(ran.exitCode, 0, `${args.join(" ")}: ${ran.stdout}${ran.stderr}`);
 				assert.include(ran.stderr, 'note: could not read bundle "lib"', args.join(" "));

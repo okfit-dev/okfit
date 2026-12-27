@@ -5,6 +5,7 @@ import { Actor, CONFIG_SCHEMA_VERSION, LintCode, OkfitConfig } from "@okfit/core
 import { Effect, Option, Schema } from "effect";
 import { describeChecks } from "../../src/checks/status.js";
 import { ContextEnvelope, contextEnvelope } from "../../src/render/context.js";
+import { describeMarkdownRules } from "../../src/render/markdownRules.js";
 
 const actor = Schema.decodeUnknownSync(Actor);
 
@@ -151,6 +152,7 @@ describe("contextEnvelope", () => {
 					{ name: "testing", description: "Concerns how the system is verified.", origin: "project" },
 				],
 				// No profile was handed in: core's codes are the whole list.
+				markdown_rules: describeMarkdownRules(fullConfig),
 				codes: CORE_CODES(fullConfig),
 				trust: null,
 				// Empty lists were handed in: both are present and empty, never absent.

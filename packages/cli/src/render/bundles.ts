@@ -107,8 +107,13 @@ const position = (report: CheckoutReport, git: CheckoutGit): string | undefined 
 		: undefined;
 };
 
+/** Git was not run in the checkout, because its own config holds a key okfit refuses: nothing but the key names is known. */
+const unreadGit = (git: CheckoutGit): boolean => git.head === "" && !git.fetched && git.localConfig.length > 0;
+
 /** The state of a present checkout in words, from what git reported. */
 const presentWords = (report: CheckoutReport, git: CheckoutGit): string => {
+	// The user keeps a `path` checkout and its git config, so there is nothing to report as wrong with it.
+	if (unreadGit(git)) return report.kind === "path" ? "present" : "present, git state not read";
 	const where = position(report, git);
 	const parts: Array<string> = [
 		"present",
@@ -180,7 +185,8 @@ const noteLines = (report: CheckoutReport, mode: BundlesMode): ReadonlyArray<str
 				`nested submodules out of step with their recorded commit (never touched): ${listed(git.nestedSubmodules)}`,
 			);
 		}
-		if (git.localConfig.length > 0) lines.push(`git config okfit cannot vouch for: ${listed(git.localConfig)}`);
+		if (git.localConfig.length > 0 && report.kind !== "path")
+			lines.push(`git config okfit cannot vouch for: ${listed(git.localConfig)}`);
 		if (Option.isSome(git.urlMismatch)) {
 			lines.push(
 				git.urlMismatch.value === ""

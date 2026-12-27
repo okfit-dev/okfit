@@ -8,13 +8,13 @@ import { resolve } from "node:path";
 import { NodeServices } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
-import { ENV, INITIALIZE, readResponse, spawnMcp } from "./utils/session.js";
+import { ENV, INITIALIZE, exitedWithin, readResponse, spawnMcp } from "./utils/session.js";
 import { readUntilErrorCode } from "./utils/wire.js";
 
 const MISSING_BUNDLE_FIXTURE = resolve(import.meta.dirname, "..", "fixtures", "missing-bundle");
 
 describe("server lifecycle", () => {
-	it.effect("completes the initialize handshake and lists ten tools over real stdio", () =>
+	it.effect("completes the initialize handshake and lists eleven tools over real stdio", () =>
 		Effect.gen(function* () {
 			const server = yield* spawnMcp(ENV);
 			yield* server.send(INITIALIZE);
@@ -28,7 +28,7 @@ describe("server lifecycle", () => {
 			const listed = (yield* readResponse(server, 2)) as {
 				readonly result: { readonly tools: ReadonlyArray<{ readonly name: string }> };
 			};
-			assert.strictEqual(listed.result.tools.length, 10);
+			assert.strictEqual(listed.result.tools.length, 11);
 			yield* server.closeStdin;
 		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 	);
@@ -151,10 +151,29 @@ describe("server lifecycle", () => {
 			yield* server.send(INITIALIZE);
 			yield* readResponse(server, 1);
 			yield* server.closeStdin;
-			const code = yield* server.exitCode.pipe(
-				Effect.timeoutOrElse({ duration: "2 seconds", orElse: () => Effect.fail("did not exit" as const) }),
-			);
-			assert.strictEqual(code, 0);
+			assert.strictEqual(yield* exitedWithin(server, "2 seconds"), 0);
 		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+	);
+
+	// The check above can fail: a stopped server ends on nothing but SIGKILL.
+	it.effect.skipIf(process.platform === "win32")(
+		"a server that hangs fails that check within its limit and is gone afterwards",
+		() =>
+			Effect.gen(function* () {
+				const started = performance.now();
+				const [failure, pid] = yield* Effect.gen(function* () {
+					const server = yield* spawnMcp(ENV);
+					yield* server.send(INITIALIZE);
+					yield* readResponse(server, 1);
+					process.kill(server.pid, "SIGSTOP");
+					yield* server.closeStdin;
+					return [yield* Effect.flip(exitedWithin(server, "2 seconds")), server.pid] as const;
+				}).pipe(Effect.scoped);
+				assert.strictEqual(failure, "did not exit");
+				// The start of the server, the limit and the second between SIGTERM and SIGKILL, with room for a busy machine.
+				assert.isBelow(performance.now() - started, 15_000);
+				assert.throws(() => process.kill(pid, 0), /ESRCH/);
+			}).pipe(Effect.provide(NodeServices.layer)),
+		20_000,
 	);
 });

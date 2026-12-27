@@ -1,0 +1,34 @@
+# The whole package is bundled: it installs with no dependencies and starts from a few files, not 1,500 (#824).
+# `bundle` repeats package.json's `dependencies`, because a declared dependency stays an import unless it is named here;
+# `selfContained.e2e.test.ts` fails when one is missing.
+# `@betterleaks/sdk` is a native optional peer. ink reaches `react-devtools-core` only with DEV=true and that package installed.
+[package.build]
+bundleNodeModules = true
+externals = ["@betterleaks/sdk", "react-devtools-core"]
+bundle = [
+	"@effect/platform-node",
+	"@effected/cli-kit",
+	"@effected/config-file",
+	"@effected/env",
+	"@effected/files",
+	"@effected/git",
+	"@effected/glob",
+	"@effected/jsonc",
+	"@effected/kit",
+	"@effected/markdown",
+	"@effected/markdown-lint",
+	"@effected/schemastore",
+	"@effected/source",
+	"@effected/toml",
+	"@effected/walker",
+	"@effected/yaml",
+	"@okfit/core",
+	"@okfit/engine",
+	"@okfit/profiles",
+	"effect",
+	"ink",
+	"react",
+]
+
+[package.build.manifest]
+drop = ["dependencies"]

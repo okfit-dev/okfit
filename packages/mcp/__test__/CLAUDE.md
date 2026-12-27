@@ -42,6 +42,7 @@ __test__/
   `OKF_TESTS`** (`lib/scripts/test-tiers.ts`): `e2e/server-lifecycleBundle.e2e.test.ts`
   holds those of the lifecycle suite, and only the `okf` tier (`pnpm ci:okf`) runs
   it. The two share `e2e/utils/session.ts`.
+- **A limit on a child counts real time.** `it.effect` runs on a test clock that stands still, so a limit on that clock never fires (#812). `exitedWithin` in `e2e/utils/session.ts` uses the real clock itself; any other limit needs `it.live`.
 - **One packed smoke, everything else on the workspace build.** The lifecycle and
   crash-guard suites spawn the built bin from `e2e/utils/bins.ts` under its
   `SIBLINGS_IMPORT` (the built `@okfit/*` siblings, through `lib/test/built-siblings.mjs`;

@@ -15,7 +15,7 @@ sources:
     resource: https://github.com/okfit-dev/okfit/issues/191
 generated:
   by: okfit/claude-code
-  at: 2026-11-28T04:43:17Z
+  at: 2026-12-27T15:14:29Z
 verified:
   - by: human:spencer
     at: 2026-10-05T23:03:56Z
@@ -29,13 +29,15 @@ verified:
     at: 2026-11-28T19:32:10Z
   - by: human:spencer
     at: 2026-12-23T03:55:33Z
+  - by: human:spencer
+    at: 2026-12-27T15:41:36Z
 x-okfit-integrity:
   generated:
-    body: ae6c05bfa49ae730
+    body: abe3b22b06132aa5
   verified:
     by: human:spencer
-    at: 2026-12-23T03:55:33Z
-    content: 238431d986b0a043
+    at: 2026-12-27T15:41:36Z
+    content: cb390de2d00ffa7d
 ---
 
 # The language and MCP servers survive a stray crash once serving, and exit on one before
@@ -81,8 +83,8 @@ rejections:
 ## Consequences
 
 - **The MCP server has no state to corrupt.** Every tool reloads the bundle from disk on
-  each call, and the one write tool writes each file atomically after planning the whole change (see
-  [the write tool's Decision](mcp-writes-only-safe-fixes.md)).
+  each call, and a write tool writes each file atomically after planning the whole change (see
+  [the write tools' Decision](mcp-writes-only-safe-fixes.md)).
 - **The language server does hold state.** Open documents, the loaded config
   and bundle, and its published diagnostics live in memory, and a stray error
   could interrupt an update partway through. The accepted worst case is stale

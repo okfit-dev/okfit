@@ -101,7 +101,7 @@ describe("a rejection rendered", () => {
 	it("a rejection's range after a non-ASCII character counts UTF-16 units", () => {
 		// "😀" is one code point and two UTF-16 units; "é" is one of each. The parser's offset is in UTF-16 units.
 		const first = "a😀b = = 1\n";
-		const [onFirstLine] = rejectionDiagnostics(Option.some(rejectionAt(first, first.indexOf("b"))));
+		const [onFirstLine] = rejectionDiagnostics(Option.some(rejectionAt(first, first.indexOf("b"))), "error");
 		assert.strictEqual(first.indexOf("b"), 3);
 		assert.deepStrictEqual(
 			[onFirstLine?.range?.offset, onFirstLine?.range?.line, onFirstLine?.range?.character],
@@ -110,7 +110,7 @@ describe("a rejection rendered", () => {
 
 		// A later line: the character counts from that line's start, and units before it do not.
 		const later = "é😀\né😀x = = 1\n";
-		const [onLaterLine] = rejectionDiagnostics(Option.some(rejectionAt(later, later.indexOf("x"))));
+		const [onLaterLine] = rejectionDiagnostics(Option.some(rejectionAt(later, later.indexOf("x"))), "error");
 		assert.deepStrictEqual(
 			[onLaterLine?.range?.offset, onLaterLine?.range?.line, onLaterLine?.range?.character],
 			[later.indexOf("x"), 1, 3],
@@ -118,7 +118,7 @@ describe("a rejection rendered", () => {
 
 		// Control: with ASCII alone, the character is the plain count of characters before the offset.
 		const ascii = "ab = = 1\n";
-		const [plain] = rejectionDiagnostics(Option.some(rejectionAt(ascii, ascii.indexOf("b"))));
+		const [plain] = rejectionDiagnostics(Option.some(rejectionAt(ascii, ascii.indexOf("b"))), "error");
 		assert.deepStrictEqual([plain?.range?.line, plain?.range?.character], [0, 1]);
 	});
 });

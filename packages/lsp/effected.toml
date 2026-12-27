@@ -1,0 +1,31 @@
+# The program (`./main`, which the bin runs) is bundled, so it starts from a few files, not 1,500 (#824). The library entry
+# (`.`) keeps its imports: an embedder shares its `effect` with it, and its declarations name the kit's types.
+# `bundle` repeats package.json's `dependencies`, because a declared dependency stays an import unless it is named here;
+# `selfContained.e2e.test.ts` fails when one is missing. `@betterleaks/sdk` is a native optional peer.
+[[package.build.overrides]]
+entries = ["./main"]
+bundleNodeModules = true
+externals = ["@betterleaks/sdk"]
+bundle = [
+	"@effect/platform-node",
+	"@effected/config-file",
+	"@effected/files",
+	"@effected/git",
+	"@effected/glob",
+	"@effected/jsonc",
+	"@effected/kit",
+	"@effected/lsp",
+	"@effected/markdown",
+	"@effected/markdown-lint",
+	"@effected/schemastore",
+	"@effected/source",
+	"@effected/toml",
+	"@effected/walker",
+	"@effected/xdg",
+	"@effected/yaml",
+	"@okfit/core",
+	"@okfit/engine",
+	"@okfit/profiles",
+	"effect",
+	"vscode-languageserver",
+]

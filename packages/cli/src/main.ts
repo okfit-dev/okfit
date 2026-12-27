@@ -7,7 +7,6 @@
 import { delimiter, isAbsolute } from "node:path";
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import { CliAudience, CliLogger, CliRuntime } from "@effected/cli-kit";
-import type { Distribution } from "@effected/kit";
 import {
 	Now,
 	PluginHooks,
@@ -47,7 +46,7 @@ const nowEffect = Option.fromNullishOr(process.env.OKFIT_NOW).pipe(
  * @public
  */
 export interface MainOptions {
-	readonly distribution?: Distribution;
+	readonly distribution?: { readonly name: string; readonly version: string };
 }
 
 /**

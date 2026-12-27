@@ -9,14 +9,14 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T23:21:17Z
+  at: 2026-12-27T15:14:20Z
 x-okfit-integrity:
   generated:
-    body: c6d16b69a2164d09
+    body: 934b63dda2d55946
   verified:
     by: human:spencer
-    at: 2026-12-26T22:57:57Z
-    content: 7b5a4253ba7c8d10
+    at: 2026-12-27T15:41:36Z
+    content: 36e3e6292a995a66
 verified:
   - by: human:spencer
     at: 2026-12-23T20:32:26Z
@@ -26,6 +26,8 @@ verified:
     at: 2026-12-24T02:21:58Z
   - by: human:spencer
     at: 2026-12-26T22:57:57Z
+  - by: human:spencer
+    at: 2026-12-27T15:41:36Z
 ---
 
 # AI Plugins
@@ -194,7 +196,7 @@ registers `mcpServers.mcp`, running `bin/start-mcp.sh`, which resolves the
 consuming repo's own `node_modules/.bin/okfit-mcp` and falls back to `npx
 --yes @okfit/mcp`; the build writes it inline into the Claude Code `plugin.json` (a root
 `.mcp.json` is commonly gitignored, so it would never be committed) and
-into `mcp.json` for Copilot. The ten tools it exposes are eight read tools and the write tools `apply_migration_fixes` and `apply_lint_fixes`; the eight read tools are named
+into `mcp.json` for Copilot. The eleven tools it exposes are eight read tools and the write tools `apply_migration_fixes`, `apply_lint_fixes` and `apply_generated_stamps`; the eight read tools are named
 explicitly in `agents/okf-docs.md`'s `tools:` block and reach an agent as
 `mcp__plugin_okfit_mcp__<tool>` on Claude Code and `mcp/<tool>` on Copilot
 (`plugin/CLAUDE.md:88-97`; see `okf/interfaces/okfit-mcp.md`). Copilot gives

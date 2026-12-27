@@ -10977,6 +10977,12 @@ const BUILTINS = /* @__PURE__ */ new Set(["cd", "echo"]);
 const TOOLS = /* @__PURE__ */ new Set(["mkdir", "rm"]);
 const COPIERS = /* @__PURE__ */ new Set(["cp", "mv"]);
 const CLI_FILE = /(?:^|\/)(?:\.?bin|node_modules|dist)\/|\.(?:[cm]?[jt]s|cmd|exe|ps1|bat)$/i;
+const PRINTING = /* @__PURE__ */ new Map([
+	["python", "-c"],
+	["python3", "-c"],
+	["node", "-e"]
+]);
+const PRINT = /^(?:'(?:print|console\.log)\("[ !#-&(-[\]-~]*"\);?'|"(?:print|console\.log)\('[ #%&(-[\]-_a-~]*'\);?")$/;
 const flatCommands = (source) => {
 	const text = source.replace(/^[ \t\n]+|[ \t\n]+$/g, "");
 	let at = 0;
@@ -11012,6 +11018,7 @@ const startsNoNamedProgram = (source, walk) => {
 		}
 		if (copied) return false;
 		if (TOOLS.has(name)) continue;
+		if (args.length === 2 && args[0] === PRINTING.get(name) && PRINT.test(args[1] ?? "")) continue;
 		if (!COPIERS.has(name) || args.some((word) => CLI_FILE.test(word.replace(/['"]/g, "")))) return false;
 		copied = true;
 	}
@@ -11019,6 +11026,7 @@ const startsNoNamedProgram = (source, walk) => {
 };
 const VARIABLE = "OKFIT_TRUSTED_ROOTS";
 const HAND_OVER = "Give the user the command in a bash code block (one complete command per line) and let them run it in their own terminal.";
+const ONLY_TEXT = "If the words are only text in this command (a note, a commit message, a test), write them to a file with your file tool, not with the shell, and give the command that file.";
 const TOO_LONG_REASON = [
 	"okfit: refusing to run this command unchecked.",
 	"A word of an assignment in it is too long for the profile-code grant check to read, and only the user grants profile code.",
@@ -11039,11 +11047,13 @@ const trustDenyReason = (finding, words = []) => [sentences(finding), ...words.l
 const sentences = (finding) => finding === "too-long" ? TOO_LONG_REASON : finding === "trust" ? [
 	"okfit: refusing to run `okfit trust`.",
 	"Profile code runs with the user's permissions, so only the user grants it: an agent must not grant it, on its own or when asked to.",
-	`${HAND_OVER} \`okfit trust --list\` and \`okfit trust --dry-run\` are allowed.`
+	`${HAND_OVER} \`okfit trust --list\` and \`okfit trust --dry-run\` are allowed.`,
+	ONLY_TEXT
 ].join("\n") : [
 	`okfit: refusing to set ${VARIABLE}.`,
 	"It grants profile code to every okfit run it reaches, with no review, so only the user sets it: an agent must not grant profile code, on its own or when asked to.",
-	HAND_OVER
+	HAND_OVER,
+	ONLY_TEXT
 ].join("\n");
 const MAX_NESTING = 8;
 const SHELLS = /* @__PURE__ */ new Set([
@@ -11495,7 +11505,7 @@ const segmentFinding = (segment, nested, source, inert) => {
 	if (base !== void 0 && INTERPRETERS.has(base)) {
 		for (const word of words.slice(1)) {
 			const found = word === void 0 ? void 0 : codeFinding(word);
-			if (found !== void 0) return found;
+			if (found !== void 0 && !(found.finding === "trust" && inert())) return found;
 		}
 		for (const heredoc of segment.heredocs) {
 			const found = codeFinding(heredoc.joined);

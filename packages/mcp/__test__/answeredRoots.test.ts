@@ -67,6 +67,7 @@ describe("the root an answer was read from (#686)", () => {
 		["stale_report", { now: NOW }],
 		["apply_migration_fixes", { target: "0.3", dry_run: true }],
 		["apply_lint_fixes", { dry_run: true }],
+		["apply_generated_stamps", { ids: ["metrics/revenue"], dry_run: true }],
 		["lint_text", { text: "# T\n", path: "bundle/metrics/draft.md" }],
 	] as const) {
 		it.effect(`${tool} names the server's worktree, not the one the agent works in`, () =>

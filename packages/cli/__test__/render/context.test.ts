@@ -469,3 +469,32 @@ describe("the style: block", () => {
 		assert.isFalse(plain.some((line) => line.startsWith("style")));
 	});
 });
+
+describe("the markdown rules: block", () => {
+	const linesFor = (rest: Partial<OkfitConfig>): ReadonlyArray<string> => {
+		const lines = humanContext(contextEnvelope({ ...baseInput, config: { ...fullConfig, ...rest } }));
+		const at = lines.indexOf("markdown rules:");
+		return at === -1 ? [] : lines.slice(at);
+	};
+
+	it("lists the rules of each severity, then the settings and the overrides", () => {
+		assert.deepStrictEqual(
+			linesFor({
+				lint: { markdown: { line_length: "warn", no_inline_html: "error" } },
+				markdown: { rules: { "line-length": { line_length: 100 } } },
+				overrides: { a: { files: ["docs/**"], kinds: ["log"], lint: { markdown: { line_length: "off" } } } },
+			}),
+			[
+				"markdown rules:",
+				"  error: no-inline-html",
+				"  warning: line-length, no-invisible-characters",
+				'  line-length: {"line_length":100}',
+				"  line-length in docs/**, log: off",
+			],
+		);
+	});
+
+	it("is left out when only okfit's own rule reports", () => {
+		assert.deepStrictEqual(linesFor({}), []);
+	});
+});

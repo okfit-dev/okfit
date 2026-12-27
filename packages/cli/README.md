@@ -867,6 +867,8 @@ Each entry of `types` also has `pending`: the required keys `okfit new` leaves o
 
 `profile_source.code_owner_note` is `null` when okfit knows which user runs it. On a platform that reports no user id, such as Windows, it says that the owner of the working directory was taken to be the user.
 
+`markdown_rules` lists each Markdown rule that reports somewhere in the bundle, with its `code`, its `key` in `[lint.markdown]`, markdownlint's `name` for it (`MD013`, or `null`), its `description` and its `severity`. `settings` and `overrides` are there when the config sets some. A rule that is off everywhere is left out. The human format prints them as a `markdown rules:` block, and nothing when only okfit's own rule is on.
+
 `style` (`{ name, description, guidance }`) is there only when the bundle selects a writing style with `[bundle] style`. `guidance` is what the style asks of a writer, one line per rule and per phrase; the human format prints it as a `style:` block at the end.
 
 ## Message conventions

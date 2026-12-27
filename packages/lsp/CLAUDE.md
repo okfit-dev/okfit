@@ -435,7 +435,7 @@ Tests live in `__test__/`, never in `src/`; see `__test__/CLAUDE.md`.
   while its folder is resolved. A folder with no earlier good config is `Failed`
   and the `config-invalid` is the set report's, with no document diagnostic. A mounted bundle's own config
   rejected while the consumer's loads is published as `bundle-config-invalid`
-  on that file, and the bundle keeps validating by its last good config.
+  on that file, at the most severe level the folders that mount it configure (`off` shows nothing), and the bundle keeps validating by its last good config.
 - **A refused checkout.** A bundle in a declared checkout whose own git config
   the engine refuses (`Refused` outcome) first has everything it had published
   cleared (the engine holds no result for it), then publishes one
@@ -1074,6 +1074,7 @@ Classified by filename suffix, as the root `vitest.config.ts` already does:
 - Effect v4 only, at the version in `catalog:effected`. Consult
   `.repos/effect/packages/effect/src` for what v4 exports; `node_modules`
   wins on disagreement.
+- `effected.toml` bundles `./main`, which the bin runs, and leaves the library entry `.` with its imports (`okf/decisions/programs-are-bundled.md`). Its `bundle` list repeats `dependencies`: add a new one to both.
 - Relative imports use `.js` extensions; built-ins use `node:`. Type
   imports are separate `import type` statements. TSDoc `@public` on every
   barrel export; an implementation helper shared across files but kept out

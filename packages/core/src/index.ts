@@ -79,7 +79,7 @@ export type {
 } from "./Facts.js";
 export { Facts, ProfileFacts, TYPE_RULE_KEYS } from "./Facts.js";
 export type { LintProfile, UnknownLintKey } from "./FamilyConfig.js";
-export { unknownFamilyKeys, unknownLintKeys } from "./FamilyConfig.js";
+export { unknownFamilyKeys, unknownLintKeys, unknownMarkdownRules } from "./FamilyConfig.js";
 export type {
 	FileSelector,
 	FileSubject,
@@ -129,6 +129,8 @@ export {
 } from "./LintTable.js";
 export { LogDocument, LogGroup, LogItem } from "./LogDocument.js";
 export { MarkdownFixes } from "./MarkdownFixes.js";
+export type { MarkdownRule } from "./MarkdownRules.js";
+export { MARKDOWN_RULES } from "./MarkdownRules.js";
 export type { MarkdownSettings, MarkdownSettingsOverride, ScopedMarkdownSettings } from "./MarkdownSettings.js";
 export { markdownSettingsAt } from "./MarkdownSettings.js";
 export type {

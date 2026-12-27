@@ -1,4 +1,5 @@
-import { DiagnosticRange, OkfitConfig } from "@okfit/core";
+import type { ResolvedSeverity } from "@okfit/core";
+import { DiagnosticRange } from "@okfit/core";
 import { Option } from "effect";
 import type { RenderedDiagnostic } from "../render/sort.js";
 import { collect, sort } from "../render/sort.js";
@@ -28,16 +29,18 @@ export const renderDiagnostics = (step: StepResult): ReadonlyArray<RenderedDiagn
  * `message` the rejection's. `range` is core's `DiagnosticRange.fromOffset` over the rejected text with the parser's own
  * offset and length, so a failure at a line break or at the end of the text keeps its length; a rejection with no
  * position points at the start of the file, as the session points a finding that names no place. Roles `project` and
- * `local`: `code: "config-invalid"`, `severity: "error"`. Role `bundle`: `code: "bundle-config-invalid"` at the default
- * severity of that code, and no diagnostic when that is `"off"`.
+ * `local`: `code: "config-invalid"`, `severity: "error"`. Role `bundle`: `code: "bundle-config-invalid"` at
+ * `bundleSeverity`, what the projects that mount the bundle configure, and no diagnostic when that is `"off"`.
  *
  * @internal
  */
-export const rejectionDiagnostics = (rejection: Option.Option<Rejection>): ReadonlyArray<RenderedDiagnostic> => {
+export const rejectionDiagnostics = (
+	rejection: Option.Option<Rejection>,
+	bundleSeverity: ResolvedSeverity,
+): ReadonlyArray<RenderedDiagnostic> => {
 	if (Option.isNone(rejection)) return [];
 	const { path, role, text, message, location } = rejection.value;
-	const severity =
-		role === "bundle" ? OkfitConfig.severityFor(OkfitConfig.DEFAULTS, "bundle-config-invalid") : ("error" as const);
+	const severity = role === "bundle" ? bundleSeverity : ("error" as const);
 	if (severity === "off") return [];
 	return [
 		{

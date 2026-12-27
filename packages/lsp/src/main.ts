@@ -5,7 +5,6 @@
  */
 
 import { ProcessGuard } from "@effected/kit/guard";
-import type { Distribution } from "@okfit/engine";
 
 /**
  * Options `@okfit/plugin`'s `okfit-lsp` bin shim (and only it, today) passes
@@ -15,7 +14,7 @@ import type { Distribution } from "@okfit/engine";
  * @public
  */
 export interface MainOptions {
-	readonly distribution?: Distribution;
+	readonly distribution?: { readonly name: string; readonly version: string };
 }
 
 /**
@@ -25,7 +24,7 @@ export interface MainOptions {
  * imports) installs the crash guards before `load` evaluates the server
  * graph, so a throw during module evaluation is still reported on stderr
  * rather than crashing silently. This module therefore carries no other
- * static runtime import (`Distribution` is type-only); adding one would
+ * static runtime import (`MainOptions` spells out the one type it needs); adding one would
  * defeat that.
  *
  * Policy is `exitBeforeConnect` for both events, the same as

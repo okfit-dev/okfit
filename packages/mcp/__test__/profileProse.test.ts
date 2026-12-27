@@ -296,3 +296,19 @@ describe("describe_vocabulary's shapes", () => {
 		}).pipe(Effect.scoped),
 	);
 });
+
+describe("describe_vocabulary's markdown rules", () => {
+	it.effect("gives a rule's settings and globs with every hidden character made visible", () =>
+		Effect.gen(function* () {
+			const found = (yield* vocabulary(
+				'[lint.markdown]\nproper_names = "warn"\n\n[markdown.rules.proper-names]\nnames = ["ok\\u202efit", { deep = "a\\u001b[31mb" }]\nlimit = 3\n',
+			)) as unknown as {
+				readonly markdown_rules: ReadonlyArray<{ readonly code: string; readonly settings?: object }>;
+			};
+			const rule = found.markdown_rules.find(({ code }) => code === "markdown/proper-names");
+			assert.include(JSON.stringify(rule?.settings), "fit");
+			assert.propertyVal(rule?.settings, "limit", 3);
+			for (const text of stringsOf(rule)) assert.notMatch(text, UNSAFE);
+		}),
+	);
+});
