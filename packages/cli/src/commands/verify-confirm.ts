@@ -7,7 +7,7 @@ import type { DriftReason } from "@okfit/profiles";
 import { Derivation } from "@okfit/profiles";
 import type { DateTime } from "effect";
 import { Console, Effect } from "effect";
-import { CITED_PATCH_LINES, patchText, sinceText } from "../render/patch.js";
+import { CITED_PATCH_LINES, printPatch, sinceText } from "../render/patch.js";
 import { oneLine } from "../render/text.js";
 
 const REASON_TEXT = {
@@ -40,7 +40,7 @@ const printChange = (change: ChangeSince | undefined, cap?: number) =>
 		else if (change._tag === "no-baseline") yield* Console.log(`no baseline to compare: ${change.reason}`);
 		else {
 			yield* Console.log(sinceText(change));
-			yield* Console.log(patchText(change.patch, cap));
+			yield* printPatch(change.patch, cap);
 		}
 	});
 

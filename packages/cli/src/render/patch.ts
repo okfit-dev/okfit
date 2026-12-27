@@ -1,5 +1,6 @@
-import { Doc, Render } from "@effected/cli-kit";
+import { Doc } from "@effected/cli-kit";
 import type { ChangeSince } from "@okfit/engine";
+import { Console } from "effect";
 import { oneLine } from "./text.js";
 
 /** The most lines of one cited file's patch the re-verify prompt prints. */
@@ -35,13 +36,10 @@ export const sinceText = (change: Extract<ChangeSince, { readonly _tag: "diff" }
 		? `changed since ${oneLine(change.baseline)} (the last commit before the verification; the verified version was not found in git):`
 		: `changed since ${oneLine(change.baseline)}:`;
 
-/** The lines of a patch for a terminal, without colour, nothing hidden left unmarked. */
-export const patchText = (patch: string, cap?: number): string => {
+/** Prints a patch, at most `cap` lines of it and a line that says what was cut, nothing hidden left unmarked. */
+export const printPatch = (patch: string, cap?: number) => {
 	const hunks = hunksOf(patch);
 	return hunks.length === 0
-		? "(no textual difference)"
-		: Render.plain(
-				hunksDoc(hunks, cap !== undefined && hunks.length > cap ? cap : undefined),
-				Render.contextOf({ audience: "human", width: 80 }),
-			).replace(/\n$/, "");
+		? Console.log("(no textual difference)")
+		: Doc.print(hunksDoc(hunks, cap !== undefined && hunks.length > cap ? cap : undefined));
 };

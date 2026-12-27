@@ -30,7 +30,7 @@ const MOST_VERSIONS = 20;
  * at or before `at`; the patch is `git diff <baseline> -- <file>`.
  *
  * With `digest`, the baseline is the commit whose version of the file has that digest, looked for from the one above
- * outwards in at most {@link MOST_VERSIONS} commits. A time alone misses it when the verified text was committed only
+ * outwards in at most 20 commits. A time alone misses it when the verified text was committed only
  * after the verification, which is what a squash merge does. When none has it, the time decides (`approximate`).
  *
  * Git access: `@effected/git`'s `Git.log` (scoped to the file, newest first,

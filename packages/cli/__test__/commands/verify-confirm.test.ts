@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { appendFile, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { stripVTControlCharacters } from "node:util";
 import { assert, describe, it } from "@effect/vitest";
 import { CliEnv, CliExit, CliLinks } from "@effected/cli-kit";
 import { CliUiTest } from "@effected/cli-kit/ui/testing";
@@ -55,6 +56,9 @@ const sourceNow = (root: string, status?: "stable") =>
 		Effect.provide(layer),
 	);
 
+/** What printing a patch reads of the terminal. */
+const terminal = Layer.mergeAll(CliEnv.layerTest({ audience: "human" }), CliLinks.layerTest("off"));
+
 const start = (
 	root: string,
 	interactive: boolean,
@@ -72,7 +76,7 @@ const start = (
 				noDiff: extra.noDiff ?? false,
 				dryRun: extra.dryRun ?? false,
 				...(extra.status === undefined ? {} : { status: extra.status }),
-			}).pipe(Effect.provide(session.layer), Effect.provide(layer)),
+			}).pipe(Effect.provide(session.layer), Effect.provide(Layer.mergeAll(layer, terminal))),
 		);
 		return { session, fiber };
 	});
@@ -409,7 +413,7 @@ describe("okfit verify <id> on a concept that cites code that changed (#449)", (
 					const out = yield* session.stdout;
 					assert.include(out, "limit cites ../src/limit.ts, which changed since it was verified");
 					assert.include(out, "-export const LIMIT = 5;");
-					assert.include(out, "+export const LIMIT = 6; // <U+001B>[31mred");
+					assert.include(stripVTControlCharacters(out), "+export const LIMIT = 6; // <U+001B>[31mred");
 					assert.notInclude(out, "\u001b[31mred");
 					yield* confirm.type("y");
 					yield* confirm.press("enter");
