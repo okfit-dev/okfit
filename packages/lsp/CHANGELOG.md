@@ -1,5 +1,38 @@
 # @okfit/lsp
 
+## 0.16.0
+
+### Features
+
+- The bundle of a mounted code repository is served read-only, and `okfit/bundles` rows have `reason`, which says why a bundle is not mounted. [#818][#818]
+- okfit reads git in a checkout of `kind = "path"` (the default) the way it reads it in the project's own repository. A working clone with ordinary settings, such as `commit.template` or `core.fsmonitor`, is now checked instead of refused, and no program its git config names is run. Its bundle then has findings in the editor instead of one error. [#820][#820]
+
+### Bug Fixes
+
+- The editor shows a mounted bundle's rejected config at the severity your `[lint] bundle_config_invalid` sets, as `okfit validate` does, and follows a change of it. [#827][#827]
+
+### Performance
+
+- `okfit-lsp` starts faster: the code it runs on is inside the package. The library entry is unchanged. [#827][#827]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @okfit/core | dependency | updated | 0.22.0 | 0.23.0 |
+| @okfit/engine | dependency | updated | 0.33.0 | 0.34.0 |
+| @okfit/profiles | dependency | updated | 0.19.0 | 0.19.1 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#818]: https://github.com/okfit-dev/okfit/pull/818
+
+[#820]: https://github.com/okfit-dev/okfit/pull/820
+
+[#827]: https://github.com/okfit-dev/okfit/pull/827
+
 ## 0.15.0
 
 ### Breaking Changes

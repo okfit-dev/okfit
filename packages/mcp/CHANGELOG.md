@@ -1,5 +1,37 @@
 # @okfit/mcp
 
+## 0.21.0
+
+### Features
+
+- `apply_generated_stamps` refreshes the `generated` stamp of the concepts you name, as `okfit sync --only generated` does. It has a dry run, refuses a read-only bundle and a concept with an uncommitted edit, never writes `verified`, and names the verified concepts it changed.
+- `describe_vocabulary` lists the Markdown rules that are on, with their settings. [#827][#827]
+- `list_bundles` shows the bundle of a mounted code repository, with `code repository` in `read_only_by`, and `reason` for a bundle that is not mounted.
+- `validate_bundle` with `all: true` counts the findings of a mounted code repository's bundle in `uncounted`; naming the bundle lists them. The write tools refuse the bundle. [#818][#818]
+- okfit reads git in a checkout of `kind = "path"` (the default) the way it reads it in the project's own repository. A working clone with ordinary settings, such as `commit.template` or `core.fsmonitor`, is now checked instead of refused, and no program its git config names is run. `validate_bundle` and `stale_report` then answer for its bundle. [#820][#820]
+
+### Performance
+
+- `okfit-mcp` starts faster: the code it runs on is inside the package. The library entry is unchanged. [#827][#827]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @okfit/core | dependency | updated | 0.22.0 | 0.23.0 |
+| @okfit/engine | dependency | updated | 0.33.0 | 0.34.0 |
+| @okfit/profiles | dependency | updated | 0.19.0 | 0.19.1 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#818]: https://github.com/okfit-dev/okfit/pull/818
+
+[#820]: https://github.com/okfit-dev/okfit/pull/820
+
+[#827]: https://github.com/okfit-dev/okfit/pull/827
+
 ## 0.20.0
 
 ### Breaking Changes

@@ -1,5 +1,24 @@
 # @okfit/ai-plugins
 
+## 0.22.0
+
+### Features
+
+- The write guard refuses edits to the bundle of a mounted code repository, says to make the change in that repository, and notices when that repository's config changes. [#818][#818]
+
+### Bug Fixes
+
+- The guard on granting profile code no longer refuses an interpreter that only prints the command as text. Its refusals say how to write such text instead.
+- The authoring skill tells an agent to read the project's Markdown rules before it writes. [#827][#827]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#818]: https://github.com/okfit-dev/okfit/pull/818
+
+[#827]: https://github.com/okfit-dev/okfit/pull/827
+
 ## 0.21.1
 
 ### Bug Fixes
