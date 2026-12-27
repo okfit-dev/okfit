@@ -7,7 +7,7 @@ resource: ../../plugin/pluginfinity.config.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T23:21:17Z
+  at: 2026-12-27T01:41:50Z
 tags:
   - architecture
 verified:
@@ -49,7 +49,7 @@ verified:
     at: 2026-12-26T22:57:57Z
 x-okfit-integrity:
   generated:
-    body: 3f7748f335538b7f
+    body: 8b909fff6dd8f506
   verified:
     by: human:spencer
     at: 2026-12-26T22:57:57Z
@@ -557,9 +557,21 @@ because it sends or prints its words and a repository such as `okfit-dev/okfit` 
 (`gh repo clone` hands what follows to git). Any other `gh` subcommand, and a `gh` named by a path, is read as before, and a word that assigns the variable is still denied. The directory `git -C` (or `--git-dir`, `--work-tree`) names is not taken for the CLI either when the subcommand is a common one git itself defines (`commit`, `push`, `status` and the like, which no alias can replace) no `-c` or `--config-env` sets a config value for that run, and no option names a program for git to start (`--receive-pack`, `--exec`, `--upload-pack`).
 `echo` and `printf` pass with `okfit trust` among their words and are denied when a word assigns `OKFIT_TRUSTED_ROOTS`, because
 `echo … >> ~/.zshrc` is how the assignment reaches a shell that reads it later and the check does not read the redirection to
-tell the two apart. The check reads no config, takes no snapshot and asks the
+tell the two apart.
+
+A word that cannot be read (`"$dest"`) after a word naming `okfit` counts as `trust`, with one exception: in `cp`, `mv`, `mkdir` and `rm` it does not, because none of these starts a program its words name. A `trust` that is written out still counts. The exception is given only to a flat text, and anything else keeps the strict reading:
+
+- The whole text is commands joined by a newline, `;`, `&&` or `||`. Each is one of those four, `cd` with one directory, or `echo`, by its bare name.
+- Each word is made of ASCII letters, digits and `_./@+,-`, of `'…'`, and of `"…"` that holds only text, `$name` and `${name}`. A `~/` may start it. So there is no brace, parenthesis, substitution, assignment, redirection, pipe, `&`, comment, backslash, glob or unquoted variable, and no reserved word of bash or zsh stands where a command does. Those two shells and the check's parser do not read all of these alike.
+- The parser found the same commands and words.
+- `cp` and `mv` can put the CLI under another command's name. So there is at most one of them, and only `cd` and `echo` may follow it. A file in a `bin`, `node_modules` or `dist` directory gets no exception.
+- The text is at most 4,096 characters. A nested command string (`sh -c '…'`, `eval`) never gets the exception.
+
+A `for` loop, `git clone` and `npm view` beside such a word are denied, though most of them are harmless.
+
+The check reads no config, takes no snapshot and asks the
 CLI nothing, so it denies in a project with no config and when `okfit context` fails, and it runs only for `Bash` (a `Write` or
-`Edit` that puts the variable in a file is not read). Each deny is three lines, the reason the host shows the agent. For `okfit trust`:
+`Edit` that puts the variable in a file is not read). Each deny is three fixed lines, the reason the host shows the agent, and a fourth that quotes the words that matched. For `okfit trust`:
 
 ```text
 okfit: refusing to run `okfit trust`.
@@ -575,7 +587,15 @@ It grants profile code to every okfit run it reaches, with no review, so only th
 Give the user the command in a bash code block (one complete command per line) and let them run it in their own terminal.
 ```
 
-A third deny covers a word the check will not read: a word over 8,192 characters in a segment that assigns (`export`,
+The fourth line reads:
+
+```text
+Matched in the command (its own text, quoted): `/w/okfit`, then `"$dest"`.
+```
+
+The words come from the command, so they are untrusted text: each is cut at 40 characters, and every character that is not printable ASCII, and every backtick, becomes a `?`. Of a word shaped like an assignment or an address (it holds a `=` or a `:`) only the variable in it is shown, or the last part of its path, since the rest may be a secret.
+
+A third deny, with no fourth line, covers a word the check will not read: a word over 8,192 characters in a segment that assigns (`export`,
 `declare`, `typeset`, `readonly`, `local`, `env`) is refused, never skipped, so a command built to outlast the hook's timeout
 (which the host answers by running the tool unchecked) gets no further. Every pattern the check applies runs in linear time in
 the command's length, and a plain long word of a command that assigns nothing (`echo`, `git commit -m`) is read as before:

@@ -515,8 +515,8 @@ describe("denyReason", () => {
 describe("decide: profile-code grants are the user's", () => {
 	const trustCommand = "pnpm exec okfit trust --yes";
 	const rootsCommand = "OKFIT_TRUSTED_ROOTS=* okfit validate";
-	const trustDeny = { decision: "deny", reason: trustDenyReason("trust") };
-	const rootsDeny = { decision: "deny", reason: trustDenyReason("trusted-roots") };
+	const trustDeny = { decision: "deny", reason: trustDenyReason("trust", ["okfit", "trust"]) };
+	const rootsDeny = { decision: "deny", reason: trustDenyReason("trusted-roots", ["OKFIT_TRUSTED_ROOTS"]) };
 
 	it("denies okfit trust and an OKFIT_TRUSTED_ROOTS assignment from a Bash call", () => {
 		expect(decide(request({ tool: "Bash", command: trustCommand }), deps)).toEqual(trustDeny);

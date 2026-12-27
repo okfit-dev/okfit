@@ -16,6 +16,8 @@
 * Updated Telemetry export at the three entry points
 * Updated The language server serves every present bundle, one bundle per document, chosen by path
 * Updated Two narrow interrupt windows in the LSP session registry are documented, not closed
+* Updated Agent plugin hooks contract
+* Updated The guard that keeps agents from granting profile code reads a shell command, not what a script, an alias or an environment file holds
 
 ## 2026-12-26
 
