@@ -1,11 +1,28 @@
 import { Doc } from "@effected/cli-kit";
-import type { BundleEntry, BundleRun, BundleSet, RenderedDiagnostic } from "@okfit/engine";
+import type { BundleEntry, BundleRun, BundleSet, JsonBundle, RenderedDiagnostic } from "@okfit/engine";
 import { Config, Console, Effect, Option } from "effect";
 import { annotationDir, displayRoot, humanDoc } from "../render/human.js";
+import { oneLine } from "../render/text.js";
 import { bundleHeading, notMountedLine } from "./bundle-set.js";
 import { printDiagnostics } from "./print-diagnostics.js";
 import type { RepositoryReport } from "./repository.js";
 import { printRepository } from "./repository.js";
+
+const counted = (count: number, word: string): ReadonlyArray<string> =>
+	count === 0 ? [] : [`${count} ${word}${count === 1 ? "" : "s"}`];
+
+/** The one line of a mounted code repository's bundle whose findings are not counted: how many there are, and what lists them. */
+const uncountedLine = (
+	set: BundleSet,
+	entry: BundleEntry,
+	{ errors, warnings, info }: NonNullable<JsonBundle["uncounted"]>,
+	command: "validate" | "lint",
+): string => {
+	const parts = [...counted(errors, "error"), ...counted(warnings, "warning")];
+	const found = parts.length > 0 ? parts.join(", ") : info > 0 ? `${info} info` : "no findings";
+	const lists = errors + warnings + info === 0 ? "" : ` (okfit ${command} --bundle ${oneLine(entry.name)} lists them)`;
+	return `${bundleHeading(set, entry)}: read-only, ${found}${lists}`;
+};
 
 /**
  * The human half of `validate` and `lint` over a bundle set.
@@ -14,7 +31,7 @@ import { printRepository } from "./repository.js";
  * One bundle in the run (and no finding of the set itself) prints exactly what a single-bundle project always
  * printed. Otherwise the set's own findings come first under a `project` heading, then each bundle under a
  * `bundle <name> (<path>)` heading with its findings and its own summary line; a bundle that is not mounted is one
- * line. A bundle whose own config is invalid prints that finding and no summary.
+ * line, and so is a mounted code repository's own unless the run was asked about it. A bundle whose own config is invalid prints that finding and no summary.
  *
  * @internal
  */
@@ -23,6 +40,10 @@ export const printSetText = Effect.fn("Cli.printSetText")(function* (options: {
 	readonly runs: ReadonlyArray<BundleRun>;
 	/** Every finding of the run, after any narrowing to targets; each names its bundle (or none). */
 	readonly diagnostics: ReadonlyArray<RenderedDiagnostic>;
+	/** The `bundles` of the same run (`collectSet`): which of them have findings that are not counted. */
+	readonly bundles: ReadonlyArray<JsonBundle>;
+	/** The command the user ran, to name in a line that says how to see more. */
+	readonly command: "validate" | "lint";
 	readonly named: boolean;
 	readonly cwd: string;
 	readonly target?: string;
@@ -47,6 +68,8 @@ export const printSetText = Effect.fn("Cli.printSetText")(function* (options: {
 		// A file of the bundle and one outside it can have the same name.
 		(outside !== undefined && outside.diagnostics.length > 0);
 
+	const uncounted = new Map(options.bundles.flatMap((b) => (b.uncounted === undefined ? [] : [[b.name, b.uncounted]])));
+
 	const printRun = (entry: BundleEntry, run: BundleRun) =>
 		Effect.gen(function* () {
 			const mine = diagnostics.filter((d) => d.bundle === entry.name);
@@ -62,6 +85,11 @@ export const printSetText = Effect.fn("Cli.printSetText")(function* (options: {
 						annotationDir: annotationDir(cwd, entry.root, workspace),
 					}),
 				);
+				return;
+			}
+			const left = uncounted.get(entry.name);
+			if (left !== undefined) {
+				yield* Console.log(uncountedLine(set, entry, left, options.command));
 				return;
 			}
 			if (grouped) yield* Console.log(bundleHeading(set, entry));
@@ -87,7 +115,8 @@ export const printSetText = Effect.fn("Cli.printSetText")(function* (options: {
 	if (outside !== undefined) yield* printRepository({ set, report: outside, cwd, workspace });
 
 	// #493: a hint, once per run, on stderr; not a finding, so it never changes the exit code.
-	const legacy = runs.reduce((n, run) => n + (Option.isSome(run.result) ? run.result.value.legacyKeys.length : 0), 0);
+	const mine = runs.filter((run) => !uncounted.has(run.entry.name));
+	const legacy = mine.reduce((n, run) => n + (Option.isSome(run.result) ? run.result.value.legacyKeys.length : 0), 0);
 	if (legacy > 0) {
 		yield* Console.error(
 			`hint: ${legacy} concept(s) still use okfit's old frontmatter key names; run okfit sync to rename them`,

@@ -7,7 +7,7 @@ resource: ../../plugin/pluginfinity.config.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T01:41:50Z
+  at: 2026-12-27T10:46:59Z
 tags:
   - architecture
 verified:
@@ -51,7 +51,7 @@ verified:
     at: 2026-12-27T04:03:24Z
 x-okfit-integrity:
   generated:
-    body: 8b909fff6dd8f506
+    body: ff52cae3fb8d3007
   verified:
     by: human:spencer
     at: 2026-12-27T04:03:24Z
@@ -457,11 +457,19 @@ Make the change in the repository that holds the bundle: no setting of this proj
 
 When a checkout or the project's table narrowed it too, the second line ends in `; this project mounts it read-only too (checkout "<name>", in <where>).`. When the bundle's config could not be read (`state` is `invalid`), the second line says `whose own okfit.toml could not be read, so whether this project may write it is not known` and the third `Ask the user, or a session in the repository that holds the bundle, to repair that file; then try again.` The file's text is never quoted.
 
+A mounted code repository's own bundle (`read_only_by` holds `code repository`) has these lines, whatever the access of its checkout:
+
+```text
+okfit: refusing to write <path>.
+It is inside bundle "<name>", which belongs to a code repository, which okfit never writes from another project.
+Make the change in that repository itself: no setting of this project can lift this.
+```
+
 **Roots.** From `okfit context --format json` the script takes every
 `checkouts[]` entry whose `access` is `read` and every `bundles[]` entry whose
 `access` is `read` and that lies under none of those. A relative `path` resolves
 against the envelope's `project_root`. A read-only bundle is its own root unless
-it lies inside a read-only checkout; one whose `read_only_by` holds `okfit.toml` always is, and comes first. A session started inside a checkout sees that
+it lies inside a read-only checkout; one whose `read_only_by` holds `okfit.toml` or `code repository` always is, and comes first. A session started inside a checkout sees that
 checkout's own project, so every entry of the envelope's `enclosing_checkout.read_only` is a
 root too, unless `own_config` is true or a config file of the `project` or `local` tier was read: a
 checkout with no okfit config of its own is only a part of the project that mounts it,

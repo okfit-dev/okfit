@@ -7,7 +7,7 @@ resource: ../../packages/core/src/OkfitConfig.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T00:22:19Z
+  at: 2026-12-27T10:46:59Z
 tags:
   - architecture
 verified:
@@ -63,7 +63,7 @@ verified:
     at: 2026-12-27T04:03:24Z
 x-okfit-integrity:
   generated:
-    body: 094f325fc288aea4
+    body: 6e161b9bf6532a6d
   verified:
     by: human:spencer
     at: 2026-12-27T04:03:24Z
@@ -150,7 +150,7 @@ resolves against that config's project root.
 | `[bundle] access` | `"read"`, the only value: the bundle whose root holds this `okfit.toml` is read-only wherever another project mounts it, whatever that project says, and so is any directory inside it that such a project declares as a bundle. Absent means no ceiling. It does not hold the repository the bundle lives in ([the rule](../decisions/bundle-access.md#a-bundles-own-ceiling)). It is read from the mounted copy's working tree. In a user-level config, a local file or a config whose bundle is at another path it does nothing and is `config-misplaced-key`. |
 | `[bundle_set] discover` | Globs, relative to the project root (for a config at `.config/okfit.toml`, the directory that holds `.config`, not `.config` itself), naming the `okfit.toml` of each bundle the repository holds. |
 | `[bundles.<name>]` | A bundle declared directly: `path`, optional `access`, optional `private` (default `false`; see [below](#private-bundles)). Every bundle other than `[bundle]` carries its own `okfit.toml`. |
-| `[checkouts.<name>]` | A repository present here: `repo`, `path`, optional `kind` (`submodule`, `clone` or `path`; default `path`), `url` (where to fetch from), `bundles` (which of its bundles to take; default every one its root config discovers), `access` (default `read`), `trusted` (default `false`: whether the code of a profile a bundle in it names may run), `private` (default `false`: `true` makes every bundle in it [private](#private-bundles)), `purpose`, `layout`, `start_here`. |
+| `[checkouts.<name>]` | A repository present here: `repo`, `path`, optional `kind` (`submodule`, `clone` or `path`; default `path`), `url` (where to fetch from), `bundles` (which of its bundles to take; default every one its root config discovers, and a code repository's own), `access` (default `read`), `trusted` (default `false`: whether the code of a profile a bundle in it names may run), `private` (default `false`: `true` makes every bundle in it [private](#private-bundles)), `purpose`, `layout`, `start_here`. |
 | `[profiles]` | `allow_code` (boolean, default `false`): whether okfit may import the code module of a profile named by `[bundle.profile]` `path` or `package`; it does so only when the project file or the local overlay says `true` (a local overlay that git tracks grants nothing), and `false` in either wins over a `true` in the other. `false` in a user-level or system config also holds the code on this machine (the finding names the file); `true` there grants nothing and is `config-misplaced-key` on that file, whether or not a project config overrides it; other `[profiles]` content there is reported when that file is the config that governs. A value there that is not a boolean fails the load. Another key under `[profiles]` is `config-unknown-key` naming `profiles.<key>`. A built-in profile is exempt. `true` is not enough: the user must also have granted the repository on this machine (`okfit trust`; CI sets the environment variable `OKFIT_TRUSTED_ROOTS`, which no config key can set). See [who may run profile code](../decisions/profile-code-trust.md) and [the grant](../decisions/profile-code-grants.md). |
 | `[references.<name>]` | What `<name>:` means in this bundle: `repo`, and an optional `path`, a relative directory inside that repository (no leading `/`, drive letter, backslash, `.` or `..` segment). |
 | `[contribute]` | How to contribute to a knowledge repository: `flow` (`pull-request` or `push`), `branch`, `merge` (`auto-squash`, `squash` or `none`), `signed`, `needs_approval`. `okfit bundles submit` reads it from a checkout's root config (`CheckoutEntry.contribute`). |
@@ -194,7 +194,7 @@ entry declared the bundle. Any `true` wins: `false` in another entry, in the loc
 config does not undo it, and the local file may add it. `[bundle]` has no such key. The key changes no access and hides
 nothing from an agent; `private-concept-named` is what reads it.
 
-A checkout's root config is read only as `okfit.toml` at the checkout's top level, and a mounted bundle's governing config only as `<bundle>/okfit.toml`; the other spellings (`.okfit.toml`, `.config/okfit.toml`) are not looked for there. A checkout is another repository's content, held by one rule: a symbolic link that physically lives inside a declared checkout may not lead outside that checkout, and a symbolic link that lives anywhere else belongs to the consumer and is followed. A bundle directory, an `okfit.toml` or a nested `[checkouts.<name>] path` that goes through such a link is not read, and the bundle (or the nested checkout) is `invalid` ([a bundle's project root is its own](../decisions/per-bundle-project-root.md)).
+A checkout's `[bundle_set]` and `[contribute]` are read only from `okfit.toml` at the checkout's top level, and a mounted bundle's governing config is `<bundle>/okfit.toml`. A checkout of a code repository also gives [the bundle that repository has at home](../decisions/config-authority.md). Its project config, the first of `.okfit.toml`, `okfit.toml` and `.config/okfit.toml`, names and governs that bundle. The bundle is always read-only here, so `access = "read-write"` on such a checkout does not reach it and is `config-misplaced-key`. A checkout is another repository's content, held by one rule: a symbolic link that physically lives inside a declared checkout may not lead outside that checkout, and a symbolic link that lives anywhere else belongs to the consumer and is followed. A bundle directory, an `okfit.toml` or a nested `[checkouts.<name>] path` that goes through such a link is not read, and the bundle (or the nested checkout) is `invalid` ([a bundle's project root is its own](../decisions/per-bundle-project-root.md)).
 
 ## `[types.<Name>.shape]`
 

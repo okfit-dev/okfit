@@ -16,6 +16,7 @@ export {
 	describeChecks,
 	describeConfigStates,
 } from "./checks/status.js";
+export { absenceOf } from "./config/absence.js";
 export type { ReadOnlySource } from "./config/access.js";
 export {
 	READ_ONLY_BY_CONFIG,
@@ -323,7 +324,7 @@ export {
 	pluginHooksOf,
 	securityStatus,
 } from "./render/security.js";
-export type { CollectedSet } from "./render/set.js";
+export type { CollectSetOptions, CollectedSet } from "./render/set.js";
 export { collectSet, describeBundle, setEnvelope, setLevelFindings } from "./render/set.js";
 export type { RenderedDiagnostic } from "./render/sort.js";
 export { collect, sort } from "./render/sort.js";

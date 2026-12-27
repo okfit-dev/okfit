@@ -437,6 +437,8 @@ export const validateCommand = Command.make(
 					yield* printSetText({
 						set,
 						runs: result.runs,
+						bundles: found.collected.bundles,
+						command: "validate",
 						diagnostics,
 						named: project.named,
 						cwd,

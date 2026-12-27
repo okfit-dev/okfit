@@ -173,6 +173,8 @@ const fingerprint = ({ entry, own }: Seen): string =>
 		entry.readOnlyTable ?? false,
 		entry.ceiling ?? null,
 		entry.ceilingRoot ?? null,
+		entry.repositoryBundle ?? false,
+		entry.absence ?? null,
 		Option.getOrNull(entry.checkout),
 		entry.profileName,
 		entry.state,

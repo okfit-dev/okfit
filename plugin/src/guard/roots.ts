@@ -3,6 +3,9 @@ import { dirname, join, resolve, sep } from "node:path";
 /** The config at a bundle's root, and the name `read_only_by` gives it (a checkout's name holds no dot). */
 const OWN_CONFIG = "okfit.toml";
 
+/** What `read_only_by` says of the bundle a mounted code repository has at home (a checkout's name holds no space). */
+const CODE_REPOSITORY = "code repository";
+
 export interface ReadOnlyRoot {
 	readonly path: string;
 	readonly kind: "checkout" | "bundle";
@@ -10,6 +13,8 @@ export interface ReadOnlyRoot {
 	readonly where: string;
 	/** Set when the project around the session's own, not the session's, mounts this checkout. */
 	readonly enclosing?: true;
+	/** The bundle is a mounted code repository's own, which nothing writes from another project. */
+	readonly repository?: true;
 	/** The bundle's own config makes it read-only (`read`), or could not be read (`unread`); `also` is what else does. */
 	readonly ceiling?: { readonly state: "read" | "unread"; readonly also: ReadonlyArray<string> };
 }
@@ -152,7 +157,7 @@ export const readEnvelope = (value: unknown): Envelope | undefined => {
 		const where = whereText(bundle.declaredIn, sources);
 		if (bundle.readOnlyBy.includes(OWN_CONFIG)) {
 			const also = bundle.readOnlyBy
-				.filter((name) => name !== OWN_CONFIG)
+				.filter((name) => name !== OWN_CONFIG && name !== CODE_REPOSITORY)
 				.map((name) => (name.startsWith("[") ? name : `checkout "${name}"`));
 			held.push({
 				path,
@@ -161,6 +166,10 @@ export const readEnvelope = (value: unknown): Envelope | undefined => {
 				where,
 				ceiling: { state: bundle.state === "invalid" ? "unread" : "read", also },
 			});
+			continue;
+		}
+		if (bundle.readOnlyBy.includes(CODE_REPOSITORY)) {
+			held.push({ path, kind: "bundle", name: bundle.name, where, repository: true });
 			continue;
 		}
 		if (readCheckoutPaths.some((root) => isInside(path, root))) continue;

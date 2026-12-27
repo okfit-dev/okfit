@@ -72,7 +72,10 @@ src/
                               directory makes it read-only for a project (up to the repository or checkout boundary, by real path);
                               `set.ts` asks it of each bundle, `access.ts`'s `heldFiles`/`guardFiles`/`assertFilesWritable` of the files a writer is about to write
     identity.ts            -- diskIdentity (`@internal`): a path's device and inode, so two spellings of one directory compare equal
-    readConfigFile.ts      -- readConfigFile, ConfigReader, ConfigRead (`@internal`): one governing `okfit.toml`, read and decoded
+    absence.ts             -- absenceOf (`@public`): why a bundle is not mounted, in words, for every front end
+    projectBundle.ts       -- repositoryConfig, repositoryBundle, PROJECT_CONFIG_LIST (`@internal`): the bundle a mounted code repository has at home, from
+                              its project config (`.okfit.toml`, `okfit.toml`, `.config/okfit.toml`); `set.ts` places it, read-only, with `repositoryBundle`
+    readConfigFile.ts      -- readRegular, isNotFound (`@internal`), readConfigFile, ConfigReader, ConfigRead (`@internal`): one governing `okfit.toml`, read and decoded
     set.ts                 -- resolveBundleSet (`resolveBundleSetWith(resolved, readConfigFile)`; `@internal` `ConfigReader`/`ConfigRead`
                               answer for every config file of the set), selectBundles, describesOwnBundle (pure: does the config, local overlay
                               included, describe a `[bundle]` bundle of its own; the language server gates on it), ownNameFromDirectory (public: the own
@@ -571,7 +574,7 @@ src/
     security.ts                      -- SecurityStatus, securityStatus: what is checked in a project and what is not (`okfit context` and `list_bundles`; no bundle loaded, nothing scanned), secrets asked per present bundle as a run asks (`securityRun.test.ts` compares the two); PluginHooks, what `OKFIT_HOOKS` says, from the front end
     verify.ts                       -- VerifyEnvelope, verifyEnvelope (envelope half)
     query.ts                         -- ConceptSummary, toConceptSummary, Query{List,Get,Neighbors}Envelope + builders
-    set.ts                           -- collectSet, describeBundle (the `bundles` entry of one bundle), setEnvelope (the JSON envelope of a run
+    set.ts                           -- collectSet (a mounted code repository's findings are `uncounted` unless `listed`), describeBundle (the `bundles` entry of one bundle), setEnvelope (the JSON envelope of a run
                                     over a set, shared by the CLI and the MCP server), setLevelFindings (the findings of the set itself)
     bundleRows.ts                    -- bundleRows, BundleRow: one row per declared bundle (what `describeBundle` says, `own`, purpose, description,
                                     `read_only_by`; `concepts` null when absent or unloadable), raw text; MCP's `list_bundles` and the LSP's

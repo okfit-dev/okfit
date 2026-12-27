@@ -10,10 +10,10 @@ tags:
   - release
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T18:46:28Z
+  at: 2026-12-27T10:46:59Z
 x-okfit-integrity:
   generated:
-    body: 0c1b6ee782108a8b
+    body: 6fac52bb876f318e
 ---
 
 # VS Code Extension
@@ -278,7 +278,7 @@ free it.
   directory's; a read-only bundle has a lock, `read-only` in its description and the
   server's reason in its tooltip, and a bundle that was not checked for secrets has the reason there too, or above the tree when it is the only one and has no node. The bundled server
   [cannot carry the scanner](../limitations/secrets-on-macos.md), so `tsdown.config.ts` leaves it out. A bundle that is not loaded is a leaf with its state
-  (`not mounted`, `invalid` or `not loaded`), never an error badge ([missing
+  (`not mounted`, with the reason in its tooltip, `invalid` or `not loaded`), never an error badge ([missing
   mounts](../decisions/missing-mounts.md)). One editable bundle alone still puts its
   type groups at the top. A project's own bundle that is missing is left out, since the
   server lists the default `okf` for a folder that has nothing to do with okfit, and the

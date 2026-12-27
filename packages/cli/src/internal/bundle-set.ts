@@ -14,6 +14,7 @@ import type {
 } from "@okfit/engine";
 import {
 	Targets,
+	absenceOf,
 	chooseBundle,
 	collect,
 	describeBundle,
@@ -188,7 +189,11 @@ export const bundleHeading = (set: BundleSet, entry: BundleEntry): string =>
 
 /** The one line a bundle that is not mounted gets in text output. */
 export const notMountedLine = (set: BundleSet, entry: BundleEntry): string =>
-	`${bundleHeading(set, entry)}: not mounted`;
+	`${bundleHeading(set, entry)}: ${notMountedWords(absenceOf(entry))}`;
+
+/** `not mounted`, with why when it is known. */
+export const notMountedWords = (reason: string | undefined): string =>
+	reason === undefined ? "not mounted" : `not mounted: ${oneLine(reason)}`;
 
 /**
  * What a bundle that cannot be read prints in text output, one string per line: `not mounted`, or `invalid` followed by
@@ -330,6 +335,7 @@ export const printSkipped = (skipped: ReadonlyArray<BundleEntry>) =>
 					: source.checkout !== undefined
 						? [`checkout "${oneLine(source.checkout)}"`]
 						: []),
+				...(source.repository === true ? ["a code repository"] : []),
 				...(source.table === true ? [`[bundles.${oneLine(entry.name)}]`] : []),
 				...(source.ceiling === undefined
 					? []

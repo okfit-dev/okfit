@@ -167,6 +167,8 @@ export const handleValidateBundle = (projectRoot: string, params: ValidateBundle
 		const collected = collectSet(
 			{ ...result, issues: params.bundle === undefined ? result.issues : [] },
 			yield* Path.Path,
+			// A run over the set leaves a mounted code repository's findings to that repository, as `okfit validate` does.
+			{ listed: chosen !== undefined },
 		);
 		// A finding of a mounted bundle quotes keys, paths and names from another repository's files: plain, capped text only.
 		// A check that failed on several documents says so once, on the first (the report is not narrowed to documents here:

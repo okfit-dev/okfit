@@ -41,6 +41,8 @@ export interface DeclaredBundle {
 	readonly readOnlyReason: string | undefined;
 	/** The checkout `okfit bundles mount` would put in place to make a not-mounted bundle present; `undefined` when none would. */
 	readonly mount: string | undefined;
+	/** Why it is not mounted; `undefined` in every other state. */
+	readonly reason: string | undefined;
 	/** Why the bundle is not checked for secrets, or is checked by older rules; `undefined` when it is, or is not loaded yet. */
 	readonly secrets: string | undefined;
 }
@@ -94,6 +96,7 @@ const declaredBundle = (listed: readonly [Listed, ...ReadonlyArray<Listed>], dec
 		concepts: row.concepts,
 		readOnlyReason: limit === undefined ? undefined : readOnlyReasonOf(limit),
 		mount: answering.map(({ set, seen }) => mountOf(set, seen.entry)).find((checkout) => checkout !== undefined),
+		reason: row.reason === undefined ? undefined : untrustedLine(row.reason),
 		secrets: answering.find(({ secrets }) => secrets !== undefined)?.secrets,
 	};
 };

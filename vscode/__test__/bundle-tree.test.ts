@@ -101,6 +101,14 @@ describe("buildTree over every declared bundle", () => {
 		expect(tree.slice(2).map(contextValueFor)).toEqual(["okfit.bundle.mountable", "okfit.bundle.absent"]);
 	});
 
+	it("says in the tooltip why a bundle is not mounted", () => {
+		const [, api] = buildTree(result, [
+			rows[0] as DeclaredBundle,
+			row({ root: "/w/api", name: "api", state: "not-mounted", reason: "nothing is at its path" }),
+		]);
+		expect(api?.kind === "absent" && api.tooltip).toBe("nothing is at its path\n/w/api");
+	});
+
 	it("is read-only when either answer says so", () => {
 		const [, infra] = buildTree(result, [rows[0] as DeclaredBundle, row({ root: INFRA.root, name: "infra" })]);
 		expect(infra?.kind === "bundle" && infra.readOnly).toBe('Bundle "infra" is read-only.');

@@ -9,17 +9,17 @@ sources:
     title: CheckoutEntry and the checkout resolution.
 generated:
   by: okfit/claude-code
-  at: 2026-11-29T06:10:17Z
+  at: 2026-12-27T10:46:59Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: 2d2733d46bc43497
+    body: 19f3c4c41c6939b4
 ---
 
 # Checkout
 
 A **checkout** is a repository present at a local path: a knowledge repository
-that holds bundles, or a source repository that bundles refer into. A
+that holds bundles, or a code repository, whose own bundle okfit mounts read-only and whose files bundles refer into. A
 `[checkouts.<name>]` table states where it is (`repo`, `path`) and may say how it
 is present (`kind`: `submodule`, `clone` or `path`), which bundles to take, what
 `access` the bundles get and a `purpose` told to agents. A checkout is `present`

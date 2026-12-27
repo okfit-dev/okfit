@@ -202,6 +202,8 @@ export const lintCommand = Command.make(
 					yield* printSetText({
 						set,
 						runs: result.runs,
+						bundles: found.collected.bundles,
+						command: "lint",
 						diagnostics: report.inBundles,
 						outside: report.outside,
 						named: project.named,

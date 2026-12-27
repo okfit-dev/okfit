@@ -116,6 +116,20 @@ describe("loadSnapshot", () => {
 		expect(calls).toBe(3);
 	});
 
+	it.each([".okfit.toml", "okfit.toml", ".config/okfit.toml"])("refreshes when a checkout's %s changes", (name) => {
+		const { state, context } = counting(project);
+		const file = join(project, "vendor", "up", name);
+		mkdirSync(dirname(file), { recursive: true });
+		writeFileSync(file, "x = 1\n");
+		loadSnapshot(project, { cacheDir, context });
+		loadSnapshot(project, { cacheDir, context });
+		expect(state.calls).toBe(1);
+		const later = new Date(Date.now() + 5000);
+		utimesSync(file, later, later);
+		loadSnapshot(project, { cacheDir, context });
+		expect(state.calls).toBe(2);
+	});
+
 	it("refreshes when a sibling file appears in the config's directory", () => {
 		const { state, context } = counting(project);
 		loadSnapshot(project, { cacheDir, context });

@@ -29,7 +29,7 @@ export interface Snapshot {
 	readonly version: 2;
 	readonly envelope: Envelope;
 	/**
-	 * Each config file, each directory that holds one, the `okfit.toml` of each listed bundle, each checkout's directory and its `okfit.toml`, every
+	 * Each config file, each directory that holds one, the `okfit.toml` of each listed bundle, each checkout's directory and the configs it can have, every
 	 * other `okfit.toml` a write's target lay under when the CLI was asked, the project directory and its `.config`, and the
 	 * project's own `okfit` link (by lstat), with mtime in ms and device and inode, or null when absent.
 	 */
@@ -99,6 +99,9 @@ const isStored = (value: unknown): value is Stored =>
 /** The config whose presence makes a directory a bundle or a checkout's root. */
 const CONFIG = "okfit.toml";
 
+/** Where a checkout says which bundle it gives: the names a repository's own project config goes by, and the directory of the last. */
+const CHECKOUT_CONFIGS = [".okfit.toml", CONFIG, ".config", join(".config", CONFIG)];
+
 /** What is at `path` now: a link to nothing is there, as itself. */
 const stampOf = (path: string, link = false): Stamp => {
 	const by = (stat: typeof statSync): Stamp => {
@@ -126,7 +129,10 @@ const stampsFor = (
 		paths.add(envelope.projectRoot);
 		for (const file of envelope.bundleConfigs ?? []) paths.add(file);
 		// A bundle that appears at the top of a checkout, or the checkout itself, changes its directory.
-		for (const dir of envelope.checkoutDirs ?? []) paths.add(dir).add(join(dir, CONFIG));
+		for (const dir of envelope.checkoutDirs ?? []) {
+			paths.add(dir);
+			for (const name of CHECKOUT_CONFIGS) paths.add(join(dir, name));
+		}
 		for (const file of envelope.configFiles) {
 			paths.add(file);
 			paths.add(dirname(file));

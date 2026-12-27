@@ -255,7 +255,7 @@
 					"bundles": {
 						"type": "array",
 						"title": "Selected bundles",
-						"description": "Which of the repository's bundles to take. Absent: every bundle its root config discovers.",
+						"description": "Which of the repository's bundles to take. Absent: every bundle its root config discovers, and the bundle a code repository's own config names.",
 						"examples": [
 							[
 								"patterns",

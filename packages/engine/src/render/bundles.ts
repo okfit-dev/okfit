@@ -106,6 +106,8 @@ export const BundlesCheckout = Schema.Struct({
 	leftover_module: Schema.optionalKey(Schema.String),
 	/** Why the checkout contributes no bundles when its content could not be read (a root `okfit.toml` that does not parse, a bad discovery pattern, a link out): the set's own words. */
 	bundles_problem: Schema.optionalKey(Schema.String),
+	/** Why a present checkout gives no bundle although nothing went wrong, as one clause. */
+	no_bundles: Schema.optionalKey(Schema.String),
 	/** The checkout's path holds a file, not a directory (state `unmanaged-directory`). */
 	file_in_the_way: Schema.optionalKey(Schema.Literal(true)),
 	/** The path has a `.git` of its own whose config points the work tree at another directory (state `unmanaged-directory`). */
@@ -239,6 +241,7 @@ export const bundlesEnvelope = (input: {
 			...(report.worktreeElsewhere === true ? { worktree_elsewhere: true as const } : {}),
 			...(report.unusableGit === true ? { unusable_git: true as const } : {}),
 			...(report.bundlesProblem === undefined ? {} : { bundles_problem: report.bundlesProblem }),
+			...(report.noBundles === undefined ? {} : { no_bundles: report.noBundles }),
 		})),
 		...(input.setError === undefined ? {} : { set_error: input.setError }),
 		...(configError === undefined ? {} : { config_error: configError }),

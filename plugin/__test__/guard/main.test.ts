@@ -497,6 +497,11 @@ describe("decide's limits before the snapshot", () => {
 });
 
 describe("denyReason", () => {
+	it("says a code repository's bundle is changed there, and offers no setting", () => {
+		const text = denyReason("/x/a.md", { ...checkout, kind: "bundle", repository: true });
+		expect(text).toContain("a code repository, which okfit never writes from another project");
+		expect(text).not.toContain("read-write");
+	});
 	it("speaks of the project around it for a checkout the session itself runs in", () => {
 		const root: ReadOnlyRoot = { ...checkout, where: "/app/okfit.toml", enclosing: true };
 		expect(denyReason("/x/a.md", root)).toBe(

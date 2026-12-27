@@ -14,6 +14,7 @@ const deadlineAt = (at, now) => () => {
 };
 // src/guard/roots.ts
 const OWN_CONFIG = "okfit.toml";
+const CODE_REPOSITORY = "code repository";
 const isRecord = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 const asArray = (value) => Array.isArray(value) ? value : [];
 const readSource = (value) => isRecord(value) && typeof value.path === "string" && typeof value.tier === "string" ? {
@@ -83,7 +84,7 @@ const readEnvelope = (value) => {
 		if (bundle.access !== "read") continue;
 		const where = whereText(bundle.declaredIn, sources);
 		if (bundle.readOnlyBy.includes(OWN_CONFIG)) {
-			const also = bundle.readOnlyBy.filter((name) => name !== OWN_CONFIG).map((name) => name.startsWith("[") ? name : `checkout "${name}"`);
+			const also = bundle.readOnlyBy.filter((name) => name !== OWN_CONFIG && name !== CODE_REPOSITORY).map((name) => name.startsWith("[") ? name : `checkout "${name}"`);
 			held.push({
 				path,
 				kind: "bundle",
@@ -93,6 +94,16 @@ const readEnvelope = (value) => {
 					state: bundle.state === "invalid" ? "unread" : "read",
 					also
 				}
+			});
+			continue;
+		}
+		if (bundle.readOnlyBy.includes(CODE_REPOSITORY)) {
+			held.push({
+				path,
+				kind: "bundle",
+				name: bundle.name,
+				where,
+				repository: true
 			});
 			continue;
 		}
@@ -132,6 +143,12 @@ const isStringArray = (value) => Array.isArray(value) && value.every((item) => t
 const isEnvelope = (value) => isRecord(value) && typeof value.projectRoot === "string" && typeof value.cliVersion === "string" && isStringArray(value.configFiles) && isStringArray(value.bundleConfigs) && isStringArray(value.mounts) && isStringArray(value.checkoutDirs) && Array.isArray(value.roots) && value.roots.every((root) => isRecord(root) && typeof root.path === "string" && (root.kind === "checkout" || root.kind === "bundle") && typeof root.name === "string" && typeof root.where === "string");
 const isStored = (value) => isRecord(value) && value.version === 2 && typeof value.at === "number" && (value.envelope === null || isEnvelope(value.envelope)) && Array.isArray(value.stamps) && value.stamps.every((stamp) => isRecord(stamp) && typeof stamp.path === "string" && (stamp.mtimeMs === null || typeof stamp.mtimeMs === "number") && (stamp.id === null || typeof stamp.id === "string"));
 const CONFIG = "okfit.toml";
+const CHECKOUT_CONFIGS = [
+	".okfit.toml",
+	CONFIG,
+	".config",
+	join(".config", CONFIG)
+];
 const stampOf = (path, link = false) => {
 	const by = (stat) => {
 		const info = stat(path);
@@ -166,7 +183,10 @@ const stampsFor = (projectDir, envelope, seen = []) => {
 	if (envelope !== null) {
 		paths.add(envelope.projectRoot);
 		for (const file of envelope.bundleConfigs ?? []) paths.add(file);
-		for (const dir of envelope.checkoutDirs ?? []) paths.add(dir).add(join(dir, CONFIG));
+		for (const dir of envelope.checkoutDirs ?? []) {
+			paths.add(dir);
+			for (const name of CHECKOUT_CONFIGS) paths.add(join(dir, name));
+		}
 		for (const file of envelope.configFiles) {
 			paths.add(file);
 			paths.add(dirname(file));
@@ -11520,6 +11540,11 @@ const ceilingReason = (path, root, ceiling) => [
 ].join("\n");
 const denyReason = (path, root) => {
 	if (root.ceiling !== void 0) return ceilingReason(path, root, root.ceiling);
+	if (root.repository === true) return [
+		`okfit: refusing to write ${path}.`,
+		`It is inside bundle "${root.name}", which belongs to a code repository, which okfit never writes from another project.`,
+		"Make the change in that repository itself: no setting of this project can lift this."
+	].join("\n");
 	return [
 		`okfit: refusing to write ${path}.`,
 		`It is inside ${root.kind} "${root.name}", which ${root.enclosing === true ? "the project around it" : "this project"} mounts read-only (access = "read" in ${root.where}).`,

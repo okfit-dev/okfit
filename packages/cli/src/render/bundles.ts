@@ -205,7 +205,9 @@ const bundlesLine = (report: CheckoutReport): ReadonlyArray<string> =>
 	report.bundlesProblem !== undefined
 		? [`bundles: could not be read: ${oneLine(report.bundlesProblem)}`]
 		: report.bundles.length === 0
-			? []
+			? report.noBundles === undefined
+				? []
+				: [`bundles: none: ${oneLine(report.noBundles)}`]
 			: [
 					// A private checkout says so on its own line, and every bundle in it is private with it.
 					`bundles: ${report.bundles.map((bundle) => `${oneLine(bundle.name)} (${BUNDLE_STATE_WORDS[bundle.state]}${bundle.private === true && report.private !== true ? ", private" : ""})`).join(", ")}`,

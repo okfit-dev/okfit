@@ -67,6 +67,7 @@ describe("okfit/bundles", () => {
 						concepts: null,
 						readOnlyReason: named(bundles, "planning").readOnlyReason,
 						mount: "away",
+						reason: "nothing is at its path",
 					},
 				]);
 				assert.include(named(bundles, "planning").readOnlyReason ?? "", 'checkout "away"');
