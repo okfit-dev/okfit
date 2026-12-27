@@ -5,7 +5,7 @@ import { Effect, Option, Path, Ref, Semaphore } from "effect";
 import { makeConfigChanged } from "./configEvents.js";
 import { makeFolders } from "./folders.js";
 import type { RootEntry, State } from "./registryState.js";
-import { NO_FOLDERS, foldersOver, stalledNow } from "./registryState.js";
+import { NO_FOLDERS, foldersOver, limitOn, stalledNow } from "./registryState.js";
 import type {
 	Refreshed,
 	SessionForOptions,
@@ -224,11 +224,12 @@ export const makeSessionRegistry = (
 						const roots = new Map(current.roots);
 						const disposed: Array<RootEntry> = [];
 						const changed: Array<SessionHandle> = [];
+						const left = { ...current, folders, settled };
 						for (const [root, entry] of current.roots) {
 							const remaining = new Map(entry.folders);
 							for (const folder of dropped) remaining.delete(folder);
-							if (remaining.size === entry.folders.size) continue;
-							const next = served(entry, folders, remaining);
+							// Also when none of them served the root: one that did not load can have held it read-only.
+							const next = served(entry, left, remaining);
 							if (next === undefined) {
 								roots.delete(root);
 								disposed.push(entry);
@@ -239,7 +240,7 @@ export const makeSessionRegistry = (
 						}
 						return [
 							{ dropped, disposed, changed },
-							{ ...current, folders, settled, roots },
+							{ ...left, roots },
 						];
 					},
 				);
@@ -296,6 +297,7 @@ export const makeSessionRegistry = (
 			configChanged,
 			mountPaths: book.mountPaths,
 			moved: book.moved,
+			limitOn: (root) => Effect.map(Ref.get(state), (current) => limitOn(current, root)),
 			warm,
 			referenceContext,
 			failed: book.failed,

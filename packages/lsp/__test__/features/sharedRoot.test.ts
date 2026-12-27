@@ -1,4 +1,4 @@
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { LspUri } from "@effected/lsp";
@@ -17,6 +17,10 @@ import { makeSetHarnessWith } from "../utils/setHarness.js";
 const FROM_CHECKOUT = "What the checkout calls a decision";
 const INFRA = "mounts/knowledge/infra";
 const CONCEPT = `${INFRA}/decisions/shared.md`;
+const PROJECT = ".config/okfit.toml";
+const NOTES = "mounts/notes/okfit.toml";
+/** The root config of a checkout that says which directories hold a bundle. */
+const discovering = (directories: string) => `[bundle_set]\ndiscover = ["${directories}/okfit.toml"]\n`;
 const ORDERS = [
 	["", "mounts/knowledge"],
 	["mounts/knowledge", ""],
@@ -204,6 +208,79 @@ describe("a bundle that is one folder's own and another folder's mount", () => {
 						actions.map((action) => action.disabled?.reason),
 						[reason, reason, reason],
 					);
+				}).pipe(Effect.scoped),
+			30_000,
+		);
+	}
+
+	for (const folders of ORDERS) {
+		it.live(
+			`stays read-only everywhere while the project's config does not load, and says so (folders ${JSON.stringify(folders)})`,
+			() =>
+				Effect.gen(function* () {
+					const h = yield* makeSetHarnessWith({
+						folders,
+						prepare: (root) =>
+							Effect.andThen(
+								ownProject(root),
+								Effect.promise(async () => {
+									// The checkout "notes" says itself what it holds, so its config can make the project's set impossible.
+									const text = await readFile(join(root, PROJECT), "utf8");
+									await writeFile(join(root, PROJECT), text.replace('bundles = ["api", "broken"]\n', ""));
+									await writeFile(join(root, NOTES), discovering("api"));
+									await mkdir(join(root, "mounts/notes/okf"));
+									for (const name of ["api", "okf"]) {
+										await writeFile(join(root, "mounts/notes", name, "okfit.toml"), '[bundle]\nprofile = "none"\n');
+									}
+									await writeFile(join(root, "mounts/notes/okf/index.md"), "# Notes\n");
+								}),
+							),
+						clientCapabilities: { textDocument: { codeAction: { disabledSupport: true } } },
+					});
+					yield* load(h);
+					const good = yield* h.read(PROJECT);
+					const infra = Effect.map(request<BundlesResult>(h.client, BUNDLES_REQUEST, {}), ({ bundles }) =>
+						bundles.find((bundle) => bundle.rootUri === h.uriOf(INFRA)),
+					);
+					const setStatus = Effect.tryPromise({
+						try: () =>
+							h.client.sendRequest("workspace/executeCommand", {
+								command: "okfit.lsp.setStatus",
+								arguments: [h.uriOf(CONCEPT), "draft"],
+							}),
+						catch: (error) => (error as Error).message,
+					});
+					const access = Effect.map(load(h), (bundles) => bundles.find(([name]) => name === "infra"));
+
+					// A config that is refused alone leaves the last good set. The folder fails when a checkout no longer fits that set either.
+					yield* Effect.promise(() =>
+						writeFile(join(h.root, PROJECT), '[bundle]\npath = "okf"\n\n[bundles.other]\npath = "okf"\n'),
+					);
+					yield* Effect.promise(() => writeFile(join(h.root, NOTES), discovering("*")));
+					yield* h.watch(PROJECT, NOTES);
+					const row = yield* infra;
+					assert.deepStrictEqual(yield* access, ["infra", true, "read"]);
+					assert.deepStrictEqual([row?.own, row?.access], [true, "read"]);
+					assert.include(row?.readOnlyReason, 'It comes from checkout "knowledge".');
+					assert.include(row?.readOnlyReason, `The config of the workspace folder ${h.root} does not load`);
+					assert.strictEqual(yield* Effect.flip(setStatus), row?.readOnlyReason);
+					const actions = yield* request<ReadonlyArray<CodeAction>>(h.client, "textDocument/codeAction", {
+						textDocument: { uri: h.uriOf(CONCEPT) },
+						range: { start: { line: 0, character: 0 }, end: { line: 2, character: 0 } },
+						context: { diagnostics: [] },
+					});
+					assert.isAbove(actions.length, 0);
+					for (const { disabled } of actions) assert.strictEqual(disabled?.reason, row?.readOnlyReason);
+
+					// It loads again, and mounts the bundle read-write: the limit is gone.
+					yield* Effect.promise(() => writeFile(join(h.root, NOTES), discovering("api")));
+					yield* Effect.promise(() =>
+						writeFile(join(h.root, PROJECT), good.replace('access = "read"\n', 'access = "read-write"\n')),
+					);
+					yield* h.watch(PROJECT, NOTES);
+					const free = yield* infra;
+					assert.deepStrictEqual([free?.access, free?.readOnlyReason], ["read-write", undefined]);
+					assert.deepStrictEqual(yield* access, ["infra", false, "read-write"]);
 				}).pipe(Effect.scoped),
 			30_000,
 		);

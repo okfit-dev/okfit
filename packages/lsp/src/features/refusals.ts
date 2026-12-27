@@ -7,7 +7,6 @@ import { UntrustedText } from "@effected/kit";
  * @packageDocumentation
  */
 
-import type { BundleEntry } from "@okfit/engine";
 import { BundleReadOnlyError, assertFilesWritable, readOnlySource, untrustedLine } from "@okfit/engine";
 import type { FileSystem, Path } from "effect";
 import { Effect, Option } from "effect";
@@ -15,6 +14,7 @@ import { Effect, Option } from "effect";
 import { LspError } from "../errors.js";
 
 import type { SessionHandle, SessionLookup } from "../session/registry.js";
+import type { ReadOnlyLimit } from "../session/serving.js";
 
 /** The refusal kinds a client can branch on (`LspError.data._tag`). */
 export type RefusalTag = "BundleReadOnly" | "BundleInvalid" | "NotInBundle" | "ConfigInvalid";
@@ -31,12 +31,22 @@ export interface RefusalData {
 /** The JSON-RPC "request failed" code every refusal uses. */
 const REQUEST_FAILED = -32803;
 
-/** The text of the `BundleReadOnlyError` for `entry`, as one plain line. */
-export const readOnlyReasonOf = (entry: BundleEntry): string =>
-	untrustedLine(new BundleReadOnlyError({ bundle: entry.name, root: entry.root, ...readOnlySource(entry) }).message);
+/**
+ * The text of the `BundleReadOnlyError` for the entry of `limit`, as one plain line, and which folder's config does not load
+ * when the entry is of its last one that did.
+ */
+export const readOnlyReasonOf = ({ entry, unloaded }: ReadOnlyLimit): string => {
+	const reason = untrustedLine(
+		new BundleReadOnlyError({ bundle: entry.name, root: entry.root, ...readOnlySource(entry) }).message,
+	);
+	return unloaded === undefined
+		? reason
+		: `${reason} The config of the workspace folder ${untrustedLine(unloaded)} does not load, so its last one that did still holds.`;
+};
 
-/** {@link readOnlyReasonOf} the entry that makes `handle`'s bundle read-only, which another folder than its own may hold. */
-export const readOnlyReason = (handle: SessionHandle): string => readOnlyReasonOf(handle.readOnlyEntry ?? handle.entry);
+/** {@link readOnlyReasonOf} what makes `handle`'s bundle read-only, which another folder than its own may hold. */
+export const readOnlyReason = (handle: SessionHandle): string =>
+	readOnlyReasonOf(handle.limit ?? { entry: handle.entry, unloaded: undefined });
 
 /**
  * Why the file at `path` in `handle`'s bundle cannot be written: the bundle is read-only, or the file lies in one inside it

@@ -373,6 +373,10 @@ the bundle when any does; its `own` is false when any folder mounts it, so a cli
 hides a project's own missing bundle still shows one that is a missing mount. Only
 folders the server has resolved count; `okfit/concepts` and `okfit/bundles` resolve every one.
 
+A folder whose config stops loading serves nothing, but it keeps the read-only limits of its last config that loaded. So a broken config never makes a bundle writable through another folder. The limit narrows the access and nothing else: it decides no entry, keeps no root alive and changes no finding. It ends when the folder loads again or leaves the workspace. A read-write access that the folder had grants nothing. The refusal, the disabled actions and the `okfit/bundles` row name the folder whose config does not load.
+
+The server knows only what it has seen load. A folder whose config has not loaded since it was added has no known limit, so another folder can write a bundle that it mounts read-only. The limit starts with the first config that loads. The same holds after a restart of the server.
+
 ## The transport seam
 
 Features never import `vscode-languageserver` directly; they code against

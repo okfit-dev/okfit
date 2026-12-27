@@ -4,42 +4,13 @@ import { assert, describe, it } from "@effect/vitest";
 import type { BundleEntry, BundleSet, ProfileHeld } from "@okfit/engine";
 import { Effect, Logger, Option } from "effect";
 import { readOnlyReason } from "../../src/features/refusals.js";
-import type { SessionHandle, SessionRegistryShape, SetResolution } from "../../src/session/registry.js";
+import type { SessionHandle, SessionRegistryShape } from "../../src/session/registry.js";
 import { makeSessionRegistry } from "../../src/session/registry.js";
 import { testPlatform } from "../utils/platform.js";
+import { makeRegistry, resolved } from "../utils/setRegistry.js";
 import { copyMountedSet, entryAt, presentEntry, setOf } from "../utils/sets.js";
-import { windowAnswering } from "../utils/setWindow.js";
 
 const platform = testPlatform();
-
-const resolved = (set: BundleSet): SetResolution => ({ _tag: "Resolved", set });
-
-/** A registry over a window of set doubles (`windowAnswering`): folders answer whatever `answers` holds now, and every call is counted. */
-const makeRegistry = (answers: Map<string, SetResolution>) =>
-	Effect.gen(function* () {
-		const resolves: Array<string> = [];
-		const disposed: Array<string> = [];
-		const entryChanged: Array<string> = [];
-		const registry = yield* makeSessionRegistry({
-			delay: "10 millis",
-			maxWait: "10 seconds",
-			onRevalidate: () => Effect.void,
-			onDispose: (handle) => Effect.sync(() => void disposed.push(handle.name)),
-			onEntryChanged: (handle) => Effect.sync(() => void entryChanged.push(handle.name)),
-			makeWindow: windowAnswering((folder) => {
-				resolves.push(folder);
-				return (
-					answers.get(folder) ?? {
-						_tag: "Failed",
-						message: "no double",
-						configPath: Option.none(),
-						range: Option.none(),
-					}
-				);
-			}),
-		});
-		return { registry, resolves, disposed, entryChanged };
-	});
 
 const okf = presentEntry("okf", "/p/okf");
 const infra = presentEntry("infra", "/p/mounts/k/infra", "read");

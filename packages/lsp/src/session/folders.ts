@@ -25,7 +25,7 @@ export interface Asked {
 }
 
 /** One answer of the window for a folder. */
-interface Answer extends Settled, Asked {
+interface Answer extends Omit<Settled, "loaded">, Asked {
 	/** Whether a read of the folder's files ran over for this answer, and not for one before it. */
 	readonly overran: boolean;
 	/** The folder's place when the answer was asked for: `undefined` when the registry did not hold the folder. */
@@ -229,7 +229,9 @@ export const makeFolders = (options: SessionRegistryOptions, state: Ref.Ref<Stat
 							return [{ _tag: "Overtaken", by: before.resolution }, current];
 						}
 						const { sequence, events, stalled } = answer;
-						const settled = new Map(current.settled).set(folder, { sequence, events, stalled, resolution });
+						// A folder that fails keeps the set it had for its read-only limits alone.
+						const loaded = resolution._tag === "Resolved" ? resolution.set : before?.loaded;
+						const settled = new Map(current.settled).set(folder, { sequence, events, stalled, resolution, loaded });
 						return [
 							{ _tag: "Taken", before },
 							{ ...current, settled },

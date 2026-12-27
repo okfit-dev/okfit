@@ -147,8 +147,9 @@ src/
                        first in workspace order that holds the profile's code
                        (`entry.held`), else the first whose own bundle it is,
                        else the first (the engine's `decidingView`). `access` is the narrowest of all, `own` is all of
-                       them, `readOnlyEntry` is the entry a refusal's reason is
-                       from. Shared by the handles and the `okfit/bundles` rows.
+                       them, `limit` is the entry a refusal's reason is
+                       from, and the folder it is of when that one's config stopped loading (`limitOn`, registryState.ts:
+                       the folder's last loaded set still narrows the access, and does nothing else). Shared by the handles and the `okfit/bundles` rows.
                        Only a change of what the deciding folder sees, or of the
                        access, installs a handle that is announced
                        (`__test__/features/sharedRoot.test.ts`)
@@ -591,7 +592,7 @@ implementations. `INITIALIZE_RESULT.capabilities.experimental` advertises
   folder's set (`registry.refreshFolder`, nothing warmed up) and answers the
   engine's `bundleRows` over it, a not-mounted or invalid bundle included: a row,
   never an error. Rows are in declaration order, one per root across folders with
-  the narrowest access. The count comes from the bundle a session holds, else from
+  the narrowest access (`registry.limitOn` adds that of a folder that stopped loading). The count comes from the bundle a session holds, else from
   disk. Texts are cleaned here (`untrustedLine`, the path `verbatim`), and
   `readOnlyReason` and `mount` (a missing checkout okfit manages) are added. A
   folder whose set does not resolve has no rows.

@@ -4,11 +4,12 @@
  * @packageDocumentation
  */
 
+import type { BundleSet } from "@okfit/engine";
 import type { Scope } from "effect";
 import { Equal, Option } from "effect";
 import { isUnder } from "../internal/paths.js";
 import type { SessionHandle, SetResolution } from "./registryTypes.js";
-import type { Seen, Serving } from "./serving.js";
+import type { ReadOnlyLimit, Seen, Serving } from "./serving.js";
 import { seenIn, servingOf } from "./serving.js";
 import { servable } from "./setResolution.js";
 
@@ -23,7 +24,7 @@ export interface Built {
 /** One bundle root's live session plus what each workspace folder resolving to it saw; disposed when `folders` empties. */
 export interface RootEntry extends Built {
 	readonly folders: ReadonlyMap<string, Seen>;
-	/** What `folders` come to by the workspace's order ({@link servingOf}); the handle is installed from it. */
+	/** What `folders` come to by the workspace's order ({@link servingIn}); the handle is installed from it. */
 	readonly serving: Serving;
 }
 
@@ -35,6 +36,11 @@ export interface Settled {
 	/** Whether the folder's files could not be read in time, so `resolution` is what it had, or a failure that says so. */
 	readonly stalled: boolean;
 	readonly resolution: SetResolution;
+	/**
+	 * The set of the folder's last config that loaded: the one in force, or what a folder that has `Failed` had before.
+	 * Only its read-only limits still count then ({@link limitOn}). `undefined` when none has loaded since the folder was added.
+	 */
+	readonly loaded: BundleSet | undefined;
 }
 
 /**
@@ -56,13 +62,6 @@ export const NO_FOLDERS: State = { folders: new Map(), nextPlace: 0, settled: ne
 export const stalledNow = ({ settled }: State): ReadonlySet<string> =>
 	new Set([...settled].flatMap(([folder, last]) => (last.stalled ? [folder] : [])));
 
-/** {@link servingOf} for `seen` in the workspace's order; `undefined` when no folder is left. */
-export const servingIn = (order: State["folders"], seen: Iterable<Seen>): Serving | undefined => {
-	const place = ({ folder }: Seen): number => order.get(folder) ?? Number.POSITIVE_INFINITY;
-	const [first, ...rest] = [...seen].sort((a, b) => (place(a) < place(b) ? -1 : place(a) > place(b) ? 1 : 0));
-	return first === undefined ? undefined : servingOf([first, ...rest]);
-};
-
 /** What `folder` sees of `root` as it last resolved; `undefined` when it does not serve the root. */
 export const seesNow = (current: State, folder: string, root: string): Seen | undefined => {
 	const resolution = current.settled.get(folder)?.resolution;
@@ -70,6 +69,36 @@ export const seesNow = (current: State, folder: string, root: string): Seen | un
 	const { set } = resolution;
 	const entry = set.bundles.find((candidate) => servable(set, candidate) && candidate.root === root);
 	return entry === undefined ? undefined : seenIn(folder, set, entry);
+};
+
+/**
+ * What holds `root` read-only by what the folders last resolved to: the first folder of the workspace that loads and has it
+ * so, else the first whose last config that loaded did. A config that stops loading never widens what may be written, so
+ * such a folder keeps the limit until it loads again or is removed; a read-write access it had grants nothing. A bundle
+ * that config had as `invalid` was not limited by it, and one whose checkout was not in place yet is.
+ */
+export const limitOn = (current: State, root: string): ReadOnlyLimit | undefined => {
+	let left: ReadOnlyLimit | undefined;
+	for (const folder of current.folders.keys()) {
+		const last = current.settled.get(folder);
+		if (last?.resolution._tag === "Resolved") {
+			const seen = seesNow(current, folder, root);
+			if (seen?.entry.access === "read") return { entry: seen.entry, unloaded: undefined };
+			continue;
+		}
+		const entry = last?.loaded?.bundles.find(
+			(candidate) => candidate.root === root && candidate.access === "read" && candidate.state !== "invalid",
+		);
+		if (entry !== undefined) left ??= { entry, unloaded: folder };
+	}
+	return left;
+};
+
+/** {@link servingOf} for what `seen` see of `root`, in the workspace's order; `undefined` when no folder is left. */
+export const servingIn = (current: State, root: string, seen: Iterable<Seen>): Serving | undefined => {
+	const place = ({ folder }: Seen): number => current.folders.get(folder) ?? Number.POSITIVE_INFINITY;
+	const [first, ...rest] = [...seen].sort((a, b) => (place(a) < place(b) ? -1 : place(a) > place(b) ? 1 : 0));
+	return first === undefined ? undefined : servingOf([first, ...rest], limitOn(current, root));
 };
 
 /** What each folder that serves `root` sees of it, as the folders last resolved. */
