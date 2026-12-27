@@ -490,7 +490,7 @@ export class MigrationWriteError extends Schema.TaggedError<MigrationWriteError>
 }
 
 /**
- * `okfit lint --fix` failed on the file system while its plan was being written. `written` lists the bundle-relative
+ * `okfit lint --fix`, or the stamping of named concepts, failed on the file system while its plan was being written. `written` lists the bundle-relative
  * files already replaced (empty when nothing landed), `file` the one that failed, `reason` the underlying message. The
  * message names the first three and how many there are. Nothing is rolled back. Exit 3, as for {@link MigrationWriteError}.
  *

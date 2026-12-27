@@ -25,6 +25,9 @@ describe("@okfit/mcp barrel", () => {
 			],
 		);
 		assert.deepStrictEqual(names.filter(isSchema), [
+			"ApplyGeneratedStampsFound",
+			"ApplyGeneratedStampsParams",
+			"ApplyGeneratedStampsSuccess",
 			"ApplyLintFixesFound",
 			"ApplyLintFixesParams",
 			"ApplyLintFixesSuccess",

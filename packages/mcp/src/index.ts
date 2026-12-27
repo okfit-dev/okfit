@@ -1,6 +1,7 @@
 /**
- * Model Context Protocol server for okfit: ten tools (eight read-only, one that
- * writes the safe migration fixes, one that writes the safe lint fixes) and the
+ * Model Context Protocol server for okfit: eleven tools (eight read-only, one that
+ * writes the safe migration fixes, one that writes the safe lint fixes, one that
+ * refreshes `generated` stamps) and the
  * bundle index plus one resource per concept, over an OKF bundle, spoken
  * over stdio. This barrel holds the server as one layer, for an embedder, and
  * the schemas of what its tools take and answer, for a client.
@@ -11,6 +12,9 @@
 export { McpToolError, Remediation } from "./errors.js";
 export { ConceptSummary } from "./schema/ConceptSummary.js";
 export {
+	ApplyGeneratedStampsFound,
+	ApplyGeneratedStampsParams,
+	ApplyGeneratedStampsSuccess,
 	ApplyLintFixesFound,
 	ApplyLintFixesParams,
 	ApplyLintFixesSuccess,

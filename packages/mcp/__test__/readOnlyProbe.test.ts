@@ -30,6 +30,8 @@ const CALLS: ReadonlyArray<readonly [string, Record<string, unknown>]> = [
 	["apply_migration_fixes", { bundle: "infra", target: "0.3" }],
 	["apply_lint_fixes", { bundle: "infra", dry_run: true }],
 	["apply_lint_fixes", { bundle: "infra" }],
+	// Its dry run asks git, and this checkout is no repository: applyGeneratedStamps.test.ts has it.
+	["apply_generated_stamps", { bundle: "infra", ids: ["decisions/shared"] }],
 ];
 
 describe("no tool changes a read-only mounted bundle", () => {

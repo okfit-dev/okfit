@@ -28,6 +28,7 @@
 * Updated VS Code Extension
 * Updated Git inside a mounted checkout runs untrusted and acts only on a config it can vouch for
 * Updated MCP
+* Updated AI Plugins
 
 ## 2026-12-26
 

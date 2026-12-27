@@ -66,7 +66,7 @@ export interface ToolContext {
 	readonly config: OkfitConfig;
 	readonly profile: BundleEntry["profile"];
 	readonly bundle: LoadedBundle;
-	/** `read` when a declared checkout with `access = "read"` contains the bundle: the write tool refuses it. */
+	/** `read` when a declared checkout with `access = "read"` contains the bundle: the write tools refuse it. */
 	readonly access: BundleEntry["access"];
 }
 
