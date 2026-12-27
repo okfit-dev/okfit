@@ -62,6 +62,7 @@ describe("queryCommand", () => {
 				"verified",
 				"unverified",
 				"drifted",
+				"code-changed",
 				"stale",
 				"current",
 			],

@@ -3,7 +3,7 @@ import { CliUi } from "@effected/cli-kit/ui";
 import { CurrentDistribution } from "@effected/kit";
 import type { LoadedConcept } from "@okfit/core";
 import { Bundle, Timestamp } from "@okfit/core";
-import type { ConceptFilter, ConceptSummary, Distribution, SetConceptMember } from "@okfit/engine";
+import type { CitedSignal, ConceptFilter, ConceptSummary, Distribution, SetConceptMember } from "@okfit/engine";
 import {
 	ConceptQuery,
 	Now,
@@ -13,6 +13,8 @@ import {
 	QueryNeighborsEnvelope,
 	QuerySelectionError,
 	Targets,
+	citedFor,
+	citedSignals,
 	jsonError,
 	provideConfig,
 	queryGetEnvelope,
@@ -23,7 +25,6 @@ import {
 	toConceptSummary,
 	toTrustDrift,
 } from "@okfit/engine";
-import type { ConceptSignal } from "@okfit/profiles";
 import { Trust } from "@okfit/profiles";
 import type { DateTime } from "effect";
 import { Console, Effect, Option, Path, Result, Schema } from "effect";
@@ -90,6 +91,11 @@ const unverifiedFlag = Flag.Boolean("unverified").pipe(
 const driftedFlag = Flag.Boolean("drifted").pipe(
 	Flag.withDefault(false),
 	Flag.withDescription("only concepts whose human verification no longer matches their content"),
+);
+
+const codeChangedFlag = Flag.Boolean("code-changed").pipe(
+	Flag.withDefault(false),
+	Flag.withDescription("only concepts that cite a file that changed since a human verified them"),
 );
 
 const staleFlag = Flag.Boolean("stale").pipe(
@@ -164,11 +170,13 @@ const membersOf = (project: ProjectSet, now: DateTime.Utc) =>
 		for (const entry of project.selected) {
 			const bundle = loaded.get(entry.name);
 			if (entry.state !== "present" || bundle === undefined) continue;
+			const signals = yield* Trust.signals(bundle, entry.config, now);
 			members.push({
 				name: entry.name,
 				bundle,
 				config: entry.config,
-				signals: yield* Trust.signals(bundle, entry.config, now),
+				signals,
+				cited: yield* citedSignals(entry, bundle, signals),
 			});
 		}
 		return { members, loaded };
@@ -179,7 +187,7 @@ const distributionOf = (distribution: Option.Option<Distribution>) =>
 
 /**
  * `okfit query list [--root <dir>] [--type <T>]... [--tag <t>]... [--status <s>]...
- * [--verified|--unverified] [--drifted] [--stale] [--config <file>] [--format human|json]`.
+ * [--verified|--unverified] [--drifted] [--code-changed] [--stale] [--config <file>] [--format human|json]`.
  *
  * @internal
  */
@@ -196,6 +204,7 @@ export const queryListCommand = Command.make(
 		verified: verifiedFlag,
 		unverified: unverifiedFlag,
 		drifted: driftedFlag,
+		codeChanged: codeChangedFlag,
 		stale: staleFlag,
 		current: currentFlag,
 	},
@@ -207,6 +216,7 @@ export const queryListCommand = Command.make(
 			...(input.verified ? { verified: "current" as const } : {}),
 			...(input.unverified ? { verified: "unverified" as const } : {}),
 			...(input.drifted ? { drifted: true } : {}),
+			...(input.codeChanged ? { codeChanged: true } : {}),
 			...(input.stale ? { stale: true } : {}),
 			...(input.current ? { current: true } : {}),
 		};
@@ -220,10 +230,16 @@ export const queryListCommand = Command.make(
 					yield* exitForNamedInvalid(project, { printFindings: input.format === "json" });
 					// A listing: the set's own findings are shown and leave the exit code alone.
 					const setFindings = setLevel(project, cwd);
-					const signals = new Map(members.map((member) => [member.name, member.signals]));
-					const items = found.map(({ bundle, concept }) =>
-						toConceptSummary(concept, signalFor(signals.get(bundle) ?? new Map(), concept.id), bundle),
-					);
+					const byName = new Map(members.map((member) => [member.name, member]));
+					const items = found.map(({ bundle, concept }) => {
+						const member = byName.get(bundle);
+						return toConceptSummary(
+							concept,
+							signalFor(member?.signals ?? new Map(), concept.id),
+							citedFor(member?.cited, concept.id).state,
+							bundle,
+						);
+					});
 					if (input.format === "json") {
 						const envelope = queryListEnvelope({
 							okfitVersion: CLI_VERSION,
@@ -283,18 +299,33 @@ export const queryGetCommand = Command.make(
 				const resolved = yield* Targets.resolve(input.targets, bundle, cwd);
 				const found = [];
 				for (const target of resolved) found.push(yield* ConceptQuery.get(bundle, target.id as string));
+				const cited = yield* citedSignals(
+					entry,
+					bundle,
+					signals,
+					found.map(({ concept }) => concept.id),
+				);
 				const views = found.map(({ concept, links, replacement }) => {
 					const signal = signalFor(signals, concept.id);
-					return { concept, links, replacement, signal, summary: toConceptSummary(concept, signal, entry.name) };
+					const { state, changed } = citedFor(cited, concept.id);
+					return {
+						concept,
+						links,
+						replacement,
+						signal,
+						changed,
+						summary: toConceptSummary(concept, signal, state, entry.name),
+					};
 				});
 				if (input.format === "json") {
 					const bundles = jsonBundles(yield* Path.Path, project.set, [entry], new Map([[entry.name, bundle]]));
-					const encoded = views.map(({ concept, links, replacement, signal, summary }) =>
+					const encoded = views.map(({ concept, links, replacement, signal, changed, summary }) =>
 						Schema.encodeSync(QueryGetEnvelope)(
 							queryGetEnvelope({
 								okfitVersion: CLI_VERSION,
 								concept: summary,
 								drift: toTrustDrift(signal),
+								citedChanged: changed,
 								replacement,
 								frontmatter: concept.frontmatter.raw,
 								links,
@@ -307,12 +338,13 @@ export const queryGetCommand = Command.make(
 					yield* printJson(encoded.length === 1 ? encoded[0] : encoded);
 				} else {
 					let first = true;
-					for (const { concept, links, replacement, signal, summary } of views) {
+					for (const { concept, links, replacement, signal, changed, summary } of views) {
 						if (!first) yield* Console.log("");
 						first = false;
 						for (const line of humanQueryGet({
 							summary,
 							drift: toTrustDrift(signal),
+							changed,
 							verified: concept.frontmatter.verified ?? [],
 							links,
 							replacement,
@@ -353,32 +385,36 @@ export const queryNeighborsCommand = Command.make(
 					bundle: entry.name,
 					id: (target as { id: string }).id,
 				});
-				// Trust signals per bundle, computed once for the bundles a neighbour sits in.
-				const signals = new Map<string, ReadonlyMap<string, ConceptSignal>>();
+				// Both signals per bundle, computed once for the bundles a neighbour sits in, and the files of the neighbours alone.
+				type Signals = Pick<SetConceptMember, "signals"> & { readonly cited: ReadonlyMap<string, CitedSignal> };
+				const known = new Map<string, Signals>();
 				const signalsIn = (name: string) =>
 					Effect.gen(function* () {
-						const cached = signals.get(name);
+						const cached = known.get(name);
 						if (cached !== undefined) return cached;
 						const bundle = graph.present.get(name);
-						const config = set.bundles.find((candidate) => candidate.name === name)?.config;
-						if (bundle === undefined || config === undefined) return new Map<string, ConceptSignal>();
-						const computed = yield* Trust.signals(bundle, config, now);
-						signals.set(name, computed);
+						const member = set.bundles.find((candidate) => candidate.name === name);
+						if (bundle === undefined || member === undefined)
+							return { signals: new Map(), cited: new Map() } satisfies Signals;
+						const signals = yield* Trust.signals(bundle, member.config, now);
+						const ids = [...result.outgoing, ...result.incoming].flatMap((n) => (n.bundle === name ? [n.id] : []));
+						const computed: Signals = { signals, cited: yield* citedSignals(member, bundle, signals, ids) };
+						known.set(name, computed);
 						return computed;
 					});
 				const project_ = (neighbors: typeof result.outgoing) =>
 					Effect.forEach(neighbors, (n) =>
 						Effect.gen(function* () {
 							const concept = n.concept;
-							return {
-								id: n.id,
-								kind: n.kind,
-								summary:
-									concept === null
-										? null
-										: toConceptSummary(concept, signalFor(yield* signalsIn(n.bundle), concept.id), n.bundle),
-								bundle: n.bundle,
-							};
+							if (concept === null) return { id: n.id, kind: n.kind, summary: null, bundle: n.bundle };
+							const { signals, cited } = yield* signalsIn(n.bundle);
+							const summary = toConceptSummary(
+								concept,
+								signalFor(signals, concept.id),
+								citedFor(cited, concept.id).state,
+								n.bundle,
+							);
+							return { id: n.id, kind: n.kind, summary, bundle: n.bundle };
 						}),
 					);
 				const outgoing = yield* project_(result.outgoing);
@@ -436,13 +472,14 @@ const browse = (input: Omit<QueryInput, "format">) =>
 					const bundle = yield* Bundle.load({ root: entry.root });
 					const { config } = entry;
 					const signals = yield* Trust.signals(bundle, config, now);
+					const cited = yield* citedSignals(entry, bundle, signals);
 					const root = displayRoot(cwd, entry.root);
 					const concepts = yield* ConceptQuery.list(bundle, config, {}, signals);
 					if (concepts.length === 0) {
 						yield* Console.log(`no concepts in ${root}`);
 						return;
 					}
-					const rows = concepts.map((c) => toConceptSummary(c, signalFor(signals, c.id)));
+					const rows = concepts.map((c) => toConceptSummary(c, signalFor(signals, c.id), citedFor(cited, c.id).state));
 					const titles = new Map(rows.map((row) => [row.id, row.title]));
 					const toNeighbor = (n: { readonly id: string; readonly kind: string }): BrowserNeighbor => ({
 						id: n.id,
@@ -491,8 +528,11 @@ const browse = (input: Omit<QueryInput, "format">) =>
 				}> = [];
 				for (const { entry: member, bundle } of graph.loaded) {
 					const signals = yield* Trust.signals(bundle, member.config, now);
+					const cited = yield* citedSignals(member, bundle, signals);
 					const concepts = yield* ConceptQuery.list(bundle, member.config, {}, signals);
-					const summaries = concepts.map((c) => toConceptSummary(c, signalFor(signals, c.id), member.name));
+					const summaries = concepts.map((c) =>
+						toConceptSummary(c, signalFor(signals, c.id), citedFor(cited, c.id).state, member.name),
+					);
 					rows.push(...summaries);
 					members.push({ name: member.name, bundle, concepts, summaries });
 				}

@@ -55,14 +55,18 @@ export interface PickerSource<E = never, R = never> {
 /** A bundle of a plan that accepts the user. */
 type ReadyPlan = Extract<VerifyBundlePlan, { readonly _tag: "Ready" }>;
 
-/** One compact row: id, status, how many other actors already attested it, then `drifted` (its verification no longer binds) and `stale` markers. */
+/** One compact row: id, status, how many other actors already attested it, then `drifted` (its verification no longer binds), `code changed` (a file it cites did) and `stale` markers. */
 export const pickerLabel = (candidate: PickerCandidate): string => {
 	const id = oneLine(candidate.id);
 	const base =
 		candidate.otherAttestations === 0
 			? `${id}  ${candidate.status}`
 			: `${id}  ${candidate.status}  ${candidate.otherAttestations} other attestation(s)`;
-	const markers = [...(candidate.integrity === "drifted" ? ["drifted"] : []), ...(candidate.stale ? ["stale"] : [])];
+	const markers = [
+		...(candidate.integrity === "drifted" ? ["drifted"] : []),
+		...(candidate.cited === "changed" ? ["code changed"] : []),
+		...(candidate.stale ? ["stale"] : []),
+	];
 	return markers.length === 0 ? base : `${base}  ${markers.join("  ")}`;
 };
 

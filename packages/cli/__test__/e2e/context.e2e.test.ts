@@ -494,6 +494,8 @@ describe("okfit context --trust", () => {
 				unverified: 2,
 				drifted_ids: ["trust/drifted"],
 				stale_ids: ["trust/stale"],
+				code_changed: 0,
+				code_not_recorded: 0,
 			});
 			const without = yield* runOkfit(["context", "--format", "json"], { cwd: sandbox.cwd, env });
 			assert.strictEqual(without.exitCode, 0);

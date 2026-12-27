@@ -30,6 +30,7 @@ const summary = (id: string, type: string, extra: Partial<ConceptSummary> = {}):
 	path: `${id}.md`,
 	tier: "unverified",
 	integrity: "none",
+	cited: "none",
 	stale: false,
 	staleness: "fresh",
 	...extra,
@@ -314,12 +315,15 @@ describe("detailHeader status (OKF 0.3 5.4)", () => {
 
 describe("markers (#464)", () => {
 	it("marks drifted, stale and a malformed stale_after, each only when it applies", () => {
-		const of = (integrity: string, stale: boolean, staleness: string) => markers({ integrity, stale, staleness });
+		const of = (integrity: string, stale: boolean, staleness: string, cited = "none") =>
+			markers({ integrity, cited, stale, staleness });
 		assert.strictEqual(of("current", false, "fresh"), "");
 		assert.strictEqual(of("none", false, "unknown"), "");
 		assert.strictEqual(of("current", true, "stale"), "stale");
 		assert.strictEqual(of("current", false, "malformed"), "malformed stale_after");
 		assert.strictEqual(of("drifted", true, "stale"), "drifted  stale");
+		assert.strictEqual(of("current", true, "stale", "changed"), "code changed  stale");
+		assert.strictEqual(of("current", false, "fresh", "not-recorded"), "");
 	});
 });
 

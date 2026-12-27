@@ -41,7 +41,9 @@ interface Written {
 	readonly at: string;
 	readonly dryRun: boolean;
 	readonly bundleRoot: string;
-	readonly verified: ReadonlyArray<{ readonly id: string; readonly fragment: string; readonly conceptPath: string }>;
+	readonly verified: ReadonlyArray<
+		Parameters<typeof humanVerifyBatchDoc>[0]["verified"][number] & { readonly conceptPath: string }
+	>;
 	readonly skipped: Parameters<typeof humanVerifyBatchDoc>[0]["skipped"];
 }
 
@@ -72,7 +74,11 @@ const encodedBatchEnvelope = (
 			okfitVersion: CLI_VERSION,
 			by: result.by,
 			at: result.at,
-			concepts: result.verified.map((verified) => ({ id: verified.id, path: `${root}/${verified.conceptPath}` })),
+			concepts: result.verified.map(({ id, conceptPath, notRecorded }) => ({
+				id,
+				path: `${root}/${conceptPath}`,
+				notRecorded,
+			})),
 			skipped: result.skipped,
 			dryRun: result.dryRun,
 			...(options.bundle === undefined ? {} : { bundle: options.bundle }),
@@ -114,6 +120,7 @@ export const planFor = (options: {
 			bundleRoot: only.root,
 			projectRoot: only.projectRoot,
 			config: only.config,
+			entry: only,
 			now: options.now,
 			at: options.at,
 		};

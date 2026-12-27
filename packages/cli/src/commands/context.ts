@@ -172,7 +172,7 @@ export const contextCommand = Command.make(
 					input.trust && indexExists && !ownless
 						? yield* Effect.gen(function* () {
 								const now = yield* Now;
-								return yield* runContextTrust({ bundleRoot, config: merged, now });
+								return yield* runContextTrust({ bundleRoot, config: merged, now, entry: primary });
 							})
 						: undefined;
 

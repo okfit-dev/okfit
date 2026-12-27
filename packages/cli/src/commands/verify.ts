@@ -390,6 +390,7 @@ export const verifyCommand = Command.make(
 						dryRun: result.dryRun,
 						status: result.status,
 						priorIntegrity: result.priorDrift,
+						notRecorded: result.notRecorded,
 						// exactOptionalPropertyTypes: omit the key rather than set it to undefined.
 						...(Option.isSome(distribution) ? { distribution: distribution.value } : {}),
 					});
@@ -406,6 +407,7 @@ export const verifyCommand = Command.make(
 							status: result.status,
 							statusFragment: result.statusFragment,
 							priorDrift: result.priorDrift,
+							notRecorded: result.notRecorded,
 						}),
 					);
 				}
