@@ -75,7 +75,8 @@ export const sameCitedReferences = (
 	b: ReadonlyMap<string, ReferenceRoot>,
 ): boolean => a === b || sameEntries(a, b, sameRoot);
 
-const sameEntries = <A>(
+/** Two maps hold the same keys, each with the same value by `same`. */
+export const sameEntries = <A>(
 	a: ReadonlyMap<string, A>,
 	b: ReadonlyMap<string, A>,
 	same: (x: A, y: A) => boolean,

@@ -442,6 +442,17 @@ export const referenceContextFor = (entry: BundleEntry, set: LoadedSet): Referen
 	declaredIn: entry.declaredIn,
 });
 
+/**
+ * The concept a reference that resolved to one names, in the bundle of `loaded` that holds it.
+ *
+ * @internal
+ */
+export const resolvedConcept = (
+	loaded: LoadedSet["loaded"],
+	resolution: Extract<ReferenceResolution, { readonly _tag: "concept" }>,
+): LoadedConcept | undefined =>
+	[...loaded.values()].find((held) => held.name === resolution.bundle)?.bundle.concepts.get(resolution.id as ConceptId);
+
 /** The severities {@link referenceFindings} reports at: the config's, or `error` for a check the runner re-severities. */
 export type ReferenceSeverities = Readonly<Record<keyof typeof CODES, DiagnosticSeverity | "off">>;
 

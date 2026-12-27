@@ -455,7 +455,7 @@ The profile's two checks run through the engine like core's: `software-project/p
 
 `publication_drift` and `publication_orphan` were once keys of core's `[lint]` table; they are not any more, and a config that still sets one there gets a `config-unknown-key` warning that names the new home.
 
-A render source written `name:path` is a reference into another bundle. The engine reports it as `reference-undeclared` or `reference-missing` (both `warn`) or `reference-not-mounted` (`info`), set in `[lint]`, and its drift is not reported yet. In a bundle that declares no references it is always `reference-undeclared`.
+A render source written `name:path` is a reference into another bundle. The engine reports it as `reference-undeclared` or `reference-missing` (both `warn`) or `reference-not-mounted` (`info`), set in `[lint]`, and never as an orphan. When it is a concept of a mounted bundle, `publication-drift` reports it once the concept's body changes, as for a source in the same bundle. In a bundle that declares no references it is always `reference-undeclared`.
 
 ## Document shapes
 

@@ -1,7 +1,7 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, describe, it } from "@effect/vitest";
 import { MarkdownDocument, MarkdownParseOptions } from "@effected/markdown";
-import type { LintLevel, ProfileCode } from "@okfit/core";
+import type { LintLevel, ProfileCode, ReferencedConcepts } from "@okfit/core";
 import { Concept, ConceptId, Diagnostic, Facts, LoadedBundle, LoadedConcept, OkfitConfig } from "@okfit/core";
 import { DateTime, Effect, Layer, Option, Result } from "effect";
 import { Digest } from "effect/crypto";
@@ -11,6 +11,9 @@ import { manifest } from "../src/software-project/manifest.js";
 import { checks } from "./utils/softwareProject.js";
 
 const publicationsCheck = checks["software-project/publications"]!;
+
+/** No named reference of the bundle resolves to a concept. */
+const NONE: ReferencedConcepts = new Map();
 
 const FRONTMATTER_OPTIONS = MarkdownParseOptions.make({ frontmatter: true });
 
@@ -28,18 +31,20 @@ const conceptAt = (path: string, type: string, raw: Record<string, unknown>, sou
  * What `publications` gives over a bundle, as the engine runs it: the check, each finding at the severity the config gives
  * its code (the runner's re-severity), an `off` one dropped. Tests of the lint ask it what `Publications.lint` once answered.
  */
-const publicationsLint = (bundle: LoadedBundle, config: OkfitConfig = OkfitConfig.DEFAULTS) =>
-	publicationsCheck.run({ root: bundle.root, file: undefined, values: { bundle }, now: DateTime.makeUnsafe(0) }).pipe(
-		Effect.map((found) =>
-			found.flatMap((entry) => {
-				const severity = OkfitConfig.severityFor(config, entry.code as ProfileCode, manifest.codes);
-				return severity === "off"
-					? []
-					: [entry.severity === severity ? entry : Diagnostic.make({ ...entry, severity })];
-			}),
-		),
-		Effect.provide(NodeCrypto.layerDigest),
-	);
+const publicationsLint = (bundle: LoadedBundle, config: OkfitConfig = OkfitConfig.DEFAULTS, referenced = NONE) =>
+	publicationsCheck
+		.run({ root: bundle.root, file: undefined, values: { bundle, referenced }, now: DateTime.makeUnsafe(0) })
+		.pipe(
+			Effect.map((found) =>
+				found.flatMap((entry) => {
+					const severity = OkfitConfig.severityFor(config, entry.code as ProfileCode, manifest.codes);
+					return severity === "off"
+						? []
+						: [entry.severity === severity ? entry : Diagnostic.make({ ...entry, severity })];
+				}),
+			),
+			Effect.provide(NodeCrypto.layerDigest),
+		);
 
 const bundleOf = (...concepts: ReadonlyArray<LoadedConcept>): LoadedBundle =>
 	LoadedBundle.make({
@@ -159,7 +164,7 @@ describe("Publications.isNamedSource", () => {
 });
 
 describe("publication findings over a bundle", () => {
-	const run = (bundle: LoadedBundle, config: OkfitConfig = OkfitConfig.DEFAULTS) => publicationsLint(bundle, config);
+	const run = publicationsLint;
 
 	it.effect("silent when every digest matches", () =>
 		Effect.gen(function* () {
@@ -352,7 +357,7 @@ describe("publication findings over a bundle", () => {
 		}),
 	);
 
-	describe("a named render source is the engine's references check to judge (#716)", () => {
+	describe("a named render source (#716, #720)", () => {
 		/** A Publication that renders `entries`, on the surface `at`. */
 		const rendering = (
 			entries: ReadonlyArray<{ readonly path: string; readonly body?: string }>,
@@ -365,11 +370,30 @@ describe("publication findings over a bundle", () => {
 					.join("")}`,
 			);
 
-		it.effect("is neither an orphan nor drift, stamped or not", () =>
+		it.effect("that resolves to no concept is neither an orphan nor drift, stamped or not", () =>
 			Effect.gen(function* () {
 				for (const entry of [{ path: "kit:x.md" }, { path: "kit:x.md", body: "0".repeat(16) }]) {
 					assert.deepStrictEqual(yield* run(bundleOf(surface, rendering([entry]))), []);
 				}
+			}),
+		);
+
+		it.effect("that is a concept of another bundle drifts by its digest, under the name the page wrote", () =>
+			Effect.gen(function* () {
+				const body = "a".repeat(16);
+				const referenced: ReferencedConcepts = new Map([["kit:x.md", { bundle: "secret", id: "deep/x", body }]]);
+				const judged = (entry: { readonly path: string; readonly body?: string }) =>
+					Effect.map(run(bundleOf(surface, rendering([entry])), OkfitConfig.DEFAULTS, referenced), (found) =>
+						found.map(({ message }) => message),
+					);
+				const stale = (why: string) => [
+					`Rendered page ../../README.md is stale against: kit:x.md (${why}); re-render it, then run okfit sync --publication publications/pr`,
+				];
+				assert.deepStrictEqual(yield* judged({ path: "kit:x.md", body }), []);
+				assert.deepStrictEqual(yield* judged({ path: "kit:x.md" }), stale("never stamped"));
+				assert.deepStrictEqual(yield* judged({ path: "kit:x.md", body: "0".repeat(16) }), stale("changed"));
+				// Another spelling is another key, and one the fact does not hold is not judged.
+				assert.deepStrictEqual(yield* judged({ path: "kit:/x.md" }), []);
 			}),
 		);
 
@@ -386,7 +410,7 @@ describe("publication findings over a bundle", () => {
 			}),
 		);
 
-		it.effect("is not named in the drift of the sources beside it", () =>
+		it.effect("that resolves to no concept is not named in the drift of the sources beside it", () =>
 			Effect.gen(function* () {
 				const pub = rendering([{ path: "kit:x.md" }, { path: "../interfaces/a.md", body: "0".repeat(16) }]);
 				const result = yield* run(bundleOf(sourceA, surface, pub));
@@ -492,7 +516,7 @@ describe("publication findings over a bundle", () => {
 describe("software-project/publications", () => {
 	const runCheck = (bundle: LoadedBundle) =>
 		publicationsCheck
-			.run({ root: bundle.root, file: undefined, values: { bundle }, now: DateTime.makeUnsafe(0) })
+			.run({ root: bundle.root, file: undefined, values: { bundle, referenced: NONE }, now: DateTime.makeUnsafe(0) })
 			.pipe(Effect.provide(NodeCrypto.layerDigest));
 
 	it.effect("hashes no body when the runner says drift is off, and reports the orphan all the same", () =>
@@ -526,7 +550,7 @@ describe("software-project/publications", () => {
 					.run({
 						root: bundle.root,
 						file: undefined,
-						values: { bundle },
+						values: { bundle, referenced: NONE },
 						now: DateTime.makeUnsafe(0),
 						...(off === undefined ? {} : { off }),
 					})
@@ -548,7 +572,7 @@ describe("software-project/publications", () => {
 		}),
 	);
 
-	it("is one memoized bundle check of the two publication codes that reads the bundle, and needs no outside state", () => {
+	it("is one memoized bundle check of the two publication codes that reads the bundle and the referenced concepts, and needs no outside state", () => {
 		const check = publicationsCheck;
 		assert.deepStrictEqual(
 			[check.id, check.kind, check.scope, check.codes, check.status, check.refresh, check.requires],
@@ -562,7 +586,7 @@ describe("software-project/publications", () => {
 				undefined,
 			],
 		);
-		assert.deepStrictEqual(check.reads, { bundle: Facts.Bundle });
+		assert.deepStrictEqual(check.reads, { bundle: Facts.Bundle, referenced: Facts.ReferencedConcepts });
 	});
 
 	it.effect("reports a bundle with a stale source, an orphan surface and a clean publication", () =>

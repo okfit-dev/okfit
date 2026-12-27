@@ -34,6 +34,7 @@ import { makeConfigFacts } from "../../src/checks/configFacts.js";
 import { EngineFacts, citedNamesOf, sameCitedReferences, sameReferenceContext } from "../../src/checks/engineFacts.js";
 import type { GitUsage, Outside } from "../../src/checks/outside.js";
 import { makeOutside } from "../../src/checks/outside.js";
+import { makeReferencedConcepts } from "../../src/checks/referencedConcepts.js";
 import { profileChecksOf, rankOf, withoutDisabled } from "../../src/checks/registry.js";
 import type { DueRun, Runner, RunnerEnv } from "../../src/checks/runner.js";
 import type { ConfigurableCode } from "../../src/checks/severity.js";
@@ -249,6 +250,7 @@ export const makeScanRunner = (env: RunnerEnv): Runner => {
 		[Facts.Walk, (root) => documents.walkFindings(root)],
 		[EngineFacts.ProjectRoot, (root) => configFacts.projectRoot(root)],
 		[EngineFacts.References, (root) => references.get(root)],
+		[Facts.ReferencedConcepts, (root) => referencedConcepts.source(root)],
 		[EngineFacts.DeclaredReferences, (root) => configFacts.declaredReferences(root)],
 		[
 			EngineFacts.FileText,
@@ -347,6 +349,14 @@ export const makeScanRunner = (env: RunnerEnv): Runner => {
 		});
 		return outsideHeld;
 	};
+	const referencedConcepts = makeReferencedConcepts({
+		facts,
+		documents,
+		inputsOf: env.inputsOf,
+		references,
+		context: env.context,
+		disk: () => outside().disk,
+	});
 	const requiresOf = (check: AnyCheck, state: OutsideState): boolean => check.requires?.includes(state) === true;
 	/** Whether a check reads the outside state (git, disk): what a refresh request asks afresh besides an opaque check. */
 	const askedOutside = (check: AnyCheck): boolean =>
@@ -812,6 +822,10 @@ export const makeScanRunner = (env: RunnerEnv): Runner => {
 	const needsGit = (root: string): boolean =>
 		activeFor(root).some((check) => requiresOf(check, "git") && !disabled(root, check));
 
+	/** Whether a check that can run for the root reads `key`. */
+	const readsFact = (root: string, key: FactKey<unknown>): boolean =>
+		activeFor(root).some((check) => Object.values(check.reads).includes(key) && !disabled(root, check));
+
 	/** Whether a check that requires the secret scanner can run for the root: with none, no config is read and no scanner made. */
 	const needsSecrets = (root: string): boolean =>
 		activeFor(root).some((check) => requiresOf(check, "secrets") && !disabled(root, check));
@@ -837,8 +851,8 @@ export const makeScanRunner = (env: RunnerEnv): Runner => {
 		clock,
 		diskRevision,
 		references,
-		refreshServices: (root, tier, refresh = false) =>
-			Effect.suspend(() => {
+		refreshServices: (root, tier, refresh = false) => {
+			const services = Effect.suspend(() => {
 				const secrets = needsSecrets(root) ? env.secrets?.refresh(root, tier) : undefined;
 				const changes = secrets ?? Effect.succeed<ReadonlyArray<Change>>([]);
 				if (tier !== "full") return changes;
@@ -849,7 +863,15 @@ export const makeScanRunner = (env: RunnerEnv): Runner => {
 				const services = outside();
 				services.begin(root);
 				return askedGit(root) ? Effect.andThen(services.revisionNow(root), changes) : changes;
-			}),
+			});
+			// After the services: a refresh request has then forgotten what the disk answered before it.
+			return Effect.flatMap(services, (changes) =>
+				Effect.map(referencedConcepts.refresh(root, readsFact(root, Facts.ReferencedConcepts)), (more) => [
+					...changes,
+					...more,
+				]),
+			);
+		},
 		due,
 		run: (runs, now, under = (self) => self) =>
 			Effect.forEach(runs, (owed) => execute(owed, now, under), { concurrency: CONCURRENCY }),
@@ -922,6 +944,7 @@ export const makeScanRunner = (env: RunnerEnv): Runner => {
 			outsideHeld?.release(root);
 			env.secrets?.release(root);
 			references.remove(root);
+			referencedConcepts.release(root);
 			for (const check of seen)
 				for (const code of configurableCodesOf(check)) severities.remove(severityKey(root, code));
 		},

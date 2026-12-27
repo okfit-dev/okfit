@@ -15,7 +15,7 @@ import { SyncPlanStaleError, symlinkEscapeMessage, symlinkedMessage } from "../e
 import type { PublicationEnvelope } from "../render/sync.js";
 import { neededBundles } from "../validate/neededBundles.js";
 import type { BundleLoad } from "../validate/references.js";
-import { loadEach, referenceContextFor, resolveReference } from "../validate/references.js";
+import { loadEach, referenceContextFor, resolveReference, resolvedConcept } from "../validate/references.js";
 import { realOrAbsent, stripSuffix, withinRoot } from "../validate/repository.js";
 import { stripBom } from "../verify/locate.js";
 import { linkedAt, readConfined, writeConfined } from "./write.js";
@@ -253,8 +253,7 @@ export const stampPublication = (options: {
 				new PublicationNotFoundError({ id: entry.path, publication: id, reason });
 			switch (resolution._tag) {
 				case "concept": {
-					const holder = [...loaded.values()].find((load) => load.name === resolution.bundle);
-					const found = holder?.bundle.concepts.get(resolution.id as ConceptId);
+					const found = resolvedConcept(loaded, resolution);
 					if (found === undefined) return yield* refuse("reference-not-a-concept");
 					yield* stamp(entry.path, found);
 					break;

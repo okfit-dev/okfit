@@ -69,6 +69,8 @@ export type {
 	FactKey,
 	MarkdownFile,
 	OverrideSelectors,
+	ReferencedConcept,
+	ReferencedConcepts,
 	ResolvedShapes,
 	Scaffolds,
 	TagRules,

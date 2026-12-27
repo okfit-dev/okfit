@@ -38,6 +38,7 @@ const FACTS: Readonly<Record<keyof ProfileApi["Facts"], true>> = {
 	Layout: true,
 	DeclaredVersion: true,
 	Walk: true,
+	ReferencedConcepts: true,
 };
 
 /** What `register` is handed, as the loader hands it. */
@@ -62,10 +63,10 @@ describe("the frozen surface of ProfileApi", () => {
 		}),
 	);
 
-	it.effect("offers exactly the fourteen facts it was frozen with", () =>
+	it.effect("offers exactly the fifteen facts it was frozen with", () =>
 		Effect.gen(function* () {
 			const api = yield* handed;
-			assert.lengthOf(Object.keys(FACTS), 14);
+			assert.lengthOf(Object.keys(FACTS), 15);
 			assert.deepStrictEqual(Object.keys(api.Facts).sort(), Object.keys(FACTS).sort(), WHY);
 		}),
 	);

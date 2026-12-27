@@ -48,7 +48,7 @@ const edit = (engine: EngineShape, path: string, text: string) =>
 describe("Facts.Prose", () => {
 	it("is core's own: a profile's code is not handed it", () => {
 		assert.isFalse("Prose" in ProfileFacts);
-		assert.lengthOf(Object.keys(ProfileFacts), 14);
+		assert.lengthOf(Object.keys(ProfileFacts), 15);
 	});
 
 	it.effect("gives a reader the sentences of its own concept by name, and nothing for a file that is none", () =>

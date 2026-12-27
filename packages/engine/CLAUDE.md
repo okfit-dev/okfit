@@ -279,6 +279,8 @@ src/
                                 values cite (`citedNamesOf`), a family the runner keys by root and names, compared by `sameCitedReferences`;
                                 `untracked` reads it and judges a reference only under a root with `ReferenceRoot.own`: the consumer's repository names it
                                 and no declared checkout holds the directory it lands in; a root in a checkout is skipped without asking git),
+                                referencedConcepts.ts (makeReferencedConcepts: `Facts.ReferencedConcepts` per root, a source family equal by content; `Runner.refreshServices` works it out after
+                                the step read the bundle, from the set step's context and the disk answers of the `references` check, and only when a check that runs reads it),
                                 status.ts (@public, the exception under checks/: CheckStatusEntry, CheckStatusName (the one status list), CheckLastRun, DescribeChecksInput,
                                 describeChecks (pure: the built-in registry plus the loaded profile's `checks`, each with its severity (a profile code's default is its manifest's `[codes]` default, passed as `severityFor`'s `declared`; so is the runner's severity family's)
                                 (`mixed` when its codes differ, or an override gives one of them another severity) and status: `planned` or `unavailable` (with its `reason`, one plain line) as declared, `disabled-by-front-end`
