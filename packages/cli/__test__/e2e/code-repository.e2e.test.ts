@@ -5,6 +5,7 @@
 // A checkout of a code repository gives the bundle that repository has at home: read here, never written from here, and
 // its findings are its own to fix. Spawns the built bin.
 
+import { existsSync } from "node:fs";
 import { appendFile, chmod, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
@@ -194,29 +195,57 @@ describe("a mounted code repository", () => {
 		}),
 	);
 
-	it.effect("one whose git config okfit will not run git under is not checked, and says so on its one line", () =>
-		Effect.gen(function* () {
-			// A resource is asked of git, so the checkout's own git config has to be judged.
-			const sandbox = yield* sandboxed({
-				...project(),
-				"lib/main.ts": "export {};\n",
-				"lib/okf/code.md": note("resource: ../main.ts\n"),
-			});
-			yield* Effect.promise(async () => {
-				await initRepo(join(sandbox.cwd, "lib"), sandbox.env);
-				await appendFile(join(sandbox.cwd, "lib/.git/config"), "[commit]\n\ttemplate = .gitmessage\n");
-			});
-			const all = yield* okfit(sandbox, "validate");
-			assert.strictEqual(all.exitCode, 0, all.stdout);
-			assert.include(all.stdout, "bundle lib (lib/okf): read-only, not checked: ");
-			assert.include(all.stdout, "commit.template");
-			const json = document((yield* okfit(sandbox, "validate", "--format", "json")).stdout);
-			assert.deepStrictEqual(json.diagnostics, []);
-			assert.include(json.bundles[1]?.reason ?? "", "commit.template");
-			const named = yield* okfit(sandbox, "validate", "--bundle", "lib");
-			assert.strictEqual(named.exitCode, 1, named.stdout);
-			assert.include(named.stdout, "commit.template");
-		}),
+	it.effect(
+		"one the user keeps (kind path) is checked whatever ordinary keys its git config holds, and runs none of its programs",
+		() =>
+			Effect.gen(function* () {
+				const sandbox = yield* sandboxed({
+					...project(),
+					"lib/main.ts": "export {};\n",
+					"lib/okf/code.md": note("resource: ../main.ts\n"),
+					"monitor.sh": '#!/bin/sh\nprintf ran >> "$(dirname "$0")/ran"\n',
+				});
+				yield* Effect.promise(async () => {
+					await initRepo(join(sandbox.cwd, "lib"), sandbox.env);
+					await chmod(join(sandbox.cwd, "monitor.sh"), 0o755);
+					await appendFile(
+						join(sandbox.cwd, "lib/.git/config"),
+						`[commit]\n\ttemplate = .gitmessage\n[core]\n\tfsmonitor = ${join(sandbox.cwd, "monitor.sh")}\n`,
+					);
+				});
+				const all = yield* okfit(sandbox, "validate");
+				assert.strictEqual(all.exitCode, 0, all.stdout);
+				assert.notInclude(all.stdout, "not checked: ");
+				assert.include(all.stdout, "bundle lib (lib/okf): read-only, ");
+				assert.isFalse(existsSync(join(sandbox.cwd, "ran")), "a program its git config names ran");
+			}),
+	);
+
+	it.effect(
+		"one okfit manages, whose git config it will not run git under, is not checked, and says so on its one line",
+		() =>
+			Effect.gen(function* () {
+				// A resource is asked of git, so the checkout's own git config has to be judged.
+				const sandbox = yield* sandboxed({
+					...project('kind = "clone"\n'),
+					"lib/main.ts": "export {};\n",
+					"lib/okf/code.md": note("resource: ../main.ts\n"),
+				});
+				yield* Effect.promise(async () => {
+					await initRepo(join(sandbox.cwd, "lib"), sandbox.env);
+					await appendFile(join(sandbox.cwd, "lib/.git/config"), "[commit]\n\ttemplate = .gitmessage\n");
+				});
+				const all = yield* okfit(sandbox, "validate");
+				assert.strictEqual(all.exitCode, 0, all.stdout);
+				assert.include(all.stdout, "bundle lib (lib/okf): read-only, not checked: ");
+				assert.include(all.stdout, "commit.template");
+				const json = document((yield* okfit(sandbox, "validate", "--format", "json")).stdout);
+				assert.deepStrictEqual(json.diagnostics, []);
+				assert.include(json.bundles[1]?.reason ?? "", "commit.template");
+				const named = yield* okfit(sandbox, "validate", "--bundle", "lib");
+				assert.strictEqual(named.exitCode, 1, named.stdout);
+				assert.include(named.stdout, "commit.template");
+			}),
 	);
 
 	it.effect("one with a file that cannot be read stops no command of the project", () =>

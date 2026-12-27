@@ -372,6 +372,7 @@ export const makeFolders = (env: FoldersEnv): FoldersShape => {
 		name: given === undefined || entry.name === "" ? undefined : entry.name,
 		migrationTarget: env.migrationTarget,
 		checkout: given?.trust === "caller" ? undefined : entry.checkout,
+		unmanagedCheckout: entry.unmanagedCheckout,
 		secretsPolicy: entry.secretsPolicy,
 		ruleModules: entry.ruleModules,
 		entryIssues: entry.issues.length,

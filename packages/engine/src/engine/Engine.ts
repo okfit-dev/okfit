@@ -658,7 +658,12 @@ const build = (
 				runner.prune(root, files);
 				// The checks read git as the step did: under the trust of the repository the bundle sits in.
 				const underTrust = repositoryTrustFor(
-					inputs.checkout === undefined ? undefined : { checkout: inputs.checkout },
+					inputs.checkout === undefined
+						? undefined
+						: {
+								checkout: inputs.checkout,
+								...(inputs.unmanagedCheckout === undefined ? {} : { unmanagedCheckout: inputs.unmanagedCheckout }),
+							},
 				);
 				// A `full` event reads the git revision a git result was made at, when there is one, before asking what is
 				// owed.

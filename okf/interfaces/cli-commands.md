@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T11:23:23Z
+  at: 2026-12-27T12:41:20Z
 tags:
   - architecture
 verified:
@@ -87,7 +87,7 @@ verified:
     at: 2026-12-27T04:03:24Z
 x-okfit-integrity:
   generated:
-    body: 7c4196ce7a8c3f5e
+    body: 1bf51a6bcb196503
   verified:
     by: human:spencer
     at: 2026-12-27T04:03:24Z
@@ -223,6 +223,7 @@ bundle effected (../effected/okf): read-only, 28 errors, 11 warnings (okfit vali
 
 - These findings do not count toward the exit code, `summary` or `diagnostics`. The bundle's entry in `bundles` has `uncounted: { errors, warnings, info }` instead. With `--target` it also has `migration_findings` when there are any.
 - A bundle that cannot be read, or whose checkout has git settings okfit will not run git under, does not stop the run or change its exit code. Its line says `read-only, not checked: <reason>`, and `reason` holds the same in JSON.
+- okfit reads git in a checkout of `kind = "path"` as in the project's own repository, so ordinary git settings do not get in the way. It is [stricter in a checkout it manages](../decisions/untrusted-checkout-git.md).
 - Asked for with `--bundle` or a target file in it, such a bundle is one error that says why it was not validated, and exit `1`.
 - `stale`, `query` and `graph` pass over an unreadable one with a note on stderr, unless `--bundle` names it. In JSON its `reason` says it could not be read.
 - An id that both this bundle and one of the project's hold means the project's. `--bundle` or a path reaches this one.

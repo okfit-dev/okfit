@@ -1,7 +1,7 @@
 ---
 type: Decision
 title: Git inside a mounted checkout runs untrusted and acts only on a config it can vouch for
-description: "Every git command okfit runs inside an existing checkout uses the kit's untrusted mode, and a checkout whose local git config holds any key outside an allow-list of what git writes for a clone, submodule or sparse checkout is skipped as local-config; the origin must equal the configured URL, nothing recurses into nested submodules and ext:: and fd:: URLs are refused. okfit bundles submit and okfit bundles settle run the same allow-list first, and add signing config from global and system scope only; settle's one force push is a lease over okfit's own branch. Reads are strict unless the code knows the repository is the consumer's own, which is read in the mode's pin form (only includes and core.sshCommand refused); a local address is refused before any clone."
+description: "Every git command okfit runs inside an existing checkout uses the kit's untrusted mode, and a checkout whose local git config holds any key outside an allow-list of what git writes for a clone, submodule or sparse checkout is skipped as local-config; the origin must equal the configured URL, nothing recurses into nested submodules and ext:: and fd:: URLs are refused. okfit bundles submit and okfit bundles settle run the same allow-list first, and add signing config from global and system scope only; settle's one force push is a lease over okfit's own branch. Reads are strict unless the code knows the repository is the consumer's own or a checkout the user keeps themselves (kind path), which are read in the mode's pin form (only includes and core.sshCommand refused); a local address is refused before any clone."
 tags:
   - security
   - architecture
@@ -20,11 +20,11 @@ sources:
     title: repositoryTrustFor, the one place a bundle's placement grants the consumer's trust or seals a checkout.
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T06:57:24Z
+  at: 2026-12-27T12:41:20Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 9d91e244fe191d4c
+    body: 57cf7c1204dc10eb
   verified:
     by: human:spencer
     at: 2026-12-23T03:55:33Z
@@ -64,7 +64,7 @@ one resolver replaced them.
   it. okfit also runs the consumer's own read-only git under it, because a cloned
   repository's config is as untrusted as a mounted one, but in the mode's pin
   form (see below).
-- **Two allow-lists in a checkout, pins alone in the consumer's repository.**
+- **Two allow-lists in a checkout okfit manages, pins alone in a repository the user keeps.**
   Since `@effected/git` round 3 the strict mode holds a repository's local and
   worktree config to the kit's own allow-list and refuses one with any other key
   (`GitCommandError`, `kind: "refused"`, `reason: "repository-config"`, the key
@@ -92,12 +92,24 @@ one resolver replaced them.
   bundle-repository read (`inBundleRepository` in `@okfit/profiles`) runs under
   the strict allow-list by default; it takes the pin form only inside a scope a
   caller granted with `asConsumerRepository`, and a caller grants it only for a
-  bundle the resolver placed in no declared checkout (`repositoryTrustFor`, from
-  the entry or the own-bundle placement). A read reached with no entry, or a
-  grant forgotten, therefore fails closed. A declared checkout's bundle, and
+  bundle in no declared checkout, or in one the user keeps (`repositoryTrustFor`,
+  from the entry or the own-bundle placement; see the next rule). A read reached with no entry, or a
+  grant forgotten, therefore fails closed. A managed checkout's bundle, and
   submit's replay worktree, are sealed strict (`asDeclaredCheckout`), which no
   nested grant relaxes. A refusal reaches the user as okfit's
   `RepositoryConfigRefusedError`, its keys redacted, never as the kit's raw text.
+- **A checkout of `kind = "path"` is read like the consumer's own repository.** okfit never
+  clones, fetches, updates or commits there: it is a working clone the user keeps, often of
+  their own code, and its git config is theirs. Under the strict list almost every such clone
+  was refused for a key such as `commit.template`, so its bundle could not be checked. A
+  checkout with no `kind` is a path one. Every declared checkout that holds the bundle must be
+  of that kind (`BundleEntry.unmanagedCheckout`): one okfit manages around it or inside it
+  keeps the read strict. Three things did not change:
+  - `okfit sync --staged` stays strict in every checkout, because it ends in a `git add`, which
+    runs the filters the repository's config names.
+  - The mount commands' own look at a checkout (`okfit bundles`) stays strict.
+  - The profile code of the repository is still not trusted: that is
+    [another question](profile-code-trust.md).
 - **A local address is refused before anything is written.** A checkout okfit
   would clone, initialise or add from a local path or `file://` URL would name
   it as `remote.origin.url`, which the strict mode refuses, so `bundles mount`
@@ -196,6 +208,9 @@ because the checkout is writable by the user and by other tools after the clone.
 ## Consequences
 
 A hand-tuned checkout is skipped rather than updated; the list grows by review.
+A path checkout rests on the pins alone, as the consumer's own repository does. A repository
+someone else prepared on this machine, declared as a path, is held to that weaker form, so
+declare one you do not trust with `kind = "clone"` or `"submodule"`.
 The mode costs extra spawns per read, which `reuse: "scope"` cut from about
 24 to 10 for an inspect of a clone. It is not a sandbox: a program in the user's
 own git config still runs.

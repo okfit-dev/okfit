@@ -390,7 +390,7 @@ export const initProgram = (input: InitInput, cwd: string) =>
 				yield* reportShadow(shadowed);
 
 				// The git trust the self-validate's reads run under comes from where the boundary step placed the bundle: the
-				// consumer's own repository gets the pin form, a declared checkout stays strict.
+				// consumer's own repository and a checkout of kind `path` get the pin form, one okfit manages stays strict.
 				const result = yield* run({ root: bundleRoot, projectRoot, config: merged, profile: loaded, now }).pipe(
 					repositoryTrustFor(placement),
 					Effect.provide(Layer.mergeAll(Git.layer, GitHistory.layer)),

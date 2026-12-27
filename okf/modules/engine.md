@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T10:46:59Z
+  at: 2026-12-27T12:41:20Z
 x-okfit-integrity:
   generated:
-    body: d63d1495914f01b1
+    body: c44372d3a9d67eea
   verified:
     by: human:spencer
     at: 2026-12-27T04:03:24Z
@@ -477,7 +477,7 @@ tier that is every one of them. On the `edit` tier it is only those that needed
 the load; one with a context carries on.
 
 A checkout whose own git config names a refused key is a finding, not a
-failure: the outcome is `Refused`, and `setRun` appends the finding to the
+failure (one of `kind = "path"` is read as the consumer's own repository, so few keys are): the outcome is `Refused`, and `setRun` appends the finding to the
 entry's issues. A refusal in the consumer's own repository, or for a bundle
 `run` validates by itself, is a failure. A refusal clears the bundle's result, so `bundle`,
 `graph`, `signals` and `result` answer `None`, `bundleDiagnostics` and

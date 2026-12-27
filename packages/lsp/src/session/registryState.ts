@@ -176,6 +176,7 @@ const fingerprint = ({ entry, own }: Seen): string =>
 		entry.repositoryBundle ?? false,
 		entry.absence ?? null,
 		Option.getOrNull(entry.checkout),
+		entry.unmanagedCheckout ?? false,
 		entry.profileName,
 		entry.state,
 		entry.held ?? null,

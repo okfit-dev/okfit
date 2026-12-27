@@ -43,6 +43,8 @@ export interface BundleInputs {
 	 * reads.
 	 */
 	readonly checkout?: Option.Option<string> | undefined;
+	/** That checkout is one okfit does not manage (`BundleEntry.unmanagedCheckout`): its repository is read as the consumer's own. */
+	readonly unmanagedCheckout?: true | undefined;
 	/**
 	 * What the project that mounts the bundle says of the secrets in it (`BundleEntry.secretsPolicy`). Omit for a project's
 	 * own bundle: its own config is then the only one.

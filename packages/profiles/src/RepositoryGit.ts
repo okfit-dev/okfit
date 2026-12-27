@@ -105,7 +105,8 @@ export const inBundleRepository = <A, E, R>(
 
 /**
  * Grants a scope's bundle-repository reads the pin form: call it only where the code knows the git root is the
- * consumer's own repository (a bundle the resolver placed in no declared checkout). Inside {@link asDeclaredCheckout}
+ * consumer's own repository (a bundle the resolver placed in no declared checkout) or one the consumer keeps themselves (a
+ * checkout of `kind = "path"`). Inside {@link asDeclaredCheckout}
  * the grant is ignored. A trust grant: only the engine's `repositoryTrustFor` calls it.
  *
  * @internal
