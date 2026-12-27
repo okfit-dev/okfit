@@ -22,7 +22,9 @@ not a gate), and only a human re-verifies. Do not avoid editing, and do not
 try to repair the drift yourself. `okfit query list --drifted` lists the drifted
 concepts, and the MCP `get_concept` reports each one's `integrity`
 (`current`, `drifted` or `none`) and, when drifted, why. Drift never changes
-the concept's trust tier; it is a signal beside it. The whole `x-okfit-integrity` family is okfit's:
+the concept's trust tier; it is a signal beside it. Code is a second signal: `resource-changed` (`info`) names
+a cited file that changed since a human verified the concept. Read that file against the concept. Correct the
+concept if it is now wrong, and otherwise leave the finding for a human. The whole `x-okfit-integrity` family is okfit's:
 never hand-edit any key of it, because `okfit sync` writes
 `x-okfit-integrity.generated` and `okfit verify` writes `x-okfit-integrity.verified`.
 
@@ -312,7 +314,8 @@ hex characters of a sha256 of the concept's normalized body, written by
 lint survive a squash or rebase merge -- drift means the body changed after
 the stamp, never that a merge minted a new author date. It replaces the
 legacy `generated.body_sha256`, which `okfit sync` migrates away.
-`x-okfit-integrity.verified` (`{ by, at, content }`) is written by `okfit verify`:
+`x-okfit-integrity.verified` (`{ by, at, content, resources }`) is written by `okfit verify`:
+`resources` digests each file the concept cites, and
 `content` digests the body plus the authored frontmatter, so a later edit
 yields `verified-drift`. Never hand-write or hand-edit any `x-okfit-integrity` key:
 a digest that does not match reports as drift, and an edited-but-uncommitted

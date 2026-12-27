@@ -9,14 +9,14 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-25T04:19:03Z
+  at: 2026-12-27T17:55:11Z
 x-okfit-integrity:
   generated:
-    body: cdc4968b1ceb5a9b
+    body: 27adbfeaadf7c526
   verified:
     by: human:spencer
-    at: 2026-12-26T22:57:57Z
-    content: e4623a6320edad35
+    at: 2026-12-27T18:21:11Z
+    content: 293e847d7d13fb1e
 verified:
   - by: human:spencer
     at: 2026-12-05T23:43:49Z
@@ -40,6 +40,8 @@ verified:
     at: 2026-12-24T16:11:06Z
   - by: human:spencer
     at: 2026-12-26T22:57:57Z
+  - by: human:spencer
+    at: 2026-12-27T18:21:11Z
 ---
 
 # CLI
@@ -148,9 +150,9 @@ settle` follows each submitted pull request](../decisions/bundles-settle-flow.md
 
 ## Verify, revoke and drift
 
-`okfit verify <id>` on a drifted concept, for a human audience on an
-interactive terminal, prints the git diff since the bound verification and
-asks to confirm (`commands/verify-confirm.ts`); `--no-diff` skips it, and
+`okfit verify <id>` on a concept that drifted or cites code that changed, for a human audience on an
+interactive terminal, prints the git diffs since the bound verification and
+asks to confirm (`commands/verify-confirm.ts`). The picker's preview pane shows the same diffs (`commands/verify-preview.tsx`), and `render/patch.ts` draws both. `--no-diff` skips the prompt, and
 JSON carries only an optional `prior_integrity`. `okfit verify --revoke
 <id>` removes the current actor's own entries, exits `64` when there is
 nothing to revoke and on a usage conflict (with `--all`, `--type`,

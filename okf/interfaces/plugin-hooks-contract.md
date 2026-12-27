@@ -7,7 +7,7 @@ resource: ../../plugin/pluginfinity.config.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T15:15:42Z
+  at: 2026-12-27T16:58:24Z
 tags:
   - architecture
 verified:
@@ -53,13 +53,17 @@ verified:
     at: 2026-12-27T12:59:52Z
   - by: human:spencer
     at: 2026-12-27T15:41:36Z
+  - by: human:spencer
+    at: 2026-12-27T17:34:59Z
 x-okfit-integrity:
   generated:
-    body: 1f8e972f43f8280e
+    body: 637f10398f1b7362
   verified:
     by: human:spencer
-    at: 2026-12-27T15:41:36Z
-    content: cb0ad9c6c80c6e74
+    at: 2026-12-27T17:34:59Z
+    content: a87968020f97d07b
+    resources:
+      '../../plugin/pluginfinity.config.ts': 8923ddd92038d85a
 ---
 
 # Agent plugin hooks contract
@@ -677,6 +681,8 @@ have nothing to remind about, and an empty list, a `no-contribute` refusal and a
 `conflict`, an `invalid` or a `failed` row, and an error envelope or a document that
 is not the schema, are not reminded about and print one `okfit:` line on stderr. A
 CLI that exits non-zero still has its document read, since `refused` exits `64`.
+
+**Why it is silent when nothing was edited.** With no would-submit row there is no reminder, though a checkout may still have an unfinished move or a pull request that needs a person. This hook blocks the end of a turn, and a turn that edited no knowledge has nothing to finish there. A block on every such stop would hold back work that has nothing to do with the checkout. The state is not hidden: session start and the monitor say it, and [`checkout-unsettled`](cli-commands.md#work-a-checkout-has-left-over) shows it in the editor and in `okfit validate` until settle is done.
 
 **Fingerprint.** sha256 over the sorted `checkout:path` lines of the would-submit
 rows, each followed by the sha256 of that file's content. The checkout's

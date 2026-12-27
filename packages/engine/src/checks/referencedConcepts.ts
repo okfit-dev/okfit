@@ -8,8 +8,7 @@ import type { Documents } from "../engine/documents.js";
 import type { EngineServices } from "../engine/Engine.js";
 import type { BundleInputs } from "../engine/events.js";
 import type { ReferenceContext } from "../validate/references.js";
-import { referenceValuesIn, resolveReferenceOn, resolvedConcept } from "../validate/references.js";
-import { referenceDiskOf } from "./engineChecks.js";
+import { referenceDiskOf, referenceValuesIn, resolveReferenceOn, resolvedConcept } from "../validate/references.js";
 import { sameEntries } from "./engineFacts.js";
 
 /** How each field of a {@link ReferencedConcept} is compared: a field added to it is a type error here until it is. */

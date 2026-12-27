@@ -156,9 +156,9 @@ layer(TrustLayer)("strict by default, pin only for the consumer's own repository
 					boundAt: DateTime.formatIso(at),
 				} as unknown as Parameters<typeof loadPreviews>[0][number];
 				const noEntry = yield* loadPreviews([candidate]);
-				assert.deepStrictEqual(noEntry.get("a"), { _tag: "no-baseline", reason: "not-a-repository" });
+				assert.deepStrictEqual(noEntry.get("a")?.own, { _tag: "no-baseline", reason: "not-a-repository" });
 				const granted = yield* loadPreviews([candidate]).pipe(repositoryTrustFor({ checkout: Option.none() }));
-				assert.strictEqual(granted.get("a")?._tag, "diff");
+				assert.strictEqual(granted.get("a")?.own?._tag, "diff");
 			}),
 	);
 

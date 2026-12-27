@@ -211,11 +211,15 @@ const decodeActor = Schema.decodeSync(Actor);
 // requirement rather than a hidden Node dependency; `OkfitPlatform` supplies `NodeCrypto.layerDigest`
 // at every call site. Core's digest cannot fail with a typed error.
 const encoder = new TextEncoder();
-const digestFull = (text: string): Effect.Effect<string, never, CoreDigest.Digest> =>
-	CoreDigest.Digest.use((d) => d.digestHex(CoreDigest.sha256, encoder.encode(text)));
+const digestHex = (bytes: Uint8Array): Effect.Effect<string, never, CoreDigest.Digest> =>
+	CoreDigest.Digest.use((d) => d.digestHex(CoreDigest.sha256, bytes));
 
-const digest = (text: string): Effect.Effect<Digest, never, CoreDigest.Digest> =>
-	Effect.map(digestFull(text), (hex) => hex.slice(0, 16) as Digest);
+const digestFull = (text: string): Effect.Effect<string, never, CoreDigest.Digest> => digestHex(encoder.encode(text));
+
+const digestBytes = (bytes: Uint8Array): Effect.Effect<Digest, never, CoreDigest.Digest> =>
+	Effect.map(digestHex(bytes), (hex) => hex.slice(0, 16) as Digest);
+
+const digest = (text: string): Effect.Effect<Digest, never, CoreDigest.Digest> => digestBytes(encoder.encode(text));
 
 const bodyDigest = (source: string): Effect.Effect<Digest, never, CoreDigest.Digest> => digest(body(source));
 
@@ -377,6 +381,9 @@ export class Derivation {
 	 * core's platform-agnostic `Digest` service.
 	 */
 	static readonly digest: (text: string) => Effect.Effect<Digest, never, CoreDigest.Digest> = digest;
+
+	/** {@link Derivation.digest} of bytes, as given: for a file that need not be text. */
+	static readonly digestBytes: (bytes: Uint8Array) => Effect.Effect<Digest, never, CoreDigest.Digest> = digestBytes;
 
 	/**
 	 * 16-hex digest of `Derivation.body(source)` (issue #19). Same normalization as `body`, so a

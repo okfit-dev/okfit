@@ -22,6 +22,7 @@ describe("humanVerify", () => {
 			fragment: "verified:\n  - by: human:ada\n    at: 2026-09-16T12:00:00Z\n",
 			status: null,
 			statusFragment: null,
+			notRecorded: [],
 		});
 		assert.deepStrictEqual(lines, ["verified project by human:ada at 2026-09-16T12:00:00Z"]);
 	});
@@ -34,6 +35,7 @@ describe("humanVerify", () => {
 		dryRun: false,
 		fragment: "verified:\n  - by: human:ada\n    at: 2026-09-16T12:00:00Z\n",
 		statusFragment: null,
+		notRecorded: [],
 	} as const;
 
 	it("announces a re-verify of drifted content instead of the append line", () => {
@@ -88,6 +90,7 @@ describe("humanVerify", () => {
 				dryRun: true,
 				status: { from: "draft", to: "stable" },
 				statusFragment: "stable",
+				notRecorded: [],
 			}),
 			[
 				"would verify decisions/x by human:ada at 2026-09-16T12:00:00Z; status draft -> stable (dry run, nothing written)",
@@ -112,6 +115,7 @@ describe("humanVerifyBatch", () => {
 				{
 					id: "decisions/a",
 					fragment: "verified:\n  - by: human:ada\n    at: 2026-09-16T12:00:00Z\n",
+					notRecorded: [],
 				},
 			],
 			skipped: [{ id: "decisions/d", reason: "draft" }],
@@ -125,6 +129,55 @@ describe("humanVerifyBatch", () => {
 			"      at: 2026-09-16T12:00:00Z",
 			"would verify 1, skipped 1 (dry run, nothing written)",
 		]);
+	});
+
+	it("says of each cited file it did not record why, under its concept in a batch and last for one concept", () => {
+		const notRecorded = [
+			{ value: "api:src/auth.ts", reason: "not-present" },
+			{ value: "../src/a\u001b[31m.ts", reason: "over-limit" },
+		] as const;
+		const told = [
+			"not recorded: api:src/auth.ts (not present here)",
+			"not recorded: ../src/a [31m.ts (past the first 64 files the concept cites)",
+		];
+		const by = "human:ada";
+		const at = "2026-09-16T12:00:00Z";
+		const single = {
+			id: "a",
+			by,
+			at,
+			priorAt: [],
+			dryRun: true,
+			fragment: "x: 1\n",
+			status: null,
+			statusFragment: null,
+			notRecorded,
+		};
+		assert.deepStrictEqual(humanVerify(single), [
+			"would verify a by human:ada at 2026-09-16T12:00:00Z (dry run, nothing written)",
+			"would write:",
+			"  x: 1",
+			...told,
+		]);
+		const batch = {
+			by,
+			at,
+			dryRun: false,
+			verified: [
+				{ id: "a", fragment: "", notRecorded },
+				{ id: "b", fragment: "", notRecorded: [] },
+			],
+			skipped: [],
+		};
+		assert.deepStrictEqual(humanVerifyBatch(batch), [
+			"verified a by human:ada at 2026-09-16T12:00:00Z",
+			...told.map((line) => `  ${line}`),
+			"verified b by human:ada at 2026-09-16T12:00:00Z",
+			"verified 2, skipped 0",
+		]);
+		const context = Render.contextOf({ audience: "agent" });
+		assert.strictEqual(Render.plain(humanVerifyDoc(single), context), humanVerify(single).join("\n"));
+		assert.strictEqual(Render.plain(humanVerifyBatchDoc(batch), context), humanVerifyBatch(batch).join("\n"));
 	});
 
 	it("renders an unknown-status skip with the step that works (#507)", () => {
@@ -174,11 +227,17 @@ describe("humanVerifyBatch", () => {
 			by: "human:ada",
 			at: "2026-09-16T12:00:00Z",
 			dryRun: false,
-			verified: [{ id: "decisions/a", fragment: "verified:\n  - by: human:ada\n    at: 2026-09-16T12:00:00Z\n" }],
+			verified: [
+				{
+					id: "decisions/a",
+					fragment: "verified:\n  - by: human:ada\n    at: 2026-09-16T12:00:00Z\n",
+					notRecorded: [],
+				},
+			],
 			skipped: [{ id: "decisions/b", reason: "already-verified" }],
 		});
 		assert.deepStrictEqual(lines, [
-			"skipped decisions/b: already verified by human:ada, and that verification still covers its content; nothing to do; if it is past stale_after, okfit stale --verify rolls that date forward",
+			"skipped decisions/b: already verified by human:ada, and that verification still covers its content; nothing to do; if code it cites changed, read that code and verify it by its id; if it is past stale_after, okfit stale --verify rolls that date forward",
 			"verified decisions/a by human:ada at 2026-09-16T12:00:00Z",
 			"verified 1, skipped 1",
 		]);
@@ -224,7 +283,7 @@ describe("humanVerifyBatch", () => {
 			],
 		});
 		assert.deepStrictEqual(lines, [
-			"skipped decisions/x: changed or was removed since it was shown, so it was not verified; run okfit verify again",
+			"skipped decisions/x: changed or was removed since it was shown, or code it cites did, so it was not verified; run okfit verify again",
 			"skipped decisions/y: its content cannot be hashed, so it was not verified",
 			"verified 0, skipped 2",
 		]);
@@ -302,6 +361,7 @@ const single = {
 	fragment: multiLineFragment,
 	status: { from: "draft", to: "stable" },
 	statusFragment: "stable\n",
+	notRecorded: [],
 } as const;
 
 describe("humanVerifyDoc", () => {
@@ -343,8 +403,8 @@ describe("humanVerifyBatchDoc", () => {
 				at: "2026-09-16T12:00:00Z",
 				dryRun,
 				verified: [
-					{ id: "decisions/a", fragment: multiLineFragment },
-					{ id: "decisions/b", fragment: "verified:\n  - by: human:ada\n" },
+					{ id: "decisions/a", fragment: multiLineFragment, notRecorded: [] },
+					{ id: "decisions/b", fragment: "verified:\n  - by: human:ada\n", notRecorded: [] },
 				],
 				skipped: [
 					{ id: "decisions/c", reason: "draft" },
@@ -364,7 +424,7 @@ describe("verify docs at a finite width", () => {
 				by: "human:ada",
 				at: "2026-09-16T12:00:00Z",
 				dryRun: false,
-				verified: [{ id: "decisions/long-id", fragment: "" }],
+				verified: [{ id: "decisions/long-id", fragment: "", notRecorded: [] }],
 				skipped: [{ id: "decisions/other", reason: "already-verified" }],
 			}),
 			ctx,
@@ -382,6 +442,7 @@ describe("verify docs at a finite width", () => {
 				fragment: "",
 				status: null,
 				statusFragment: null,
+				notRecorded: [],
 			}),
 			ctx,
 		);

@@ -24,7 +24,7 @@ export const UNPLACED = "";
  * Every set-level finding of `resolution`, and the rejections of config files in the window's record, grouped by the
  * absolute file each is published on (`""` for a finding no file can carry, which the caller logs).
  *
- * A resolved set contributes `setLevelFindings` and the issues of every entry (an `invalid` entry's refusal, a present
+ * A resolved set contributes `setLevelFindings`, what its checkouts have left over (`set.unsettled`) and the issues of every entry (an `invalid` entry's refusal, a present
  * one's notes about its config, such as a profile that did not load); a failed one a single
  * `config-invalid` error on its `configPath`, on the range the failure points at when it has one. A finding goes on
  * the file it names when that file (resolved against the set's project root) is under `folder`, otherwise on the
@@ -54,6 +54,10 @@ export const setReportFor = (
 		report.set(target, list);
 	};
 
+	/** Places a finding on a file it does not name: at the file start, since its range is a position in another file's text. */
+	const placeElsewhere = (target: string, { range: _elsewhere, ...finding }: RenderedDiagnostic): void =>
+		place(target, finding);
+
 	const configFiles = new Set<string>();
 	let consumerConfig = UNPLACED;
 	if (resolution._tag === "Failed") {
@@ -73,13 +77,15 @@ export const setReportFor = (
 		for (const entry of set.bundles) if (entry.configPath !== undefined) configFiles.add(entry.configPath);
 		const findings = [
 			...setLevelFindings(set, false),
+			...collect([], set.unsettled?.findings ?? [], []),
 			// Every entry's own findings: an `invalid` entry's refusal, and a present one's notes about its config (a profile that
 			// did not load, a profile whose code did not run, a key in the wrong place), which the CLI reports in its run.
 			...set.bundles.flatMap((entry) => collect([], entry.issues, [], [], entry.name)),
 		];
 		for (const finding of findings) {
 			const named = finding.file === "" ? undefined : path.resolve(set.projectRoot, finding.file);
-			place(named !== undefined && isUnder(folder, named) ? named : consumerConfig, finding);
+			if (named !== undefined && isUnder(folder, named)) place(named, finding);
+			else placeElsewhere(consumerConfig, finding);
 		}
 	}
 
@@ -90,10 +96,7 @@ export const setReportFor = (
 		if (target === rejection.file) {
 			place(target, rejection);
 		} else {
-			// The range is a position in the rejected file's text, not the target's: like any other finding placed on the
-			// consumer's config, it takes the file start.
-			const { range: _elsewhere, ...unranged } = rejection;
-			place(target, unranged);
+			placeElsewhere(target, rejection);
 		}
 	}
 	return report;

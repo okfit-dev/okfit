@@ -44,15 +44,30 @@ sources:
     title: The engine foundation epic.
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T00:22:19Z
+  at: 2026-12-27T16:58:24Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 1a40684281b9fbed
+    body: d81e3afdf1f1e22f
   verified:
     by: human:spencer
-    at: 2026-12-27T04:03:24Z
-    content: 04781a5df1a75e9f
+    at: 2026-12-27T17:34:59Z
+    content: a9cea8313981ae3a
+    resources:
+      '../../packages/core/src/Check.ts': fef9ca1e60074b66
+      '../../packages/core/src/Facts.ts': 8830cc67ed9de0e5
+      '../../packages/core/src/OutsideFacts.ts': 1dbb61a2f65be10f
+      '../../packages/core/src/CoreChecks.ts': 9a21aab0cc1ea504
+      '../../packages/profiles/src/Provenance.ts': e8c066bc47109bb1
+      '../../packages/profiles/src/Trust.ts': fb8ffef0ff20fc8d
+      '../../packages/profiles/src/software-project/publications.ts': 062b2e57e018f84d
+      '../../packages/engine/src/checks/runner.ts': e5a7825cd76565b9
+      '../../packages/engine/src/checks/registry.ts': 098ee777d1b3fed0
+      '../../packages/engine/src/checks/outside.ts': 65dffe25adc19c9d
+      '../../packages/engine/src/checks/engineChecks.ts': 2be79e4e2929b9e9
+      '../../packages/engine/src/checks/status.ts': 45fe3a95efd96812
+      '../../packages/engine/__test__/checks/refresh.test.ts': e9ee523869b8ae9b
+      '../../packages/engine/__test__/checks/runner.test.ts': 6954ef48a20b118f
 verified:
   - by: human:spencer
     at: 2026-12-13T19:27:29Z
@@ -74,6 +89,8 @@ verified:
     at: 2026-12-26T22:57:57Z
   - by: human:spencer
     at: 2026-12-27T04:03:24Z
+  - by: human:spencer
+    at: 2026-12-27T17:34:59Z
 ---
 
 # A check is declared in core as data with an Effect run, and the engine reruns it by what it read
@@ -323,7 +340,7 @@ the walk) and facts over them.
   `--skip-provenance`) in place of the skip flags, and `EngineOptions.disabledChecks`
   (check ids) in place of `untracked`: a disabled check is marked `disabled-by-front-end`, so it is
   not run and reports nothing. The language server disables `untracked`,
-  `config-local-tracked` and `private-concept-named`. The last two stay set-step findings (the
+  `config-local-tracked` and `private-concept-named`. The last two, and `checkout-unsettled`, stay set-step findings (the
   engine runs no set-scope check yet) that read the same set. `run` and
   `runSet` are one batch on a fresh engine. The functions that ran the lints
   as one step are gone: `Validate.lint`, `Validate.all`, `Provenance.lint`,

@@ -1,7 +1,8 @@
 import type { Document } from "@effected/cli-kit";
 import { Doc } from "@effected/cli-kit";
 import { GENERATED_AT_TOLERANCE_TEXT, INTEGRITY_KEY } from "@okfit/core";
-import type { BundleSet, NotCurrentDetail, VerifyBundlePlan, VerifySkip } from "@okfit/engine";
+import type { BundleSet, NotCurrentDetail, NotRecorded, VerifyBundlePlan, VerifySkip } from "@okfit/engine";
+import { notRecordedText } from "@okfit/engine";
 import { bundleHeading } from "../internal/bundle-set.js";
 /** @internal */
 export interface VerifyLines {
@@ -19,6 +20,8 @@ export interface VerifyLines {
 	readonly statusFragment: string | null;
 	/** Why the concept's prior human verification had drifted (this run re-verifies it), else `null`/absent. */
 	readonly priorDrift?: string | null;
+	/** The cited files whose digest was not recorded; one line each, last. */
+	readonly notRecorded: ReadonlyArray<NotRecorded>;
 }
 
 /**
@@ -73,6 +76,7 @@ export const humanVerify = (input: VerifyLines): ReadonlyArray<string> => {
 		...(input.dryRun && input.statusFragment !== null
 			? ["would set status:", ...indentFragment(input.statusFragment)]
 			: []),
+		...input.notRecorded.map(notRecordedText),
 	];
 };
 
@@ -81,7 +85,11 @@ export interface VerifyBatchLines {
 	readonly by: string;
 	readonly at: string;
 	readonly dryRun: boolean;
-	readonly verified: ReadonlyArray<{ readonly id: string; readonly fragment: string }>;
+	readonly verified: ReadonlyArray<{
+		readonly id: string;
+		readonly fragment: string;
+		readonly notRecorded: ReadonlyArray<NotRecorded>;
+	}>;
 	readonly skipped: ReadonlyArray<VerifySkip>;
 }
 
@@ -115,7 +123,7 @@ const skippedReason = (entry: VerifySkip, input: VerifyBatchLines): string =>
 		: entry.reason === "deprecated"
 			? `status deprecated, so a batch leaves it out, and a batch has nothing to verify while it is retired; if it is current again, set its status, or verify it with okfit verify ${entry.id} --stable`
 			: entry.reason === "already-verified"
-				? `already verified by ${input.by}, and that verification still covers its content; nothing to do; if it is past stale_after, okfit stale --verify rolls that date forward`
+				? `already verified by ${input.by}, and that verification still covers its content; nothing to do; if code it cites changed, read that code and verify it by its id; if it is past stale_after, okfit stale --verify rolls that date forward`
 				: entry.reason === "unknown-status" && entry.status !== undefined
 					? `status "${entry.status}" is not draft, stable or deprecated, so it cannot be verified; set its status in the frontmatter, or verify it on its own with okfit verify ${entry.id} --stable or --draft`
 					: entry.reason === "not-current" && entry.notCurrent !== undefined
@@ -127,7 +135,7 @@ const skippedReason = (entry: VerifySkip, input: VerifyBatchLines): string =>
 								: entry.reason === "symlink-escape"
 									? SYMLINK_ESCAPE_SKIP
 									: entry.reason === "changed-since-shown"
-										? "changed or was removed since it was shown, so it was not verified; run okfit verify again"
+										? "changed or was removed since it was shown, or code it cites did, so it was not verified; run okfit verify again"
 										: entry.reason === "content-unhashable"
 											? "its content cannot be hashed, so it was not verified"
 											: entry.reason;
@@ -148,19 +156,25 @@ export const humanRevokeSkipped = (entry: VerifySkip): string =>
 			? `skipped ${entry.id}: ${SYMLINK_ESCAPE_SKIP}`
 			: `skipped ${entry.id}: changed or was removed while okfit was running, so nothing was revoked; run okfit verify --revoke again`;
 
+/** What a batch says under a concept of the cited files it did not record. */
+const batchNotRecorded = (entry: VerifyBatchLines["verified"][number]): ReadonlyArray<string> =>
+	entry.notRecorded.map((one) => `  ${notRecordedText(one)}`);
+
 /**
  * V-11-at-batch-scale (#138): one line per skipped candidate, then one line
- * (or, under `--dry-run`, three) per verified concept, then a trailing tally.
+ * (or, under `--dry-run`, three) per verified concept with one more for each cited
+ * file it did not record, then a trailing tally.
  *
  * @internal
  */
 export const humanVerifyBatch = (input: VerifyBatchLines): ReadonlyArray<string> => [
 	...input.skipped.map((entry) => skippedLine(entry, input)),
-	...input.verified.flatMap((entry) =>
-		input.dryRun
+	...input.verified.flatMap((entry) => [
+		...(input.dryRun
 			? [`would verify ${entry.id} by ${input.by} at ${input.at}`, "would write:", ...indentFragment(entry.fragment)]
-			: [`verified ${entry.id} by ${input.by} at ${input.at}`],
-	),
+			: [`verified ${entry.id} by ${input.by} at ${input.at}`]),
+		...batchNotRecorded(entry),
+	]),
 	input.dryRun
 		? `would verify ${input.verified.length}, skipped ${input.skipped.length} (dry run, nothing written)`
 		: `verified ${input.verified.length}, skipped ${input.skipped.length}`,
@@ -189,6 +203,7 @@ export const humanVerifyDoc = (input: VerifyLines): Document =>
 		),
 		input.dryRun && [fact("would write:"), fragmentBlock(input.fragment)],
 		input.dryRun && input.statusFragment !== null && [fact("would set status:"), fragmentBlock(input.statusFragment)],
+		input.notRecorded.map((one) => fact(notRecordedText(one))),
 	);
 
 /**
@@ -200,15 +215,16 @@ export const humanVerifyDoc = (input: VerifyLines): Document =>
 export const humanVerifyBatchDoc = (input: VerifyBatchLines): Document =>
 	Doc.concat(
 		paragraphs(input.skipped.map((entry) => skippedLine(entry, input))),
-		input.verified.flatMap((entry) =>
-			input.dryRun
+		input.verified.flatMap((entry) => [
+			...(input.dryRun
 				? [
 						fact(`would verify ${entry.id} by ${input.by} at ${input.at}`),
 						fact("would write:"),
 						fragmentBlock(entry.fragment),
 					]
-				: [fact(`verified ${entry.id} by ${input.by} at ${input.at}`)],
-		),
+				: [fact(`verified ${entry.id} by ${input.by} at ${input.at}`)]),
+			...batchNotRecorded(entry).map(fact),
+		]),
 		fact(
 			input.dryRun
 				? `would verify ${input.verified.length}, skipped ${input.skipped.length} (dry run, nothing written)`

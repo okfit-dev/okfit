@@ -161,7 +161,7 @@ describe("ConceptQuery.list with an unknown status", () => {
 			assert.deepStrictEqual(ids(all), ["archived", "draft", "empty", "live", "nulled", "number"]);
 			const pick = Object.fromEntries(
 				all.map((concept) => {
-					const summary = toConceptSummary(concept, unknownSignals.get(concept.id) as ConceptSignal);
+					const summary = toConceptSummary(concept, unknownSignals.get(concept.id) as ConceptSignal, "none");
 					return [concept.id, { status: summary.status, raw_status: summary.raw_status }];
 				}),
 			);

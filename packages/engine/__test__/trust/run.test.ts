@@ -25,7 +25,7 @@ describe("runContextTrust", () => {
 					);
 				});
 			}
-			const summary = yield* runContextTrust({ bundleRoot: root, config: OkfitConfig.DEFAULTS, now });
+			const summary = yield* runContextTrust({ bundleRoot: root, config: OkfitConfig.DEFAULTS, now, entry: undefined });
 			yield* Effect.promise(() => rm(root, { recursive: true, force: true }));
 			assert.strictEqual(summary.concepts, 7);
 			assert.strictEqual(summary.stale, 7);

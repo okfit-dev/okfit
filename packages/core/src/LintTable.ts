@@ -252,6 +252,13 @@ export const LintTable = Schema.Struct({
 			default: "warn",
 		}),
 	),
+	resource_changed: Schema.optionalKey(
+		LintLevel.annotate({
+			title: "resource-changed",
+			description: `A file that a resource or sources[].resource names is no longer what it was when a human last verified the concept: its digest differs from the one under ${INTEGRITY_KEY}.verified.resources. Reported only while that verification still covers the concept's own content, and never for a file okfit could not read. A signal to read the file again, not drift. Default "info".`,
+			default: "info",
+		}),
+	),
 	resource_ignored: Schema.optionalKey(
 		LintLevel.annotate({
 			title: "resource-ignored",
@@ -368,6 +375,14 @@ export const LintTable = Schema.Struct({
 			title: "private-concept-named",
 			description:
 				'A CLAUDE.md, AGENTS.md or README.md of the project, outside every bundle and checkout, names a concept of a bundle the config marks `private = true`. The finding never says which concept. Default "warn".',
+			default: "warn",
+		}),
+	),
+	checkout_unsettled: Schema.optionalKey(
+		LintLevel.annotate({
+			title: "checkout-unsettled",
+			description:
+				'A checkout okfit submits from has work left over: a move of the checkout that did not finish, a pull request that needs a person, or a record of them that cannot be read. It is read from this machine alone. Default "warn".',
 			default: "warn",
 		}),
 	),
@@ -649,6 +664,7 @@ export const PROFILE_MAY_DEFAULT: Readonly<Record<LintKey, boolean>> = Object.fr
 	require_verified_unmet: false,
 	verified_before_change: false,
 	verified_drift: false,
+	resource_changed: false,
 	verified_actor_unknown: false,
 	actor_prefix_unknown: false,
 	actor_email: false,
@@ -690,6 +706,7 @@ export const PROFILE_MAY_DEFAULT: Readonly<Record<LintKey, boolean>> = Object.fr
 	config_misplaced_key: false,
 	config_local_tracked: false,
 	private_concept_named: false,
+	checkout_unsettled: false,
 	bundle_config_invalid: false,
 	profile_unloadable: false,
 	profile_contract_unsupported: false,

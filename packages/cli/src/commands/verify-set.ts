@@ -32,7 +32,7 @@ import { dataRoot } from "../render/human.js";
 import { oneLine } from "../render/text.js";
 import { humanVerifyBatchDoc, refusalLine } from "../render/verify.js";
 import { CLI_VERSION } from "../version.js";
-import type { PickedConcepts, PickerSource } from "./verify-picker.js";
+import type { PickedBundle, PickedConcepts, PickerSource } from "./verify-picker.js";
 import { pickConcepts } from "./verify-picker.js";
 
 /** What a bundle's batch or id-list write gave. */
@@ -41,7 +41,9 @@ interface Written {
 	readonly at: string;
 	readonly dryRun: boolean;
 	readonly bundleRoot: string;
-	readonly verified: ReadonlyArray<{ readonly id: string; readonly fragment: string; readonly conceptPath: string }>;
+	readonly verified: ReadonlyArray<
+		Parameters<typeof humanVerifyBatchDoc>[0]["verified"][number] & { readonly conceptPath: string }
+	>;
 	readonly skipped: Parameters<typeof humanVerifyBatchDoc>[0]["skipped"];
 }
 
@@ -72,7 +74,11 @@ const encodedBatchEnvelope = (
 			okfitVersion: CLI_VERSION,
 			by: result.by,
 			at: result.at,
-			concepts: result.verified.map((verified) => ({ id: verified.id, path: `${root}/${verified.conceptPath}` })),
+			concepts: result.verified.map(({ id, conceptPath, notRecorded }) => ({
+				id,
+				path: `${root}/${conceptPath}`,
+				notRecorded,
+			})),
 			skipped: result.skipped,
 			dryRun: result.dryRun,
 			...(options.bundle === undefined ? {} : { bundle: options.bundle }),
@@ -114,6 +120,7 @@ export const planFor = (options: {
 			bundleRoot: only.root,
 			projectRoot: only.projectRoot,
 			config: only.config,
+			entry: only,
 			now: options.now,
 			at: options.at,
 		};
@@ -164,7 +171,7 @@ export const verifyPicked = (options: {
 						: [],
 				),
 			);
-		const write = (entry: BundleEntry, ids: ReadonlyArray<string>) =>
+		const write = (entry: BundleEntry, { ids, shownCited }: Pick<PickedBundle, "ids" | "shownCited">) =>
 			runVerifyIds({
 				entry,
 				bundleRoot: entry.root,
@@ -176,21 +183,22 @@ export const verifyPicked = (options: {
 				ids,
 				promote: picked.promote,
 				shown: shownIn(entry.name),
+				...(shownCited === undefined ? {} : { shownCited }),
 				...(options.refreshStaleAfter ? { refreshStaleAfter: true } : {}),
 			});
 		const [only] = picked.bundles;
 		if (options.plan.bundles.length === 1 && only !== undefined) {
 			// The one-bundle run it always was: a failed write is the program's failure, with its own exit code.
-			yield* printWritten(yield* write(only.entry, only.ids));
+			yield* printWritten(yield* write(only.entry, only));
 			return;
 		}
 		// Each picked bundle carries its own ids, so a write can never run with another bundle's (or no) ids.
 		yield* perBundle({
 			set: options.set,
-			entries: picked.bundles.map((bundle) => ({ ...bundle.entry, ids: bundle.ids })),
+			entries: picked.bundles.map((bundle) => ({ ...bundle.entry, picked: bundle })),
 			// A plan over several names its bundle even when one was picked.
 			grouped: options.plan.bundles.length > 1,
-			run: (job) => write(job, job.ids),
+			run: (job) => write(job, job.picked),
 			print: (_job, result) => printWritten(result),
 			onFailure: (_job, error, heading) =>
 				Effect.andThen(heading === undefined ? Effect.void : Console.error(heading), reportFailure(error)),

@@ -1,9 +1,14 @@
 import { DriftReason } from "@okfit/profiles";
 import { Schema } from "effect";
+import { CitedReason } from "../cited/files.js";
+import type { NotRecorded } from "../cited/record.js";
 import type { VerifyBatchSkipReason } from "../verify/select.js";
 import { ENGINE_VERSION } from "../version.js";
 import type { Distribution } from "./distribution.js";
 import { DistributionField } from "./distribution.js";
+
+/** The cited files whose digest a verification did not record, each value as written with the reason; empty when none. */
+const NotRecordedField = Schema.Array(Schema.Struct({ value: Schema.String, reason: CitedReason }));
 
 /**
  * V-11's success envelope, schema 1, snake_case — the same convention as
@@ -28,6 +33,7 @@ export const VerifyEnvelope = Schema.Struct({
 	),
 	/** Why the prior human verification no longer bound the concept; absent when it did not drift. */
 	prior_integrity: Schema.optionalKey(DriftReason),
+	not_recorded: NotRecordedField,
 	dry_run: Schema.Boolean,
 	exit_code: Schema.Literal(0),
 });
@@ -52,6 +58,7 @@ export const verifyEnvelope = (input: {
 	readonly status: { readonly from: string | null; readonly to: "stable" | "draft" } | null;
 	/** The drift reason the prior verification had, when it had drifted. */
 	readonly priorIntegrity?: DriftReason | null;
+	readonly notRecorded: ReadonlyArray<NotRecorded>;
 	readonly distribution?: Distribution;
 }): VerifyEnvelope => ({
 	schema: 1,
@@ -65,6 +72,7 @@ export const verifyEnvelope = (input: {
 	...(input.priorIntegrity === undefined || input.priorIntegrity === null
 		? {}
 		: { prior_integrity: input.priorIntegrity }),
+	not_recorded: input.notRecorded,
 	dry_run: input.dryRun,
 	exit_code: 0,
 });
@@ -91,7 +99,7 @@ export const VerifyBatchEnvelope = Schema.Struct({
 	bundle: Schema.optionalKey(Schema.String),
 	verified_by: Schema.optionalKey(Schema.String),
 	verified_at: Schema.optionalKey(Schema.String),
-	concepts: Schema.Array(Schema.Struct({ id: Schema.String, path: Schema.String })),
+	concepts: Schema.Array(Schema.Struct({ id: Schema.String, path: Schema.String, not_recorded: NotRecordedField })),
 	skipped: Schema.Array(
 		Schema.Struct({
 			id: Schema.String,
@@ -150,7 +158,11 @@ export const verifyBatchEnvelope = (input: {
 	readonly okfitVersion: string;
 	readonly by: string;
 	readonly at: string;
-	readonly concepts: ReadonlyArray<{ readonly id: string; readonly path: string }>;
+	readonly concepts: ReadonlyArray<{
+		readonly id: string;
+		readonly path: string;
+		readonly notRecorded: ReadonlyArray<NotRecorded>;
+	}>;
 	readonly skipped: ReadonlyArray<{ readonly id: string; readonly reason: VerifyBatchSkipReason }>;
 	readonly dryRun: boolean;
 	readonly distribution?: Distribution;
@@ -167,7 +179,10 @@ export const verifyBatchEnvelope = (input: {
 	distribution: input.distribution ?? null,
 	...(input.bundle === undefined ? {} : { bundle: input.bundle }),
 	...(input.refused === undefined ? { verified_by: input.by, verified_at: input.at } : {}),
-	concepts: input.refused === undefined ? input.concepts : [],
+	concepts:
+		input.refused === undefined
+			? input.concepts.map(({ id, path, notRecorded }) => ({ id, path, not_recorded: notRecorded }))
+			: [],
 	skipped: input.refused === undefined ? input.skipped.map(({ id, reason }) => ({ id, reason })) : [],
 	...(input.refused === undefined ? {} : { refused: { reason: input.refused.reason, message: input.refused.message } }),
 	dry_run: input.dryRun,

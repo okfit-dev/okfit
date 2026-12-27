@@ -223,8 +223,50 @@ export const formatDigest = (digest: string): string => (NUMERIC_DIGEST.test(dig
 /** The slots {@link renderIntegrity} writes; an absent slot is omitted. @internal */
 export interface IntegrityFields {
 	readonly generated?: { readonly body: string };
-	readonly verified?: { readonly by: string; readonly at: string; readonly content: string };
+	readonly verified?: VerifiedBinding;
 }
+
+/**
+ * The `verified` slot as okfit writes it: who, when, the content digest, and the digest of each cited file by the value that
+ * cites it. An empty map is left out, so a verification that recorded no file looks as one always did.
+ *
+ * @internal
+ */
+export interface VerifiedBinding {
+	readonly by: string;
+	readonly at: string;
+	readonly content: string;
+	readonly resources?: ReadonlyMap<string, string> | undefined;
+}
+
+/** A character a single-quoted YAML scalar cannot hold on one line, or that a reader may drop or refuse. */
+const NEEDS_ESCAPE = /[\p{Cc}\p{Zl}\p{Zp}\uFEFF]/u;
+
+/**
+ * A cited value as a mapping key: always quoted, so no value (`[x].ts`, `*`, `a: b`, `1e5`) reads as anything but itself.
+ * Single quotes, or JSON's double-quoted form with escapes for a value with a control character or a line break.
+ */
+const formatKey = (value: string): string =>
+	NEEDS_ESCAPE.test(value)
+		? JSON.stringify(value).replace(
+				/[\p{Cc}\p{Zl}\p{Zp}\uFEFF]/gu,
+				(character) => `\\u${(character.codePointAt(0) as number).toString(16).padStart(4, "0")}`,
+			)
+		: `'${value.replaceAll("'", "''")}'`;
+
+/** The lines of the `verified` slot under `indent`, without terminators. */
+const verifiedLines = ({ by, at, content, resources }: VerifiedBinding, indent: string): ReadonlyArray<string> => [
+	`${indent}verified:`,
+	`${indent}  by: ${by}`,
+	`${indent}  at: ${at}`,
+	`${indent}  content: ${formatDigest(content)}`,
+	...(resources === undefined || resources.size === 0
+		? []
+		: [
+				`${indent}  resources:`,
+				...[...resources].map(([value, digest]) => `${indent}    ${formatKey(value)}: ${formatDigest(digest)}`),
+			]),
+];
 
 /**
  * The canonical block YAML for `fields`, fixed key order, terminator after
@@ -235,14 +277,7 @@ export interface IntegrityFields {
 export const renderIntegrity = (fields: IntegrityFields, newline: "\n" | "\r\n"): string => {
 	const lines: Array<string> = [];
 	if (fields.generated !== undefined) lines.push("  generated:", `    body: ${formatDigest(fields.generated.body)}`);
-	if (fields.verified !== undefined) {
-		lines.push(
-			"  verified:",
-			`    by: ${fields.verified.by}`,
-			`    at: ${fields.verified.at}`,
-			`    content: ${formatDigest(fields.verified.content)}`,
-		);
-	}
+	if (fields.verified !== undefined) lines.push(...verifiedLines(fields.verified, "  "));
 	return lines.length === 0 ? "" : [`${INTEGRITY_KEY}:`, ...lines].map((line) => `${line}${newline}`).join("");
 };
 
@@ -340,7 +375,8 @@ export const spliceIntegrityGenerated = (
  * byte of the block (the `generated` slot, unknown keys, comments, quoting) as it
  * was; the mirror of {@link spliceIntegrityGenerated}. Inserts the whole block
  * when absent or null; otherwise rewrites only the `verified` slot's lines, or
- * appends that slot when missing. `text` is the same BOM-stripped source the
+ * appends that slot when missing. A map of cited files of an earlier verification goes with the slot: only what `binding`
+ * holds is written. `text` is the same BOM-stripped source the
  * target was located in.
  *
  * @internal
@@ -348,7 +384,7 @@ export const spliceIntegrityGenerated = (
 export const spliceIntegrityVerified = (
 	target: Exclude<IntegrityLocated, { readonly _tag: "unsupported" }>,
 	text: string,
-	binding: { readonly by: string; readonly at: string; readonly content: string },
+	binding: VerifiedBinding,
 	newline: "\n" | "\r\n",
 ): MarkdownEdit =>
 	spliceSlot(
@@ -356,7 +392,9 @@ export const spliceIntegrityVerified = (
 		text,
 		"verified",
 		(indent, nl) =>
-			`${indent}verified:${nl}${indent}  by: ${binding.by}${nl}${indent}  at: ${binding.at}${nl}${indent}  content: ${formatDigest(binding.content)}${nl}`,
+			verifiedLines(binding, indent)
+				.map((line) => `${line}${nl}`)
+				.join(""),
 		{ verified: binding },
 		newline,
 	);

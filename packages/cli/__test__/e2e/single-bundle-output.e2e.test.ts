@@ -8,7 +8,8 @@
 // `bundle` on a diagnostic, node or edge), which `withoutSetKeys` strips before comparing. `context` also gained the
 // check status after the snapshot was taken (`checks` and `config_states` in its JSON, a `checks: <n> implemented` line
 // in its text), and then what the profile says of itself (see `withoutCheckStatus`); that function strips those, and
-// `context.e2e.test.ts` pins them.
+// `context.e2e.test.ts` pins them. `query` gained what a concept's cited files say (see `withoutCited`), which
+// `cited-code.e2e.test.ts` pins.
 //
 // The snapshot is `single-bundle-output.snapshot.json` beside this file. `OKFIT_WRITE_SNAPSHOT=1` rewrites it
 // from the current output; never do that to make a failing run pass.
@@ -125,6 +126,24 @@ const withoutCheckStatus = (isJson: boolean, stdout: string): unknown => {
 	);
 };
 
+/**
+ * `query`'s additions since the snapshot, taken out of a parsed envelope wherever they sit: a concept's `cited` and `cited_changed`.
+ * Only the values of a concept that cites no file under a verification are taken out; any other still fails.
+ */
+const withoutCited = (value: unknown): unknown => {
+	if (Array.isArray(value)) return value.map(withoutCited);
+	if (typeof value !== "object" || value === null) return value;
+	return Object.fromEntries(
+		Object.entries(value)
+			.filter(
+				([key, inner]) =>
+					!(key === "cited" && inner === "none") &&
+					!(key === "cited_changed" && Array.isArray(inner) && inner.length === 0),
+			)
+			.map(([key, inner]) => [key, withoutCited(inner)]),
+	);
+};
+
 /** Pins the parts of an output that vary by machine or build: the sandbox path and the two version strings. */
 const normalise = (text: string, cwd: string): string =>
 	text
@@ -178,7 +197,9 @@ describe("single-bundle output is unchanged by the bundle set", () => {
 				const isContext = testCase.args[0] === "context";
 				if (isJson) {
 					assert.deepStrictEqual(
-						withoutSetKeys(isContext ? withoutCheckStatus(true, actual.stdout) : JSON.parse(actual.stdout)),
+						withoutSetKeys(
+							isContext ? withoutCheckStatus(true, actual.stdout) : withoutCited(JSON.parse(actual.stdout)),
+						),
 						withoutSetKeys(JSON.parse(expected.stdout)),
 						"stdout (json, set keys stripped)",
 					);

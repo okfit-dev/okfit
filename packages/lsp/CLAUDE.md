@@ -615,8 +615,8 @@ implementations. `INITIALIZE_RESULT.capabilities.experimental` advertises
   mounted one, state) differ from the folder's last. Compared and stored in one
   `Ref.modify`, so once per change; never for a first resolution. The watched-files
   handler re-resolves the folders `registry.moved(paths)` names (a checkout or
-  bundle that came or went), and `registry.mountPaths` are the directories the
-  client is asked to watch, there or not, with those above them inside the project
+  bundle that came or went, or an in-flight record in `set.unsettled.records` that changed), and
+  `registry.mountPaths` are those records and the directories the client is asked to watch, there or not, with those above them inside the project
   (`__test__/features/setChanged.test.ts`): at most `MAX_WATCHED_MOUNTS`, what a
   project's config names first, then the checkouts' own in turns.
 
@@ -715,6 +715,10 @@ The action set, in order, after any migration quick fix:
   check): a preferred `Re-verify as <actor>` quickfix, the same edit as Mark
   verified. When it is offered the identical `Mark verified by <actor>` action
   is skipped; with the lint off (no diagnostic) only `Mark verified` appears.
+  A `resource-changed` diagnostic offers the same.
+- **A verify action on a concept that cites something carries a command, not an edit.** Its digests of the cited files are
+  read when it is chosen (`features/commands.ts`), because a client asks for code actions at each cursor move. What
+  was not recorded is one `window/showMessage`. A concept that cites nothing keeps its embedded edit.
 - **Status actions** (kind `okfit.status`): `Set status: <status>` for each
   status the raw frontmatter `status` is not already -- all three when there
   is no explicit status, so an implicit `stable` can be made explicit -- in

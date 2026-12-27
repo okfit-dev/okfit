@@ -129,7 +129,7 @@ describe("renderFailure", () => {
 				new VerifyConceptNotFoundError({ id: "decisions/x", root: "/abs/okf", reason: "changed-since-shown" }),
 			),
 			[
-				'error: "decisions/x" changed or was removed since it was shown, so nothing was written; run okfit verify again',
+				'error: "decisions/x" changed or was removed since it was shown, or code it cites did, so nothing was written; run okfit verify again',
 			],
 		);
 	});

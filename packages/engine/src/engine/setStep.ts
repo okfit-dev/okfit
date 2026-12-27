@@ -11,6 +11,7 @@ import type { BundleEntry, BundleSet } from "../config/set.js";
 import { belongsToCodeRepository } from "../config/set.js";
 import type { SecretsStatus } from "../secrets/scanner.js";
 import type { RevalidateError } from "../session/tier.js";
+import { CHECKOUT_UNSETTLED, unsettledOf } from "../settle/unsettled.js";
 import { narrowedTo, neededBundles } from "../validate/neededBundles.js";
 import { PRIVATE_NAMED, privateNameFindings } from "../validate/privateNames.js";
 import type { LoadedSet, ReferenceContext } from "../validate/references.js";
@@ -226,18 +227,20 @@ export const makeSetSteps = (env: SetStepEnv): SetSteps => {
 	const attempts = new Set<string>();
 	const lastContexts = new Map<string, ReferenceContext>();
 
-	/** Publishes the folder's own findings: `set.issues`, and on the `full` tier those that ask git ({@link gitFindingsOf}). */
+	/**
+	 * Publishes the folder's own findings: `set.issues`, what its checkouts have left over, and on the `full` tier those
+	 * that ask git ({@link gitFindingsOf}). A folder the engine resolved holds its `unsettled`; a set the caller gave is read here.
+	 */
 	const publishFindings = (folder: string, bundleSet: BundleSet, event: EngineEvent) =>
 		Effect.gen(function* () {
-			const found =
-				event.tier === "full"
-					? yield* gitFindingsOf(bundleSet, env.options.disabledChecks).pipe(
-							Effect.provideService(FileSystem.FileSystem, env.fileSystem),
-							Effect.provideContext(env.context),
-						)
-					: [];
-			facts.commit([FactGraph.set(findingsSource(folder), [...bundleSet.issues, ...found])]);
-		});
+			const { disabledChecks } = env.options;
+			const { findings: left } =
+				disabledChecks?.has(CHECKOUT_UNSETTLED) === true
+					? { findings: NO_FINDINGS }
+					: (bundleSet.unsettled ?? (yield* unsettledOf(bundleSet)));
+			const asked = event.tier === "full" ? yield* gitFindingsOf(bundleSet, disabledChecks) : NO_FINDINGS;
+			facts.commit([FactGraph.set(findingsSource(folder), [...bundleSet.issues, ...left, ...asked])]);
+		}).pipe(Effect.provideService(FileSystem.FileSystem, env.fileSystem), Effect.provideContext(env.context));
 
 	const rootPrep = (owner: FolderOwner, parts: Partial<Omit<RootPrep, "owner">>): RootPrep => ({
 		owner,

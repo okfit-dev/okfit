@@ -130,6 +130,21 @@ export const policyOf = (
 };
 
 /**
+ * The local branch a writable checkout sits on after a submit: `origin/<followed>` plus one local commit per
+ * in-flight pull request.
+ *
+ * @internal
+ */
+export const LOCAL_BRANCH = "okf/local";
+
+/**
+ * Policy refusals that only say "not a candidate": skipped, not refused, when no checkout is named.
+ *
+ * @internal
+ */
+export const NOT_CANDIDATE: ReadonlySet<string> = new Set<string>(["invalid", "not-present", "unmanaged", "read-only"]);
+
+/**
  * A topic: lowercase words joined by single hyphens, at most 60 characters.
  *
  * @public

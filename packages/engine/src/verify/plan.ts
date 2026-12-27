@@ -153,6 +153,7 @@ const rowsOf = (options: PlanVerifySetOptions, entry: BundleEntry, now: DateTime
 		bundleRoot: entry.root,
 		projectRoot: entry.projectRoot,
 		config: entry.config,
+		entry,
 		now,
 		...(options.at === undefined ? {} : { at: options.at }),
 	};

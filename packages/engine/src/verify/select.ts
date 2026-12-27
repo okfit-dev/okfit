@@ -2,6 +2,8 @@ import type { LoadedBundle, LoadedConcept, OkfitConfig, StaleConcept } from "@ok
 import { Derive, Timestamp, generatedAtIsFuture, verificationBlockingRestamp } from "@okfit/core";
 import type { ConceptSignal, IntegrityState } from "@okfit/profiles";
 import { DateTime, Effect, Option, Schema } from "effect";
+import type { CitedSignal, CitedState } from "../cited/signal.js";
+import { citedFor } from "../cited/signal.js";
 import { VerifySelectionError } from "../errors.js";
 
 /**
@@ -17,7 +19,7 @@ import { VerifySelectionError } from "../errors.js";
  * passed over and the file it points to is verified under its own id (#534). `"symlink-escape"` is the same for a link
  * that leaves the bundle (or cannot be resolved): it has no file inside the bundle to verify instead.
  * `"changed-since-shown"` and `"content-unhashable"` are given only for a concept the person was shown (`shown` of
- * `runVerifyIds`, #605): the first when its text differs from what was shown, or it is gone; the second when its
+ * `runVerifyIds`, #605): the first when its text, or a file it cites, differs from what was shown, or it is gone; the second when its
  * content cannot be hashed, so there is nothing to bind a verification to.
  *
  * @public
@@ -212,6 +214,8 @@ export interface PickerCandidate {
 	readonly otherAttestations: number;
 	/** Whether the concept's human verification still binds its content (`none` when nobody human verified it). */
 	readonly integrity: IntegrityState;
+	/** What the files the concept cites say of its verification; `changed` is why a row that is not drifted is offered. */
+	readonly cited: CitedState;
 	/** Whether the concept is past its `stale_after` (or otherwise stale) at the time the rows were selected. */
 	readonly stale: boolean;
 	/** The concept file's bundle-relative path (`concept.path`); the loaders in `run.ts` make it absolute. */
@@ -234,8 +238,8 @@ const boundAtOf = (concept: LoadedConcept): string | null => {
  * Every concept whose type sets `require_verified` that `actor` has not
  * attested, plus every drifted concept of any type (a human verified it once
  * and its content has changed since, so the `verified-drift` lint sends the
- * reader here): drafts included, deprecated concepts and the actor's own
- * still-bound attestations excluded, unknown-status concepts too (a drifted one is offered again). Sorted
+ * reader here) and every one that cites a file that changed since it was verified: drafts included, deprecated concepts and the actor's own
+ * still-bound attestations over unchanged code excluded, unknown-status concepts too (a drifted one is offered again). Sorted
  * by type, then id; grouping is the caller's.
  *
  * @public
@@ -245,6 +249,7 @@ export const selectPickerCandidates = (
 	config: OkfitConfig,
 	actor: string,
 	signals: ReadonlyMap<string, ConceptSignal>,
+	cited: ReadonlyMap<string, CitedSignal>,
 ): ReadonlyArray<PickerCandidate> => {
 	const types = requireVerifiedTypes(config);
 	const rows: Array<PickerCandidate> = [];
@@ -252,9 +257,10 @@ export const selectPickerCandidates = (
 		const { type, title, description } = concept.frontmatter;
 		const status = Derive.status(concept.frontmatter);
 		const drifted = signals.get(id)?.integrity === "drifted";
-		if ((!types.has(type) && !drifted) || status === "deprecated" || status === "unknown") continue;
+		const changed = citedFor(cited, id).state === "changed";
+		if ((!types.has(type) && !drifted && !changed) || status === "deprecated" || status === "unknown") continue;
 		const verified = concept.frontmatter.verified ?? [];
-		if (attestedBy(concept, actor, signals)) continue;
+		if (attestedBy(concept, actor, signals) && !changed) continue;
 		rows.push({
 			id,
 			type,
@@ -263,6 +269,7 @@ export const selectPickerCandidates = (
 			description: description ?? null,
 			otherAttestations: verified.filter((entry) => entry.by !== actor).length,
 			integrity: signals.get(id)?.integrity ?? "none",
+			cited: citedFor(cited, id).state,
 			stale: signals.get(id)?.stale ?? false,
 			path: concept.path,
 			boundAt: boundAtOf(concept),
@@ -286,6 +293,7 @@ export const selectStaleCandidates = (
 	items: ReadonlyArray<StaleConcept>,
 	actor: string,
 	signals: ReadonlyMap<string, ConceptSignal>,
+	cited: ReadonlyMap<string, CitedSignal>,
 ): ReadonlyArray<PickerCandidate> => {
 	const rows: Array<PickerCandidate> = [];
 	for (const item of items) {
@@ -302,6 +310,7 @@ export const selectStaleCandidates = (
 			description: description ?? null,
 			otherAttestations: (concept.frontmatter.verified ?? []).filter((entry) => entry.by !== actor).length,
 			integrity: signals.get(item.id)?.integrity ?? "none",
+			cited: citedFor(cited, item.id).state,
 			stale: signals.get(item.id)?.stale ?? false,
 			path: concept.path,
 			boundAt: boundAtOf(concept),

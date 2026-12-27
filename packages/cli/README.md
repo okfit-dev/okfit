@@ -13,7 +13,7 @@ okfit lint [targets...] [--root <dir>] [--config <file>] [--format human|json] [
 okfit init [--root <dir>] [--profile <name>] [--bundle <dir>] [--config-location <name>] [--knowledge-repo | --add-bundle <name>] [--config <file>] [--help]
 okfit context [--root <dir>] [--trust] [--index-text] [--config <file>] [--format human|json] [--help]
 okfit verify [<target>...] [--root <dir>] [--all] [--type <Type>]... [--stable|--draft] [--revoke] [--no-diff] [--config <file>] [--at <iso>] [--dry-run] [--format human|json] [--help]
-okfit query list [--root <dir>] [--type <Type>]... [--tag <tag>]... [--status draft|stable|deprecated]... [--verified|--unverified] [--drifted] [--stale] [--config <file>] [--format human|json]
+okfit query list [--root <dir>] [--type <Type>]... [--tag <tag>]... [--status draft|stable|deprecated]... [--verified|--unverified] [--drifted] [--code-changed] [--stale] [--config <file>] [--format human|json]
 okfit query get <targets...> [--root <dir>] [--config <file>] [--format human|json]
 okfit query neighbors <id> [--root <dir>] [--config <file>] [--format human|json]
 okfit sync [--root <dir>] [--config <file>] [--only generated|index|log]... [--since <YYYY-MM-DD>] [--staged] [--publication <id>] [--dry-run] [--yes] [--format human|json] [--help]
@@ -306,7 +306,7 @@ how many concepts are drifted (edited since a human verified them), stale
 (past `stale_after`) or without a current verification (tier `unverified`), plus the first five drifted and
 stale ids, sorted. In human output it is a `trust:` line; in JSON it is the
 `trust` object (`concepts`, `drifted`, `stale`, `unverified`, `drifted_ids`,
-`stale_ids`). Without the flag `context` never loads the bundle and `trust`
+`stale_ids`, `code_changed`, `code_not_recorded`). Without the flag `context` never loads the bundle and `trust`
 is `null`. The Claude Code session-start hook passes `--trust`.
 
 `okfit context --index-text` also reads the root `index.md`, confined to the
@@ -338,7 +338,9 @@ concept changes after it: under OKF 0.3 §5.3 only a `verified` entry whose
 `at` is equal to or later than `generated.at` is current, and the
 `verified-before-change` lint (default `warn`) reports a concept whose trust
 tier dropped for that reason. The two lints do not overlap: `verified-drift`
-does not repeat a before-change verification. `<id>` is a concept id with or
+does not repeat a before-change verification. The binding also holds a digest of each file
+the concept cites, so the `resource-changed` lint (default `info`) can say when that code
+changed. A file that could not be recorded is a `not recorded: <value> (<reason>)` line. `<id>` is a concept id with or
 without a leading slash or trailing `.md`. The actor is always your own git
 identity, resolved from `git config okfit.actor` first, then `[actors].humans`,
 `user.email` and `user.name`; there is no `--by`. When `[actors].humans` is non-empty it is
@@ -364,7 +366,7 @@ The write goes through a temp file and an atomic rename, and the target's
 mode is preserved on the replacement. A concept without write permission is
 refused and left untouched, exiting `3`.
 
-A batch (`--all`, `--type`) skips a `draft` concept (`skipped <id>: status draft, so a batch leaves it out; verify it on its own with okfit verify <id> --stable to settle it, or --draft to keep it a draft`), a `deprecated` one (`status deprecated, so a batch leaves it out, ...; if it is current again, set its status, or verify it with okfit verify <id> --stable`) and one whose current verification by you already covers its content (`already verified by <actor>, and that verification still covers its content; nothing to do; if it is past stale_after, okfit stale --verify rolls that date forward`); a list of ids attests drafts and deprecated concepts instead of skipping them. The suggested `--stable` or `--draft` command works unless the concept is also not current, in which case that command's refusal says what to do.
+A batch (`--all`, `--type`) skips a `draft` concept (`skipped <id>: status draft, so a batch leaves it out; verify it on its own with okfit verify <id> --stable to settle it, or --draft to keep it a draft`), a `deprecated` one (`status deprecated, so a batch leaves it out, ...; if it is current again, set its status, or verify it with okfit verify <id> --stable`) and one whose current verification by you already covers its content (`already verified by <actor>, and that verification still covers its content; nothing to do; if code it cites changed, read that code and verify it by its id; if it is past stale_after, okfit stale --verify rolls that date forward`); a list of ids attests drafts and deprecated concepts instead of skipping them. The suggested `--stable` or `--draft` command works unless the concept is also not current, in which case that command's refusal says what to do.
 
 A concept whose `status` is outside `draft`, `stable` and `deprecated` cannot be attested as it stands. `okfit verify <id>` with one id refuses it (exit `64`) unless `--stable` or `--draft` is given, which sets the status and verifies in the same write. A list of several ids, and an `--all`/`--type` batch, skip it, before the not-current check, with `skipped <id>: status "<raw>" is not draft, stable or deprecated, so it cannot be verified; set its status in the frontmatter, or verify it on its own with okfit verify <id> --stable or --draft`, and verify the rest; a skipped concept is never written, and a list where every id is skipped writes nothing and exits `0`. The suggested `--stable` command works unless the concept is also not current, in which case that command says what to do.
 
@@ -384,8 +386,8 @@ with the exact fragment.
 
 Verifying a concept that has drifted since its last verification first
 prints the git diff since that verification, then asks to confirm; answering
-no writes nothing. If the concept changed or was removed while the question was
-on screen, nothing is written and the exit code is `64`; run it again. `--no-diff` skips the diff. Without a terminal the confirm
+no writes nothing. The same happens when code the concept cites has changed: the diff of each changed file is printed, up to 200 lines each. If the concept or that code changed or was removed while the question was
+on screen, nothing is written and the exit code is `64`; run it again. `--no-diff` skips the diffs and the question. Without a terminal the confirm
 cannot be asked, so the verification proceeds as it always did.
 
 `okfit verify --revoke <id>` removes the current actor's own `verified`
@@ -433,9 +435,9 @@ layer (the same one the MCP `list_concepts`, `get_concept` and
   `--tag <tag>` (repeatable, each must be declared by a bundle of the run),
   `--status draft|stable|deprecated` (repeatable), `--verified` (a human's
   verification is current), `--unverified` (no current verification, tier `unverified`), `--drifted`
-  (edited since a human verified it) and `--stale` (`stale_after` passed).
+  (edited since a human verified it), `--code-changed` (a file it cites changed since then) and `--stale` (`stale_after` passed).
   Each line reads `id  status  trust  type  title`, where `trust` is
-  `drifted` or the concept's trust tier, followed by `,stale` when stale or
+  `drifted` or the concept's trust tier, followed by `,code-changed` when a cited file changed, then `,stale` when stale or
   `,malformed-stale_after` when `stale_after` cannot be read.
 - `okfit query get <id> [--root <dir>]` prints one concept: the summary fields, plus
   `tier:`, `integrity:` (`current`, `none`, or `drifted (<reason>[; edited by

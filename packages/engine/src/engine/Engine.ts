@@ -1,8 +1,8 @@
 import type { Change, Recomputed, SnapshotNode, Source } from "@effected/facts";
 import { FactGraph } from "@effected/facts";
 import type { Git } from "@effected/git";
-import type { AnyCheck, BundleLoadError, Diagnostic, LinkGraph, LoadedBundle } from "@okfit/core";
-import { Bundle, Graph, OkfitConfig, Profile } from "@okfit/core";
+import type { AnyCheck, BundleLoadError, ConceptId, Diagnostic, LinkGraph, LoadedBundle } from "@okfit/core";
+import { Bundle, Graph, OkfVersion, OkfitConfig, Profile } from "@okfit/core";
 import type { ConceptSignal, GitHistory } from "@okfit/profiles";
 import type { Duration, Graph as EffectGraph, PlatformError, Scope } from "effect";
 import {
@@ -24,6 +24,9 @@ import type { RunnerStats } from "../checks/runner.js";
 import { makeRunner } from "../checks/runner.js";
 import type { CheckStatusEntry } from "../checks/status.js";
 import { describeChecksOver } from "../checks/status.js";
+import type { CitedSite } from "../cited/files.js";
+import type { CitedSignal } from "../cited/signal.js";
+import { citedOver } from "../cited/signal.js";
 import { repositoryTrustFor } from "../config/repositoryTrust.js";
 import type { ConfigServices } from "../config/services.js";
 import type { BundleEntry } from "../config/set.js";
@@ -78,7 +81,8 @@ export interface EngineOptions {
 	 * The ids of the checks a front end switches off: a disabled check is not run and reports nothing, and its codes are
 	 * not reported by anything else. `config-local-tracked`, the set step's finding that the local config file is tracked
 	 * by git, and `private-concept-named`, its finding that a public file names a private bundle's concept, are read from
-	 * the same set. The language server passes `untracked` and those two, leaving all three to a save-time
+	 * the same set, as is `checkout-unsettled`, its finding that a checkout has work left over. The language server passes
+	 * `untracked`, `config-local-tracked` and `private-concept-named`, leaving all three to a save-time
 	 * `okfit validate`. Absent, every check runs.
 	 */
 	readonly disabledChecks?: ReadonlySet<string>;
@@ -162,6 +166,12 @@ export interface Engine {
 	readonly bundle: (root: string) => Effect.Effect<Option.Option<LoadedBundle>>;
 	readonly graph: (root: string) => Effect.Effect<Option.Option<LinkGraph>>;
 	readonly signals: (root: string) => Effect.Effect<Option.Option<ReadonlyMap<string, ConceptSignal>>>;
+	/**
+	 * What the files one concept cites say of its verification, beside {@link Engine.signals}. The files are read now, at most
+	 * once for each `full` event, so a front end asks when it shows the answer and never on a keystroke. `None` for a root with
+	 * no result and an id its bundle does not have.
+	 */
+	readonly cited: (root: string, id: string) => Effect.Effect<Option.Option<CitedSignal>>;
 	/**
 	 * Every file's current diagnostics for a bundle, keyed by bundle-relative posix path (`""` is bundle-level). Like
 	 * `result`, it reflects the last step that succeeded, not the bundle's current inputs.
@@ -256,7 +266,7 @@ export interface Engine {
 	 * folder's run carries that result with its own entry's issues.
 	 *
 	 * The set's findings are those of the last event that ran the set step: an edit-tier event publishes `set.issues`
-	 * alone, so it drops a `config-local-tracked` finding a full-tier event published, as `runSet` does
+	 * and `checkout-unsettled` alone, so it drops a `config-local-tracked` finding a full-tier event published, as `runSet` does
 	 * on the `edit` tier.
 	 */
 	readonly setRun: (folder: string, entries: ReadonlyArray<BundleEntry>) => Effect.Effect<Option.Option<SetRunResult>>;
@@ -484,6 +494,7 @@ const build = (
 			documents: documentFacts,
 			checks,
 			context: overlayContext,
+			saved: underlying,
 			inputsOf: (root) => sourcesOf(root).inputs,
 			disabledChecks: options.disabledChecks,
 			secrets,
@@ -845,6 +856,23 @@ const build = (
 			bundle: (root) => Effect.sync(() => Option.map(resultOf(root), (step) => step.run.bundle)),
 			graph: (root) => Effect.sync(() => Option.map(resultOf(root), (step) => linkGraphOf(step.run.bundle))),
 			signals: (root) => Effect.sync(() => Option.map(resultOf(root), (step) => step.run.signals)),
+			cited: (root, id) =>
+				Effect.gen(function* () {
+					const key = path.resolve(root);
+					const step = Option.getOrUndefined(resultOf(key));
+					const concept = step?.run.bundle.concepts.get(id as ConceptId);
+					if (step === undefined || concept === undefined) return Option.none();
+					const inputs = Option.getOrUndefined(facts.current(sourcesOf(key).inputs));
+					if (inputs === undefined) return Option.none();
+					const site: CitedSite = {
+						root: key,
+						projectRoot: inputs.projectRoot,
+						legacyFallbacks: OkfVersion.legacyFallbacks(step.run.bundle),
+						references: facts.current(runner.references.get(key))?.references ?? new Map(),
+						scope: inputs.citedScope,
+					};
+					return Option.some(yield* citedOver(runner.disk(), path, site, concept, step.run.signals.get(id)));
+				}),
 			bundleDiagnostics: (root) =>
 				Effect.sync((): DiagnosticsByFile => {
 					const key = path.resolve(root);

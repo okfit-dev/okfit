@@ -1,7 +1,7 @@
 import { UntrustedText } from "@effected/kit";
 import { ToolFailure, ToolRefusal } from "@effected/mcp-kit";
 
-import { ConceptQuery, signalFor } from "@okfit/engine";
+import { ConceptQuery, citedFor, citedSignals, signalFor } from "@okfit/engine";
 
 import { Effect } from "effect";
 
@@ -27,7 +27,7 @@ import type { ListConceptsParams } from "../schema/tools.js";
 import { ListConceptsSuccess, ListConceptsParams as Params } from "../schema/tools.js";
 
 const DESCRIPTION =
-	"Lists concept summaries by type, tags (all must match), status, verified (true: human verification current and bound; false: no current verification, tier unverified), drifted, stale, or current (true: keeps draft and stable only, dropping deprecated and unknown-status, so a replacement is listed only if it passes the other filters). now sets staleness. Pages by limit/offset, with total.";
+	"Lists concept summaries by type, tags (all must match), status, verified (true: human verification current; false: tier unverified), drifted, code_changed (a file it cites changed since a human verified it), stale, or current (true: drops deprecated and unknown-status, so a replacement is listed only if it passes the other filters). now sets staleness. Pages by limit/offset, with total.";
 
 /**
  * No `dependencies`: since Effect 4.1 a declared dependency becomes a
@@ -129,6 +129,7 @@ export const handleListConcepts = (projectRoot: string, params: ListConceptsPara
 				? undefined
 				: yield* Effect.forEach(params.tags, (tag) => declaredKey("tag", ctx.config.tags, tag, ctx));
 		const signals = yield* toolSignals(ctx.bundle, ctx.config, now, ctx.own);
+		const cited = yield* citedSignals(ctx.entry, ctx.bundle, signals);
 		const filtered = yield* ConceptQuery.list(
 			ctx.bundle,
 			ctx.config,
@@ -140,10 +141,12 @@ export const handleListConcepts = (projectRoot: string, params: ListConceptsPara
 					? {}
 					: { verified: params.verified ? ("current" as const) : ("unverified" as const) }),
 				...(params.drifted === undefined ? {} : { drifted: params.drifted }),
+				...(params.code_changed === undefined ? {} : { codeChanged: params.code_changed }),
 				...(params.stale === undefined ? {} : { stale: params.stale }),
 				...(params.current === undefined ? {} : { current: params.current }),
 			},
 			signals,
+			cited,
 		).pipe(
 			Effect.catchTag("QueryUnknownVocabularyError", (e) => Effect.fail(unknown(e.kind, e.requested, e.valid, ctx))),
 		);
@@ -154,7 +157,9 @@ export const handleListConcepts = (projectRoot: string, params: ListConceptsPara
 			ok: true as const,
 			bundle: ctx.name,
 			...answeredRoots(ctx, ctx.bundleRoot),
-			items: filtered.slice(offset, offset + limit).map((c) => toConceptSummary(c, signalFor(signals, c.id))),
+			items: filtered
+				.slice(offset, offset + limit)
+				.map((c) => toConceptSummary(c, signalFor(signals, c.id), citedFor(cited, c.id).state)),
 			total: filtered.length,
 		};
 	});

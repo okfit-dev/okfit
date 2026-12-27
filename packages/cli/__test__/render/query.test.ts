@@ -15,6 +15,7 @@ const summary = (id: string, over: Partial<ConceptSummary> = {}): ConceptSummary
 	path: `${id}.md`,
 	tier: "unverified",
 	integrity: "none",
+	cited: "none",
 	stale: false,
 	staleness: "fresh",
 	...over,
@@ -117,6 +118,19 @@ describe("humanQueryGet", () => {
 				"  -> gone (missing, frontmatter, supersedes)",
 			],
 		);
+	});
+	it("marks a concept whose cited code changed, and get names the values", () => {
+		const changed = summary("a", { tier: "human-reviewed", integrity: "current", cited: "changed", stale: true });
+		assert.deepStrictEqual(humanQueryList([changed]), [
+			"a  draft  human-reviewed,code-changed,stale  Decision  Title of a",
+		]);
+		const get = (cited: ConceptSummary["cited"], values: ReadonlyArray<string>) =>
+			humanQueryGet({ summary: { ...changed, cited }, drift: null, changed: values, verified: [], links: [] }).filter(
+				(line) => line.startsWith("cited code"),
+			);
+		assert.deepStrictEqual(get("changed", ["api:a.ts", "../b.ts"]), ["cited code: changed (api:a.ts, ../b.ts)"]);
+		assert.deepStrictEqual(get("not-checked", []), ["cited code: not-checked"]);
+		assert.deepStrictEqual(get("none", []), []);
 	});
 	it("get names the staleness, telling a malformed stale_after from a fresh one (#464)", () => {
 		for (const staleness of ["fresh", "stale", "unknown", "malformed"] as const) {

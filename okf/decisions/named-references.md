@@ -22,20 +22,28 @@ sources:
     title: How a change to cited code is to be recorded, decided and not built.
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T23:16:54Z
+  at: 2026-12-27T17:08:01Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 1e9f374a75900af7
+    body: 8d73cb722794ac65
   verified:
     by: human:spencer
-    at: 2026-12-24T02:21:58Z
-    content: 70df94b90aa3a55e
+    at: 2026-12-27T17:34:59Z
+    content: 9b135f4496112758
+    resources:
+      '../../packages/engine/src/validate/references.ts': 2c0581bf1b0d3882
+      '../../packages/engine/src/graph/runSet.ts': 322d251fb193d2bf
+      '../../packages/core/src/Reference.ts': 9fae0fc4e1435d16
+      '../../packages/core/src/RepoIdentity.ts': 9ce68ad3c8018670
+      '../../packages/core/src/LintTable.ts': fd63663197b6b91f
 verified:
   - by: human:spencer
     at: 2026-12-23T07:54:14Z
   - by: human:spencer
     at: 2026-12-24T02:21:58Z
+  - by: human:spencer
+    at: 2026-12-27T17:34:59Z
 ---
 
 # A reference to another bundle or to code is name:path, declared per bundle, with four outcomes
@@ -113,14 +121,14 @@ when both bundles are loaded, and stays silent when the sibling is absent, as it
 does for any external link. Everything else (own bundle to mounted bundle, any
 bundle to code) uses the named form.
 
-## Decided, not built yet
+## Cited code
 
 **Drift of cited code is recorded as a content digest per cited file, not as a
 commit id.** The maintainer ruled this on 2026-12-21 (`issue 722`). The digests
-have a reserved key, `x-okfit-integrity.verified.resources`, described in
-[integrity frontmatter](../interfaces/integrity-frontmatter.md#digests-of-cited-files-read-not-written-yet).
+are under the key `x-okfit-integrity.verified.resources`, described in
+[integrity frontmatter](../interfaces/integrity-frontmatter.md#digests-of-cited-files).
 The accepted cost is that a moved or renamed cited file reads as missing, not as
-changed. Nothing records or checks these digests today; how they will show is in
+changed. How a change shows is in
 [changed code is its own signal](cited-code-changed-signal.md).
 
 ## Alternatives rejected

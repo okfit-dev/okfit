@@ -26,7 +26,7 @@ import {
 import { probe } from "../utils/checks.js";
 
 describe("the registry", () => {
-	it("registers the load-time checks, then core's checks in lint code order, then provenance's two checks, then `verified-drift`, then the engine's five, then `markdown`; every code of the first ones is a lint code the producer order places", () => {
+	it("registers the load-time checks, then core's checks in lint code order, then provenance's two checks, then `verified-drift`, then the engine's six, then `markdown`; every code of the first ones is a lint code the producer order places", () => {
 		assert.deepStrictEqual(BUILTIN_CHECKS, [
 			CoreChecks.loadWalk,
 			CoreChecks.loadDocument,
@@ -70,6 +70,7 @@ describe("the registry", () => {
 			EngineChecks.untracked,
 			EngineChecks.surfaces,
 			EngineChecks.references,
+			EngineChecks.citedCode,
 			EngineChecks.secrets,
 			CoreChecks.markdown,
 		]);
@@ -188,7 +189,7 @@ describe("the registry", () => {
 	});
 
 	describe("the trailing checks", () => {
-		it("rank the lints that follow core's in the order the report gave them: trust, resources, untracked, surfaces, references, secrets", () => {
+		it("rank the lints that follow core's in the order the report gave them: trust, resources, untracked, surfaces, references, cited-code, secrets", () => {
 			const ranked = [
 				rankOf("generated-at-drift", "generated-at-drift-git"),
 				rankOf("verified-drift", "verified-drift"),
@@ -196,6 +197,7 @@ describe("the registry", () => {
 				rankOf("resource-ignored", "untracked"),
 				rankOf("surface-unmatched", "surfaces"),
 				rankOf("reference-missing", "references"),
+				rankOf("resource-changed", "cited-code"),
 				rankOf("secret-detected", "secrets"),
 				rankOf("markdown/no-bare-urls", "markdown"),
 			];
@@ -224,9 +226,9 @@ describe("the registry", () => {
 		const declared = BUILTIN_CHECKS;
 		const checksOf = (code: string) => declared.filter((check) => check.codes.includes(code)).map((check) => check.id);
 
-		it("every lint code is the code of a check, bar the nine findings the set and the config layer make", () => {
+		it("every lint code is the code of a check, bar the ten findings the set and the config layer make", () => {
 			// `config-misplaced-key`, `bundle-config-invalid`, `profile-unloadable`, `profile-contract-unsupported` and
-			// `profile-code-skipped` are what a config file's read finds, as the two about a module of markdown rules are, and `config-local-tracked` and `private-concept-named` are the set step's: findings of the front end's own, which no check of a bundle owns.
+			// `profile-code-skipped` are what a config file's read finds, as the two about a module of markdown rules are, and `config-local-tracked`, `private-concept-named` and `checkout-unsettled` are the set step's: findings of the front end's own, which no check of a bundle owns.
 			const uncovered = LintCode.literals.filter((code) => checksOf(code).length === 0);
 			assert.deepStrictEqual(
 				uncovered,
@@ -234,6 +236,7 @@ describe("the registry", () => {
 					"config-misplaced-key",
 					"config-local-tracked",
 					"private-concept-named",
+					"checkout-unsettled",
 					"bundle-config-invalid",
 					"profile-unloadable",
 					"profile-contract-unsupported",

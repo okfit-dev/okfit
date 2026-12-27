@@ -99,6 +99,18 @@ export interface DiskMatchOptions {
 }
 
 /**
+ * What {@link DiskFactsShape.digest} came to: the digest of a file's content, or why there is none. `too-large` is over
+ * the engine's bound, `lfs-pointer` a Git LFS pointer in place of the file it stands for, `not-regular` a FIFO, a
+ * socket or a device, and `unreadable` everything else (absent, a directory, no permission, a link that leaves the root, a
+ * file that changed while it was read). An answer that is not a digest never means "unchanged".
+ *
+ * @public
+ */
+export type FileDigest =
+	| { readonly _tag: "Digest"; readonly digest: string }
+	| { readonly _tag: "None"; readonly reason: "too-large" | "lfs-pointer" | "not-regular" | "unreadable" };
+
+/**
  * What {@link DiskFacts} answers: the file system reads a check makes (through the engine's overlay, so an open
  * buffer shadows the file on disk).
  *
@@ -138,6 +150,12 @@ export interface DiskFactsShape {
 		pattern: GlobPattern,
 		options: DiskMatchOptions,
 	) => Effect.Effect<ReadonlyArray<string>, DescendError>;
+	/**
+	 * The okfit digest (16 hex characters of SHA-256) of the file `target` as it is saved on disk, CRLF read as LF. The read
+	 * is confined to `root`, bounded, and never opens what is not a regular file. Unlike the other members it does not see an
+	 * open buffer: the digest says what every other reader of the disk would find.
+	 */
+	readonly digest: (root: string, target: string) => Effect.Effect<FileDigest>;
 }
 
 /**

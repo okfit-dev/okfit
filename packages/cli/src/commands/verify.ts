@@ -91,11 +91,11 @@ const dryRunFlag = Flag.Boolean("dry-run").pipe(
 	Flag.withDescription("print the exact fragment a real run would splice in; write nothing"),
 );
 
-/** Skip the interactive "what changed" patch and re-verify prompt for a drifted concept. */
+/** Skip the interactive "what changed" patch and re-verify prompt for a concept that drifted or cites code that changed. */
 const noDiffFlag = Flag.Boolean("no-diff").pipe(
 	Flag.withDefault(false),
 	Flag.withDescription(
-		"do not show what changed or ask before re-verifying a drifted concept; the interactive prompt is the only thing this turns off",
+		"do not show what changed or ask before re-verifying a concept that drifted or cites code that changed; the interactive prompt is the only thing this turns off",
 	),
 );
 
@@ -347,9 +347,10 @@ export const verifyCommand = Command.make(
 				const [singleId] = ids;
 				if (singleId === undefined) return yield* new VerifySelectionError({ reason: "no-selection" });
 
-				// A drifted concept on a terminal: show what changed and ask first.
+				// A concept that drifted, or whose cited code changed, on a terminal: show what changed and ask first.
 				// Declining is exit 0 with nothing written.
 				const decision: Reverify = yield* confirmReverify({
+					entry,
 					id: singleId,
 					bundleRoot: resolved.bundleRoot,
 					projectRoot: resolved.projectRoot,
@@ -376,6 +377,7 @@ export const verifyCommand = Command.make(
 					dryRun: input.dryRun,
 					...(status === undefined ? {} : { status }),
 					...(decision.shown === undefined ? {} : { shown: decision.shown }),
+					...(decision.shownCited === undefined ? {} : { shownCited: decision.shownCited }),
 				});
 
 				const displayPath = `${dataRoot(cwd, result.bundleRoot)}/${result.conceptPath}`;
@@ -390,6 +392,7 @@ export const verifyCommand = Command.make(
 						dryRun: result.dryRun,
 						status: result.status,
 						priorIntegrity: result.priorDrift,
+						notRecorded: result.notRecorded,
 						// exactOptionalPropertyTypes: omit the key rather than set it to undefined.
 						...(Option.isSome(distribution) ? { distribution: distribution.value } : {}),
 					});
@@ -406,6 +409,7 @@ export const verifyCommand = Command.make(
 							status: result.status,
 							statusFragment: result.statusFragment,
 							priorDrift: result.priorDrift,
+							notRecorded: result.notRecorded,
 						}),
 					);
 				}

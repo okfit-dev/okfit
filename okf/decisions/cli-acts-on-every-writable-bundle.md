@@ -8,7 +8,7 @@ tags:
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T05:36:19Z
+  at: 2026-12-27T17:55:11Z
 sources:
   - resource: ../../packages/engine/src/verify/plan.ts
     title: planVerifySet, the per-bundle plan of a verify run.
@@ -20,11 +20,16 @@ sources:
     title: planFor, verifyPicked and verifyBatched.
 x-okfit-integrity:
   generated:
-    body: 5f1b6366c1e957ec
+    body: a60535185c8921c6
   verified:
     by: human:spencer
-    at: 2026-12-23T03:55:33Z
-    content: 831cc9a9f34df078
+    at: 2026-12-27T18:21:11Z
+    content: f326d3672a082ddd
+    resources:
+      '../../packages/engine/src/verify/plan.ts': 262f2183bb9fcab5
+      '../../packages/cli/src/internal/bundle-set.ts': e79dcfb4e4987ed3
+      '../../packages/cli/src/internal/per-bundle.ts': 280cfd9e48eee64b
+      '../../packages/cli/src/commands/verify-set.ts': 4e45d55f7583f271
 verified:
   - by: human:spencer
     at: 2026-12-05T23:43:57Z
@@ -32,6 +37,8 @@ verified:
     at: 2026-12-22T19:28:53Z
   - by: human:spencer
     at: 2026-12-23T03:55:33Z
+  - by: human:spencer
+    at: 2026-12-27T18:21:11Z
 ---
 
 # A CLI command with no target acts on every bundle it may act on, and refuses before anything interactive
@@ -139,7 +146,7 @@ and asks for `--bundle` when several are present and none is the project's own.
 - Ctrl-C between bundles leaves the earlier bundles written and the later ones untouched,
   and exits `130`.
 - The picker carries the file text each row was made from into the write, and a concept
-  that changed or was removed since is skipped as `changed-since-shown`.
+  that changed or was removed since is skipped as `changed-since-shown`. So is one whose cited code changed since its preview.
 - A lone read-only bundle is a usage error (`64`), while several read-only bundles are
   skipped and the run exits `0`: read-only is a declared state, not a failure.
 

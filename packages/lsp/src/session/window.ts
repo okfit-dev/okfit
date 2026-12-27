@@ -1,6 +1,7 @@
 import type { BundleLoadError, Diagnostic, LinkGraph, LoadedBundle, OkfitConfig } from "@okfit/core";
 import { OKF_SPEC_VERSION } from "@okfit/core";
 import type {
+	CitedSignal,
 	DiagnosticsByFile,
 	Engine,
 	EngineChange,
@@ -45,6 +46,11 @@ export interface RootSession {
 	readonly graph: () => Effect.Effect<Option.Option<LinkGraph>>;
 	/** Every concept's trust signal from the last validation that succeeded, keyed by concept id. */
 	readonly signals: () => Effect.Effect<Option.Option<ReadonlyMap<string, ConceptSignal>>>;
+	/**
+	 * What the files the concept `id` cites say of its verification, read now or kept from the last validation; `None` for an
+	 * id the bundle does not have. For an answer the user asked for, never for an edit.
+	 */
+	readonly cited: (id: string) => Effect.Effect<Option.Option<CitedSignal>>;
 	/** Whether the root was checked for secrets, as of its last validation; `None` before one, and when its config turns the check off. */
 	readonly secrets: () => Effect.Effect<Option.Option<SecretsStatus>>;
 	/** The config the caller holds for the root (the bundle entry's), handed back as given. */
@@ -431,6 +437,7 @@ export const makeWindowEngine = (
 					bundle: () => engine.bundle(key),
 					graph: () => engine.graph(key),
 					signals: () => engine.signals(key),
+					cited: (id) => engine.cited(key, id),
 					secrets: () => engine.secretsStatus(key),
 					config: () => config,
 					profileProse: () => profileProse,

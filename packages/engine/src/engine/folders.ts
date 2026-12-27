@@ -397,6 +397,7 @@ export const makeFolders = (env: FoldersEnv): FoldersShape => {
 		checkout: given?.trust === "caller" ? undefined : entry.checkout,
 		unmanagedCheckout: entry.unmanagedCheckout,
 		secretsPolicy: entry.secretsPolicy,
+		citedScope: entry.citedScope,
 		ruleModules: entry.ruleModules,
 		entryIssues: entry.issues.length,
 	});

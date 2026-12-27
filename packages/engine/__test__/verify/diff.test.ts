@@ -1,16 +1,16 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import { Git } from "@effected/git";
 import { GitFixture } from "@effected/git/testing";
 import { DateTime, Effect, Layer } from "effect";
 import { changeSince } from "../../src/verify/diff.js";
 import { commit, initRepo, withDir as withTempDir } from "../utils/git.js";
+import { TestPlatform } from "../utils/platform.js";
 
 const withDir = <A, E, R>(body: (dir: string) => Effect.Effect<A, E, R>) => withTempDir("okfit-diff-", body);
 
-const layer = Layer.mergeAll(Git.layer, GitFixture.layer).pipe(Layer.provideMerge(NodeServices.layer));
+const layer = Layer.mergeAll(Git.layer, GitFixture.layer).pipe(Layer.provideMerge(TestPlatform));
 
 describe("changeSince", () => {
 	it.effect("diffs the newest commit at or before `at` against the working tree", () =>

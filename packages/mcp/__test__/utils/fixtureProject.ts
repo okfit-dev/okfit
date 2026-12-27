@@ -1,4 +1,9 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import { MarkdownEdit } from "@effected/markdown";
+import { Bundle } from "@okfit/core";
+import { FrontmatterEdits } from "@okfit/engine";
+import { Derivation } from "@okfit/profiles";
 import { Effect, FileSystem, Path } from "effect";
 
 const FIXTURES = new URL("../fixtures/", import.meta.url).pathname;
@@ -70,6 +75,34 @@ export const copyMalformedStaleProject = Effect.gen(function* () {
 	yield* write("numbered", "90");
 	return root;
 }).pipe(Effect.provide(NodeServices.layer), Effect.orDie);
+
+/**
+ * `copyFixtureProject("project")` plus `metrics/coded`, a Metric that cites `src/rate.ts` and `src/tax.ts` of the project and
+ * that `human:ada` verified while they held what they do now.
+ */
+export const copyCodedProject = Effect.gen(function* () {
+	const fs = yield* FileSystem.FileSystem;
+	const root = yield* copyFixtureProject("project");
+	const code = { "../../src/rate.ts": "export const RATE = 1;\n", "../../src/tax.ts": "export const TAX = 1;\n" };
+	yield* fs.makeDirectory(`${root}/src`);
+	const resources = new Map<string, string>();
+	for (const [value, text] of Object.entries(code)) {
+		yield* fs.writeFileString(`${root}/bundle/metrics/${value}`, text);
+		resources.set(value, yield* Derivation.digest(text));
+	}
+	const file = "metrics/coded.md";
+	const source = `---\ntype: Metric\ntitle: Coded\ndescription: A metric.\nsources:\n${[...resources.keys()].map((value) => `  - resource: ${value}\n`).join("")}---\n\n# Coded\n`;
+	const raw = Bundle.parseFile(file, source).concept?.frontmatter.raw ?? {};
+	const entry = { by: "human:ada", at: "2026-10-10T18:00:00Z" };
+	const edits = yield* FrontmatterEdits.verified(
+		source,
+		entry,
+		yield* Derivation.contentDigest(raw, source),
+		resources,
+	);
+	yield* fs.writeFileString(`${root}/bundle/${file}`, MarkdownEdit.applyAll(source, edits));
+	return root;
+}).pipe(Effect.provide([NodeServices.layer, NodeCrypto.layerDigest]), Effect.orDie);
 
 /** The set tables a consumer config may carry beside `[bundle]`; every name is 2 to 32 lower-case characters. */
 const SET_TABLES = `

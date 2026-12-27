@@ -16,6 +16,13 @@ export {
 	describeChecks,
 	describeConfigStates,
 } from "./checks/status.js";
+export { CitedReason } from "./cited/files.js";
+export type { CitedRecord, NotRecorded } from "./cited/record.js";
+export { citedDigests, notRecordedText } from "./cited/record.js";
+export type { CitedChange, CitedReview } from "./cited/review.js";
+export { citedReview } from "./cited/review.js";
+export type { CitedSignal } from "./cited/signal.js";
+export { CitedState, citedFor, citedSignals } from "./cited/signal.js";
 export { absenceOf } from "./config/absence.js";
 export type { ReadOnlySource } from "./config/access.js";
 export {
@@ -68,6 +75,7 @@ export type {
 	CheckoutEntry,
 	PathPlacement,
 	ReferenceRoot,
+	UnsettledCheckouts,
 } from "./config/set.js";
 export {
 	BundleSetConfigError,
@@ -468,6 +476,7 @@ export type {
 	PickerCandidatesOptions,
 	RevokeIdsOptions,
 	RevokeOptions,
+	RowPreview,
 	VerifyBatchOptions,
 	VerifyBatchSkipReason,
 	VerifyIdsOptions,

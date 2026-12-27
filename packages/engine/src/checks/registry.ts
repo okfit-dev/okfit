@@ -13,8 +13,8 @@ import { ENGINE_CHECKS } from "./engineChecks.js";
  * gives its codes when it puts a report together), then provenance's two `generated-at-drift`
  * checks (the body digest per document, then git history per document, served by `GitFacts`), then profiles'
  * `verified-drift` (`Trust.check`, one per document, under every profile), then the engine's own lints: `resources`,
- * `untracked`, `surfaces`, `references` and `secrets`, and last core's `markdown` (markdownlint's rules, a family of its own, whose
- * findings a report ranks after every other). Every code a core rule reports, and every code of the engine's five lints,
+ * `untracked`, `surfaces`, `references`, `cited-code` and `secrets`, and last core's `markdown` (markdownlint's rules, a family of its own, whose
+ * findings a report ranks after every other). Every code a core rule reports, and every code of the engine's six lints,
  * is a code of a check here, so no rule runs outside the registry. The conformance tier is not a check. A profile adds
  * its own checks for the roots it governs (`LoadedProfile.checks`, such as the `software-project` profile's two); they are not listed here.
  *
@@ -98,7 +98,7 @@ export const withoutDisabled = (
 			);
 
 /** The ids of the set step's own findings: names a front end may switch off, and no check. */
-const SET_STEP_IDS: ReadonlyArray<string> = ["config-local-tracked", "private-concept-named"];
+const SET_STEP_IDS: ReadonlyArray<string> = ["config-local-tracked", "private-concept-named", "checkout-unsettled"];
 
 /**
  * The ids in `disabled` that name nothing the engine can switch off: no check of `checks`, none of `profileChecks` (the
@@ -130,7 +130,7 @@ export const PRODUCER_ORDER: ReadonlyArray<string> = [...LINT_CODE_ORDER, "gener
 
 /**
  * The checks after those, in the order their lints report: trust, then the engine's four and the profile's publications
- * (resources, untracked, surfaces, references), then `secrets`. They are placed by the id of
+ * (resources, untracked, surfaces, references, cited-code), then `secrets`. They are placed by the id of
  * the check that reported, not by code, because `resource-outside-project` is reported by two of them, at two places.
  */
 const TRAILING_ORDER: ReadonlyArray<string> = [
@@ -139,6 +139,7 @@ const TRAILING_ORDER: ReadonlyArray<string> = [
 	"untracked",
 	"surfaces",
 	"references",
+	"cited-code",
 	"secrets",
 ];
 

@@ -155,6 +155,13 @@ export interface BundleEntry {
 	 */
 	readonly ceilingScope?: CeilingScope;
 	/**
+	 * Which files the bundle may record a digest of ({@link CitedScope}). Absent on an entry no resolution made: then only the
+	 * bundle's own files are known to be a bundle's.
+	 *
+	 * @internal
+	 */
+	readonly citedScope?: CitedScope;
+	/**
 	 * The project's config, or its local overlay, marks the bundle or a checkout that contains it `private = true`; absent
 	 * otherwise. `nameable` is whether a report may say the bundle's name: only when the project's committed config writes it.
 	 */
@@ -185,6 +192,21 @@ export interface BundleEntry {
 	readonly references: ReadonlyMap<string, ReferenceRoot>;
 	/** `config-misplaced-key` at the severity of the bundle's own config, `bundle-config-invalid` at that of the consumer's. */
 	readonly issues: ReadonlyArray<Diagnostic>;
+}
+
+/**
+ * What decides whether a digest of a file outside the bundle may be taken: the directories of the set, as declared and as
+ * they really are.
+ *
+ * @internal
+ */
+export interface CitedScope {
+	/** Every bundle's directory. A file in one is a concept or a bundle's own page, with a verification of its own. */
+	readonly bundles: ReadonlyArray<string>;
+	/** The checkouts marked private that this bundle must not tell of; none for a bundle that is private itself. */
+	readonly withheld: ReadonlyArray<string>;
+	/** The checkouts okfit manages (any but `kind = "path"`): git reads a file in one under the strict allow-list. */
+	readonly managed: ReadonlyArray<string>;
 }
 
 /**
@@ -262,6 +284,18 @@ export interface CheckoutEntry {
 }
 
 /**
+ * What the checkouts okfit submits from have left over, by their in-flight records on this machine.
+ *
+ * @public
+ */
+export interface UnsettledCheckouts {
+	/** The `checkout-unsettled` findings: a checkout move that did not finish, a pull request that needs a person, a record that cannot be read. */
+	readonly findings: ReadonlyArray<Diagnostic>;
+	/** The absolute paths of the records that were looked for, there or not: a change to one can change the findings. */
+	readonly records: ReadonlyArray<string>;
+}
+
+/**
  * The bundles and checkouts one resolved config describes.
  *
  * @public
@@ -287,6 +321,11 @@ export interface BundleSet {
 	 * a bundle name, an unknown key of a config that describes no bundle of its own.
 	 */
 	readonly issues: ReadonlyArray<Diagnostic>;
+	/**
+	 * What its checkouts have left over, as it was when an engine resolved the folder. Kept apart from `issues`, which
+	 * commands that validate nothing also print and count. Absent for a set no engine resolved: a run reads it itself.
+	 */
+	readonly unsettled?: UnsettledCheckouts;
 }
 
 /**
@@ -2362,6 +2401,13 @@ export const resolveBundleSetWith = (
 					...(spelledRoot === undefined ? {} : { spelledRoot }),
 				}),
 			);
+		const bundleDirectories = drafts.flatMap((draft) => [draft.root, ...Option.toArray(draft.real)]);
+		const directoriesOf = (wanted: (checkout: CheckoutEntry) => boolean): ReadonlyArray<string> =>
+			checkouts
+				.filter(wanted)
+				.flatMap(({ path: declaredPath, real }) => [declaredPath, ...(real === undefined ? [] : [real])]);
+		const privateDirectories = directoriesOf((checkout) => checkout.private === true);
+		const managedDirectories = directoriesOf((checkout) => checkout.kind !== "path");
 		const bundles: Array<BundleEntry> = [];
 		let ownEntry: BundleEntry | undefined;
 		// A bundle in no declared checkout is the project's own unless a repository of its own holds it, as for its code.
@@ -2379,6 +2425,7 @@ export const resolveBundleSetWith = (
 		for (const draft of drafts) {
 			const holder = yield* ceilingOf(draft);
 			const ceiling = holder?.ceiling;
+			const privacy = privacyOf(draft);
 			const accessFields = {
 				access: ceiling === undefined && Option.isNone(draft.codeRepository) ? draft.access : "read",
 				...(draft.readOnlyBy.length > 0 ? { readOnlyBy: draft.readOnlyBy } : {}),
@@ -2387,6 +2434,12 @@ export const resolveBundleSetWith = (
 				...(ceiling === undefined ? {} : { ceiling }),
 				...(holder?.root === undefined ? {} : { ceilingRoot: holder.root }),
 				ceilingScope,
+				...privacy,
+				citedScope: {
+					bundles: bundleDirectories,
+					withheld: privacy.private === undefined ? privateDirectories : [],
+					managed: managedDirectories,
+				},
 			} satisfies Partial<BundleEntry>;
 			if (draft === own) {
 				const ownState = yield* placedState(fs, draft);
@@ -2409,7 +2462,6 @@ export const resolveBundleSetWith = (
 					}),
 					configPath: resolved.configPath,
 					...accessFields,
-					...privacyOf(draft),
 					state: ownState,
 					...(ownState === "not-mounted" ? { absence: "absent" as const } : {}),
 					...(Option.isSome(draft.codeRepository) ? { repositoryBundle: true as const } : {}),
@@ -2442,7 +2494,6 @@ export const resolveBundleSetWith = (
 				grant: governing.grant,
 				configPath: governing.configPath,
 				...accessFields,
-				...privacyOf(draft),
 				state: governing.state,
 				...(governing.absence === undefined ? {} : { absence: governing.absence }),
 				...(Option.isSome(draft.codeRepository) ? { repositoryBundle: true as const } : {}),

@@ -13,7 +13,7 @@
  *   `Set status: draft` (`isPreferred`) and `Set status: stable`, kind
  *   `quickfix`, each carrying that diagnostic. Offered wherever the request
  *   range sits, since the client only sends the diagnostic when it overlaps.
- *   When it carries a `verified-drift` diagnostic (same shape check):
+ *   When it carries a `verified-drift` or a `resource-changed` diagnostic (same shape check):
  *   `Re-verify as <actor>` (`isPreferred`), the same edit as Mark verified; a
  *   draft or deprecated concept, or an unresolvable actor, gets none. When it
  *   is offered, the identical `Mark verified by` action is skipped.
@@ -30,7 +30,8 @@
  *   status the raw frontmatter `status` is not already (all three when it has
  *   no explicit status), in `Status`'s literal order, minus any a quick fix
  *   already offers.
- * - **Verify actions** (kind `okfit.verify`). `Mark verified by <actor>` when
+ * - **Verify actions** (kind `okfit.verify`; for a concept that cites a resource each carries the command that reads the cited
+ *   files when it is chosen, else the edit itself). `Mark verified by <actor>` when
  *   a human actor resolves and the concept is neither a draft, deprecated nor
  *   already verified by that actor (bound, current, covering the current content); on a draft instead,
  *   `Mark verified by <actor> and set status: stable` (one edit, the same
@@ -78,6 +79,7 @@ import type { SessionHandle, SessionRegistryShape } from "../session/registry.js
 import type { RepositoryDocuments } from "../session/repository.js";
 import type { EditFailure, EditTarget } from "./edits.js";
 import {
+	conceptIn,
 	derivedStatusOf,
 	describeFailure,
 	editTarget,
@@ -198,6 +200,24 @@ export const registerCodeActions = (
 			);
 
 		/**
+		 * What a verify action does when chosen: the edit, or for a concept that cites something, the command that reads the
+		 * cited files then and makes the same edit with their digests. A request for the actions comes with every move of the
+		 * cursor, so it reads no cited file, and a digest taken here could be old by the time the action is chosen.
+		 */
+		const verifying = (
+			uri: string,
+			target: EditTarget,
+			title: string,
+			command: "okfit.lsp.markVerified" | "okfit.lsp.verifyAndMarkStable",
+			edits: ReadonlyArray<TextEdit>,
+		): Pick<CodeAction, "edit" | "command"> => {
+			const { resource, sources = [] } = conceptIn(target)?.frontmatter ?? {};
+			return resource === undefined && sources.length === 0
+				? { edit: versionedEdit(uri, target, edits) }
+				: { command: { title, command, arguments: [uri] } };
+		};
+
+		/**
 		 * The verify action `edits` yields. A failure the editor can explain (an unknown status, or a `generated.at` the
 		 * entry would not count against) becomes, with `disabledSupport`, a disabled action: no `edit`, no `command`, and
 		 * the failure's own text as the reason. Any other failure yields no action.
@@ -206,12 +226,17 @@ export const registerCodeActions = (
 			uri: string,
 			target: EditTarget,
 			title: string,
+			command: "okfit.lsp.markVerified" | "okfit.lsp.verifyAndMarkStable",
 			edits: Effect.Effect<ReadonlyArray<TextEdit>, EditFailure, Digest.Digest>,
 			disabledSupport: boolean,
 		): Effect.Effect<Option.Option<CodeAction>, never, Digest.Digest> =>
 			Effect.map(Effect.result(edits), (result): Option.Option<CodeAction> => {
 				if (Result.isSuccess(result)) {
-					return Option.some({ title, kind: "okfit.verify", edit: versionedEdit(uri, target, result.success) });
+					return Option.some({
+						title,
+						kind: "okfit.verify",
+						...verifying(uri, target, title, command, result.success),
+					});
 				}
 				const { failure } = result;
 				return disabledSupport && (failure._tag === "UnknownStatusCannotBeVerified" || failure._tag === "NotCurrent")
@@ -436,21 +461,31 @@ export const registerCodeActions = (
 				}
 
 				let reverifyOffered = false;
-				const verifiedDrift = diagnosticsWith(params.context.diagnostics, "verified-drift")[0];
-				if (verifiedDrift !== undefined && (only === undefined || named(only, CODE_ACTION_KIND_QUICKFIX))) {
+				const drifted = diagnosticsWith(params.context.diagnostics, "verified-drift").slice(0, 1);
+				const changed = diagnosticsWith(params.context.diagnostics, "resource-changed");
+				if (drifted.length + changed.length > 0 && (only === undefined || named(only, CODE_ACTION_KIND_QUICKFIX))) {
 					const actor = yield* actorFor(target.handle);
 					if (Option.isSome(actor)) {
 						const now = yield* DateTime.now;
+						const title = `Re-verify as ${actor.value}`;
 						// Draft and deprecated concepts fail here and so get no action.
-						const edits = yield* Effect.option(verifiedTextEdits(target, actor.value, now));
-						if (Option.isSome(edits)) {
+						const edits = yield* Effect.result(verifiedTextEdits(target, actor.value, now));
+						// The concept's own text is verified and the code it cites changed: the command reads that code and decides.
+						const codeOnly = changed.length > 0 && Result.isFailure(edits) && edits.failure._tag === "AlreadyVerified";
+						if (Result.isSuccess(edits) || codeOnly) {
 							reverifyOffered = true;
 							actions.push({
-								title: `Re-verify as ${actor.value}`,
+								title,
 								kind: CODE_ACTION_KIND_QUICKFIX,
-								diagnostics: [verifiedDrift],
+								diagnostics: [...drifted, ...changed],
 								isPreferred: true,
-								edit: versionedEdit(uri, target, edits.value),
+								...verifying(
+									uri,
+									target,
+									title,
+									"okfit.lsp.markVerified",
+									Result.isSuccess(edits) ? edits.success : [],
+								),
 							});
 						}
 					}
@@ -472,6 +507,7 @@ export const registerCodeActions = (
 							uri,
 							target,
 							`Mark verified by ${actor.value} and set status: stable`,
+							"okfit.lsp.verifyAndMarkStable",
 							verifiedStableTextEdits(target, actor.value, now),
 							disabledSupport,
 						);
@@ -493,6 +529,7 @@ export const registerCodeActions = (
 							uri,
 							target,
 							`Mark verified by ${actor.value}`,
+							"okfit.lsp.markVerified",
 							verifiedTextEdits(target, actor.value, now),
 							disabledSupport,
 						);

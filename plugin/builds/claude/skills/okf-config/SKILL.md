@@ -109,9 +109,11 @@ validation on the file without any further setup.
   (`HumanActorNotAllowedError`, exit 64). A person sets their own id with
   `git config okfit.actor human:<id>`, which is read before anything else.
 - `[lint]` -- one `LintLevel` (`off | info | warn | error`) per lint code,
-  snake_case keys, sixty-three in all. The defaults, in `DEFAULT_LINT` order,
-  without the seven about a set of bundles (`reference_*`, `config_misplaced_key`,
-  `config_local_tracked`, `bundle_config_invalid`):
+  snake_case keys. The defaults, in `DEFAULT_LINT` order, without the nine about a
+  set of bundles (`reference_*`, `config_misplaced_key`, `config_local_tracked`,
+  `private_concept_named`, `bundle_config_invalid`, and `checkout_unsettled`
+  (`warn`): a checkout okfit submits from has an unfinished move, or a pull
+  request that needs a person):
 
   | Key | Default |
   | --- | --- |
@@ -172,6 +174,7 @@ validation on the file without any further setup.
   | `style_sentence_length` | `off` |
   | `hard_wrapped_paragraph` | `off` |
   | `cited_concept_missing` | `off` |
+  | `resource_changed` | `info` |
   | `override_unmatched` | `warn` |
   | `path_hidden_character` | `warn` |
   | `suppression_unused` | `warn` |

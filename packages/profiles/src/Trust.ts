@@ -311,6 +311,14 @@ const exempt = (concept: LoadedConcept): boolean => {
 	return status === "draft" || status === "deprecated" || status === "unknown";
 };
 
+/** The binding that still covers the concept, for a check that says something more of a verification that stands. */
+const standing = (concept: LoadedConcept, humans: ReadonlyArray<string>) =>
+	Effect.gen(function* () {
+		const input = inputWith(concept, humans);
+		if (exempt(concept)) return undefined;
+		return (yield* integrityOf(input, concept)).integrity === "current" ? input.binding : undefined;
+	});
+
 /** The `verified-drift` finding for a concept whose integrity decision is `drift`; none for a held binding, and none for `verified-before-change`. */
 const driftFinding = (
 	concept: LoadedConcept,
@@ -392,6 +400,19 @@ export class Trust {
 				return found === undefined ? [] : [found];
 			}),
 	});
+	/**
+	 * Whether the concept is a draft, deprecated or of an unknown status. `okfit verify` refuses such a concept (or does not
+	 * choose it by itself), so no finding asks for a verification of it.
+	 */
+	static readonly exempt: (concept: LoadedConcept) => boolean = exempt;
+	/**
+	 * The human verification of `concept` that still covers its content under the `[actors].humans` allow-list, or `undefined`:
+	 * none, drifted, or an {@link Trust.exempt} concept.
+	 */
+	static readonly standing: (
+		concept: LoadedConcept,
+		humans: ReadonlyArray<string>,
+	) => Effect.Effect<EvaluateInput["binding"], never, Digest.Digest> = standing;
 	/** The {@link EvaluateInput} of a loaded concept. */
 	static readonly inputOf: (concept: LoadedConcept, config: OkfitConfig) => EvaluateInput = inputOf;
 	/** The {@link EvaluateInput} of a loaded concept under an `[actors].humans` allow-list, the one thing of the config the decision reads. */

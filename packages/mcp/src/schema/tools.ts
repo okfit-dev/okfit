@@ -2,6 +2,7 @@ import { ToolOutcome } from "@effected/mcp-kit";
 import { Access, DerivedStatus, GraphNodeKind, OKF_SPEC_VERSION, Staleness } from "@okfit/core";
 import {
 	CheckStatusEntry,
+	CitedState,
 	ConfigSourceState,
 	ContextCode,
 	ContextMarkdownRule,
@@ -127,6 +128,7 @@ export const ListConceptsParams = Schema.Struct({
 	status: Schema.optionalKey(DerivedStatus),
 	verified: Schema.optionalKey(Schema.Boolean),
 	drifted: Schema.optionalKey(Schema.Boolean),
+	code_changed: Schema.optionalKey(Schema.Boolean),
 	stale: Schema.optionalKey(Schema.Boolean),
 	current: Schema.optionalKey(Schema.Boolean),
 	now: NowParam,
@@ -207,6 +209,10 @@ export const GetConceptFound = Schema.Struct({
 	stale: Schema.Boolean,
 	/** `Derive.staleness`; `malformed` is an unreadable `stale_after` (OKF 0.3 section 5.5). */
 	staleness: Staleness,
+	/** What the files the concept cites say of its verification; `changed` means read the code before trusting the concept. */
+	cited: CitedState,
+	/** The cited values whose files changed since the concept was verified. */
+	cited_changed: Schema.Array(Schema.String),
 	drift: Schema.NullOr(TrustDrift),
 	replacement: Schema.NullOr(Schema.String),
 	/**

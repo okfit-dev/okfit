@@ -158,7 +158,7 @@ const markdownRuleLines = ({ markdown_rules }: ContextEnvelope): ReadonlyArray<s
 const DRIFT_LEGEND =
 	"drift: concepts changed since a human verified them; editing is fine, a human re-verifies (okfit query list --drifted).";
 
-/** The `--trust` block: a summary line, the drift legend when anything drifted, then the first drifted and stale ids. */
+/** The `--trust` block: a summary line, the drift legend when anything drifted, then the first drifted ids, what is known of cited code, and the first stale ids. */
 const trustLines = (envelope: ContextEnvelope): ReadonlyArray<string> =>
 	envelope.trust === null
 		? []
@@ -167,6 +167,11 @@ const trustLines = (envelope: ContextEnvelope): ReadonlyArray<string> =>
 				...(envelope.trust.drifted > 0 ? [DRIFT_LEGEND] : []),
 				...(envelope.trust.drifted_ids.length > 0
 					? [`drifted: ${envelope.trust.drifted_ids.map(oneLine).join(", ")}`]
+					: []),
+				...(envelope.trust.code_changed + envelope.trust.code_not_recorded > 0
+					? [
+							`cited code: ${envelope.trust.code_changed} changed since a human verified the concept, ${envelope.trust.code_not_recorded} not recorded (okfit query list --code-changed)`,
+						]
 					: []),
 				...(envelope.trust.stale_ids.length > 0 ? [`stale: ${envelope.trust.stale_ids.map(oneLine).join(", ")}`] : []),
 			];

@@ -49,15 +49,34 @@ sources:
     title: The five calls this Decision records, and the reason for background signing.
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T15:15:34Z
+  at: 2026-12-27T16:58:24Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 369b0b0c2d79e1fe
+    body: e8dee0f01b7a182d
   verified:
     by: human:spencer
-    at: 2026-12-27T15:41:36Z
-    content: 7fad4db43c0a5abc
+    at: 2026-12-27T17:34:59Z
+    content: e983a2b88aff80d2
+    resources:
+      '../../packages/engine/src/settle/run.ts': 15b84a457ed03934
+      '../../packages/engine/src/settle/entry.ts': 7a05d2dcfd5a5412
+      '../../packages/engine/src/settle/rebuild.ts': 957d2ce4b9d839d6
+      '../../packages/engine/src/settle/checkout.ts': 7d1e45ebacbd6e9e
+      '../../packages/engine/src/settle/moves.ts': 8995d5a5e3849866
+      '../../packages/engine/src/settle/carried.ts': b2a4acdf79c5723b
+      '../../packages/engine/src/settle/putBack.ts': 2dcf5c38a8a7b573
+      '../../packages/engine/src/settle/restore.ts': 86385b2fd2cf62ce
+      '../../packages/engine/src/submit/whole.ts': 90dad992083298a1
+      '../../packages/engine/src/settle/trust.ts': ffae8a311e0f985a
+      '../../packages/engine/src/submit/markers.ts': 6ee45eb19bd16cb2
+      '../../packages/engine/src/submit/leftoverTrees.ts': 80c2a76323a20f0a
+      '../../packages/engine/src/submit/inflight.ts': b92c67dccc5a5284
+      '../../packages/engine/src/submit/lock.ts': ddba4e07d99a6a7c
+      '../../packages/engine/src/submit/update.ts': 1b7aad05cbe553cf
+      '../../packages/engine/src/submit/settleStep.ts': 984d1dd60d4b82d3
+      '../../packages/cli/src/render/settle.ts': 553cddb0722e02d0
+      '../../plugin/src/settle-monitor/main.ts': 123129737c47f48f
 verified:
   - by: human:spencer
     at: 2026-12-03T23:14:39Z
@@ -75,6 +94,8 @@ verified:
     at: 2026-12-27T06:47:27Z
   - by: human:spencer
     at: 2026-12-27T15:41:36Z
+  - by: human:spencer
+    at: 2026-12-27T17:34:59Z
 ---
 
 # okfit bundles settle follows each submitted pull request until it lands, repairing it by a lease-guarded rebuild and handing real conflicts to the agent
@@ -495,6 +516,8 @@ reason or path. The session-start line also names the backup files a settle kept
 the user's call, so the line names the command and never orders it. Diagnostic text goes to the CLI's stderr, never into JSON, and no
 hook or monitor relays it. `settle` is a reserved
 checkout name.
+
+An unfinished move and a pull request that needs a person are also a finding, `checkout-unsettled`, in the editor and in `okfit validate`. Hooks and the monitor speak to an agent, and a person who works without one saw neither. The finding is read from the in-flight record alone and says what the monitor says, in the same words. It decides what is unfinished as settle does, so it goes when settle has finished the move. [What it reports](../interfaces/cli-commands.md#work-a-checkout-has-left-over) is in the CLI contract.
 
 ### Known limits
 

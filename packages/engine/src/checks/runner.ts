@@ -6,6 +6,7 @@ import { MarkdownEdit } from "@effected/markdown";
 import type {
 	AnyCheck,
 	CheckReads,
+	DiskFactsShape,
 	FactKey,
 	MemoizedInput,
 	OpaqueInput,
@@ -31,6 +32,7 @@ import {
 } from "@okfit/core";
 import { RepositoryConfigRefusedError } from "@okfit/profiles";
 import { Cause, Context, DateTime, Duration, Effect, FileSystem, Option, Path } from "effect";
+import { Digest } from "effect/crypto";
 import { checkFailureMessage } from "../checkFailure.js";
 import type { ReferenceRoot } from "../config/set.js";
 import { classifyLink } from "../confinement.js";
@@ -87,6 +89,8 @@ export interface RunnerEnv {
 	readonly documents: Documents;
 	readonly checks: ReadonlyArray<AnyCheck>;
 	readonly context: Context.Context<EngineServices>;
+	/** The file system without the open buffers, which a cited file's digest is taken from. Absent, the one in `context`. */
+	readonly saved?: FileSystem.FileSystem | undefined;
 	readonly inputsOf: (root: string) => Source<Option.Option<BundleInputs>>;
 	/** The ids of the checks a front end switched off: a profile's check among them is not run either. */
 	readonly disabledChecks?: ReadonlySet<string> | undefined;
@@ -113,6 +117,8 @@ export interface Runner {
 	 * check that declares `requires: ["disk"]` reruns when it moves.
 	 */
 	readonly diskRevision: Source<number>;
+	/** The disk answers of the checks, for a query that reads what a check does. */
+	readonly disk: () => DiskFactsShape;
 	/**
 	 * What each bundle's named references resolve against, the source `EngineFacts.References` reads: one member per
 	 * root, `undefined` until the set step commits a context for it. The set step writes it, under the queue, on every
@@ -520,6 +526,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		[Facts.DeclaredVersion, (root) => documents.declaredVersion(root)],
 		[Facts.Walk, (root) => documents.walkFindings(root)],
 		[EngineFacts.ProjectRoot, (root) => configFacts.projectRoot(root)],
+		[EngineFacts.CitedScope, (root) => configFacts.citedScope(root)],
 		[EngineFacts.References, (root) => references.get(root)],
 		[Facts.ReferencedConcepts, (root) => referencedConcepts.source(root)],
 		[EngineFacts.DeclaredReferences, (root) => configFacts.declaredReferences(root)],
@@ -640,6 +647,8 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			facts,
 			git: Context.get(env.context, Git),
 			fileSystem: Context.get(env.context, FileSystem.FileSystem),
+			saved: env.saved,
+			digest: Context.get(env.context, Digest.Digest),
 			path: Context.get(env.context, Path.Path),
 			diskRevision,
 		});
@@ -660,7 +669,8 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 	const askedOutside = (check: AnyCheck): boolean =>
 		requiresOf(check, "git") || requiresOf(check, "disk") || requiresOf(check, "secrets");
 	/** A check that does not run on the `edit` tier: it keeps its last result through a keystroke. */
-	const keptOnEdit = (check: AnyCheck): boolean => check.kind === "opaque" || requiresOf(check, "git");
+	const keptOnEdit = (check: AnyCheck): boolean =>
+		check.kind === "opaque" || requiresOf(check, "git") || check.onEdit === "skip";
 
 	const results = facts.sourceFamily<StoredResult | undefined>("result", () => undefined, { equals: identical });
 	const severities = facts.family<CodeScope>("severity", (key) => {
@@ -1777,6 +1787,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		}),
 		clock,
 		diskRevision,
+		disk: () => outside().disk,
 		references,
 		refreshServices: (root, tier, refresh = false) => {
 			const services = Effect.suspend(() => {

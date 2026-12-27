@@ -3,6 +3,7 @@ import { Derive, DerivedStatus, GraphNodeKind, Staleness } from "@okfit/core";
 import type { ConceptSignal } from "@okfit/profiles";
 import { DriftReason } from "@okfit/profiles";
 import { Schema } from "effect";
+import { CitedState } from "../cited/signal.js";
 import { ENGINE_VERSION } from "../version.js";
 import type { Distribution } from "./distribution.js";
 import { DistributionField } from "./distribution.js";
@@ -38,7 +39,7 @@ export const TrustDrift = Schema.Struct({
 /** @public */
 export type TrustDrift = typeof TrustDrift.Type;
 
-/** The eleven-field shape every list-like query result carries: identity plus the trust signal (N-16). @public */
+/** The shape every list-like query result carries: identity plus the trust signal (N-16). @public */
 export const ConceptSummary = Schema.Struct({
 	id: Schema.String,
 	type: Schema.String,
@@ -51,6 +52,8 @@ export const ConceptSummary = Schema.Struct({
 	path: Schema.String,
 	tier: Schema.Literals(["unverified", "machine-confirmed", "human-reviewed"]),
 	integrity: Schema.Literals(["current", "drifted", "none"]),
+	/** What the files the concept cites say of its human verification, beside `integrity`, which is about its own text. */
+	cited: CitedState,
 	stale: Schema.Boolean,
 	/** `Derive.staleness`: `malformed` is an unreadable `stale_after`, never fresh and never stale (OKF 0.3 section 5.5). */
 	staleness: Staleness,
@@ -64,8 +67,13 @@ export type ConceptSummary = typeof ConceptSummary.Type;
 export const rawStatusOf = (concept: LoadedConcept): string | null =>
 	Derive.status(concept.frontmatter) === "unknown" ? (Derive.rawStatus(concept.frontmatter) ?? null) : null;
 
-/** Project one loaded concept and its trust signal into its summary; `bundle` names the bundle it is in. @public */
-export const toConceptSummary = (concept: LoadedConcept, signal: ConceptSignal, bundle?: string): ConceptSummary => ({
+/** Project one loaded concept and its two signals into its summary; `bundle` names the bundle it is in. @public */
+export const toConceptSummary = (
+	concept: LoadedConcept,
+	signal: ConceptSignal,
+	cited: CitedState,
+	bundle?: string,
+): ConceptSummary => ({
 	id: concept.id,
 	type: concept.frontmatter.type,
 	title: Derive.title(concept),
@@ -76,6 +84,7 @@ export const toConceptSummary = (concept: LoadedConcept, signal: ConceptSignal, 
 	path: concept.path,
 	tier: signal.tier,
 	integrity: signal.integrity,
+	cited,
 	stale: signal.stale,
 	staleness: signal.staleness,
 	...(bundle === undefined ? {} : { bundle }),
@@ -138,6 +147,8 @@ export const QueryGetEnvelope = Schema.Struct({
 	concept: Schema.Struct({
 		...ConceptSummary.fields,
 		drift: Schema.NullOr(TrustDrift),
+		/** The cited values, as written, whose files changed since the concept was verified. */
+		cited_changed: Schema.Array(Schema.String),
 		/** The concept that replaces a deprecated one (OKF 0.3 section 5.4), or `null`. */
 		replacement: Schema.NullOr(Schema.String),
 		frontmatter: Schema.Record(Schema.String, Schema.Unknown),
@@ -202,6 +213,7 @@ export const queryGetEnvelope = (input: {
 	readonly okfitVersion: string;
 	readonly concept: ConceptSummary;
 	readonly drift: TrustDrift | null;
+	readonly citedChanged: ReadonlyArray<string>;
 	/** The current replacement of a deprecated concept; omitted reads as `null`. */
 	readonly replacement?: string | null;
 	readonly frontmatter: Readonly<Record<string, unknown>>;
@@ -217,6 +229,7 @@ export const queryGetEnvelope = (input: {
 	concept: {
 		...input.concept,
 		drift: input.drift,
+		cited_changed: input.citedChanged,
 		replacement: input.replacement ?? null,
 		frontmatter: input.frontmatter,
 		links: input.links,

@@ -24,7 +24,8 @@ Format](https://github.com/open-knowledge-format/open-knowledge-format/blob/main
   every live bundle's concepts by type, with status decorations, a `!` drift badge that
   outranks the stale badge, and an activity-bar count of stale plus drifted
   concepts. A `verified-drift` diagnostic offers a `Re-verify as <actor>`
-  quick fix. With several bundles, each declared bundle is a node with its
+  quick fix. So does a `resource-changed` one, for a cited file that changed
+  since you verified the concept. With several bundles, each declared bundle is a node with its
   name: a lock marks a read-only one, whose concepts offer no edit, and a bundle
   that is not mounted or is invalid is listed with that state.
 - **Insert a missing section.** When a concept type declares a shape and a

@@ -998,7 +998,7 @@ describe("runVerify and runVerifyBatch refuse a verification that would not be c
 			},
 			(root) =>
 				Effect.gen(function* () {
-					const args = { bundleRoot: root, projectRoot: root, config };
+					const args = { bundleRoot: root, projectRoot: root, config, entry: entryOf(root, "read-write") };
 					const before = yield* loadPickerCandidates({ ...args, at: DateTime.makeUnsafe("2026-09-09T00:00:00Z") }).pipe(
 						Effect.provide(platform),
 					);
@@ -1049,6 +1049,7 @@ describe("runVerify and runVerifyBatch refuse a verification that would not be c
 						bundleRoot: root,
 						projectRoot: root,
 						config,
+						entry: entryOf(root, "read-write"),
 						at: now,
 						now,
 					}).pipe(Effect.provide(platform));
@@ -1068,7 +1069,12 @@ describe("runVerify and runVerifyBatch refuse a verification that would not be c
 			{ "decisions/a.md": doc("A", ""), "decisions/b.md": '---\ntype: Decision\ntitle: "x\\uD800"\n---\n' },
 			(root) =>
 				Effect.gen(function* () {
-					const rows = yield* loadPickerCandidates({ bundleRoot: root, projectRoot: root, config });
+					const rows = yield* loadPickerCandidates({
+						bundleRoot: root,
+						projectRoot: root,
+						config,
+						entry: entryOf(root, "read-write"),
+					});
 					assert.deepStrictEqual(
 						rows.candidates.map((row) => [row.id, row.source]),
 						[
@@ -1094,6 +1100,7 @@ describe("runVerify and runVerifyBatch refuse a verification that would not be c
 						bundleRoot: root,
 						projectRoot: root,
 						config,
+						entry: entryOf(root, "read-write"),
 						now: DateTime.makeUnsafe("2026-10-01T00:00:00Z"),
 					};
 					const kept = yield* loadStaleCandidates(args).pipe(Effect.provide(platform));
@@ -1204,7 +1211,7 @@ describe("runVerify covers what its prompt showed (#605)", () => {
 	const PLAIN = "---\ntype: Decision\ntitle: D\n---\n\n# D\n";
 	const UNHASHABLE = '---\ntype: Decision\ntitle: "x\\uD800"\n---\n';
 	const CHANGED =
-		'"decisions/d" changed or was removed since it was shown, so nothing was written; run okfit verify again';
+		'"decisions/d" changed or was removed since it was shown, or code it cites did, so nothing was written; run okfit verify again';
 
 	/** Inspects the concept `text` makes, runs `change` on its file, then verifies it with what the inspection showed. */
 	const inspectThenVerify = (text: string, change: (file: string) => Promise<void>, dryRun = false) =>

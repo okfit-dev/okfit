@@ -42,10 +42,22 @@ export const UNCOVERED_CODES: ReadonlyArray<UncoveredCode> = [
 			"a file that changes while it is read is a race; core's test swaps the file at the moment of the read through a trap on the file system",
 	},
 	{
+		code: "resource-changed",
+		test: "packages/engine/__test__/cited/check.test.ts",
+		reason:
+			"it needs a digest a verification recorded, and a stored report from before the code was added has none; the test verifies a concept and then changes the file it cites",
+	},
+	{
 		code: "secret-detected",
 		test: "packages/engine/__test__/checks/secrets.test.ts",
 		reason:
 			"the reports are made with no secret scanner, which has no build for every platform they are made on; the engine's test finds secrets through a fake one",
+	},
+	{
+		code: "checkout-unsettled",
+		test: "packages/engine/__test__/settle/unsettled.test.ts",
+		reason:
+			"it reads the record in the git directory of a mounted checkout, and these projects mount none; its test writes records into one, and unsettledRun.int.test.ts runs it through the engine",
 	},
 ];
 

@@ -14,7 +14,7 @@ import { placeOf } from "./places.js";
 import type { Settled, State } from "./registryState.js";
 import { foldersOver, rootsIn } from "./registryState.js";
 import type { SessionRegistryOptions, SessionRegistryShape, SetResolution } from "./registryTypes.js";
-import { mountTurnsOf, outlineOf, placesOf, resolutionOf, showsRejectionOf } from "./setResolution.js";
+import { mountTurnsOf, outlineOf, placesOf, recordsOf, resolutionOf, showsRejectionOf } from "./setResolution.js";
 import type { FoldersOutcome, WindowEngine } from "./window.js";
 import { CONFIG_READ_LIMIT, makeWindowEngine } from "./window.js";
 
@@ -404,7 +404,10 @@ export const makeFolders = (options: SessionRegistryOptions, state: Ref.Ref<Stat
 		const mountPaths: SessionRegistryShape["mountPaths"] = Effect.map(resolutions, (map) => [
 			...new Set(
 				[...map.values()]
-					.flatMap((resolution) => (resolution._tag === "Failed" ? [] : mountTurnsOf(pathService, resolution.set)))
+					.flatMap((resolution) => [
+						...recordsOf(resolution).map((directory) => ({ directory, turn: 0 })),
+						...(resolution._tag === "Failed" ? [] : mountTurnsOf(pathService, resolution.set)),
+					])
 					.sort((a, b) => a.turn - b.turn)
 					.map(({ directory }) => directory),
 			),
@@ -415,9 +418,15 @@ export const makeFolders = (options: SessionRegistryOptions, state: Ref.Ref<Stat
 				const current = yield* Ref.get(state);
 				/** What each folder holds where something changed. */
 				const held = new Map<string, ReadonlyArray<{ readonly path: string; readonly present: boolean }>>();
+				/** The folders whose set was read from a record that changed: a settle writes it outside the editor. */
+				const settled: Array<string> = [];
 				for (const [folder, { stalled, resolution }] of current.settled) {
 					// What it holds may be on the disk that did not answer: the next event that resolves it says what is there.
 					if (stalled) continue;
+					if (recordsOf(resolution).some((record) => paths.includes(record))) {
+						settled.push(folder);
+						continue;
+					}
 					const places = placesOf(resolution).filter(
 						({ path, state }) =>
 							state !== "invalid" && paths.some((changed) => isUnder(path, changed) || isUnder(changed, path)),
@@ -428,13 +437,16 @@ export const makeFolders = (options: SessionRegistryOptions, state: Ref.Ref<Stat
 					);
 				}
 				const asked = new Set([...held.values()].flatMap((places) => places.map(({ path }) => path)));
-				if (asked.size === 0) return [];
+				if (asked.size === 0) return settled;
 				// A path that cannot be asked about, or not in time, is taken as unchanged: the next full revalidate resolves the
 				// folder anyway.
 				const there = yield* window.present([...asked]);
-				return [...held].flatMap(([folder, places]) =>
-					places.some(({ path, present }) => (there.get(path) ?? present) !== present) ? [folder] : [],
-				);
+				return [
+					...settled,
+					...[...held].flatMap(([folder, places]) =>
+						places.some(({ path, present }) => (there.get(path) ?? present) !== present) ? [folder] : [],
+					),
+				];
 			});
 
 		/** Whether a folder that is stalled may be read again with no user or file event: see {@link MOST_RETRIES}. */

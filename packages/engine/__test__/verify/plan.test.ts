@@ -86,6 +86,7 @@ describe("planVerifySet", () => {
 					bundleRoot: e.root,
 					projectRoot: e.projectRoot,
 					config: e.config,
+					entry: e,
 					now: NOW,
 				});
 				const [only] = plan.bundles;
@@ -109,6 +110,7 @@ describe("planVerifySet", () => {
 					bundleRoot: e.root,
 					projectRoot: e.projectRoot,
 					config: e.config,
+					entry: e,
 					now: NOW,
 				});
 				const [only] = plan.bundles;

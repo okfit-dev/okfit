@@ -29,6 +29,7 @@ import {
 } from "@okfit/core";
 import { RepositoryConfigRefusedError } from "@okfit/profiles";
 import { Cause, Context, DateTime, Duration, Effect, FileSystem, Option, Path, Result } from "effect";
+import { Digest } from "effect/crypto";
 import { checkFailureMessage } from "../../src/checkFailure.js";
 import { makeConfigFacts } from "../../src/checks/configFacts.js";
 import { EngineFacts, citedNamesOf, sameCitedReferences, sameReferenceContext } from "../../src/checks/engineFacts.js";
@@ -249,6 +250,7 @@ export const makeScanRunner = (env: RunnerEnv): Runner => {
 		[Facts.DeclaredVersion, (root) => documents.declaredVersion(root)],
 		[Facts.Walk, (root) => documents.walkFindings(root)],
 		[EngineFacts.ProjectRoot, (root) => configFacts.projectRoot(root)],
+		[EngineFacts.CitedScope, (root) => configFacts.citedScope(root)],
 		[EngineFacts.References, (root) => references.get(root)],
 		[Facts.ReferencedConcepts, (root) => referencedConcepts.source(root)],
 		[EngineFacts.DeclaredReferences, (root) => configFacts.declaredReferences(root)],
@@ -344,6 +346,8 @@ export const makeScanRunner = (env: RunnerEnv): Runner => {
 			facts,
 			git: Context.get(env.context, Git),
 			fileSystem: Context.get(env.context, FileSystem.FileSystem),
+			saved: env.saved,
+			digest: Context.get(env.context, Digest.Digest),
 			path: Context.get(env.context, Path.Path),
 			diskRevision,
 		});
@@ -362,7 +366,8 @@ export const makeScanRunner = (env: RunnerEnv): Runner => {
 	const askedOutside = (check: AnyCheck): boolean =>
 		requiresOf(check, "git") || requiresOf(check, "disk") || requiresOf(check, "secrets");
 	/** A check that does not run on the `edit` tier: it keeps its last result through a keystroke. */
-	const keptOnEdit = (check: AnyCheck): boolean => check.kind === "opaque" || requiresOf(check, "git");
+	const keptOnEdit = (check: AnyCheck): boolean =>
+		check.kind === "opaque" || requiresOf(check, "git") || check.onEdit === "skip";
 
 	const results = facts.sourceFamily<StoredResult | undefined>("result", () => undefined, { equals: identical });
 	/** What the config says of a code now, with the profile's default for a profile's code only. */
@@ -850,6 +855,7 @@ export const makeScanRunner = (env: RunnerEnv): Runner => {
 		}),
 		clock,
 		diskRevision,
+		disk: () => outside().disk,
 		references,
 		refreshServices: (root, tier, refresh = false) => {
 			const services = Effect.suspend(() => {

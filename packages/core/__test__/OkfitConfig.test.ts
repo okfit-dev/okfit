@@ -114,7 +114,7 @@ describe("OkfitConfig", () => {
 		assert.deepStrictEqual([d.actors, d.types, d.tags, d.extensions], [{ humans: [] }, {}, {}, {}]);
 		assert.deepStrictEqual(
 			[d.lint!.broken_links, d.lint!.unknown_type, d.lint!.legacy_timestamp, Object.keys(d.lint!).length],
-			["warn", "error", "info", 72],
+			["warn", "error", "info", 74],
 		);
 		assert.strictEqual(d.lint!.computation_missing, "warn");
 		assert.strictEqual(d.lint!.generated_at_future, "warn");
@@ -219,6 +219,10 @@ describe("OkfitConfig", () => {
 
 	it("defaults the docs-surface lint", () => {
 		assert.strictEqual(OkfitConfig.severityFor(OkfitConfig.DEFAULTS, "surface-unmatched"), "warning");
+	});
+
+	it("resource-changed defaults to info: a signal beside drift, not drift", () => {
+		assert.strictEqual(OkfitConfig.severityFor(OkfitConfig.DEFAULTS, "resource-changed"), "info");
 	});
 
 	it("verified-drift defaults to warning", () => {
@@ -698,6 +702,7 @@ missing_index = "error"
 			"config-misplaced-key": "warning",
 			"config-local-tracked": "warning",
 			"private-concept-named": "warning",
+			"checkout-unsettled": "warning",
 			"bundle-config-invalid": "error",
 			"profile-unloadable": "error",
 			"profile-contract-unsupported": "error",

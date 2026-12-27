@@ -19,6 +19,7 @@ import { BundleSetConfigError, resolveBundleSetWith } from "../config/set.js";
 import type { ConfigPathNotFoundError } from "../errors.js";
 import { ConfigMalformedError } from "../errors.js";
 import type { ProfileSourceNote } from "../profiles/external.js";
+import { unsettledOf } from "../settle/unsettled.js";
 import type { ConfigAction, ConfigReads, Fate, Staged } from "./configFiles.js";
 import { decodeWhileSettled, locationOf, stagedActions } from "./configFiles.js";
 import type { EngineFolderServices } from "./Engine.js";
@@ -492,7 +493,8 @@ export const resolveFolder = (
 								: ({ ok: false, message: error.message, cause: error } satisfies ConfigRead);
 						});
 					const config = yield* resolveProjectConfigFrom(resolveInput, project, local);
-					const set = yield* resolveBundleSetWith(config, reader);
+					const described = yield* resolveBundleSetWith(config, reader);
+					const set = { ...described, unsettled: yield* unsettledOf(described) };
 					// One note per manifest, whichever bundles name it; the project's own profile first, its rule modules last.
 					const noted = new Map<string, ProfileSourceNote>();
 					const rules = (set.ruleModules ?? []).flatMap(({ source }) => (source === undefined ? [] : [source]));

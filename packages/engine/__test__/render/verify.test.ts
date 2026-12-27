@@ -19,6 +19,7 @@ describe("verifyEnvelope", () => {
 				by: "human:spencer",
 				at: "2026-09-16T00:00:00Z",
 				dryRun: false,
+				notRecorded: [{ value: "gone:a.ts", reason: "not-present" }],
 				status: null,
 			});
 			assert.deepStrictEqual(built, {
@@ -30,6 +31,7 @@ describe("verifyEnvelope", () => {
 				path: "okf/decisions/x.md",
 				verified: { by: "human:spencer", at: "2026-09-16T00:00:00Z" },
 				status: null,
+				not_recorded: [{ value: "gone:a.ts", reason: "not-present" }],
 				dry_run: false,
 				exit_code: 0,
 			});
@@ -46,6 +48,7 @@ describe("verifyEnvelope", () => {
 				at: "2026-09-16T00:00:00Z",
 				dryRun: false,
 				status: null,
+				notRecorded: [],
 			} as const;
 			const drifted = verifyEnvelope({ ...base, priorIntegrity: "content-changed" });
 			assert.strictEqual(drifted.prior_integrity, "content-changed");
@@ -67,6 +70,7 @@ describe("verifyEnvelope", () => {
 				by: "human:spencer",
 				at: "2026-09-16T00:00:00Z",
 				dryRun: false,
+				notRecorded: [{ value: "gone:a.ts", reason: "not-present" }],
 				status: null,
 				distribution: { name: "@okfit/plugin", version: "0.3.7" },
 			});
@@ -83,6 +87,7 @@ describe("verifyEnvelope", () => {
 				by: "human:spencer",
 				at: "2026-09-16T00:00:00Z",
 				dryRun: true,
+				notRecorded: [{ value: "gone:a.ts", reason: "not-present" }],
 				status: null,
 			});
 			const encoded = Schema.encodeSync(VerifyEnvelope)(built);
@@ -102,6 +107,7 @@ describe("verifyEnvelope status (#185)", () => {
 				by: "human:spencer",
 				at: "2026-09-16T00:00:00Z",
 				dryRun: false,
+				notRecorded: [{ value: "gone:a.ts", reason: "not-present" }],
 				status: { from: "draft", to: "stable" },
 			});
 			assert.deepStrictEqual(built.status, { from: "draft", to: "stable" });
@@ -118,7 +124,7 @@ describe("verifyBatchEnvelope", () => {
 				okfitVersion: "0.1.0",
 				by: "human:ada",
 				at: "2026-09-16T12:00:00Z",
-				concepts: [{ id: "decisions/a", path: "okf/decisions/a.md" }],
+				concepts: [{ id: "decisions/a", path: "okf/decisions/a.md", notRecorded: [] }],
 				skipped: [{ id: "decisions/d", reason: "draft" }],
 				dryRun: false,
 			});
@@ -129,7 +135,7 @@ describe("verifyBatchEnvelope", () => {
 				distribution: null,
 				verified_by: "human:ada",
 				verified_at: "2026-09-16T12:00:00Z",
-				concepts: [{ id: "decisions/a", path: "okf/decisions/a.md" }],
+				concepts: [{ id: "decisions/a", path: "okf/decisions/a.md", not_recorded: [] }],
 				skipped: [{ id: "decisions/d", reason: "draft" }],
 				dry_run: false,
 				exit_code: 0,
@@ -158,7 +164,7 @@ describe("verifyBatchEnvelope", () => {
 				okfitVersion: "0.1.0",
 				by: "human:ada",
 				at: "2026-09-16T12:00:00Z",
-				concepts: [{ id: "decisions/a", path: "okf/decisions/a.md" }],
+				concepts: [{ id: "decisions/a", path: "okf/decisions/a.md", notRecorded: [] }],
 				skipped: [{ id: "decisions/d", reason: "draft" }],
 				dryRun: true,
 			});
@@ -174,7 +180,7 @@ describe("batch envelope over several bundles", () => {
 		okfitVersion: "0.1.0",
 		by: "human:ada",
 		at: "2026-09-16T12:00:00Z",
-		concepts: [{ id: "decisions/a", path: "okf/decisions/a.md" }],
+		concepts: [{ id: "decisions/a", path: "okf/decisions/a.md", notRecorded: [] }],
 		skipped: [],
 		dryRun: false,
 	} as const;
@@ -191,7 +197,7 @@ describe("batch envelope over several bundles", () => {
 					distribution: null,
 					verified_by: "human:ada",
 					verified_at: "2026-09-16T12:00:00Z",
-					concepts: [{ id: "decisions/a", path: "okf/decisions/a.md" }],
+					concepts: [{ id: "decisions/a", path: "okf/decisions/a.md", not_recorded: [] }],
 					skipped: [],
 					dry_run: false,
 					exit_code: 0,

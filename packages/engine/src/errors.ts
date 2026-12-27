@@ -50,7 +50,7 @@ export class InitOverwriteError extends Schema.TaggedError<InitOverwriteError>()
  * goes through a link, so an alias is never verified or revoked, #534), or `"symlink-escape"` (the same, for a link that
  * leaves the bundle or cannot be resolved: the loader drops it, so it is not a concept, and the message does not send the
  * user to the file it points to), or `"changed-since-shown"` (the person was shown the concept, and its text differs
- * now (its `status` or `stale_after` alone is enough) or it is gone, so a verification would not cover what they agreed to, #605). `root` is the absolute bundle root, kept OFF `message`
+ * now (its `status` or `stale_after` alone is enough), a file it cites does, or it is gone, so a verification would not cover what they agreed to, #605). `root` is the absolute bundle root, kept OFF `message`
  * so K-51's relativisation rule has nothing to apply to and the human
  * line and the JSON envelope's `message` are identical.
  *
@@ -79,7 +79,7 @@ export class VerifyConceptNotFoundError extends Schema.TaggedError<VerifyConcept
 		if (this.reason === "symlinked") return symlinkedMessage(this.id);
 		if (this.reason === "symlink-escape") return symlinkEscapeMessage(this.id);
 		if (this.reason === "changed-since-shown") {
-			return `"${this.id}" changed or was removed since it was shown, so nothing was written; run okfit verify again`;
+			return `"${this.id}" changed or was removed since it was shown, or code it cites did, so nothing was written; run okfit verify again`;
 		}
 		const detail = this.diagnosticCode === undefined ? this.reason : `${this.reason}: ${this.diagnosticCode}`;
 		return `no concept "${this.id}" in this bundle (${detail})`;

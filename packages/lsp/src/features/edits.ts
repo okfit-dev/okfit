@@ -28,6 +28,7 @@ import type { YamlParseError } from "@effected/yaml";
 import { YamlDocument } from "@effected/yaml";
 import type { Actor, DerivedStatus, LoadedConcept, OkfitConfig } from "@okfit/core";
 import {
+	Bundle,
 	Concept,
 	Derive,
 	DiagnosticRange,
@@ -40,6 +41,7 @@ import {
 	generatedAtIsFuture,
 	verificationBlockingRestamp,
 } from "@okfit/core";
+import type { CitedRecord } from "@okfit/engine";
 import {
 	FrontmatterEdits,
 	UnsupportedFrontmatterError,
@@ -120,6 +122,8 @@ export const conceptSnapshot = (
 export interface EditTarget {
 	/** The owning session: its `folder` is the actor-resolution cwd, and its identity keys a per-session cache. */
 	readonly handle: SessionHandle;
+	/** The concept's bundle-relative path. */
+	readonly file: string;
 	/** The open editor buffer's text, BOM included, else the file as the last revalidate loaded it. */
 	readonly text: string;
 	/** The open editor buffer's version, else `null` (the document is not open). */
@@ -311,6 +315,9 @@ const contentDigestOf = (buffer: string): Effect.Effect<string, EditFailure, Dig
 		);
 	});
 
+/** What a verification records when no cited file was read. */
+const NOTHING_CITED: CitedRecord = { resources: new Map(), notRecorded: [] };
+
 /**
  * The {@link Trust.EvaluateInput} of `target`'s frontmatter. `generated` is passed so integrity sees a binding
  * older than the last change as drifted (`verified-before-change`); the drift detail itself is never read.
@@ -325,6 +332,21 @@ const trustInput = (target: EditTarget): EvaluateInput => ({
 	// The actor here comes from Derivation.verifier, so it already passes the allow-list; an empty list keeps the check about content only.
 	humans: [],
 });
+
+/**
+ * The concept `target`'s text holds now, buffer edits included; `undefined` when it does not decode as one. Its own parse, so
+ * only what verifies asks for it.
+ *
+ * @internal
+ */
+export const conceptIn = (target: Pick<EditTarget, "file" | "text">): LoadedConcept | undefined =>
+	Bundle.parseFile(target.file, withoutBom(target.text)).concept;
+
+/** Whether a cited file is not what the verification `target` carries recorded of it. */
+const codeChanged = (target: EditTarget, cited: CitedRecord): boolean => {
+	const recorded = conceptIn(target)?.frontmatter.integrity?.verified?.resources ?? {};
+	return [...cited.resources].some(([value, digest]) => Object.hasOwn(recorded, value) && recorded[value] !== digest);
+};
 
 /**
  * Whether `actor` already holds a still-current verification of `target`, by
@@ -363,7 +385,7 @@ const notCurrent = (target: EditTarget, now: DateTime.Utc): EditFailure | undefi
  * `TextEdit`s over `target.text` that append one `verified` entry (`by`
  * `actor`, `at` the encoded `now`) and bind it with `x-okfit-integrity.verified`, or
  * `EditFailure` when `now` is before `generated.at` (`NotCurrent`), the concept is a draft, is deprecated, or `actor`'s
- * verification still binds its current content (a drifted one is verified
+ * verification still binds its current content and no file in `cited` changed since (a drifted one is verified
  * again; the editor action otherwise follows `okfit verify --all`'s skip
  * rules, not the single-concept `okfit verify <id>`), or the `verified` or
  * `integrity` shape is one `FrontmatterEdits.verified` cannot splice.
@@ -374,6 +396,7 @@ export const verifiedTextEdits = (
 	target: EditTarget,
 	actor: string,
 	now: DateTime.Utc,
+	cited: CitedRecord = NOTHING_CITED,
 ): Effect.Effect<ReadonlyArray<TextEdit>, EditFailure, Digest.Digest> =>
 	Effect.gen(function* () {
 		const derived = derivedStatusOf(target.status);
@@ -388,10 +411,10 @@ export const verifiedTextEdits = (
 		const stale = notCurrent(target, now);
 		if (stale !== undefined) return yield* Effect.fail(stale);
 		const content = yield* contentDigestOf(target.text);
-		if (alreadyBound(target, actor, content))
+		if (alreadyBound(target, actor, content) && !codeChanged(target, cited))
 			return yield* Effect.fail<EditFailure>({ _tag: "AlreadyVerified", by: actor });
 		const at = Schema.encodeSync(Timestamp)(now);
-		const edits = yield* FrontmatterEdits.verified(target.text, { by: actor, at }, content).pipe(
+		const edits = yield* FrontmatterEdits.verified(target.text, { by: actor, at }, content, cited.resources).pipe(
 			Effect.mapError((error): EditFailure => toEditFailure(error, "verified")),
 		);
 		return toTextEdits(target.text, edits);
@@ -414,6 +437,7 @@ export const verifiedStableTextEdits = (
 	target: EditTarget,
 	actor: string,
 	now: DateTime.Utc,
+	cited: CitedRecord = NOTHING_CITED,
 ): Effect.Effect<ReadonlyArray<TextEdit>, EditFailure, Digest.Digest> =>
 	Effect.gen(function* () {
 		const derived = derivedStatusOf(target.status);
@@ -427,12 +451,16 @@ export const verifiedStableTextEdits = (
 		const stale = notCurrent(target, now);
 		if (stale !== undefined) return yield* Effect.fail(stale);
 		const content = yield* contentDigestOf(target.text);
-		if (alreadyBound(target, actor, content))
+		if (alreadyBound(target, actor, content) && !codeChanged(target, cited))
 			return yield* Effect.fail<EditFailure>({ _tag: "AlreadyVerified", by: actor });
 		const at = Schema.encodeSync(Timestamp)(now);
-		const edits = yield* FrontmatterEdits.verifiedWithStatus(target.text, { by: actor, at }, "stable", content).pipe(
-			Effect.mapError((error): EditFailure => toEditFailure(error, "verified")),
-		);
+		const edits = yield* FrontmatterEdits.verifiedWithStatus(
+			target.text,
+			{ by: actor, at },
+			"stable",
+			content,
+			cited.resources,
+		).pipe(Effect.mapError((error): EditFailure => toEditFailure(error, "verified")));
 		return toTextEdits(target.text, edits);
 	});
 

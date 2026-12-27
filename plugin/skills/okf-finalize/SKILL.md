@@ -77,7 +77,9 @@ Where a step says `okfit <command>`, the SessionStart context's `Run okfit as:` 
    `verified-drift`; `okfit query get <id> --format json` gives each one's
    `drift` reason and who edited it): the branch edited a verified concept, which
    is fine, and only a human re-verifies it (`okfit verify <id>`, which shows
-   the diff since the last verification first). Never re-verify it yourself. If
+   the diff since the last verification first). Add the concepts
+   `okfit query list --code-changed` returns, whose cited code changed: read each against
+   the code and correct what is wrong first. Never re-verify it yourself. If
    `validate` reports stale concepts, suggest the human run `okfit stale
    --verify` too (it exits 64 for an agent). In the report, every command
    the human is to run (each `verify`, `stale --verify`, and step 4's

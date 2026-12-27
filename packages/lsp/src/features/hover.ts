@@ -27,7 +27,7 @@
 import { LspUri } from "@effected/lsp";
 import type { ConceptId, LinkGraph, LoadedBundle, LoadedConcept, OkfitConfig, TypeDeclaration } from "@okfit/core";
 import { Derive, DiagnosticRange } from "@okfit/core";
-import type { ProfileProse } from "@okfit/engine";
+import type { CitedSignal, ProfileProse } from "@okfit/engine";
 import { isProfileProse, untrustedLine } from "@okfit/engine";
 import type { ConceptSignal } from "@okfit/profiles";
 import type { DateTime, FileSystem, Path } from "effect";
@@ -51,6 +51,18 @@ const markdown = (value: string): MarkupContent => ({ kind: "markdown", value })
 const integrityLabel = (signal: ConceptSignal): string =>
 	signal.integrity === "drifted" && signal.drift !== undefined ? `drifted (${signal.drift.reason})` : signal.integrity;
 
+/** How many changed values a hover names. */
+const CITED_SHOWN = 3;
+
+/** The line about the code a concept cites, for a state there is something to say of. */
+const citedLines = (cited: CitedSignal | undefined, text: (value: string) => string): ReadonlyArray<string> => {
+	if (cited === undefined || cited.state === "none") return [];
+	const shown = cited.changed.slice(0, CITED_SHOWN).map((value) => `\`${text(value.replaceAll("`", "'"))}\``);
+	const more = cited.changed.length - shown.length;
+	const named = shown.length === 0 ? "" : `: ${shown.join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
+	return [`- cited code: \`${cited.state}\`${named}`];
+};
+
 /**
  * What a hover interpolates from a bundle's files: as written for the project's own bundle, and for any other
  * repository's one plain line with every Markdown character escaped, so it cannot draw an image, a link or a heading.
@@ -67,6 +79,7 @@ const renderTargetHover = (
 	signal: ConceptSignal | undefined,
 	bundle: string | undefined,
 	untrusted: boolean | undefined,
+	cited: CitedSignal | undefined,
 ): string => {
 	const text = textFor(untrusted);
 	const title = Derive.title(concept);
@@ -82,6 +95,7 @@ const renderTargetHover = (
 		`- status: \`${text(status)}\``,
 		`- trust tier: \`${tier}\``,
 		...(signal === undefined ? [] : [`- integrity: \`${text(integrityLabel(signal))}\``]),
+		...citedLines(cited, text),
 		`- staleness: \`${staleness}\``,
 	].join("\n");
 };
@@ -132,6 +146,8 @@ export const renderHover = (input: {
 		readonly now: DateTime.Utc;
 		/** The cached trust signal; the integrity line is omitted when absent. */
 		readonly signal?: ConceptSignal;
+		/** What the files the target cites say of its verification; no line when absent or `none`. */
+		readonly cited?: CitedSignal;
 		/** The name of the bundle the target is in; a first line `bundle: <name>` when set. */
 		readonly bundle?: string;
 		/** The text is another repository's: every interpolated value becomes one escaped plain line. */
@@ -161,6 +177,7 @@ export const renderHover = (input: {
 			input.target.signal,
 			input.target.bundle,
 			input.target.untrusted,
+			input.target.cited,
 		);
 	}
 	if (input.type !== undefined) {
@@ -273,12 +290,16 @@ export const registerHover = (
 						? Option.getOrUndefined(yield* target.live.value.session.signals())
 						: undefined;
 					const signal = targetSignals?.get(target.concept.id);
+					const cited = Option.isSome(target.live)
+						? Option.getOrUndefined(yield* target.live.value.session.cited(target.concept.id))
+						: undefined;
 					return toHover(
 						renderHover({
 							target: {
 								concept: target.concept,
 								now,
 								...(signal === undefined ? {} : { signal }),
+								...(cited === undefined ? {} : { cited }),
 								bundle: target.bundleName,
 								untrusted: !target.own,
 							},
@@ -294,9 +315,16 @@ export const registerHover = (
 					if (targetConcept === undefined) return null;
 					const now = yield* DateTimeService.now;
 					const signal = signals?.get(targetConcept.id);
+					const cited = Option.getOrUndefined(yield* handle.session.cited(targetConcept.id));
 					return toHover(
 						renderHover({
-							target: { concept: targetConcept, now, ...(signal === undefined ? {} : { signal }), untrusted },
+							target: {
+								concept: targetConcept,
+								now,
+								...(signal === undefined ? {} : { signal }),
+								...(cited === undefined ? {} : { cited }),
+								untrusted,
+							},
 						}),
 					);
 				}

@@ -1,3 +1,4 @@
+import { NodeCrypto } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
 import { FactGraph } from "@effected/facts";
 import { Git, GitCommandError, GitIndexStamp, GitStamp, TreeIdentity, UnknownRefError } from "@effected/git";
@@ -7,6 +8,7 @@ import { MemoryFileSystem } from "@effected/memfs";
 import { RepositoryConfigRefusedError, asConsumerRepository } from "@okfit/profiles";
 import type { Deferred } from "effect";
 import { Effect, Exit, Fiber, FileSystem, Layer, Option, Path } from "effect";
+import { Digest } from "effect/crypto";
 import type { GitUsage } from "../../src/checks/outside.js";
 import { makeOutside, memoIn } from "../../src/checks/outside.js";
 
@@ -42,7 +44,14 @@ const outsideOver = Effect.gen(function* () {
 	const facts = FactGraph.make();
 	yield* Effect.addFinalizer(() => Effect.sync(() => facts.dispose()));
 	const diskRevision = facts.source<number>("diskRevision", 0);
-	const outside = makeOutside({ facts, git, fileSystem, path, diskRevision });
+	const outside = makeOutside({
+		facts,
+		git,
+		fileSystem,
+		digest: yield* Effect.provide(Digest.Digest, NodeCrypto.layerDigest),
+		path,
+		diskRevision,
+	});
 	/** The next `full` event: the git revision is read afresh at the next ask. */
 	const nextEvent = (root: string) => outside.begin(root);
 	return { facts, diskRevision, outside, nextEvent, usage: (): GitUsage => ({ revision: undefined }) };
@@ -490,6 +499,18 @@ describe("DiskFacts", () => {
 				assert.strictEqual((yield* outside.disk.lstat("/repo/okf/link.md")).type, "SymbolicLink");
 				assert.deepStrictEqual(yield* outside.disk.confinedReal("/repo/okf", "/repo/okf/link.md"), Option.none());
 			}).pipe(Effect.provide(platform({ ...SEED, "/repo/other.md": "o" }))),
+	);
+
+	it.effect("a digest is read once per disk revision, however many ask", () =>
+		Effect.gen(function* () {
+			const { facts, diskRevision, outside } = yield* outsideOver;
+			const fileSystem = yield* FileSystem.FileSystem;
+			const before = yield* outside.disk.digest("/repo", "/repo/okf/a.md");
+			yield* fileSystem.writeFileString("/repo/okf/a.md", "changed");
+			assert.deepStrictEqual(yield* outside.disk.digest("/repo", "/repo/okf/a.md"), before);
+			facts.commit([FactGraph.set(diskRevision, 1)]);
+			assert.notDeepEqual(yield* outside.disk.digest("/repo", "/repo/okf/a.md"), before);
+		}).pipe(Effect.provide(platform(SEED))),
 	);
 
 	it.effect("a pattern is kept with its options: the same source with and without dot are two questions", () =>

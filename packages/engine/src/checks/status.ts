@@ -268,7 +268,7 @@ export const describeChecksOver = (
  * it runs, in registry order. Pure over the config and the profile: it reads no file, loads no bundle and starts no
  * engine, so `okfit context` and `describe_vocabulary` can answer it on every call.
  *
- * A finding of the set step that is no registered check (`config-local-tracked` and `private-concept-named`, which the
+ * A finding of the set step that is no registered check (`config-local-tracked`, `private-concept-named` and `checkout-unsettled`, which the
  * language server also switches off) has no entry here, whatever `disabledChecks` holds.
  *
  * @public
