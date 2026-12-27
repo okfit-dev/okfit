@@ -7,7 +7,7 @@ resource: ../../packages/core/src/OkfitConfig.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T15:20:55Z
+  at: 2026-12-27T16:58:24Z
 tags:
   - architecture
 verified:
@@ -67,7 +67,7 @@ verified:
     at: 2026-12-27T15:41:36Z
 x-okfit-integrity:
   generated:
-    body: 50bd7f750711dbcb
+    body: cc06c2a1afed85d5
   verified:
     by: human:spencer
     at: 2026-12-27T15:41:36Z
@@ -563,7 +563,7 @@ concept with no `generated` block would otherwise only surface as a skip in
 for an unwritten key or an untagged plain null. A `generated` it skips (`""`, `[]`, a
 tagged or anchored null, `{}`, or no readable `by`) and a legacy `timestamp` alone
 draw a message that says to set `generated.by` by hand.
-The eight bundle-set codes ([named references](../decisions/named-references.md), [which config governs](../decisions/config-authority.md), [the local file](../decisions/local-config-file.md)) are `reference_not_mounted` (the repository a name stands for is not present here, so the target is not checked; default `info`), `reference_missing` (the root is present and the target is not, or the root's own `path` names no directory in a repository that is present; `warn`), `reference_undeclared` (a `name:path` whose name no `[references]` table declares, in a bundle that declares at least one reference, or as a Publication's render source in any bundle; `warn`), `reference_local_only` (a committed bundle references a bundle only the local file declares; `info`), `config_misplaced_key` (a key in the wrong file, ignored; `warn`), `config_local_tracked` (git tracks the local file; `warn`), `private_concept_named` (a `CLAUDE.md`, `AGENTS.md` or `README.md` outside every bundle and checkout names a concept of a [private bundle](#private-bundles); `warn`) and `bundle_config_invalid` (a mounted bundle's own `okfit.toml` or a checkout's root config does not decode, or a checkout's bundle or config is a link that leaves the checkout; `error`).
+The nine bundle-set codes ([named references](../decisions/named-references.md), [which config governs](../decisions/config-authority.md), [the local file](../decisions/local-config-file.md)) are `reference_not_mounted` (the repository a name stands for is not present here, so the target is not checked; default `info`), `reference_missing` (the root is present and the target is not, or the root's own `path` names no directory in a repository that is present; `warn`), `reference_undeclared` (a `name:path` whose name no `[references]` table declares, in a bundle that declares at least one reference, or as a Publication's render source in any bundle; `warn`), `reference_local_only` (a committed bundle references a bundle only the local file declares; `info`), `config_misplaced_key` (a key in the wrong file, ignored; `warn`), `config_local_tracked` (git tracks the local file; `warn`), `private_concept_named` (a `CLAUDE.md`, `AGENTS.md` or `README.md` outside every bundle and checkout names a concept of a [private bundle](#private-bundles); `warn`), `checkout_unsettled` (a checkout okfit submits from has [work left over](cli-commands.md#work-a-checkout-has-left-over); `warn`) and `bundle_config_invalid` (a mounted bundle's own `okfit.toml` or a checkout's root config does not decode, or a checkout's bundle or config is a link that leaves the checkout; `error`).
 `surface_unmatched` is the one docs-surface lint core names; it runs in `@okfit/engine`. The two publication lints are the `software-project` profile's own codes, `software-project/publication-drift` (default `warn`) and `software-project/publication-orphan` (default `error`), set with `publication_drift` and `publication_orphan` in `[lint.software-project]` (so are `project_missing`, `project_multiple` and `project_not_at_root`, default `error`); under any other profile those checks do not run. A render source written `<name>:<path>` is the reference lints' to report, never `publication-orphan`. When it is a concept of a loaded bundle, `publication-drift` judges it as it does a source of the bundle's own. So in a bundle that declares no references such a source is a `reference-undeclared` warning set by `reference_undeclared`, where it was a `publication-orphan` error, and `okfit validate` can exit `0` where it failed before; set `reference_undeclared = "error"` in `[lint]` to keep the failure. The old top-level `[lint] publication_drift` and `publication_orphan` keys are gone with no alias: a config that still sets one draws `config-unknown-key` with the hint `it is now publication_drift in [lint.software-project]`. The schema label stays `1.0`.
 
 ### `secret-detected` and the Betterleaks config

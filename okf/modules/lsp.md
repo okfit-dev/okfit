@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T14:46:50Z
+  at: 2026-12-27T16:58:24Z
 x-okfit-integrity:
   generated:
-    body: 1be747c0bf13ab0b
+    body: 9450bd919fc02826
 ---
 
 # LSP
@@ -336,7 +336,7 @@ checkout or bundle whose presence on disk no longer matches the last resolution
 that no `**/*.md` pattern matches, so the server also asks a client that supports
 dynamic registration to watch each of those directories, and every directory above
 one inside its project (`registry.mountPaths`), in the registration that holds the
-profile files. At most 256 are watched. What a project's own config names comes
+profile files. The in-flight record of each checkout okfit submits from is watched too, there or not, and a change to it resolves the folder again. At most 256 are watched. What a project's own config names comes
 first, for every workspace folder; what the checkouts hold follows, one directory of
 each checkout in turn, because another repository can decide how many bundles a
 checkout has and must not crowd out the rest. A directory past the bound is still
@@ -452,7 +452,8 @@ seam](../decisions/lsp-reference-transport.md).
   notification: either changing resends both.
 - The window's engine is built with `disabledChecks` holding `untracked`,
   `config-local-tracked` and `private-concept-named`, the three checks that ask git, so a keystroke or a save
-  never spawns git for them; the rest of the checks run, and the ones that
+  never spawns git for them. `checkout-unsettled` stays on: a folder's resolution reads it from files, and the set
+  report publishes it on the config file, so a keystroke never reads a record; the rest of the checks run, and the ones that
   require git or disk run on a `full` revalidate only.
 - The OKF 0.3 migration report is part of the diagnostics. The window's
   engine is built with `migrationTarget: OKF_SPEC_VERSION`, and decides on each
