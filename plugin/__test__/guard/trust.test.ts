@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DeadlineExceeded } from "../../src/guard/deadline.js";
-import { trustDenyReason, trustFinding } from "../../src/guard/trust.js";
+import { findTrust, trustDenyReason, trustFinding } from "../../src/guard/trust.js";
 
 /** A command as a test title: a long one keeps its two ends. */
 const titled = (command: string): string =>
@@ -643,6 +643,44 @@ describe("trustDenyReason", () => {
 				"Give the user the command in a bash code block (one complete command per line) and let them run it in their own terminal. `okfit trust --list` and `okfit trust --dry-run` are allowed.",
 			].join("\n"),
 		);
+	});
+
+	describe("names the words that matched", () => {
+		const matched = (command: string) => {
+			const found = findTrust(command);
+			return trustDenyReason(found?.finding ?? "too-long", found?.words)
+				.split("\n")
+				.slice(3);
+		};
+
+		it.each([
+			['ln -s /w/okfit "$dest"', '`/w/okfit`, then `"$dest"`'],
+			["pnpm exec okfit --audience trust trust --yes", "`okfit`, then `trust`"],
+			["npx $PKG trust --yes", "`npx`, then `trust`"],
+			["$OKFIT trust --yes", "`$OKFIT`, then `trust`"],
+			["sh -c 'ls; /w/okfit trust'", "`/w/okfit`, then `trust`"],
+			['python3 -c \'a = "okfit"; b = "trust"\'', "`okfit`, then `trust`"],
+			["OKFIT_TRUSTED_ROOTS=/secret okfit validate", "`OKFIT_TRUSTED_ROOTS`"],
+			["export $NAME=/secret", "`$NAME`"],
+		])("of %j", (command, words) => {
+			expect(matched(command)).toEqual([`Matched in the command (its own text, quoted): ${words}.`]);
+		});
+
+		it("adds nothing when no word is given", () => {
+			expect(findTrust(`export ${"x".repeat(9_000)}`)).toEqual({ finding: "too-long", words: [] });
+			expect(matched(`export ${"x".repeat(9_000)}`)).toEqual([]);
+		});
+
+		it("keeps the command's text on one line, without control, format or backtick characters, and short", () => {
+			const hidden = [0x1b, 0x07, 0x0a, 0x0d, 0x2028, 0x202e, 0x200b, 0x60, 0xd800].map((code) =>
+				String.fromCharCode(code),
+			);
+			const reason = trustDenyReason("trust", [`/w${hidden.join("x")}okfit`, `"${"y".repeat(100_000)}"`]);
+			expect(reason.split("\n")).toHaveLength(4);
+			expect(reason.split("\n")[3]).toBe(
+				`Matched in the command (its own text, quoted): \`/w x x x x x x x x okfit\`, then \`"${"y".repeat(39)}…\`.`,
+			);
+		});
 	});
 
 	it("pins the refusal for OKFIT_TRUSTED_ROOTS", () => {

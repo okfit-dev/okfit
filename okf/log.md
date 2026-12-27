@@ -11,6 +11,8 @@
 * Updated The profile contract
 * Updated okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale
 * Updated okfit config file schema
+* Updated Agent plugin hooks contract
+* Updated The guard that keeps agents from granting profile code reads a shell command, not what a script, an alias or an environment file holds
 
 ## 2026-12-26
 

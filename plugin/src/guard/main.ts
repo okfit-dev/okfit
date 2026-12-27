@@ -12,7 +12,7 @@ import type { ReadOnlyRoot } from "./roots.js";
 import { isRecord, readEnvelope } from "./roots.js";
 import type { WriteTarget } from "./targets.js";
 import { MAX_COMMAND_LENGTH, guardTargets } from "./targets.js";
-import { trustDenyReason, trustFinding } from "./trust.js";
+import { findTrust, trustDenyReason } from "./trust.js";
 
 export interface GuardRequest {
 	readonly tool: string; // "Write" | "Edit" | "Bash" | "Patch" | any other
@@ -154,8 +154,8 @@ export const decide = (input: unknown, deps: Deps): Verdict => {
 		// Only the user grants profile code: `okfit trust` and `OKFIT_TRUSTED_ROOTS` are refused whatever the project's config
 		// says and even when the CLI cannot be asked, so this runs before the snapshot and does not depend on it.
 		if (isBash) {
-			const finding = trustFinding(subject, deadlineAt(Math.min(now() + GUARD_BUDGET_MS, hardCap), now));
-			if (finding !== undefined) return { decision: "deny", reason: trustDenyReason(finding) };
+			const found = findTrust(subject, deadlineAt(Math.min(now() + GUARD_BUDGET_MS, hardCap), now));
+			if (found !== undefined) return { decision: "deny", reason: trustDenyReason(found.finding, found.words) };
 		}
 		const snapshot = deps.snapshot(request.project_dir, Math.min(left, CLI_TIMEOUT_MS));
 		if (snapshot === undefined) return ALLOW;

@@ -13,11 +13,11 @@ sources:
     title: decide runs the grant check before it asks the CLI anything, and fails open on an error of its own.
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T03:59:50Z
+  at: 2026-12-27T01:24:56Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: 8a0a1e61dee52aef
+    body: 8ac1c2b595c8c281
 ---
 
 # The guard that keeps agents from granting profile code reads a shell command, not what a script, an alias or an environment file holds
@@ -61,6 +61,8 @@ own, an unreadable tool input or a missing Node allows the call with one `okfit:
 deny: an interpreter's code that names `okfit` and `trust` as tokens is denied even when it only prints them
 (`python3 -c 'print("okfit trust")'`), so is a command a parser cannot finish when it names them as plain words, and so is a
 word over 8,192 characters in an `export`, `declare` or `env` segment.
+
+A path or a repository named `okfit` beside a word that cannot be read is denied too, in every command that is not on the check's short list of commands that start no program ([the contract](../interfaces/plugin-hooks-contract.md)). `cp /w/okfit "$dest"` passes, and `cp /w/okfit "$dest" && pnpm build` does not: run the two as separate calls. The list does not look into the environment. In a host whose shell keeps its variables between calls, `git clone https://… "$dir"` passes although an earlier call may have put an option in `dir`.
 
 ## Why it is acceptable, and what would fix it
 

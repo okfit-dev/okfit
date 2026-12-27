@@ -62,6 +62,13 @@ const plainShapes: ReadonlyArray<Shape> = [
 	["a git alias with a long command", (n) => `git -c alias.x='!${"a ".repeat(n / 2)}' x`],
 	["a trap with a long body", (n) => `trap '${"a ".repeat(n / 2)}' EXIT`],
 	["many repeats of the variable's name", (n) => `node -e '${"OKFIT_TRUSTED_ROOTS ".repeat(n / 20)}'`],
+	["many directories beside a word that cannot be read", (n) => `mkdir okfit "$x" ${"a ".repeat(n / 2)}`],
+	["many mkdir commands of a directory named okfit", (n) => 'mkdir okfit "$x"; '.repeat(n / 17)],
+	[
+		"a clone after many values of its directory",
+		(n) => `${"d=/a; ".repeat(n / 12)}git clone https://h/okfit ${'"$d" '.repeat(n / 10)}`,
+	],
+	["many clones of okfit", (n) => 'd=/a; git clone https://h/okfit "$d"; '.repeat(n / 39)],
 	["many repeats of the package path", (n) => `node ${"node_modules/okfit/".repeat(n / 19)}x.js`],
 ];
 
