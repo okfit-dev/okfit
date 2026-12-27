@@ -72,6 +72,15 @@ export const seesNow = (current: State, folder: string, root: string): Seen | un
 	return entry === undefined ? undefined : seenIn(folder, set, entry);
 };
 
+/** What each folder that serves `root` sees of it, as the folders last resolved. */
+export const seenBy = (current: State, root: string): ReadonlyMap<string, Seen> =>
+	new Map(
+		[...current.settled.keys()].flatMap((folder) => {
+			const seen = seesNow(current, folder, root);
+			return seen === undefined ? [] : [[folder, seen] as const];
+		}),
+	);
+
 /** What a change of entry compares: every entry field the handle is installed from or the editor enforces. */
 const fingerprint = ({ entry, own }: Seen): string =>
 	JSON.stringify([

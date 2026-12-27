@@ -423,9 +423,47 @@ describe("SessionRegistry over a bundle set", () => {
 			answers.set("/k", owns(ownOf("/k")));
 			yield* registry.configChanged(["/a/okfit.toml"]);
 			assert.strictEqual((yield* only(registry)).name, "own of /k");
-			assert.lengthOf(entryChanged, 3, "installed for the first folder, then once for the one that decides");
+			assert.lengthOf(entryChanged, 2, "once for both folders");
 		}).pipe(Effect.scoped, Effect.provide(platform)),
 	);
+
+	for (const workspace of [
+		["/a", "/b"],
+		["/b", "/a"],
+	]) {
+		for (const joins of [false, true]) {
+			for (const [event, run] of [
+				["a config event", (registry: SessionRegistryShape) => registry.configChanged(["/a/okfit.toml"])],
+				["a refresh of both", (registry: SessionRegistryShape) => registry.refreshFolders(workspace)],
+			] as const) {
+				it.effect(
+					`a root that a recovering folder installs is served for every folder that sees it (${workspace.join(" ")}, ${event}, the other folder ${joins ? "gains it too" : "had it"})`,
+					() =>
+						Effect.gen(function* () {
+							const readOnly = mounts(mountedBy("/b", { access: "read" }));
+							const answers = new Map([["/b", joins ? nothing : readOnly]]);
+							const { registry, disposed, entryChanged } = yield* makeRegistry(answers);
+							yield* registry.setFolders(workspace);
+							// Resolves both, and installs no session.
+							yield* registry.refreshFolders(workspace);
+							assert.deepStrictEqual(yield* registry.failed, ["/a"], "control: only the one folder failed");
+							assert.deepStrictEqual(yield* registry.sessions, [], "control: the root has no session");
+
+							answers.set("/a", owns(ownOf("/a")));
+							answers.set("/b", readOnly);
+							yield* run(registry);
+							assert.strictEqual((yield* only(registry)).access, "read");
+							assert.lengthOf(entryChanged, 1);
+
+							yield* registry.removeFolders(["/a"]);
+							const left = yield* only(registry);
+							assert.deepStrictEqual([left.folder, left.access], ["/b", "read"]);
+							assert.deepStrictEqual(disposed, []);
+						}).pipe(Effect.scoped, Effect.provide(platform)),
+				);
+			}
+		}
+	}
 
 	it.effect("a root that one config event moves from one folder to another stays served", () =>
 		Effect.gen(function* () {

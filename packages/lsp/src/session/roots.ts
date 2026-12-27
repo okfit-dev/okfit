@@ -10,12 +10,11 @@ import { Effect, Exit, Option, Ref, Scope } from "effect";
 import { holdingRoot } from "../internal/paths.js";
 import type { Recorded } from "./folders.js";
 import type { Built, RootEntry, State } from "./registryState.js";
-import { sameSeen, seesNow, servingIn } from "./registryState.js";
+import { sameSeen, seenBy, seesNow, servingIn } from "./registryState.js";
 import type { SessionHandle, SessionRegistryOptions, SetResolution } from "./registryTypes.js";
 import type { Scheduler } from "./scheduler.js";
 import { makeScheduler } from "./scheduler.js";
-import type { Seen } from "./serving.js";
-import { servingOf } from "./serving.js";
+import type { Seen, Serving } from "./serving.js";
 import { servable } from "./setResolution.js";
 import type { RootSession, WindowEngine } from "./window.js";
 
@@ -91,12 +90,12 @@ export const makeRoots = (options: SessionRegistryOptions, state: Ref.Ref<State>
 		return { entry: { ...old, handle, folders, serving }, changed: [handle] };
 	};
 
-	/** A handle and its scheduler from what the one folder that serves the root saw. */
-	const buildSession = (seen: Seen): Effect.Effect<Built> =>
+	/** A handle and its scheduler from what the folders that serve the root come to. */
+	const buildSession = (serving: Serving): Effect.Effect<Built> =>
 		Effect.gen(function* () {
 			const scope = yield* Scope.make();
-			const shared = { current: servingOf([seen]) };
-			const root = seen.entry.root;
+			const shared = { current: serving };
+			const root = serving.decides.entry.root;
 			// The scheduler outlives a change of entry, so it revalidates whichever handle the root has when it runs.
 			const scheduler = yield* Effect.provideService(
 				Scope.Scope,
@@ -112,7 +111,7 @@ export const makeRoots = (options: SessionRegistryOptions, state: Ref.Ref<State>
 						}),
 				}),
 			);
-			return { handle: handleOf(seen, shared, scheduler), scope, shared };
+			return { handle: handleOf(serving.decides, shared, scheduler), scope, shared };
 		});
 
 	/** A handle whose entry changed (or that a recovered folder serves again): announced, then its full revalidate is scheduled. */
@@ -187,10 +186,11 @@ export const makeRoots = (options: SessionRegistryOptions, state: Ref.Ref<State>
 		});
 
 	/**
-	 * The live handle for `root` with `folder` attached, installing one when the root has none. `changed` holds it when
-	 * attaching the folder replaced the one before. The folder serves the root as it last resolved: a set that no longer
-	 * serves it, or a folder that is gone, attaches and installs nothing, and the handle is `undefined` when no other
-	 * folder serves the root.
+	 * The live handle for `root` with `folder` attached, installing one when the root has none: for every folder that sees
+	 * the root as it last resolved, so what the root is does not depend on which folder asked for it first. `changed` holds
+	 * the handle when attaching the folder replaced the one before. The folder serves the root as it last resolved: a set
+	 * that no longer serves it, or a folder that is gone, attaches and installs nothing, and the handle is `undefined` when
+	 * no other folder serves the root.
 	 */
 	const ensure = (
 		folder: string,
@@ -208,14 +208,16 @@ export const makeRoots = (options: SessionRegistryOptions, state: Ref.Ref<State>
 				const current = yield* Ref.get(state);
 				const live = current.roots.get(root);
 				if (live !== undefined) return { handle: live.handle, changed };
-				const seen = seesNow(current, folder, root);
-				if (seen === undefined) return { handle: undefined, changed };
-				const built = yield* buildSession(seen);
+				const folders = seenBy(current, root);
+				const serving = folders.has(folder) ? servingIn(current.folders, folders.values()) : undefined;
+				if (serving === undefined) return { handle: undefined, changed };
+				const built = yield* buildSession(serving);
 				const installed = yield* Ref.modify(state, (now): readonly [boolean, State] => {
-					// Another caller installed one, or the folder moved on, while this one was built.
-					if (now.roots.has(root) || now.settled.get(folder) !== current.settled.get(folder)) return [false, now];
-					const next = { ...built, folders: new Map([[folder, seen]]), serving: servingOf([seen]) };
-					return [true, { ...now, roots: new Map(now.roots).set(root, next) }];
+					// Another caller installed one, or a folder moved on, while this one was built.
+					if (now.roots.has(root) || now.settled !== current.settled || now.folders !== current.folders) {
+						return [false, now];
+					}
+					return [true, { ...now, roots: new Map(now.roots).set(root, { ...built, folders, serving }) }];
 				});
 				if (installed) return { handle: built.handle, changed: [] };
 				yield* discard(built);

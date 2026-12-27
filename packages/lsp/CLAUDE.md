@@ -167,7 +167,8 @@ src/
                        reads (`allowRetries`, `mayRetry`), and holds `mountPaths` and `moved`. Knows nothing of the roots
     roots.ts        -- makeRoots: one handle per served root. `reconcile(folders)` moves each root once for all the folders of an
                        event, so folders that share a root install and announce one handle; `follow` is that, then the bundles
-                       of a folder that recovered
+                       of a folder that recovered. `ensure` installs a root for every folder that sees it, not only the
+                       one that asked
     configEvents.ts -- makeConfigChanged: `configChanged(paths)`, over the two above
     registry.ts     -- makeSessionRegistry: puts those together, and holds the operations over both the folders and the roots
                        (`sessionFor`, `warm`, `refresh*`, the folder set). Together they are bookkeeping over one window engine.
