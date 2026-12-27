@@ -4,10 +4,10 @@
  * @packageDocumentation
  */
 
-import type { BundleSet } from "@okfit/engine";
+import type { BundleEntry, BundleSet } from "@okfit/engine";
 import type { Scope } from "effect";
 import { Equal, Option } from "effect";
-import { isUnder } from "../internal/paths.js";
+import { holdingRoot, isUnder } from "../internal/paths.js";
 import type { SessionHandle, SetResolution } from "./registryTypes.js";
 import type { Declared, ReadOnlyLimit, Seen, Serving } from "./serving.js";
 import { isOwn, seenIn, servingOf } from "./serving.js";
@@ -72,29 +72,42 @@ export const seesNow = (current: State, folder: string, root: string): Seen | un
 };
 
 /**
- * What the folders declare of `root` in their last config that loaded, whatever the state of the bundle there: a mounted
- * bundle that breaks its own config, or a folder whose config stops loading, never widens what may be written or turns
- * another repository's text into the user's own. It holds until the folder loads again or is removed. A folder that loads
- * gives the limit before one that does not, and the first of the workspace among equals. A read-write access grants nothing.
- * The engine gives `read` to a bundle whose own config it cannot read, since that may say so: this counts as any other.
+ * What has the bundles that `holds` picks read-only, by every folder's last config that loaded and whatever the state of
+ * the bundle there: a mounted bundle that breaks its own config, or a folder whose config stops loading, never widens what
+ * may be written. It holds until the folder loads again or is removed. A folder that loads gives the limit before one that
+ * does not, and the first of the workspace among equals. A read-write access grants nothing. The engine gives `read` to a
+ * bundle whose own config it cannot read, since that may say so: this counts as any other.
  */
-export const declaredOf = (current: State, root: string): Declared => {
-	let loading: ReadOnlyLimit | undefined;
+const limitWhere = (current: State, holds: (entry: BundleEntry) => boolean): ReadOnlyLimit | undefined => {
 	let failed: ReadOnlyLimit | undefined;
-	let mounted = false;
 	for (const folder of current.folders.keys()) {
 		const last = current.settled.get(folder);
-		const set = last?.loaded;
-		if (last === undefined || set === undefined) continue;
-		const entries = set.bundles.filter((entry) => entry.root === root);
-		mounted ||= entries.some((entry) => !isOwn(set, entry));
-		const entry = entries.find(({ access }) => access === "read");
-		if (entry === undefined) continue;
-		if (last.resolution._tag === "Resolved") loading ??= { entry, unloaded: undefined };
-		else failed ??= { entry, unloaded: folder };
+		const entry = last?.loaded?.bundles.find((candidate) => candidate.access === "read" && holds(candidate));
+		if (last === undefined || entry === undefined) continue;
+		if (last.resolution._tag === "Resolved") return { entry, unloaded: undefined };
+		failed ??= { entry, unloaded: folder };
 	}
-	return { limit: loading ?? failed, mounted };
+	return failed;
 };
+
+/**
+ * What the folders declare of `root` in their last config that loaded ({@link limitWhere}). A mount never turns into the
+ * user's own text because its folder stops loading.
+ */
+export const declaredOf = (current: State, root: string): Declared => ({
+	limit: limitWhere(current, (entry) => entry.root === root),
+	mounted: [...current.folders.keys()].some((folder) => {
+		const set = current.settled.get(folder)?.loaded;
+		return set?.bundles.some((entry) => entry.root === root && !isOwn(set, entry)) === true;
+	}),
+});
+
+/**
+ * What has a file read-only, whichever bundle it is asked for through: a bundle of any folder that holds one of
+ * `spellings`, the paths the file is known by. Folders can place bundles inside one another's, which one set cannot.
+ */
+export const fileLimitOf = (current: State, spellings: ReadonlyArray<string>): ReadOnlyLimit | undefined =>
+	limitWhere(current, (entry) => spellings.some((path) => holdingRoot(entry, path) !== undefined));
 
 /** {@link servingOf} for what `seen` see of `root`, in the workspace's order; `undefined` when no folder is left. */
 export const servingIn = (current: State, root: string, seen: Iterable<Seen>): Serving | undefined => {

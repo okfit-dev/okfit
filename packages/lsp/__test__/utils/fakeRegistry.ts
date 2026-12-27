@@ -80,6 +80,7 @@ export const makeFakeRegistry = (
 		mountPaths: Effect.succeed([]),
 		moved: () => Effect.succeed([]),
 		declared: () => Effect.succeed({ limit: undefined, mounted: false }),
+		fileLimit: () => Effect.undefined,
 		warm: unused("warm"),
 		referenceContext: unused("referenceContext"),
 		failed: Effect.succeed([]),

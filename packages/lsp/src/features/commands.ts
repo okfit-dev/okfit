@@ -70,7 +70,7 @@ import {
 	versionedEdit,
 } from "./edits.js";
 import { MIGRATE_BUNDLE_TITLE, MIGRATION_TITLES } from "./names.js";
-import { fileRefusal, writeRefusal } from "./refusals.js";
+import { fileRefusal, heldRefusal, readOnlyReasonOf, spellingsOf, writeRefusal } from "./refusals.js";
 
 /** `[uri, status]` for `okfit.lsp.setStatus`. */
 const SetStatusArgs = Schema.Tuple([Schema.String, Status]);
@@ -110,19 +110,23 @@ const notAConcept: LspError = toLspError({ _tag: "NotAConcept" });
  * meanwhile can narrow it. The one way a command sends an edit.
  */
 const sendEdit = (
+	registry: SessionRegistryShape,
 	transport: LspTransportShape,
 	lookup: SessionLookup,
 	files: ReadonlyArray<string>,
 	params: ApplyWorkspaceEditParams,
 ): Effect.Effect<ApplyWorkspaceEditResult, LspError, FileSystem.FileSystem | Path.Path> =>
 	Effect.gen(function* () {
+		const spellings = (yield* Effect.forEach(files, spellingsOf)).flat();
 		for (const file of files) {
-			const refusal = yield* fileRefusal(lookup, file);
+			const refusal = yield* fileRefusal(registry, lookup, file);
 			if (refusal !== null) return yield* Effect.fail(refusal);
 		}
 		// That look reads the disk, so it waits too: the last word is the access on record now.
 		const refusal = writeRefusal(lookup);
 		if (refusal !== null) return yield* Effect.fail(refusal);
+		const limit = yield* registry.fileLimit(spellings);
+		if (limit !== undefined) return yield* Effect.fail(heldRefusal(lookup, readOnlyReasonOf(limit)));
 		return yield* transport.sendRequest<ApplyWorkspaceEditParams, ApplyWorkspaceEditResult>(
 			"workspace/applyEdit",
 			params,
@@ -136,6 +140,7 @@ const sendEdit = (
  * only in which edits they compute and what they label the edit.
  */
 const applyConceptEdit = (
+	registry: SessionRegistryShape,
 	transport: LspTransportShape,
 	{ lookup, path }: Writable,
 	uri: string,
@@ -143,7 +148,7 @@ const applyConceptEdit = (
 	label: string,
 	edits: ReadonlyArray<TextEdit>,
 ): Effect.Effect<ApplyWorkspaceEditResult, LspError, FileSystem.FileSystem | Path.Path> =>
-	sendEdit(transport, lookup, [path], {
+	sendEdit(registry, transport, lookup, [path], {
 		label,
 		edit: versionedEdit(uri, target, edits),
 	});
@@ -167,7 +172,7 @@ const guardWrite = (
 		const path = LspUri.toPath(uri, URI_OPTIONS);
 		if (Option.isNone(path)) return yield* Effect.fail(notAConcept);
 		const lookup = yield* registry.sessionFor(path.value, { resolve: true });
-		const refusal = yield* fileRefusal(lookup, path.value);
+		const refusal = yield* fileRefusal(registry, lookup, path.value);
 		if (refusal !== null) return yield* Effect.fail(refusal);
 		return { path: path.value, lookup };
 	});
@@ -203,7 +208,7 @@ const handleSetStatus = (
 		const writable = yield* guardWrite(registry, uri);
 		const target = yield* targetFor(registry, documents, uri);
 		const edits = yield* statusTextEdits(target, status).pipe(Effect.mapError(toLspError));
-		return yield* applyConceptEdit(transport, writable, uri, target, `Set status: ${status}`, edits);
+		return yield* applyConceptEdit(registry, transport, writable, uri, target, `Set status: ${status}`, edits);
 	});
 
 const handleMarkVerified = (
@@ -227,7 +232,7 @@ const handleMarkVerified = (
 		const actor = yield* resolveActor(target.handle).pipe(Effect.mapError(toLspError));
 		const now = yield* DateTime.now;
 		const edits = yield* verifiedTextEdits(target, actor, now).pipe(Effect.mapError(toLspError));
-		return yield* applyConceptEdit(transport, writable, uri, target, "Mark verified", edits);
+		return yield* applyConceptEdit(registry, transport, writable, uri, target, "Mark verified", edits);
 	});
 
 const handleVerifyAndMarkStable = (
@@ -250,7 +255,7 @@ const handleVerifyAndMarkStable = (
 		const actor = yield* resolveActor(target.handle).pipe(Effect.mapError(toLspError));
 		const now = yield* DateTime.now;
 		const edits = yield* verifiedStableTextEdits(target, actor, now).pipe(Effect.mapError(toLspError));
-		return yield* applyConceptEdit(transport, writable, uri, target, "Mark verified and stable", edits);
+		return yield* applyConceptEdit(registry, transport, writable, uri, target, "Mark verified and stable", edits);
 	});
 
 /** Result of `okfit.lsp.revalidate` and `okfit.lsp.refresh`. @public */
@@ -375,7 +380,7 @@ const handleApplyMigrationFix = (
 			version,
 			Option.toArray(LspEdit.replacement(before, after)),
 		);
-		return yield* sendEdit(transport, lookup, [path], {
+		return yield* sendEdit(registry, transport, lookup, [path], {
 			label: title,
 			edit: workspaceEdit,
 		});
@@ -427,7 +432,7 @@ const handleApplyMigrationFixes = (
 		const { join } = yield* Path.Path;
 		const files = plan.edits.map((edit) => join(handle.bundleRoot, edit.path));
 		for (const file of files) {
-			const held = yield* fileRefusal(lookup, file);
+			const held = yield* fileRefusal(registry, lookup, file);
 			if (held !== null) return yield* Effect.fail(held);
 		}
 
@@ -470,7 +475,7 @@ const handleApplyMigrationFixes = (
 		if (changes.length === 0) {
 			return yield* failWith(refused.length === 0 ? "nothing left to fix" : refusalLine(refused));
 		}
-		const answer = yield* sendEdit(transport, lookup, files, {
+		const answer = yield* sendEdit(registry, transport, lookup, files, {
 			label: MIGRATE_BUNDLE_TITLE,
 			edit: { documentChanges: changes },
 		});

@@ -15,15 +15,12 @@ export interface UserFiles {
 }
 
 /**
- * {@link UserFiles} over `files`. The real path of each file's directory is asked once, here, so the answer to an event
- * reads nothing: a client may report a file below a symbolic link (a linked data directory) by its real path. A file's own
- * link is not followed, and where a directory is not made yet, its nearest parent that is there is the one asked.
+ * `file` with its directory by real path. A link at the file itself is not followed, and where a directory is not there,
+ * its nearest parent that is there is the one asked.
  *
  * @internal
  */
-export const makeUserFiles = (
-	files: ReadonlyArray<string>,
-): Effect.Effect<UserFiles, never, FileSystem.FileSystem | Path.Path> =>
+export const realSpelling = (file: string): Effect.Effect<string, never, FileSystem.FileSystem | Path.Path> =>
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
@@ -36,12 +33,22 @@ export const makeUserFiles = (
 						: Effect.map(realDirectory(above), (real) => path.join(real, path.basename(directory)));
 				}),
 			);
+		return path.join(yield* realDirectory(path.dirname(file)), path.basename(file));
+	});
+
+/**
+ * {@link UserFiles} over `files`. The real path of each file's directory is asked once, here, so the answer to an event
+ * reads nothing: a client may report a file below a symbolic link (a linked data directory) by its real path.
+ *
+ * @internal
+ */
+export const makeUserFiles = (
+	files: ReadonlyArray<string>,
+): Effect.Effect<UserFiles, never, FileSystem.FileSystem | Path.Path> =>
+	Effect.gen(function* () {
+		const path = yield* Path.Path;
 		const named = files.map((file) => path.resolve(file));
-		const real = yield* Effect.forEach(
-			named,
-			(file) => Effect.map(realDirectory(path.dirname(file)), (directory) => path.join(directory, path.basename(file))),
-			{ concurrency: "unbounded" },
-		).pipe(
+		const real = yield* Effect.forEach(named, realSpelling, { concurrency: "unbounded" }).pipe(
 			// A home directory that does not answer keeps the files as they are named, and the server starts.
 			Effect.timeoutOrElse({ duration: CONFIG_READ_LIMIT, orElse: () => Effect.succeed(named) }),
 		);

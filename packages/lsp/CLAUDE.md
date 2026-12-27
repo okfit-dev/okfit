@@ -150,7 +150,7 @@ src/
                        them, `limit` is the entry a refusal's reason is
                        from, and the folder it is of when that one's config stopped loading. `declaredOf` (registryState.ts)
                        is what every folder's last loaded set declares of the root, an invalid mount and one whose own config cannot be read (`ceiling: "unread"`) included: it
-                       narrows `access` and `own`, and does nothing else. Shared by the handles and the `okfit/bundles` rows.
+                       narrows `access` and `own`, and does nothing else. `fileLimitOf` is the same for one file, by the roots that hold it. Shared by the handles and the `okfit/bundles` rows.
                        Only a change of what the deciding folder sees, or of the
                        access, installs a handle that is announced
                        (`__test__/features/sharedRoot.test.ts`)
@@ -287,7 +287,7 @@ src/
                        window's rejections of config files under (or named by) the folder's
                        set, grouped by the file each is published on (the config file when
                        none is named)
-    refusals.ts     -- writeRefusal, fileRefusal, heldReason, readOnlyReason (@internal; the two file ones also hold a file of a read-only bundle inside a writable one): the typed `LspError`
+    refusals.ts     -- writeRefusal, fileRefusal, heldReason, readOnlyReason (@internal; the two file ones also hold a file of a read-only bundle inside or around a writable one, of any folder (`registry.fileLimit`) or by its own config): the typed `LspError`
                        (code -32803, data `{ _tag, bundle?, bundles }`) a command answers for a file
                        in no bundle, in an invalid or not-mounted bundle, or in a read-only one. A command asks before it
                        starts and again in `sendEdit` (commands.ts), the one place that sends an edit

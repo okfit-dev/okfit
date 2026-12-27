@@ -220,6 +220,11 @@ export interface SessionRegistryShape {
 	/** What the folders declare of the bundle at `root`, whether or not they serve it or it has a session. */
 	readonly declared: (root: string) => Effect.Effect<Declared>;
 	/**
+	 * What has the file at one of `spellings` (as it is named, and by real path) read-only: a bundle that holds it in any
+	 * folder's last config that loaded, also when the file was looked up through another bundle inside or around that one.
+	 */
+	readonly fileLimit: (spellings: ReadonlyArray<string>) => Effect.Effect<ReadOnlyLimit | undefined>;
+	/**
 	 * Resolves the sets of `folders`, in one event, and installs a session for every present bundle that has none; answers
 	 * every live session of the sets.
 	 */

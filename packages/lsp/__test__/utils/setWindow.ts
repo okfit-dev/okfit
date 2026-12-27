@@ -59,3 +59,29 @@ export const windowAnswering =
 				configChanged: (_changed, _removed, asked = []) => event(asked),
 			};
 		});
+
+/** The real window, but each folder that `failing` holds when it is asked has a config that does not load. */
+export const windowFailing =
+	(failing: ReadonlySet<string>): typeof makeWindowEngine =>
+	(options) =>
+		Effect.map(makeWindowEngine(options), (window): WindowEngine => {
+			const failed = stateOf({
+				_tag: "Failed",
+				message: "fails",
+				configPath: Option.none(),
+				range: Option.none(),
+			});
+			const stateIn = (folder: string, state: FolderState) => (failing.has(folder) ? failed : state);
+			const outcome = (found: FoldersOutcome): FoldersOutcome => ({
+				...found,
+				states: new Map([...found.states].map(([folder, state]) => [folder, stateIn(folder, state)] as const)),
+				folders: new Map([...found.folders].map(([folder, state]) => [folder, stateIn(folder, state)] as const)),
+			});
+			return {
+				...window,
+				resolve: (folder, ...rest) =>
+					Effect.map(window.resolve(folder, ...rest), (found) => ({ ...found, state: stateIn(folder, found.state) })),
+				resolveAll: (...args) => Effect.map(window.resolveAll(...args), outcome),
+				configChanged: (...args) => Effect.map(window.configChanged(...args), outcome),
+			};
+		});
