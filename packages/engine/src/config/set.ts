@@ -24,9 +24,11 @@ import type { BundleCeiling, CeilingHeld, CeilingScope, CeilingWalk } from "./ce
 import { ceilingIn, ceilingWalk } from "./ceiling.js";
 import { diskIdentity } from "./identity.js";
 import type { ConfigSourceInfo } from "./local.js";
+import type { RepositoryBundle, RepositoryConfig, RepositoryConfigAnswer } from "./projectBundle.js";
+import { PROJECT_CONFIG_LIST, repositoryBundle, repositoryConfig } from "./projectBundle.js";
 import type { ProfileProse } from "./prose.js";
 import type { ConfigRead, ConfigReader } from "./readConfigFile.js";
-import { GOVERNING_FILE, readConfigFile } from "./readConfigFile.js";
+import { GOVERNING_FILE, isNotFound, readConfigFile, readRegular } from "./readConfigFile.js";
 import type { ResolvedProjectConfig } from "./resolve.js";
 import { mergeWithProfile } from "./resolve.js";
 import { nestedRepositoryOf } from "./workingRepository.js";
@@ -35,7 +37,7 @@ export type { BundleCeiling, CeilingHeld, CeilingScope } from "./ceiling.js";
 /** @internal */
 export type { ConfigRead, ConfigReader } from "./readConfigFile.js";
 /** @internal */
-export { readConfigFile } from "./readConfigFile.js";
+export { isNotFound, readConfigFile } from "./readConfigFile.js";
 
 /**
  * Whether a bundle's root is there and readable: `invalid` is a governing config that fails to parse, or a bundle whose
@@ -45,6 +47,15 @@ export { readConfigFile } from "./readConfigFile.js";
  * @public
  */
 export type BundleState = "present" | "not-mounted" | "invalid";
+
+/**
+ * Why a bundle is `not-mounted`: no directory is there (`absent`), the directory holds nothing (`empty`), it holds files
+ * and no config okfit can use (`no-config`), or the knowledge repository it is asked of does not discover it
+ * (`not-discovered`).
+ *
+ * @public
+ */
+export type BundleAbsence = "absent" | "empty" | "no-config" | "not-discovered";
 
 /**
  * A name a bundle declares for a repository (and optionally a directory in it) that its concepts refer into.
@@ -99,7 +110,7 @@ export interface BundleEntry {
 	 * spelling than `root`'s, on a disk that finds a name in any case or Unicode form. What git and an editor name its files by.
 	 */
 	readonly spelledRoot?: string;
-	/** The consumer's root for the `[bundle]` bundle; the bundle's config directory otherwise. */
+	/** The consumer's root for the `[bundle]` bundle; the repository's directory for a {@link BundleEntry.repositoryBundle}; the bundle's config directory otherwise. */
 	readonly projectRoot: string;
 	/** `DEFAULTS < profile < the bundle's governing file`. */
 	readonly config: OkfitConfig;
@@ -149,6 +160,14 @@ export interface BundleEntry {
 	 */
 	readonly private?: { readonly nameable: boolean };
 	readonly state: BundleState;
+	/** Why the bundle is `not-mounted`; absent in every other state. */
+	readonly absence?: BundleAbsence;
+	/**
+	 * The bundle is the one a mounted code repository has at home, found through that repository's project config: it is
+	 * read-only whatever the project's `access` says, and its findings are that repository's to fix, so a run over the whole
+	 * set does not count them. Absent for every other bundle.
+	 */
+	readonly repositoryBundle?: true;
 	readonly declaredIn: "project" | "local";
 	/** The checkout the bundle sits in. */
 	readonly checkout: Option.Option<string>;
@@ -227,6 +246,13 @@ export interface CheckoutEntry {
 	 * same text as the set's `bundle-config-invalid` finding. Absent when nothing went wrong.
 	 */
 	readonly bundlesProblem?: string;
+	/**
+	 * Why a present checkout gives the set no bundle although nothing went wrong and none was turned down with
+	 * `bundles = []`, as a clause about the repository. Absent when it gives one.
+	 */
+	readonly noBundles?: string;
+	/** The checkout gives the bundle its repository has at home ({@link BundleEntry.repositoryBundle}), which nothing here writes. */
+	readonly codeRepository?: true;
 }
 
 /**
@@ -304,6 +330,17 @@ interface Candidate {
 	readonly root: string;
 	/** Not found by the checkout's own discovery: not mounted, never touched. */
 	readonly unfound?: true;
+	readonly repository?: RepositoryDraft;
+}
+
+/** What a draft of a repository's own bundle carries: how it is governed, and what to do when it does not fit the set. */
+interface RepositoryDraft {
+	/** The repository's directory, and the config that governs the bundle; absent when an `okfit.toml` at its own root does. */
+	readonly governedBy?: { readonly projectRoot: string; readonly found: RepositoryConfig };
+	/** The project's config did not ask for this bundle by name, so it gives way where it does not fit. */
+	readonly automatic: boolean;
+	/** The directory its config names, when that lies outside the repository. */
+	readonly outside?: { readonly path: string; readonly file: string };
 }
 
 /** A bundle before its governing config is read. */
@@ -317,7 +354,11 @@ interface Draft {
 	/** Where the config declared it, for a duplicate report. */
 	readonly declaration: string;
 	/** A bundle that must not be read: nothing beyond the link that refused it is touched, and it joins no path check. */
-	readonly blocked: Option.Option<{ readonly state: BundleState; readonly issues: ReadonlyArray<Diagnostic> }>;
+	readonly blocked: Option.Option<{
+		readonly state: BundleState;
+		readonly absence?: BundleAbsence;
+		readonly issues: ReadonlyArray<Diagnostic>;
+	}>;
 	/** Its root's real path, once the boundary rule placed it (`None` while blocked). */
 	readonly real: Option.Option<string>;
 	/** The declared checkouts whose real directory contains its root, outermost first: they govern its config read. */
@@ -328,6 +369,8 @@ interface Draft {
 	readonly readOnlyTable: boolean;
 	/** A table that names it mounts it (`[bundles.<name>]` or a checkout's): not the own `[bundle]`, nor one the project discovers. */
 	readonly mounted: boolean;
+	/** The bundle is a code repository's own ({@link BundleEntry.repositoryBundle}). */
+	readonly repository: Option.Option<RepositoryDraft>;
 }
 
 /** What a guarded walk or read holds every link to: where it may start, and the checkouts whose links are held. */
@@ -374,13 +417,6 @@ const narrower = (a: Access, b: Access): Access => (a === "read" || b === "read"
 /** A repository's normalised identity (the raw text when it does not normalise). */
 const normalised = (repo: string): string => Option.getOrElse(RepoIdentity.normalize(repo), () => repo);
 
-/**
- * Whether a filesystem failure is "the file is not there".
- *
- * @internal
- */
-export const isNotFound = (error: PlatformError.PlatformError): boolean => error.reason._tag === "NotFound";
-
 /** Whether `target` is a directory: an absent path is `false`; any other failure (permissions, I/O) propagates. */
 const isDirectory = (fs: FileSystem.FileSystem, target: string) =>
 	fs.stat(target).pipe(
@@ -399,33 +435,6 @@ const fileExists = (fs: FileSystem.FileSystem, target: string) => fs.exists(targ
 
 const NAME_RULE =
 	"a bundle name is a lower-case letter then lower-case letters, digits or hyphens, 2 to 32 characters, and not a URL scheme such as http or file";
-
-/**
- * Reads the config at `file`, `None` when nothing is there. Anything but a file fails before it is opened: a FIFO nobody
- * writes to would never answer.
- */
-const readRegular = (
-	fs: FileSystem.FileSystem,
-	read: ConfigReader,
-	file: string,
-): Effect.Effect<Option.Option<ConfigRead>, PlatformError.PlatformError, FileSystem.FileSystem> =>
-	Effect.gen(function* () {
-		const info = yield* fs.stat(file).pipe(
-			Effect.asSome,
-			Effect.catchIf(isNotFound, () => Effect.succeed(Option.none<FileSystem.File.Info>())),
-		);
-		if (Option.isNone(info)) return Option.none<ConfigRead>();
-		if (info.value.type !== "File") {
-			return yield* Effect.fail(
-				PlatformError.badArgument({
-					module: "FileSystem",
-					method: "readFile",
-					description: `not a regular file (${info.value.type})`,
-				}),
-			);
-		}
-		return Option.some(yield* read(file));
-	});
 
 interface Discovered {
 	readonly bundles: ReadonlyArray<{ readonly name: string; readonly root: string }>;
@@ -586,6 +595,7 @@ const ownRepository = (
 
 interface Governing {
 	readonly state: BundleState;
+	readonly absence?: BundleAbsence;
 	readonly config: OkfitConfig;
 	readonly profile: Option.Option<LoadedProfile>;
 	readonly profileName: string;
@@ -677,6 +687,8 @@ const readGoverning = (
 	options: {
 		readonly issueConfig: OkfitConfig;
 		readonly untrusted?: CheckoutOrigin & { readonly checkouts: ReadonlyArray<KnownCheckout> };
+		/** The project config of the repository the bundle is part of, placed and read already: it governs, from that repository's directory. */
+		readonly repository?: { readonly projectRoot: string; readonly found: RepositoryConfig } | undefined;
 		/** The repository a profile this bundle's config names may not leave, and whether its code may run there. */
 		readonly profileScope: Pick<ProfileScope, "confineRoot" | "code" | "owner" | "grant">;
 		/** Why the code of a profile this bundle's config names did not run, for the finding that says so (`profileScope.code` is not `run`). */
@@ -692,21 +704,24 @@ const readGoverning = (
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
-		const file = path.join(root, GOVERNING_FILE);
+		const { repository } = options;
+		const file = repository?.found.file ?? path.join(root, GOVERNING_FILE);
 		const defaults = yield* mergeWithProfile({ extensions: {} }, undefined, options.warned);
 		const absent: Governing = {
 			state: "not-mounted",
+			absence: "no-config",
 			...defaults,
 			held: undefined,
 			grant: null,
 			configPath: undefined,
 			issues: [],
 		};
+		const { absence: _, ...nothing } = absent;
+		const refused: Governing = { ...nothing, state: "invalid" };
 		const { untrusted } = options;
 		// A read that fails is that bundle's finding, named for what failed: the other bundles keep working.
 		const unreadable = (what: "directory" | "okfit.toml", target: string, why: string): Governing => ({
-			...absent,
-			state: "invalid",
+			...refused,
 			issues:
 				untrusted === undefined
 					? severityIssue(
@@ -719,8 +734,8 @@ const readGoverning = (
 		});
 		const listed = yield* Effect.result(hasEntries(fs, real));
 		if (listed._tag === "Failure") return unreadable("directory", root, ErrorText.describe(listed.failure));
-		if (!listed.success) return absent;
-		if (untrusted !== undefined) {
+		if (!listed.success) return { ...absent, absence: (yield* isDirectory(fs, real)) ? "empty" : "absent" };
+		if (untrusted !== undefined && repository === undefined) {
 			const placed = yield* resolveBoundary({
 				target: file,
 				anchors: [{ path: root, real }],
@@ -729,8 +744,7 @@ const readGoverning = (
 			if (placed._tag === "absent") return absent;
 			if (placed._tag === "leaves" || !withinRoot(real, placed.real, path)) {
 				return {
-					...absent,
-					state: "invalid",
+					...refused,
 					issues: escapeIssue(
 						options.issueConfig,
 						untrusted,
@@ -742,7 +756,11 @@ const readGoverning = (
 				};
 			}
 		}
-		const fetched = yield* Effect.result(readRegular(fs, read, file));
+		const fetched = yield* Effect.result(
+			repository === undefined
+				? readRegular(fs, read, file)
+				: Effect.succeed(Option.some<ConfigRead>({ ok: true, config: repository.found.config })),
+		);
 		if (fetched._tag === "Failure") return unreadable("okfit.toml", file, ErrorText.describe(fetched.failure));
 		if (Option.isNone(fetched.success)) {
 			// A link to nothing is a config that cannot be read, not one that is not there.
@@ -752,8 +770,7 @@ const readGoverning = (
 		const answer = fetched.success.value;
 		if (!answer.ok) {
 			return {
-				...absent,
-				state: "invalid",
+				...refused,
 				configPath: file,
 				issues: severityIssue(defaults.config, "bundle-config-invalid", file, answer.message),
 			};
@@ -769,7 +786,7 @@ const readGoverning = (
 			options.profileScope.code === "run"
 				? yield* foreignOwned(
 						options.profileScope.owner,
-						[["the bundle's okfit.toml", file]],
+						[[repository === undefined ? "the bundle's okfit.toml" : "the repository's okfit config", file]],
 						options.profileScope.grant,
 					)
 				: undefined;
@@ -780,14 +797,16 @@ const readGoverning = (
 						foreignOwner: foreignConfig.foreign,
 					});
 		const scope: ProfileScope = {
-			projectRoot: root,
+			projectRoot: repository?.projectRoot ?? root,
 			...options.profileScope,
 			...(foreignHold === undefined ? {} : { code: "untrusted" as const }),
 		};
 		const merged = yield* mergeWithProfile(own, scope, options.warned);
 		const hold = foreignHold ?? options.withheld ?? merged.profileHeld;
+		// In a repository's project config these keys are where they belong: they say something to that repository alone.
+		const misplaced = repository === undefined ? MISPLACED_KEYS.filter(([key]) => parsed[key] !== undefined) : [];
 		const issues = [
-			...MISPLACED_KEYS.filter(([key]) => parsed[key] !== undefined).flatMap(([key, where]) =>
+			...misplaced.flatMap(([key, where]) =>
 				severityIssue(
 					merged.config,
 					"config-misplaced-key",
@@ -795,7 +814,7 @@ const readGoverning = (
 					`"${key}" in ${file} is ignored; it belongs in the ${where}`,
 				),
 			),
-			...dropped.flatMap((key) =>
+			...(repository === undefined ? dropped : []).flatMap((key) =>
 				severityIssue(
 					merged.config,
 					"config-misplaced-key",
@@ -819,7 +838,8 @@ const readGoverning = (
 			...merged,
 			...standing,
 			configPath: file,
-			ceiling: ceilingIn(answer.config),
+			// Only an okfit.toml at a bundle's own root says a ceiling.
+			ceiling: repository === undefined ? ceilingIn(answer.config) : undefined,
 			issues,
 		} satisfies Governing;
 	});
@@ -1160,7 +1180,7 @@ const referencesOf = (
 /** A draft with the defaults every source starts from. */
 const draftOf = (
 	fields: Pick<Draft, "name" | "root" | "access" | "declaredIn" | "declaration"> &
-		Partial<Pick<Draft, "checkout" | "purpose" | "blocked" | "readOnlyTable" | "mounted">>,
+		Partial<Pick<Draft, "checkout" | "purpose" | "blocked" | "readOnlyTable" | "mounted" | "repository">>,
 ): Draft => ({
 	checkout: Option.none(),
 	purpose: Option.none(),
@@ -1170,6 +1190,7 @@ const draftOf = (
 	readOnlyBy: [],
 	readOnlyTable: false,
 	mounted: false,
+	repository: Option.none(),
 	...fields,
 });
 
@@ -1307,7 +1328,10 @@ const placeDraft = (
 			within: placed.within,
 			readOnlyBy: placed.within.filter((name) => accessOf(name) === "read"),
 			real: placed._tag === "resolved" ? Option.some(placed.real) : Option.none(),
-			blocked: placed._tag === "absent" ? Option.some({ state: "not-mounted" as const, issues: [] }) : Option.none(),
+			blocked:
+				placed._tag === "absent"
+					? Option.some({ state: "not-mounted" as const, absence: "absent" as const, issues: [] })
+					: Option.none(),
 		} satisfies Draft;
 	});
 
@@ -1631,6 +1655,49 @@ export const resolveBundleSetWith = (
 				file,
 				`checkout "${name}": ${file} could not be read (${ErrorText.describe(error)}), so the bundles of checkout "${name}" were not resolved`,
 			);
+		/** Why a present checkout gives no bundle, for {@link CheckoutEntry.noBundles}. */
+		const noBundles = new Map<string, string>();
+		/**
+		 * What a checkout that is no knowledge repository gives. With no list: the bundle its project config names, under the
+		 * name of the `[bundles]` table that points at the same directory when there is one, and nothing where such a table
+		 * points at a directory with a config of its own, which that table declares as it always did. With a list: each name is
+		 * a directory with a config of its own, else that bundle when the name is its name or its directory, else a directory.
+		 */
+		const repositoryCandidates = (
+			checkoutName: string,
+			dir: string,
+			listed: ReadonlyArray<string> | undefined,
+			answer: RepositoryConfigAnswer,
+			bundle: RepositoryBundle | undefined,
+		) =>
+			Effect.gen(function* () {
+				const direct = (listed ?? []).map((n): Candidate => ({ name: n, root: path.join(dir, n) }));
+				if (answer._tag !== "Found" || bundle === undefined) return direct;
+				const { found } = answer;
+				const own = (name: string, automatic: boolean): Candidate => ({
+					name,
+					root: bundle.root,
+					repository: {
+						automatic,
+						...(bundle.ownConfig ? {} : { governedBy: { projectRoot: dir, found } }),
+						...(bundle.outside === undefined ? {} : { outside: { path: bundle.outside, file: found.file } }),
+					},
+				});
+				const called = bundle.name ?? checkoutName;
+				if (listed !== undefined) {
+					return direct.map((candidate) => {
+						const here = candidate.root === bundle.root;
+						return (here && !bundle.ownConfig) || (!here && candidate.name === called)
+							? own(candidate.name, false)
+							: candidate;
+					});
+				}
+				for (const [key, table] of Object.entries(declared.bundles ?? {})) {
+					if (!(yield* sameDirectory(path.resolve(projectRoot, table.path), bundle.root))) continue;
+					return bundle.ownConfig ? [] : [own(key, true)];
+				}
+				return [own(called, true)];
+			});
 		for (const { name, checkout, dir } of declaredCheckouts) {
 			const placedFirst = placedCheckouts.get(name) as Boundary;
 			const listed =
@@ -1686,6 +1753,8 @@ export const resolveBundleSetWith = (
 				name: n,
 				root: path.join(dir, n),
 			}));
+			let isSet = false;
+			let rootAnswer: ConfigRead | undefined;
 			const rootConfigFile = path.join(dir, GOVERNING_FILE);
 			const rootPlaced =
 				present && real !== undefined
@@ -1728,6 +1797,7 @@ export const resolveBundleSetWith = (
 						),
 					);
 				} else if (rootConfig.config.bundle_set !== undefined) {
+					isSet = true;
 					// The checkout's own globs and tree drive its walk: a glob that does not compile or a walk that fails is
 					// that checkout's finding, not a set that cannot exist.
 					const globs = rootConfig.config.bundle_set.discover;
@@ -1765,8 +1835,49 @@ export const resolveBundleSetWith = (
 										},
 								);
 				}
+				rootAnswer = rootConfig;
 				if (rootConfig?.ok === true) contribute = rootConfig.config.contribute;
 				if (rootConfig !== undefined && real !== undefined) yield* walk.remember(real, rootConfig);
+			}
+			if (present && isSet && !problems.has(name) && checkout.bundles === undefined && candidates.length === 0) {
+				noBundles.set(name, `the [bundle_set] of its ${GOVERNING_FILE} finds no bundle`);
+			}
+			// Not a knowledge repository: the bundle it has at home, through the project config it uses there.
+			if (present && real !== undefined && !isSet && !problems.has(name) && checkout.bundles?.length !== 0) {
+				const looked = yield* Effect.result(
+					Effect.gen(function* () {
+						const answer = yield* repositoryConfig({
+							checkout: name,
+							dir,
+							real,
+							root: rootAnswer,
+							anchors,
+							checkouts: known,
+							read,
+						});
+						if (answer._tag !== "Found") return { answer, bundle: undefined };
+						const { found } = answer;
+						return { answer, bundle: yield* repositoryBundle({ found, dir, anchors, checkouts: known }) };
+					}),
+				);
+				if (looked._tag === "Failure") {
+					candidates = [];
+					issues.push(...unreadableIssue(name, dir, looked.failure));
+				} else if (looked.success.answer._tag === "Problem") {
+					candidates = [];
+					issues.push(...problemIssue(name, looked.success.answer.file, looked.success.answer.message));
+				} else {
+					const { answer, bundle } = looked.success;
+					candidates = yield* repositoryCandidates(name, dir, checkout.bundles, answer, bundle);
+					if (candidates.length === 0) {
+						noBundles.set(
+							name,
+							answer._tag === "Found"
+								? `its ${answer.found.name} has no [bundle] table`
+								: `it holds no okfit config (looked for ${PROJECT_CONFIG_LIST})`,
+						);
+					}
+				}
 			}
 			checkouts.push({ ...entry, contribute: Option.fromNullishOr(contribute) });
 			for (const candidate of candidates) {
@@ -1795,13 +1906,88 @@ export const resolveBundleSetWith = (
 							mounted: true,
 							readOnlyTable,
 							...(candidate.unfound === true
-								? { blocked: Option.some({ state: "not-mounted" as const, issues: [] }) }
+								? {
+										blocked: Option.some({
+											state: "not-mounted" as const,
+											absence: "not-discovered" as const,
+											issues: [],
+										}),
+									}
 								: {}),
+							...(candidate.repository === undefined ? {} : { repository: Option.some(candidate.repository) }),
+							...(candidate.repository?.outside === undefined
+								? {}
+								: {
+										blocked: Option.some({
+											state: "invalid" as const,
+											issues: severityIssue(
+												consumerConfig,
+												"bundle-config-invalid",
+												candidate.repository.outside.file,
+												`bundle "${candidate.name}" of checkout "${name}": its config puts it outside the repository (path = ${JSON.stringify(candidate.repository.outside.path)}), so it was not loaded`,
+											),
+										}),
+									}),
 						}),
 					),
 				);
 			}
 		}
+
+		/**
+		 * The checkouts' bundles that fit beside `declaredDrafts`. A repository's bundle nobody asked for by name must not
+		 * make a set that cannot exist out of a config that worked: it takes its checkout's name when its own is taken, and is
+		 * left out, with the reason on its checkout, when that is taken too or it shares or nests a directory with another.
+		 */
+		const fitting = (declaredDrafts: ReadonlyArray<Draft>, found: ReadonlyArray<Draft>) =>
+			Effect.gen(function* () {
+				const givesWay = (draft: Draft) => Option.exists(draft.repository, ({ automatic }) => automatic);
+				const kept = [...declaredDrafts, ...found.filter((draft) => !givesWay(draft))];
+				const out = new Map<Draft, Draft>();
+				for (const draft of found.filter(givesWay)) {
+					const checkoutName = Option.getOrElse(draft.checkout, () => draft.name);
+					const free = (candidate: string) => !kept.some((other) => other.name === candidate);
+					const name = [draft.name, checkoutName].find(free);
+					const overlap = yield* overlapOf(draft, kept);
+					const why =
+						overlap ?? (name === undefined ? `another bundle is called ${JSON.stringify(checkoutName)}` : undefined);
+					if (why !== undefined || name === undefined) {
+						noBundles.set(checkoutName, `its bundle at ${draft.root} was left out: ${why}`);
+						continue;
+					}
+					const fits = { ...draft, name };
+					kept.push(fits);
+					out.set(draft, fits);
+				}
+				return found.flatMap((draft) =>
+					givesWay(draft) ? Option.toArray(Option.fromUndefinedOr(out.get(draft))) : [draft],
+				);
+			});
+		/** How `draft` shares a directory with one of `others`, or lies inside or around it, as a clause; `undefined` when it does neither. */
+		const overlapOf = (draft: Draft, others: ReadonlyArray<Draft>) =>
+			Effect.gen(function* () {
+				if (Option.isNone(draft.real) || !(yield* isDirectory(fs, draft.real.value))) return undefined;
+				const mine = yield* idsAbove(draft.real.value);
+				for (const other of others) {
+					if (Option.isSome(other.blocked) || Option.isNone(other.real)) continue;
+					if (!(yield* isDirectory(fs, other.real.value))) continue;
+					const theirs = yield* idsAbove(other.real.value);
+					const named = `bundle ${JSON.stringify(other.name)}`;
+					if (mine[0] === theirs[0]) return `it is ${named} already`;
+					if (mine.includes(theirs[0] ?? "")) return `it lies inside ${named}`;
+					if (theirs.includes(mine[0] ?? "")) return `${named} lies inside it`;
+				}
+				return undefined;
+			});
+		/** What the disk calls the directory `from`, then each one above it. */
+		const idsAbove = (from: string) =>
+			Effect.gen(function* () {
+				const ids: Array<string> = [];
+				for (let at = from; ; at = path.dirname(at)) {
+					ids.push(yield* diskIdentity(at));
+					if (path.dirname(at) === at) return ids;
+				}
+			});
 
 		// Every other bundle root is placed by the same rule, the consumer's own [bundle] included: a root a checkout's
 		// link leads out of is invalid whoever named it, and one inside a checkout takes that checkout's access, which an
@@ -1847,7 +2033,7 @@ export const resolveBundleSetWith = (
 				);
 			}
 		}
-		drafts.push(...checkoutDrafts);
+		drafts.push(...(yield* fitting(drafts, checkoutDrafts)));
 
 		// Duplicates: one name, or one real path (only for roots that exist), and one bundle inside another.
 		const byName = new Map<string, Array<Draft>>();
@@ -1904,6 +2090,27 @@ export const resolveBundleSetWith = (
 			}
 		}
 
+		// A code repository's bundle is written there, with that repository's own checks and review: never from here.
+		const codeRepositories = new Set(
+			drafts.flatMap((draft) => (Option.isSome(draft.repository) ? Option.toArray(draft.checkout) : [])),
+		);
+		for (const name of codeRepositories) {
+			if (accessOf(name) !== "read-write") continue;
+			const localFile = resolved.sources.find((source) => source.tier === "local")?.path;
+			const inLocal =
+				tableEntry<{ readonly access?: Access }>(Option.getOrUndefined(resolved.localConfig)?.checkouts, name)
+					?.access !== undefined;
+			const file = (inLocal ? localFile : undefined) ?? resolved.configPath ?? "";
+			issues.push(
+				...severityIssue(
+					consumerConfig,
+					"config-misplaced-key",
+					file,
+					`access = "read-write" of checkout "${name}" in ${file} does not reach its bundle: the checkout is a code repository, whose bundle is read-only wherever it is mounted; change the bundle in that repository`,
+				),
+			);
+		}
+
 		const presentCheckouts = checkouts.flatMap((c): ReadonlyArray<PresentRepository> => {
 			const placed = placedCheckouts.get(c.name);
 			return c.state === "present" && placed?._tag === "resolved"
@@ -1947,6 +2154,11 @@ export const resolveBundleSetWith = (
 				Option.isSome(draft.blocked) || Option.isNone(draft.real)
 					? {
 							state: Option.isSome(draft.blocked) ? draft.blocked.value.state : "not-mounted",
+							...(Option.isNone(draft.blocked)
+								? { absence: "absent" as const }
+								: draft.blocked.value.absence === undefined
+									? {}
+									: { absence: draft.blocked.value.absence }),
 							...defaultGoverning,
 							held: undefined,
 							grant: null,
@@ -1971,6 +2183,7 @@ export const resolveBundleSetWith = (
 							yield* readGoverning(read, draft.root, draft.real.value, {
 								issueConfig: consumerConfig,
 								untrusted: { checkout: innermost, bundle: draft.name, checkouts: known },
+								repository: Option.getOrUndefined(draft.repository)?.governedBy,
 								// A checkout's profile is another repository's: it stays inside that repository, and its code runs only
 								// when the consumer's own config trusts the checkout and allows profile code.
 								profileScope: {
@@ -2016,7 +2229,9 @@ export const resolveBundleSetWith = (
 				const blocked = Option.getOrUndefined(draft.blocked)?.state;
 				const stated =
 					governing?.state === "invalid" || blocked === "invalid" ? ("unread" as const) : governing?.ceiling;
-				if (stated !== undefined && (yield* ceilingBinds(walk, draft))) return { ceiling: stated };
+				const governedByRepository = Option.exists(draft.repository, ({ governedBy }) => governedBy !== undefined);
+				if (!governedByRepository && stated !== undefined && (yield* ceilingBinds(walk, draft)))
+					return { ceiling: stated };
 				if (blocked !== undefined || Option.isNone(draft.real)) return undefined;
 				// Its own config is read already, but for the project's `[bundle]`, whose okfit.toml nothing else reads.
 				const { value: real } = draft.real;
@@ -2063,7 +2278,7 @@ export const resolveBundleSetWith = (
 			const holder = yield* ceilingOf(draft);
 			const ceiling = holder?.ceiling;
 			const accessFields = {
-				access: ceiling === undefined ? draft.access : "read",
+				access: ceiling === undefined && Option.isNone(draft.repository) ? draft.access : "read",
 				...(draft.readOnlyBy.length > 0 ? { readOnlyBy: draft.readOnlyBy } : {}),
 				...(draft.readOnlyTable ? { readOnlyTable: true as const } : {}),
 				...(ceiling === undefined ? {} : { ceiling }),
@@ -2093,6 +2308,7 @@ export const resolveBundleSetWith = (
 					...accessFields,
 					...privacyOf(draft),
 					state: ownState,
+					...(ownState === "not-mounted" ? { absence: "absent" as const } : {}),
 					declaredIn: "project",
 					checkout: draft.checkout,
 					...(standing === "own" ? {} : { secretsPolicy: { projectRoot, config: resolved.config, standing } }),
@@ -2112,7 +2328,7 @@ export const resolveBundleSetWith = (
 			bundles.push({
 				name: draft.name,
 				...(yield* rootsOf(draft)),
-				projectRoot: draft.root,
+				projectRoot: Option.getOrUndefined(draft.repository)?.governedBy?.projectRoot ?? draft.root,
 				config: governing.config,
 				profile: governing.profile,
 				profileName: governing.profileName,
@@ -2124,6 +2340,8 @@ export const resolveBundleSetWith = (
 				...accessFields,
 				...privacyOf(draft),
 				state: governing.state,
+				...(governing.absence === undefined ? {} : { absence: governing.absence }),
+				...(Option.isSome(draft.repository) ? { repositoryBundle: true as const } : {}),
 				declaredIn: draft.declaredIn,
 				checkout: draft.checkout,
 				secretsPolicy: { projectRoot, config: consumerConfig, standing: yield* standingIn(draft) },
@@ -2141,11 +2359,14 @@ export const resolveBundleSetWith = (
 			checkouts: yield* Effect.forEach(checkouts, (entry) =>
 				Effect.gen(function* () {
 					const problem = problems.get(entry.name);
+					const none = noBundles.get(entry.name);
 					const spelledPath = entry.state === "present" ? yield* spelled(entry.path) : undefined;
 					return {
 						...entry,
 						...(spelledPath === undefined ? {} : { spelledPath }),
 						...(problem === undefined ? {} : { bundlesProblem: problem }),
+						...(none === undefined ? {} : { noBundles: none }),
+						...(codeRepositories.has(entry.name) ? { codeRepository: true as const } : {}),
 					};
 				}),
 			),

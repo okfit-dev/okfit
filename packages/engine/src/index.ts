@@ -19,6 +19,7 @@ export {
 export type { ReadOnlySource } from "./config/access.js";
 export {
 	READ_ONLY_BY_CONFIG,
+	READ_ONLY_BY_REPOSITORY,
 	assertFilesWritable,
 	assertWritable,
 	readOnlyNames,
@@ -56,6 +57,7 @@ export { profileLabel, resolveProjectConfig } from "./config/resolve.js";
 export type { ConfigServices, ConfigServicesOptions } from "./config/services.js";
 export { configServicesLayer } from "./config/services.js";
 export type {
+	BundleAbsence,
 	BundleCeiling,
 	BundleEntry,
 	BundleSet,

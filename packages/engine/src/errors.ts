@@ -721,6 +721,8 @@ export class BundleReadOnlyError extends Schema.TaggedError<BundleReadOnlyError>
 	place: Schema.optionalKey(Schema.Literal("inside")),
 	/** The project's `[bundles.<name>]` table narrowed the bundle too; set only beside `ceiling`. */
 	table: Schema.optionalKey(Schema.Literal(true)),
+	/** The bundle is the one a mounted code repository has at home: no setting of the project that mounts it opens it. */
+	repository: Schema.optionalKey(Schema.Literal(true)),
 }) {
 	override readonly [Runtime.errorExitCode] = 64;
 	override get message(): string {
@@ -738,6 +740,14 @@ export class BundleReadOnlyError extends Schema.TaggedError<BundleReadOnlyError>
 		if (this.place === "inside") {
 			return [
 				`Bundle "${this.bundle}" holds files of another bundle, which is read-only in this repository, so they were not written.`,
+				...own,
+			].join(" ");
+		}
+		if (this.repository === true) {
+			const from = this.checkout === undefined ? "" : ` (checkout "${this.checkout}")`;
+			return [
+				`Bundle "${this.bundle}" is read-only in this repository.`,
+				`It belongs to a code repository, which okfit never writes from another project${from}. Make the change in that repository.`,
 				...own,
 			].join(" ");
 		}
