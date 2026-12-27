@@ -21,11 +21,13 @@ x-okfit-integrity:
     body: f7abfe5f2c0685bb
   verified:
     by: human:spencer
-    at: 2026-12-23T07:54:14Z
-    content: 39a1e0dc2b159322
+    at: 2026-12-27T15:41:36Z
+    content: 5f9d99fb6cc2a72f
 verified:
   - by: human:spencer
     at: 2026-12-23T07:54:14Z
+  - by: human:spencer
+    at: 2026-12-27T15:41:36Z
 ---
 
 # A file that is not valid UTF-8 is refused by name, never rewritten

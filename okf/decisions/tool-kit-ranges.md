@@ -21,11 +21,13 @@ x-okfit-integrity:
     body: b368359fae0a8f14
   verified:
     by: human:spencer
-    at: 2026-12-23T07:54:14Z
-    content: fa44c9bdfc301d05
+    at: 2026-12-27T15:41:36Z
+    content: f49033c88c6ba36c
 verified:
   - by: human:spencer
     at: 2026-12-23T07:54:14Z
+  - by: human:spencer
+    at: 2026-12-27T15:41:36Z
 ---
 
 # Tool packages pin the kit exactly; libraries keep carets and peers

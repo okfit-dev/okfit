@@ -6,7 +6,7 @@ tags:
   - deps
   - performance
   - release
-status: draft
+status: stable
 sources:
   - id: cli-build
     resource: ../../packages/cli/effected.toml
@@ -22,6 +22,13 @@ generated:
 x-okfit-integrity:
   generated:
     body: 2fce2e12d0dd2c5c
+  verified:
+    by: human:spencer
+    at: 2026-12-27T15:41:38Z
+    content: b648f1d8c32ca431
+verified:
+  - by: human:spencer
+    at: 2026-12-27T15:41:38Z
 ---
 
 # The programs ship bundled, and the libraries do not

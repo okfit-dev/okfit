@@ -31,8 +31,8 @@ x-okfit-integrity:
     body: 5e6ffd31954ceb4c
   verified:
     by: human:spencer
-    at: 2026-12-26T22:57:57Z
-    content: e65555ade787db18
+    at: 2026-12-27T15:41:36Z
+    content: c5bf1bee72a2a089
 verified:
   - by: human:spencer
     at: 2026-11-28T19:32:11Z
@@ -46,6 +46,8 @@ verified:
     at: 2026-12-24T02:21:58Z
   - by: human:spencer
     at: 2026-12-26T22:57:57Z
+  - by: human:spencer
+    at: 2026-12-27T15:41:36Z
 ---
 
 # The MCP server writes through one tool per kind of change, and only changes okfit can work out by itself
