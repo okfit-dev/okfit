@@ -229,7 +229,7 @@ export const makeFolders = (options: SessionRegistryOptions, state: Ref.Ref<Stat
 							return [{ _tag: "Overtaken", by: before.resolution }, current];
 						}
 						const { sequence, events, stalled } = answer;
-						// A folder that fails keeps the set it had for its read-only limits alone.
+						// A folder that fails keeps the set it had, for what that declares alone.
 						const loaded = resolution._tag === "Resolved" ? resolution.set : before?.loaded;
 						const settled = new Map(current.settled).set(folder, { sequence, events, stalled, resolution, loaded });
 						return [

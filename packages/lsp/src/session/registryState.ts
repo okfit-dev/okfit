@@ -4,13 +4,13 @@
  * @packageDocumentation
  */
 
-import type { BundleSet } from "@okfit/engine";
+import type { BundleEntry, BundleSet } from "@okfit/engine";
 import type { Scope } from "effect";
 import { Equal, Option } from "effect";
 import { isUnder } from "../internal/paths.js";
 import type { SessionHandle, SetResolution } from "./registryTypes.js";
-import type { ReadOnlyLimit, Seen, Serving } from "./serving.js";
-import { seenIn, servingOf } from "./serving.js";
+import type { Declared, ReadOnlyLimit, Seen, Serving } from "./serving.js";
+import { isOwn, seenIn, servingOf } from "./serving.js";
 import { servable } from "./setResolution.js";
 
 /** A live handle and the scope that owns its scheduler. */
@@ -38,7 +38,7 @@ export interface Settled {
 	readonly resolution: SetResolution;
 	/**
 	 * The set of the folder's last config that loaded: the one in force, or what a folder that has `Failed` had before.
-	 * Only its read-only limits still count then ({@link limitOn}). `undefined` when none has loaded since the folder was added.
+	 * Only what it declares still counts then ({@link declaredOf}). `undefined` when none has loaded since the folder was added.
 	 */
 	readonly loaded: BundleSet | undefined;
 }
@@ -72,33 +72,49 @@ export const seesNow = (current: State, folder: string, root: string): Seen | un
 };
 
 /**
- * What holds `root` read-only by what the folders last resolved to: the first folder of the workspace that loads and has it
- * so, else the first whose last config that loaded did. A config that stops loading never widens what may be written, so
- * such a folder keeps the limit until it loads again or is removed; a read-write access it had grants nothing. A bundle
- * that config had as `invalid` was not limited by it, and one whose checkout was not in place yet is.
+ * Whether the project's config has `entry` read-only. The engine also gives `read` to a bundle whose own config it cannot
+ * read, whatever the project says: that is the bundle's doing, and another folder that serves it can read it. Where the
+ * engine refused the bundle's directory it does not say which checkouts hold it, so `read` stands.
  */
-export const limitOn = (current: State, root: string): ReadOnlyLimit | undefined => {
-	let left: ReadOnlyLimit | undefined;
+const isDeclaredRead = ({ access, ceiling, readOnlyBy, readOnlyTable, realRoot, state }: BundleEntry): boolean =>
+	access === "read" &&
+	!(
+		state === "invalid" &&
+		ceiling === "unread" &&
+		realRoot !== undefined &&
+		readOnlyTable !== true &&
+		(readOnlyBy ?? []).length === 0
+	);
+
+/**
+ * What the folders declare of `root` in their last config that loaded, whatever the state of the bundle there: a mounted
+ * bundle that breaks its own config, or a folder whose config stops loading, never widens what may be written or turns
+ * another repository's text into the user's own. It holds until the folder loads again or is removed. A folder that loads
+ * gives the limit before one that does not, and the first of the workspace among equals. A read-write access grants nothing.
+ */
+export const declaredOf = (current: State, root: string): Declared => {
+	let loading: ReadOnlyLimit | undefined;
+	let failed: ReadOnlyLimit | undefined;
+	let mounted = false;
 	for (const folder of current.folders.keys()) {
 		const last = current.settled.get(folder);
-		if (last?.resolution._tag === "Resolved") {
-			const seen = seesNow(current, folder, root);
-			if (seen?.entry.access === "read") return { entry: seen.entry, unloaded: undefined };
-			continue;
-		}
-		const entry = last?.loaded?.bundles.find(
-			(candidate) => candidate.root === root && candidate.access === "read" && candidate.state !== "invalid",
-		);
-		if (entry !== undefined) left ??= { entry, unloaded: folder };
+		const set = last?.loaded;
+		if (last === undefined || set === undefined) continue;
+		const entries = set.bundles.filter((entry) => entry.root === root);
+		mounted ||= entries.some((entry) => !isOwn(set, entry));
+		const entry = entries.find(isDeclaredRead);
+		if (entry === undefined) continue;
+		if (last.resolution._tag === "Resolved") loading ??= { entry, unloaded: undefined };
+		else failed ??= { entry, unloaded: folder };
 	}
-	return left;
+	return { limit: loading ?? failed, mounted };
 };
 
 /** {@link servingOf} for what `seen` see of `root`, in the workspace's order; `undefined` when no folder is left. */
 export const servingIn = (current: State, root: string, seen: Iterable<Seen>): Serving | undefined => {
 	const place = ({ folder }: Seen): number => current.folders.get(folder) ?? Number.POSITIVE_INFINITY;
 	const [first, ...rest] = [...seen].sort((a, b) => (place(a) < place(b) ? -1 : place(a) > place(b) ? 1 : 0));
-	return first === undefined ? undefined : servingOf([first, ...rest], limitOn(current, root));
+	return first === undefined ? undefined : servingOf([first, ...rest], declaredOf(current, root));
 };
 
 /** What each folder that serves `root` sees of it, as the folders last resolved. */

@@ -5,7 +5,7 @@ import { Effect, Option, Path, Ref, Semaphore } from "effect";
 import { makeConfigChanged } from "./configEvents.js";
 import { makeFolders } from "./folders.js";
 import type { RootEntry, State } from "./registryState.js";
-import { NO_FOLDERS, foldersOver, limitOn, stalledNow } from "./registryState.js";
+import { NO_FOLDERS, declaredOf, foldersOver, stalledNow } from "./registryState.js";
 import type {
 	Refreshed,
 	SessionForOptions,
@@ -297,7 +297,7 @@ export const makeSessionRegistry = (
 			configChanged,
 			mountPaths: book.mountPaths,
 			moved: book.moved,
-			limitOn: (root) => Effect.map(Ref.get(state), (current) => limitOn(current, root)),
+			declared: (root) => Effect.map(Ref.get(state), (current) => declaredOf(current, root)),
 			warm,
 			referenceContext,
 			failed: book.failed,

@@ -15,7 +15,7 @@ import type { Duration, Effect, FileSystem, Option, Path } from "effect";
 import { Context } from "effect";
 import type { Digest } from "effect/crypto";
 import type { Scheduler } from "./scheduler.js";
-import type { ReadOnlyLimit } from "./serving.js";
+import type { Declared, ReadOnlyLimit } from "./serving.js";
 import type { RootSession, makeWindowEngine } from "./window.js";
 
 /**
@@ -42,13 +42,14 @@ export interface SessionHandle {
 	/** The bundle's name in its set (`entry.name`). */
 	readonly name: string;
 	/**
-	 * Whether the bundle is the project's own (`set.own`) for every live workspace folder that serves it. One that is another
-	 * folder's mount is another repository's text, so `false` wins, as `read` does for the access.
+	 * Whether the bundle is the project's own (`set.own`) for every live workspace folder that declares it. One that is another
+	 * folder's mount is another repository's text, so `false` wins, as `read` does for the access, and as long.
 	 */
 	readonly own: boolean;
 	/**
-	 * The narrowest access any live workspace folder has for this root: `read` wins over `read-write`. A folder whose config
-	 * stopped loading keeps the `read` of its last one that did, and an answer counts from the step that records it.
+	 * The narrowest access any live workspace folder declares for this root, whatever the bundle's state there: `read` wins
+	 * over `read-write`. A folder whose config stopped loading keeps the `read` of its last one that did, and an answer counts
+	 * from the step that records it.
 	 */
 	readonly access: "read" | "read-write";
 	/**
@@ -216,8 +217,8 @@ export interface SessionRegistryShape {
 	 * is gone from disk, or one it holds as not mounted is there, and a changed path is at, under or above it.
 	 */
 	readonly moved: (paths: ReadonlyArray<string>) => Effect.Effect<ReadonlyArray<string>>;
-	/** What holds the bundle at `root` read-only by what the folders last resolved to, whether or not it has a session. */
-	readonly limitOn: (root: string) => Effect.Effect<ReadOnlyLimit | undefined>;
+	/** What the folders declare of the bundle at `root`, whether or not they serve it or it has a session. */
+	readonly declared: (root: string) => Effect.Effect<Declared>;
 	/**
 	 * Resolves the sets of `folders`, in one event, and installs a session for every present bundle that has none; answers
 	 * every live session of the sets.

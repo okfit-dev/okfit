@@ -16,7 +16,7 @@ import { Effect, Option } from "effect";
 import { URI_OPTIONS } from "../convert/platform.js";
 import type { LspTransportShape } from "../protocol/LspTransport.js";
 import type { SessionRegistryShape } from "../session/registry.js";
-import type { ReadOnlyLimit, Seen } from "../session/serving.js";
+import type { Declared, Seen } from "../session/serving.js";
 import { seenIn, servingOf } from "../session/serving.js";
 import { readOnlyReasonOf } from "./refusals.js";
 
@@ -73,23 +73,20 @@ interface Listed {
 /**
  * The one row of a root the folders of `listed` declare, whatever their order in it: the deciding folder's, chosen as a
  * session's is, among those that hold the bundle when any does. It is the project's own only when no folder mounts it.
- * `beside` is the registry's limit on the root, which counts the folders that have no rows because they do not load.
+ * `declared` is what the registry has of the root, which counts the folders that have no rows because they do not load.
  */
-const declaredBundle = (
-	listed: readonly [Listed, ...ReadonlyArray<Listed>],
-	beside: ReadOnlyLimit | undefined,
-): DeclaredBundle => {
+const declaredBundle = (listed: readonly [Listed, ...ReadonlyArray<Listed>], declared: Declared): DeclaredBundle => {
 	const [first, ...rest] = listed.filter(({ row }) => row.state === "present");
 	const answering: readonly [Listed, ...ReadonlyArray<Listed>] = first === undefined ? listed : [first, ...rest];
 	const [one, ...others] = answering;
-	const { decides, access, limit } = servingOf([one.seen, ...others.map(({ seen }) => seen)], beside);
+	const { decides, access, limit } = servingOf([one.seen, ...others.map(({ seen }) => seen)], declared);
 	const { row } = answering.find(({ seen }) => seen === decides) ?? one;
 	return {
 		root: decides.entry.root,
 		rootUri: LspUri.fromPath(decides.entry.root, URI_OPTIONS),
 		name: untrustedLine(row.name),
 		path: UntrustedText.verbatim(row.path),
-		own: listed.every(({ seen }) => seen.own),
+		own: !declared.mounted && listed.every(({ seen }) => seen.own),
 		access,
 		state: row.state,
 		purpose: row.purpose === null ? null : untrustedLine(row.purpose),
@@ -143,7 +140,7 @@ export const registerBundles = (
 				}
 				return {
 					bundles: yield* Effect.forEach(roots, ([root, listed]) =>
-						Effect.map(registry.limitOn(root), (beside) => declaredBundle(listed, beside)),
+						Effect.map(registry.declared(root), (declared) => declaredBundle(listed, declared)),
 					),
 				};
 			}).pipe(Effect.provideContext(services)),

@@ -259,8 +259,8 @@ describe("a bundle that is one folder's own and another folder's mount", () => {
 					yield* Effect.promise(() => writeFile(join(h.root, NOTES), discovering("*")));
 					yield* h.watch(PROJECT, NOTES);
 					const row = yield* infra;
-					assert.deepStrictEqual(yield* access, ["infra", true, "read"]);
-					assert.deepStrictEqual([row?.own, row?.access], [true, "read"]);
+					assert.deepStrictEqual(yield* access, ["infra", false, "read"]);
+					assert.deepStrictEqual([row?.own, row?.access], [false, "read"]);
 					assert.include(row?.readOnlyReason, 'It comes from checkout "knowledge".');
 					assert.include(row?.readOnlyReason, `The config of the workspace folder ${h.root} does not load`);
 					assert.strictEqual(yield* Effect.flip(setStatus), row?.readOnlyReason);
@@ -281,6 +281,45 @@ describe("a bundle that is one folder's own and another folder's mount", () => {
 					const free = yield* infra;
 					assert.deepStrictEqual([free?.access, free?.readOnlyReason], ["read-write", undefined]);
 					assert.deepStrictEqual(yield* access, ["infra", false, "read-write"]);
+				}).pipe(Effect.scoped),
+			30_000,
+		);
+	}
+
+	for (const folders of ORDERS) {
+		it.live(
+			`stays read-only when its own config breaks, which makes the project's mount invalid (folders ${JSON.stringify(folders)})`,
+			() =>
+				Effect.gen(function* () {
+					const h = yield* makeSetHarnessWith({
+						folders,
+						prepare: (root) =>
+							Effect.andThen(
+								ownProject(root),
+								Effect.promise(() => writeFile(join(root, INFRA, "okfit.toml"), "[bundle\n")),
+							),
+					});
+					assert.deepStrictEqual(
+						(yield* load(h)).find(([name]) => name === "infra"),
+						["infra", false, "read"],
+					);
+					const { bundles } = yield* request<BundlesResult>(h.client, BUNDLES_REQUEST, {});
+					const row = bundles.find((bundle) => bundle.rootUri === h.uriOf(INFRA));
+					assert.deepStrictEqual([row?.state, row?.own, row?.access], ["present", false, "read"]);
+					assert.include(row?.readOnlyReason, 'It comes from checkout "knowledge".');
+					const refused = yield* Effect.tryPromise({
+						try: () =>
+							h.client.sendRequest("workspace/executeCommand", {
+								command: "okfit.lsp.setStatus",
+								arguments: [h.uriOf(CONCEPT), "draft"],
+							}),
+						catch: (error) => (error as Error).message,
+					}).pipe(Effect.flip);
+					assert.strictEqual(refused, row?.readOnlyReason);
+					assert.deepStrictEqual(
+						h.serverRequests.filter(({ method }) => method === "workspace/applyEdit"),
+						[],
+					);
 				}).pipe(Effect.scoped),
 			30_000,
 		);

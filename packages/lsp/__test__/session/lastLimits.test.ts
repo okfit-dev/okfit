@@ -70,8 +70,8 @@ describe("a folder whose config stops loading keeps the read-only limits of its 
 					assert.strictEqual(held.access, "read");
 					assert.include(readOnlyReason(held), 'It comes from checkout "in /m".');
 					assert.include(readOnlyReason(held), "workspace folder /m does not load");
-					// It limits the access alone: the folder that loads decides, and nothing is validated again for the limit.
-					assert.deepStrictEqual([held.folder, held.own], ["/k", true]);
+					// The folder that loads decides and nothing is validated again for the limit, but the text stays another's.
+					assert.deepStrictEqual([held.folder, held.own], ["/k", false]);
 					assert.lengthOf(entryChanged, announced);
 					// Asked again it is the same, and an old handle answers as the new one does.
 					yield* run(registry);
@@ -85,7 +85,6 @@ describe("a folder whose config stops loading keeps the read-only limits of its 
 			for (const [now, recovered] of [
 				["without the mount", nothing],
 				["with the mount read-write", mounted("/m", "read-write")],
-				["with the mount invalid", mounted("/m", "read", { state: "invalid" })],
 			] as const) {
 				it.effect(`the limit goes away when the folder loads ${now} ${title}`, () =>
 					Effect.gen(function* () {
@@ -105,6 +104,7 @@ describe("a folder whose config stops loading keeps the read-only limits of its 
 						yield* run(registry);
 						const free = yield* only(registry);
 						assert.deepStrictEqual([free.access, free.limit], ["read-write", undefined]);
+						assert.strictEqual(free.own, recovered === nothing);
 						assert.lengthOf(entryChanged, announced + 1, "a change of the access is announced");
 
 						// A last known read-write access, or none, limits nothing.
@@ -112,6 +112,35 @@ describe("a folder whose config stops loading keeps the read-only limits of its 
 						yield* run(registry);
 						assert.strictEqual(yield* accessNow(registry), "read-write");
 					}).pipe(Effect.scoped, Effect.provide(platform)),
+				);
+			}
+
+			for (const state of ["invalid", "not-mounted"] as const) {
+				it.effect(
+					`a mount that is ${state} limits the bundle, whether or not its folder loads, and serves nothing ${title}`,
+					() =>
+						Effect.gen(function* () {
+							const answers = new Map([
+								["/m", mounted("/m", "read", { state })],
+								["/k", own()],
+							]);
+							const { registry, disposed } = yield* makeRegistry(answers);
+							yield* registry.setFolders(order);
+							yield* registry.warm(...order);
+							for (const fails of [false, true]) {
+								if (fails) answers.delete("/m");
+								yield* run(registry);
+								const held = yield* only(registry);
+								assert.deepStrictEqual([held.folder, held.access, held.own], ["/k", "read", false]);
+								assert.include(readOnlyReason(held), 'It comes from checkout "in /m".');
+							}
+							// It keeps no root that nothing serves.
+							answers.set("/m", mounted("/m", "read", { state }));
+							answers.set("/k", nothing);
+							yield* registry.refreshFolders(order);
+							assert.deepStrictEqual(yield* registry.sessions, []);
+							assert.lengthOf(disposed, 1);
+						}).pipe(Effect.scoped, Effect.provide(platform)),
 				);
 			}
 
@@ -195,6 +224,49 @@ describe("a folder whose config stops loading keeps the read-only limits of its 
 					}).pipe(Effect.scoped, Effect.provide(platform)),
 			);
 		}
+	}
+
+	it.effect("the bundle stays another repository's while the folder that mounts it read-write does not load", () =>
+		Effect.gen(function* () {
+			const answers = new Map([
+				["/m", mounted("/m", "read-write")],
+				["/k", own()],
+			]);
+			const { registry } = yield* makeRegistry(answers);
+			yield* registry.setFolders(["/m", "/k"]);
+			yield* registry.warm("/m", "/k");
+			answers.delete("/m");
+			yield* registry.refreshFolder("/m");
+			const held = yield* only(registry);
+			assert.deepStrictEqual([held.access, held.own], ["read-write", false]);
+			yield* registry.removeFolders(["/m"]);
+			assert.isTrue((yield* only(registry)).own);
+		}).pipe(Effect.scoped, Effect.provide(platform)),
+	);
+
+	for (const [says, over, access] of [
+		["nothing of it", { realRoot: ROOT }, "read-write"],
+		["it in its own table", { realRoot: ROOT, readOnlyTable: true }, "read"],
+		["it on a checkout", { realRoot: ROOT, readOnlyBy: ["wide"] }, "read"],
+		["what cannot be told, since its root was refused", {}, "read"],
+	] as const) {
+		it.effect(
+			`a read that the engine assumes for a config it cannot read counts only as the project's says: ${says}`,
+			() =>
+				Effect.gen(function* () {
+					const entry = mounted("/m", "read", { state: "invalid", ceiling: "unread", ...over });
+					const { registry } = yield* makeRegistry(
+						new Map([
+							["/m", entry],
+							["/k", own()],
+						]),
+					);
+					yield* registry.setFolders(["/m", "/k"]);
+					yield* registry.warm("/m", "/k");
+					const held = yield* only(registry);
+					assert.deepStrictEqual([held.access, held.own], [access, false]);
+				}).pipe(Effect.scoped, Effect.provide(platform)),
+		);
 	}
 
 	it.effect("a folder that never loaded limits nothing", () =>

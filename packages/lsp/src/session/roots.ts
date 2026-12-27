@@ -10,7 +10,7 @@ import { Effect, Exit, Option, Ref, Scope } from "effect";
 import { holdingRoot } from "../internal/paths.js";
 import type { Recorded } from "./folders.js";
 import type { Built, RootEntry, State } from "./registryState.js";
-import { limitOn, sameSeen, seenBy, seesNow, servingIn } from "./registryState.js";
+import { declaredOf, sameSeen, seenBy, seesNow, servingIn } from "./registryState.js";
 import type { SessionHandle, SessionRegistryOptions, SetResolution } from "./registryTypes.js";
 import type { Scheduler } from "./scheduler.js";
 import { makeScheduler } from "./scheduler.js";
@@ -49,14 +49,15 @@ export const makeRoots = (options: SessionRegistryOptions, state: Ref.Ref<State>
 		scheduler: Scheduler,
 		session: RootSession = window.session(entry.root, entry.config, entry.profileProse),
 	): SessionHandle => {
-		// An answer that narrows the access holds from the step that records it, before the root is moved to follow it.
-		const limit = () => shared.current.limit ?? limitOn(Ref.getUnsafe(state), entry.root);
+		// An answer that narrows the root holds from the step that records it, before the root is moved to follow it.
+		const declared = () => declaredOf(Ref.getUnsafe(state), entry.root);
+		const limit = () => shared.current.limit ?? declared().limit;
 		return {
 			folder,
 			bundleRoot: entry.root,
 			name: entry.name,
 			get own() {
-				return shared.current.own;
+				return shared.current.own && !declared().mounted;
 			},
 			get access() {
 				return limit() === undefined ? "read-write" : "read";

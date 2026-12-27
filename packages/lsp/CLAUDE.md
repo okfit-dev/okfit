@@ -148,8 +148,9 @@ src/
                        (`entry.held`), else the first whose own bundle it is,
                        else the first (the engine's `decidingView`). `access` is the narrowest of all, `own` is all of
                        them, `limit` is the entry a refusal's reason is
-                       from, and the folder it is of when that one's config stopped loading (`limitOn`, registryState.ts:
-                       the folder's last loaded set still narrows the access, and does nothing else). Shared by the handles and the `okfit/bundles` rows.
+                       from, and the folder it is of when that one's config stopped loading. `declaredOf` (registryState.ts)
+                       is what every folder's last loaded set declares of the root, an invalid mount included: it
+                       narrows `access` and `own`, and does nothing else. Shared by the handles and the `okfit/bundles` rows.
                        Only a change of what the deciding folder sees, or of the
                        access, installs a handle that is announced
                        (`__test__/features/sharedRoot.test.ts`)
@@ -288,7 +289,8 @@ src/
                        none is named)
     refusals.ts     -- writeRefusal, fileRefusal, heldReason, readOnlyReason (@internal; the two file ones also hold a file of a read-only bundle inside a writable one): the typed `LspError`
                        (code -32803, data `{ _tag, bundle?, bundles }`) a command answers for a file
-                       in no bundle, in an invalid or not-mounted bundle, or in a read-only one
+                       in no bundle, in an invalid or not-mounted bundle, or in a read-only one. A command asks before it
+                       starts and again in `sendEdit` (commands.ts), the one place that sends an edit
     crossBundle.ts  -- following a named reference into another bundle for hover and definition
     locate.ts       -- position and identity helpers navigation.ts,
                        hover.ts and symbols.ts share (all @internal, not in
@@ -592,7 +594,7 @@ implementations. `INITIALIZE_RESULT.capabilities.experimental` advertises
   folder's set (`registry.refreshFolder`, nothing warmed up) and answers the
   engine's `bundleRows` over it, a not-mounted or invalid bundle included: a row,
   never an error. Rows are in declaration order, one per root across folders with
-  the narrowest access (`registry.limitOn` adds that of a folder that stopped loading). The count comes from the bundle a session holds, else from
+  the narrowest access (`registry.declared` adds what a folder that stopped loading, or an invalid mount, declares). The count comes from the bundle a session holds, else from
   disk. Texts are cleaned here (`untrustedLine`, the path `verbatim`), and
   `readOnlyReason` and `mount` (a missing checkout okfit manages) are added. A
   folder whose set does not resolve has no rows.
