@@ -23,8 +23,13 @@ x-okfit-integrity:
     body: a60535185c8921c6
   verified:
     by: human:spencer
-    at: 2026-12-23T03:55:33Z
-    content: 831cc9a9f34df078
+    at: 2026-12-27T18:21:11Z
+    content: f326d3672a082ddd
+    resources:
+      '../../packages/engine/src/verify/plan.ts': 262f2183bb9fcab5
+      '../../packages/cli/src/internal/bundle-set.ts': e79dcfb4e4987ed3
+      '../../packages/cli/src/internal/per-bundle.ts': 280cfd9e48eee64b
+      '../../packages/cli/src/commands/verify-set.ts': 4e45d55f7583f271
 verified:
   - by: human:spencer
     at: 2026-12-05T23:43:57Z
@@ -32,6 +37,8 @@ verified:
     at: 2026-12-22T19:28:53Z
   - by: human:spencer
     at: 2026-12-23T03:55:33Z
+  - by: human:spencer
+    at: 2026-12-27T18:21:11Z
 ---
 
 # A CLI command with no target acts on every bundle it may act on, and refuses before anything interactive

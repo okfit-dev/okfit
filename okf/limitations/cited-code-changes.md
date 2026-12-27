@@ -21,14 +21,16 @@ x-okfit-integrity:
     body: 5f5d9234fef3b748
   verified:
     by: human:spencer
-    at: 2026-12-27T17:35:02Z
-    content: 6ef2633bc77fd291
+    at: 2026-12-27T18:21:11Z
+    content: 86679d89ab566b75
     resources:
-      '../../packages/engine/src/cited/files.ts': ea9095ecda359ff4
+      '../../packages/engine/src/cited/files.ts': 5c33ed4a1ab7f895
       '../../packages/engine/src/checks/engineChecks.ts': 2be79e4e2929b9e9
 verified:
   - by: human:spencer
     at: 2026-12-27T17:35:02Z
+  - by: human:spencer
+    at: 2026-12-27T18:21:11Z
 ---
 
 # Some changes to cited code are seen late or not at all
