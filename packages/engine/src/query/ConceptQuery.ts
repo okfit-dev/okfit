@@ -3,6 +3,8 @@ import { ConceptId, Derive, Graph } from "@okfit/core";
 import type { ConceptSignal } from "@okfit/profiles";
 import { Effect, Option } from "effect";
 import { changedConceptIds } from "../changedDuringLoad.js";
+import type { CitedSignal } from "../cited/signal.js";
+import { citedFor } from "../cited/signal.js";
 import { QueryConceptNotFoundError, QueryUnknownVocabularyError } from "../errors.js";
 import type { ConceptRef, SetGraphResult } from "../graph/runSet.js";
 
@@ -23,6 +25,8 @@ export interface ConceptFilter {
 	readonly verified?: "current" | "unverified";
 	/** `true`: integrity drifted. */
 	readonly drifted?: boolean;
+	/** `true`: a file the concept cites changed since a human verified it. Needs the cited signals. */
+	readonly codeChanged?: boolean;
 	/** `true`: `stale_after` has passed. */
 	readonly stale?: boolean;
 	/**
@@ -68,6 +72,8 @@ export interface SetConceptMember {
 	readonly bundle: LoadedBundle;
 	readonly config: OkfitConfig;
 	readonly signals: ReadonlyMap<string, ConceptSignal>;
+	/** `citedSignals`' answer, which the `codeChanged` filter reads. */
+	readonly cited?: ReadonlyMap<string, CitedSignal>;
 }
 
 /** The neighbours of one concept of a set. @public */
@@ -118,6 +124,7 @@ export const ConceptQuery = {
 		config: OkfitConfig,
 		filter: ConceptFilter,
 		signals: ReadonlyMap<string, ConceptSignal>,
+		cited?: ReadonlyMap<string, CitedSignal>,
 	): Effect.Effect<ReadonlyArray<LoadedConcept>, QueryUnknownVocabularyError> =>
 		Effect.gen(function* () {
 			const declaredTypes = Object.keys(config.types ?? {}).toSorted();
@@ -147,10 +154,14 @@ export const ConceptQuery = {
 					}
 				}
 			}
+			if (filter.codeChanged !== undefined && cited === undefined)
+				return yield* Effect.die(new Error("ConceptQuery.list: `codeChanged` asked for with no cited signals"));
 			const passesOthers = (concept: LoadedConcept): boolean => {
 				if (types.length > 0 && !types.includes(concept.frontmatter.type)) return false;
 				const tags = concept.frontmatter.tags ?? [];
 				if (!requestedTags.every((tag) => tags.includes(tag))) return false;
+				const changed = citedFor(cited, concept.id).state === "changed";
+				if (filter.codeChanged !== undefined && changed !== filter.codeChanged) return false;
 				const signal = signals.get(concept.id);
 				if (signal !== undefined) {
 					if (filter.verified === "current" && signal.integrity !== "current") return false;
@@ -278,7 +289,7 @@ export const ConceptQuery = {
 				if (types.length > 0 && ownTypes.length === 0) continue;
 				if (!tags.every((name) => Object.hasOwn(member.config.tags ?? {}, name))) continue;
 				const narrowed = { ...filter, types: ownTypes };
-				const listed = yield* ConceptQuery.list(member.bundle, member.config, narrowed, member.signals);
+				const listed = yield* ConceptQuery.list(member.bundle, member.config, narrowed, member.signals, member.cited);
 				for (const concept of listed) found.push({ bundle: member.name, concept });
 			}
 			return found;

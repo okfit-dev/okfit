@@ -16,6 +16,11 @@ export {
 	describeChecks,
 	describeConfigStates,
 } from "./checks/status.js";
+export { CitedReason } from "./cited/files.js";
+export type { CitedRecord, NotRecorded } from "./cited/record.js";
+export { citedDigests, notRecordedText } from "./cited/record.js";
+export type { CitedSignal } from "./cited/signal.js";
+export { CitedState, citedFor, citedSignals } from "./cited/signal.js";
 export { absenceOf } from "./config/absence.js";
 export type { ReadOnlySource } from "./config/access.js";
 export {

@@ -70,6 +70,9 @@ const ENGINE_ON_DISK = ["resources", "surfaces", "references"];
  */
 const ENGINE_PER_DOCUMENT = [...ENGINE_ON_DISK, "secrets"];
 
+/** Reads the files a document cites, so it runs on a `full` event only, whatever a keystroke changed. */
+const FULL_ONLY = ["cited-code"];
+
 /** The ones that run once for the bundle: the walk's findings, the config's three, `scaffold-invalid`, `path-hidden-character` and `actor-email`'s config half. `missing-index` is off in the session config. */
 const PER_BUNDLE = [
 	"load-walk",
@@ -137,7 +140,10 @@ describe("the per-document core checks, as the engine runs them", () => {
 			assert.deepStrictEqual(
 				ran.filter((entry) => !entry.startsWith("broken-links\0")),
 				[
-					...expectedRuns([...PORTED, ...ALSO_PER_DOCUMENT, "suppressions", ...ENGINE_PER_DOCUMENT], ["a.md", "b.md"]),
+					...expectedRuns(
+						[...PORTED, ...ALSO_PER_DOCUMENT, "suppressions", ...ENGINE_PER_DOCUMENT, ...FULL_ONLY],
+						["a.md", "b.md"],
+					),
 					...expectedRuns(PER_BUNDLE, [""]),
 				].sort(),
 			);
@@ -228,7 +234,7 @@ describe("the per-document core checks, as the engine runs them", () => {
 				const moved = yield* at(engine, "full", [], later);
 				assert.deepStrictEqual(
 					runs(moved),
-					expectedRuns(["stale", "generated-at-future", ...ENGINE_ON_DISK], ["a.md", "b.md"]),
+					expectedRuns(["stale", "generated-at-future", ...ENGINE_ON_DISK, ...FULL_ONLY], ["a.md", "b.md"]),
 				);
 				const files = yield* engine.bundleDiagnostics(ROOT);
 				assert.deepStrictEqual(

@@ -3,7 +3,7 @@ import type { Recomputed } from "@effected/facts";
 import type { Access, Diagnostic, DiagnosticRange, LoadedBundle, OkfitConfig } from "@okfit/core";
 import type { DateTime, Option, PlatformError } from "effect";
 import type { ResolveProjectConfigInput, ResolvedProjectConfig } from "../config/resolve.js";
-import type { BundleEntry, BundleSet, BundleSetConfigError } from "../config/set.js";
+import type { BundleEntry, BundleSet, BundleSetConfigError, CitedScope } from "../config/set.js";
 import type { ConfigMalformedError, ConfigPathNotFoundError } from "../errors.js";
 import type { LoadedProfile } from "../profiles/load.js";
 import type { RuleModule } from "../profiles/ruleModule.js";
@@ -50,6 +50,8 @@ export interface BundleInputs {
 	 * own bundle: its own config is then the only one.
 	 */
 	readonly secretsPolicy?: SecretsPolicy | undefined;
+	/** Which files the bundle may record a digest of (`BundleEntry.citedScope`). Omit when no set was resolved. */
+	readonly citedScope?: CitedScope | undefined;
 	/** The modules of the project's own markdown rules that judge the bundle (`BundleEntry.ruleModules`). Omit for none. */
 	readonly ruleModules?: ReadonlyArray<RuleModule> | undefined;
 	/**

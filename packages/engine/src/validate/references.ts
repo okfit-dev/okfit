@@ -2,6 +2,7 @@ import type {
 	BundleLoadError,
 	ConceptId,
 	DiagnosticSeverity,
+	DiskFactsShape,
 	LinkTargets,
 	LoadedBundle,
 	LoadedConcept,
@@ -15,7 +16,7 @@ import type { BundleEntry, BundleSet, ReferenceRoot } from "../config/set.js";
 import { belongsToCodeRepository } from "../config/set.js";
 import { fieldPaths, locateDestination } from "../move/references.js";
 import type { PathOps, ResourceLocation } from "./repository.js";
-import { confinedReal, realOrAbsent, stripSuffix, withinRoot } from "./repository.js";
+import { confinedReal, realOrAbsent, realOrAbsentOn, stripSuffix, withinRoot } from "./repository.js";
 
 /**
  * How one value resolved as a named reference (`<name>:<path>`): `none` (not a reference), `undeclared` (a
@@ -106,6 +107,13 @@ export interface ReferenceDisk {
 	) => Effect.Effect<Option.Option<string>, PlatformError.PlatformError>;
 	readonly exists: (target: string) => Effect.Effect<boolean, PlatformError.PlatformError>;
 }
+
+/** The reads of a reference's resolution, from the disk the engine serves. @internal */
+export const referenceDiskOf = (disk: DiskFactsShape): ReferenceDisk => ({
+	realOrAbsent: (target) => realOrAbsentOn(disk, target),
+	confinedReal: disk.confinedReal,
+	exists: disk.exists,
+});
 
 /**
  * Resolves one written value as a named reference.

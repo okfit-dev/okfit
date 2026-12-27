@@ -5,6 +5,9 @@ import type { DriftReason } from "@okfit/profiles";
 import { Derivation, Trust } from "@okfit/profiles";
 import { DateTime, Effect, Option, Path, Result, Schema } from "effect";
 import { changedConceptIds, escapedConceptIds } from "../changedDuringLoad.js";
+import type { NotRecorded } from "../cited/record.js";
+import { citedDigests } from "../cited/record.js";
+import { citedSignals } from "../cited/signal.js";
 import { guardFiles, guardWrite } from "../config/access.js";
 import type { BundleEntry } from "../config/set.js";
 import {
@@ -104,6 +107,8 @@ export interface VerifyResult {
 	readonly content: string;
 	/** Why the concept's prior human verification no longer bound it, or `null` when it did not drift. */
 	readonly priorDrift: DriftReason | null;
+	/** The cited files whose digest was not recorded, each with the reason; empty when every one was, or none is cited. */
+	readonly notRecorded: ReadonlyArray<NotRecorded>;
 }
 
 /**
@@ -140,7 +145,13 @@ export interface VerifyBatchResult {
 	readonly at: string;
 	readonly dryRun: boolean;
 	/** In bundle iteration order; each carries the exact fragment written (or that would be). */
-	readonly verified: ReadonlyArray<{ readonly id: string; readonly conceptPath: string; readonly fragment: string }>;
+	readonly verified: ReadonlyArray<{
+		readonly id: string;
+		readonly conceptPath: string;
+		readonly fragment: string;
+		/** As {@link VerifyResult.notRecorded}. */
+		readonly notRecorded: ReadonlyArray<NotRecorded>;
+	}>;
 	readonly skipped: ReadonlyArray<VerifySkip>;
 }
 
@@ -151,6 +162,7 @@ interface PreparedVerify {
 	readonly statusFragment: string | null;
 	readonly priorAt: ReadonlyArray<string>;
 	readonly content: string;
+	readonly notRecorded: ReadonlyArray<NotRecorded>;
 	/** The file as it was read for the edit, BOM included: what must still be there when it is written. */
 	readonly before: string;
 }
@@ -224,6 +236,7 @@ const notCurrentRefusal = (
  */
 const prepareVerify = Effect.fn("Verify.prepareVerify")(function* (
 	bundle: LoadedBundle,
+	citedOf: Effect.Success<ReturnType<typeof citedDigests>>,
 	concept: LoadedConcept,
 	actor: Actor,
 	when: DateTime.Utc,
@@ -303,7 +316,8 @@ const prepareVerify = Effect.fn("Verify.prepareVerify")(function* (
 	if (integrity._tag === "unsupported") {
 		return yield* new VerifyUnsupportedFrontmatterError({ id: concept.id, shape: integrity.shape, key: INTEGRITY_KEY });
 	}
-	const integrityEdit = spliceIntegrityVerified(integrity, text, { by: actor, at, content }, newline);
+	const { resources, notRecorded } = yield* citedOf(concept);
+	const integrityEdit = spliceIntegrityVerified(integrity, text, { by: actor, at, content, resources }, newline);
 	const ordered = orderVerifyEdits(verifiedEdit, statusEdit, integrityEdit);
 	const edits = staleEdit === undefined ? ordered : [...ordered, staleEdit].toSorted((a, b) => a.offset - b.offset);
 	return {
@@ -317,6 +331,7 @@ const prepareVerify = Effect.fn("Verify.prepareVerify")(function* (
 		statusFragment: statusEdit?.content ?? null,
 		priorAt,
 		content,
+		notRecorded,
 		before,
 	} satisfies PreparedVerify;
 });
@@ -486,7 +501,8 @@ export const runVerify = Effect.fn("Verify.runVerify")(function* (options: Verif
 	// like a real run would (I3): there is no cheaper preview path that skips
 	// classification, and the edit itself is computed unconditionally so a
 	// dry run reports the exact fragment it would write.
-	const prepared = yield* prepareVerify(bundle, concept, actor, options.at, options.status, options.now);
+	const citedOf = yield* citedDigests(options.entry, bundle);
+	const prepared = yield* prepareVerify(bundle, citedOf, concept, actor, options.at, options.status, options.now);
 	if ("refused" in prepared) return yield* asShown(linkRefusal(bundle.root, id, prepared.refused));
 	const prior = yield* Trust.signal(concept, options.config, options.at);
 
@@ -512,6 +528,7 @@ export const runVerify = Effect.fn("Verify.runVerify")(function* (options: Verif
 		statusFragment: prepared.statusFragment,
 		content: prepared.content,
 		priorDrift: prior.drift?.reason ?? null,
+		notRecorded: prepared.notRecorded,
 	} satisfies VerifyResult;
 });
 
@@ -771,6 +788,7 @@ export const runVerifyBatch = Effect.fn("Verify.runVerifyBatch")(function* (opti
 		at: options.at,
 		...(options.now === undefined ? {} : { now: options.now }),
 	});
+	const citedOf = yield* citedDigests(options.entry, bundle);
 	const prepared: Array<{ readonly id: string; readonly conceptPath: string } & PreparedVerify> = [];
 	const linkedSkips: Array<VerifySkip> = [];
 	// Every concept is located before any is written: one unsupported
@@ -782,7 +800,7 @@ export const runVerifyBatch = Effect.fn("Verify.runVerifyBatch")(function* (opti
 			linkedSkips.push({ id: concept.id, reason: linked });
 			continue;
 		}
-		const plan = yield* prepareVerify(bundle, concept, actor, options.at, undefined, options.now);
+		const plan = yield* prepareVerify(bundle, citedOf, concept, actor, options.at, undefined, options.now);
 		if ("refused" in plan) {
 			linkedSkips.push({ id: concept.id, reason: plan.refused });
 			continue;
@@ -799,7 +817,7 @@ export const runVerifyBatch = Effect.fn("Verify.runVerifyBatch")(function* (opti
 		by: actor,
 		at,
 		dryRun: options.dryRun,
-		verified: written.map(({ id, conceptPath, fragment }) => ({ id, conceptPath, fragment })),
+		verified: written.map(({ id, conceptPath, fragment, notRecorded }) => ({ id, conceptPath, fragment, notRecorded })),
 		// A concept that changed under the load was never considered: say so, rather than leave a batch that looks complete.
 		skipped: [
 			...selection.skipped,
@@ -902,6 +920,7 @@ export const runVerifyIds = Effect.fn("Verify.runVerifyIds")(function* (options:
 		skip({ id, reason: sinceShown(reason) });
 	}
 
+	const citedOf = yield* citedDigests(options.entry, bundle);
 	const prepared: Array<{ readonly id: string; readonly conceptPath: string } & PreparedVerify> = [];
 	for (const [id, concept] of concepts) {
 		if (concept === undefined) continue;
@@ -937,7 +956,7 @@ export const runVerifyIds = Effect.fn("Verify.runVerifyIds")(function* (options:
 			continue;
 		}
 		const status = options.promote === true && Derive.status(concept.frontmatter) === "draft" ? "stable" : undefined;
-		const plan = yield* prepareVerify(bundle, concept, actor, options.at, status, options.now, staleAfter);
+		const plan = yield* prepareVerify(bundle, citedOf, concept, actor, options.at, status, options.now, staleAfter);
 		if ("refused" in plan) {
 			skipRefused(id, plan.refused);
 			continue;
@@ -955,7 +974,7 @@ export const runVerifyIds = Effect.fn("Verify.runVerifyIds")(function* (options:
 		by: actor,
 		at,
 		dryRun: options.dryRun,
-		verified: written.map(({ id, conceptPath, fragment }) => ({ id, conceptPath, fragment })),
+		verified: written.map(({ id, conceptPath, fragment, notRecorded }) => ({ id, conceptPath, fragment, notRecorded })),
 		skipped: [...concepts.keys()].flatMap((id) => skips.get(id) ?? []),
 	} satisfies VerifyBatchResult;
 });
@@ -969,6 +988,8 @@ export interface PickerCandidatesOptions {
 	readonly bundleRoot: string;
 	readonly projectRoot: string;
 	readonly config: OkfitConfig;
+	/** The bundle as its set resolved it: what its cited files are found through. */
+	readonly entry: BundleEntry;
 	/** The verification time a row's `generated.at` is checked against; absent: `now`. */
 	readonly at?: DateTime.Utc;
 	/** The instant a left-out row's not-current kind is judged against; absent: the clock. */
@@ -1022,7 +1043,7 @@ export const loadPickerCandidates = Effect.fn("Verify.loadPickerCandidates")(fun
 	const signals = yield* Trust.signals(bundle, options.config, now);
 	const kept = leaveOutNotCurrent(
 		bundle,
-		selectPickerCandidates(bundle, options.config, by, signals),
+		selectPickerCandidates(bundle, options.config, by, signals, yield* citedSignals(options.entry, bundle, signals)),
 		options.at ?? now,
 		now,
 	);
@@ -1046,9 +1067,16 @@ export const loadStaleCandidates = Effect.fn("Verify.loadStaleCandidates")(funct
 	const bundle = yield* Bundle.load({ root: options.bundleRoot });
 	const by = yield* Derivation.verifier({ cwd: options.projectRoot, config: options.config });
 	const signals = yield* Trust.signals(bundle, options.config, options.now);
+	const items = Derive.staleReport(bundle, options.now);
+	const cited = yield* citedSignals(
+		options.entry,
+		bundle,
+		signals,
+		items.map(({ id }) => id),
+	);
 	const kept = leaveOutNotCurrent(
 		bundle,
-		selectStaleCandidates(bundle, Derive.staleReport(bundle, options.now), by, signals),
+		selectStaleCandidates(bundle, items, by, signals, cited),
 		options.at ?? options.now,
 		options.now,
 	);

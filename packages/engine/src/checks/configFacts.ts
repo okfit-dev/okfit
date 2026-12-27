@@ -15,6 +15,7 @@ import type {
 import { OkfitConfig, Shape, Style, TYPE_RULE_KEYS, unknownFamilyKeys, unknownMarkdownRules } from "@okfit/core";
 import { Equal, Option } from "effect";
 import { scaffoldsOf } from "../config/scaffolds.js";
+import type { CitedScope } from "../config/set.js";
 import type { BundleInputs } from "../engine/events.js";
 import { lintProfileOf } from "../profiles/load.js";
 
@@ -59,6 +60,8 @@ export interface ConfigFacts {
 	readonly nonConcepts: (root: string) => Fact<ReadonlyArray<string> | undefined>;
 	/** `EngineFacts.ProjectRoot`: the absolute project root; `""` for a root with no inputs. */
 	readonly projectRoot: (root: string) => Fact<string>;
+	/** `EngineFacts.CitedScope`: the directories that decide whether a cited file's digest may be taken. */
+	readonly citedScope: (root: string) => Fact<CitedScope | undefined>;
 	/** `EngineFacts.DeclaredReferences`: the names under `[references]`, sorted. */
 	readonly declaredReferences: (root: string) => Fact<ReadonlyArray<string>>;
 	/** Drops the root's members of every family. */
@@ -173,6 +176,7 @@ export const makeConfigFacts = (
 	);
 
 	const projectRoot = projection<string>("projectRoot", "", (inputs) => inputs.projectRoot);
+	const citedScope = projection<CitedScope | undefined>("citedScope", undefined, (inputs) => inputs.citedScope);
 	const declaredReferences = projection<ReadonlyArray<string>>("declaredReferences", [], ({ config }) =>
 		Object.keys(config.references ?? {}).sort(),
 	);
@@ -180,6 +184,7 @@ export const makeConfigFacts = (
 	return {
 		declaredReferences: (root) => declaredReferences.get(root),
 		projectRoot: (root) => projectRoot.get(root),
+		citedScope: (root) => citedScope.get(root),
 		typeRules: (root) => typeRules.get(root),
 		shapes: (root) => shapes.get(root),
 		style: (root) => style.get(root),
@@ -205,6 +210,7 @@ export const makeConfigFacts = (
 				markdownScope,
 				nonConcepts,
 				projectRoot,
+				citedScope,
 				declaredReferences,
 			])
 				family.remove(root);

@@ -229,6 +229,8 @@ describe("contextEnvelope", () => {
 				unverified: 4,
 				drifted_ids: ["a", "b"],
 				stale_ids: ["c"],
+				code_changed: 1,
+				code_not_recorded: 3,
 			};
 			const built = contextEnvelope({ ...baseInput, config: fullConfig, trust });
 			assert.deepStrictEqual(built.trust, trust);

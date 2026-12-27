@@ -73,13 +73,15 @@ export class FrontmatterEdits {
 	/**
 	 * Edits that append one verified entry and bind it with `x-okfit-integrity.verified`
 	 * (`content` is the content digest of the source as passed), the same splice
-	 * `okfit verify` performs. Only the `verified` slot of an existing `integrity`
+	 * `okfit verify` performs. `resources` holds the digests of the files the concept cites (`citedDigests`); a map an earlier
+	 * verification left is never kept. Only the `verified` slot of an existing `integrity`
 	 * block is rewritten.
 	 */
 	static readonly verified = (
 		source: string,
 		entry: { readonly by: string; readonly at: string },
 		content: string,
+		resources?: ReadonlyMap<string, string>,
 	): Effect.Effect<ReadonlyArray<MarkdownEdit>, YamlParseError | UnsupportedFrontmatterError> =>
 		Effect.gen(function* () {
 			const { text, bom } = stripBom(source);
@@ -93,7 +95,7 @@ export class FrontmatterEdits {
 			if (integrity._tag === "unsupported") {
 				return yield* new UnsupportedFrontmatterError({ key: INTEGRITY_KEY, shape: integrity.shape });
 			}
-			const integrityEdit = spliceIntegrityVerified(integrity, text, { ...entry, content }, newline);
+			const integrityEdit = spliceIntegrityVerified(integrity, text, { ...entry, content, resources }, newline);
 			return orderVerifyEdits(verifiedEdit, undefined, integrityEdit).map((edit) => shift(edit, bom.length));
 		});
 
@@ -110,6 +112,7 @@ export class FrontmatterEdits {
 		entry: { readonly by: string; readonly at: string },
 		status: Status,
 		content: string,
+		resources?: ReadonlyMap<string, string>,
 	): Effect.Effect<ReadonlyArray<MarkdownEdit>, YamlParseError | UnsupportedFrontmatterError> =>
 		Effect.gen(function* () {
 			const { text, bom } = stripBom(source);
@@ -131,7 +134,7 @@ export class FrontmatterEdits {
 			if (integrity._tag === "unsupported") {
 				return yield* new UnsupportedFrontmatterError({ key: INTEGRITY_KEY, shape: integrity.shape });
 			}
-			const integrityEdit = spliceIntegrityVerified(integrity, text, { ...entry, content }, newline);
+			const integrityEdit = spliceIntegrityVerified(integrity, text, { ...entry, content, resources }, newline);
 			return orderVerifyEdits(verifiedEdit, statusEdit, integrityEdit).map((edit) => shift(edit, bom.length));
 		});
 

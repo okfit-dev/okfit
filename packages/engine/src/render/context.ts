@@ -292,6 +292,10 @@ export const ContextTrust = Schema.Struct({
 	unverified: Schema.Int,
 	drifted_ids: Schema.Array(Schema.String),
 	stale_ids: Schema.Array(Schema.String),
+	/** Concepts that cite a file that changed since a human verified them. */
+	code_changed: Schema.Int,
+	/** Verified concepts that cite files whose digests their verification did not record. */
+	code_not_recorded: Schema.Int,
 });
 /** @public */
 export type ContextTrust = typeof ContextTrust.Type;

@@ -9,6 +9,7 @@ import { Trust } from "@okfit/profiles";
 import { DateTime, Effect, Layer } from "effect";
 import { loadStaleCandidates } from "../../src/verify/run.js";
 import { selectStaleCandidates } from "../../src/verify/select.js";
+import { entryOf } from "../utils/entry.js";
 import { identityConfigGet } from "../utils/gitIdentity.js";
 import { TestPlatform } from "../utils/platform.js";
 
@@ -33,7 +34,7 @@ describe("selectStaleCandidates (issue #228)", () => {
 				for (const [name, text] of files) yield* Effect.promise(() => writeFile(join(root, name), text));
 				const bundle = yield* Bundle.load({ root }).pipe(Effect.provide(TestPlatform));
 				const signals = yield* Trust.signals(bundle, OkfitConfig.DEFAULTS, NOW).pipe(Effect.provide(TestPlatform));
-				const rows = selectStaleCandidates(bundle, Derive.staleReport(bundle, NOW), "human:ada", signals);
+				const rows = selectStaleCandidates(bundle, Derive.staleReport(bundle, NOW), "human:ada", signals, new Map());
 				assert.deepStrictEqual(
 					rows.map((row) => [row.id, row.type, row.otherAttestations, row.integrity]),
 					[
@@ -71,7 +72,13 @@ describe("selectStaleCandidates (issue #228)", () => {
 					actors: { humans: ["human:ada" as ActorPattern] },
 					extensions: {},
 				});
-				const rows = yield* loadStaleCandidates({ bundleRoot: root, projectRoot: root, config, now: NOW });
+				const rows = yield* loadStaleCandidates({
+					bundleRoot: root,
+					projectRoot: root,
+					config,
+					entry: entryOf(root, "read-write"),
+					now: NOW,
+				});
 				assert.deepStrictEqual(
 					rows.candidates.map((row) => [row.id, row.source]),
 					[

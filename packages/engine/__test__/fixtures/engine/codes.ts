@@ -42,6 +42,12 @@ export const UNCOVERED_CODES: ReadonlyArray<UncoveredCode> = [
 			"a file that changes while it is read is a race; core's test swaps the file at the moment of the read through a trap on the file system",
 	},
 	{
+		code: "resource-changed",
+		test: "packages/engine/__test__/cited/check.test.ts",
+		reason:
+			"it needs a digest a verification recorded, and a stored report from before the code was added has none; the test verifies a concept and then changes the file it cites",
+	},
+	{
 		code: "secret-detected",
 		test: "packages/engine/__test__/checks/secrets.test.ts",
 		reason:

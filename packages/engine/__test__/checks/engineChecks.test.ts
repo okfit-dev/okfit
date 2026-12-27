@@ -89,7 +89,7 @@ const repository = (tracked: ReadonlyArray<string>, ignored: ReadonlyArray<strin
 };
 
 describe("the engine's own lints as checks", () => {
-	it("registers the five, each memoized and document-scope, with the outside state each asks", () => {
+	it("registers the six, each memoized and document-scope, with the outside state each asks", () => {
 		assert.deepStrictEqual(
 			ENGINE_CHECKS.map((check) => [check.id, check.kind, check.scope, check.codes, check.requires]),
 			[
@@ -103,8 +103,14 @@ describe("the engine's own lints as checks", () => {
 					["reference-undeclared", "reference-not-mounted", "reference-missing", "reference-local-only"],
 					["disk"],
 				],
+				["cited-code", "memoized", "document", ["resource-changed"], ["disk"]],
 				["secrets", "memoized", "document", ["secret-detected"], ["secrets"]],
 			],
+		);
+		// It reads whole files, so it is the one of them that a keystroke skips although it asks no git.
+		assert.deepStrictEqual(
+			ENGINE_CHECKS.filter((check) => check.onEdit === "skip").map(({ id }) => id),
+			["cited-code"],
 		);
 		for (const check of ENGINE_CHECKS) assert.isTrue(BUILTIN_CHECKS.includes(check), check.id);
 		assert.strictEqual(EngineChecks.resources, ENGINE_CHECKS[0]);

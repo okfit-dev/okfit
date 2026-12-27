@@ -1,17 +1,21 @@
 import type { AnyCheck, DiskFactsShape, GitFactsShape } from "@okfit/core";
 import { Check, DiskFacts, Facts, GitFacts, OkfVersion, SecretFacts } from "@okfit/core";
+import { Trust } from "@okfit/profiles";
 import { Effect, Path } from "effect";
+import { readCited } from "../cited/files.js";
+import { changedFinding, hasChanged, recordedDigest, recordsDigests } from "../cited/signal.js";
 import { secretFindings } from "../secrets/findings.js";
-import type { ReferenceContext, ReferenceDisk, ReferenceResolution } from "../validate/references.js";
+import type { ReferenceContext, ReferenceResolution } from "../validate/references.js";
 import {
 	locateOwnReferenceOn,
+	referenceDiskOf,
 	referenceFindings,
 	referenceValuesIn,
 	resolveReferenceOn,
 	undeclaredRenders,
 } from "../validate/references.js";
 import type { ResourceDisk } from "../validate/repository.js";
-import { locateResourceOn, realOrAbsentOn } from "../validate/repository.js";
+import { locateResourceOn } from "../validate/repository.js";
 import { resourceFindings } from "../validate/resources.js";
 import type { SurfaceDisk } from "../validate/surfaces.js";
 import { patternCache, surfaceFindings } from "../validate/surfaces.js";
@@ -20,13 +24,6 @@ import { EngineFacts } from "./engineFacts.js";
 
 /** The reads of resources a lookup makes, from the disk the engine serves. */
 const resourceDiskOf = (disk: DiskFactsShape): ResourceDisk => ({ realPath: disk.realPath, lstat: disk.lstat });
-
-/** @internal */
-export const referenceDiskOf = (disk: DiskFactsShape): ReferenceDisk => ({
-	realOrAbsent: (target) => realOrAbsentOn(disk, target),
-	confinedReal: disk.confinedReal,
-	exists: disk.exists,
-});
 
 /** The surface disk of each engine's `DiskFacts`: one per disk, so its compiled patterns live and die with the engine. */
 const surfaceDisks = new WeakMap<object, SurfaceDisk>();
@@ -217,6 +214,48 @@ export const EngineChecks = {
 			}),
 	}),
 	/**
+	 * `resource-changed` for the cited files of one document whose digest is not the one its human verification recorded.
+	 * It looks at a value only when the verification recorded it, and at nothing when that verification no longer covers the
+	 * concept's own text, which `verified-drift` says. It reads files, so a keystroke never runs it (`onEdit`), and a file two
+	 * documents cite is read once for each `full` event. A file with no digest gives no finding: not checked is not changed.
+	 */
+	citedCode: Check.make({
+		id: "cited-code",
+		codes: ["resource-changed"],
+		source: "core.lint",
+		scope: "document",
+		status: "implemented",
+		kind: "memoized",
+		requires: ["disk"],
+		onEdit: "skip",
+		reads: {
+			document: Facts.Document,
+			actors: Facts.Actors,
+			projectRoot: EngineFacts.ProjectRoot,
+			declared: Facts.DeclaredVersion,
+			references: EngineFacts.CitedReferences,
+			scope: EngineFacts.CitedScope,
+		},
+		run: ({ root, values: { document, actors, projectRoot, declared, references, scope } }) =>
+			Effect.gen(function* () {
+				const concept = document.concept;
+				if (concept === undefined || !recordsDigests(concept)) return [];
+				const verified = yield* Trust.standing(concept, actors?.humans ?? []);
+				if (verified === undefined) return [];
+				const legacyFallbacks = OkfVersion.allowsLegacyFallbacks(declared);
+				const files = yield* readCited(
+					yield* DiskFacts,
+					yield* Path.Path,
+					{ root, projectRoot, legacyFallbacks, references, scope },
+					concept,
+					(value) => recordedDigest(concept, value) !== undefined,
+				);
+				return files
+					.filter((file) => hasChanged(concept, file))
+					.map((file) => changedFinding(concept, verified, file, AT));
+			}),
+	}),
+	/**
 	 * The secrets in one Markdown file, concept or not, as the project's scanner finds them: one finding for each place, with
 	 * the rule's id and never the value. It asks the scanner alone, which reads only the text, so it runs on a keystroke. A
 	 * scan that did not finish is a finding too: the file never reads as clean. A bundle with no scanner gives none here; the
@@ -241,7 +280,7 @@ export const EngineChecks = {
 } as const;
 
 /**
- * The checks of this file, in registration order: resources, untracked, then surfaces, references and secrets, which breaks a tie
+ * The checks of this file, in registration order: resources, untracked, then surfaces, references, cited-code and secrets, which breaks a tie
  * between findings of one code and file.
  *
  * @internal
@@ -251,5 +290,6 @@ export const ENGINE_CHECKS: ReadonlyArray<AnyCheck> = [
 	EngineChecks.untracked,
 	EngineChecks.surfaces,
 	EngineChecks.references,
+	EngineChecks.citedCode,
 	EngineChecks.secrets,
 ];

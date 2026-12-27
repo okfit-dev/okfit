@@ -175,8 +175,8 @@ describe("query envelopes over a set", () => {
 		withDir("okfit-envset-", (dir) =>
 			Effect.gen(function* () {
 				const loaded = yield* conceptX(dir);
-				const plain = toConceptSummary(loaded, signal);
-				const stamped = toConceptSummary(loaded, signal, "pv");
+				const plain = toConceptSummary(loaded, signal, "none");
+				const stamped = toConceptSummary(loaded, signal, "none", "pv");
 				assert.isFalse(Object.hasOwn(plain, "bundle"));
 				assert.strictEqual(stamped.bundle, "pv");
 				const { bundle: _bundle, ...rest } = stamped;
@@ -193,7 +193,7 @@ describe("query envelopes over a set", () => {
 				const built = queryListEnvelope({
 					okfitVersion: "1.2.3",
 					total: 1,
-					items: [toConceptSummary(loaded, signal, "pv")],
+					items: [toConceptSummary(loaded, signal, "none", "pv")],
 					bundles: BUNDLES,
 					configSources: SOURCES,
 				});
@@ -215,8 +215,9 @@ describe("query envelopes over a set", () => {
 				const loaded = yield* conceptX(dir);
 				const built = queryGetEnvelope({
 					okfitVersion: "1.2.3",
-					concept: toConceptSummary(loaded, signal, "pv"),
+					concept: toConceptSummary(loaded, signal, "none", "pv"),
 					drift: null,
+					citedChanged: [],
 					frontmatter: {},
 					links: [],
 					bundles: BUNDLES,
@@ -238,7 +239,12 @@ describe("query envelopes over a set", () => {
 					id: "idea",
 					bundle: "aa",
 					outgoing: [
-						{ id: "decisions/x", bundle: "pv", kind: "concept", summary: toConceptSummary(loaded, signal, "pv") },
+						{
+							id: "decisions/x",
+							bundle: "pv",
+							kind: "concept",
+							summary: toConceptSummary(loaded, signal, "none", "pv"),
+						},
 						{ id: "data.csv", bundle: "aa", kind: "file", summary: null },
 					],
 					incoming: [],

@@ -113,7 +113,10 @@ describe("selectAttestable (issues #138, #143)", () => {
 					);
 					assert.deepStrictEqual(selection.skipped, [{ id: "decisions/equal", reason: "already-verified" }]);
 					assert.deepStrictEqual(
-						selectPickerCandidates(bundle, config, "human:ada", signals).map((row) => [row.id, row.integrity]),
+						selectPickerCandidates(bundle, config, "human:ada", signals, new Map()).map((row) => [
+							row.id,
+							row.integrity,
+						]),
 						[["decisions/before", "drifted"]],
 					);
 				} finally {
@@ -238,7 +241,7 @@ describe("selectPickerCandidates (picker)", () => {
 					yield* bindFixtures(root, ["decisions/d.md", "decisions/e.md"]).pipe(Effect.provide(TestPlatform));
 					const bundle = yield* Bundle.load({ root }).pipe(Effect.provide(TestPlatform));
 					const signals = yield* Trust.signals(bundle, OkfitConfig.DEFAULTS, NOW).pipe(Effect.provide(TestPlatform));
-					const rows = selectPickerCandidates(bundle, config, "human:ada", signals);
+					const rows = selectPickerCandidates(bundle, config, "human:ada", signals, new Map());
 					const onDisk = (name: string) => readFileSync(join(root, name), "utf8");
 					assert.deepStrictEqual(rows, [
 						{
@@ -252,6 +255,7 @@ describe("selectPickerCandidates (picker)", () => {
 							description: null,
 							otherAttestations: 2,
 							integrity: "drifted",
+							cited: "none",
 							stale: false,
 						},
 						{
@@ -265,6 +269,7 @@ describe("selectPickerCandidates (picker)", () => {
 							description: "bee",
 							otherAttestations: 0,
 							integrity: "none",
+							cited: "none",
 							stale: true,
 						},
 						{
@@ -278,6 +283,7 @@ describe("selectPickerCandidates (picker)", () => {
 							description: null,
 							otherAttestations: 1,
 							integrity: "current",
+							cited: "none",
 							stale: false,
 						},
 						{
@@ -291,6 +297,7 @@ describe("selectPickerCandidates (picker)", () => {
 							description: null,
 							otherAttestations: 0,
 							integrity: "none",
+							cited: "none",
 							stale: false,
 						},
 					]);
@@ -321,7 +328,7 @@ describe("selectPickerCandidates (picker)", () => {
 					yield* bindFixtures(root, ["modules/current.md"]).pipe(Effect.provide(TestPlatform));
 					const bundle = yield* Bundle.load({ root }).pipe(Effect.provide(TestPlatform));
 					const signals = yield* Trust.signals(bundle, OkfitConfig.DEFAULTS, NOW).pipe(Effect.provide(TestPlatform));
-					const rows = selectPickerCandidates(bundle, config, "human:ada", signals);
+					const rows = selectPickerCandidates(bundle, config, "human:ada", signals, new Map());
 					assert.deepStrictEqual(
 						rows.map((row) => [row.id, row.integrity]),
 						[["modules/drifted", "drifted"]],
@@ -344,6 +351,7 @@ describe("loadPreviews (verify picker diff preview)", () => {
 			description: null,
 			otherAttestations: 0,
 			integrity,
+			cited: "none",
 			stale: false,
 			path,
 			boundAt,
@@ -438,14 +446,16 @@ describe("an unknown status is never offered (OKF 0.3 5.4)", () => {
 					{ id: "decisions/numeric", reason: "unknown-status", status: "5" },
 				]);
 				assert.deepStrictEqual(
-					selectPickerCandidates(bundle, config, "human:ada", signals).map((row) => [row.id, row.status]),
+					selectPickerCandidates(bundle, config, "human:ada", signals, new Map()).map((row) => [row.id, row.status]),
 					[
 						["decisions/draft", "draft"],
 						["decisions/empty", "stable"],
 					],
 				);
 				assert.deepStrictEqual(
-					selectStaleCandidates(bundle, Derive.staleReport(bundle, NOW), "human:ada", signals).map((row) => row.id),
+					selectStaleCandidates(bundle, Derive.staleReport(bundle, NOW), "human:ada", signals, new Map()).map(
+						(row) => row.id,
+					),
 					["decisions/draft", "decisions/empty"],
 				);
 			} finally {

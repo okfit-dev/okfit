@@ -6,6 +6,8 @@ import type { DiskFactsShape, DiskMatchOptions, GitFactsShape } from "@okfit/cor
 import type { RepositoryTrustValue } from "@okfit/profiles";
 import { RepositoryConfigRefusedError, RepositoryTrust, inBundleRepository } from "@okfit/profiles";
 import { Cause, Deferred, Effect, Exit, FileSystem, Option, Path } from "effect";
+import { Digest } from "effect/crypto";
+import { fileDigest } from "../cited/digest.js";
 import { confinedReal } from "../validate/repository.js";
 
 /** The revision of a root that is in no git work tree: every read of it answers the same. */
@@ -97,6 +99,9 @@ export interface OutsideEnv {
 	readonly git: Git["Service"];
 	/** The engine's file system: the overlay, so an open buffer shadows the file on disk. */
 	readonly fileSystem: FileSystem.FileSystem;
+	/** The file system without the open buffers: what a digest is taken from. Absent, {@link OutsideEnv.fileSystem}. */
+	readonly saved?: FileSystem.FileSystem | undefined;
+	readonly digest: Digest.Digest["Service"];
 	readonly path: Path.Path;
 	/** Moves on every `full` event: the disk answers are kept for one value of it. */
 	readonly diskRevision: Source<number>;
@@ -147,6 +152,88 @@ export interface Outside {
 	/** Drops everything kept for a root. */
 	readonly release: (root: string) => void;
 }
+
+/** Answers an ask from the table `tableOf` names at that moment, or keeps the answer there. */
+const keptIn =
+	(tableOf: () => Table) =>
+	<A, E, R>(key: string, effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
+		Effect.suspend(() => memoIn(tableOf(), key)(effect));
+
+/**
+ * What the disk answers are made from: the file systems, and the table to keep an answer in, asked again on every read so
+ * that its owner can start a new one.
+ */
+interface DiskEnv extends Pick<OutsideEnv, "fileSystem" | "saved" | "digest" | "path"> {
+	readonly table: () => Table;
+}
+
+/** `DiskFacts` over a file system: each answer is kept for as long as the table it is in. */
+const makeDisk = (env: DiskEnv): DiskFactsShape => {
+	const { fileSystem, saved = fileSystem, digest, path } = env;
+	/** A pattern is its source and options, and the options are private to it: two patterns are the same only when they are the one value. */
+	const patternIds = new WeakMap<object, number>();
+	let patternCount = 0;
+	const idOf = (pattern: GlobPattern): number => {
+		const held = patternIds.get(pattern);
+		if (held !== undefined) return held;
+		patternCount += 1;
+		patternIds.set(pattern, patternCount);
+		return patternCount;
+	};
+	const onDisk = keptIn(env.table);
+	return {
+		exists: (target) => onDisk(`exists\0${target}`, fileSystem.exists(target)),
+		stat: (target) => onDisk(`stat\0${target}`, fileSystem.stat(target)),
+		lstat: (target) => onDisk(`lstat\0${target}`, fileSystem.lstat(target)),
+		confinedReal: (base, candidate) =>
+			onDisk(
+				`confinedReal\0${base}\0${candidate}`,
+				confinedReal(base, candidate).pipe(
+					Effect.provideService(FileSystem.FileSystem, fileSystem),
+					Effect.provideService(Path.Path, path),
+				),
+			),
+		realPath: (target) => onDisk(`realPath\0${target}`, fileSystem.realPath(target)),
+		relativeWithin: (base, absolute) =>
+			onDisk(
+				`relativeWithin\0${base}\0${absolute}`,
+				relativeWithin(base, absolute, { missing: "refuse" }).pipe(
+					Effect.provideService(FileSystem.FileSystem, fileSystem),
+					Effect.provideService(Path.Path, path),
+				),
+			),
+		matches: (pattern, options: DiskMatchOptions) =>
+			onDisk(
+				`matches\0${idOf(pattern)}\0${JSON.stringify(options)}`,
+				descend(pattern, { ...options, onUnreadable: options.onUnreadable === "fail" ? "fail" : "skip" }).pipe(
+					Effect.provideService(FileSystem.FileSystem, fileSystem),
+					Effect.provideService(Path.Path, path),
+				),
+			),
+		digest: (root, target) =>
+			onDisk(`digest\0${root}\0${target}`, fileDigest(root, target)).pipe(
+				Effect.provideService(FileSystem.FileSystem, saved),
+				Effect.provideService(Path.Path, path),
+				Effect.provideService(Digest.Digest, digest),
+			),
+	};
+};
+
+/**
+ * `DiskFacts` for one run outside an engine (a verify, a query): every answer is kept for the life of the value, so a file
+ * that several concepts cite is read once.
+ *
+ * @internal
+ */
+export const diskForRun = Effect.gen(function* () {
+	const table: Table = new Map();
+	return makeDisk({
+		fileSystem: yield* FileSystem.FileSystem,
+		digest: yield* Digest.Digest,
+		path: yield* Path.Path,
+		table: () => table,
+	});
+});
 
 /**
  * Builds the outside-state services over a fact graph. `GitFacts` and `DiskFacts` answer on demand and keep each answer
@@ -226,49 +313,8 @@ export const makeOutside = (env: OutsideEnv): Outside => {
 		diskKept = { revision, table: new Map() };
 		return diskKept.table;
 	};
-	/** A pattern is its source and options, and the options are private to it: two patterns are the same only when they are the one value. */
-	const patternIds = new WeakMap<object, number>();
-	let patternCount = 0;
-	const idOf = (pattern: GlobPattern): number => {
-		const held = patternIds.get(pattern);
-		if (held !== undefined) return held;
-		patternCount += 1;
-		patternIds.set(pattern, patternCount);
-		return patternCount;
-	};
-	const onDisk = <A, E>(key: string, effect: Effect.Effect<A, E>): Effect.Effect<A, E> =>
-		Effect.suspend(() => memoIn(diskTable(), key)(effect));
-
-	const disk: DiskFactsShape = {
-		exists: (target) => onDisk(`exists\0${target}`, fileSystem.exists(target)),
-		stat: (target) => onDisk(`stat\0${target}`, fileSystem.stat(target)),
-		lstat: (target) => onDisk(`lstat\0${target}`, fileSystem.lstat(target)),
-		confinedReal: (base, candidate) =>
-			onDisk(
-				`confinedReal\0${base}\0${candidate}`,
-				confinedReal(base, candidate).pipe(
-					Effect.provideService(FileSystem.FileSystem, fileSystem),
-					Effect.provideService(Path.Path, path),
-				),
-			),
-		realPath: (target) => onDisk(`realPath\0${target}`, fileSystem.realPath(target)),
-		relativeWithin: (base, absolute) =>
-			onDisk(
-				`relativeWithin\0${base}\0${absolute}`,
-				relativeWithin(base, absolute, { missing: "refuse" }).pipe(
-					Effect.provideService(FileSystem.FileSystem, fileSystem),
-					Effect.provideService(Path.Path, path),
-				),
-			),
-		matches: (pattern, options: DiskMatchOptions) =>
-			onDisk(
-				`matches\0${idOf(pattern)}\0${JSON.stringify(options)}`,
-				descend(pattern, { ...options, onUnreadable: options.onUnreadable === "fail" ? "fail" : "skip" }).pipe(
-					Effect.provideService(FileSystem.FileSystem, fileSystem),
-					Effect.provideService(Path.Path, path),
-				),
-			),
-	};
+	const onDisk = keptIn(diskTable);
+	const disk = makeDisk({ fileSystem, saved: env.saved, digest: env.digest, path, table: diskTable });
 
 	const readGitRevision = (root: string): Effect.Effect<string, RepositoryConfigRefusedError> =>
 		Effect.gen(function* () {

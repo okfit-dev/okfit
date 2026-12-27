@@ -26,7 +26,7 @@ import {
 import { probe } from "../utils/checks.js";
 
 describe("the registry", () => {
-	it("registers the load-time checks, then core's checks in lint code order, then provenance's two checks, then `verified-drift`, then the engine's five, then `markdown`; every code of the first ones is a lint code the producer order places", () => {
+	it("registers the load-time checks, then core's checks in lint code order, then provenance's two checks, then `verified-drift`, then the engine's six, then `markdown`; every code of the first ones is a lint code the producer order places", () => {
 		assert.deepStrictEqual(BUILTIN_CHECKS, [
 			CoreChecks.loadWalk,
 			CoreChecks.loadDocument,
@@ -70,6 +70,7 @@ describe("the registry", () => {
 			EngineChecks.untracked,
 			EngineChecks.surfaces,
 			EngineChecks.references,
+			EngineChecks.citedCode,
 			EngineChecks.secrets,
 			CoreChecks.markdown,
 		]);
@@ -188,7 +189,7 @@ describe("the registry", () => {
 	});
 
 	describe("the trailing checks", () => {
-		it("rank the lints that follow core's in the order the report gave them: trust, resources, untracked, surfaces, references, secrets", () => {
+		it("rank the lints that follow core's in the order the report gave them: trust, resources, untracked, surfaces, references, cited-code, secrets", () => {
 			const ranked = [
 				rankOf("generated-at-drift", "generated-at-drift-git"),
 				rankOf("verified-drift", "verified-drift"),
@@ -196,6 +197,7 @@ describe("the registry", () => {
 				rankOf("resource-ignored", "untracked"),
 				rankOf("surface-unmatched", "surfaces"),
 				rankOf("reference-missing", "references"),
+				rankOf("resource-changed", "cited-code"),
 				rankOf("secret-detected", "secrets"),
 				rankOf("markdown/no-bare-urls", "markdown"),
 			];

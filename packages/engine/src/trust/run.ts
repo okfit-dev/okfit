@@ -4,6 +4,8 @@ import { Trust } from "@okfit/profiles";
 import type { DateTime, FileSystem, Path, PlatformError } from "effect";
 import { Effect } from "effect";
 import type { Digest } from "effect/crypto";
+import { citedSignals } from "../cited/signal.js";
+import type { BundleEntry } from "../config/set.js";
 import type { ContextTrust } from "../render/context.js";
 
 /** @public */
@@ -11,6 +13,8 @@ export interface ContextTrustOptions {
 	readonly bundleRoot: string;
 	/** The merged config the bundle was loaded under; its `[actors].humans` gates the drift signal. */
 	readonly config: OkfitConfig;
+	/** The bundle as its set resolved it: what its cited files are found through. Absent, no cited file is read. */
+	readonly entry: BundleEntry | undefined;
 	/** `OKFIT_NOW` or `DateTime.now`, from the caller's own `Now` service. */
 	readonly now: DateTime.Utc;
 }
@@ -36,6 +40,8 @@ export const runContextTrust = (
 	Effect.gen(function* () {
 		const bundle = yield* Bundle.load({ root: options.bundleRoot });
 		const signals = yield* Trust.signals(bundle, options.config, options.now);
+		const cited =
+			options.entry === undefined ? [] : [...(yield* citedSignals(options.entry, bundle, signals)).values()];
 		const entries = [...signals.entries()].toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
 		const driftedIds = entries.filter(([, s]) => s.integrity === "drifted").map(([id]) => id);
 		const staleIds = entries.filter(([, s]) => s.stale).map(([id]) => id);
@@ -46,5 +52,7 @@ export const runContextTrust = (
 			unverified: entries.filter(([, s]) => s.tier === "unverified").length,
 			drifted_ids: driftedIds.slice(0, FIRST),
 			stale_ids: staleIds.slice(0, FIRST),
+			code_changed: cited.filter(({ state }) => state === "changed").length,
+			code_not_recorded: cited.filter(({ state }) => state === "not-recorded").length,
 		};
 	});

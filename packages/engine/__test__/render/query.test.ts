@@ -22,6 +22,7 @@ const summary = {
 	path: "a.md",
 	tier: "human-reviewed" as const,
 	integrity: "drifted" as const,
+	cited: "changed" as const,
 	stale: true,
 	staleness: "stale" as const,
 };
@@ -43,12 +44,15 @@ describe("query envelopes", () => {
 			distribution: { name: "@okfit/plugin", version: "9.9.9" },
 			concept: summary,
 			drift: { reason: "content-changed", edited_by: "human:ada", edited_at: "2026-09-01T00:00:00Z" },
+			citedChanged: ["api:src/limit.ts"],
 			frontmatter: { type: "Decision" },
 			links: [{ to: "b", kind: "concept", source: "frontmatter", field: "resource" }],
 		});
 		assert.deepStrictEqual(envelope.concept.frontmatter, { type: "Decision" });
 		assert.strictEqual(envelope.concept.drift?.reason, "content-changed");
 		assert.strictEqual(envelope.concept.integrity, "drifted");
+		assert.strictEqual(envelope.concept.cited, "changed");
+		assert.deepStrictEqual(envelope.concept.cited_changed, ["api:src/limit.ts"]);
 		assert.deepStrictEqual(
 			Schema.decodeSync(QueryGetEnvelope)(Schema.encodeSync(QueryGetEnvelope)(envelope)),
 			envelope,
@@ -56,7 +60,7 @@ describe("query envelopes", () => {
 	});
 
 	it("get carries the replacement, null when none", () => {
-		const base = { okfitVersion: "1.2.3", concept: summary, drift: null, frontmatter: {}, links: [] };
+		const base = { okfitVersion: "1.2.3", concept: summary, drift: null, citedChanged: [], frontmatter: {}, links: [] };
 		const withIt = queryGetEnvelope({ ...base, replacement: "b" });
 		assert.strictEqual(withIt.concept.replacement, "b");
 		assert.strictEqual(Schema.encodeSync(QueryGetEnvelope)(withIt).concept.replacement, "b");

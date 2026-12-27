@@ -98,6 +98,8 @@ __test__/
   fixes/               # fixes/plan.test.ts: the rounds of `planFixes` over fake checks; fixes/fixesIn.test.ts: `Engine.fixesIn` and `Engine.fixes`, and what
                        # is admitted of a profile's fix; fixes/apply.test.ts: `applyFixes` over an engine and memfs (CRLF, BOM, links, a changed
                        # file, a failed write). `utils/fixes.ts` has the profile whose check gives any fix
+  cited/               # the files a concept cites: digest.test.ts (one file), record.test.ts (what each writer records and leaves out, private checkouts),
+                       # check.test.ts (`resource-changed`, on `full` events only), signal.test.ts (the `cited` states, the picker, the trust summary); all over utils/cited.ts
   migrate/             # migrate/characterization.test.ts pins today's root-fallback reading and report sources
                         # migrate/{findings,fix}.test.ts: the report and the two safe fixes
                         # (phase 4; Tasks 3, 5, 6, 8 flip the marked lines)
