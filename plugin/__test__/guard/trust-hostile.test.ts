@@ -46,6 +46,9 @@ const shapes: ReadonlyArray<Shape> = [
 const plainShapes: ReadonlyArray<Shape> = [
 	["a quoted export with many flags", (n) => `"export ${"-a ".repeat(n / 3)}x"`],
 	["a quoted export with many spaces", (n) => `"export${" ".repeat(n)}-a x"`],
+	["a command of many substitutions", (n) => `$(echo okfit) ${"$(echo a) ".repeat(n / 10)}`],
+	["many commands that are substitutions", (n) => "$(echo okfit); ".repeat(n / 15)],
+	["an interpreter's code with many expansions", (n) => `node -e "okfit ${"$a ".repeat(n / 3)}"`],
 	["a long quoted word", (n) => `echo "${"a".repeat(n)}"`],
 	["a long word of dollars and equals", (n) => `cat ${"$=".repeat(n / 2)}`],
 	["an unterminated quote and many flags", (n) => `okfit "${"export -x ".repeat(n / 10)}`],

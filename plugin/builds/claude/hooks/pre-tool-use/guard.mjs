@@ -11427,6 +11427,19 @@ const trustAt = (named, words) => {
 	const trust = words.findIndex((word, i) => i > cli && words[i - 1] !== "--audience" && (word === void 0 || word === "trust"));
 	return trust < 0 ? [cli] : [cli, trust];
 };
+const SUBSTITUTION = /\$\(|`/;
+const outputRunFinding = (words) => {
+	const first = words[0]?.joined;
+	if (first === void 0 || !SUBSTITUTION.test(first) || readOnly(words.map(literalOf))) return void 0;
+	const alone = looseFinding(first);
+	if (alone !== void 0 || !first.split(CODE_SEPARATORS).some(namesOkfit)) return alone;
+	const rest = words.slice(1);
+	const plain = rest.findIndex((word) => !SUBSTITUTION.test(word.joined) && !word.joined.startsWith("-"));
+	const next = (plain < 0 ? rest : rest.slice(0, plain)).map((word) => word.joined);
+	return next.length === 0 ? void 0 : looseFinding([first, ...next].join(" "));
+};
+const SOURCERS = /* @__PURE__ */ new Set([".", "source"]);
+const MAY_GRANT = new RegExp(`(?<![\\w-])trust(?![\\w-])|${VARIABLE}`);
 const segmentFinding = (segment, nested, source, inert) => {
 	const command = ShellCommand.fromSegment(segment);
 	const name = getOrUndefined$1(command.name);
@@ -11461,6 +11474,25 @@ const segmentFinding = (segment, nested, source, inert) => {
 	}
 	if (reader || printer) return void 0;
 	const words = [name, ...command.args.map(literalOf)];
+	const parts = command.args.map((word, i) => ({
+		literal: words[i + 1],
+		text: words[i + 1] ?? unquote(word.joined)
+	}));
+	if (name === void 0) {
+		const found = outputRunFinding(command.args);
+		if (found !== void 0) return found;
+	}
+	if (base !== void 0 && SOURCERS.has(base)) {
+		const inputs = [...segment.heredocs.map((heredoc) => heredoc.joined), ...segment.redirections.flatMap(({ mode, target }) => mode === "hereString" && target.kind === "word" ? [unquote(target.joined)] : [])];
+		for (const text of inputs) {
+			const found = nested(text);
+			if (found !== void 0) return found;
+		}
+		for (const word of command.args) {
+			const found = word.joined.startsWith("<(") ? looseFinding(word.joined) : void 0;
+			if (found !== void 0) return found;
+		}
+	}
 	if (base !== void 0 && SHELLS.has(base)) {
 		const text = getOrUndefined$1(ShellCommand.commandString(command));
 		if (text !== void 0) {
@@ -11481,10 +11513,10 @@ const segmentFinding = (segment, nested, source, inert) => {
 	}
 	const lines = [];
 	if (base !== void 0 && STRING_RUNNERS.has(base)) {
-		for (const word of words.slice(1)) if (word !== void 0 && /\s/.test(word)) lines.push(word);
+		for (const { literal, text } of parts) if (/\s/.test(text) && (literal !== void 0 || MAY_GRANT.test(text))) lines.push(text);
 	}
 	if (base === "trap") {
-		for (const word of words.slice(1)) if (word !== void 0 && word !== "") lines.push(word);
+		for (const { literal, text } of parts) if (text !== "" && (literal !== void 0 || MAY_GRANT.test(text))) lines.push(text);
 	}
 	if (base === "git") lines.push(...gitConfigCommands(words));
 	if (ghGit >= 0) lines.push(...gitConfigCommands([
@@ -11503,8 +11535,8 @@ const segmentFinding = (segment, nested, source, inert) => {
 	if (at !== void 0 && !(inert() && trustAt(named, words.map(known)) === void 0)) return trustMatch(...at.map((i) => i === 0 ? name ?? "" : command.args[i - 1]?.joined ?? ""));
 	if (base !== void 0 && RUNNERS.has(base) && words.includes(void 0) && words.includes("trust") && !readOnly(words)) return trustMatch(name ?? "", "trust");
 	if (base !== void 0 && INTERPRETERS.has(base)) {
-		for (const word of words.slice(1)) {
-			const found = word === void 0 ? void 0 : codeFinding(word);
+		for (const { literal, text } of parts) {
+			const found = codeFinding(literal ?? text.replaceAll("$", " "));
 			if (found !== void 0 && !(found.finding === "trust" && inert())) return found;
 		}
 		for (const heredoc of segment.heredocs) {
