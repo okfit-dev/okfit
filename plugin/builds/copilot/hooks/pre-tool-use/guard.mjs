@@ -811,7 +811,7 @@ function assignProperties(self, source) {
 	for (const key of ownEnumerableKeys(source)) assignProperty(self, key, source[key]);
 }
 // ../node_modules/.pnpm/effect@4.2.2/node_modules/effect/dist/Predicate.js
-function isString$1(input) {
+function isString(input) {
 	return typeof input === "string";
 }
 function isNumber(input) {
@@ -839,7 +839,7 @@ const hasProperty = /*#__PURE__*/ dual(2, hasProperty$1);
 // ../node_modules/.pnpm/effect@4.2.2/node_modules/effect/dist/Redactable.js
 const symbolRedactable = /*#__PURE__*/ Symbol.for("~effect/Redactable");
 const isRedactable = (u) => hasProperty(u, symbolRedactable);
-function redact$2(u) {
+function redact(u) {
 	if (isRedactable(u)) return getRedacted(u);
 	return u;
 }
@@ -858,7 +858,7 @@ const emptyContext$1 = {
 	}
 };
 // ../node_modules/.pnpm/effect@4.2.2/node_modules/effect/dist/Formatter.js
-function format$1(input, options) {
+function format(input, options) {
 	if (activeDiagnostic) return activeDiagnostic(input, options?.ignoreToString === true);
 	const space = options?.space ?? 0;
 	const ancestors = /* @__PURE__ */ new WeakSet();
@@ -942,11 +942,64 @@ function safeGet(input, key) {
 		return "[property access threw]";
 	}
 }
+function formatJson(input, options) {
+	const ancestors = [];
+	let sources;
+	return JSON.stringify(input, function(key, value) {
+		const original = Object.getOwnPropertyDescriptor(sources?.get(this) ?? this, key)?.value;
+		const redacted = hasProperty$1(original, symbolRedactable) ? redact(original) : redact(value);
+		if (typeof redacted === "bigint") return format(redacted);
+		if (typeof redacted !== "object" || redacted === null) return redacted;
+		const current = redacted instanceof Error && !hasProperty$1(redacted, "toJSON") ? {
+			...redacted,
+			name: redacted.name,
+			message: redacted.message
+		} : redacted;
+		while (ancestors.length > 0 && ancestors[ancestors.length - 1] !== this) ancestors.pop();
+		if (ancestors.includes(redacted)) return;
+		ancestors.push(redacted);
+		if (current !== redacted) ancestors.push(current);
+		if (!hasGetter(current) || isJsonPrimitiveWrapper(current)) return current;
+		const view = redactingView(current);
+		(sources ??= /* @__PURE__ */ new WeakMap()).set(view, current);
+		ancestors.push(view);
+		return view;
+	}, options?.space) ?? "null";
+}
+const lookupGetter = Object.prototype.__lookupGetter__;
+function hasGetter(object) {
+	const keys = Object.getOwnPropertyNames(object);
+	for (let i = 0; i < keys.length; i++) if ((lookupGetter !== void 0 ? lookupGetter.call(object, keys[i]) : Object.getOwnPropertyDescriptor(object, keys[i])?.get) !== void 0) return true;
+	return false;
+}
+function redactingView(object) {
+	const view = Array.isArray(object) ? [] : {};
+	const keys = Array.isArray(object) ? Array.from({ length: object.length }, (_, i) => String(i)) : Object.keys(object);
+	for (const key of keys) Object.defineProperty(view, key, {
+		enumerable: true,
+		get: () => {
+			const value = Reflect.get(object, key);
+			return Object.getOwnPropertyDescriptor(object, key)?.get !== void 0 ? redact(value) : value;
+		}
+	});
+	return view;
+}
+function isJsonPrimitiveWrapper(object) {
+	for (const valueOf of [
+		Number.prototype.valueOf,
+		Boolean.prototype.valueOf,
+		String.prototype.valueOf
+	]) try {
+		Reflect.apply(valueOf, object, []);
+		return true;
+	} catch {}
+	return false;
+}
 // ../node_modules/.pnpm/effect@4.2.2/node_modules/effect/dist/Inspectable.js
 const NodeInspectSymbol = /*#__PURE__*/ Symbol.for("nodejs.util.inspect.custom");
 const toJson = (input) => {
 	try {
-		input = redact$2(input);
+		input = redact(input);
 		if (hasProperty(input, "toJSON") && isFunction(input["toJSON"]) && input["toJSON"].length === 0) return input.toJSON();
 		else if (Array.isArray(input)) return input.map(toJson);
 		return input;
@@ -954,15 +1007,12 @@ const toJson = (input) => {
 		return "[toJSON threw]";
 	}
 };
-const BaseProto = {
-	toJSON() {
-		return toJson(this);
-	},
-	[NodeInspectSymbol]() {
-		return this.toJSON();
-	},
-	toString() {
-		return format$1(this.toJSON());
+const toStringUnknown = (u, whitespace = 2) => {
+	if (typeof u === "string") return u;
+	try {
+		return typeof u === "object" ? formatJson(u, { space: whitespace }) : format(u, { space: whitespace });
+	} catch {
+		return String(u);
 	}
 };
 // ../node_modules/.pnpm/effect@4.2.2/node_modules/effect/dist/internal/stackTraceLimit.js
@@ -1004,9 +1054,7 @@ const pickInternalCall = () => {
 		return body();
 	} };
 	const forced = { [InternalTypeId]: (body) => {
-		try {
-			return body();
-		} finally {}
+		return body();
 	} };
 	const limit = getStackTraceLimit();
 	if (limit === 0) return forced[InternalTypeId];
@@ -1043,7 +1091,7 @@ const PipeInspectableProto = {
 		return { ...this };
 	},
 	toString() {
-		return format$1(this.toJSON(), {
+		return format(this.toJSON(), {
 			ignoreToString: true,
 			space: 2
 		});
@@ -1059,7 +1107,7 @@ const EffectProto = {
 		return new SingleShotGen(this);
 	}
 };
-const isEffect = (u) => hasProperty$1(u, EffectTypeId);
+const isEffect$1 = (u) => hasProperty$1(u, EffectTypeId);
 const isExit = (u) => hasProperty$1(u, ExitTypeId);
 const CauseTypeId = "~effect/Cause";
 const CauseReasonTypeId = "~effect/Cause/Reason";
@@ -1079,7 +1127,7 @@ var CauseImpl = class {
 		};
 	}
 	toString() {
-		return `Cause(${format$1(this.reasons)})`;
+		return `Cause(${format(this.reasons)})`;
 	}
 	[NodeInspectSymbol]() {
 		return this.toJSON();
@@ -1130,7 +1178,7 @@ var Fail = class extends ReasonBase {
 		this.error = error;
 	}
 	toString() {
-		return `Fail(${format$1(this.error)})`;
+		return `Fail(${format(this.error)})`;
 	}
 	toJSON() {
 		return {
@@ -1171,6 +1219,7 @@ const causeAddInterrupts = (self, interrupts) => {
 	for (const reason of interrupts.reasons) if (isInterruptReason(reason) && !reasons.some((r) => isInterruptReason(r) && r.fiberId === reason.fiberId && r.annotations === reason.annotations)) reasons.push(reason);
 	return reasons.length === self.reasons.length ? self : new CauseImpl(reasons);
 };
+const causeEmpty = /*#__PURE__*/ new CauseImpl([]);
 const causeFail = (error) => new CauseImpl([new Fail(error)]);
 var Die = class extends ReasonBase {
 	constructor(defect, annotations = constEmptyAnnotations) {
@@ -1178,7 +1227,7 @@ var Die = class extends ReasonBase {
 		this.defect = defect;
 	}
 	toString() {
-		return `Die(${format$1(this.defect)})`;
+		return `Die(${format(this.defect)})`;
 	}
 	toJSON() {
 		return {
@@ -1242,7 +1291,7 @@ const makeExit = (options) => {
 		[identifier]: options.op,
 		[evaluate]: options[evaluate],
 		toString() {
-			return `${options.op}(${format$1(this[args])})`;
+			return `${options.op}(${format(this[args])})`;
 		},
 		toJSON() {
 			return {
@@ -1307,7 +1356,7 @@ const exitFailCause = /*#__PURE__*/ makeExit({
 });
 const exitFail = (e) => exitFailCause(causeFail(e));
 const exitDie = (defect) => exitFailCause(causeDie(defect));
-const withFiber = /*#__PURE__*/ makePrimitive({
+const withFiber$1 = /*#__PURE__*/ makePrimitive({
 	op: "WithFiber",
 	[evaluate](fiber) {
 		return this[args](fiber);
@@ -1325,7 +1374,7 @@ const YieldableError = /*#__PURE__*/ function() {
 	Object.assign(YieldableError.prototype, proto);
 	return YieldableError;
 }();
-const Error$2 = /*#__PURE__*/ function() {
+const Error$1 = /*#__PURE__*/ function() {
 	const plainArgsSymbol = /*#__PURE__*/ Symbol.for("effect/Data/Error/plainArgs");
 	return class Base extends YieldableError {
 		constructor(args) {
@@ -1346,8 +1395,8 @@ const Error$2 = /*#__PURE__*/ function() {
 		}
 	};
 }();
-const TaggedError$1 = (tag) => {
-	class Base extends Error$2 {
+const TaggedError = (tag) => {
+	class Base extends Error$1 {
 		_tag = tag;
 	}
 	Base.prototype.name = tag;
@@ -1386,15 +1435,15 @@ const fiberCachedKeys = /*#__PURE__*/ new Set([
 	PreventSchedulerYieldKey
 ]);
 // ../node_modules/.pnpm/effect@4.2.2/node_modules/effect/dist/internal/option.js
-const TypeId$16 = "~effect/Option";
-const CommonProto$1 = {
-	[TypeId$16]: { _A: (_) => _ },
+const TypeId$7 = "~effect/Option";
+const CommonProto = {
+	[TypeId$7]: { _A: (_) => _ },
 	...PipeInspectableProto,
 	[Symbol.iterator]() {
 		return new SingleShotGen(this);
 	}
 };
-const SomeProto = /*#__PURE__*/ Object.defineProperty(/*#__PURE__*/ Object.assign(/*#__PURE__*/ Object.create(CommonProto$1), {
+const SomeProto = /*#__PURE__*/ Object.defineProperty(/*#__PURE__*/ Object.assign(/*#__PURE__*/ Object.create(CommonProto), {
 	_tag: "Some",
 	_op: "Some",
 	[symbol](that) {
@@ -1404,7 +1453,7 @@ const SomeProto = /*#__PURE__*/ Object.defineProperty(/*#__PURE__*/ Object.assig
 		return combine(hash(this._tag))(hash(this.value));
 	},
 	toString() {
-		return `some(${format$1(this.value)})`;
+		return `some(${format(this.value)})`;
 	},
 	toJSON() {
 		return {
@@ -1417,7 +1466,7 @@ const SomeProto = /*#__PURE__*/ Object.defineProperty(/*#__PURE__*/ Object.assig
 	return this.value;
 } });
 const NoneHash = /*#__PURE__*/ hash("None");
-const NoneProto = /*#__PURE__*/ Object.assign(/*#__PURE__*/ Object.create(CommonProto$1), {
+const NoneProto = /*#__PURE__*/ Object.assign(/*#__PURE__*/ Object.create(CommonProto), {
 	_tag: "None",
 	_op: "None",
 	valueOrUndefined: void 0,
@@ -1437,7 +1486,7 @@ const NoneProto = /*#__PURE__*/ Object.assign(/*#__PURE__*/ Object.create(Common
 		};
 	}
 });
-const isOption$1 = (input) => hasProperty(input, TypeId$16);
+const isOption$1 = (input) => hasProperty(input, TypeId$7);
 const isNone$1 = (fa) => fa._tag === "None";
 const isSome$1 = (fa) => fa._tag === "Some";
 const none$2 = /*#__PURE__*/ Object.create(NoneProto);
@@ -1446,82 +1495,17 @@ const SomeImpl = function(value) {
 };
 SomeImpl.prototype = SomeProto;
 const some$1 = (value) => new SomeImpl(value);
-// ../node_modules/.pnpm/effect@4.2.2/node_modules/effect/dist/internal/result.js
-const TypeId$15 = "~effect/Result";
-const CommonProto = {
-	[TypeId$15]: {
-		/* v8 ignore next 2 */
-		_A: (_) => _,
-		_E: (_) => _
-	},
-	...PipeInspectableProto,
-	[Symbol.iterator]() {
-		return new SingleShotGen(this);
-	}
-};
-const SuccessProto = /*#__PURE__*/ Object.assign(/*#__PURE__*/ Object.create(CommonProto), {
-	_tag: "Success",
-	_op: "Success",
-	[symbol](that) {
-		return isResult(that) && isSuccess$2(that) && equals$1(this.success, that.success);
-	},
-	[symbol$1]() {
-		return combine(hash(this._tag))(hash(this.success));
-	},
-	toString() {
-		return `success(${format$1(this.success)})`;
-	},
-	toJSON() {
-		return {
-			_id: "Result",
-			_tag: this._tag,
-			success: toJson(this.success)
-		};
-	}
-});
-const FailureProto = /*#__PURE__*/ Object.assign(/*#__PURE__*/ Object.create(CommonProto), {
-	_tag: "Failure",
-	_op: "Failure",
-	[symbol](that) {
-		return isResult(that) && isFailure$1(that) && equals$1(this.failure, that.failure);
-	},
-	[symbol$1]() {
-		return combine(hash(this._tag))(hash(this.failure));
-	},
-	toString() {
-		return `failure(${format$1(this.failure)})`;
-	},
-	toJSON() {
-		return {
-			_id: "Result",
-			_tag: this._tag,
-			failure: toJson(this.failure)
-		};
-	}
-});
-const isResult = (input) => hasProperty(input, TypeId$15);
-const isFailure$1 = (result) => result._tag === "Failure";
-const isSuccess$2 = (result) => result._tag === "Success";
-const FailureImpl = function(failure) {
-	this.failure = failure;
-};
-FailureImpl.prototype = FailureProto;
-const SuccessImpl = function(success) {
-	this.success = success;
-};
-SuccessImpl.prototype = SuccessProto;
 // ../node_modules/.pnpm/effect@4.2.2/node_modules/effect/dist/Order.js
-function make$10(compare) {
+function make$4(compare) {
 	return (self, that) => self === that ? 0 : compare(self, that);
 }
-const String$5 = /*#__PURE__*/ make$10((self, that) => self < that ? -1 : 1);
-const Number$4 = /*#__PURE__*/ make$10((self, that) => {
+const Number$4 = /*#__PURE__*/ make$4((self, that) => {
 	if (globalThis.Number.isNaN(self) && globalThis.Number.isNaN(that)) return 0;
 	if (globalThis.Number.isNaN(self)) return -1;
 	if (globalThis.Number.isNaN(that)) return 1;
 	return self < that ? -1 : 1;
 });
-const mapInput = /*#__PURE__*/ dual(2, (self, f) => make$10((b1, b2) => self(f(b1), f(b2))));
+const mapInput = /*#__PURE__*/ dual(2, (self, f) => make$4((b1, b2) => self(f(b1), f(b2))));
 const isGreaterThan = (O) => dual(2, (self, that) => O(self, that) === 1);
 // ../node_modules/.pnpm/effect@4.2.2/node_modules/effect/dist/Option.js
 const none$1 = () => none$2;
@@ -1531,8 +1515,8 @@ const isNone = isNone$1;
 const isSome = isSome$1;
 const getOrElse = /*#__PURE__*/ dual(2, (self, onNone) => isNone(self) ? onNone() : self.value);
 const fromUndefinedOr = (a) => a === void 0 ? none$1() : some(a);
-const getOrUndefined = /*#__PURE__*/ getOrElse(constUndefined);
-const map$3 = /*#__PURE__*/ dual(2, (self, f) => isNone(self) ? none$1() : some(f(self.value)));
+const getOrUndefined$1 = /*#__PURE__*/ getOrElse(constUndefined);
+const map$2 = /*#__PURE__*/ dual(2, (self, f) => isNone(self) ? none$1() : some(f(self.value)));
 const exists = /*#__PURE__*/ dual(2, (self, refinement) => isNone(self) ? false : refinement(self.value));
 // ../node_modules/.pnpm/effect@4.2.2/node_modules/effect/dist/Context.js
 const ServiceTypeId = "~effect/Context/Service";
@@ -1568,20 +1552,20 @@ const ServiceProto = /*#__PURE__*/ Object.assign({ [ServiceTypeId]: ServiceTypeI
 		return self;
 	},
 	context(self) {
-		return make$9(this, self);
+		return make$3(this, self);
 	},
 	use(f) {
-		return withFiber((fiber) => f(get(fiber.context, this)));
+		return withFiber$1((fiber) => f(get(fiber.context, this)));
 	},
 	useSync(f) {
-		return withFiber((fiber) => exitSucceed(f(get(fiber.context, this))));
+		return withFiber$1((fiber) => exitSucceed(f(get(fiber.context, this))));
 	}
 });
 const ReferenceTypeId = "~effect/Context/Reference";
-const TypeId$14 = "~effect/Context";
+const TypeId$6 = "~effect/Context";
 const FlattenAfterBaseHits = 8;
 const makeFlat = (cacheRoot, base, maxDepth) => {
-	const self = Object.create(Proto$5);
+	const self = Object.create(Proto);
 	self.cacheRoot = cacheRoot ?? {};
 	self.base = base;
 	self.depth = 0;
@@ -1657,16 +1641,16 @@ const overlayLookup = (self, key) => {
 	}
 	return value;
 };
-const makeUnsafe$2 = (mapUnsafe, options) => {
+const makeUnsafe = (mapUnsafe, options) => {
 	const maxDepth = options?.maxDepth;
 	return makeFlat(void 0, mapUnsafe, Number.isInteger(maxDepth) && maxDepth >= 0 ? maxDepth : 8);
 };
-const Proto$5 = {
+const Proto = {
 	get mapUnsafe() {
 		return this.base;
 	},
 	...PipeInspectableProto,
-	[TypeId$14]: { _Services: identity },
+	[TypeId$6]: { _Services: identity },
 	toJSON() {
 		return {
 			_id: "Context",
@@ -1688,7 +1672,7 @@ const Proto$5 = {
 		return number$1(this.mapUnsafe.size);
 	}
 };
-const OverlayProto = /*#__PURE__*/ Object.create(Proto$5, { mapUnsafe: {
+const OverlayProto = /*#__PURE__*/ Object.create(Proto, { mapUnsafe: {
 	get() {
 		return flatten(this);
 	},
@@ -1696,11 +1680,11 @@ const OverlayProto = /*#__PURE__*/ Object.create(Proto$5, { mapUnsafe: {
 	configurable: true
 } });
 const hasSameCache = (self, that) => self.cacheRoot === that.cacheRoot;
-const isContext = (u) => hasProperty$1(u, TypeId$14);
+const isContext = (u) => hasProperty$1(u, TypeId$6);
 const isReference = (u) => !!u[ReferenceTypeId];
-const empty$1 = () => emptyContext;
-const emptyContext = /*#__PURE__*/ makeUnsafe$2(/*#__PURE__*/ new Map());
-const make$9 = (key, service) => makeUnsafe$2((/* @__PURE__ */ new Map()).set(key.key, service));
+const empty = () => emptyContext;
+const emptyContext = /*#__PURE__*/ makeUnsafe(/*#__PURE__*/ new Map());
+const make$3 = (key, service) => makeUnsafe((/* @__PURE__ */ new Map()).set(key.key, service));
 const add = /*#__PURE__*/ dual(3, (self, key, service) => addUnsafe(self, key.key, service));
 const addUnsafe = (self, key, service) => {
 	const impl = self;
@@ -1718,6 +1702,7 @@ const addUnsafe = (self, key, service) => {
 		parent: impl.overlay
 	}, impl.depth + 1, impl.maxDepth);
 };
+const getOrUndefined = /*#__PURE__*/ dual(2, (self, key) => getOrUndefinedUnsafe(self, key.key));
 const getOrUndefinedUnsafe = (self, key) => {
 	const value = lookup(self, key);
 	return value === notFound ? void 0 : value;
@@ -1757,11 +1742,11 @@ const isArrayNonEmpty$1 = (self) => self.length > 0;
 globalThis.Array.isArray;
 const isArrayNonEmpty = isArrayNonEmpty$1;
 // ../node_modules/.pnpm/effect@4.2.2/node_modules/effect/dist/Duration.js
-const TypeId$13 = "~effect/Duration";
-const bigint0$2 = /*#__PURE__*/ BigInt(0);
-const bigint1$1 = /*#__PURE__*/ BigInt(1);
+const TypeId$5 = "~effect/Duration";
+const bigint0$1 = /*#__PURE__*/ BigInt(0);
+const bigint1 = /*#__PURE__*/ BigInt(1);
 const bigint2 = /*#__PURE__*/ BigInt(2);
-const bigint10$1 = /*#__PURE__*/ BigInt(10);
+const bigint10 = /*#__PURE__*/ BigInt(10);
 const bigint1e3 = /*#__PURE__*/ BigInt(1e3);
 const bigint1e6 = /*#__PURE__*/ BigInt(1e6);
 const bigint1e9 = /*#__PURE__*/ BigInt(1e9);
@@ -1771,7 +1756,7 @@ const bigintNanosPerDay = /*#__PURE__*/ BigInt(864e11);
 const bigintNanosPerWeek = /*#__PURE__*/ BigInt(6048e11);
 const roundTiesAwayFromZero = (input) => BigInt(Math.sign(input) * Math.round(Math.abs(input)));
 const roundMillisToNanos = (millis) => Number.isInteger(millis) ? BigInt(millis) * bigint1e6 : roundTiesAwayFromZero(millis * 1e6);
-const fromNanosNumber = (nanos) => make$8(Number.isFinite(nanos) ? roundTiesAwayFromZero(nanos) : nanos);
+const fromNanosNumber = (nanos) => make$2(Number.isFinite(nanos) ? roundTiesAwayFromZero(nanos) : nanos);
 const nanosToUnit = (nanos, divisor) => {
 	const value = Number(nanos);
 	if (Number.isFinite(value)) return value / divisor;
@@ -1783,20 +1768,20 @@ const parseNanos = (input, scale) => {
 	if (decimalIndex === -1) return BigInt(input) * scale;
 	const isNegative = input[0] === "-";
 	const fractional = input.slice(decimalIndex + 1);
-	const fractionalScale = bigint10$1 ** BigInt(fractional.length);
+	const fractionalScale = bigint10 ** BigInt(fractional.length);
 	const scaled = (BigInt(input.slice(isNegative ? 1 : 0, decimalIndex)) * fractionalScale + BigInt(fractional)) * scale;
 	return divideTiesAwayFromZero(isNegative ? -scaled : scaled, fractionalScale);
 };
 const divideTiesAwayFromZero = (numerator, denominator) => {
-	const absolute = numerator < bigint0$2 ? -numerator : numerator;
-	const rounded = absolute / denominator + (absolute % denominator * bigint2 >= denominator ? bigint1$1 : bigint0$2);
-	return numerator < bigint0$2 ? -rounded : rounded;
+	const absolute = numerator < bigint0$1 ? -numerator : numerator;
+	const rounded = absolute / denominator + (absolute % denominator * bigint2 >= denominator ? bigint1 : bigint0$1);
+	return numerator < bigint0$1 ? -rounded : rounded;
 };
 const fromMillisString = (input, scale) => {
 	const millis = Number(input) * scale;
-	if (!Number.isFinite(millis)) return make$8(millis);
+	if (!Number.isFinite(millis)) return make$2(millis);
 	const nanos = parseNanos(input, BigInt(scale) * bigint1e6);
-	return make$8(Number.isInteger(millis) && BigInt(millis) * bigint1e6 === nanos ? millis : nanos);
+	return make$2(Number.isInteger(millis) && BigInt(millis) * bigint1e6 === nanos ? millis : nanos);
 };
 const DURATION_REGEXP = /^(-?\d+(?:\.\d+)?)\s+(nanos?|micros?|millis?|seconds?|minutes?|hours?|days?|weeks?)$/;
 const fromInputUnsafe = (input) => {
@@ -1809,7 +1794,7 @@ const fromInputUnsafe = (input) => {
 			const match = DURATION_REGEXP.exec(input);
 			if (!match) break;
 			const [_, valueStr, unit] = match;
-			if (unit === "nano" || unit === "nanos") return nanos(parseNanos(valueStr, bigint1$1));
+			if (unit === "nano" || unit === "nanos") return nanos(parseNanos(valueStr, bigint1));
 			if (unit === "micro" || unit === "micros") return nanos(parseNanos(valueStr, bigint1e3));
 			switch (unit) {
 				case "milli":
@@ -1829,14 +1814,14 @@ const fromInputUnsafe = (input) => {
 		}
 		case "object": {
 			if (input === null) break;
-			if (TypeId$13 in input) return input;
+			if (TypeId$5 in input) return input;
 			if (Array.isArray(input)) {
 				if (input.length !== 2 || !input.every(isNumber)) return invalid$1(input);
-				if (Number.isNaN(input[0]) || Number.isNaN(input[1])) return zero$1;
+				if (Number.isNaN(input[0]) || Number.isNaN(input[1])) return zero;
 				if (input[0] === -1e400 || input[1] === -1e400) return negativeInfinity;
 				if (input[0] === 1e400 || input[1] === 1e400) return infinity;
 				const nanos = input[0] * 1e9 + input[1];
-				return Number.isFinite(nanos) && Number.isInteger(input[0]) && Number.isInteger(input[1]) ? make$8(BigInt(input[0]) * bigint1e9 + BigInt(input[1])) : fromNanosNumber(nanos);
+				return Number.isFinite(nanos) && Number.isInteger(input[0]) && Number.isInteger(input[1]) ? make$2(BigInt(input[0]) * bigint1e9 + BigInt(input[1])) : fromNanosNumber(nanos);
 			}
 			const obj = input;
 			let millis = 0;
@@ -1847,13 +1832,13 @@ const fromInputUnsafe = (input) => {
 			if (obj.seconds) millis += obj.seconds * 1e3;
 			if (obj.milliseconds) millis += obj.milliseconds;
 			if (!obj.microseconds && !obj.nanoseconds) {
-				if (!Number.isFinite(millis)) return make$8(millis);
+				if (!Number.isFinite(millis)) return make$2(millis);
 				const exact = sumObjectNanos(obj);
-				return exact === void 0 || BigInt(millis) * bigint1e6 === exact ? make$8(millis) : make$8(exact);
+				return exact === void 0 || BigInt(millis) * bigint1e6 === exact ? make$2(millis) : make$2(exact);
 			}
 			const nanos = millis * 1e6 + (obj.microseconds ?? 0) * 1e3 + (obj.nanoseconds ?? 0);
 			const exact = Number.isFinite(nanos) ? sumObjectNanos(obj) : void 0;
-			return exact === void 0 ? fromNanosNumber(nanos) : make$8(exact);
+			return exact === void 0 ? fromNanosNumber(nanos) : make$2(exact);
 		}
 	}
 	return invalid$1(input);
@@ -1861,7 +1846,7 @@ const fromInputUnsafe = (input) => {
 const isIntegerOrUnset = (n) => !n || Number.isInteger(n);
 const sumObjectNanos = (obj) => {
 	if (!isIntegerOrUnset(obj.weeks) || !isIntegerOrUnset(obj.days) || !isIntegerOrUnset(obj.hours) || !isIntegerOrUnset(obj.minutes) || !isIntegerOrUnset(obj.seconds) || !isIntegerOrUnset(obj.milliseconds) || !isIntegerOrUnset(obj.microseconds) || !isIntegerOrUnset(obj.nanoseconds)) return void 0;
-	let nanos = bigint0$2;
+	let nanos = bigint0$1;
 	if (obj.weeks) nanos += BigInt(obj.weeks) * bigintNanosPerWeek;
 	if (obj.days) nanos += BigInt(obj.days) * bigintNanosPerDay;
 	if (obj.hours) nanos += BigInt(obj.hours) * bigintNanosPerHour;
@@ -1882,7 +1867,7 @@ const zeroDurationValue = {
 const infinityDurationValue = { _tag: "Infinity" };
 const negativeInfinityDurationValue = { _tag: "NegativeInfinity" };
 const DurationProto = {
-	[TypeId$13]: TypeId$13,
+	[TypeId$5]: TypeId$5,
 	[symbol$1]() {
 		switch (this.value._tag) {
 			case "Millis": return hash(roundMillisToNanos(this.value.millis));
@@ -1930,7 +1915,7 @@ const DurationProto = {
 		return pipeArguments(this, arguments);
 	}
 };
-const make$8 = (input) => {
+const make$2 = (input) => {
 	const duration = Object.create(DurationProto);
 	if (typeof input === "number") {
 		if (isNaN(input) || input === 0 || Object.is(input, -0)) duration.value = zeroDurationValue;
@@ -1943,19 +1928,19 @@ const make$8 = (input) => {
 			_tag: "Millis",
 			millis: input
 		};
-	} else if (input === bigint0$2) duration.value = zeroDurationValue;
+	} else if (input === bigint0$1) duration.value = zeroDurationValue;
 	else duration.value = {
 		_tag: "Nanos",
 		nanos: input
 	};
 	return duration;
 };
-const isDuration = (u) => hasProperty(u, TypeId$13);
-const zero$1 = /*#__PURE__*/ make$8(0);
-const infinity = /*#__PURE__*/ make$8(1e400);
-const negativeInfinity = /*#__PURE__*/ make$8(-1e400);
-const nanos = (nanos) => make$8(nanos);
-const millis = (millis) => make$8(millis);
+const isDuration = (u) => hasProperty(u, TypeId$5);
+const zero = /*#__PURE__*/ make$2(0);
+const infinity = /*#__PURE__*/ make$2(1e400);
+const negativeInfinity = /*#__PURE__*/ make$2(-1e400);
+const nanos = (nanos) => make$2(nanos);
+const millis = (millis) => make$2(millis);
 const toMillis = (self) => match(fromInputUnsafe(self), {
 	onMillis: identity,
 	onNanos: (nanos) => nanosToUnit(nanos, 1e6),
@@ -1984,12 +1969,12 @@ const matchPair = /*#__PURE__*/ dual(3, (self, that, options) => {
 	if (self.value._tag === "Millis") return that.value._tag === "Millis" ? options.onMillis(self.value.millis, that.value.millis) : options.onNanos(toNanosUnsafe(self), that.value.nanos);
 	else return options.onNanos(self.value.nanos, toNanosUnsafe(that));
 });
-const Equivalence$3 = (self, that) => matchPair(self, that, {
+const Equivalence = (self, that) => matchPair(self, that, {
 	onMillis: (self, that) => self === that,
 	onNanos: (self, that) => self === that,
 	onInfinity: (self, that) => self.value._tag === that.value._tag
 });
-const equals = /*#__PURE__*/ dual(2, (self, that) => Equivalence$3(self, that));
+const equals = /*#__PURE__*/ dual(2, (self, that) => Equivalence(self, that));
 // ../node_modules/.pnpm/effect@4.2.2/node_modules/effect/dist/Scheduler.js
 let defaultScheduler;
 const getDefaultScheduler = () => defaultScheduler ??= new MixedScheduler();
@@ -2102,6 +2087,7 @@ const Class$1 = class extends Class$2 {
 		if (props) assignProperties(this, props);
 	}
 };
+// ../node_modules/.pnpm/effect@4.2.2/node_modules/effect/dist/encoding/Hex.js
 const random = (length) => {
 	switch (length) {
 		case 16: return random16();
@@ -2134,11 +2120,11 @@ const random32 = () => {
 // ../node_modules/.pnpm/effect@4.2.2/node_modules/effect/dist/Tracer.js
 const ParentSpanKey = "effect/Tracer/ParentSpan";
 var ParentSpan = class extends (/*#__PURE__*/ Service()(ParentSpanKey)) {};
-const make$7 = (options) => options;
+const make$1 = (options) => options;
 const DisablePropagation = /*#__PURE__*/ Reference("effect/Tracer/DisablePropagation", { defaultValue: constFalse });
 const CurrentTraceLevel = /*#__PURE__*/ Reference("effect/Tracer/CurrentTraceLevel", { defaultValue: () => "Info" });
 const MinimumTraceLevel = /*#__PURE__*/ Reference("effect/Tracer/MinimumTraceLevel", { defaultValue: () => "All" });
-const nativeTracer = /*#__PURE__*/ make$7({ span: (options) => new NativeSpan(options) });
+const nativeTracer = /*#__PURE__*/ make$1({ span: (options) => new NativeSpan(options) });
 var NativeSpan = class {
 	_tag = "Span";
 	sampled;
@@ -2167,7 +2153,7 @@ var NativeSpan = class {
 		};
 	}
 	get traceId() {
-		return this._traceId ??= getOrUndefined(this.parent)?.traceId ?? random(32);
+		return this._traceId ??= getOrUndefined$1(this.parent)?.traceId ?? random(32);
 	}
 	get spanId() {
 		return this._spanId ??= random(16);
@@ -2209,6 +2195,8 @@ const CurrentStackFrame = /*#__PURE__*/ Reference(CurrentStackFrameKey, { defaul
 const TracerTimingEnabled = /*#__PURE__*/ Reference("effect/References/TracerTimingEnabled", { defaultValue: constTrue });
 const TracerSpanAnnotations = /*#__PURE__*/ Reference("effect/References/TracerSpanAnnotations", { defaultValue: () => ({}) });
 const TracerSpanLinks = /*#__PURE__*/ Reference("effect/References/TracerSpanLinks", { defaultValue: () => [] });
+const CurrentLogAnnotations$1 = /*#__PURE__*/ Reference("effect/References/CurrentLogAnnotations", { defaultValue: () => ({}) });
+const CurrentLogSpans = /*#__PURE__*/ Reference("effect/References/CurrentLogSpans", { defaultValue: () => [] });
 // ../node_modules/.pnpm/effect@4.2.2/node_modules/effect/dist/internal/tracer.js
 const errorHeader = /^Error(?:: )?(?:\r?\n|$)/;
 const stackLine = (stack, line) => {
@@ -2262,6 +2250,132 @@ const causeMap = /*#__PURE__*/ dual(2, (self, f) => {
 	});
 	return hasFail ? causeFromReasons(failures) : self;
 });
+const causePrettyErrors = (self, options) => {
+	const errors = [];
+	const interrupts = [];
+	if (self.reasons.length === 0) return errors;
+	const prevStackLimit = getStackTraceLimit();
+	if (prevStackLimit !== 0) setStackTraceLimit(1);
+	try {
+		for (const failure of self.reasons) {
+			if (failure._tag === "Interrupt") {
+				interrupts.push(failure);
+				continue;
+			}
+			errors.push(causePrettyError(failure._tag === "Die" ? failure.defect : failure.error, failure.annotations, options));
+		}
+		if (errors.length === 0) {
+			const cause = /* @__PURE__ */ new Error("The fiber was interrupted by:");
+			cause.name = "InterruptCause";
+			cause.stack = interruptCauseStack(cause, interrupts);
+			const error = new globalThis.Error("All fibers interrupted without error", { cause });
+			error.name = "InterruptError";
+			error.stack = `${error.name}: ${error.message}`;
+			errors.push(causePrettyError(error, interrupts[0].annotations, options));
+		}
+	} finally {
+		if (prevStackLimit !== 0) setStackTraceLimit(prevStackLimit);
+	}
+	return errors;
+};
+const causePrettyError = (original, annotations, options, seen = /* @__PURE__ */ new Set()) => {
+	const kind = typeof original;
+	let error;
+	if (original && kind === "object") {
+		seen.add(original);
+		const cause = original.cause;
+		error = new globalThis.Error(causePrettyMessage(original), { cause: cause !== void 0 && !seen.has(cause) ? causePrettyError(cause, void 0, void 0, seen) : void 0 });
+		if (typeof original.name === "string") error.name = original.name;
+		if (typeof original.stack === "string") error.stack = cleanErrorStack(original.stack, error, annotations);
+		else {
+			const stack = `${error.name}: ${error.message}`;
+			error.stack = annotations ? addStackAnnotations(stack, annotations) : stack;
+		}
+		if (options?.includeCauseInStack) error.stack = renderPrettyError(error);
+		for (const key of Object.keys(original)) if (!(key in error)) error[key] = original[key];
+	} else {
+		error = new globalThis.Error(!original ? `Unknown error: ${original}` : kind === "string" ? original : formatJson(original));
+		const stack = `${error.name}: ${error.message}`;
+		error.stack = annotations ? addStackAnnotations(stack, annotations) : stack;
+	}
+	return error;
+};
+const causePrettyMessage = (u) => {
+	if (typeof u.message === "string") return u.message;
+	else if (typeof u.toString === "function" && u.toString !== Object.prototype.toString && u.toString !== Array.prototype.toString) try {
+		return u.toString();
+	} catch {}
+	return formatJson(u);
+};
+const locationRegExp = /\((.*)\)/g;
+const cleanErrorStack = (stack, error, annotations) => {
+	const message = `${error.name}: ${error.message}`;
+	const flat = message.replace(/[\r\n]+/g, " ");
+	let title = message;
+	for (const header of [
+		message,
+		error.toString(),
+		flat
+	]) {
+		if (!stack.startsWith(header)) continue;
+		const end = header.length;
+		if (stack.length === end || stack[end] === "\n" || stack.startsWith("\r\n", end)) {
+			if (header === flat) title = flat;
+			stack = stack.slice(end + (stack[end] === "\r" ? 2 : 1));
+			break;
+		}
+	}
+	const out = [title];
+	for (const line of stack ? stack.split("\n") : []) {
+		if (/Generator\.next|~effect\/(?:Effect|Utils)/.test(line)) break;
+		out.push(line);
+	}
+	return annotations ? addStackAnnotations(out.join("\n"), annotations) : out.join("\n");
+};
+const addStackAnnotations = (stack, annotations) => {
+	const frame = annotations?.get(StackTraceKey);
+	if (frame) stack = `${stack}\n${currentStackTrace(frame)}`;
+	return stack;
+};
+const interruptCauseStack = (error, interrupts) => {
+	const out = [`${error.name}: ${error.message}`];
+	for (const current of interrupts) {
+		const fiberId = current.fiberId !== void 0 ? `#${current.fiberId}` : "unknown";
+		const frame = current.annotations.get(InterruptorStackTrace.key);
+		out.push(`    at fiber (${fiberId})`);
+		if (frame) out.push(currentStackTrace(frame));
+	}
+	return out.join("\n");
+};
+const currentStackTrace = (frame) => {
+	const out = [];
+	let current = frame;
+	let i = 0;
+	while (current && i < 10) {
+		const stack = current.stack();
+		if (stack) {
+			const locationMatchAll = stack.matchAll(locationRegExp);
+			let match = false;
+			for (const [, location] of locationMatchAll) {
+				match = true;
+				out.push(`    at ${current.name} (${location})`);
+			}
+			if (!match) out.push(`    at ${current.name} (${stack.replace(/^at /, "")})`);
+		} else out.push(`    at ${current.name}`);
+		current = current.parent;
+		i++;
+	}
+	return out.join("\n");
+};
+const causePretty = (cause) => causePrettyErrors(cause).map(renderPrettyError).join("\n");
+const renderPrettyError = (e) => e.cause ? `${e.stack} {\n${renderErrorCause(e.cause, "  ")}\n}` : e.stack;
+const renderErrorCause = (cause, prefix) => {
+	const lines = cause.stack.split("\n");
+	let stack = `${prefix}[cause]: ${lines[0]}`;
+	for (let i = 1, len = lines.length; i < len; i++) stack += `\n${prefix}${lines[i]}`;
+	if (cause.cause) stack += ` {\n${renderErrorCause(cause.cause, `${prefix}  `)}\n${prefix}}`;
+	return stack;
+};
 const FiberTypeId = "~effect/Fiber";
 const fiberVariance = {
 	_A: identity,
@@ -2388,7 +2502,7 @@ var FiberImpl = class {
 			for (let i = 0; i < observers.length; i++) observers[i](exit);
 		}
 		this._children = void 0;
-		this.context = empty$1();
+		this.context = empty();
 		const cache = this.cache;
 		if (cache.span !== void 0 || cache.stackFrame !== void 0) this.cache = {
 			...cache,
@@ -2550,11 +2664,11 @@ const fiberStackAnnotations = (fiber) => {
 	if (!fiber.cache.stackFrame) return void 0;
 	const annotations = /* @__PURE__ */ new Map();
 	annotations.set(InterruptorStackTrace.key, fiber.cache.stackFrame);
-	return makeUnsafe$2(annotations);
+	return makeUnsafe(annotations);
 };
 const succeed$3 = exitSucceed;
 const failCause$1 = exitFailCause;
-const fail$3 = exitFail;
+const fail$2 = exitFail;
 const sync$1 = /*#__PURE__*/ makePrimitive({
 	op: "Sync",
 	[evaluate](fiber) {
@@ -2569,7 +2683,7 @@ const suspend$1 = /*#__PURE__*/ makePrimitive({
 		return (0, this[args])();
 	}
 });
-const yieldNow = /*#__PURE__*/ (/* @__PURE__ */ makePrimitive({
+const yieldNow = /*#__PURE__*/ (/*#__PURE__*/ makePrimitive({
 	op: "Yield",
 	[evaluate](fiber) {
 		return fiber.yieldNow(exitVoid, this["~effect/Effect/args"] ?? 0);
@@ -2677,10 +2791,10 @@ const makeFn = (name, bodyOrOptions, defError, pipeables, addSpan, options) => {
 	return defineFunctionLength(body.length, function(...args) {
 		let result = suspend$1(() => {
 			const iter = body.apply(this, args);
-			return isEffect(iter) ? iter : fromIteratorUnsafe(iter);
+			return isEffect$1(iter) ? iter : fromIteratorUnsafe(iter);
 		});
 		for (let i = 0; i < pipeables.length; i++) result = pipeables[i](result, ...args);
-		if (!isEffect(result)) return result;
+		if (!isEffect$1(result)) return result;
 		let frame = definitionFrame;
 		if (captureCallSite) {
 			const prevLimit = getStackTraceLimit();
@@ -2763,6 +2877,7 @@ const mapCont = { [contA](value, fiber) {
 const andThenCont = function(value) {
 	return (0, this.payload)(value);
 };
+const andThen$1 = /*#__PURE__*/ dual(2, (self, f) => new ContImpl(self, isEffect$1(f) ? returnPayload : andThenCont, f));
 const flatMap$1 = /*#__PURE__*/ dual(2, (self, f) => new ContImpl(self, andThenCont, f));
 const effectIsExit = (effect) => effect[ExitTypeId] !== void 0;
 const flatMapEager$1 = /*#__PURE__*/ dual(2, (self, f) => {
@@ -2779,7 +2894,7 @@ const exitMapBoth = /*#__PURE__*/ dual(2, (self, options) => {
 	if (self._tag === "Success") return exitSucceed(options.onSuccess(self.value));
 	return exitFailCause(causeMap(self.cause, options.onFailure));
 });
-const updateContext$1 = /*#__PURE__*/ dual(2, (self, f) => withFiber((fiber) => {
+const updateContext$1 = /*#__PURE__*/ dual(2, (self, f) => withFiber$1((fiber) => {
 	const prevContext = fiber.context;
 	const nextContext = f(prevContext);
 	if (prevContext === nextContext) return self;
@@ -2890,7 +3005,7 @@ const OnExitImpl = /*#__PURE__*/ function() {
 const onExitUnsafe = (fiber, f) => {
 	fiber._stack.push(new OnExitImpl(void 0, f, void 0));
 };
-const setInterruptibleTrue = /*#__PURE__*/ (/* @__PURE__ */ makePrimitive({
+const setInterruptibleTrue = /*#__PURE__*/ (/*#__PURE__*/ makePrimitive({
 	op: "SetInterruptible",
 	[contAll](fiber) {
 		fiber.interruptible = this[args];
@@ -3040,8 +3155,8 @@ const runSyncExitWith = (context) => {
 		return fiber._exit ?? exitDie(new AsyncFiberError(fiber));
 	};
 };
-const runSyncExit$1 = /*#__PURE__*/ runSyncExitWith(/*#__PURE__*/ empty$1());
-const bigint0$1 = /*#__PURE__*/ BigInt(0);
+const runSyncExit$1 = /*#__PURE__*/ runSyncExitWith(/*#__PURE__*/ empty());
+const bigint0 = /*#__PURE__*/ BigInt(0);
 const NoopSpanProto = {
 	_tag: "Span",
 	spanId: "noop",
@@ -3049,8 +3164,8 @@ const NoopSpanProto = {
 	sampled: false,
 	status: {
 		_tag: "Ended",
-		startTime: bigint0$1,
-		endTime: bigint0$1,
+		startTime: bigint0,
+		endTime: bigint0,
 		exit: exitVoid
 	},
 	attributes: /*#__PURE__*/ new Map(),
@@ -3064,7 +3179,7 @@ const NoopSpanProto = {
 const noopSpan = (options) => Object.assign(Object.create(NoopSpanProto), options);
 const filterDisablePropagation = (span) => {
 	if (!span) return none$1();
-	return get(span.annotations, DisablePropagation) ? span._tag === "Span" ? filterDisablePropagation(getOrUndefined(span.parent)) : none$1() : some(span);
+	return get(span.annotations, DisablePropagation) ? span._tag === "Span" ? filterDisablePropagation(getOrUndefined$1(span.parent)) : none$1() : some(span);
 };
 const makeSpanUnsafe = (fiber, name, options) => {
 	const disablePropagation = !fiber.cache.tracerEnabled || options?.annotations && get(options.annotations, DisablePropagation);
@@ -3073,7 +3188,7 @@ const makeSpanUnsafe = (fiber, name, options) => {
 	if (disablePropagation) span = noopSpan({
 		name,
 		parent,
-		annotations: add(options?.annotations ?? empty$1(), DisablePropagation, true)
+		annotations: add(options?.annotations ?? empty(), DisablePropagation, true)
 	});
 	else {
 		const tracer = fiber.cache.tracer ?? nativeTracer;
@@ -3086,9 +3201,9 @@ const makeSpanUnsafe = (fiber, name, options) => {
 		span = tracer.span({
 			name,
 			parent,
-			annotations: options?.annotations ?? empty$1(),
+			annotations: options?.annotations ?? empty(),
 			links,
-			startTime: timingEnabled ? clock.currentTimeNanosUnsafe() : bigint0$1,
+			startTime: timingEnabled ? clock.currentTimeNanosUnsafe() : bigint0,
 			kind: options?.kind ?? "internal",
 			root: options?.root ?? false,
 			sampled: options?.sampled ?? (isSome(parent) && parent.value.sampled === false ? false : !isLogLevelGreaterThan(fiber.getRef(MinimumTraceLevel), level))
@@ -3100,10 +3215,10 @@ const makeSpanUnsafe = (fiber, name, options) => {
 };
 const endSpanUnsafe = (span, exit, clock, timingEnabled) => {
 	if (span.status._tag === "Ended") return;
-	span.end(timingEnabled ? clock.currentTimeNanosUnsafe() : bigint0$1, exit);
+	span.end(timingEnabled ? clock.currentTimeNanosUnsafe() : bigint0, exit);
 };
 const endSpan = (span, exit, clock, timingEnabled) => sync$1(() => endSpanUnsafe(span, exit, clock, timingEnabled));
-const withSpanAndFrame = (self, name, options, frame) => withFiber((fiber) => {
+const withSpanAndFrame = (self, name, options, frame) => withFiber$1((fiber) => {
 	const span = makeSpanUnsafe(fiber, name, options);
 	const clock = fiber.getRef(ClockRef);
 	const timingEnabled = fiber.getRef(TracerTimingEnabled);
@@ -3177,7 +3292,7 @@ const wallTimeNanos = /*#__PURE__*/ function() {
 	};
 }();
 const AsyncFiberErrorTypeId = "~effect/Cause/AsyncFiberError";
-var AsyncFiberError = class extends (/*#__PURE__*/ TaggedError$1("AsyncFiberError")) {
+var AsyncFiberError = class extends (/*#__PURE__*/ TaggedError("AsyncFiberError")) {
 	[AsyncFiberErrorTypeId] = AsyncFiberErrorTypeId;
 	constructor(fiber) {
 		super({
@@ -3186,6 +3301,7 @@ var AsyncFiberError = class extends (/*#__PURE__*/ TaggedError$1("AsyncFiberErro
 		});
 	}
 };
+const ConsoleRef = /*#__PURE__*/ Reference("effect/Console", { defaultValue: () => globalThis.console });
 const logLevelToOrder = (level) => {
 	switch (level) {
 		case "All": return Number.MIN_SAFE_INTEGER;
@@ -3198,7 +3314,57 @@ const logLevelToOrder = (level) => {
 		case "None": return Number.MAX_SAFE_INTEGER;
 	}
 };
-const isLogLevelGreaterThan = /*#__PURE__*/ isGreaterThan(/* @__PURE__ */ mapInput(Number$4, logLevelToOrder));
+const isLogLevelGreaterThan = /*#__PURE__*/ isGreaterThan(/*#__PURE__*/ mapInput(Number$4, logLevelToOrder));
+const CurrentLoggers = /*#__PURE__*/ Reference("effect/Logger/CurrentLoggers", { defaultValue: () => /* @__PURE__ */ new Set([defaultLogger, tracerLogger]) });
+const LogToStderr = /*#__PURE__*/ Reference("effect/Logger/LogToStderr", { defaultValue: constFalse });
+const LoggerProto = {
+	["~effect/Logger"]: {
+		_Message: identity,
+		_Output: identity
+	},
+	pipe() {
+		return pipeArguments(this, arguments);
+	}
+};
+const loggerMake = (log) => {
+	const self = Object.create(LoggerProto);
+	self.log = log;
+	return self;
+};
+const formatLabel = (key) => key.replace(/[\s="]/g, "_");
+const formatLogSpan = (self, now) => {
+	return `${formatLabel(self[0])}=${now - self[1]}ms`;
+};
+const logWithLevel = (level) => (...message) => {
+	let cause = void 0;
+	for (let i = 0, len = message.length; i < len; i++) {
+		const msg = message[i];
+		if (isCause(msg)) {
+			if (cause) message.splice(i, 1);
+			else message = message.slice(0, i).concat(message.slice(i + 1));
+			cause = cause ? causeFromReasons(cause.reasons.concat(msg.reasons)) : msg;
+			i--;
+		}
+	}
+	if (cause === void 0) cause = causeEmpty;
+	return withFiber$1((fiber) => {
+		const logLevel = level ?? fiber.cache.logLevel;
+		if (isLogLevelGreaterThan(fiber.cache.minimumLogLevel, logLevel)) return void_$1;
+		const clock = fiber.getRef(ClockRef);
+		const loggers = fiber.getRef(CurrentLoggers);
+		if (loggers.size > 0) {
+			const date = new Date(clock.currentTimeMillisUnsafe());
+			for (const logger of loggers) logger.log({
+				cause,
+				fiber,
+				date,
+				logLevel,
+				message
+			});
+		}
+		return void_$1;
+	});
+};
 const colors = {
 	bold: "1",
 	red: "31",
@@ -3212,6 +3378,31 @@ const colors = {
 	bgBrightRed: "101"
 };
 colors.gray, colors.blue, colors.green, colors.yellow, colors.red, colors.bgBrightRed, colors.black;
+const defaultDateFormat = (date) => `${date.getHours().toString().padStart(2, "0")}:${date.getMinutes().toString().padStart(2, "0")}:${date.getSeconds().toString().padStart(2, "0")}.${date.getMilliseconds().toString().padStart(3, "0")}`;
+const defaultLogger = /*#__PURE__*/ loggerMake(({ cause, date, fiber, logLevel, message }) => {
+	const message_ = Array.isArray(message) ? message.slice() : [message];
+	if (cause.reasons.length > 0) message_.push(causePretty(cause));
+	const now = date.getTime();
+	const spans = fiber.getRef(CurrentLogSpans);
+	let spanString = "";
+	for (const span of spans) spanString += ` ${formatLogSpan(span, now)}`;
+	const annotations = fiber.getRef(CurrentLogAnnotations$1);
+	if (Object.keys(annotations).length > 0) message_.push(annotations);
+	const console = fiber.getRef(ConsoleRef);
+	(fiber.getRef(LogToStderr) ? console.error : console.log)(`[${defaultDateFormat(date)}] ${logLevel.toUpperCase()} (#${fiber.id})${spanString}:`, ...message_);
+});
+const tracerLogger = /*#__PURE__*/ loggerMake(({ cause, fiber, logLevel, message }) => {
+	const clock = fiber.getRef(ClockRef);
+	const annotations = fiber.getRef(CurrentLogAnnotations$1);
+	const span = fiber.cache.span;
+	if (span === void 0 || span._tag === "ExternalSpan" || span.status._tag === "Ended") return;
+	const attributes = {};
+	for (const [key, value] of Object.entries(annotations)) assignProperty(attributes, key, value);
+	attributes["effect.fiberId"] = fiber.id;
+	attributes["effect.logLevel"] = logLevel.toUpperCase();
+	if (cause.reasons.length > 0) attributes["effect.cause"] = causePretty(cause);
+	span.event(toStringUnknown(Array.isArray(message) && message.length === 1 ? message[0] : message), clock.currentTimeNanosUnsafe(), attributes);
+});
 // ../node_modules/.pnpm/effect@4.2.2/node_modules/effect/dist/Cause.js
 const isFailReason = isFailReason$1;
 const die$1 = causeDie;
@@ -3219,262 +3410,40 @@ const map = causeMap;
 // ../node_modules/.pnpm/effect@4.2.2/node_modules/effect/dist/Exit.js
 const succeed$2 = exitSucceed;
 const failCause = exitFailCause;
-const fail$2 = exitFail;
+const fail$1 = exitFail;
 const void_ = exitVoid;
 const isSuccess = exitIsSuccess;
-// ../node_modules/.pnpm/effect@4.2.2/node_modules/effect/dist/internal/dateTime.js
-const TypeId$12 = "~effect/DateTime";
-const TimeZoneTypeId = "~effect/DateTime/TimeZone";
-const Proto$4 = {
-	[TypeId$12]: TypeId$12,
-	pipe() {
-		return pipeArguments(this, arguments);
-	},
-	[NodeInspectSymbol]() {
-		return this.toString();
-	},
-	toJSON() {
-		return toDateUtc$1(this).toJSON();
-	}
-};
-const ProtoUtc = {
-	...Proto$4,
-	_tag: "Utc",
-	[symbol$1]() {
-		return number$1(this.epochMilliseconds);
-	},
-	[symbol](that) {
-		return isDateTime$1(that) && that._tag === "Utc" && this.epochMilliseconds === that.epochMilliseconds;
-	},
-	toString() {
-		return `DateTime.Utc(${toDateUtc$1(this).toJSON()})`;
-	}
-};
-const ProtoZoned = {
-	...Proto$4,
-	_tag: "Zoned",
-	[symbol$1]() {
-		return combine(number$1(this.epochMilliseconds))(hash(this.zone));
-	},
-	[symbol](that) {
-		return isDateTime$1(that) && that._tag === "Zoned" && this.epochMilliseconds === that.epochMilliseconds && equals$1(this.zone, that.zone);
-	},
-	toString() {
-		return `DateTime.Zoned(${formatIsoZoned(this)})`;
-	}
-};
-const ProtoTimeZone = {
-	[TimeZoneTypeId]: TimeZoneTypeId,
-	[NodeInspectSymbol]() {
-		return this.toString();
-	}
-};
-({ ...ProtoTimeZone });
-({ ...ProtoTimeZone });
-const cacheSlot = {
-	value: void 0,
-	enumerable: false,
-	writable: true
-};
-const sealedCaches = /*#__PURE__*/ new WeakMap();
-const cacheAccessor = (key, slots) => ({
-	get() {
-		return Object.isExtensible(this) ? void 0 : sealedCaches.get(this)?.[key];
-	},
-	set(value) {
-		if (Object.isExtensible(this)) {
-			for (const slot of slots) Object.defineProperty(this, slot, cacheSlot);
-			this[key] = value;
-		} else {
-			let caches = sealedCaches.get(this);
-			if (caches === void 0) {
-				caches = {};
-				sealedCaches.set(this, caches);
-			}
-			caches[key] = value;
-		}
-	}
-});
-const zonedSlots = [
-	"partsUtc",
-	"adjustedEpochMilliseconds",
-	"partsAdjusted"
-];
-Object.defineProperty(ProtoUtc, "partsUtc", cacheAccessor("partsUtc", ["partsUtc"]));
-Object.defineProperties(ProtoZoned, {
-	partsUtc: cacheAccessor("partsUtc", zonedSlots),
-	adjustedEpochMilliseconds: cacheAccessor("adjustedEpochMilliseconds", zonedSlots),
-	partsAdjusted: cacheAccessor("partsAdjusted", zonedSlots)
-});
-const isDateTime$1 = (u) => hasProperty(u, TypeId$12);
-const toDateUtc$1 = (self) => new Date(self.epochMilliseconds);
-const toDate = (self) => {
-	if (self._tag === "Utc") return new Date(self.epochMilliseconds);
-	else if (self.zone._tag === "Offset") return new Date(self.epochMilliseconds + self.zone.offset);
-	else if (self.adjustedEpochMilliseconds !== void 0) return new Date(self.adjustedEpochMilliseconds);
-	let bc = false;
-	const parts = self.zone.format.formatToParts(self.epochMilliseconds).filter((_) => {
-		if (_.type === "era") {
-			bc = _.value === "BC";
-			return false;
-		}
-		return _.type !== "literal";
-	});
-	const year = Number(parts[2].value);
-	const date = /* @__PURE__ */ new Date(0);
-	date.setUTCFullYear(bc ? 1 - year : year, Number(parts[0].value) - 1, Number(parts[1].value));
-	date.setUTCHours(Number(parts[3].value), Number(parts[4].value), Number(parts[5].value), parts[6]?.type === "fractionalSecond" ? Number(parts[6].value) : (self.epochMilliseconds % 1e3 + 1e3) % 1e3);
-	self.adjustedEpochMilliseconds = date.getTime();
-	return date;
-};
-const zonedOffset = (self) => {
-	return toDate(self).getTime() - toEpochMillis$1(self);
-};
-const offsetToString = (offset) => {
-	const abs = Math.abs(offset);
-	let hours = Math.floor(abs / 36e5);
-	let minutes = Math.round(abs % 36e5 / 6e4);
-	if (minutes === 60) {
-		hours += 1;
-		minutes = 0;
-	}
-	return `${offset < 0 ? "-" : "+"}${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
-};
-const zonedOffsetIso = (self) => offsetToString(zonedOffset(self));
-const toEpochMillis$1 = (self) => self.epochMilliseconds;
-const formatIsoOffset = (self) => {
-	const date = toDate(self);
-	return self._tag === "Utc" ? date.toISOString() : `${date.toISOString().slice(0, -1)}${zonedOffsetIso(self)}`;
-};
-const formatIsoZoned = (self) => self.zone._tag === "Offset" ? formatIsoOffset(self) : `${formatIsoOffset(self)}[${self.zone.id}]`;
-globalThis.String;
+// ../node_modules/.pnpm/effect@4.2.2/node_modules/effect/dist/References.js
+const CurrentLogAnnotations = CurrentLogAnnotations$1;
 // ../node_modules/.pnpm/effect@4.2.2/node_modules/effect/dist/Effect.js
+const isEffect = isEffect$1;
 const succeed$1 = succeed$3;
 const succeedNone = succeedNone$1;
 const suspend = suspend$1;
 const sync = sync$1;
-const fail$1 = fail$3;
+const fail = fail$2;
 const die = die$2;
+const withFiber = withFiber$1;
 const flatMap = flatMap$1;
+const andThen = andThen$1;
 const exit = exit$1;
 const catchCause = catchCause$1;
 const mapError = mapError$1;
 const runSyncExit = runSyncExit$1;
 const fn = fn$1;
+const logWarning = /*#__PURE__*/ logWithLevel("Warn");
+const annotateLogs = /*#__PURE__*/ dual((args) => isEffect(args[0]), (effect, ...args) => updateService(effect, CurrentLogAnnotations, (annotations) => {
+	const newAnnotations = args.length === 1 ? {
+		...annotations,
+		...args[0]
+	} : { ...annotations };
+	if (args.length === 1) return newAnnotations;
+	else assignProperty(newAnnotations, args[0], args[1]);
+	return newAnnotations;
+}));
 const mapEager = mapEager$1;
 const mapBothEager = mapBothEager$1;
 const flatMapEager = flatMapEager$1;
-// ../node_modules/.pnpm/effect@4.2.2/node_modules/effect/dist/BigDecimal.js
-const TypeId$11 = "~effect/BigDecimal";
-const BigDecimalProto = {
-	[TypeId$11]: TypeId$11,
-	[symbol$1]() {
-		const normalized = normalize(this);
-		return combine(string$1(String(normalized.value)), number$1(normalized.scale));
-	},
-	[symbol](that) {
-		return isBigDecimal(that) && compare(this, that) === 0;
-	},
-	toString() {
-		return `BigDecimal(${format(this)})`;
-	},
-	toJSON() {
-		return {
-			_id: "BigDecimal",
-			value: String(this.value),
-			scale: this.scale
-		};
-	},
-	[NodeInspectSymbol]() {
-		return this.toJSON();
-	},
-	pipe() {
-		return pipeArguments(this, arguments);
-	}
-};
-const isBigDecimal = (u) => hasProperty(u, TypeId$11);
-const make$5 = (value, scale) => {
-	if (!Number.isSafeInteger(scale)) throw new RangeError(`Scale must be a safe integer, got ${scale}`);
-	const o = Object.create(BigDecimalProto);
-	o.value = value;
-	o.scale = scale;
-	return o;
-};
-const setNormalized = (self, normalized) => Object.defineProperty(self, "normalized", {
-	value: normalized,
-	writable: true,
-	configurable: true
-}).normalized;
-const makeNormalized = (value, scale) => {
-	const o = make$5(value, scale);
-	return setNormalized(o, o);
-};
-const bigint0 = /*#__PURE__*/ BigInt(0);
-const bigint1 = /*#__PURE__*/ BigInt(1);
-const bigint10 = /*#__PURE__*/ BigInt(10);
-const zero = /*#__PURE__*/ makeNormalized(bigint0, 0);
-const normalize = (self) => {
-	if (self.normalized !== void 0) return self.normalized;
-	if (self.value === bigint0) return setNormalized(self, zero);
-	const digits = `${self.value}`;
-	const zeros = trailingZeros(digits);
-	return setNormalized(self, makeNormalized(BigInt(digits.slice(0, digits.length - zeros)), self.scale - zeros));
-};
-const trailingZeros = (digits) => {
-	let end = digits.length;
-	while (digits[end - 1] === "0") end--;
-	return digits.length - end;
-};
-const MAX_COMPARISON_SCALE_ALIGNMENT = 100;
-const comparisonPowersOfTen = [bigint1];
-const compareBigInt = (self, that) => self === that ? 0 : self < that ? -1 : 1;
-const compareMagnitude = (self, that) => {
-	const selfDigits = `${self.value < bigint0 ? -self.value : self.value}`;
-	const thatDigits = `${that.value < bigint0 ? -that.value : that.value}`;
-	const exponentDifference = BigInt(selfDigits.length - thatDigits.length) - BigInt(self.scale) + BigInt(that.scale);
-	if (exponentDifference !== bigint0) return exponentDifference < bigint0 ? -1 : 1;
-	const length = Math.max(selfDigits.length, thatDigits.length);
-	return String$5(selfDigits.padEnd(length, "0"), thatDigits.padEnd(length, "0"));
-};
-const compare = (self, that) => {
-	if (self.scale === that.scale) return compareBigInt(self.value, that.value);
-	const selfSign = sign(self);
-	const thatSign = sign(that);
-	if (selfSign !== thatSign) return selfSign < thatSign ? -1 : 1;
-	if (selfSign === 0) return 0;
-	const scaleDifference = self.scale - that.scale;
-	const absoluteScaleDifference = Math.abs(scaleDifference);
-	if (absoluteScaleDifference > MAX_COMPARISON_SCALE_ALIGNMENT) return selfSign === -1 ? compareMagnitude(that, self) : compareMagnitude(self, that);
-	const powerOfTen = comparisonPowersOfTen[absoluteScaleDifference] ??= bigint10 ** BigInt(absoluteScaleDifference);
-	return scaleDifference > 0 ? compareBigInt(self.value, that.value * powerOfTen) : compareBigInt(self.value * powerOfTen, that.value);
-};
-const sign = (n) => n.value === bigint0 ? 0 : n.value < bigint0 ? -1 : 1;
-const format = (n) => {
-	const normalized = normalize(n);
-	if (Math.abs(normalized.scale) >= 16) return toExponential(normalized);
-	const negative = normalized.value < bigint0;
-	const absolute = `${negative ? -normalized.value : normalized.value}`;
-	const digits = normalized.scale > 0 ? absolute.padStart(normalized.scale + 1, "0") : absolute.padEnd(absolute.length - normalized.scale, "0");
-	const point = digits.length - normalized.scale;
-	const complete = normalized.scale > 0 ? `${digits.slice(0, point)}.${digits.slice(point)}` : digits;
-	return negative ? `-${complete}` : complete;
-};
-const toExponential = (n) => {
-	if (isZero(n)) return "0e+0";
-	const normalized = normalize(n);
-	const digits = `${normalized.value}`;
-	const point = normalized.value < bigint0 ? 2 : 1;
-	const head = digits.slice(0, point);
-	const tail = digits.slice(point);
-	const exp = tail.length - normalized.scale;
-	return `${head}${tail === "" ? "" : `.${tail}`}e${exp >= 0 ? "+" : ""}${exp}`;
-};
-const isZero = (n) => n.value === bigint0;
-({ ...BaseProto });
-({ ...BaseProto });
-({ ...PipeInspectableProto });
-BaseProto.toString, BaseProto[NodeInspectSymbol];
-({ ...PipeInspectableProto });
 const SENTINELS_ANNOTATION_KEY = "~sentinels";
 const CONSTRUCTOR_ANNOTATION_KEY = "~constructor";
 // ../node_modules/.pnpm/effect@4.2.2/node_modules/effect/dist/internal/schema/parser.js
@@ -3486,12 +3455,12 @@ const isSameExit = (result) => result[missing] === true;
 const toOption = (value) => value === missing ? none$1() : some(value);
 const fromOptionExit = (option) => option._tag === "None" ? missingExit : succeed(option.value);
 // ../node_modules/.pnpm/effect@4.2.2/node_modules/effect/dist/SchemaIssue.js
-const TypeId$6 = "~effect/SchemaIssue/Issue";
+const TypeId$4 = "~effect/SchemaIssue/Issue";
 function isIssue(u) {
-	return hasProperty(u, TypeId$6) && u[TypeId$6] === TypeId$6;
+	return hasProperty(u, TypeId$4) && u[TypeId$4] === TypeId$4;
 }
 var IssueNodeImpl = class {
-	[TypeId$6] = TypeId$6;
+	[TypeId$4] = TypeId$4;
 	constructor(input, options) {
 		if (options?.reportInput === true && input !== missing) this.input = input;
 	}
@@ -3637,9 +3606,9 @@ const Middleware = class extends Class$2 {
 		return new Middleware(this.encode, this.decode);
 	}
 };
-const TypeId$5 = "~effect/SchemaTransformation/Transformation";
+const TypeId$3 = "~effect/SchemaTransformation/Transformation";
 const Transformation = class extends Class$2 {
-	[TypeId$5] = TypeId$5;
+	[TypeId$3] = TypeId$3;
 	_tag = "Transformation";
 	decode;
 	encode;
@@ -3653,7 +3622,7 @@ const Transformation = class extends Class$2 {
 	}
 };
 function isTransformation(u) {
-	return hasProperty(u, TypeId$5) && u[TypeId$5] === TypeId$5;
+	return hasProperty(u, TypeId$3) && u[TypeId$3] === TypeId$3;
 }
 const makeTransformation = (options) => {
 	if (isTransformation(options)) return options;
@@ -3699,14 +3668,14 @@ const Context = class {
 		this.annotations = annotations;
 	}
 };
-const TypeId$4 = "~effect/Schema";
+const TypeId$2 = "~effect/Schema";
 var BaseNode = class {
 	toString() {
 		return `<${this._tag}>`;
 	}
 };
 var ASTNodeImpl = class extends BaseNode {
-	[TypeId$4] = TypeId$4;
+	[TypeId$2] = TypeId$2;
 	annotations;
 	checks;
 	encoding;
@@ -3783,7 +3752,7 @@ const Unknown = class extends ASTNodeImpl {
 };
 const unknown = /*#__PURE__*/ new Unknown();
 const Literal$1 = class extends BaseNode {
-	[TypeId$4] = TypeId$4;
+	[TypeId$2] = TypeId$2;
 	annotations;
 	checks;
 	encoding;
@@ -3795,7 +3764,7 @@ const Literal$1 = class extends BaseNode {
 		this.checks = checks;
 		this.encoding = encoding;
 		this.context = context;
-		if (typeof literal === "number" && !globalThis.Number.isFinite(literal)) throw new Error(`A numeric literal must be finite, got ${format$1(literal)}`);
+		if (typeof literal === "number" && !globalThis.Number.isFinite(literal)) throw new Error(`A numeric literal must be finite, got ${format(literal)}`);
 		this.literal = literal;
 	}
 	getParser() {
@@ -3822,7 +3791,7 @@ function literalToString(ast) {
 const String$2 = class extends ASTNodeImpl {
 	_tag = "String";
 	getParser() {
-		return fromRefinement(this, isString$1);
+		return fromRefinement(this, isString);
 	}
 	matchPart(s, options) {
 		const checks = this.checks;
@@ -3917,7 +3886,7 @@ const Arrays = class extends ASTNodeImpl {
 				const failure = addIssue(state, i, unexpected);
 				if (failure) return failure;
 			}
-			if (state.issues) return fail$1(new Composite(ast, state.issues, input, options));
+			if (state.issues) return fail(new Composite(ast, state.issues, input, options));
 			return state.mode === false ? void_ : succeed(state.output);
 		};
 		const parse = (input, options, mode) => {
@@ -3961,7 +3930,7 @@ const Arrays = class extends ASTNodeImpl {
 		return (input, options, mode) => {
 			if (input === missing) return missingExit;
 			try {
-				if (!Array.isArray(input)) return fail$1(new InvalidType(ast, input, options));
+				if (!Array.isArray(input)) return fail(new InvalidType(ast, input, options));
 				if (!elements) {
 					elements = ast.elements.map((ast) => ({
 						ast,
@@ -4031,9 +4000,9 @@ const wrapPropertyKeyIssue = (s, key, exit) => {
 	return s.mode === false ? exit : addIssue(s, key, issue);
 };
 const addIssue = (s, key, cause) => {
-	if (s.mode === false) return fail$2(cause);
+	if (s.mode === false) return fail$1(cause);
 	const issue = new Pointer([key], cause);
-	if (s.options.errors !== "all") return fail$2(new Composite(s.ast, [issue], s.input, s.options));
+	if (s.options.errors !== "all") return fail$1(new Composite(s.ast, [issue], s.input, s.options));
 	if (s.issues) s.issues.push(issue);
 	else s.issues = [issue];
 };
@@ -4087,7 +4056,7 @@ const IndexSignature = class {
 	}
 };
 const Objects = class extends BaseNode {
-	[TypeId$4] = TypeId$4;
+	[TypeId$2] = TypeId$2;
 	annotations;
 	checks;
 	encoding;
@@ -4204,11 +4173,11 @@ const Objects = class extends BaseNode {
 				}
 				return concurrent(s, pairs, { concurrency });
 			};
-			const finish = (s) => s.issues ? fail$1(new Composite(ast, s.issues, s.input, s.options)) : s.mode === false ? void_ : succeed(s.out);
+			const finish = (s) => s.issues ? fail(new Composite(ast, s.issues, s.input, s.options)) : s.mode === false ? void_ : succeed(s.out);
 			const parse = (input, options, mode) => {
 				if (input === missing) return missingExit;
 				try {
-					if (!isObject(input)) return fail$1(new InvalidType(ast, input, options));
+					if (!isObject(input)) return fail(new InvalidType(ast, input, options));
 					const props = compileMembers();
 					const state = makeState(input, options, mode);
 					if (options.onExcessProperty === "error") {
@@ -4266,7 +4235,7 @@ const Objects = class extends BaseNode {
 		return (input, options, mode) => {
 			if (input === missing) return missingExit;
 			if (options.errors === "all" || options.onExcessProperty !== void 0 || isConcurrent(options)) return (fallback ??= makeObjectParser())(input, options);
-			if (!isObject(input)) return fail$1(new InvalidType(ast, input, options));
+			if (!isObject(input)) return fail(new InvalidType(ast, input, options));
 			const props = compileMembers();
 			const record = input;
 			const out = mode === false ? void 0 : {};
@@ -4367,9 +4336,6 @@ function struct(fields, checks, annotations) {
 }
 function getAST(self) {
 	return self.ast;
-}
-function tuple(elements, checks) {
-	return new Arrays(false, elements.map(getAST), emptyChildren, void 0, checks);
 }
 function union(members, options, checks) {
 	return new Union$1(members.map(getAST), options, void 0, checks);
@@ -4584,7 +4550,7 @@ function getCandidateIndex(types) {
 	return index;
 }
 const Union$1 = class extends BaseNode {
-	[TypeId$4] = TypeId$4;
+	[TypeId$2] = TypeId$2;
 	annotations;
 	checks;
 	encoding;
@@ -4612,7 +4578,7 @@ const Union$1 = class extends BaseNode {
 		return (input, options) => {
 			if (input === missing) return missingExit;
 			const candidates = (index ??= getCandidateIndex(ast.types))(input, isConstructor);
-			if (candidates.length === 0) return fail$1(new AnyOf(ast, [], input, options));
+			if (candidates.length === 0) return fail(new AnyOf(ast, [], input, options));
 			if (candidates.length === 1) {
 				const result = parser(candidates[0])(input, options);
 				if (result._tag === "Success") return result;
@@ -4663,7 +4629,7 @@ const Union$1 = class extends BaseNode {
 function failSingleUnionCandidate(ast, cause, input, options) {
 	const issue = getSchemaIssue(cause);
 	if (!issue) return failCause(cause);
-	return fail$2(new AnyOf(ast, [issue], input, options));
+	return fail$1(new AnyOf(ast, [issue], input, options));
 }
 function catchSingleUnionCandidate(ast, result, input, options) {
 	return catchCause(result, (cause) => failSingleUnionCandidate(ast, cause, input, options));
@@ -4684,7 +4650,7 @@ function parseUnionCandidates(ast, parser, candidates, input, options) {
 }
 function finishUnion(state) {
 	if (state.out) return isSameExit(state.out) ? succeed$1(state.input) : state.out;
-	return fail$1(new AnyOf(state.ast, state.issues ?? [], state.input, state.options));
+	return fail(new AnyOf(state.ast, state.issues ?? [], state.input, state.options));
 }
 const parseUnion = /*#__PURE__*/ iterateEager()({
 	onItem(s, i) {
@@ -4699,7 +4665,7 @@ const parseUnion = /*#__PURE__*/ iterateEager()({
 		} else {
 			if (s.out && s.successes) {
 				s.successes.push(s.ast.types[i]);
-				return fail$2(new OneOf(s.ast, s.successes, s.input, s.options));
+				return fail$1(new OneOf(s.ast, s.successes, s.input, s.options));
 			}
 			s.out = exit;
 			if (s.successes) s.successes.push(s.ast.types[i]);
@@ -4777,7 +4743,7 @@ function isFinite(annotations) {
 		...annotations
 	});
 }
-const numberToJson = /*#__PURE__*/ new Link(/*#__PURE__*/ new Union$1([/* @__PURE__ */ appendChecks(number, [/*#__PURE__*/ isFinite()]), nonFiniteLiterals]), /*#__PURE__*/ new Transformation(/*#__PURE__*/ Number$3(), /*#__PURE__*/ transform$1((n) => globalThis.Number.isFinite(n) ? n : globalThis.String(n))));
+const numberToJson = /*#__PURE__*/ new Link(/*#__PURE__*/ new Union$1([/*#__PURE__*/ appendChecks(number, [/*#__PURE__*/ isFinite()]), nonFiniteLiterals]), /*#__PURE__*/ new Transformation(/*#__PURE__*/ Number$3(), /*#__PURE__*/ transform$1((n) => globalThis.Number.isFinite(n) ? n : globalThis.String(n))));
 function isPattern(regExp, annotations) {
 	const copy = new globalThis.RegExp(regExp);
 	const payload = {
@@ -5047,7 +5013,7 @@ function fromRefinement(ast, refinement) {
 	const parser = (input, options) => {
 		if (input === missing) return missingExit;
 		if (refinement(input)) return sameExit;
-		return fail$1(new InvalidType(ast, input, options));
+		return fail(new InvalidType(ast, input, options));
 	};
 	refinements.set(parser, refinement);
 	return parser;
@@ -5173,16 +5139,16 @@ function compile(ast, compile, compileField, base, specialize) {
 		const issue = singleCheck.run(value, ast, options);
 		if (!issue) return;
 		const filter = new Filter$1(singleCheck, issue, value, options);
-		return fail$1(new Composite(ast, [filter], value, options));
+		return fail(new Composite(ast, [filter], value, options));
 	} : (input, value, options) => {
 		if (value === missing) return;
 		if (encodingChecks && input !== missing) {
 			const issues = collectIssues(encodingChecks, input, void 0, ast, options);
-			if (issues) return fail$1(new Composite(ast, issues, input, options));
+			if (issues) return fail(new Composite(ast, issues, input, options));
 		}
 		if (checks) {
 			const issues = collectIssues(checks, value, void 0, ast, options);
-			if (issues) return fail$1(new Composite(ast, issues, value, options));
+			if (issues) return fail(new Composite(ast, issues, value, options));
 		}
 	};
 	const parseChecks = checks || encodingChecks ? (input, options) => {
@@ -5268,13 +5234,13 @@ function withParseOptions(parse, options) {
 	} : options);
 }
 const getValue = (value) => {
-	if (value === missing) return fail$1(new InvalidValue());
+	if (value === missing) return fail(new InvalidValue());
 	return succeed$1(value);
 };
 function run$1(ast, mode, parser) {
 	return (input, options) => {
 		parser ??= resolve$1(ast).parser;
-		return parserResult(mode !== void 0 && options === void 0 && true ? parser(input, defaultParseOptions, mode) : parser(input, options ?? defaultParseOptions), input);
+		return parserResult(mode !== void 0 && options === void 0 ? parser(input, defaultParseOptions, mode) : parser(input, options ?? defaultParseOptions), input);
 	};
 }
 function parserResult(result, input) {
@@ -5326,10 +5292,10 @@ function makeClassSync(ast, input, options, construct) {
 	}
 }
 // ../node_modules/.pnpm/effect@4.2.2/node_modules/effect/dist/internal/schema/make.js
-const TypeId$3 = "~effect/Schema/Schema";
+const TypeId$1 = "~effect/Schema/Schema";
 const RebuildInput = /*#__PURE__*/ Symbol();
 const SchemaProto = {
-	[TypeId$3]: TypeId$3,
+	[TypeId$1]: TypeId$1,
 	get make() {
 		const value = make(this);
 		Object.defineProperty(this, "make", {
@@ -5413,15 +5379,6 @@ const makeArray = /*#__PURE__*/ makeBuilder((self, value) => {
 	self.value = value;
 	return value;
 });
-function mapElements(f, options) {
-	const elements = f(this.elements);
-	return makeTuple(tuple(elements, options?.unsafePreserveChecks ? this.ast.checks : void 0), elements);
-}
-const makeTuple = /*#__PURE__*/ makeBuilder((self, elements) => {
-	self.elements = elements;
-	self.mapElements = mapElements;
-	return elements;
-});
 function mapMembers(f, options) {
 	const members = f(this.members);
 	return makeUnion(union(members, this.ast.options, options?.unsafePreserveChecks ? this.ast.checks : void 0), members);
@@ -5442,16 +5399,8 @@ const makeSchema = /*#__PURE__*/ makeBuilder((self, fields) => {
 });
 // ../node_modules/.pnpm/effect@4.2.2/node_modules/effect/dist/Struct.js
 const lambda = (f) => f;
-({ ...BaseProto });
-({ ...BaseProto });
-({ ...BaseProto });
-({ ...BaseProto });
-({ ...BaseProto });
-({ ...BaseProto });
-({ ...BaseProto });
-({ ...BaseProto });
 // ../node_modules/.pnpm/effect@4.2.2/node_modules/effect/dist/Schema.js
-const TypeId = TypeId$3;
+const TypeId = TypeId$1;
 function isSchema(u) {
 	return hasProperty(u, TypeId) && u[TypeId] === TypeId;
 }
@@ -5518,7 +5467,6 @@ function link() {
 		return new Link(encodeTo.ast, makeTransformation(transformation));
 	};
 }
-globalThis.String;
 function Option(value) {
 	return makeSchema(makeOptionAST(value.ast), { value });
 }
@@ -5533,7 +5481,7 @@ function makeOptionAST(child, encoding) {
 					onFailure: (issue) => makeCompositeAtKey(ast, "value", issue, input, options)
 				});
 			}
-			return fail$1(new InvalidType(ast, input, options));
+			return fail(new InvalidType(ast, input, options));
 		};
 	}, {
 		representation: {
@@ -5647,7 +5595,7 @@ function makeClassAST(self, from, identifier, ClassTypeId, annotations) {
 	const isClassValue = (input) => input instanceof self || hasProperty(input, ClassTypeId);
 	const transformation = getClassTransformation(self);
 	return new Declaration([from.ast], () => (input, ast, options) => {
-		return isClassValue(input) ? succeed$1(input) : fail$1(new InvalidType(ast, input, options));
+		return isClassValue(input) ? succeed$1(input) : fail(new InvalidType(ast, input, options));
 	}, {
 		identifier,
 		[CONSTRUCTOR_ANNOTATION_KEY]: ([from]) => ({
@@ -5668,13 +5616,13 @@ const Class = (identifier) => (schema, annotations) => {
 	const struct = isStruct(schema) ? schema : Struct(schema);
 	return makeClass(Class$1, identifier, struct, annotations, (identifier) => ({ toString: {
 		value() {
-			return `${identifier}(${format$1({ ...this })})`;
+			return `${identifier}(${format({ ...this })})`;
 		},
 		writable: true,
 		configurable: true
 	} }));
 };
-// ../node_modules/.pnpm/@effected+shell@0.7.0_effect@4.2.2/node_modules/@effected/shell/internal/raw.js
+// ../node_modules/.pnpm/@effected+shell@0.8.0_effect@4.2.2/node_modules/@effected/shell/internal/raw.js
 const SHELL_OPERATORS = [
 	"&&",
 	"||",
@@ -5799,7 +5747,7 @@ const removeDoubleQuoteEscapes = (text) => {
 	}
 	return out + text.slice(run);
 };
-// ../node_modules/.pnpm/@effected+shell@0.7.0_effect@4.2.2/node_modules/@effected/shell/ShellWordPart.js
+// ../node_modules/.pnpm/@effected+shell@0.8.0_effect@4.2.2/node_modules/@effected/shell/ShellWordPart.js
 var ShellBarePart = class extends Class("ShellBarePart")({
 	kind: tag("bare"),
 	start: Number$1,
@@ -5934,7 +5882,7 @@ const ShellWordPart = Union([
 	ShellTildePart,
 	ShellOpaquePart
 ]);
-// ../node_modules/.pnpm/@effected+shell@0.7.0_effect@4.2.2/node_modules/@effected/shell/ShellWord.js
+// ../node_modules/.pnpm/@effected+shell@0.8.0_effect@4.2.2/node_modules/@effected/shell/ShellWord.js
 const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const REWRITTEN_UNQUOTED = /[ \t\n*?[]|[+@!]\(/;
 const plainValue = (part, vars) => {
@@ -6026,7 +5974,7 @@ var ShellWord = class extends Class("ShellWord")({
 		return substituted && !quoted && !assignment && value === "" ? none$1() : some(value);
 	}
 };
-// ../node_modules/.pnpm/@effected+shell@0.7.0_effect@4.2.2/node_modules/@effected/shell/ShellAssignment.js
+// ../node_modules/.pnpm/@effected+shell@0.8.0_effect@4.2.2/node_modules/@effected/shell/ShellAssignment.js
 var ShellAssignment = class extends Class("ShellAssignment")({
 	name: String$1,
 	append: Boolean$1,
@@ -6043,7 +5991,7 @@ var ShellAssignment = class extends Class("ShellAssignment")({
 		return ShellWord.literalWith(assignment.value, vars, { context: "assignment" });
 	}
 };
-// ../node_modules/.pnpm/@effected+shell@0.7.0_effect@4.2.2/node_modules/@effected/shell/ShellAssignmentBuiltin.js
+// ../node_modules/.pnpm/@effected+shell@0.8.0_effect@4.2.2/node_modules/@effected/shell/ShellAssignmentBuiltin.js
 const BUILTINS$1 = /* @__PURE__ */ new Map([
 	["declare", true],
 	["typeset", true],
@@ -6103,7 +6051,7 @@ const readAssignmentBuiltin = (name, word, args, wrapped) => {
 		associativeFrom
 	}));
 };
-// ../node_modules/.pnpm/@effected+shell@0.7.0_effect@4.2.2/node_modules/@effected/shell/internal/envSplit.js
+// ../node_modules/.pnpm/@effected+shell@0.8.0_effect@4.2.2/node_modules/@effected/shell/internal/envSplit.js
 const BLANKS$1 = /* @__PURE__ */ new Set([
 	" ",
 	"	",
@@ -6195,7 +6143,7 @@ const splitEnvString = (text) => {
 	close(text.length);
 	return args;
 };
-// ../node_modules/.pnpm/@effected+shell@0.7.0_effect@4.2.2/node_modules/@effected/shell/ShellHeredoc.js
+// ../node_modules/.pnpm/@effected+shell@0.8.0_effect@4.2.2/node_modules/@effected/shell/ShellHeredoc.js
 const stripLeadingTabs$1 = (text) => text.split("\n").map((line) => line.replace(/^\t+/, "")).join("\n");
 var ShellHeredoc = class extends Class("ShellHeredoc")({
 	kind: tag("heredoc"),
@@ -6217,7 +6165,7 @@ var ShellHeredoc = class extends Class("ShellHeredoc")({
 		return this.stripTabs ? stripLeadingTabs$1(joined) : joined;
 	}
 };
-// ../node_modules/.pnpm/@effected+shell@0.7.0_effect@4.2.2/node_modules/@effected/shell/ShellRedirection.js
+// ../node_modules/.pnpm/@effected+shell@0.8.0_effect@4.2.2/node_modules/@effected/shell/ShellRedirection.js
 const ShellRedirectionOperator = Literals(SHELL_REDIRECTION_OPERATORS);
 Literals(SHELL_REDIRECTION_MODES);
 const DESCRIPTOR = /^(?:[0-9]+-?|-)$/;
@@ -6244,7 +6192,7 @@ var ShellRedirection = class extends Class("ShellRedirection")({
 			case "<&": return "duplicate";
 		}
 		if (isSome(this.fd) && this.fd.value !== 1) return "duplicate";
-		const target = this.target.kind === "word" ? getOrUndefined(this.target.literal) : void 0;
+		const target = this.target.kind === "word" ? getOrUndefined$1(this.target.literal) : void 0;
 		return target !== void 0 && DESCRIPTOR.test(target) ? "duplicate" : "output";
 	}
 	get writes() {
@@ -6252,7 +6200,7 @@ var ShellRedirection = class extends Class("ShellRedirection")({
 		return mode === "output" || mode === "append" || mode === "readWrite";
 	}
 };
-// ../node_modules/.pnpm/@effected+shell@0.7.0_effect@4.2.2/node_modules/@effected/shell/ShellSegment.js
+// ../node_modules/.pnpm/@effected+shell@0.8.0_effect@4.2.2/node_modules/@effected/shell/ShellSegment.js
 const ShellOperator = Literals(SHELL_OPERATORS);
 const ShellSegmentRole = Literals(SHELL_SEGMENT_ROLES);
 var ShellSegment = class extends Class("ShellSegment")({
@@ -6275,7 +6223,7 @@ var ShellSegment = class extends Class("ShellSegment")({
 		return heredocs;
 	}
 };
-// ../node_modules/.pnpm/@effected+shell@0.7.0_effect@4.2.2/node_modules/@effected/shell/ShellCommand.js
+// ../node_modules/.pnpm/@effected+shell@0.8.0_effect@4.2.2/node_modules/@effected/shell/ShellCommand.js
 const none = /* @__PURE__ */ new Set();
 const WRAPPERS = /* @__PURE__ */ new Map([
 	["sudo", {
@@ -6562,7 +6510,7 @@ const shellScript = (shell, args, vars) => {
 	let input = false;
 	let index = 0;
 	while (index < args.length) {
-		const value = getOrUndefined(ShellWord.literalWith(args[index], vars));
+		const value = getOrUndefined$1(ShellWord.literalWith(args[index], vars));
 		if (value === void 0) return UNREAD;
 		if (value === "--" || value === "-") {
 			index += 1;
@@ -6590,21 +6538,21 @@ const shellScript = (shell, args, vars) => {
 		}
 		for (let k = 1; k <= taken; k += 1) {
 			const argument = args[index + k];
-			const name = argument && getOrUndefined(ShellWord.literalWith(argument, vars));
+			const name = argument && getOrUndefined$1(ShellWord.literalWith(argument, vars));
 			if (name === void 0 || !nextWord && /^[-+]/.test(name)) return UNREAD;
 		}
 		index += 1 + taken;
 	}
 	const word = args[index];
 	if (!command) {
-		const first = args[0] && getOrUndefined(ShellWord.literalWith(args[0], vars));
+		const first = args[0] && getOrUndefined$1(ShellWord.literalWith(args[0], vars));
 		if (first !== void 0 && PRINTS_ONLY.has(first)) return NO_STRING;
 		if (word === void 0 || input) return {
 			kind: "input",
 			interactive,
 			elsewhere: false
 		};
-		const name = getOrUndefined(ShellWord.literalWith(word, vars));
+		const name = getOrUndefined$1(ShellWord.literalWith(word, vars));
 		const file = descriptorFile(word, name);
 		if (file !== void 0) return {
 			kind: "input",
@@ -6614,7 +6562,7 @@ const shellScript = (shell, args, vars) => {
 		if (shell !== "ksh" && shell !== "sh") return NO_STRING;
 		return name !== void 0 && PLAIN_NAME.test(name) ? NO_STRING : UNREAD;
 	}
-	const script = word === void 0 ? void 0 : getOrUndefined(ShellWord.literalWith(word, vars));
+	const script = word === void 0 ? void 0 : getOrUndefined$1(ShellWord.literalWith(word, vars));
 	return script === void 0 ? UNREAD : {
 		kind: "read",
 		script,
@@ -6625,7 +6573,7 @@ const shellScript = (shell, args, vars) => {
 const evalScript = (args, vars) => {
 	const words = [];
 	for (let index = 0; index < args.length; index += 1) {
-		const value = getOrUndefined(ShellWord.literalWith(args[index], vars));
+		const value = getOrUndefined$1(ShellWord.literalWith(args[index], vars));
 		if (value === void 0) return UNREAD;
 		if (index === 0 && value === "--") continue;
 		if (index === 0 && value.length > 1 && value[0] === "-") return UNREAD;
@@ -6664,7 +6612,7 @@ const readInput = (command) => {
 		if (target.quoted) return target.text;
 		return target.expansions.length > 0 ? void 0 : target.joined.replace(HEREDOC_ESCAPE, "$1");
 	}
-	const value = getOrUndefined(target.literal);
+	const value = getOrUndefined$1(target.literal);
 	if (last.operator === "<<<") return value;
 	return last.operator === "<" && value === "/dev/null" ? "" : void 0;
 };
@@ -6735,7 +6683,7 @@ const endOfArgs = (word) => {
 };
 const splitStep = (words, index, attached) => {
 	const word = words[attached === void 0 ? index + 1 : index];
-	const text = attached ?? (word === void 0 ? void 0 : getOrUndefined(word.literal));
+	const text = attached ?? (word === void 0 ? void 0 : getOrUndefined$1(word.literal));
 	if (word === void 0 || text === void 0) return {
 		kind: "unknown",
 		index
@@ -6892,7 +6840,7 @@ var ShellCommand = class ShellCommand extends Class("ShellCommand")({
 		return string.kind === "read" ? some(string.script) : none$1();
 	}
 	static splitString(text) {
-		return map$3(fromUndefinedOr(splitEnvString(text)), (words) => words.map(({ raw, value }) => ({
+		return map$2(fromUndefinedOr(splitEnvString(text)), (words) => words.map(({ raw, value }) => ({
 			raw,
 			value: fromUndefinedOr(value)
 		})));
@@ -6988,13 +6936,13 @@ const resolve = (segment, segmentWords) => {
 		index = basename(literal.value) === "time" ? skipPrefix(words, step.index, evaluated, prefixes) : step.index;
 	}
 };
-// ../node_modules/.pnpm/@effected+shell@0.7.0_effect@4.2.2/node_modules/@effected/shell/ShellComment.js
+// ../node_modules/.pnpm/@effected+shell@0.8.0_effect@4.2.2/node_modules/@effected/shell/ShellComment.js
 var ShellComment = class extends Class("ShellComment")({
 	text: String$1,
 	start: Number$1,
 	end: Number$1
 }) {};
-// ../node_modules/.pnpm/@effected+shell@0.7.0_effect@4.2.2/node_modules/@effected/shell/ShellDiagnostic.js
+// ../node_modules/.pnpm/@effected+shell@0.8.0_effect@4.2.2/node_modules/@effected/shell/ShellDiagnostic.js
 const ShellDiagnosticCode = Literals(SHELL_DIAGNOSTIC_CODES);
 const MESSAGES = {
 	UnterminatedSingleQuote: "single-quoted string is not closed",
@@ -7027,7 +6975,7 @@ var ShellDiagnostic = class extends Class("ShellDiagnostic")({
 		return MESSAGES[this.code];
 	}
 };
-// ../node_modules/.pnpm/@effected+shell@0.7.0_effect@4.2.2/node_modules/@effected/shell/ShellFunction.js
+// ../node_modules/.pnpm/@effected+shell@0.8.0_effect@4.2.2/node_modules/@effected/shell/ShellFunction.js
 var ShellFunction = class extends Class("ShellFunction")({
 	name: String$1,
 	start: Number$1,
@@ -7035,14 +6983,14 @@ var ShellFunction = class extends Class("ShellFunction")({
 	parent: Option(Number$1),
 	closed: Boolean$1
 }) {};
-// ../node_modules/.pnpm/@effected+shell@0.7.0_effect@4.2.2/node_modules/@effected/shell/ShellGroup.js
+// ../node_modules/.pnpm/@effected+shell@0.8.0_effect@4.2.2/node_modules/@effected/shell/ShellGroup.js
 var ShellGroup = class extends Class("ShellGroup")({
 	start: Number$1,
 	end: Number$1,
 	parent: Option(Number$1),
 	closed: Boolean$1
 }) {};
-// ../node_modules/.pnpm/@effected+shell@0.7.0_effect@4.2.2/node_modules/@effected/shell/internal/ansiC.js
+// ../node_modules/.pnpm/@effected+shell@0.8.0_effect@4.2.2/node_modules/@effected/shell/internal/ansiC.js
 const SIMPLE_ESCAPES = {
 	a: "\x07",
 	b: "\b",
@@ -7156,7 +7104,7 @@ const decodeAnsiC = (source, from, to) => {
 		invalid
 	};
 };
-// ../node_modules/.pnpm/@effected+shell@0.7.0_effect@4.2.2/node_modules/@effected/shell/internal/heredoc.js
+// ../node_modules/.pnpm/@effected+shell@0.8.0_effect@4.2.2/node_modules/@effected/shell/internal/heredoc.js
 const endsWord = (source, i) => {
 	switch (source[i]) {
 		case " ":
@@ -7327,7 +7275,7 @@ const consumeHeredocBodies = (source, p, limit, pending) => {
 		bodies
 	};
 };
-// ../node_modules/.pnpm/@effected+shell@0.7.0_effect@4.2.2/node_modules/@effected/shell/internal/nested.js
+// ../node_modules/.pnpm/@effected+shell@0.8.0_effect@4.2.2/node_modules/@effected/shell/internal/nested.js
 const GROUP = 1;
 const DQUOTE = 3;
 const SQUOTE = 4;
@@ -7941,7 +7889,7 @@ const scanNested = (source, start, limit, root, inDoubleQuotes = false) => {
 		};
 	}
 };
-// ../node_modules/.pnpm/@effected+shell@0.7.0_effect@4.2.2/node_modules/@effected/shell/internal/lexer.js
+// ../node_modules/.pnpm/@effected+shell@0.8.0_effect@4.2.2/node_modules/@effected/shell/internal/lexer.js
 const NORMAL = 0;
 const ASSIGNMENT_VALUE = 1;
 const TILDE_NONE = -1;
@@ -9534,7 +9482,7 @@ var Lexer = class {
 		return next;
 	}
 };
-// ../node_modules/.pnpm/@effected+shell@0.7.0_effect@4.2.2/node_modules/@effected/shell/materialize.js
+// ../node_modules/.pnpm/@effected+shell@0.8.0_effect@4.2.2/node_modules/@effected/shell/materialize.js
 const commandSubstitution = (source, raw) => ShellCommandSubstitutionPart.make({
 	start: raw.start,
 	end: raw.end,
@@ -9693,7 +9641,7 @@ const materialize = (input) => {
 		diagnostics: raw.diagnostics.map((inner) => ShellDiagnostic.make(inner))
 	};
 };
-// ../node_modules/.pnpm/@effected+shell@0.7.0_effect@4.2.2/node_modules/@effected/shell/aliases.js
+// ../node_modules/.pnpm/@effected+shell@0.8.0_effect@4.2.2/node_modules/@effected/shell/aliases.js
 const MAX_NESTING$2 = 32;
 const GROWTH = 16;
 const SYNTAX = /* @__PURE__ */ new Set([
@@ -9992,7 +9940,7 @@ const expandAliases = (source, script, table, limit) => {
 		}
 	};
 };
-// ../node_modules/.pnpm/@effected+shell@0.7.0_effect@4.2.2/node_modules/@effected/shell/ShellScript.js
+// ../node_modules/.pnpm/@effected+shell@0.8.0_effect@4.2.2/node_modules/@effected/shell/ShellScript.js
 var ShellScript = class ShellScript extends Class("ShellScript")({
 	source: String$1,
 	segments: ArraySchema(ShellSegment),
@@ -10283,7 +10231,31 @@ var ShellCommandWalk = class extends Class("ShellCommandWalk")({
 		return this.scripts.flatMap((entry) => entry.script.commands());
 	}
 };
-// ../node_modules/.pnpm/@effected+shell@0.7.0_effect@4.2.2/node_modules/@effected/shell/ShellSyntax.js
+// ../node_modules/.pnpm/@effected+telemetry@0.1.0_effect@4.2.2/node_modules/@effected/telemetry/internal/telemetry.js
+const Attr = { span: "effected.telemetry.span" };
+// ../node_modules/.pnpm/@effected+telemetry@0.1.0_effect@4.2.2/node_modules/@effected/telemetry/SpanSeal.js
+const sealed = /* @__PURE__ */ new WeakSet();
+const reported = /* @__PURE__ */ new WeakSet();
+const seal = (span) => {
+	if (span.status._tag === "Ended" || sealed.has(span)) return true;
+	const end = span.end;
+	const replacement = (endTime, exit) => end.call(span, endTime, isSuccess(exit) ? void_ : exit);
+	if (!Reflect.set(span, "end", replacement) || span.end !== replacement) return false;
+	sealed.add(span);
+	return true;
+};
+const firstRefusal = (span) => {
+	const kind = Object.getPrototypeOf(span) ?? span;
+	if (reported.has(kind)) return false;
+	reported.add(kind);
+	return true;
+};
+const sealSpan = (self, ..._args) => withFiber((fiber) => {
+	const span = getOrUndefined(fiber.context, ParentSpan);
+	if (span?._tag !== "Span" || seal(span) || !firstRefusal(span)) return self;
+	return andThen(logWarning("A span could not be sealed: this tracer's spans refuse a replaced end, so success values reach it").pipe(annotateLogs(Attr.span, span.name)), self);
+});
+// ../node_modules/.pnpm/@effected+shell@0.8.0_effect@4.2.2/node_modules/@effected/shell/ShellSyntax.js
 var ShellSyntax = class ShellSyntax {
 	constructor() {}
 	static parse(input) {
@@ -10292,7 +10264,7 @@ var ShellSyntax = class ShellSyntax {
 			...materialize(input)
 		});
 	}
-	static parseEffect = fn("effected.shell.ShellSyntax.parseEffect")((input) => sync(() => ShellSyntax.parse(input)));
+	static parseEffect = fn("effected.shell.ShellSyntax.parseEffect")((input) => sync(() => ShellSyntax.parse(input)), sealSpan);
 };
 const MAX_NESTING$1 = 8;
 const MAX_DIRS = 32;
@@ -10461,7 +10433,7 @@ const WRITING_OPERATORS = /* @__PURE__ */ new Map([
 	["&>>", "edit"],
 	["<>", "edit"]
 ]);
-const literalOf$1 = (word) => getOrUndefined(word.literal);
+const literalOf$1 = (word) => getOrUndefined$1(word.literal);
 const plainVariable = (part, vars) => {
 	const name = part.expression;
 	if (!Object.hasOwn(vars, name)) return void 0;
@@ -10748,8 +10720,8 @@ const collect = (source, cwd, depth, collector) => {
 		if (nested.script.diagnostics.length > 0) return false;
 		let start = cwd;
 		if (index > 0) {
-			const parent = getOrUndefined(nested.parent);
-			const sub = getOrUndefined(nested.substitution);
+			const parent = getOrUndefined$1(nested.parent);
+			const sub = getOrUndefined$1(nested.substitution);
 			const parentScript = parent === void 0 ? void 0 : walk.scripts[parent];
 			const parentCwd = parent === void 0 ? void 0 : cwdAt[parent];
 			if (parentScript === void 0 || parentCwd === void 0 || sub === void 0) return false;
@@ -10813,9 +10785,9 @@ const collect = (source, cwd, depth, collector) => {
 				emit(collector, kind, target, current);
 			}
 			const command = ShellCommand.fromSegment(segment);
-			const name = getOrUndefined(command.name);
+			const name = getOrUndefined$1(command.name);
 			const args = command.args.map((word) => wordOf(word, collector));
-			const operator = getOrUndefined(segment.operator);
+			const operator = getOrUndefined$1(segment.operator);
 			if (name !== void 0) {
 				const base = baseName$1(name);
 				if ((base === "cd" || base === "pushd") && args.some(isMarked)) {
@@ -10843,7 +10815,7 @@ const collect = (source, cwd, depth, collector) => {
 					frames[frames.length - 1] = void 0;
 					dirty[dirty.length - 1] = true;
 				} else if (SHELLS$1.has(base) || base === "eval") {
-					const text = getOrUndefined(ShellCommand.commandString(command, collector.varMap));
+					const text = getOrUndefined$1(ShellCommand.commandString(command, collector.varMap));
 					if (text !== void 0 && depth < MAX_NESTING$1 && !collect(text, current, depth + 1, collector)) return false;
 				} else {
 					const reader = OPERAND_READERS[base];
@@ -11298,7 +11270,7 @@ const runsTrustFrom = (words) => {
 	const readOnlyAt = readOnlyFrom(words);
 	return (from) => answer[from * 4] === 1 && !readOnlyAt(from);
 };
-const literalOf = (word) => getOrUndefined(word.literal);
+const literalOf = (word) => getOrUndefined$1(word.literal);
 const unquote = (text) => {
 	if (!text.includes("'") && !text.includes("\"") && !text.includes("\\")) return text;
 	const out = [];
@@ -11427,7 +11399,7 @@ const trustAt = (named, words) => {
 };
 const segmentFinding = (segment, nested, source, inert) => {
 	const command = ShellCommand.fromSegment(segment);
-	const name = getOrUndefined(command.name);
+	const name = getOrUndefined$1(command.name);
 	const base = name === void 0 ? void 0 : baseName(name);
 	const reader = base !== void 0 && (READERS.has(base) || base === "git" && gitReads([name, ...command.args.map(literalOf)]));
 	const ghWords = name === "gh" ? command.args.map(literalOf) : [];
@@ -11453,14 +11425,14 @@ const segmentFinding = (segment, nested, source, inert) => {
 		for (const redirection of segment.redirections) if (redirection.mode === "hereString" && redirection.target.kind === "word" && assignsRoots(redirection.target.joined)) return rootsMatch();
 	}
 	for (const text of envSplitStrings(segment.words.map(literalOf))) {
-		const split = getOrUndefined(ShellCommand.splitString(text));
-		const found = nested(split === void 0 ? text : quoted(split.map((word) => getOrUndefined(word.value))));
+		const split = getOrUndefined$1(ShellCommand.splitString(text));
+		const found = nested(split === void 0 ? text : quoted(split.map((word) => getOrUndefined$1(word.value))));
 		if (found !== void 0) return found;
 	}
 	if (reader || printer) return void 0;
 	const words = [name, ...command.args.map(literalOf)];
 	if (base !== void 0 && SHELLS.has(base)) {
-		const text = getOrUndefined(ShellCommand.commandString(command));
+		const text = getOrUndefined$1(ShellCommand.commandString(command));
 		if (text !== void 0) {
 			const found = nested(text);
 			if (found !== void 0 || !NAMES_SHELL.test(text)) return found;

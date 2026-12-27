@@ -18,6 +18,7 @@
 * Updated Two narrow interrupt windows in the LSP session registry are documented, not closed
 * Updated Agent plugin hooks contract
 * Updated The guard that keeps agents from granting profile code reads a shell command, not what a script, an alias or an environment file holds
+* Updated okfit bundles settle follows submitted pull requests until they land, repairing by lease-guarded rebuild or handing the conflict to the agent
 
 ## 2026-12-26
 

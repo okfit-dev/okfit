@@ -27,7 +27,7 @@ const LOCK = "okfit-settle.lock";
 /**
  * Run `effect` while holding the checkout's lock, `okfit-settle.lock` inside `gitDir`: the kit's `AtomicFile.withLock`,
  * confined to the git directory (a lock path that is a symbolic link, or under one, is refused). A lock held by a
- * process that is not running, older than 15 minutes (a live holder past that loses it: there is no heartbeat), or
+ * process that is not running, not refreshed for 15 minutes (a live holder refreshes it every 5), or
  * dated more than 60 seconds ahead of now is taken over; any other fails `CheckoutBusy`. The lock is removed on
  * success, failure and interruption, and only while it is still this run's.
  *
@@ -44,6 +44,8 @@ export const withCheckoutLock = <A, E, R>(
 		return yield* AtomicFile.withLock(file, effect, {
 			confineTo: gitDir,
 			owner: { pid: proc.pid, isAlive: proc.isRunning },
+			// A third of the 15 minutes after which the kit lets another caller take a lock over.
+			refreshEvery: "5 minutes",
 		}).pipe(
 			Effect.mapError((error) => {
 				if (error instanceof AtomicFileLockBusyError) return new CheckoutBusy({ path: file });

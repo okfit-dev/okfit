@@ -1,6 +1,6 @@
 Licences of the third-party packages bundled into remind.mjs. okfit's own code is under okfit's licence.
 
-@effected/git@0.50.1 (MIT)
+@effected/git@0.51.0 (MIT)
 
 MIT License
 
