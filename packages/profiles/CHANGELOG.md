@@ -1,5 +1,23 @@
 # @okfit/profiles
 
+## 0.20.0
+
+### Features
+
+- `Derivation.digestBytes`, the digest of a file's bytes, and `Trust.exempt` and `Trust.standing`, which say whether a concept's verification is judged at all. [#828][#828]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @okfit/core | dependency | updated | 0.23.0 | 0.24.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#828]: https://github.com/okfit-dev/okfit/pull/828
+
 ## 0.19.1
 
 ### Dependencies

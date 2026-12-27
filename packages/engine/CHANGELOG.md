@@ -1,5 +1,58 @@
 # @okfit/engine
 
+## 0.35.0
+
+### Breaking Changes
+
+- `loadPreviews` answers a `RowPreview` for each row, with the concept's own change under `own` and the cited files under `cited`.
+- `changeSince` and `loadPreviews` need the `Digest` service.
+- A checkout okfit submits from that has work left over is reported as `checkout-unsettled` (`warn`): a move that did not finish, a pull request that needs a person, or a record okfit cannot read. The message names the command to run next. [#828][#828]
+
+### Features
+
+- A verification records a digest of each code file the concept cites, under `x-okfit-integrity.verified.resources`. Line endings make no difference. A file in a private checkout is left out unless the bundle is private too.
+- The check `cited-code` reports `resource-changed` when one of those files changed. It never counts as drift. A verification from before this release gets no finding until the concept is verified again.
+- `citedSignals` gives each concept a `cited` state: `unchanged`, `changed`, `not-checked`, `not-recorded` or `none`.
+- `citedReview` gives the patch of each cited file that changed since the verification, for a person to read before they verify again. `runVerify` and `runVerifyIds` take the digests that were shown (`shownCited`) and write nothing when a file changed after that.
+- `changeSince` takes the `digest` of the verified version and finds its commit, also after a squash merge.
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/app | dependency | updated | 0.53.0 | 0.53.1 |
+| @effected/commands | dependency | updated | 0.31.0 | 0.31.1 |
+| @effected/config-file | dependency | updated | 0.47.0 | 0.47.1 |
+| @effected/facts | dependency | updated | 0.2.2 | 0.2.3 |
+| @effected/files | dependency | updated | 0.18.0 | 0.18.1 |
+| @effected/git | dependency | updated | 0.51.0 | 0.51.1 |
+| @effected/github | dependency | updated | 0.47.0 | 0.47.1 |
+| @effected/glob | dependency | updated | 0.28.0 | 0.28.1 |
+| @effected/jsonc | dependency | updated | 0.28.0 | 0.28.1 |
+| @effected/kit | dependency | updated | 0.26.0 | 0.26.1 |
+| @effected/markdown | dependency | updated | 0.46.0 | 0.46.1 |
+| @effected/markdown-lint | dependency | updated | 0.6.0 | 0.6.1 |
+| @effected/package-json | dependency | updated | 0.38.0 | 0.38.1 |
+| @effected/schemastore | dependency | updated | 0.39.0 | 0.39.1 |
+| @effected/source | dependency | updated | 0.6.0 | 0.6.1 |
+| @effected/store | dependency | updated | 0.28.0 | 0.28.1 |
+| @effected/toml | dependency | updated | 0.26.0 | 0.26.1 |
+| @effected/walker | dependency | updated | 0.41.0 | 0.41.1 |
+| @effected/xdg | dependency | updated | 0.40.0 | 0.40.1 |
+| @effected/yaml | dependency | updated | 0.36.0 | 0.36.1 |
+| @okfit/core | dependency | updated | 0.23.0 | 0.24.0 |
+| @okfit/profiles | dependency | updated | 0.19.1 | 0.20.0 |
+
+[#830][#830]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#828]: https://github.com/okfit-dev/okfit/pull/828
+
+[#830]: https://github.com/okfit-dev/okfit/pull/830
+
 ## 0.34.0
 
 ### Features

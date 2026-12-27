@@ -1,5 +1,18 @@
 # @okfit/core
 
+## 0.24.0
+
+### Features
+
+- The lint code `resource-changed` (default `info`), set with `resource_changed` in `[lint]`: a file a concept cites changed since a human verified the concept.
+- The lint code `checkout-unsettled` (default `warn`), set with `checkout_unsettled`: a checkout okfit submits from has work left over. [#828][#828]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#828]: https://github.com/okfit-dev/okfit/pull/828
+
 ## 0.23.0
 
 ### Features

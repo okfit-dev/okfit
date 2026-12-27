@@ -1,5 +1,24 @@
 # @okfit/ai-plugins
 
+## 0.22.1
+
+### Features
+
+- The skills tell an agent what to do about `resource-changed`: read the file against the concept, correct the concept if it is wrong, and leave the verification to a human.
+- The config skill lists `resource_changed` and `checkout_unsettled`. [#828][#828]
+
+### Bug Fixes
+
+- The guard that keeps agents from granting profile code reads two more spellings: a grant that a substitution prints and the shell then runs, and one in a code or command string with a variable in it. `source <(…)`, `ssh`, `su`, `fish` and `trap` are covered too. [#830][#830]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#828]: https://github.com/okfit-dev/okfit/pull/828
+
+[#830]: https://github.com/okfit-dev/okfit/pull/830
+
 ## 0.22.0
 
 ### Features
