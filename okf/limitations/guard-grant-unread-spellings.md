@@ -20,14 +20,16 @@ x-okfit-integrity:
     body: b63ca13cdf09032d
   verified:
     by: human:spencer
-    at: 2026-12-28T17:46:56Z
+    at: 2026-12-28T18:28:00Z
     content: 1daba74bc40cc375
     resources:
-      '../../plugin/src/guard/trust.ts': 01bc9cb7cb6f5c76
+      '../../plugin/src/guard/trust.ts': 8930dfd82e54b8a4
       '../../plugin/src/guard/main.ts': 8b9cb8f8a67e5d47
 verified:
   - by: human:spencer
     at: 2026-12-28T17:46:56Z
+  - by: human:spencer
+    at: 2026-12-28T18:28:00Z
 ---
 
 # The guard that keeps agents from granting profile code reads a shell command, not what a script, an alias or an environment file holds
