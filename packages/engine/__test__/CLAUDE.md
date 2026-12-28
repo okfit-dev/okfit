@@ -46,6 +46,8 @@ __test__/
                         # release of the `levels` facts (after interrupted and refused runs too);
                         # checks/overrides.test.ts: `[overrides.<id>]` through the runner (`files`, `kinds`, both, id order, a finding about no file, a mounted bundle's own),
                         # what an edit of an override or of a file's kind reruns, and `override-unmatched`
+  plugins/             # plugins/load.test.ts: `loadPlugin` over definitions made in the test (what a check may be, a hostile `checks`); plugins/resolver.test.ts: `PluginResolver` over
+                        # files and installed packages in a temporary directory (where a module may be, a package's entry and version, the import, what is kept); plugins/loadCache.test.ts
   profiles/            # profiles/resolver.test.ts (also: a module that returns the wrong shape is `code-failed`, status/source/set mismatches,
                         # the unknown-profile warning's name cleaned), profiles/severities.test.ts (a manifest-`off` code neither runs nor reports until the config sets a level);
                         # config/profileProse.test.ts: which strings a profile wrote and the file did not override (utils/profiles.ts's `hostileProseBuiltin`);
@@ -87,7 +89,7 @@ __test__/
                         # document, and an unrelated or equal config edit reruns none; it moves `Facts.Scaffolds` only when a derived body changes;
                         # engine/parity.int.test.ts pins the engine's validate report to runSet's, with stored reports that raise every lint code (`SHAPES_TREE` has its own, `fixtures/json/engine-parity-shapes.json`, and so do the overrides, `engine-parity-overrides.json`, and a bundle that selects `plain`, `engine-parity-style.json`)
                         # engine/parityRepository.int.test.ts smoke-tests this repository's own bundle (no conformance error, at least one concept); it is in `OKF_TESTS`, so only the `okf` tier runs it
-                        # (fixtures/engine/codes.ts: the trees, and UNCOVERED_CODES for the two a fixture cannot raise; the coverage test
+                        # (fixtures/engine/codes.ts: the trees, and UNCOVERED_CODES for those a fixture cannot raise; the coverage test
                         # fails when a code is in no stored report; `OKFIT_WRITE_SNAPSHOT=1` rewrites them, only ever once per slice);
                         # engine/run.test.ts
                         # pins the folder run recipe (resolveFolderSet, runEntries) to runSet, in value and in failure,

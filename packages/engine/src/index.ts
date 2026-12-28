@@ -235,6 +235,16 @@ export { planNew, runNew } from "./new/run.js";
 export type { DocumentInput } from "./overlay/documents.js";
 export { provideDocuments, resolveDocumentPath } from "./overlay/documents.js";
 export { OkfitPlatform } from "./platform.js";
+export type { LoadedPlugin, PluginOrigin, PluginSource } from "./plugins/load.js";
+export { PluginRejected, loadPlugin } from "./plugins/load.js";
+export type {
+	PluginOutcome,
+	PluginRefusal,
+	PluginResolverShape,
+	PluginScope,
+	PluginSources,
+} from "./plugins/resolver.js";
+export { PluginResolver } from "./plugins/resolver.js";
 export type { ProfileRefusal, ProfileSourceNote, ProfileSources } from "./profiles/external.js";
 export {
 	MANIFEST_FILE,

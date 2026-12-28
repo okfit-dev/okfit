@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Deferred, Effect, Fiber } from "effect";
+import { makeLoadCache } from "../../src/plugins/loadCache.js";
 import type { ExternalOutcome } from "../../src/profiles/external.js";
-import { makeExternalCache } from "../../src/profiles/externalCache.js";
 
 const refused = (message: string): ExternalOutcome => ({
 	_tag: "Refused",
@@ -20,10 +20,10 @@ const counting = (message: string) => {
 	};
 };
 
-describe("the external profile cache", { timeout: 60_000 }, () => {
+describe("the cache of loads", { timeout: 60_000 }, () => {
 	it.effect("a hit never runs the load again and answers the one value", () =>
 		Effect.gen(function* () {
-			const cache = yield* makeExternalCache(8);
+			const cache = yield* makeLoadCache<ExternalOutcome>(8);
 			const load = counting("a");
 			const first = yield* cache.get("/p/okfit-profile.toml", "r1", "run", load.effect);
 			const second = yield* cache.get("/p/okfit-profile.toml", "r1", "run", load.effect);
@@ -32,9 +32,9 @@ describe("the external profile cache", { timeout: 60_000 }, () => {
 		}),
 	);
 
-	it.effect("the code state is part of the key: run, disallowed and untrusted are three outcomes", () =>
+	it.effect("the variant is part of the key: run, disallowed and untrusted are three outcomes", () =>
 		Effect.gen(function* () {
-			const cache = yield* makeExternalCache(8);
+			const cache = yield* makeLoadCache<ExternalOutcome>(8);
 			const ran = counting("ran");
 			const off = counting("disallowed");
 			const held = counting("held");
@@ -45,37 +45,37 @@ describe("the external profile cache", { timeout: 60_000 }, () => {
 			assert.notStrictEqual(b, c);
 			assert.notStrictEqual(a, c);
 			assert.deepStrictEqual([ran.runs(), held.runs(), off.runs()], [1, 1, 1]);
-			assert.deepStrictEqual(cache.held(), [{ manifest: "/p/m", revision: "r1", variants: 3 }]);
+			assert.deepStrictEqual(cache.held(), [{ file: "/p/m", revision: "r1", variants: 3 }]);
 		}),
 	);
 
-	it.effect("one manifest path keeps only its current revision: an older one is evicted", () =>
+	it.effect("one path keeps only its current revision: an older one is evicted", () =>
 		Effect.gen(function* () {
-			const cache = yield* makeExternalCache(8);
+			const cache = yield* makeLoadCache<ExternalOutcome>(8);
 			const one = counting("one");
 			const two = counting("two");
 			yield* cache.get("/p/m", "r1", "run", one.effect);
 			yield* cache.get("/p/m", "r1", "untrusted", one.effect);
-			assert.deepStrictEqual(cache.held(), [{ manifest: "/p/m", revision: "r1", variants: 2 }]);
+			assert.deepStrictEqual(cache.held(), [{ file: "/p/m", revision: "r1", variants: 2 }]);
 			yield* cache.get("/p/m", "r2", "run", two.effect);
-			assert.deepStrictEqual(cache.held(), [{ manifest: "/p/m", revision: "r2", variants: 1 }]);
+			assert.deepStrictEqual(cache.held(), [{ file: "/p/m", revision: "r2", variants: 1 }]);
 			// the first revision is gone: asking for it loads it again
 			yield* cache.get("/p/m", "r1", "run", one.effect);
 			assert.strictEqual(one.runs(), 3);
-			assert.deepStrictEqual(cache.held(), [{ manifest: "/p/m", revision: "r1", variants: 1 }]);
+			assert.deepStrictEqual(cache.held(), [{ file: "/p/m", revision: "r1", variants: 1 }]);
 		}),
 	);
 
-	it.effect("only `capacity` manifest paths are kept, the least recently asked leaving first", () =>
+	it.effect("only `capacity` paths are kept, the least recently asked leaving first", () =>
 		Effect.gen(function* () {
-			const cache = yield* makeExternalCache(2);
+			const cache = yield* makeLoadCache<ExternalOutcome>(2);
 			const load = counting("x");
 			yield* cache.get("/a", "r", "run", load.effect);
 			yield* cache.get("/b", "r", "run", load.effect);
 			yield* cache.get("/a", "r", "run", load.effect);
 			yield* cache.get("/c", "r", "run", load.effect);
 			assert.deepStrictEqual(
-				cache.held().map((entry) => entry.manifest),
+				cache.held().map((entry) => entry.file),
 				["/a", "/c"],
 			);
 		}),
@@ -83,7 +83,7 @@ describe("the external profile cache", { timeout: 60_000 }, () => {
 
 	it.effect("two requests for one profile at once run one load", () =>
 		Effect.gen(function* () {
-			const cache = yield* makeExternalCache(8);
+			const cache = yield* makeLoadCache<ExternalOutcome>(8);
 			const gate = yield* Deferred.make<void>();
 			let runs = 0;
 			const slow = Effect.gen(function* () {

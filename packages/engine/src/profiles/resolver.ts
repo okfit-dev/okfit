@@ -5,9 +5,16 @@ import { Cache, Context, Effect, Layer, Option, Path } from "effect";
 import type { Digest } from "effect/crypto";
 import { withForeignOwnerHint } from "../grants/held.js";
 import { judgeCover, pinKeyOf } from "../grants/judge.js";
-import type { ExternalOutcome, ProfileRefusal, ProfileScope, ProfileSources, ProfileSpec } from "./external.js";
+import { makeLoadCache } from "../plugins/loadCache.js";
+import type {
+	ExternalOutcome,
+	ProfileRefusal,
+	ProfileScope,
+	ProfileSources,
+	ProfileSpec,
+	TextsOutcome,
+} from "./external.js";
 import { foreignOwned, loadTexts, profileNameOf, readProfile, sourcesOf } from "./external.js";
-import { makeExternalCache } from "./externalCache.js";
 import type { LoadedProfile } from "./load.js";
 import { loadProfile } from "./load.js";
 import type { RuleModule, RuleModuleRequest } from "./ruleModule.js";
@@ -123,7 +130,7 @@ export class ProfileResolver extends Context.Service<ProfileResolver, ProfileRes
 							: Effect.orDie(loadProfile({ origin: "builtin", ...builtin }));
 					},
 				});
-				const external = yield* makeExternalCache(EXTERNAL_CAPACITY);
+				const external = yield* makeLoadCache<TextsOutcome>(EXTERNAL_CAPACITY);
 				// Least recently set first; a manifest's good load replaces its own entry, so a long-lived process holds one per
 				// (manifest, code state) however many times the files change.
 				const lastGood = new Map<string, LastGood>();

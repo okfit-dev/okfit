@@ -1,7 +1,8 @@
-import type { AnyCheck, LintProfile, OkfitConfig, ProfileApi, ProfileManifest, ProfileRegister } from "@okfit/core";
-import { Check, Diagnostic, DiagnosticFix, DiagnosticRange, Profile, ProfileFacts } from "@okfit/core";
-import { Effect, Option, Path, Result, Schema } from "effect";
-import { Digest } from "effect/crypto";
+import type { AnyCheck, LintProfile, OkfitConfig, ProfileManifest, ProfileRegister } from "@okfit/core";
+import { Profile } from "@okfit/core";
+import { Effect, Option, Result, Schema } from "effect";
+import { freezeDeep, freshApi, lineOf, snapshotChecks } from "../plugins/load.js";
+import { textOf } from "../plugins/moduleFile.js";
 import { plainLine } from "../render/plainLine.js";
 
 /**
@@ -128,26 +129,6 @@ const configOf = (manifest: ProfileManifest): OkfitConfig => ({
 	extensions: {},
 });
 
-/**
- * The values of the running okfit that a profile's `register` receives. Built from this engine's own copies of
- * `@okfit/core` and `effect`, so an Effect a check builds with them is one the runner can run.
- */
-const api: ProfileApi = {
-	contract: Profile.CONTRACT.current,
-	Check,
-	Facts: ProfileFacts,
-	Diagnostic,
-	DiagnosticRange,
-	DiagnosticFix,
-	Effect,
-	Path: Path.Path,
-	Digest: Digest.Digest,
-};
-
-/** One line of a problem list: where, then what. */
-const lineOf = (problem: { readonly path: ReadonlyArray<string | number>; readonly message: string }): string =>
-	problem.path.length === 0 ? problem.message : `${problem.path.join(".")}: ${problem.message}`;
-
 /** Whether two lists name the same set of values: order and repeats do not matter. */
 const sameSet = (a: ReadonlyArray<string>, b: ReadonlyArray<string>): boolean => {
 	const left = new Set(a);
@@ -211,37 +192,12 @@ const mismatches = (manifest: ProfileManifest, checks: ReadonlyArray<AnyCheck>):
 	return problems;
 };
 
-/** `value` and everything reachable through plain objects and arrays, frozen. A function and a class instance are left as they are. */
-const freezeDeep = <T>(value: T): T => {
-	if (typeof value !== "object" || value === null || Object.isFrozen(value)) return value;
-	const prototype = Object.getPrototypeOf(value);
-	if (!Array.isArray(value) && prototype !== Object.prototype && prototype !== null) return value;
-	Object.freeze(value);
-	for (const item of Object.values(value)) freezeDeep(item);
-	return value;
-};
-
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
-
 /**
  * A refusal of the profile `profile` for `reason`. The one place a {@link ProfileRejected} is built, so every problem line
  * of every branch is one plain line however it was found (a key the manifest chose, a message the module threw).
  */
 const refuse = (profile: string, reason: ProfileRejected["reason"], problems: ReadonlyArray<string>): ProfileRejected =>
 	new ProfileRejected({ profile: plainLine(profile), reason, problems: problems.map(plainLine) });
-
-/**
- * What a thrown or returned value says: total, because a profile's code may throw anything. {@link refuse} cleans it.
- *
- * @internal
- */
-export const textOf = (found: unknown): string => {
-	try {
-		return found instanceof Error ? found.message : String(found);
-	} catch {
-		return "a value with no text form";
-	}
-};
 
 /**
  * Judges the manifest of a profile that has not been loaded: an unsupported `contract` is named as such before the rest of
@@ -276,26 +232,11 @@ export const judgeManifest = (manifest: unknown): Effect.Effect<ProfileManifest,
 const inspectRegistered = (
 	value: unknown,
 ): { readonly problem: string } | { readonly checks: ReadonlyArray<AnyCheck> } => {
-	if (!isRecord(value)) return { problem: "register did not return { checks: [...] }" };
-	const listed: unknown = value.checks;
-	if (!Array.isArray(listed)) return { problem: "register did not return { checks: [...] }" };
-	const checks: Array<AnyCheck> = [];
-	for (const item of listed) {
-		if (!isRecord(item)) return { problem: "register returned a check with no string id" };
-		const copy = { ...item };
-		if (typeof copy.id !== "string") return { problem: "register returned a check with no string id" };
-		const codes: unknown = copy.codes;
-		if (!Array.isArray(codes) || codes.some((code) => typeof code !== "string")) {
-			return { problem: `register returned the check "${copy.id}" with no list of codes` };
-		}
-		const requires: unknown = copy.requires;
-		checks.push({
-			...copy,
-			codes: [...codes],
-			...(Array.isArray(requires) ? { requires: [...requires] } : {}),
-		} as unknown as AnyCheck);
-	}
-	return { checks };
+	const listed =
+		typeof value === "object" && value !== null ? (value as { readonly checks?: unknown }).checks : undefined;
+	return Array.isArray(listed)
+		? snapshotChecks(listed, "register")
+		: { problem: "register did not return { checks: [...] }" };
 };
 
 /**
@@ -317,7 +258,7 @@ export const loadProfile = (source: ProfileSource): Effect.Effect<LoadedProfile,
 		if (register !== undefined) {
 			const registered: unknown = yield* Effect.try({
 				// A copy nobody else holds, frozen: a module that assigns to what it is given throws, and is refused.
-				try: () => register(Object.freeze({ ...api })),
+				try: () => register(freshApi()),
 				catch: (cause) => refuse(name, "code-failed", [`register threw: ${textOf(cause)}`]),
 			});
 			const inspected = yield* Effect.try({

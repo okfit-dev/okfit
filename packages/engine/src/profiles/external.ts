@@ -1,21 +1,47 @@
-import type { ModuleImportBudgetError, ModuleImportError } from "@effected/commands";
-import { ModuleImport } from "@effected/commands";
 import { PackageJsonFile } from "@effected/package-json";
 import { Toml } from "@effected/toml";
-import { Walker, confineReal } from "@effected/walker";
 import type { ProfileRegister } from "@okfit/core";
-import { Profile, readConfinedPrefix } from "@okfit/core";
-import { Duration, Effect, FileSystem, Option, Path, Redacted, Result, Schema } from "effect";
-import { Digest } from "effect/crypto";
+import { Profile } from "@okfit/core";
+import { Effect, FileSystem, Option, Path, Result, Schema } from "effect";
+import type { Digest } from "effect/crypto";
 import { countsAsUsers, ownerOf } from "../config/owner.js";
-import { scrubText } from "../failureText.js";
 import type { HeldReason, ProfileHeld } from "../grants/held.js";
 import { changedHold } from "../grants/held.js";
 import type { GrantLookup } from "../grants/reference.js";
+import {
+	LoadStop,
+	MAX_MODULE_BYTES,
+	MODULE_IMPORT_LIMIT,
+	MODULE_IMPORT_TIMEOUT,
+	cleaned,
+	confined,
+	digestOf,
+	importChecked,
+	locateModule,
+	readText,
+	textOf,
+} from "../plugins/moduleFile.js";
+import { findPackage } from "../plugins/packages.js";
 import { untrustedLine } from "../render/plainLine.js";
 import type { LoadedProfile, ProfileRejected } from "./load.js";
-import { judgeManifest, loadProfile, textOf } from "./load.js";
-import { GLOBAL_VIRTUAL_STORE_HINT, inGlobalVirtualStore } from "./pnpmStore.js";
+import { judgeManifest, loadProfile } from "./load.js";
+
+export { MAX_MODULE_BYTES } from "../plugins/moduleFile.js";
+
+/**
+ * How long a profile's code module may take to finish importing before the profile is refused, as any module okfit imports.
+ *
+ * @public
+ */
+export const PROFILE_IMPORT_TIMEOUT = MODULE_IMPORT_TIMEOUT;
+
+/**
+ * How many distinct versions of one code module a process imports, as of any module okfit imports. Past it the last good
+ * profile stays in force, or the profile is refused with a reason that asks for a restart.
+ *
+ * @public
+ */
+export const PROFILE_IMPORT_LIMIT = MODULE_IMPORT_LIMIT;
 
 /**
  * The most bytes of a profile's manifest the loader reads: a manifest is data a repository or a dependency wrote, so its
@@ -24,47 +50,6 @@ import { GLOBAL_VIRTUAL_STORE_HINT, inGlobalVirtualStore } from "./pnpmStore.js"
  * @public
  */
 export const MAX_MANIFEST_BYTES = 256 * 1024;
-
-/**
- * The most bytes of a profile's code module (and of a package's `package.json`) the loader reads.
- *
- * @public
- */
-export const MAX_MODULE_BYTES = 1024 * 1024;
-
-/**
- * How long a profile's code module may take to finish importing before the profile is refused. A module that never
- * resolves (a top-level `await` on something that never settles) is abandoned at this bound; a module that blocks the
- * thread with a synchronous loop cannot be interrupted by any timer and is not covered.
- *
- * @public
- */
-export const PROFILE_IMPORT_TIMEOUT = Duration.seconds(5);
-
-/**
- * How many distinct versions of one code module (by its real path and the digest of its text) a process imports. Node
- * never frees a module it has imported, so a process that imports every edit grows without bound; past this number the
- * module is not imported again (an earlier version still loads: it is already imported), the last good profile stays in
- * force when there is one, and the profile is refused with a reason that asks for a restart when there is not.
- *
- * @remarks
- * The count is of imports attempted, not of imports that worked: a version whose module throws when it loads is imported
- * all the same (Node keeps what it started), so a failed import counts against the bound and a module that is edited into
- * and out of a broken state uses it up as one that works does. The first version is the first import, so the refusal comes
- * with the 65th distinct version, the 64th edit.
- *
- * @public
- */
-export const PROFILE_IMPORT_LIMIT = 64;
-
-/**
- * How many distinct code modules (by real path) a process counts imports for. The count behind {@link PROFILE_IMPORT_LIMIT}
- * is kept per module for the life of the process, so the number of modules it holds is bounded too: a module never
- * imported before is refused past this number, as the version bound refuses, and one already counted still loads.
- *
- * @internal
- */
-export const PROFILE_IMPORT_MODULE_LIMIT = 256;
 
 /**
  * The file a profile directory holds.
@@ -212,100 +197,15 @@ export interface ProfileTexts {
 	readonly known: ReadonlyArray<string>;
 }
 
-/**
- * An early exit with the line to report; every branch of the loader ends in one of these or in a profile.
- *
- * `soft` marks a failure in what the files say (a manifest that is too large, not TOML, or names a module it may not), as
- * against one in where they are (a path that leaves the repository, a package that is not installed, a file that cannot be
- * resolved). `readTexts` turns a soft stop into `content` once the manifest is located and confined: the files read so
- * far. Only a stop with `content` may leave a last good profile in force.
- */
-class Stop extends Schema.TaggedError<Stop>()("ProfileStop", {
-	message: Schema.String,
-	soft: Schema.optionalKey(Schema.Boolean),
-	content: Schema.optionalKey(
-		Schema.Struct({ manifest: Schema.String, module: Schema.optionalKey(Schema.String), text: Schema.String }),
-	),
-}) {}
-
-const ENTRY_EXTENSIONS: ReadonlyArray<string> = [".js", ".mjs", ".ts", ".mts"];
-
 /** An npm package name, scoped or not: lowercase words, so nothing that reads as a URL, a path or a specifier. */
 const PACKAGE_NAME = /^(?:@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*$/u;
-
-/** A path, a message or a thrown value from a profile's own code (or a rule module's), as one cleaned line with no absolute path in it. */
-export const cleaned = (
-	scope: Pick<ProfileScope, "projectRoot" | "confineRoot">,
-	known: ReadonlyArray<string>,
-	text: string,
-): string => {
-	const labelled = scrubText(text, {
-		paths: [
-			...[...known].sort((a, b) => b.length - a.length).map((path) => [path, "<profile>"] as const),
-			[scope.projectRoot, "<project>"],
-			[scope.confineRoot, "<repository>"],
-		],
-	});
-	return untrustedLine(
-		labelled
-			.replace(/file:\/\/\S*/gu, "<path>")
-			.replace(/(?<![\p{L}\p{N}_.@~-])(?:[A-Za-z]:\\|\\\\)[^\s'"`)]*/gu, "<path>")
-			.replace(/(?<![\p{L}\p{N}_.@~-])\/(?:[\p{L}\p{N}_.@~+ -]+\/)+[\p{L}\p{N}_.@~+-]*/gu, "<path>"),
-	);
-};
-
-/** The refusal of a path that leaves the repository. */
-const outsideWords = (what: string): string => `${what} resolves outside the repository`;
-
-/** The real path of `candidate` when it stays inside `base`'s real path, else the reason it is refused, worded for a person. */
-const confined = (base: string, candidate: string, what: string) =>
-	confineReal(base, candidate, { allowBase: true }).pipe(
-		Effect.mapError(
-			(error) =>
-				new Stop({
-					message:
-						error.reason === "outside"
-							? outsideWords(what)
-							: error.reason === "empty" || error.reason === "absolute" || error.reason === "nulByte"
-								? `${what} is not a usable relative path`
-								: `${what} could not be resolved, so it cannot be shown to stay inside the repository`,
-				}),
-		),
-	);
-
-/** `real`'s bytes as text, at most `max` of them, through the confined read; a file larger than `max` is refused whole. */
-const readText = (base: string, real: string, max: number, what: string) =>
-	readConfinedPrefix(base, real, max).pipe(
-		Effect.flatMap((read) =>
-			read.size > max
-				? Effect.fail(new Stop({ message: `${what} is larger than ${max} bytes`, soft: true }))
-				: Effect.succeed(new TextDecoder("utf-8").decode(read.bytes)),
-		),
-		Effect.mapError((error) =>
-			error instanceof Stop
-				? error
-				: new Stop({
-						message:
-							error._tag === "PlatformError" && error.reason._tag === "NotFound"
-								? `${what} does not exist`
-								: `${what} could not be read (${errorReason(error)})`,
-					}),
-		),
-	);
-
-/** The refusal's own reason word (`unresolvable`, `outside`, ...), or its tag, never its text (which may name a path). */
-const errorReason = (error: unknown): string => {
-	if (typeof error !== "object" || error === null) return "unreadable";
-	if ("reason" in error && typeof error.reason === "string") return error.reason;
-	return "_tag" in error ? String(error._tag) : "unreadable";
-};
 
 /** Refuses a manifest file that is not named `okfit-profile.toml`, before it is read: a profile never reads some other file. */
 const named = (manifest: string, what: string) =>
 	Effect.gen(function* () {
 		const path = yield* Path.Path;
 		if (path.basename(manifest) !== MANIFEST_FILE) {
-			return yield* new Stop({ message: `${what} must be ${MANIFEST_FILE}, or a directory that holds it` });
+			return yield* new LoadStop({ message: `${what} must be ${MANIFEST_FILE}, or a directory that holds it` });
 		}
 		return manifest;
 	});
@@ -316,11 +216,11 @@ const locatePath = (spec: string, scope: ProfileScope) =>
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
 		if (spec === "" || path.isAbsolute(spec)) {
-			return yield* new Stop({ message: "the path must be a path relative to the project root" });
+			return yield* new LoadStop({ message: "the path must be a path relative to the project root" });
 		}
 		const real = yield* confined(scope.confineRoot, path.resolve(scope.projectRoot, spec), "the path");
 		const info = yield* fs.stat(real).pipe(Effect.option);
-		if (Option.isNone(info)) return yield* new Stop({ message: "no such path" });
+		if (Option.isNone(info)) return yield* new LoadStop({ message: "no such path" });
 		const manifest =
 			info.value.type === "Directory"
 				? yield* confined(scope.confineRoot, path.join(real, MANIFEST_FILE), `${MANIFEST_FILE} of the path`)
@@ -331,82 +231,40 @@ const locatePath = (spec: string, scope: ProfileScope) =>
 /** The manifest's file for a `package` spec: found among the project's dependencies, then named by its `package.json`. */
 const locatePackage = (name: string, scope: ProfileScope) =>
 	Effect.gen(function* () {
-		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
 		if (!PACKAGE_NAME.test(name)) {
-			return yield* new Stop({ message: "the package name is not an npm package name" });
+			return yield* new LoadStop({ message: "the package name is not an npm package name" });
 		}
-		const dirs = yield* Walker.ascend(scope.projectRoot, { stopAt: scope.confineRoot });
-		for (const [index, dir] of dirs.entries()) {
-			const candidate = path.join(dir, "node_modules", name);
-			if (!(yield* fs.exists(candidate).pipe(Effect.orElseSucceed(() => false)))) continue;
-			const pkg = yield* confined(scope.confineRoot, candidate, "the package").pipe(
-				Effect.catch((stop) =>
-					Effect.flatMap(inGlobalVirtualStore(candidate, dirs.slice(index), scope.confineRoot), (global) =>
-						Effect.fail(
-							global ? new Stop({ message: `${outsideWords("the package")}${GLOBAL_VIRTUAL_STORE_HINT}` }) : stop,
-						),
-					),
-				),
-			);
-			const field = yield* PackageJsonFile.readField(
-				path.join(pkg, "package.json"),
-				["okfit", "profile"],
-				Schema.String,
-				{ maxBytes: MAX_MODULE_BYTES, confineTo: pkg, links: "resolve" },
-			).pipe(
-				Effect.catchTags({
-					PackageJsonParseError: () => new Stop({ message: "its package.json is not valid JSON in UTF-8" }),
-					// A field that is not a string names no manifest.
-					PackageDecodeError: () => Effect.succeedNone,
-					PackageJsonNotFoundError: () => new Stop({ message: "its package.json could not be read (missing)" }),
-					PackageJsonReadError: (error) =>
-						new Stop({
-							message:
-								error.maxBytes !== undefined
-									? `its package.json is larger than ${MAX_MODULE_BYTES} bytes`
-									: "its package.json could not be read",
-						}),
-				}),
-			);
-			const manifestName = Option.getOrUndefined(field);
-			if (manifestName === undefined || manifestName === "" || path.isAbsolute(manifestName)) {
-				return yield* new Stop({ message: 'its package.json names no manifest under "okfit": { "profile": ... }' });
-			}
-			const manifest = yield* confined(pkg, path.resolve(pkg, manifestName), "the manifest the package names");
-			return { manifest: yield* named(manifest, "the manifest the package names"), base: pkg };
+		const pkg = yield* findPackage(name, scope);
+		if (pkg === undefined) {
+			return yield* new LoadStop({ message: "the package is not installed among the project's dependencies" });
 		}
-		return yield* new Stop({ message: "the package is not installed among the project's dependencies" });
-	});
-
-/**
- * The code module `named` relative to `from`, and its text: inside `base` through any link, an ES module by its name, and
- * bounded. `words.what` names it in a refusal and `words.relative` is the refusal of a path that is not relative. Nothing is
- * imported.
- *
- * @internal
- */
-export const locateModule = (
-	named: string,
-	from: string,
-	base: string,
-	words: { readonly what: string; readonly relative: string },
-) =>
-	Effect.gen(function* () {
-		const path = yield* Path.Path;
-		if (named === "" || path.isAbsolute(named)) return yield* new Stop({ message: words.relative, soft: true });
-		const real = yield* confined(base, path.resolve(from, named), words.what);
-		if (!ENTRY_EXTENSIONS.includes(path.extname(real))) {
-			return yield* new Stop({ message: `${words.what} must be an ES module: .js, .mjs, .ts or .mts`, soft: true });
+		const field = yield* PackageJsonFile.readField(
+			path.join(pkg, "package.json"),
+			["okfit", "profile"],
+			Schema.String,
+			{ maxBytes: MAX_MODULE_BYTES, confineTo: pkg, links: "resolve" },
+		).pipe(
+			Effect.catchTags({
+				PackageJsonParseError: () => new LoadStop({ message: "its package.json is not valid JSON in UTF-8" }),
+				// A field that is not a string names no manifest.
+				PackageDecodeError: () => Effect.succeedNone,
+				PackageJsonNotFoundError: () => new LoadStop({ message: "its package.json could not be read (missing)" }),
+				PackageJsonReadError: (error) =>
+					new LoadStop({
+						message:
+							error.maxBytes !== undefined
+								? `its package.json is larger than ${MAX_MODULE_BYTES} bytes`
+								: "its package.json could not be read",
+					}),
+			}),
+		);
+		const manifestName = Option.getOrUndefined(field);
+		if (manifestName === undefined || manifestName === "" || path.isAbsolute(manifestName)) {
+			return yield* new LoadStop({ message: 'its package.json names no manifest under "okfit": { "profile": ... }' });
 		}
-		if (path.extname(real).endsWith("ts") && real.split(path.sep).includes("node_modules")) {
-			return yield* new Stop({
-				message: `a TypeScript ${words.what.replace(/^the /u, "")} cannot be loaded from node_modules; ship JavaScript`,
-				soft: true,
-			});
-		}
-		const text = yield* readText(base, real, MAX_MODULE_BYTES, words.what);
-		return { real, text };
+		const manifest = yield* confined(pkg, path.resolve(pkg, manifestName), "the manifest the package names");
+		return { manifest: yield* named(manifest, "the manifest the package names"), base: pkg };
 	});
 
 /** The entry module the manifest names, resolved inside the manifest's own directory. */
@@ -432,8 +290,10 @@ const readTexts = (spec: ProfileSpec, scope: ProfileScope) =>
 			spec.path === undefined ? yield* locatePackage(spec.package ?? "", scope) : yield* locatePath(spec.path, scope);
 		// From here the manifest is located and confined: a failure in what the files say carries the files read so far.
 		const soft = (text: string) =>
-			Effect.mapError((stop: Stop) =>
-				stop.soft === true ? new Stop({ message: stop.message, content: { manifest: located.manifest, text } }) : stop,
+			Effect.mapError((stop: LoadStop) =>
+				stop.soft === true
+					? new LoadStop({ message: stop.message, content: { manifest: located.manifest, text } })
+					: stop,
 			);
 		const manifestText = yield* readText(located.base, located.manifest, MAX_MANIFEST_BYTES, "the manifest").pipe(
 			soft(""),
@@ -466,57 +326,8 @@ const parseManifest = (text: string) =>
 				.slice(0, 3)
 				.map((diagnostic) => diagnostic.describe({ content: false }))
 				.join("; ");
-			return new Stop({ message: `the manifest is not valid TOML (${where})`, soft: true });
+			return new LoadStop({ message: `the manifest is not valid TOML (${where})`, soft: true });
 		}),
-	);
-
-/** What a refusal says when the process holds as many imported modules as it may ({@link ModuleImport.versioned}'s budget). */
-const importBudgetText = (limit: ModuleImportBudgetError["limit"]): string =>
-	limit === "versions"
-		? `this process has imported ${PROFILE_IMPORT_LIMIT} versions of the code module already, so this one is not imported: restart the process to load further edits`
-		: `this process has imported the code of ${PROFILE_IMPORT_MODULE_LIMIT} profiles already, so this one is not imported: restart the process to load it`;
-
-/** Why an import did not answer, in words; what the module threw is the author's own text, which the caller cleans. */
-const importFailureText = (error: ModuleImportError): string => {
-	if (error.reason === "timedOut") {
-		return `the code module did not finish importing within ${Duration.toSeconds(PROFILE_IMPORT_TIMEOUT)} seconds`;
-	}
-	return error.underlying === undefined
-		? "the code module could not be imported"
-		: `importing the code module threw: ${textOf(Redacted.value(error.underlying))}`;
-};
-
-/**
- * What a code module exports. The version is the digest of the module's own text, so an edited module is a new
- * import and an edit of the manifest alone is not; the kit counts the versions, and one past the budget is not imported.
- */
-const importModule = (
-	real: string,
-	moduleDigest: string,
-): Effect.Effect<
-	| { readonly module: object }
-	/** `ran` says how much of the module may have run: all of it, some of it, or none because no import was started. */
-	| { readonly problem: string; readonly ran: "all" | "some" | "none" },
-	never,
-	FileSystem.FileSystem | Path.Path
-> =>
-	ModuleImport.versioned(real, {
-		digest: moduleDigest,
-		maxVersions: PROFILE_IMPORT_LIMIT,
-		maxModules: PROFILE_IMPORT_MODULE_LIMIT,
-		timeout: PROFILE_IMPORT_TIMEOUT,
-	}).pipe(
-		Effect.map((module) => ({ module: module as object })),
-		Effect.catch((error) =>
-			Effect.succeed(
-				error._tag === "ModuleImportBudgetError"
-					? { problem: importBudgetText(error.limit), ran: "none" as const }
-					: {
-							problem: importFailureText(error),
-							ran: error.reason === "loadFailed" || error.reason === "timedOut" ? ("some" as const) : ("none" as const),
-						},
-			),
-		),
 	);
 
 /** The `register` a profile's code module exports, or what is wrong with it. */
@@ -531,49 +342,6 @@ const registerOf = (module: object): { readonly register: ProfileRegister } | { 
 		return { problem: `importing the code module threw: ${textOf(cause)}` };
 	}
 };
-
-/**
- * What this process knows of each version of a code module it imported, by real path and digest: `same` when the file still
- * held the text that was read once the import finished, `changed` when it did not. Kept for the life of the process, as the
- * imports themselves are (Node answers a version it imported before from memory, whatever the file says now), so putting the
- * read text back does not make the module that was imported under its digest usable. The import budget bounds it.
- */
-const imported = new Map<string, "same" | "changed">();
-
-/** Whether the code module still holds the text that was read. A file that cannot be read again, by the same confined read, does not. */
-const stillHolds = (dir: string, entry: { readonly real: string; readonly text: string }) =>
-	readText(dir, entry.real, MAX_MODULE_BYTES, "the code module").pipe(
-		Effect.map((text) => text === entry.text),
-		Effect.orElseSucceed(() => false),
-	);
-
-/**
- * Imports the code module and then reads the file again: the import reads it by itself, so a file that was swapped after the
- * read that was judged runs text nobody judged. That cannot be undone, only told, and nothing more of the module is used. What
- * the file held in between is not known: a swap that is taken back before the second read is not seen.
- *
- * @internal
- */
-export const importChecked = (
-	dir: string,
-	entry: { readonly real: string; readonly text: string },
-	moduleDigest: string,
-) =>
-	Effect.gen(function* () {
-		const version = `${entry.real}\0${moduleDigest}`;
-		if (imported.get(version) === "changed") return { changed: "all" } as const;
-		const answer = yield* importModule(entry.real, moduleDigest);
-		// No import was started, or this version was imported before and is answered from memory.
-		if (("ran" in answer && answer.ran === "none") || imported.get(version) === "same") return answer;
-		if (!(yield* stillHolds(dir, entry))) {
-			imported.set(version, "changed");
-			return { changed: "ran" in answer ? answer.ran : "all" } as const;
-		}
-		// Another caller of the same import may have seen the change. A failed import can be started again, so it is not settled.
-		if (imported.get(version) === "changed") return { changed: "all" } as const;
-		if (!("ran" in answer && answer.ran === "some")) imported.set(version, "same");
-		return answer;
-	});
 
 /**
  * Loads the profile `texts` hold: judges the manifest first (a manifest that is refused never has its module imported),
@@ -669,7 +437,7 @@ export const readProfile = (
 		const moduleDigest = yield* digestOf(texts.entry?.text ?? "");
 		return { _tag: "Read", texts, revision, moduleDigest } as const;
 	}).pipe(
-		Effect.catchTag("ProfileStop", (stop) =>
+		Effect.catchTag("LoadStop", (stop) =>
 			Effect.gen(function* () {
 				const refusal = {
 					code: "profile-unloadable",
@@ -723,10 +491,6 @@ export const profileNameOf = (texts: ProfileTexts): string => {
 	const header = Schema.decodeUnknownResult(Profile.Header)(texts.manifest);
 	return untrustedLine(Result.isSuccess(header) ? header.success.profile.name : texts.display);
 };
-
-/** The sha256 of `text`, in hex. */
-export const digestOf = (text: string) =>
-	Digest.Digest.use((digest) => digest.digestHex(Digest.sha256, new TextEncoder().encode(text)));
 
 /** The revision of a profile read from `manifestText` and `moduleText`: their digest, the one a load is cached under. */
 const revisionOf = (manifestText: string, moduleText: string) => digestOf(`${manifestText}\0${moduleText}`);

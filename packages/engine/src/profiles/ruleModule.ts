@@ -7,10 +7,10 @@ import type { ProfileHeld } from "../grants/held.js";
 import { changedHold, heldFor, scopeCodeOf, withForeignOwnerHint } from "../grants/held.js";
 import { judgeCover, pinKeyOf } from "../grants/judge.js";
 import type { GrantLookup } from "../grants/reference.js";
+import { cleaned, digestOf, importChecked, locateModule, textOf } from "../plugins/moduleFile.js";
 import { untrustedLine } from "../render/plainLine.js";
 import type { ProfileSourceNote } from "./external.js";
-import { cleaned, digestOf, foreignOwned, importChecked, locateModule } from "./external.js";
-import { textOf } from "./load.js";
+import { foreignOwned } from "./external.js";
 
 /**
  * One `[markdown.custom_rules.<id>]` table as the engine resolved it.
@@ -105,7 +105,7 @@ export const makeRuleModules = (): ((
 				relative: "the rule module must be a path relative to the project root",
 			}).pipe(
 				Effect.map((file) => ({ file })),
-				Effect.catchTag("ProfileStop", (stop) => Effect.succeed({ problem: stop.message })),
+				Effect.catchTag("LoadStop", (stop) => Effect.succeed({ problem: stop.message })),
 			);
 			if ("problem" in located) return { ...shown, state: "unloadable", refusal: refused(located.problem) } as const;
 			const { file } = located;
