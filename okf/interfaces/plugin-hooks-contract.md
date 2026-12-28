@@ -7,7 +7,7 @@ resource: ../../plugin/pluginfinity.config.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T18:52:36Z
+  at: 2026-12-28T18:25:19Z
 tags:
   - architecture
 verified:
@@ -55,13 +55,17 @@ verified:
     at: 2026-12-27T15:41:36Z
   - by: human:spencer
     at: 2026-12-27T17:34:59Z
+  - by: human:spencer
+    at: 2026-12-28T17:46:53Z
+  - by: human:spencer
+    at: 2026-12-28T18:28:00Z
 x-okfit-integrity:
   generated:
-    body: a912006fd1cc079f
+    body: 9317f6b47e004fc4
   verified:
     by: human:spencer
-    at: 2026-12-27T17:34:59Z
-    content: a87968020f97d07b
+    at: 2026-12-28T18:28:00Z
+    content: 5a5e9a19c977bec9
     resources:
       '../../plugin/pluginfinity.config.ts': 8923ddd92038d85a
 ---
@@ -580,7 +584,9 @@ What a substitution prints is a command when it stands where a command does. So 
 
 A code string or a command string with a part the shell expands is judged by what is written around that part: `python3 -c "… okfit trust $x"`, `ssh host "okfit trust $x"` and `trap "okfit trust $x" EXIT` are denied, and `node -e "$x"` passes.
 
-A word that cannot be read (`"$dest"`) after a word naming `okfit` counts as `trust`, with one exception: in `cp`, `mv`, `mkdir` and `rm` it does not, because none of these starts a program its words name. A `trust` that is written out still counts. The exception is given only to a flat text, and anything else keeps the strict reading:
+A script in the tests of okfit's own CLI source (`packages/cli/__test__/` or `packages/plugin/__test__/`, with no `..` in its path) is not the CLI. A word beside it that cannot be read is no `trust`, so `cp packages/cli/__test__/e2e/utils/okfit.ts "$dest"` passes in any text. A `trust` that is written out still counts.
+
+A word that cannot be read (`"$dest"`) after any other word naming `okfit` counts as `trust`, with one exception: in `cp`, `mv`, `mkdir` and `rm` it does not, because none of these starts a program its words name. A `trust` that is written out still counts. The exception is given only to a flat text, and anything else keeps the strict reading:
 
 - The whole text is commands joined by a newline, `;`, `&&` or `||`. Each is one of those four, `cd` with one directory, or `echo`, by its bare name.
 - Each word is made of ASCII letters, digits and `_./@+,-`, of `'…'`, and of `"…"` that holds only text, `$name` and `${name}`. A `~/` may start it. So there is no brace, parenthesis, substitution, assignment, redirection, pipe, `&`, comment, backslash, glob or unquoted variable, and no reserved word of bash or zsh stands where a command does. Those two shells and the check's parser do not read all of these alike.

@@ -1,5 +1,11 @@
 # Log
 
+## 2026-12-28
+
+* Updated Agent plugin hooks contract
+* Updated The guard that keeps agents from granting profile code reads a shell command, not what a script, an alias or an environment file holds
+* Updated The language server serves every present bundle, one bundle per document, chosen by path
+
 ## 2026-12-27
 
 * Updated A check is declared in core as data with an Effect run, and the engine reruns it by what it read

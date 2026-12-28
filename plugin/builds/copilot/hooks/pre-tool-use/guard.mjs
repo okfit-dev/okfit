@@ -11266,6 +11266,7 @@ const namesOkfit = (word) => {
 	if (base === "okfit" || WINDOWS_NAME.test(named) && base.toLowerCase() === "okfit") return true;
 	return base === "bin" && /(?:^|\/)(?:@okfit\/(?:cli|plugin)|packages\/(?:cli|plugin))\//.test(word);
 };
+const isOwnTestFile = (word) => /(?:^|\/)packages\/(?:cli|plugin)\/__test__\/.*\.[cm]?[jt]s$/.test(word) && !word.includes("../");
 const NEGATED_READ_ONLY = /^--(?:no-)?(?:list|dry-run)=|^--no-(?:list|dry-run)$/;
 const readOnlyFrom = (words) => {
 	const flag = new Array(words.length + 1).fill(false);
@@ -11531,8 +11532,9 @@ const segmentFinding = (segment, nested, source, inert) => {
 	if (name === void 0 && command.args.length > 0 && words.includes("trust") && !readOnly(words)) return trustMatch(segment.words[0]?.joined ?? "", "trust");
 	const named = base === "git" ? withoutGitDirectories(words) : ghRequest && ghGit >= 0 ? words.map((word, i) => i > 0 && i <= ghGit ? "" : word) : words;
 	const at = trustAt(named, words);
-	const known = (word) => word ?? "";
-	if (at !== void 0 && !(inert() && trustAt(named, words.map(known)) === void 0)) return trustMatch(...at.map((i) => i === 0 ? name ?? "" : command.args[i - 1]?.joined ?? ""));
+	const written = () => trustAt(named, words.map((word) => word ?? "")) !== void 0;
+	const hidden = () => trustAt(named.map((word) => word !== void 0 && isOwnTestFile(word) ? "" : word), words) !== void 0 && !inert();
+	if (at !== void 0 && (written() || hidden())) return trustMatch(...at.map((i) => i === 0 ? name ?? "" : command.args[i - 1]?.joined ?? ""));
 	if (base !== void 0 && RUNNERS.has(base) && words.includes(void 0) && words.includes("trust") && !readOnly(words)) return trustMatch(name ?? "", "trust");
 	if (base !== void 0 && INTERPRETERS.has(base)) {
 		for (const { literal, text } of parts) {
