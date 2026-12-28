@@ -371,6 +371,13 @@ const namesOkfit = (word: string): boolean => {
 	return base === "bin" && /(?:^|\/)(?:@okfit\/(?:cli|plugin)|packages\/(?:cli|plugin))\//.test(word);
 };
 
+/**
+ * Whether a word is a script in the tests of okfit's own CLI source (`packages/cli/__test__/e2e/utils/okfit.ts`). It is not the
+ * CLI, whatever it is called. A `..` can lead out of the tests, so such a path does not count.
+ */
+const isOwnTestFile = (word: string): boolean =>
+	/(?:^|\/)packages\/(?:cli|plugin)\/__test__\/.*\.[cm]?[jt]s$/.test(word) && !word.includes("../");
+
 /** The negated and `=`-valued spellings of the read-only options, which never count. */
 const NEGATED_READ_ONLY = /^--(?:no-)?(?:list|dry-run)=|^--no-(?:list|dry-run)$/;
 
@@ -790,9 +797,19 @@ const segmentFinding = (
 				? words.map((word, i) => (i > 0 && i <= ghGit ? "" : word))
 				: words;
 	const at = trustAt(named, words);
-	// In a segment that starts nothing a word that cannot be read is no `trust`; one that is written out still counts.
-	const known = (word: string | undefined): string => word ?? "";
-	if (at !== undefined && !(inert() && trustAt(named, words.map(known)) === undefined)) {
+	// Beside a test file of the CLI, and in a segment that starts nothing, a word that cannot be read is no `trust`; one that is
+	// written out still counts.
+	const written = (): boolean =>
+		trustAt(
+			named,
+			words.map((word) => word ?? ""),
+		) !== undefined;
+	const hidden = (): boolean =>
+		trustAt(
+			named.map((word) => (word !== undefined && isOwnTestFile(word) ? "" : word)),
+			words,
+		) !== undefined && !inert();
+	if (at !== undefined && (written() || hidden())) {
 		return trustMatch(...at.map((i) => (i === 0 ? (name ?? "") : (command.args[i - 1]?.joined ?? ""))));
 	}
 
