@@ -1774,6 +1774,72 @@
 						}
 					}
 				},
+				"plugin_unloadable": {
+					"type": "string",
+					"enum": [
+						"off",
+						"info",
+						"warn",
+						"error"
+					],
+					"title": "plugin-unloadable",
+					"description": "A plugin declared in [plugins] could not be loaded: it is not installed, is another version than the declared one, lies outside the repository, or its module failed or is no plugin of that name. Default \"error\".",
+					"default": "error",
+					"x-taplo": {
+						"docs": {
+							"enumValues": [
+								"Never reported.",
+								"Reported as information.",
+								"Reported as a warning.",
+								"Reported as an error."
+							]
+						}
+					}
+				},
+				"plugin_contract_unsupported": {
+					"type": "string",
+					"enum": [
+						"off",
+						"info",
+						"warn",
+						"error"
+					],
+					"title": "plugin-contract-unsupported",
+					"description": "A plugin declared in [plugins] was written for a plugin contract this okfit does not support, so it was not loaded. Default \"error\".",
+					"default": "error",
+					"x-taplo": {
+						"docs": {
+							"enumValues": [
+								"Never reported.",
+								"Reported as information.",
+								"Reported as a warning.",
+								"Reported as an error."
+							]
+						}
+					}
+				},
+				"plugin_not_loaded": {
+					"type": "string",
+					"enum": [
+						"off",
+						"info",
+						"warn",
+						"error"
+					],
+					"title": "plugin-not-loaded",
+					"description": "A plugin declared in [plugins] was not loaded because plugins may not run here. The finding says why, and the checks that need the plugin do not run. Default \"info\".",
+					"default": "info",
+					"x-taplo": {
+						"docs": {
+							"enumValues": [
+								"Never reported.",
+								"Reported as information.",
+								"Reported as a warning.",
+								"Reported as an error."
+							]
+						}
+					}
+				},
 				"surface_unmatched": {
 					"type": "string",
 					"enum": [
@@ -3622,6 +3688,72 @@
 								],
 								"title": "profile-code-skipped",
 								"description": "A profile named by [bundle.profile] path or package has code that did not run, because [profiles] allow_code is not true, the checkout that holds the bundle is not trusted, or a file it comes from is owned by another user. The finding says why and how many declared checks did not run. Default \"info\".",
+								"default": "info",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"plugin_unloadable": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "plugin-unloadable",
+								"description": "A plugin declared in [plugins] could not be loaded: it is not installed, is another version than the declared one, lies outside the repository, or its module failed or is no plugin of that name. Default \"error\".",
+								"default": "error",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"plugin_contract_unsupported": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "plugin-contract-unsupported",
+								"description": "A plugin declared in [plugins] was written for a plugin contract this okfit does not support, so it was not loaded. Default \"error\".",
+								"default": "error",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"plugin_not_loaded": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "plugin-not-loaded",
+								"description": "A plugin declared in [plugins] was not loaded because plugins may not run here. The finding says why, and the checks that need the plugin do not run. Default \"info\".",
 								"default": "info",
 								"x-taplo": {
 									"docs": {

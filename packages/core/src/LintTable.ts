@@ -418,6 +418,30 @@ export const LintTable = Schema.Struct({
 			default: "info",
 		}),
 	),
+	plugin_unloadable: Schema.optionalKey(
+		LintLevel.annotate({
+			title: "plugin-unloadable",
+			description:
+				'A plugin declared in [plugins] could not be loaded: it is not installed, is another version than the declared one, lies outside the repository, or its module failed or is no plugin of that name. Default "error".',
+			default: "error",
+		}),
+	),
+	plugin_contract_unsupported: Schema.optionalKey(
+		LintLevel.annotate({
+			title: "plugin-contract-unsupported",
+			description:
+				'A plugin declared in [plugins] was written for a plugin contract this okfit does not support, so it was not loaded. Default "error".',
+			default: "error",
+		}),
+	),
+	plugin_not_loaded: Schema.optionalKey(
+		LintLevel.annotate({
+			title: "plugin-not-loaded",
+			description:
+				'A plugin declared in [plugins] was not loaded because plugins may not run here. The finding says why, and the checks that need the plugin do not run. Default "info".',
+			default: "info",
+		}),
+	),
 	surface_unmatched: Schema.optionalKey(
 		LintLevel.annotate({
 			title: "surface-unmatched",
@@ -711,6 +735,9 @@ export const PROFILE_MAY_DEFAULT: Readonly<Record<LintKey, boolean>> = Object.fr
 	profile_unloadable: false,
 	profile_contract_unsupported: false,
 	profile_code_skipped: false,
+	plugin_unloadable: false,
+	plugin_contract_unsupported: false,
+	plugin_not_loaded: false,
 	secret_detected: false,
 	markdown_rules_unloadable: false,
 	markdown_rules_skipped: false,
