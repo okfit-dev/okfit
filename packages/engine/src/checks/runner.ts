@@ -41,7 +41,7 @@ import type { EngineServices } from "../engine/Engine.js";
 import type { BundleInputs } from "../engine/events.js";
 import { identical } from "../engine/same.js";
 import { fileOfKey, memberKey, rootOfKey } from "../facts/keys.js";
-import { scrubText, scrubbedFailureText } from "../failureText.js";
+import { schemaIssueText, scrubText, scrubbedFailureText } from "../failureText.js";
 import { NOTHING_COMPOSED, compositionOf, declaredCodesFor, isIncomplete, qualifiedCodes } from "../plugins/compose.js";
 import { missesRules, ruleChecksOf, rulesInForce, sameRules } from "../profiles/ruleModule.js";
 import { plainLine } from "../render/plainLine.js";
@@ -324,10 +324,11 @@ const NO_TEXT = "a value with no text form";
  * failed fact names its family member, and a member's key holds the root. Total: a check may fail with anything.
  */
 const describeThrown = (found: unknown, root: string): string => {
+	const paths = [[root, "<bundle>"]] as const;
 	try {
 		return found instanceof Error
-			? scrubbedFailureText(found, [[root, "<bundle>"]])
-			: scrubText(String(found), { paths: [[root, "<bundle>"]] });
+			? `${scrubbedFailureText(found, paths)}${scrubText(schemaIssueText(found), { paths })}`
+			: scrubText(String(found), { paths });
 	} catch {
 		return NO_TEXT;
 	}

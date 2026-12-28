@@ -101,6 +101,15 @@ describe("Plugin.decode", () => {
 		);
 	});
 
+	it("lists the keys allowed where an unknown one is", () => {
+		const styles = { friendly: { avoid: { utilise: "use" } } };
+		onlyProblem({ ...recipes, styles }, "styles.friendly.avoid", "Unknown key", '"description"', '"rules"');
+		const codes = { a: { description: "x", default: "warn", legacey: true } };
+		onlyProblem({ ...recipes, codes }, "codes.a.legacey", '"description"', '"default"');
+		onlyProblem({ ...recipes, types: { Recipe: { require: [] } } }, "types.Recipe.require", '"required"', '"fields"');
+		onlyProblem({ ...recipes, profiles: { cookbook: { concept: {} } } }, "profiles.cookbook.concept", '"concepts"');
+	});
+
 	it("says that lint, and every other key of a profile, belongs in one", () => {
 		onlyProblem({ ...recipes, lint: { status_missing: "warn" } }, "lint", "profiles.<name>.lint");
 		for (const key of ["concepts", "bundle", "markdown", "overrides", "layout", "docs_presets"]) {

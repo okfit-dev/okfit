@@ -106,6 +106,48 @@ describe("definePlugin, what does not compile", () => {
 		assert.isFalse(decodes(definePlugin({ name: "recipes", profiles: { cookbook: { concept: {} } } })));
 	});
 
+	it("a key a type, a style, a code or a table of a profile does not have", () => {
+		// @ts-expect-error a style has a description and rules
+		assert.isFalse(decodes(definePlugin({ name: "recipes", styles: { friendly: { avoid: {} } } })));
+		// @ts-expect-error a misspelt key of a type
+		assert.isFalse(decodes(definePlugin({ name: "recipes", types: { Recipe: { require: ["serves"] } } })));
+		const code = definePlugin({
+			name: "recipes",
+			// @ts-expect-error a code has a description and a default
+			codes: { a: { description: "x", default: "warn", legacey: true } },
+		});
+		assert.isFalse(decodes(code));
+		const nested = definePlugin({
+			name: "recipes",
+			types: { Recipe: { fields: { serves: { description: "How many." } } } },
+			// @ts-expect-error a misspelt key of [concepts]
+			profiles: { cookbook: { concepts: { require: ["title"] } } },
+		});
+		assert.isFalse(decodes(nested));
+	});
+
+	it("leaves every table that is right alone, one written apart and widened included", () => {
+		const types: NonNullable<PluginDefinition["types"]> = {
+			Recipe: { required: ["serves"], fields: { serves: { description: "How many.", values: { two: "Two." } } } },
+			Note: { shape: false },
+		};
+		const plugin = definePlugin({
+			name: "recipes",
+			types,
+			styles: { plain: { description: "Plain.", rules: { "sentence-length": { max_words: 30 } } } },
+			profiles: {
+				cookbook: {
+					bundle: { non_concepts: ["**/README.md"] },
+					lint: { status_missing: "warn", markdown: { default: "off" } },
+					markdown: { rules: { "line-length": { line_length: 80 } } },
+					overrides: { drafts: { files: ["okf/drafts/**"], lint: { status_missing: "off" } } },
+					layout: { directories: [{ directory: "recipes", type: "Recipe" }] },
+				},
+			},
+		});
+		assert.isTrue(decodes(plugin));
+	});
+
 	it("a value of the wrong kind", () => {
 		// @ts-expect-error a level is off, info, warn or error
 		assert.isFalse(decodes(definePlugin({ name: "a1", codes: { x: { description: "x", default: "loud" } } })));

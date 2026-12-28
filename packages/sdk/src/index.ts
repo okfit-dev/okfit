@@ -24,8 +24,27 @@ export type {
  */
 export type PluginInput = Omit<PluginDefinition, "contract">;
 
+/** The value of `Key` in whichever members of the union `Shape` have it. @public */
+export type ValueAt<Shape, Key> = Shape extends unknown ? (Key extends keyof Shape ? Shape[Key] : never) : never;
+
 /**
- * `P` as a plugin may be written: no key a plugin or a profile does not have, and in each profile only the types and tags
+ * `Value` with a key that no member of `Shape` has made `never`, at every depth outside a list: the compiler checks for unknown keys only
+ * where a literal meets its type, and {@link definePlugin} infers the type instead.
+ *
+ * @public
+ */
+export type KnownKeys<Value, Shape> = unknown extends Shape
+	? Value
+	: Value extends string | number | boolean | null | undefined | ReadonlyArray<unknown>
+		? Value
+		: {
+				readonly [Key in keyof Value]: [ValueAt<Shape, Key>] extends [never]
+					? never
+					: KnownKeys<Value[Key], ValueAt<Shape, Key>>;
+			};
+
+/**
+ * `P` as a plugin may be written: no key a plugin, a profile or a table of either does not have, and in each profile only the types and tags
  * the plugin defines. {@link definePlugin} holds its argument to it. A list of plain strings, whose names the compiler
  * cannot see, is left for okfit to judge.
  *
@@ -42,13 +61,15 @@ export type CheckedPlugin<P> = {
 								: ReadonlyArray<P extends { readonly [Table in Field]: infer Defined } ? keyof Defined & string : never>
 							: P[Key][Name][Field]
 						: Field extends keyof ProfileDefinition
-							? P[Key][Name][Field]
+							? KnownKeys<P[Key][Name][Field], ProfileDefinition[Field]>
 							: never;
 				};
 			}
-		: Key extends keyof PluginInput
+		: Key extends "checks"
 			? P[Key]
-			: never;
+			: Key extends keyof PluginInput
+				? KnownKeys<P[Key], PluginInput[Key]>
+				: never;
 };
 
 /**

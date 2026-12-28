@@ -5,7 +5,7 @@ import { readConfinedPrefix } from "@okfit/core";
 import type { FileSystem } from "effect";
 import { Duration, Effect, Path, Redacted, Schema } from "effect";
 import { Digest } from "effect/crypto";
-import { scrubText } from "../failureText.js";
+import { schemaIssueText, scrubText } from "../failureText.js";
 import { untrustedLine } from "../render/plainLine.js";
 
 /**
@@ -76,7 +76,7 @@ const ENTRY_EXTENSIONS: ReadonlyArray<string> = [".js", ".mjs", ".ts", ".mts"];
  */
 export const textOf = (found: unknown): string => {
 	try {
-		return found instanceof Error ? found.message : String(found);
+		return found instanceof Error ? `${found.message}${schemaIssueText(found)}` : String(found);
 	} catch {
 		return "a value with no text form";
 	}

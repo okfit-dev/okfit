@@ -1,5 +1,8 @@
 import { GitRemote } from "@effected/git";
 import { ErrorText } from "@effected/kit";
+import { SchemaIssue } from "effect";
+import { describeIssue } from "./config/issues.js";
+import { untrustedLine } from "./render/plainLine.js";
 
 /**
  * An error's text for a person, with what git or a signing program printed on it when the error holds that output.
@@ -15,6 +18,16 @@ import { ErrorText } from "@effected/kit";
  * @internal
  */
 export const failureText = (error: { readonly message: string }): string => ErrorText.withOutput(error);
+
+/**
+ * What follows the message of an error a schema's constructor threw: the message says only that validation failed, and
+ * its cause is the issue that names the key and the values it takes. One cleaned, bounded line that starts with `: `, and
+ * empty for any other error.
+ *
+ * @internal
+ */
+export const schemaIssueText = ({ cause }: Error): string =>
+	SchemaIssue.isIssue(cause) ? `: ${untrustedLine(describeIssue(cause))}` : "";
 
 /**
  * What {@link scrubText} takes out of a text: a path for the label that stands in its place, and a token's exact value.

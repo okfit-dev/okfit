@@ -83,6 +83,28 @@ describe("the text of a profile check's findings", () => {
 		}),
 	);
 
+	it.effect("a diagnostic it could not build names the field and the values it takes, on one bounded line", () =>
+		Effect.gen(function* () {
+			const messages = yield* messagesOf((api) =>
+				Effect.sync(() => [
+					api.Diagnostic.make({ file: "", code: "hx/c", severity: "warn" as "warning", message: "x" }),
+				]),
+			);
+			assert.deepStrictEqual(messages, [
+				'check "hx/c" failed: Schema validation failed: severity: Expected "error" | "warning" | "info"',
+			]);
+			// A code that is none is judged against every code there is, and one key is the plugin's own text.
+			const [long = ""] = yield* messagesOf((api) =>
+				Effect.sync(() => [
+					api.Diagnostic.make({ file: "", code: `No${HOSTILE}` as "stale", severity: "warning", message: "x" }),
+				]),
+			);
+			assert.include(long, "Schema validation failed: code: Expected");
+			assert.isBelow(long.length, 600);
+			assert.isFalse(long.includes("\n"), long);
+		}),
+	);
+
 	it.effect("a failure with a value that is no Error names the bundle, never the root", () =>
 		Effect.gen(function* () {
 			const messages = yield* messagesOf(() => Effect.fail(`cannot read ${ROOT}/a.md`));

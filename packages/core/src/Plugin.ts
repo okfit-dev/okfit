@@ -1,5 +1,5 @@
 import type { Effect, Path } from "effect";
-import { Cause, Result, Schema, SchemaIssue } from "effect";
+import { Cause, Result, Schema, SchemaAST, SchemaIssue } from "effect";
 import type { Digest } from "effect/crypto";
 import type { AnyCheck, Check } from "./Check.js";
 import type { Diagnostic, DiagnosticRange } from "./Diagnostic.js";
@@ -256,7 +256,18 @@ export const profileTableProblems = (
 	}),
 ];
 
-const formatIssues = SchemaIssue.makeFormatterStandardSchemaV1();
+/** The keys of the table an unexpected key was found in; none for a schema that lists none. */
+const allowedKeys = ({ ast }: SchemaIssue.UnexpectedKey): ReadonlyArray<string> =>
+	SchemaAST.isObjects(ast) ? ast.propertySignatures.map(({ name }) => `"${String(name)}"`) : [];
+
+const formatIssues = SchemaIssue.makeFormatterStandardSchemaV1({
+	leafHook: (issue) => {
+		const allowed = issue._tag === "UnexpectedKey" ? allowedKeys(issue) : [];
+		return allowed.length === 0
+			? SchemaIssue.defaultLeafHook(issue)
+			: `Unknown key; the keys allowed here are ${allowed.join(", ")}`;
+	},
+});
 
 /** A formatter path segment as a plain key or index. */
 const segmentOf = (segment: PropertyKey | { readonly key: PropertyKey }): string | number => {
