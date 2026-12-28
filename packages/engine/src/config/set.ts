@@ -10,8 +10,8 @@ import type { ProfileGrantView, ProfileHeld } from "../grants/held.js";
 import { heldFor, heldOf, scopeCodeOf, standingOf, withForeignOwnerHint } from "../grants/held.js";
 import type { ComposeProblem, Composition } from "../plugins/compose.js";
 import { knownPluginsOf } from "../plugins/compose.js";
-import type { PluginRun } from "../plugins/gate.js";
-import { pluginRun, refusingKey } from "../plugins/gate.js";
+import type { PluginRun, ProjectPlugins } from "../plugins/gate.js";
+import { pluginRun, pluginScopeFor, refusingKey } from "../plugins/gate.js";
 import type { PluginResolver } from "../plugins/resolver.js";
 import type { ProfileRefusal, ProfileScope, ProfileSourceNote } from "../profiles/external.js";
 import { foreignOwned } from "../profiles/external.js";
@@ -756,6 +756,8 @@ const readGoverning = (
 		readonly withheld: ProfileHeld | undefined;
 		/** Whether the plugins the config that was read declares may run. Asked only when it declares one. */
 		readonly pluginRun: Effect.Effect<PluginRun, never, FileSystem.FileSystem | Path.Path>;
+		/** The plugins of the project itself: one the bundle declares in the same words may be shared from there. */
+		readonly projectPlugins: ProjectPlugins;
 		/** The real path of the repository that holds the bundle, which none of its plugins may leave. */
 		readonly gitRoot: string | undefined;
 		/** The unknown profile names this set resolution has warned about. */
@@ -878,7 +880,14 @@ const readGoverning = (
 							? yield* options.pluginRun
 							: { run: false, because: `${refusing} is false in the bundle's own config` },
 					);
-		const merged = yield* mergeWithProfile(own, scope, options.warned, plugins);
+		const merged = yield* mergeWithProfile(
+			own,
+			scope,
+			options.warned,
+			plugins === undefined
+				? undefined
+				: (name, declaration) => pluginScopeFor(name, declaration, plugins, options.projectPlugins),
+		);
 		const hold = foreignHold ?? options.withheld ?? merged.profileHeld;
 		// In a repository's project config these keys are where they belong: they say something to that repository alone.
 		const misplaced = repository === undefined ? MISPLACED_KEYS.filter(([key]) => parsed[key] !== undefined) : [];
@@ -2358,6 +2367,10 @@ export const resolveBundleSetWith = (
 			warned.add(ownProfile);
 		const defaultGoverning = yield* mergeWithProfile({ extensions: {} }, undefined, warned);
 		const ownCode = codeFor(resolved, []);
+		const projectPlugins: ProjectPlugins = {
+			declared: declared.plugins ?? {},
+			scope: yield* pluginScopeAt(resolved.configRoot, resolved.workingRepository, { run: true }),
+		};
 		for (const draft of drafts) {
 			if (draft === own) continue;
 			const innermost = draft.within.at(-1);
@@ -2422,6 +2435,7 @@ export const resolveBundleSetWith = (
 								},
 								withheld: code.held,
 								pluginRun: mayRun,
+								projectPlugins,
 								gitRoot: resolved.workingRepository,
 								warned,
 							})
@@ -2441,6 +2455,7 @@ export const resolveBundleSetWith = (
 								},
 								withheld: code.held,
 								pluginRun: mayRun,
+								projectPlugins,
 								gitRoot: known.find((c) => c.name === innermost)?.real,
 								warned,
 							}).pipe(

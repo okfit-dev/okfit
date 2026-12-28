@@ -392,6 +392,82 @@ describe("where a plugin may run", { timeout: TIMEOUT }, () => {
 		}),
 	);
 
+	/** The checkout's bundle declares an installed package, of which the project and the checkout each have a copy. */
+	const shared =
+		(consumer: string, bundle: string, checkout = "") =>
+		(module: Tree): Tree => {
+			const theirs = uniqueKey();
+			return {
+				...mounted(checkout, consumer)(module),
+				...installedPlugin(
+					"okfit-recipes",
+					(module["tools/recipes.js"] ?? "").replaceAll("found one", "of the project"),
+				),
+				...Object.fromEntries(
+					Object.entries(installedPlugin("okfit-recipes", pluginModule("recipes", { key: theirs }))).map(
+						([file, text]) => [`ss/${file}`, text],
+					),
+				),
+				"ss/aa/okfit.toml": `[bundle]\npath = "."\nprofile = "none"\n\n[plugins.recipes]\n${bundle}`,
+			};
+		};
+	const PACKAGE = 'package = "okfit-recipes"\nversion = "1.2.0"\n';
+
+	it.effect("of a mounted bundle as the project's own copy when the project declares the same one", () =>
+		Effect.gen(function* () {
+			const { loads, lines } = yield* withheld(
+				shared(`[plugins.recipes]\n${PACKAGE}`, `${PACKAGE}types = ["Recipe"]\ntags = ["nope"]\n`),
+			);
+			assert.strictEqual(loads, 1, "the project's copy, loaded once for both bundles");
+			assert.lengthOf(having(lines, "plugin-not-loaded"), 0);
+			const found = having(lines, "recipes/found");
+			assert.lengthOf(found, 2, lines.join("\n"));
+			for (const finding of found) assert.include(finding, "of the project");
+			// The bundle's own lists apply: its type is known there, and what it lists wrongly is told there.
+			assert.lengthOf(
+				having(lines, "ss/aa/okfit.toml").filter((text) => text.includes('tags lists "nope"')),
+				1,
+			);
+			assert.lengthOf(
+				having(lines, UNKNOWN).filter((text) => text.includes("ss/aa")),
+				0,
+			);
+		}),
+	);
+
+	it.effect("of a mounted bundle not when the project declares another version, and both remedies are told", () =>
+		Effect.gen(function* () {
+			const { lines } = yield* withheld(
+				shared(`[plugins.recipes]\n${PACKAGE}`, 'package = "okfit-recipes"\nversion = "1.3.0"\n'),
+			);
+			const [told = ""] = having(lines, "plugin-not-loaded ss/aa/okfit.toml");
+			assert.include(told, "[plugins.recipes]");
+			assert.include(told, 'version = "1.3.0"');
+			assert.include(told, "set trusted = true on [checkouts.ss]");
+			assert.lengthOf(having(lines, "recipes/found"), 1, "the project's own bundle keeps its plugin");
+		}),
+	);
+
+	it.effect("of a mounted bundle from the checkout once that is trusted, whatever the project declares", () =>
+		Effect.gen(function* () {
+			const { lines } = yield* withheld(shared(`[plugins.recipes]\n${PACKAGE}`, PACKAGE, "trusted = true\n"));
+			const found = having(lines, "recipes/found");
+			assert.lengthOf(found, 2, lines.join("\n"));
+			assert.lengthOf(
+				found.filter((text) => text.includes("of the project")),
+				1,
+			);
+		}),
+	);
+
+	it.effect("of a mounted bundle not by path, though the project has one in the same words", () =>
+		Effect.gen(function* () {
+			const same = '[plugins.recipes]\npath = "../tools/recipes.js"\n';
+			const { lines } = yield* withheld(mounted("", same));
+			assert.lengthOf(having(lines, "plugin-not-loaded ss/aa/okfit.toml"), 1);
+		}),
+	);
+
 	it.effect("of a mounted bundle not when the project or that bundle's own config keeps plugins off", () =>
 		Effect.gen(function* () {
 			const project = yield* withheld(mounted("trusted = true\n", "[profiles]\nallow_code = false\n"));

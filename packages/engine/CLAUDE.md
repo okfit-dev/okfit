@@ -94,7 +94,7 @@ src/
     compose.ts              -- compose (`@internal`, pure): the profile, the `[plugins]` declarations and what the resolver answered, put together as one `Composition` (`@public`: the `config` merged
                                 under the file, the `checks`, the `codes` by namespace, every DeclaredPlugin with its origin, version, state and refusal) and the problems of the config. `mergeWithProfile` calls it;
                                 the merge, the runner, `describeChecks`, `[lint]` key checks and the front ends read the composition, through `compositionOf` when a caller may have a profile alone. Put a rule about plugins here, never in set.ts or runner.ts
-    gate.ts                 -- pluginRun (`@public`, pure): the one place that says whether the plugins of a config may run, and why not (`PluginScope.run` and `because`)
+    gate.ts                 -- pluginRun (`@public`, pure): the one place that says whether the plugins of a config may run, and why not (`PluginScope.run` and `because`); pluginScopeFor (`@internal`, pure): a mounted bundle's plugin the project declares too (same name, package, version) is the project's copy
     moduleFile.ts           -- the module file of a plugin, a profile or a set of markdown rules: resolveModule / locateModule (confined, an ES module, no TypeScript in node_modules), readText (bounded),
                                 importChecked (`ModuleImport.versioned` in the budget and the 5 seconds, read again after the import), cleaned, textOf, LoadStop, MAX_MODULE_BYTES, MODULE_IMPORT_TIMEOUT, MODULE_IMPORT_LIMIT, IMPORTED_MODULE_LIMIT
     packages.ts             -- findPackage: the nearest `node_modules/<name>` from the project root up to, never past, the repository root

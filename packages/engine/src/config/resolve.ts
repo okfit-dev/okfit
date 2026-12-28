@@ -2,6 +2,7 @@ import type { ConfigReadError } from "@effected/config-file";
 import type { Git } from "@effected/git";
 import { UntrustedText } from "@effected/kit";
 import type { AppDirs, Xdg } from "@effected/xdg";
+import type { PluginDeclaration } from "@okfit/core";
 import { OkfitConfig, OkfitConfigFile } from "@okfit/core";
 import type { PlatformError } from "effect";
 import { Console, Effect, FileSystem, Option, Path, Struct } from "effect";
@@ -203,7 +204,7 @@ export const mergeWithProfile = (
 	file: OkfitConfig,
 	scope?: ProfileScope | typeof NOT_A_PROJECT_CONFIG,
 	warned: Set<string> = new Set(),
-	plugins?: PluginScope,
+	plugins?: (name: string, declaration: PluginDeclaration) => PluginScope,
 ): Effect.Effect<
 	{
 		readonly config: OkfitConfig;
@@ -285,13 +286,16 @@ export const mergeWithProfile = (
 	});
 
 /** What the resolver answers for each declared plugin. The resolver is asked for only when there is one. */
-const pluginOutcomes = (declared: NonNullable<OkfitConfig["plugins"]>, scope: PluginScope | undefined) =>
+const pluginOutcomes = (
+	declared: NonNullable<OkfitConfig["plugins"]>,
+	scopeOf: ((name: string, declaration: PluginDeclaration) => PluginScope) | undefined,
+) =>
 	Effect.gen(function* () {
 		const outcomes = new Map<string, PluginOutcome>();
-		if (scope === undefined) return outcomes;
+		if (scopeOf === undefined) return outcomes;
 		for (const [name, declaration] of Object.entries(declared)) {
 			const resolver = yield* PluginResolver;
-			outcomes.set(name, yield* resolver.resolve(name, declaration, scope));
+			outcomes.set(name, yield* resolver.resolve(name, declaration, scopeOf(name, declaration)));
 		}
 		return outcomes;
 	});
@@ -306,7 +310,7 @@ export const pluginScopeAt = (
 	root: string,
 	repository: string | undefined,
 	run: PluginRun,
-): Effect.Effect<PluginScope, never, FileSystem.FileSystem | Path.Path> =>
+): Effect.Effect<PluginScope & PluginRun, never, FileSystem.FileSystem | Path.Path> =>
 	Effect.gen(function* () {
 		const path = yield* Path.Path;
 		const projectRoot = yield* (yield* FileSystem.FileSystem).realPath(root).pipe(Effect.orElseSucceed(() => root));
@@ -730,6 +734,11 @@ export const resolveProjectConfigFrom = (
 									: ownsProject
 										? undefined
 										: "the config that governs this run is not a project's config";
+		const plugins = yield* pluginScopeAt(
+			configRoot,
+			judgement.gitRoot,
+			pluginRun({ off: pluginsOff, within: [], trusted: [], nested: undefined }),
+		);
 		const {
 			config: merged,
 			profile,
@@ -753,13 +762,7 @@ export const resolveProjectConfigFrom = (
 					}
 				: NOT_A_PROJECT_CONFIG,
 			new Set(),
-			effectiveFile.plugins === undefined
-				? undefined
-				: yield* pluginScopeAt(
-						configRoot,
-						judgement.gitRoot,
-						pluginRun({ off: pluginsOff, within: [], trusted: [], nested: undefined }),
-					),
+			() => plugins,
 		);
 		// When the working directory's owner stood in for the user, a hold for ownership says so.
 		const codeHold: CodeHold | undefined =
