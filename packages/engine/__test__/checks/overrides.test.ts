@@ -4,7 +4,7 @@ import { Facts, OkfitConfig } from "@okfit/core";
 import { Effect, Option } from "effect";
 import type { EngineShape } from "../../src/engine/Engine.js";
 import { makeGivenEngine } from "../../src/engine/Engine.js";
-import type { LoadedProfile } from "../../src/profiles/load.js";
+import type { LoadedProfile } from "../../src/plugins/compose.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
 import { finding, probe } from "../utils/checks.js";
 import {
@@ -18,6 +18,7 @@ import {
 	inputsAt,
 	opened,
 } from "../utils/engine.js";
+import { givenProfile } from "../utils/profiles.js";
 
 // An override's severity, per file, through the engine: which findings it changes, which runs it spares, and what makes a
 // stored result stale.
@@ -266,19 +267,14 @@ describe("override-unmatched, through the engine", () => {
 	const CODE = "override-unmatched";
 	const GONE = { gone: { files: ["okf/gone/**"], lint: { broken_links: "off" } } } as const;
 
-	/** A profile whose manifest holds these overrides. */
+	/** A profile with these overrides. */
 	const profileWith = (overrides: OkfitConfig["overrides"]): Option.Option<LoadedProfile> =>
-		Option.some({
-			name: "recipes",
-			origin: "path",
-			manifest: {
-				profile: { name: "recipes", contract: 1 },
-				...(overrides === undefined ? {} : { overrides }),
-			},
-			config: { extensions: {}, ...(overrides === undefined ? {} : { overrides }) },
-			checks: [],
-			code: "none",
-		});
+		Option.some(
+			givenProfile("recipes", {
+				origin: "path",
+				config: { extensions: {}, ...(overrides === undefined ? {} : { overrides }) },
+			}),
+		);
 
 	/** The messages of the code for a root given `profile` and its overrides merged under those of `file`. */
 	const messagesUnder = (profile: OkfitConfig["overrides"], file: OkfitConfig["overrides"]) =>

@@ -332,9 +332,10 @@ describe("a layer in a resolved project", { timeout: 60_000 }, () => {
 				const unknown = (from: typeof plain) => from.run.filter((each) => each.code === "config-unknown-key");
 				assert.isAbove(unknown(plain).length, 0);
 				assert.deepStrictEqual(unknown(layered), unknown(plain));
+				const known = [{ name: "prof", codes: [], styles: [], profiles: ["prof"] }];
 				assert.deepStrictEqual(
-					unknownConfigKeys(layered.own.config, { namespace: "prof", codes: [] }),
-					unknownConfigKeys(plain.own.config, { namespace: "prof", codes: [] }),
+					unknownConfigKeys(layered.own.config, known),
+					unknownConfigKeys(plain.own.config, known),
 				);
 				// The file and the overlay are kept as they were written.
 				const resolved = yield* resolvedAt(dir).pipe(Effect.provideService(SeverityLayers, layers));

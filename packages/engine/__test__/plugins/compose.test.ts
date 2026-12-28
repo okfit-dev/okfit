@@ -3,6 +3,8 @@ import type { PluginDeclaration, PluginDefinition } from "@okfit/core";
 import { Effect, Option } from "effect";
 import {
 	NOTHING_COMPOSED,
+	builtinProfile,
+	builtinProfileNames,
 	compose,
 	compositionOf,
 	declaredCodesFor,
@@ -11,10 +13,9 @@ import {
 	pluginNotesOf,
 	qualifiedCodes,
 } from "../../src/plugins/compose.js";
+import type { LoadedPlugin } from "../../src/plugins/load.js";
 import { loadPlugin } from "../../src/plugins/load.js";
 import type { PluginOutcome, PluginRefusal } from "../../src/plugins/resolver.js";
-import type { LoadedProfile } from "../../src/profiles/load.js";
-import { loadProfile } from "../../src/profiles/load.js";
 
 type Definition = Partial<Omit<PluginDefinition, "contract" | "name">>;
 
@@ -33,8 +34,11 @@ const loaded = (name: string, definition: Definition = {}): PluginOutcome => ({
 const REFUSAL: PluginRefusal = { code: "plugin-unloadable", message: "it threw" };
 const refused: PluginOutcome = { _tag: "Refused", refusal: REFUSAL };
 
-const builtin = (name: string, tables: Record<string, unknown> = {}): LoadedProfile =>
-	Effect.runSync(loadProfile({ origin: "builtin", manifest: { profile: { name, contract: 1 }, ...tables } }));
+/** A plugin okfit ships, with one profile, `home` unless the definition has others. */
+const builtin = (name: string, definition: Definition = {}): LoadedPlugin =>
+	Effect.runSync(
+		loadPlugin({ origin: "builtin", definition: { contract: 1, name, profiles: { home: {} }, ...definition } }),
+	);
 
 interface Declared extends PluginDeclaration {
 	readonly outcome: PluginOutcome;
@@ -43,11 +47,11 @@ interface Declared extends PluginDeclaration {
 const composed = (
 	plugins: Readonly<Record<string, Partial<Declared> & Pick<Declared, "outcome">>>,
 	requested = "none",
-	profile?: LoadedProfile,
+	...builtins: ReadonlyArray<LoadedPlugin>
 ) =>
 	compose({
 		requested,
-		profile: Option.fromUndefinedOr(profile),
+		builtins,
 		declared: Object.fromEntries(
 			Object.entries(plugins).map(([name, { outcome: _, ...declaration }]) => [
 				name,
@@ -62,14 +66,57 @@ const messagesOf = ({ problems }: ReturnType<typeof composed>) =>
 
 describe("compose, with no plugin", () => {
 	it("is the profile alone, the same value each time, or nothing", () => {
-		const profile = builtin("home", { types: described("Note") });
-		const one = composed({}, "home", profile);
-		assert.strictEqual(one.composition, composed({}, "home", profile).composition);
+		const okfit = builtin("okfit", { types: described("Note") });
+		const one = composed({}, "home", okfit);
+		const profile = Option.getOrThrow(one.profile);
+		assert.strictEqual(one.composition, composed({}, "home", okfit).composition);
 		assert.strictEqual(one.composition.config, profile.config);
-		assert.strictEqual(one.composition.checks, profile.checks);
+		assert.deepStrictEqual(one.composition.checks, okfit.checks);
+		assert.deepStrictEqual(one.composition.loaded, [okfit]);
+		assert.deepStrictEqual(one.composition.plugins, []);
 		assert.deepStrictEqual(one.problems, []);
 		assert.strictEqual(composed({}).composition, NOTHING_COMPOSED);
-		assert.strictEqual(compositionOf({ profile: Option.some(profile) }), one.composition);
+		assert.strictEqual(compositionOf({ profile: one.profile }), one.composition);
+	});
+});
+
+describe("compose, a plugin okfit ships", () => {
+	const code = { description: "One.", default: "info" as const };
+	const okfit = builtin("okfit", {
+		types: described("Note"),
+		styles: { plain: { rules: {} } },
+		codes: { one: code },
+		profiles: { home: {}, small: { types: [] } },
+	});
+
+	it("gives its profile by its bare name and in full, the one value for both, called by the bare one", () => {
+		const bare = composed({}, "home", okfit);
+		const full = composed({}, "okfit/home", okfit);
+		assert.strictEqual(Option.getOrThrow(full.profile), Option.getOrThrow(bare.profile));
+		assert.strictEqual(Option.getOrThrow(full.profile).name, "home");
+		assert.deepStrictEqual(full.problems, []);
+		assert.strictEqual(builtinProfile([okfit], "okfit/home"), Option.getOrThrow(bare.profile));
+		assert.deepStrictEqual(builtinProfileNames([okfit, builtin("other")]), ["home", "small", "home"]);
+	});
+
+	it("says which profiles it has when it is asked in full for one it has not", () => {
+		const { profile, problems } = composed({}, "okfit/house", okfit);
+		assert.isTrue(Option.isNone(profile));
+		assert.include(problems[0]?.message, 'the plugin "okfit" has no such profile (its profiles are "home", "small")');
+		// A bare name nobody has is the resolver's warning, and no finding.
+		assert.deepStrictEqual(composed({}, "house", okfit).problems, []);
+	});
+
+	it("gives its codes, its checks and its styles when a profile of it is chosen, and nothing otherwise", () => {
+		const plugins = { aa: { outcome: loaded("aa", { profiles: { p: {} } }) } };
+		const chosen = composed(plugins, "home", okfit).composition;
+		assert.deepStrictEqual(qualifiedCodes(chosen), ["okfit/one"]);
+		assert.deepStrictEqual(Object.keys(chosen.config?.styles ?? {}).sort(), ["okfit/plain", "plain"]);
+		for (const requested of ["none", "aa/p"]) {
+			const { composition } = composed(plugins, requested, okfit);
+			assert.deepStrictEqual(qualifiedCodes(composition), [], requested);
+			assert.isUndefined(composition.config?.styles, requested);
+		}
 	});
 });
 
@@ -93,12 +140,12 @@ describe("compose, the profile", () => {
 	});
 
 	it("of a plugin is one the rest of the engine reads as any profile: named in full, its codes the plugin's", () => {
-		const { name, origin, path, manifest, code } = Option.getOrThrow(
+		const { name, plugin, definition } = Option.getOrThrow(
 			composed({ recipes: { outcome: recipes } }, "recipes/some").profile,
 		);
-		assert.deepStrictEqual([name, origin, path, code], ["recipes/some", "path", "recipes.ts", "none"]);
-		assert.deepStrictEqual(manifest.profile, { name: "recipes", contract: 1, description: "A few." });
-		assert.deepStrictEqual(Object.keys(manifest.codes ?? {}), ["found"]);
+		assert.deepStrictEqual([name, plugin.origin, plugin.display], ["recipes/some", "path", "recipes.ts"]);
+		assert.strictEqual(definition.description, "A few.");
+		assert.deepStrictEqual(Object.keys(plugin.definition.codes ?? {}), ["found"]);
 	});
 
 	it("gains what the plugin's own declaration lists", () => {
@@ -136,7 +183,10 @@ describe("compose, the profile", () => {
 			'config-unknown-key: [bundle] profile = "all": a bare name is one of okfit\'s own profiles; for the plugin\'s profile write "recipes/all"',
 		]);
 		assert.deepStrictEqual(messagesOf(composed({ recipes: { outcome: recipes } }, "unheard-of")), []);
-		assert.deepStrictEqual(messagesOf(composed({ recipes: { outcome: recipes } }, "all", builtin("all"))), []);
+		assert.deepStrictEqual(
+			messagesOf(composed({ recipes: { outcome: recipes } }, "all", builtin("okfit", { profiles: { all: {} } }))),
+			[],
+		);
 	});
 });
 
@@ -155,8 +205,8 @@ describe("compose, two sources of one definition", () => {
 	});
 
 	it("takes the profile's, a built-in one's or a plugin's, and takes it whole", () => {
-		const profile = builtin("home", { types: { Note: { description: "The profile's.", guidance: "Brief." } } });
-		const own = composed({ aa: { outcome: a, types: ["Note", "Own"] } }, "home", profile);
+		const okfit = builtin("okfit", { types: { Note: { description: "The profile's.", guidance: "Brief." } } });
+		const own = composed({ aa: { outcome: a, types: ["Note", "Own"] } }, "home", okfit);
 		assert.deepStrictEqual(own.composition.config?.types?.Note, { description: "The profile's.", guidance: "Brief." });
 		assert.property(own.composition.config?.types, "Own");
 		assert.lengthOf(own.problems, 1);
@@ -209,15 +259,16 @@ describe("compose, what every loaded plugin gives", () => {
 		const { composition } = composed(
 			{ aa: { outcome: loaded("aa", { codes: { one: code } }) }, bb: { outcome: loaded("bb") } },
 			"home",
-			builtin("home", { codes: { two: code } }),
+			builtin("okfit", { codes: { two: code } }),
 		);
-		assert.deepStrictEqual(qualifiedCodes(composition), ["home/two", "aa/one"]);
+		assert.deepStrictEqual(qualifiedCodes(composition), ["okfit/two", "aa/one"]);
 		assert.deepStrictEqual(declaredCodesFor(composition, "aa/one"), { one: code });
 		assert.isUndefined(declaredCodesFor(composition, "constructor/one"));
 		assert.isUndefined(declaredCodesFor(composition, "stale"));
 		assert.deepStrictEqual(knownPluginsOf(composition), [
-			{ name: "aa", codes: ["one"], styles: [] },
-			{ name: "bb", codes: [], styles: [] },
+			{ name: "okfit", codes: ["two"], styles: [], profiles: ["home"] },
+			{ name: "aa", codes: ["one"], styles: [], profiles: [] },
+			{ name: "bb", codes: [], styles: [], profiles: [] },
 		]);
 	});
 });
@@ -238,7 +289,12 @@ describe("compose, a plugin that did not load", () => {
 				["good", "loaded", undefined],
 			],
 		);
-		assert.deepStrictEqual(knownPluginsOf(composition)[0], { name: "bad", codes: undefined, styles: undefined });
+		assert.deepStrictEqual(knownPluginsOf(composition).at(-1), {
+			name: "bad",
+			codes: undefined,
+			styles: undefined,
+			profiles: undefined,
+		});
 	});
 
 	it("counts as loaded while its last good version serves, and still says why", () => {
@@ -253,10 +309,14 @@ describe("compose, a plugin that did not load", () => {
 		]);
 	});
 
-	it("is one whose name the bundle's profile has already: their codes could not be told apart", () => {
-		const { composition, problems } = composed({ home: { outcome: loaded("home") } }, "home", builtin("home"));
-		assert.strictEqual(composition.plugins[0]?.state, "refused");
-		assert.strictEqual(problems[0]?.code, "plugin-unloadable");
-		assert.include(problems[0]?.message ?? "", "the bundle's profile has the same name");
+	it("is one with the name of a plugin okfit ships, in use or not: their codes could not be told apart", () => {
+		for (const requested of ["home", "none"]) {
+			const other = builtin("other", { codes: { one: { description: "One.", default: "info" } } });
+			const { composition, problems } = composed({ other: { outcome: loaded("other") } }, requested, other);
+			assert.strictEqual(composition.plugins[0]?.state, "refused");
+			assert.strictEqual(problems[0]?.code, "plugin-unloadable");
+			assert.include(problems[0]?.message, "okfit ships a plugin of that name");
+			assert.deepStrictEqual(qualifiedCodes(composition), requested === "home" ? ["other/one"] : []);
+		}
 	});
 });

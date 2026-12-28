@@ -1,8 +1,7 @@
-import type { AnyCheck, OkfitConfig, ProfileApi } from "@okfit/core";
+import type { OkfitConfig, PluginApi, PluginDefinition } from "@okfit/core";
 import type { Option } from "effect";
 import { Effect, FileSystem } from "effect";
-import type { LoadedProfile } from "../../src/profiles/load.js";
-import type { BuiltinProfile } from "../../src/profiles/resolver.js";
+import type { LoadedProfile } from "../../src/plugins/compose.js";
 import { ROOT, sessionConfig } from "./bundle.js";
 import { givenBundle, inputsAt } from "./engine.js";
 
@@ -17,47 +16,44 @@ interface Concept {
 
 /** A built-in `fx` whose one check, `fx/c`, of `kind` and `scope`, gives what `run` says of the file it is run for. */
 export const fixing = (
-	run: (api: ProfileApi, text: string) => ReadonlyArray<Given>,
+	run: (api: PluginApi, text: string) => ReadonlyArray<Given>,
 	options: { readonly scope?: "document" | "bundle"; readonly kind?: "memoized" | "opaque" } = {},
-): BuiltinProfile => {
+): PluginDefinition => {
 	const { scope = "document", kind = "memoized" } = options;
 	return {
-		manifest: {
-			profile: { name: "fx", contract: 1 },
-			codes: { c: { description: "A finding with a fix.", default: "warn" as const } },
-			checks: { c: { codes: ["c"], scope, kind } },
-		},
-		register: (api) => ({
-			checks: [
-				api.Check.make({
-					id: "fx/c",
-					codes: ["fx/c"],
-					source: "profile",
-					scope,
-					status: "implemented",
-					kind,
-					reads: scope === "document" ? { document: api.Facts.Document } : { bundle: api.Facts.Bundle },
-					run: ({ values }: { readonly values: Record<string, unknown> }) =>
-						Effect.sync(() => {
-							const concepts =
-								scope === "document"
-									? [(values.document as { readonly concept?: Concept }).concept]
-									: [...(values.bundle as { readonly concepts: ReadonlyMap<string, Concept> }).concepts.values()];
-							return concepts.flatMap((concept) =>
-								concept === undefined
-									? []
-									: run(api, concept.document.source).map((given) => ({
-											file: concept.path,
-											code: "fx/c",
-											severity: "warning",
-											message: "wrong",
-											...given,
-										})),
-							);
-						}),
-				} as never) as AnyCheck,
-			],
-		}),
+		contract: 1,
+		name: "fx",
+		codes: { c: { description: "A finding with a fix.", default: "warn" } },
+		profiles: { fx: {} },
+		checks: (api) => [
+			api.Check.make({
+				id: "fx/c",
+				codes: ["fx/c"],
+				source: "profile",
+				scope,
+				status: "implemented",
+				kind,
+				reads: scope === "document" ? { document: api.Facts.Document } : { bundle: api.Facts.Bundle },
+				run: ({ values }: { readonly values: Record<string, unknown> }) =>
+					Effect.sync(() => {
+						const concepts =
+							scope === "document"
+								? [(values.document as { readonly concept?: Concept }).concept]
+								: [...(values.bundle as { readonly concepts: ReadonlyMap<string, Concept> }).concepts.values()];
+						return concepts.flatMap((concept) =>
+							concept === undefined
+								? []
+								: run(api, concept.document.source).map((given) => ({
+										file: concept.path,
+										code: "fx/c",
+										severity: "warning",
+										message: "wrong",
+										...given,
+									})),
+						);
+					}),
+			} as never),
+		],
 	};
 };
 

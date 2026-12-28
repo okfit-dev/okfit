@@ -18,14 +18,15 @@ import { assert, describe, it } from "@effect/vitest";
 import { CONFIG_SCHEMA_VERSION, OkfitConfig } from "@okfit/core";
 import type { SecurityStatus } from "@okfit/engine";
 import {
-	ProfileResolver,
+	PluginResolver,
 	betterleaksLayer,
+	builtinProfile,
 	contextEnvelope,
 	describeChecks,
 	describeProfile,
 	describeSecrets,
 } from "@okfit/engine";
-import { BUILTIN_PROFILES } from "@okfit/profiles/builtin";
+import { BUILTIN_PLUGINS } from "@okfit/profiles/builtin";
 import { Effect, Option } from "effect";
 import { humanContext } from "../../src/render/context.js";
 import { copyFixtureInto, makeSandbox } from "./utils/fixtures.js";
@@ -50,8 +51,9 @@ const writeFileDeep = async (path: string, contents: string): Promise<void> => {
  */
 const SOFTWARE_PROJECT = Effect.runSync(
 	Effect.gen(function* () {
-		return Option.getOrThrow(yield* (yield* ProfileResolver).resolve("software-project"));
-	}).pipe(Effect.provide(ProfileResolver.layer({ builtins: BUILTIN_PROFILES }))),
+		const builtins = yield* (yield* PluginResolver).builtins;
+		return Option.getOrThrow(Option.fromUndefinedOr(builtinProfile(builtins, "software-project")));
+	}).pipe(Effect.provide(PluginResolver.layer({ builtins: BUILTIN_PLUGINS }))),
 );
 const EXPECTED_CONFIG = OkfitConfig.merge(OkfitConfig.DEFAULTS, SOFTWARE_PROJECT.config);
 const EXPECTED_VOCABULARY = contextEnvelope({
@@ -74,15 +76,11 @@ const EXPECTED_VOCABULARY = contextEnvelope({
 });
 /** The checks the engine registers for the default profile, as `describeChecks` lists them: what the command's `checks` must equal. */
 const softwareProjectChecks = Effect.gen(function* () {
-	const software = yield* (yield* ProfileResolver).resolve("software-project");
 	const config = OkfitConfig.merge(OkfitConfig.DEFAULTS, SOFTWARE_PROJECT.config);
 	// Whether the scanner loads depends on the platform, so the expectation asks it as the command does.
 	const secrets = Option.getOrUndefined(yield* describeSecrets({ projectRoot: "/nowhere", config }));
-	return describeChecks({ config, profile: software, secrets });
-}).pipe(
-	Effect.provide([betterleaksLayer, NodeServices.layer]),
-	Effect.provide(ProfileResolver.layer({ builtins: BUILTIN_PROFILES })),
-);
+	return describeChecks({ config, profile: Option.some(SOFTWARE_PROJECT), secrets });
+}).pipe(Effect.provide([betterleaksLayer, NodeServices.layer]));
 const SOFTWARE_PROJECT_TYPES = EXPECTED_VOCABULARY.types;
 const SOFTWARE_PROJECT_TAGS = EXPECTED_VOCABULARY.tags;
 const SOFTWARE_PROJECT_SOURCE = EXPECTED_VOCABULARY.profile_source;

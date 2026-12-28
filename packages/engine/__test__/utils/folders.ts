@@ -10,7 +10,6 @@ import type { Digest } from "effect/crypto";
 import { makeEngineWith } from "../../src/engine/Engine.js";
 import type { EngineChange, EngineEvent, FolderInput, FolderState } from "../../src/engine/events.js";
 import type { PluginResolver } from "../../src/plugins/resolver.js";
-import type { ProfileResolver } from "../../src/profiles/resolver.js";
 import { NO_GIT_CHECKS } from "../utils/engine.js";
 import { testEnv } from "./configEnv.js";
 import { eventOf } from "./engine.js";
@@ -19,15 +18,7 @@ import { gitAnswering } from "./set.js";
 
 /** The services a folders engine is built over: real Node files, the test XDG paths, and `Git` and `GitHistory` doubles. */
 export const foldersPlatform: Layer.Layer<
-	| FileSystem.FileSystem
-	| Path.Path
-	| Digest.Digest
-	| Git
-	| GitHistory
-	| AppDirs
-	| Xdg
-	| ProfileResolver
-	| PluginResolver
+	FileSystem.FileSystem | Path.Path | Digest.Digest | Git | GitHistory | AppDirs | Xdg | PluginResolver
 > = Layer.mergeAll(testEnv, NodeCrypto.layerDigest, gitAnswering(undefined), GitHistory.layerTest({}));
 
 /**

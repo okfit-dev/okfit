@@ -44,7 +44,7 @@
 		{
 			"source": "profile",
 			"file": "",
-			"code": "software-project/project-missing",
+			"code": "okfit/project-missing",
 			"severity": "error",
 			"message": "no project"
 		},

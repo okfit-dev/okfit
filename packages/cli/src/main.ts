@@ -14,7 +14,7 @@ import {
 	pluginHooksOf,
 	telemetryRequested,
 } from "@okfit/engine";
-import { BUILTIN_PROFILES } from "@okfit/profiles/builtin";
+import { BUILTIN_PLUGINS } from "@okfit/profiles/builtin";
 import { DateTime, Effect, Option } from "effect";
 import { rootCommand } from "./commands/root.js";
 import { renderFailure } from "./errors.js";
@@ -85,7 +85,7 @@ export const main = (options: MainOptions = {}): void => {
 			// itself rendered and mapped to `exitCode: 3`, rather than escaping to
 			// `NodeRuntime.runMain`'s own fatal-error path -- a stack trace on
 			// stdout and exit `1`.
-			platform: configServicesLayer({ builtins: BUILTIN_PROFILES }),
+			platform: configServicesLayer({ builtins: BUILTIN_PLUGINS }),
 			// The carrier the bin was installed through (null for a direct
 			// install): `main` provides it as `CurrentDistribution` around the
 			// program, for every command and the engine, and appends its

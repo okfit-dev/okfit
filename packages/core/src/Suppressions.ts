@@ -180,10 +180,17 @@ const of = (document: MarkdownDocument): ReadonlyArray<Suppression> => {
 const names = (target: string, code: string): boolean =>
 	target.endsWith("/*") ? code.startsWith(target.slice(0, -1)) : target === code;
 
-/** How `target` is spelt as a code of `codes`, when only its underscores or its missing namespace keep it from being one. */
+/**
+ * How `target` is spelt as a code of `codes`, when only its underscores, its missing namespace or its wrong one keep it from
+ * being one. A wrong namespace is told only when one code alone has the name after it.
+ */
 const respelt = (target: string, codes: ReadonlySet<string>): string | undefined => {
 	const dashed = target.replaceAll("_", "-");
-	return [dashed, ...CORE_CODE_NAMESPACES.map(({ name }) => `${name}/${dashed}`)].find((code) => codes.has(code));
+	const near = [dashed, ...CORE_CODE_NAMESPACES.map(({ name }) => `${name}/${dashed}`)].find((code) => codes.has(code));
+	if (near !== undefined || !isForeign(target)) return near;
+	const local = dashed.slice(dashed.indexOf("/"));
+	const named = [...codes].filter((code) => isForeign(code) && code.endsWith(local));
+	return named.length === 1 ? named[0] : undefined;
 };
 
 /** Whether `target` is in a namespace core does not own. */

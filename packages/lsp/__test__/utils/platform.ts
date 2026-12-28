@@ -7,9 +7,9 @@ import { Git } from "@effected/git";
 import type { GitRecorder } from "@effected/git/testing";
 import type { AppDirs as AppDirsType, Xdg as XdgType } from "@effected/xdg";
 import { AppDirs, Xdg, XdgPaths } from "@effected/xdg";
-import { PluginResolver, ProfileResolver } from "@okfit/engine";
+import { PluginResolver } from "@okfit/engine";
 import { GitHistory } from "@okfit/profiles";
-import { BUILTIN_PROFILES } from "@okfit/profiles/builtin";
+import { BUILTIN_PLUGINS } from "@okfit/profiles/builtin";
 import type { Path } from "effect";
 import { Effect, FileSystem, Layer, Option } from "effect";
 import type { Digest } from "effect/crypto";
@@ -17,7 +17,7 @@ import type { SessionRegistryServices } from "../../src/session/registry.js";
 
 /** Layers memoize by reference; bind these once per file rather than reconstructing them per call. */
 const gitHistoryTest = GitHistory.layerTest({});
-const profilesTest = Layer.merge(ProfileResolver.layer({ builtins: BUILTIN_PROFILES }), PluginResolver.layer);
+const pluginsTest = PluginResolver.layer({ builtins: BUILTIN_PLUGINS });
 /**
  * `configGet` always answers `Option.none()`: the real production shape of
  * "no git identity configured" (`Derivation.generatedBy` resolves
@@ -54,9 +54,7 @@ const gitConfigGetDiesTest = Git.layerTest({
 /** Fresh, per-call temp XDG directories, mirroring `packages/engine/__test__/config/resolve.test.ts:19-34`. */
 const testEnv = (
 	home: string = mkdtempSync(join(tmpdir(), "okfit-lsp-xdg-")),
-): Layer.Layer<
-	AppDirsType | XdgType | FileSystem.FileSystem | Path.Path | Digest.Digest | ProfileResolver | PluginResolver
-> => {
+): Layer.Layer<AppDirsType | XdgType | FileSystem.FileSystem | Path.Path | Digest.Digest | PluginResolver> => {
 	const testXdg: Layer.Layer<XdgType> = Xdg.layerFrom(
 		XdgPaths.make({
 			home,
@@ -71,7 +69,7 @@ const testEnv = (
 
 	return AppDirs.layer({ namespace: "okfit" }).pipe(
 		Layer.provideMerge(testXdg),
-		Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layerDigest, profilesTest)),
+		Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layerDigest, pluginsTest)),
 	);
 };
 

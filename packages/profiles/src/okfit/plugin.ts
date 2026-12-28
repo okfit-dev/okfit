@@ -1,6 +1,9 @@
-import type { ProfileManifest } from "@okfit/core";
+import type { PluginDefinition } from "@okfit/core";
+import { definePlugin } from "@okfit/sdk";
 import { ProfileKeys } from "../ProfileKeys.js";
 import { DOCS_PRESETS } from "./presets/index.js";
+import { projectCheck } from "./project.js";
+import { publicationsCheck } from "./publications.js";
 import { PLAIN } from "./styles.js";
 
 /** The `[types.Project.scaffold]` body: the text `okfit init` writes into `project.md`, under `# {title}`. */
@@ -22,38 +25,26 @@ const PROJECT_BODY = [
 ].join("\n");
 
 /**
- * The `software-project` profile's manifest: a typed literal of `Profile.Manifest`, loaded by the one loader like any
- * other profile (`@okfit/profiles/software-project`). Its definition tables set ONLY `bundle.non_concepts` (the four
- * names OKF 0.3 section 3.2 lists, each matched at any depth including the bundle root), `concepts`, `types`, `tags`
- * and two `lint` opinions: `status_missing = "warn"` (a software project wants every concept's status written down
- * rather than read from silence) and the six codes of core's `shape` check at `off` (ten types carry a shape drawn from
- * the bodies real concepts have, and a project opts in to the findings), and `styles`, which declares the writing style `plain` and selects none; `okf_version`, `bundle.path`, `bundle.profile`, `lifecycle`, `actors` and the rest of
- * `lint` are inherited from `OkfitConfig.DEFAULTS` by whoever merges. `actors.agent` is deliberately unset: which agent
- * writes is a fact about the repository, not about the software-project shape. Every string is plain text, a
- * one-sentence description and at most two-sentence guidance. No explicit `required = []` anywhere.
+ * The plugin okfit ships, `okfit`: a definition like any other plugin's, loaded by the one loader. Its codes are
+ * `okfit/<name>`: the three `project-*` codes (the one-Project-at-the-root rule) and the two `publication-*` codes (a
+ * Publication's rendered page against the concepts it renders). It declares the writing style `plain` and selects it for
+ * nobody.
  *
- * Its codes are `software-project/<name>`: the three `project-*` codes (the one-Project-at-the-root rule) and the two
- * `publication-*` codes (a Publication's rendered page against the concepts it renders).
+ * It holds one profile, `software-project`, which takes all its types and tags. The profile's own tables set ONLY
+ * `bundle.non_concepts` (the four names OKF 0.3 section 3.2 lists, each matched at any depth including the bundle root),
+ * `concepts` and two `lint` opinions: `status_missing = "warn"` (a software project wants every concept's status written
+ * down rather than read from silence) and the six codes of core's `shape` check at `off` (ten types carry a shape drawn
+ * from the bodies real concepts have, and a project opts in to the findings). `okf_version`, `bundle.path`,
+ * `bundle.profile`, `lifecycle`, `actors` and the rest of `lint` are inherited from `OkfitConfig.DEFAULTS` by whoever
+ * merges. `actors.agent` is deliberately unset: which agent writes is a fact about the repository, not about the
+ * software-project shape. Every string is plain text, a one-sentence description and at most two-sentence guidance. No
+ * explicit `required = []` anywhere.
  *
  * @public
  */
-export const manifest: ProfileManifest = {
-	profile: {
-		name: "software-project",
-		contract: 1,
-		description: "A software repository: its modules, decisions, conventions, interfaces and published docs.",
-	},
-	concepts: { required: ["title", "description"], tags: { required: [] } },
-	bundle: { non_concepts: ["**/README.md", "**/AGENTS.md", "**/CONTRIBUTING.md", "**/SKILL.md"] },
-	lint: {
-		status_missing: "warn",
-		shape_section_missing: "off",
-		shape_section_order: "off",
-		shape_section_content: "off",
-		shape_section_unexpected: "off",
-		shape_section_duplicate: "off",
-		shape_lead_missing: "off",
-	},
+export const okfitPlugin: PluginDefinition = definePlugin({
+	name: "okfit",
+	description: "What okfit ships: the software-project profile, with its types, tags, writing style and checks.",
 	styles: { plain: PLAIN },
 	types: {
 		Project: {
@@ -480,36 +471,45 @@ export const manifest: ProfileManifest = {
 		},
 		"publication-orphan": { description: "A Publication names a source that no longer exists.", default: "error" },
 	},
-	checks: {
-		project: {
-			codes: ["project-missing", "project-multiple", "project-not-at-root"],
-			scope: "bundle",
-			kind: "memoized",
+	profiles: {
+		"software-project": {
+			description: "A software repository: its modules, decisions, conventions, interfaces and published docs.",
+			concepts: { required: ["title", "description"], tags: { required: [] } },
+			bundle: { non_concepts: ["**/README.md", "**/AGENTS.md", "**/CONTRIBUTING.md", "**/SKILL.md"] },
+			lint: {
+				status_missing: "warn",
+				shape_section_missing: "off",
+				shape_section_order: "off",
+				shape_section_content: "off",
+				shape_section_unexpected: "off",
+				shape_section_duplicate: "off",
+				shape_lead_missing: "off",
+			},
+			docs_presets: DOCS_PRESETS,
+			layout: {
+				directories: [
+					{ directory: "modules", type: "Module" },
+					{ directory: "decisions", type: "Decision" },
+					{ directory: "conventions", type: "Convention" },
+					{ directory: "interfaces", type: "Interface" },
+					{ directory: "references", type: "Reference" },
+					{ directory: "runbooks", type: "Runbook" },
+					{ directory: "glossary", type: "Glossary" },
+					{ directory: "limitations", type: "Limitation" },
+					{ directory: "models", type: "DataModel" },
+					{ directory: "gotchas", type: "Gotcha" },
+					{ directory: "consumers", type: "Consumer" },
+					{ directory: "roadmaps", type: "Roadmap" },
+					{ directory: "measurements", type: "Measurement" },
+					{ directory: "invariants", type: "Invariant" },
+					{ directory: "incidents", type: "Incident" },
+					{ directory: "surfaces", type: "Surface" },
+					{ directory: "publications", type: "Publication" },
+					{ directory: "flows", type: "Flow" },
+					{ directory: "fixtures", type: "Fixture" },
+				],
+			},
 		},
-		publications: { codes: ["publication-drift", "publication-orphan"], scope: "bundle", kind: "memoized" },
 	},
-	docs_presets: DOCS_PRESETS,
-	layout: {
-		directories: [
-			{ directory: "modules", type: "Module" },
-			{ directory: "decisions", type: "Decision" },
-			{ directory: "conventions", type: "Convention" },
-			{ directory: "interfaces", type: "Interface" },
-			{ directory: "references", type: "Reference" },
-			{ directory: "runbooks", type: "Runbook" },
-			{ directory: "glossary", type: "Glossary" },
-			{ directory: "limitations", type: "Limitation" },
-			{ directory: "models", type: "DataModel" },
-			{ directory: "gotchas", type: "Gotcha" },
-			{ directory: "consumers", type: "Consumer" },
-			{ directory: "roadmaps", type: "Roadmap" },
-			{ directory: "measurements", type: "Measurement" },
-			{ directory: "invariants", type: "Invariant" },
-			{ directory: "incidents", type: "Incident" },
-			{ directory: "surfaces", type: "Surface" },
-			{ directory: "publications", type: "Publication" },
-			{ directory: "flows", type: "Flow" },
-			{ directory: "fixtures", type: "Fixture" },
-		],
-	},
-};
+	checks: (okfit) => [projectCheck(okfit), publicationsCheck(okfit)],
+});

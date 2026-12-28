@@ -7,13 +7,12 @@ import {
 	ContextEnvelope,
 	OkfitPlatform,
 	PluginResolver,
-	ProfileResolver,
 	contextEnvelope,
 	describeProfile,
 	provideConfig,
 	resolveProjectConfig,
 } from "@okfit/engine";
-import { ConfigProvider, Effect, Layer, Option, Schema } from "effect";
+import { ConfigProvider, Effect, Option, Schema } from "effect";
 import { humanContext } from "../../src/render/context.js";
 import { HOSTILE_PROSE, hostileBuiltin } from "../utils/hostileProfile.js";
 
@@ -62,7 +61,7 @@ const envelopeOver = (toml: string) =>
 			}).pipe(
 				Effect.provide(Git.layer),
 				Effect.provide(OkfitPlatform),
-				Effect.provide(Layer.merge(ProfileResolver.layer({ builtins: [hostileBuiltin] }), PluginResolver.layer)),
+				Effect.provide(PluginResolver.layer({ builtins: [hostileBuiltin] })),
 				Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: { HOME: root, XDG_CONFIG_HOME: root } }))),
 			),
 		(root) => Effect.promise(() => rm(root, { recursive: true, force: true })),
@@ -79,41 +78,38 @@ const strings = (value: unknown): ReadonlyArray<string> =>
 				: [];
 
 describe("okfit context prints a profile's text clean", () => {
-	it.effect(
-		"--format json: the profile's version, description, code descriptions and scaffold prose are one plain line",
-		() =>
-			Effect.gen(function* () {
-				const envelope = yield* envelopeOver("");
-				const json = Schema.encodeSync(ContextEnvelope)(envelope);
-				// control: the profile loaded and its fields are there
-				assert.strictEqual(json.profile_source?.name, "hx");
-				const own = json.codes.filter((code) => code.owner === "hx");
-				assert.lengthOf(own, 1);
-				// control: core's codes are listed beside it
-				assert.isTrue(json.codes.some((code) => code.owner === "core"));
-				const recipe = json.types.find((type) => type.name === "Recipe")?.scaffold?.options ?? [];
-				const menu = json.types.find((type) => type.name === "Menu")?.scaffold?.options ?? [];
-				const texts = [
-					json.profile_source?.version,
-					json.profile_source?.description,
-					own[0]?.description,
-					recipe.find((option) => option.name === "owner")?.description,
-					recipe.find((option) => option.name === "owner")?.values?.[0]?.description,
-					menu.find((option) => option.name === "title")?.description,
-					menu.find((option) => option.name === "kind")?.description,
-					menu.find((option) => option.name === "kind")?.values?.[0]?.description,
-				];
-				assert.lengthOf(texts, 8);
-				for (const text of texts) {
-					assert.isString(text);
-					assert.notMatch(String(text), UNSAFE);
-					assert.include(String(text), "[31m x y");
-				}
-				// What the project wrote of these fields is not in the answer at all (it wrote none): no string of the new
-				// fields, anywhere in the wire form, carries a control.
-				const wire = JSON.parse(JSON.stringify({ source: json.profile_source, codes: json.codes }));
-				for (const text of strings(wire)) assert.notMatch(text, UNSAFE);
-			}),
+	it.effect("--format json: the profile's description, code descriptions and scaffold prose are one plain line", () =>
+		Effect.gen(function* () {
+			const envelope = yield* envelopeOver("");
+			const json = Schema.encodeSync(ContextEnvelope)(envelope);
+			// control: the profile loaded and its fields are there
+			assert.strictEqual(json.profile_source?.name, "hx");
+			const own = json.codes.filter((code) => code.owner === "hx");
+			assert.lengthOf(own, 1);
+			// control: core's codes are listed beside it
+			assert.isTrue(json.codes.some((code) => code.owner === "core"));
+			const recipe = json.types.find((type) => type.name === "Recipe")?.scaffold?.options ?? [];
+			const menu = json.types.find((type) => type.name === "Menu")?.scaffold?.options ?? [];
+			const texts = [
+				json.profile_source?.description,
+				own[0]?.description,
+				recipe.find((option) => option.name === "owner")?.description,
+				recipe.find((option) => option.name === "owner")?.values?.[0]?.description,
+				menu.find((option) => option.name === "title")?.description,
+				menu.find((option) => option.name === "kind")?.description,
+				menu.find((option) => option.name === "kind")?.values?.[0]?.description,
+			];
+			assert.lengthOf(texts, 7);
+			for (const text of texts) {
+				assert.isString(text);
+				assert.notMatch(String(text), UNSAFE);
+				assert.include(String(text), "[31m x y");
+			}
+			// What the project wrote of these fields is not in the answer at all (it wrote none): no string of the new
+			// fields, anywhere in the wire form, carries a control.
+			const wire = JSON.parse(JSON.stringify({ source: json.profile_source, codes: json.codes }));
+			for (const text of strings(wire)) assert.notMatch(text, UNSAFE);
+		}),
 	);
 
 	it.effect("--format json: the project's own scaffold text is printed as it wrote it", () =>
@@ -133,7 +129,7 @@ describe("okfit context prints a profile's text clean", () => {
 			const envelope = yield* envelopeOver("");
 			const lines = humanContext(envelope);
 			for (const needle of [
-				"profile source: builtin, contract 1, version v [31m x y, code none",
+				"profile source: builtin, contract 1, code none",
 				"profile description: d [31m x y",
 				"codes:",
 				"  hx/c  error  code [31m x y",

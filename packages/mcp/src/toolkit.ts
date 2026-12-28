@@ -1,7 +1,7 @@
 import type { Git } from "@effected/git";
 import type { AppDirs, Xdg } from "@effected/xdg";
 import type { LoadedBundle } from "@okfit/core";
-import type { Distribution, PluginResolver, ProfileResolver } from "@okfit/engine";
+import type { Distribution, PluginResolver } from "@okfit/engine";
 import type { GitHistory } from "@okfit/profiles";
 import type { FileSystem, Path } from "effect";
 import { Effect, Option, Ref, Semaphore } from "effect";
@@ -53,15 +53,7 @@ export const OkfitToolkit = Toolkit.make(
  * @internal
  */
 export type ToolServices =
-	| FileSystem.FileSystem
-	| Path.Path
-	| AppDirs
-	| Xdg
-	| Digest.Digest
-	| Git
-	| GitHistory
-	| ProfileResolver
-	| PluginResolver;
+	FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Digest.Digest | Git | GitHistory | PluginResolver;
 
 /**
  * The handler layer. `projectRoot` is closed over from the bin (N-21);

@@ -26,7 +26,7 @@ export const singleBundleEnvelope = (
 		Diagnostic.make({ file: "b.md", code: "broken-links", severity: "info", message: "broken link" }),
 	];
 	const profile = [
-		Diagnostic.make({ file: "", code: "software-project/project-missing", severity: "error", message: "no project" }),
+		Diagnostic.make({ file: "", code: "okfit/project-missing", severity: "error", message: "no project" }),
 	];
 	const migration: ReadonlyArray<MigrationFinding> = [
 		{

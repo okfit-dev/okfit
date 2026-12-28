@@ -1,5 +1,5 @@
 import { Option } from "effect";
-import type { KnownPlugin, LintProfile } from "../../FamilyConfig.js";
+import type { KnownPlugin } from "../../FamilyConfig.js";
 import { unknownFamilyKeys, unknownMarkdownRules } from "../../FamilyConfig.js";
 import type { OkfitConfig } from "../../OkfitConfig.js";
 import { OkfVersion } from "../../OkfVersion.js";
@@ -13,12 +13,12 @@ import type { Located } from "./located.js";
  */
 
 /**
- * `[lint]` keys that moved into a profile's own table: the only migration help a project that still sets one gets, since
+ * `[lint]` keys that moved into the table of the plugin okfit ships: the only migration help a project that still sets one gets, since
  * the old key is unknown now and silently set nothing. The keys are the dotted paths `unknownPaths` names.
  */
 const MOVED_LINT_KEYS: Readonly<Record<string, string>> = Object.freeze({
-	"lint.publication_drift": "publication_drift in [lint.software-project]",
-	"lint.publication_orphan": "publication_orphan in [lint.software-project]",
+	"lint.publication_drift": "publication_drift in [lint.okfit]",
+	"lint.publication_orphan": "publication_orphan in [lint.okfit]",
 });
 
 /** The finding text of an ignored dotted path; a key that moved says where it lives now. */
@@ -87,24 +87,21 @@ export const configUnknownKeyFindings = (
 
 /**
  * The message of every key of `config` that okfit ignores, as `config-unknown-key` words them: the unknown top-level
- * keys, what it says in a form no longer read, the dotted paths ignored under a known table, then the lint keys that set nothing under `profile` (`undefined`
- * when none is loaded) and `plugins`, every plugin the config declares. It answers whatever level the config sets `config_unknown_key` to.
+ * keys, what it says in a form no longer read, the dotted paths ignored under a known table, then the lint keys that set nothing under `plugins`, every
+ * plugin the bundle uses. It answers whatever level the config sets `config_unknown_key` to.
  *
  * @public
  */
 export const unknownConfigKeys = (
 	config: OkfitConfig,
-	profile: LintProfile | undefined,
 	plugins: ReadonlyArray<KnownPlugin> = [],
 ): ReadonlyArray<string> =>
 	configUnknownKeyFindings(
 		Object.keys(config.extensions),
 		Object.keys(config.unknownPaths ?? {}).sort(),
-		[
-			...unknownFamilyKeys(config, profile, plugins),
-			...unknownMarkdownRules(config),
-			...Style.unknown(config, plugins),
-		].map(({ message }) => message),
+		[...unknownFamilyKeys(config, plugins), ...unknownMarkdownRules(config), ...Style.unknown(config, plugins)].map(
+			({ message }) => message,
+		),
 		replacedKeyMessages(config),
 	).map(({ message }) => message);
 

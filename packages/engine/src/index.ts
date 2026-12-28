@@ -147,7 +147,7 @@ export type { ConceptRef, SetGraph, SetGraphEdge, SetGraphOptions, SetGraphResul
 export { runSetGraph } from "./graph/runSet.js";
 export type { GitignoreStep } from "./init/gitignore.js";
 export { LOCAL_CONFIG_IGNORE_PATTERNS, ensureConfigFileIgnored, ensureLocalConfigIgnored } from "./init/gitignore.js";
-export type { ScaffoldFile, ScaffoldLayout, ScaffoldOptions } from "./init/scaffold.js";
+export type { ScaffoldFile, ScaffoldOptions } from "./init/scaffold.js";
 export {
 	CONFIG_RELATIVE_PATH,
 	configValue,
@@ -194,7 +194,8 @@ export { planNew, runNew } from "./new/run.js";
 export type { DocumentInput } from "./overlay/documents.js";
 export { provideDocuments, resolveDocumentPath } from "./overlay/documents.js";
 export { OkfitPlatform } from "./platform.js";
-export type { Composition, DeclaredCodes, DeclaredPlugin } from "./plugins/compose.js";
+export type { Composition, DeclaredCodes, DeclaredPlugin, LoadedProfile } from "./plugins/compose.js";
+export { builtinProfile, builtinProfileNames } from "./plugins/compose.js";
 export type { PluginGate, PluginRun } from "./plugins/gate.js";
 export { pluginRun } from "./plugins/gate.js";
 export type { LoadedPlugin, PluginOrigin, PluginSource } from "./plugins/load.js";
@@ -209,15 +210,6 @@ export type {
 } from "./plugins/resolver.js";
 export { PluginResolver } from "./plugins/resolver.js";
 export type { RuleModule } from "./plugins/ruleModule.js";
-export type {
-	LoadedProfile,
-	ProfileCodeState,
-	ProfileOrigin,
-	ProfileSource,
-} from "./profiles/load.js";
-export { ProfileRejected, loadProfile } from "./profiles/load.js";
-export type { BuiltinProfile, ProfileResolverShape } from "./profiles/resolver.js";
-export { ProfileResolver } from "./profiles/resolver.js";
 export type {
 	BundleConcept,
 	ConceptFilter,

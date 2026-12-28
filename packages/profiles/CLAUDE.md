@@ -1,7 +1,7 @@
 # @okfit/profiles
 
-Opinionated layer over `@okfit/core`. Ships the `software-project` profile, written on core's public profile
-contract (a manifest plus a code module: types, tags, fields, lint severities, codes, checks, docs presets, layout),
+Opinionated layer over `@okfit/core`. Ships the plugin `okfit`, a `definePlugin` of `@okfit/sdk` like any other plugin's
+(types, tags, styles, codes, checks), with its one profile `software-project` (lint severities, docs presets, layout),
 plus derivation code (`generated.at` from git, human actor from git config). Core stays opinion-free; everything that
 says what a bundle *should* contain lives here.
 
@@ -10,21 +10,20 @@ says what a bundle *should* contain lives here.
 ```text
 src/
   index.ts            -- public barrel; never exports from internal/
-  builtin.ts          -- `BUILTIN_PROFILES` (the subpath `@okfit/profiles/builtin`): the profiles okfit ships, each `{ manifest, register }`, which the front ends
-                         (cli, mcp, lsp) hand to the engine's `ProfileResolver.layer`; the engine imports neither this subpath nor `./software-project`
-  software-project/   -- the built-in profile, on core's contract (the subpath `@okfit/profiles/software-project`: `manifest` and, as the default export, `register`):
-    manifest.ts         -- `manifest`: a typed literal of core's `ProfileManifest` (`[profile]`, `[concepts]`, `[bundle] non_concepts`, `[types]` with the Project scaffold and ten document shapes (their six lint codes `off`), `[styles]`,
-                         `[tags]`, `[lint]`, `[codes]`, `[checks]`, `[[docs_presets]]`, `[layout]`); the README's TOML fence decodes to its definition tables
+  builtin.ts          -- `BUILTIN_PLUGINS` (the subpath `@okfit/profiles/builtin`): the plugins okfit ships, which the front ends
+                         (cli, mcp, lsp) hand to the engine's `configServicesLayer` or `PluginResolver.layer`; the engine does not import this subpath
+  okfit/              -- the built-in plugin, on core's contract:
+    plugin.ts           -- `okfitPlugin`: the definition (`types` with the Project scaffold and ten document shapes, `tags`, `styles`, `codes`, `checks`) and its profile `software-project` (`concepts`, `bundle.non_concepts`,
+                         `lint` with the six shape codes `off`, `docs_presets`, `layout`); the README's TOML fence decodes to its definition tables
     styles.ts           -- `PLAIN`, the writing style `plain`: declared, selected by nobody, in our own words
-    register.ts         -- `register(api)`: the two checks, built from `api` (`api.Check`, `api.Facts`, `api.Diagnostic`, `api.Effect`), never core imported by value
-    project.ts          -- the `software-project/project` check (bundle scope, memoized, reads `Facts.Bundle`): `project-missing`, `project-multiple`, `project-not-at-root`
-    publications.ts     -- the `software-project/publications` check (bundle scope, memoized, reads `Facts.Bundle` and `Facts.ReferencedConcepts`, needs Digest): `publication-drift` (a named source, `Publications.isNamedSource`, by the digest that fact holds, named only as the page wrote it), `publication-orphan` (never for a named source: the engine's `references` check reports it);
+    project.ts          -- the `okfit/project` check, built from what `checks(okfit)` receives, never core imported by value (bundle scope, memoized, reads `Facts.Bundle`): `project-missing`, `project-multiple`, `project-not-at-root`
+    publications.ts     -- the `okfit/publications` check (bundle scope, memoized, reads `Facts.Bundle` and `Facts.ReferencedConcepts`, needs Digest): `publication-drift` (a named source, `Publications.isNamedSource`, by the digest that fact holds, named only as the page wrote it), `publication-orphan` (never for a named source: the engine's `references` check reports it);
                          honours `off` per code, so a code set to `off` hashes no source
-    presets/            -- the docs presets as manifest data (`DOCS_PRESETS`, one file per preset family)
+    presets/            -- the docs presets as data (`DOCS_PRESETS`, one file per preset family)
   Trust.ts            -- Trust facade: signal/signals, evaluate, `verified-drift` as a check; `Trust.check` (@internal; memoized, document scope, reads
                          Facts.Document and Facts.Actors, needs Digest; built in under every profile, no clock read) is the `verified-drift` lint (it shares `integrityOf` and
                          `driftFinding` with the signal)
-  Publications.ts     -- Publications facade: `resolveRef`, `isNamedSource` (a `<name>:<path>` source) and `rendersOf` (what a Publication renders), SURFACE_TYPE and PUBLICATION_TYPE; the check itself is `software-project/publications`
+  Publications.ts     -- Publications facade: `resolveRef`, `isNamedSource` (a `<name>:<path>` source) and `rendersOf` (what a Publication renders), SURFACE_TYPE and PUBLICATION_TYPE; the check itself is `okfit/publications`
   GitHistory.ts       -- PathHistoryEntry, GitHistoryError, PathLogOptions, GitHistoryShape, GitHistory service (layer, makeTest, layerTest);
                          a thin adapter over `@effected/git`'s `Git.log` -- scopes the whole-repository log to one
                          path (`--follow`, `--diff-merges=first-parent`) and decodes it into `PathHistoryEntry`.
@@ -58,11 +57,11 @@ Tests live in `__test__/`, never in `src/`; see `__test__/CLAUDE.md`.
 ## Rules
 
 - Effect v4 only, at the version in `catalog:effected`. `@okfit/core`, `@effected/git`, `@effected/glob`, `@effected/jsonc`, `@effected/markdown` and `@effected/walker` are peers (Convention A; digests hash through core's `Digest` service, jsonc canonicalizes, and glob is walker's own peer); nothing under `src/` imports `@effect/platform-node` or `node:child_process` directly — `GitHistory.layer` goes through `effect/process`.
-- `src/software-project/` is reachable only through its own subpath (`@okfit/profiles/software-project`) and `@okfit/profiles/builtin`, never from `src/index.ts`: a front end imports `BUILTIN_PROFILES`, and the engine never names a profile. Nothing under `internal/` crosses the barrel.
-- A profile's codes are namespaced under its name (`software-project/publication-drift`) and configured in `[lint.software-project]`; the old bare codes (`publication-drift`, `project-missing`, ...) and the top-level `[lint]` keys `publication_drift` and `publication_orphan` are gone with no alias.
+- `src/okfit/` is reachable only through `@okfit/profiles/builtin`, never from `src/index.ts`: a front end imports `BUILTIN_PLUGINS`, and the engine never names a plugin or a profile. `@okfit/sdk` is a dependency, not a peer: `definePlugin` runs, and imports nothing. Nothing under `internal/` crosses the barrel.
+- The codes are the plugin's, so they have its name (`okfit/publication-drift`) and configured in `[lint.okfit]`; the old bare codes (`publication-drift`, `project-missing`, ...) and the top-level `[lint]` keys `publication_drift` and `publication_orphan` are gone with no alias.
 - `Derivation` is package-global, not per profile. It never rewrites `generated.by` on re-derivation and never substitutes `now` for an uncommitted body — both are the caller's decision.
 - No `process.cwd()` and no environment reads anywhere in `src/`: `writer` and `cwd` are explicit arguments (P-16).
 - Relative imports use `.js` extensions; built-ins use `node:`; type imports are separate `import type` statements; TSDoc `@public` on every export from `src/`; tab indentation.
 - `Context.Service` and `Schema.TaggedError` classes (`GitHistory`, `GitHistoryError`, `HumanActorUnresolvedError`, `AgentActorUnconfiguredError`) are declared inline; the bundler's default `_base` `ae-forgotten-export` suppression covers the synthesized base, so `effected.toml` lists no rules of its own.
 - `software-project` sets `bundle.non_concepts` to `**/README.md`, `**/AGENTS.md`, `**/CONTRIBUTING.md`, `**/SKILL.md` (`**/` matches the bundle root too); core's `non-concept-unlisted` lint reads it.
-- The `README.md` TOML fence is a test fixture: `__test__/SoftwareProject.test.ts` decodes it and deep-equals it against the `software-project` manifest's definition tables. Change both together.
+- The `README.md` TOML fence is a test fixture: `__test__/SoftwareProject.test.ts` decodes it and deep-equals it against the `software-project` profile's definition tables. Change both together.

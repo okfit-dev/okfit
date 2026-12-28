@@ -222,7 +222,10 @@ export const handleDescribeVocabulary = (projectRoot: string, params: DescribeVo
 			profileDescription,
 		});
 		const vocabulary = cleanVocabulary(envelope.types, envelope.tags, isOwnName(set, entry.name), entry.profileProse);
-		const docsPresets = Option.match(entry.profile, { onNone: () => [], onSome: (p) => p.manifest.docs_presets ?? [] });
+		const docsPresets = Option.match(entry.profile, {
+			onNone: () => [],
+			onSome: (p) => p.definition.docs_presets ?? [],
+		});
 		return {
 			ok: true as const,
 			bundle: entry.name,

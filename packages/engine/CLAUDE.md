@@ -45,7 +45,7 @@ src/
                               wrote and the file did not override (type and tag descriptions, guidance, field and value descriptions, by path); `mergeWithProfile` returns it,
                               `ResolvedProjectConfig` and `BundleEntry` carry it as `profileProse`, and a front end cleans those strings as another author's text even in the
                               project's own bundle (MCP `describe_vocabulary`, the LSP hover; the CLI cleans every string)
-    resolve.ts             -- resolveProjectConfig, DEFAULT_PROFILE_NAME (a profile name resolves through `ProfileResolver`, so
+    resolve.ts             -- resolveProjectConfig, DEFAULT_PROFILE_NAME (a profile name resolves among the plugins of `PluginResolver`, so
                               `ResolvedProjectConfig.profile` is `Option<LoadedProfile>` and every caller's R carries it)
                               (and mergeWithProfile, `@internal`: resolves the profile and merges through severityLayers.ts, shared with set.ts; resolveProjectConfig
                               is `readProjectConfigFile`, then `readLocalConfigFile` when `projectFilePathOf` names a file and
@@ -79,15 +79,16 @@ src/
                               describes, each bundle with its own governing okfit.toml (profile, lint, references), project
                               root, access and state (`ceiling` when its own okfit.toml makes it read-only for a consumer; `ceilingOver` asks that of a directory `okfit init` writes); asks `Git` for the origin remote (never an error). A config with no bundle of its own has no
                               bundle run, so `unknownKeyIssues` puts its `config-unknown-key` findings in `BundleSet.issues`, on the project or the local file
-  plugins/                  -- the plugins a config declares under `[plugins]`; profiles/ takes its shared parts from here, never the other way
+  plugins/                  -- the plugins of a bundle: those the front end hands in (`builtins`) and those a config declares under `[plugins]`
     load.ts                 -- loadPlugin (the one loader, for a built-in too: `Plugin.decode`, the declared name, then `checks(okfit)` once and a judgement of okfit's
-                                own copies of what it returns), LoadedPlugin (deep-frozen), PluginSource, PluginOrigin, PluginRejected; also freshApi, snapshotChecks, freezeDeep, which
-                                `loadProfile` shares. There is no `[checks]` to match, so scope (`document` or `bundle`: the runner runs no other), kind, `run`, `reads` (only `ProfileFacts`) and `requires` are judged here and `Check.make` is asked again
-    resolver.ts             -- PluginResolver (Context.Service, `layer`): `resolve(name, declaration, scope)`, total, is `Loaded` (`retained`: the last good plugin and why the text now
+                                own copies of what it returns), LoadedPlugin (deep-frozen), PluginSource, PluginOrigin, PluginRejected. Scope (`document` or `bundle`: the runner runs no other), kind, `run`, `reads` (only `ProfileFacts`) and `requires` of a check are judged here and `Check.make` is asked again
+    resolver.ts             -- PluginResolver (Context.Service; `layer({ builtins })`, bound once at a composition root: a layer memoizes by reference). `builtins`: the front end's plugins, loaded by `loadPlugin` at the first ask and once for the layer's life; one that
+                                does not load, or two that share a plugin or a profile name, is a defect of that front end. The engine names no plugin and no profile, and does not import `@okfit/profiles/builtin` (`boundaries.test.ts`). `resolve(name, declaration, scope)`, total, is `Loaded` (`retained`: the last good plugin and why the text now
                                 in the file is not it) or `Refused` (`plugin-unloadable`, `plugin-contract-unsupported`, `plugin-not-loaded`), each one cleaned line. Declaring a plugin is trusting it:
                                 `scope.run` is the only gate, and when it is false nothing is read. A package's module is what `PackageExports.resolveResult` (Node's algorithm) gives for `.`. The digest covers the entry module alone
-    compose.ts              -- compose (`@internal`, pure): the profile, the `[plugins]` declarations and what the resolver answered, put together as one `Composition` (`@public`: the `config` merged
+    compose.ts              -- compose (`@internal`, pure): the profile (`LoadedProfile`: its plugin, its definition and `config`, its tables with the types, tags and styles it takes), the built-ins, the `[plugins]` declarations and what the resolver answered, put together as one `Composition` (`@public`: the `config` merged
                                 under the file, the `checks`, the `codes` by namespace, every DeclaredPlugin with its origin, version, state and refusal) and the problems of the config. `mergeWithProfile` calls it;
+                                A built-in is in force only when the bundle's profile is of it (`builtinProfile`: by its bare name or `okfit/<profile>`); a declared plugin with a built-in's name is refused. `Composition.loaded` is every plugin in force, `plugins` the declared ones;
                                 the merge, the runner, `describeChecks`, `[lint]` key checks and the front ends read the composition, through `compositionOf` when a caller may have a profile alone. Put a rule about plugins here, never in set.ts or runner.ts
     gate.ts                 -- pluginRun (`@public`, pure): the one place that says whether the plugins of a config may run, and why not (`PluginScope.run` and `because`); pluginScopeFor (`@internal`, pure): a mounted bundle's plugin the project declares too (same name, package, version) is the project's copy
     moduleFile.ts           -- the module file of a plugin or a set of markdown rules: resolveModule / locateModule (confined, an ES module, no TypeScript in node_modules), readText (bounded),
@@ -99,24 +100,6 @@ src/
     ruleModule.ts           -- RuleModule (`@public`), makeRuleModules (behind `PluginResolver.resolveRules`): a `[markdown.custom_rules.<id>]` module through the gate of a plugin of the
                                 same config, imported by `moduleFile.ts`'s `importChecked`, with the last good rules kept while the text in the file does not load;
                                 mayRunCustomRules (no level can switch one on: nothing is read), ruleChecksOf (the checks the runner and `repository/lint.ts` add), sameRules. `set.ts` resolves them into `BundleSet.ruleModules`
-  profiles/
-    load.ts                 -- loadProfile (the one loader, `okf/interfaces/profile-contract.md`: the manifest's `[profile] contract` is read first, then `Profile.decodeManifest`,
-                                then, for a profile with code, `register(api)` and a match of the checks it returns to `[checks]`: any
-                                difference refuses the profile whole with ProfileRejected, reasons `contract-unsupported`,
-                                `manifest-invalid`, `code-failed`, `checks-mismatch`), LoadedProfile (name, origin, the decoded
-                                manifest, `config`: its definition tables as a partial OkfitConfig, `checks`: a constant list, `code`),
-                                ProfileSource, ProfileOrigin, ProfileCodeState
-    resolver.ts             -- ProfileResolver (Context.Service; `layer({ builtins })`, bound once at a composition root: a layer
-                                memoizes by reference), BuiltinProfile, ProfileResolverShape: `resolve(name)` is `Option<LoadedProfile>`
-                                (`None` for `none` and any name no built-in has; the caller words the warning), one value per name
-                                (core `Cache`: loaded once for the layer's life, concurrent gets share the load), `checkIds` (every
-                                check any built-in adds, for `unknownDisabled`), `names` (the built-ins' names, in the order the front end
-                                listed them: what `okfit init` offers). A built-in that does not load is a defect of the front end that
-                                listed it. The engine names no profile of its own and imports neither `@okfit/profiles/software-project` nor
-                                `@okfit/profiles/builtin` (`boundaries.test.ts`): the front ends hand it `BUILTIN_PROFILES`
-                                A module that returns anything but `{ checks: [...] }` of checks with string ids and codes is `code-failed` (never a
-                                defect), a registered check is matched on status (`implemented`) and source (`profile`) too, codes and requires compare
-                                as sets. The thrown text is one plain line (`plainLine`), total over a value with no text form
   mounts/
     plumbing.ts             -- MountPlumbing (Context.Service: inspect/mount/update), MountSpec, MountState, MountOutcome, MountGitError:
                                 the only code that runs git commands which change a checkout (clone, submodule add/update --init,
@@ -192,7 +175,7 @@ src/
                                 package: it is internal here, `src/index.ts` names nothing from it, and no file in the
                                 workspace imports `effect/reactivity` (see `okf/decisions/fact-graph-on-effect-reactivity.md`)
     Engine.ts               -- makeEngine (public; `makeEngineWith` with no test extras), Engine, EngineOptions,
-                                EngineFolderServices (includes ProfileResolver), EngineServices (public); makeGivenEngine (internal: takes only folders given with their set, so no discovery services; `run`, `runSet` and most engine tests), makeEngineWith (internal: the engine's own tests)
+                                EngineFolderServices (includes PluginResolver), EngineServices (public); makeGivenEngine (internal: takes only folders given with their set, so no discovery services; `run`, `runSet` and most engine tests), makeEngineWith (internal: the engine's own tests)
                                 (both take a last `EngineExtra { checks? }` that replaces `BUILTIN_CHECKS`; only tests pass it), EngineShape (internal: Engine plus `snapshot`
                                 and a `dispatch` that answers `recomputed`): events in, two lanes (the edit lane and the step
                                 queue, one apply turn for both), queries from committed state. Both capture the building fiber's
@@ -273,7 +256,7 @@ src/
                                 referencedConcepts.ts (makeReferencedConcepts: `Facts.ReferencedConcepts` per root, a source family equal by content; `Runner.refreshServices` works it out after
                                 the step read the bundle, from the set step's context and the disk answers of the `references` check, and only when a check that runs reads it),
                                 status.ts (@public, the exception under checks/: CheckStatusEntry, CheckStatusName (the one status list), CheckLastRun, DescribeChecksInput,
-                                describeChecks (pure: the built-in registry plus the loaded profile's `checks`, each with its severity (a profile code's default is its manifest's `[codes]` default, passed as `severityFor`'s `declared`; so is the runner's severity family's)
+                                describeChecks (pure: the built-in registry plus the checks of the plugins in force, each with its severity (a plugin code's default is the one its `codes` declares, passed as `severityFor`'s `declared`; so is the runner's severity family's)
                                 (`mixed` when its codes differ, or an override gives one of them another severity) and status: `planned` or `unavailable` (with its `reason`, one plain line) as declared, `disabled-by-front-end`
                                 for a `disabledChecks` id, `disabled-by-config` when every code is `off`, else `implemented`;
                                 `config-local-tracked`, `private-concept-named` and `checkout-unsettled` are set-step findings and never listed), ConfigSourceState and

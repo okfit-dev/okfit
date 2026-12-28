@@ -23,7 +23,7 @@ import {
 	Facts,
 	GitFacts,
 	OkfitConfig,
-	Profile,
+	Plugin,
 	SecretFacts,
 	selectsFile,
 } from "@okfit/core";
@@ -375,7 +375,7 @@ export const makeScanRunner = (env: RunnerEnv): Runner => {
 	const scopedNow = (inputs: BundleInputs, code: ConfigurableCode): ScopedSeverity =>
 		OkfitConfig.scopedSeverityFor(inputs.config, code, declaredFor(inputs, code));
 	const declaredFor = (inputs: BundleInputs, code: ConfigurableCode) =>
-		Profile.isProfileCode(code) ? compositionOf(inputs).codes.get(code.slice(0, code.indexOf("/"))) : undefined;
+		Plugin.isCode(code) ? compositionOf(inputs).codes.get(code.slice(0, code.indexOf("/"))) : undefined;
 
 	// Read for its revision and never for its value: it moves when what the config says of the code does.
 	const severities = facts.family<unknown>("severity", (key) => {

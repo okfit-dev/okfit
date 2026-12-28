@@ -138,7 +138,7 @@ describe("a declared plugin", { timeout: TIMEOUT }, () => {
 				yield* writeTree(dir, project("", {}, ""));
 				const { resolved, set } = yield* validated(dir);
 				const profile = Option.getOrThrow(resolved.profile);
-				assert.strictEqual(resolved.composition.checks, profile.checks);
+				assert.strictEqual(resolved.composition.checks, profile.plugin.checks);
 				assert.strictEqual(resolved.composition.config, profile.config);
 				assert.deepStrictEqual(resolved.composition.plugins, []);
 				assert.deepStrictEqual(resolved.moduleSources, []);

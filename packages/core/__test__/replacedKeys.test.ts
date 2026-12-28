@@ -8,8 +8,7 @@ import { OkfitConfig as OkfitConfigCodec, okfitConfigDocumentFields } from "../s
 // says what to write now.
 
 const decodeConfig = Schema.decodeUnknownEffect(OkfitConfigCodec);
-const toldBy = (raw: Record<string, unknown>) =>
-	Effect.map(decodeConfig(raw), (config) => unknownConfigKeys(config, undefined));
+const toldBy = (raw: Record<string, unknown>) => Effect.map(decodeConfig(raw), (config) => unknownConfigKeys(config));
 
 describe("a [bundle.profile] table", () => {
 	it.effect("loads whatever it holds, and names no profile", () =>
@@ -74,7 +73,7 @@ describe("a [profiles] table", () => {
 			const config = yield* decodeConfig({ profiles: { allow_code: false } });
 			assert.deepStrictEqual(config.replaced, { allow_code: false });
 			assert.deepStrictEqual(config.extensions, {});
-			const [told = "", ...rest] = unknownConfigKeys(config, undefined);
+			const [told = "", ...rest] = unknownConfigKeys(config);
 			assert.lengthOf(rest, 0);
 			assert.include(told, "write load_plugins = false");
 		}),
@@ -106,7 +105,7 @@ describe("a [profiles] table", () => {
 			] as const) {
 				const config = yield* decodeConfig({ profiles });
 				assert.isUndefined(config.replaced);
-				const [told = "", ...rest] = unknownConfigKeys(config, undefined);
+				const [told = "", ...rest] = unknownConfigKeys(config);
 				assert.lengthOf(rest, 0);
 				assert.include(told, `Unknown config key "${key}"`);
 				assert.include(told, "it keeps no plugin off");

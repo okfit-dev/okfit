@@ -1,6 +1,6 @@
 import type { Git } from "@effected/git";
 import type { AppDirs, Xdg } from "@effected/xdg";
-import type { PluginResolver, ProfileResolver } from "@okfit/engine";
+import type { PluginResolver } from "@okfit/engine";
 import type { FileSystem, Path } from "effect";
 import { Effect, Layer, Option } from "effect";
 import type { Digest } from "effect/crypto";
@@ -47,15 +47,7 @@ export const ConceptResources = (
 ): Layer.Layer<
 	never,
 	never,
-	| ConceptRegistry
-	| FileSystem.FileSystem
-	| Path.Path
-	| AppDirs
-	| Xdg
-	| Git
-	| ProfileResolver
-	| PluginResolver
-	| Digest.Digest
+	ConceptRegistry | FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git | PluginResolver | Digest.Digest
 > =>
 	Layer.effectDiscard(
 		Effect.gen(function* () {

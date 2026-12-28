@@ -11,9 +11,14 @@ import { requiredKeyMissingFindings, unknownTypeFindings } from "../src/internal
 import { OkfitConfig } from "../src/OkfitConfig.js";
 import { Style } from "../src/Style.js";
 
-const RECIPES: KnownPlugin = { name: "recipes", codes: ["missing-photo"], styles: ["plain"] };
-const REFUSED: KnownPlugin = { name: "broken", codes: undefined, styles: undefined };
-const PROFILE = { namespace: "software-project", codes: ["publication-orphan"] };
+const RECIPES: KnownPlugin = { name: "recipes", codes: ["missing-photo"], styles: ["plain"], profiles: ["home"] };
+const REFUSED: KnownPlugin = { name: "broken", codes: undefined, styles: undefined, profiles: undefined };
+const OKFIT: KnownPlugin = {
+	name: "okfit",
+	codes: ["publication-orphan"],
+	styles: [],
+	profiles: ["software-project"],
+};
 
 const conceptOf = (type: string): LoadedConcept =>
 	LoadedConcept.make({
@@ -24,17 +29,14 @@ const conceptOf = (type: string): LoadedConcept =>
 		computationBody: Option.none(),
 	});
 
-const lintMessages = (
-	lint: NonNullable<OkfitConfig["lint"]>,
-	plugins: ReadonlyArray<KnownPlugin>,
-	profile?: typeof PROFILE,
-) => unknownFamilyKeys({ lint }, profile, plugins).map(({ message }) => message);
+const lintMessages = (lint: NonNullable<OkfitConfig["lint"]>, plugins: ReadonlyArray<KnownPlugin>) =>
+	unknownFamilyKeys({ lint }, plugins).map(({ message }) => message);
 
 describe("the lint namespaces of plugins", () => {
-	it("a loaded plugin's table is known beside the profile's, and its keys are its codes", () => {
-		const lint = { recipes: { missing_photo: "off" }, "software-project": { publication_orphan: "off" } } as const;
-		assert.deepStrictEqual(lintMessages(lint, [RECIPES], PROFILE), []);
-		assert.deepStrictEqual(lintMessages({ recipes: { missing_foto: "off" } }, [RECIPES], PROFILE), [
+	it("a loaded plugin's table is known beside another's, and its keys are its codes", () => {
+		const lint = { recipes: { missing_photo: "off" }, okfit: { publication_orphan: "off" } } as const;
+		assert.deepStrictEqual(lintMessages(lint, [OKFIT, RECIPES]), []);
+		assert.deepStrictEqual(lintMessages({ recipes: { missing_foto: "off" } }, [OKFIT, RECIPES]), [
 			'Unknown config key "lint.recipes.missing_foto": the plugin "recipes" has no such code (its codes are "missing_photo")',
 		]);
 	});
@@ -43,24 +45,21 @@ describe("the lint namespaces of plugins", () => {
 		assert.deepStrictEqual(lintMessages({ broken: { anything: "off" } }, [REFUSED]), []);
 		const overrides = { a: { files: ["x.md"], lint: { broken: { anything: "off" }, other: { b: "off" } } } } as const;
 		assert.deepStrictEqual(
-			unknownFamilyKeys({ overrides }, undefined, [REFUSED]).map(({ path }) => path.join(".")),
+			unknownFamilyKeys({ overrides }, [REFUSED]).map(({ path }) => path.join(".")),
 			["overrides.a.lint.other"],
 		);
 	});
 
 	it("a namespace nobody has loaded is reported with the names there are", () => {
-		assert.deepStrictEqual(lintMessages({ cooking: { a: "off" } }, [RECIPES], PROFILE), [
-			'Unknown config key "lint.cooking": no profile or plugin of the bundle is named "cooking" (they are "software-project", "recipes")',
+		assert.deepStrictEqual(lintMessages({ cooking: { a: "off" } }, [OKFIT, RECIPES]), [
+			'Unknown config key "lint.cooking": no plugin of the bundle is named "cooking" (it has "okfit", "recipes")',
 		]);
 	});
 
-	it("a plugin whose profile is chosen is named once, and constructor is no plugin", () => {
-		assert.deepStrictEqual(
-			lintMessages(JSON.parse(`{"constructor":{"a":"off"}}`), [RECIPES], { ...PROFILE, namespace: "recipes" }),
-			[
-				'Unknown config key "lint.constructor": no profile or plugin of the bundle is named "constructor" (they are "recipes")',
-			],
-		);
+	it("constructor is no plugin", () => {
+		assert.deepStrictEqual(lintMessages(JSON.parse(`{"constructor":{"a":"off"}}`), [RECIPES]), [
+			'Unknown config key "lint.constructor": no plugin of the bundle is named "constructor" (it has "recipes")',
+		]);
 	});
 });
 
@@ -102,8 +101,8 @@ describe("the style of a plugin", () => {
 	});
 
 	it("reaches unknownConfigKeys", () => {
-		assert.lengthOf(unknownConfigKeys(configOf("broken/plain"), undefined, []), 1);
-		assert.lengthOf(unknownConfigKeys(configOf("broken/plain"), undefined, [REFUSED]), 0);
+		assert.lengthOf(unknownConfigKeys(configOf("broken/plain"), []), 1);
+		assert.lengthOf(unknownConfigKeys(configOf("broken/plain"), [REFUSED]), 0);
 	});
 });
 

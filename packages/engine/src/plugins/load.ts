@@ -1,14 +1,5 @@
 import type { AnyCheck, FactKey, PluginApi, PluginDefinition } from "@okfit/core";
-import {
-	Check,
-	Diagnostic,
-	DiagnosticFix,
-	DiagnosticRange,
-	Plugin,
-	Profile,
-	ProfileFacts,
-	isLintCode,
-} from "@okfit/core";
+import { Check, Diagnostic, DiagnosticFix, DiagnosticRange, Plugin, ProfileFacts, isLintCode } from "@okfit/core";
 import { Effect, Path, Result, Schema } from "effect";
 import { Digest } from "effect/crypto";
 import { plainLine } from "../render/plainLine.js";
@@ -89,17 +80,15 @@ const api: PluginApi = {
 
 /**
  * The api for one plugin: a copy nobody else holds, frozen, so a module that assigns to what it is given throws.
- *
- * @internal
  */
-export const freshApi = (): PluginApi => Object.freeze({ ...api });
+const freshApi = (): PluginApi => Object.freeze({ ...api });
 
 /** One line of a problem list: where, then what. */
-export const lineOf = (problem: { readonly path: ReadonlyArray<string | number>; readonly message: string }): string =>
+const lineOf = (problem: { readonly path: ReadonlyArray<string | number>; readonly message: string }): string =>
 	problem.path.length === 0 ? problem.message : `${problem.path.join(".")}: ${problem.message}`;
 
 /** `value` and everything reachable through plain objects and arrays, frozen. A function and a class instance are left as they are. */
-export const freezeDeep = <T>(value: T): T => {
+const freezeDeep = <T>(value: T): T => {
 	if (typeof value !== "object" || value === null || Object.isFrozen(value)) return value;
 	const prototype = Object.getPrototypeOf(value);
 	if (!Array.isArray(value) && prototype !== Object.prototype && prototype !== null) return value;
@@ -112,23 +101,20 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 
 /**
  * The checks a module gave, read once into plain copies, so a getter or a Proxy among them is read here and never again; or
- * why they are not checks with an id and codes. `from` names what gave them. Throws when a module's own object throws while
- * it is read; the caller turns that into a refusal.
- *
- * @internal
+ * why they are not checks with an id and codes. Throws when a module's own object throws while it is read; the caller turns
+ * that into a refusal.
  */
-export const snapshotChecks = (
+const snapshotChecks = (
 	listed: ReadonlyArray<unknown>,
-	from: string,
 ): { readonly problem: string } | { readonly checks: ReadonlyArray<AnyCheck> } => {
 	const checks: Array<AnyCheck> = [];
 	for (const item of listed) {
-		if (!isRecord(item)) return { problem: `${from} returned a check with no string id` };
+		if (!isRecord(item)) return { problem: "checks returned a check with no string id" };
 		const copy = { ...item };
-		if (typeof copy.id !== "string") return { problem: `${from} returned a check with no string id` };
+		if (typeof copy.id !== "string") return { problem: "checks returned a check with no string id" };
 		const codes: unknown = copy.codes;
 		if (!Array.isArray(codes) || codes.some((code) => typeof code !== "string")) {
-			return { problem: `${from} returned the check "${copy.id}" with no list of codes` };
+			return { problem: `checks returned the check "${copy.id}" with no list of codes` };
 		}
 		const requires: unknown = copy.requires;
 		checks.push({
@@ -157,7 +143,7 @@ const checkProblems = (check: AnyCheck, plugin: string, codes: ReadonlySet<strin
 	const named = `check "${check.id}"`;
 	const problems: Array<string> = [];
 	const prefix = `${plugin}/`;
-	if (!check.id.startsWith(prefix) || !Profile.LOCAL_NAME_PATTERN.test(check.id.slice(prefix.length))) {
+	if (!check.id.startsWith(prefix) || !Plugin.LOCAL_NAME_PATTERN.test(check.id.slice(prefix.length))) {
 		problems.push(`${named} must have an id of the form "${prefix}<name>", its name in lower case`);
 	}
 	for (const code of check.codes) {
@@ -220,7 +206,7 @@ const checksOf = (definition: PluginDefinition): Result.Result<ReadonlyArray<Any
 			return Result.fail(["checks returned a promise: it must return the list of checks itself"]);
 		}
 		if (!Array.isArray(listed)) return Result.fail(["checks did not return a list of checks"]);
-		const snapshot = snapshotChecks(listed, "checks");
+		const snapshot = snapshotChecks(listed);
 		if ("problem" in snapshot) return Result.fail([snapshot.problem]);
 		const codes = new Set(Object.keys(definition.codes ?? {}).map((code) => `${definition.name}/${code}`));
 		const seen = new Set<string>();

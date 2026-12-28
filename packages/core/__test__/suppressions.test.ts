@@ -229,6 +229,13 @@ describe("what the comments themselves earn", () => {
 		assert.include(messageOf("broken_links"), 'write it "broken-links"');
 		assert.include(messageOf("line-length"), 'write it "markdown/line-length"');
 		assert.notInclude(messageOf("nope"), "write it");
+		// A plugin's code under another name, the profile's say, when one code alone has its last part.
+		assert.include(messageOf("cookbook/no-photo"), 'write it "recipes/no-photo"');
+		assert.include(messageOf("cookbook/no_photo"), 'write it "recipes/no-photo"');
+		assert.notInclude(messageOf("cookbook/photo"), "write it");
+		const codes = new Set([...RULES.codes, "sauces/no-photo"]);
+		const two = Suppressions.apply(parse(line("cookbook/no-photo")), [], { ...RULES, codes }).issues[0]?.message;
+		assert.notInclude(two, "write it");
 	});
 
 	it("does not judge a profile's code while the profile is not loaded", () => {

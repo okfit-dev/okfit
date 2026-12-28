@@ -1,7 +1,7 @@
 import type { OkfitConfig, Scaffolds } from "@okfit/core";
 import { Scaffold } from "@okfit/core";
 import { Option } from "effect";
-import type { LoadedProfile } from "../profiles/load.js";
+import type { LoadedProfile } from "../plugins/compose.js";
 
 /**
  * Each declared concept type's scaffold over the derived one: `Facts.Scaffolds`, and what `okfit context` lists. A type
@@ -23,7 +23,7 @@ export const scaffoldsOf = (config: OkfitConfig, profile: Option.Option<LoadedPr
 export const scaffoldOf = (config: OkfitConfig, profile: Option.Option<LoadedProfile>, name: string) => {
 	const directory = Option.match(profile, {
 		onNone: () => undefined,
-		onSome: ({ manifest }) => manifest.layout?.directories.findLast((entry) => entry.type === name)?.directory,
+		onSome: ({ definition }) => definition.layout?.directories.findLast((entry) => entry.type === name)?.directory,
 	});
 	return Scaffold.of(name, config, directory === undefined ? {} : { directory });
 };

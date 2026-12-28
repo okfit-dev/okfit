@@ -6,10 +6,11 @@ import {
 	LintCode,
 	LintLevel,
 	OkfitConfig,
-	Profile,
+	Plugin,
 	Scaffold,
 	Shape,
 	Style,
+	codeSourceOf,
 } from "@okfit/core";
 import { Equal, Option, Result, Schema } from "effect";
 import { CheckStatusEntry, ConfigSourceState } from "../checks/status.js";
@@ -20,10 +21,8 @@ import { NO_PROFILE_PROSE, isProfileProse } from "../config/prose.js";
 import { scaffoldsOf } from "../config/scaffolds.js";
 import type { BundleState } from "../config/set.js";
 import { mergeConfig } from "../config/severityLayers.js";
-import type { Composition } from "../plugins/compose.js";
+import type { Composition, LoadedProfile } from "../plugins/compose.js";
 import { compositionOf } from "../plugins/compose.js";
-import type { LoadedProfile } from "../profiles/load.js";
-import { ProfileCodeState } from "../profiles/load.js";
 import { JsonConfigSource, SetDiagnosticsField, copyConfigSources } from "./json.js";
 import { ContextMarkdownRule, describeMarkdownRules } from "./markdownRules.js";
 import { untrustedLine } from "./plainLine.js";
@@ -212,16 +211,16 @@ export const ContextProfileSource = Schema.Struct({
 	description: Schema.NullOr(Schema.String),
 	contract: Schema.Int,
 	path: Schema.NullOr(Schema.String),
-	code_state: ProfileCodeState,
+	code_state: Schema.Literals(["ran", "none"]),
 	state: Schema.Literals(["committed", "rejected"]),
 });
 /** @public */
 export type ContextProfileSource = typeof ContextProfileSource.Type;
 
 /**
- * One code a finding can carry: a core lint code (`owner` is `core`) or a code a profile declares (the qualified code
- * `<profile>/<name>`, `owner` the profile): the severity its owner gives it (`default`), the severity it resolves to under
- * the config (`severity`, `off` when the project turned it off), what a finding with it means (a profile's own prose,
+ * One code a finding can carry: a core lint code (`owner` is `core`) or a code a plugin declares (the qualified code
+ * `<plugin>/<name>`, `owner` the plugin): the severity its owner gives it (`default`), the severity it resolves to under
+ * the config (`severity`, `off` when the project turned it off), what a finding with it means (a plugin's own prose,
  * cleaned to one plain line) and where a finding with it reports (`source`).
  *
  * @public
@@ -591,7 +590,7 @@ const coreCodesOf = (config: OkfitConfig): ReadonlyArray<ContextCode> =>
 		return {
 			code,
 			owner: "core",
-			source: Profile.reportSource(code),
+			source: codeSourceOf(code),
 			default: info.default,
 			severity: OkfitConfig.severityFor(config, code),
 			description: info.description,
@@ -620,11 +619,11 @@ export const describeProfile = (input: {
 		...coreCodesOf(config),
 		...[...composition.codes].flatMap(([owner, declared]) =>
 			Object.entries(declared).map(([local, declaration]) => {
-				const code = Profile.qualify(owner, local);
+				const code = Plugin.qualify(owner, local);
 				return {
 					code,
 					owner,
-					source: Profile.reportSource(code),
+					source: codeSourceOf(code),
 					default: declaration.default,
 					severity: OkfitConfig.severityFor(config, code, declared),
 					description: untrustedLine(declaration.description),
@@ -675,16 +674,16 @@ export const describeProfile = (input: {
 			tags,
 		}),
 		onSome: (loaded): ProfileDescription => {
-			const { version, description, contract } = loaded.manifest.profile;
+			const { plugin, definition } = loaded;
 			return {
 				source: {
-					origin: loaded.origin,
+					origin: plugin.origin,
 					name: loaded.name,
-					version: version === undefined ? null : untrustedLine(version),
-					description: description === undefined ? null : untrustedLine(description),
-					contract,
-					path: loaded.path ?? null,
-					code_state: loaded.code,
+					version: plugin.version === undefined ? null : untrustedLine(plugin.version),
+					description: definition.description === undefined ? null : untrustedLine(definition.description),
+					contract: plugin.definition.contract,
+					path: plugin.display ?? null,
+					code_state: plugin.checks.length === 0 ? "none" : "ran",
 					state: "committed",
 				},
 				codes,

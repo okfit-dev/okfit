@@ -3,7 +3,7 @@ import type { OkfitConfig } from "@okfit/core";
 import { Facts } from "@okfit/core";
 import { Effect, Option } from "effect";
 import { makeGivenEngine } from "../../src/engine/Engine.js";
-import type { LoadedProfile } from "../../src/profiles/load.js";
+import type { LoadedProfile } from "../../src/plugins/compose.js";
 import { forDiagnostics } from "../../src/render/exit.js";
 import { foldCheckFailures } from "../../src/render/failures.js";
 import { json } from "../../src/render/json.js";
@@ -18,6 +18,7 @@ import {
 	inputsAt,
 	validatedOf,
 } from "../utils/engine.js";
+import { givenProfile } from "../utils/profiles.js";
 
 // A check of a core-owned family, driven from a run to the JSON report. No such check is registered yet, so a fixture is.
 
@@ -38,17 +39,9 @@ const lines = (failWith?: () => unknown) =>
 	});
 
 /** A profile that owns a code with the family code's local name, off by default. */
-const SHADOWING: LoadedProfile = {
-	name: "recipes",
-	origin: "builtin",
-	manifest: {
-		profile: { name: "recipes", contract: 1 },
-		codes: { "line-length": { description: "A recipe line is long.", default: "off" } },
-	},
-	config: { extensions: {} },
-	checks: [],
-	code: "none",
-};
+const SHADOWING = givenProfile("recipes", {
+	codes: { "line-length": { description: "A recipe line is long.", default: "off" } },
+});
 
 const report = (
 	check: ReturnType<typeof lines>,

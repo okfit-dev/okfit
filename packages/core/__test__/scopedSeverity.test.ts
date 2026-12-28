@@ -2,8 +2,8 @@ import { assert, describe, it } from "@effect/vitest";
 import { Equal } from "effect";
 import type { FileSubject } from "../src/FileScope.js";
 import { selectsFile, severitiesOf, severityAt } from "../src/FileScope.js";
+import type { NamespacedCode } from "../src/Namespace.js";
 import { OkfitConfig } from "../src/OkfitConfig.js";
-import type { ProfileCode } from "../src/ProfileCode.js";
 
 const at = (path: string, kind: FileSubject["kind"] = "concept"): FileSubject => ({ path, kind });
 const withTables = (tables: Pick<OkfitConfig, "lint" | "overrides">): OkfitConfig => ({
@@ -151,7 +151,7 @@ describe("overrides", () => {
 	});
 
 	it("never reach a code that belongs to nobody: it stays an error", () => {
-		const nobody = "brokn" as unknown as ProfileCode;
+		const nobody = "brokn" as unknown as NamespacedCode;
 		const lint = { brok: { brokn: "off", default: "off" }, markdown: { default: "off" } } as const;
 		const tables = withTables({ lint, overrides: { a: { files: ["**"], lint } } });
 		assert.deepStrictEqual(scopedSeverityFor(tables, nobody), { severity: "error", overrides: [] });

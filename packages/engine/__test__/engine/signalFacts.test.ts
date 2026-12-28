@@ -12,7 +12,7 @@ import type { EngineShape } from "../../src/engine/Engine.js";
 import { makeGivenEngine } from "../../src/engine/Engine.js";
 import type { EventOutcome } from "../../src/engine/events.js";
 import { ownParse } from "../../src/engine/reportFacts.js";
-import type { LoadedProfile } from "../../src/profiles/load.js";
+import type { LoadedProfile } from "../../src/plugins/compose.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
 import {
 	NO_GIT_CHECKS,

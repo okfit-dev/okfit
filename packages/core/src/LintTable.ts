@@ -630,8 +630,8 @@ export const LintTable = Schema.Struct({
 export type LintKey = keyof typeof LintTable.fields;
 
 /**
- * Which core codes a profile's manifest may set a default severity for in its `[lint]` table and in the `lint` of
- * each of its `[overrides.<id>]`: `true` for a code about a bundle's content (style and structure: links, indexes,
+ * Which core codes a plugin's profile may set a default severity for in its `lint` and in the `lint` of each of its
+ * `overrides`: `true` for a code about a bundle's content (style and structure: links, indexes,
  * footnotes, supersession, required keys, types and values), `false` for every code that guards trust, provenance,
  * confinement, safety or the config. A profile is third-party data, so it may not quietly turn off what a reader relies
  * on; the project's own config can still set any code.
@@ -726,16 +726,16 @@ export const PROFILE_MAY_DEFAULT: Readonly<Record<LintKey, boolean>> = Object.fr
 });
 
 /**
- * One `[lint.<namespace>]` sub-table: the severities of a profile's own codes, keyed by the code's local name in
+ * One `[lint.<namespace>]` sub-table: the severities of a plugin's own codes, keyed by the code's local name in
  * snake_case (`missing_photo` sets `recipes/missing-photo`).
  *
  * @public
  */
 export const LintNamespaceTable = Schema.Record(Schema.String, LintLevel)
 	.annotate({
-		title: "Profile lint severities",
+		title: "Plugin lint severities",
 		description:
-			'`[lint.<namespace>]`: severity overrides for the codes of the profile named <namespace>, keyed by the code name without the namespace and with hyphens written as underscores: `[lint.recipes] missing_photo = "off"` sets `recipes/missing-photo`.',
+			'`[lint.<namespace>]`: severity overrides for the codes of the plugin named <namespace>, keyed by the code name without the namespace and with hyphens written as underscores: `[lint.recipes] missing_photo = "off"` sets `recipes/missing-photo`.',
 	})
 	.check(keysAreVisible("[lint] code key", unsafePathProblem));
 
@@ -803,7 +803,7 @@ const LintConfigSchema = StructWithAdditional(
 	.annotate({
 		title: "Lint severities",
 		description:
-			"Per-code severity overrides. Any key omitted keeps its default. A profile's codes are set in a sub-table named by the profile's namespace: [lint.recipes].",
+			"Per-code severity overrides. Any key omitted keeps its default. A plugin's codes are set in a sub-table with the plugin's name: [lint.recipes].",
 	})
 	.check(keysAreVisible("[lint] namespace", unsafePathProblem));
 

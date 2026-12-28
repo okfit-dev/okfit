@@ -6,7 +6,7 @@ import type { Access, ContributeConfig } from "@okfit/core";
 import { Diagnostic, OkfitConfig, Reference, RepoIdentity, unknownConfigKeys } from "@okfit/core";
 import { Effect, FileSystem, Option, Path, PlatformError, Runtime, Schema, Struct } from "effect";
 import type { Digest } from "effect/crypto";
-import type { ComposeProblem, Composition } from "../plugins/compose.js";
+import type { ComposeProblem, Composition, LoadedProfile } from "../plugins/compose.js";
 import { knownPluginsOf } from "../plugins/compose.js";
 import type { PluginRun, ProjectPlugins } from "../plugins/gate.js";
 import { pluginRun, pluginScopeFor, refusingKey } from "../plugins/gate.js";
@@ -14,9 +14,6 @@ import type { ModuleSourceNote } from "../plugins/moduleFile.js";
 import { PluginResolver } from "../plugins/resolver.js";
 import type { RuleModule } from "../plugins/ruleModule.js";
 import { mayRunCustomRules, rulesInForce } from "../plugins/ruleModule.js";
-import type { LoadedProfile } from "../profiles/load.js";
-import { lintProfileOf } from "../profiles/load.js";
-import type { ProfileResolver } from "../profiles/resolver.js";
 import { untrustedLine } from "../render/plainLine.js";
 import type { SecretsPolicy } from "../secrets/policy.js";
 import { diskSpelling, realOrAbsent, withinRoot } from "../validate/repository.js";
@@ -748,7 +745,7 @@ const readGoverning = (
 ): Effect.Effect<
 	Governing,
 	PlatformError.PlatformError,
-	FileSystem.FileSystem | Path.Path | Digest.Digest | ProfileResolver | PluginResolver
+	FileSystem.FileSystem | Path.Path | Digest.Digest | PluginResolver
 > =>
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
@@ -906,12 +903,11 @@ const severityIssue = (
  * told once.
  */
 const unknownKeyIssues = (resolved: ResolvedProjectConfig): ReadonlyArray<Diagnostic> => {
-	const profile = lintProfileOf(resolved.profile);
 	const plugins = knownPluginsOf(resolved.composition);
 	// A style is one of the layer's as much as the file's.
 	const { config: layer } = resolved.composition;
 	const unknownIn = (config: OkfitConfig) =>
-		unknownConfigKeys({ ...config, styles: { ...layer?.styles, ...config.styles } }, profile, plugins);
+		unknownConfigKeys({ ...config, styles: { ...layer?.styles, ...config.styles } }, plugins);
 	const inFile = unknownIn(resolved.fileConfig);
 	const inLocal = Option.match(resolved.localConfig, {
 		onNone: () => [],
@@ -1488,7 +1484,7 @@ export const resolveBundleSet = (
 ): Effect.Effect<
 	BundleSet,
 	BundleSetConfigError | PlatformError.PlatformError,
-	FileSystem.FileSystem | Path.Path | Digest.Digest | ProfileResolver | PluginResolver | Git
+	FileSystem.FileSystem | Path.Path | Digest.Digest | PluginResolver | Git
 > => resolveBundleSetWith(resolved, readConfigFile);
 
 /**
@@ -1503,7 +1499,7 @@ export const resolveBundleSetWith = (
 ): Effect.Effect<
 	BundleSet,
 	BundleSetConfigError | PlatformError.PlatformError,
-	FileSystem.FileSystem | Path.Path | Digest.Digest | ProfileResolver | PluginResolver | Git
+	FileSystem.FileSystem | Path.Path | Digest.Digest | PluginResolver | Git
 > =>
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;

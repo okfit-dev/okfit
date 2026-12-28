@@ -297,7 +297,7 @@ describe("the per-document core checks, as the engine runs them", () => {
 					runs(outcome),
 					[
 						...expectedRuns([...PORTED, ...ALSO_PER_DOCUMENT, ...ENGINE_PER_DOCUMENT, "broken-links"], ["a.md"]),
-						...expectedRuns(["software-project/project", "software-project/publications"], [""]),
+						...expectedRuns(["okfit/project", "okfit/publications"], [""]),
 					].sort(),
 				);
 				// Control: no git check ran, the disabled one included, and a bundle check that reads no bundle did not rerun.

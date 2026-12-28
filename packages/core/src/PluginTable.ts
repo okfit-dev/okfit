@@ -1,7 +1,7 @@
 import { Result, Schema, SemVer } from "effect";
 import { nameIsVisible } from "./internal/hiddenNames.js";
 import { shown, unsafePathProblem } from "./internal/unsafeText.js";
-import { reservedNamespaceReason } from "./ProfileCode.js";
+import { reservedNamespaceReason } from "./Namespace.js";
 import { Reference } from "./Reference.js";
 
 /** The shape of a plugin's name, reserved names included: a built-in plugin may take one no other may. */

@@ -1,11 +1,10 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer, Option } from "effect";
 import { makeGivenEngine } from "../../src/engine/Engine.js";
-import { ProfileResolver } from "../../src/profiles/resolver.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
 import { finding, hostile } from "../utils/checks.js";
 import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, givenBundle, inputsAt } from "../utils/engine.js";
-import { hostileBuiltin } from "../utils/profiles.js";
+import { hostileBuiltin, resolvedProfile, resolverOver } from "../utils/profiles.js";
 
 // What a profile check says reaches every front end, and a profile is third-party code. The runner cleans the text of a
 // finding of a check that is not built in where it admits it, so no front end has to know which bundle it ran over.
@@ -26,16 +25,14 @@ const tree = { [`${ROOT}/a.md`]: moduleConcept("A") };
 /** The messages of the bundle-level findings of `hx/c` after a full event over a profile whose check does `run`. */
 const messagesOf = (run: Parameters<typeof hostileBuiltin>[0]) =>
 	Effect.gen(function* () {
-		const profile = yield* ProfileResolver.use((resolver) => resolver.resolve("hx"));
+		const profile = yield* resolvedProfile("hx");
 		const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS });
 		yield* committing(engine, [givenBundle(inputsAt(ROOT, { config: sessionConfig(), profile }))]);
 		yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
 		return ((yield* engine.bundleDiagnostics(ROOT)).get("") ?? [])
 			.filter((diagnostic) => diagnostic.code === "hx/c")
 			.map((diagnostic) => diagnostic.message);
-	}).pipe(
-		Effect.provide(Layer.mergeAll(enginePlatform(tree), ProfileResolver.layer({ builtins: [hostileBuiltin(run)] }))),
-	);
+	}).pipe(Effect.provide(Layer.mergeAll(enginePlatform(tree), resolverOver([hostileBuiltin(run)]))));
 
 describe("the text of a profile check's findings", () => {
 	it.effect("a returned message is one plain line", () =>

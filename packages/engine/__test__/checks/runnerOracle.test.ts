@@ -10,7 +10,7 @@ import { makeDocuments } from "../../src/engine/documents.js";
 import type { EngineExtra, EngineShape } from "../../src/engine/Engine.js";
 import { makeGivenEngine } from "../../src/engine/Engine.js";
 import type { EngineChange, EventOutcome } from "../../src/engine/events.js";
-import type { LoadedProfile } from "../../src/profiles/load.js";
+import type { LoadedProfile } from "../../src/plugins/compose.js";
 import type { ReferenceContext } from "../../src/validate/references.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
 import { finding, probe } from "../utils/checks.js";

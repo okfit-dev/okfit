@@ -29,8 +29,8 @@ import { entryNamed, gitAnswering, resolvedAt, resultOf, setAt, writeTree } from
 // A page rendered from a concept of another bundle: the engine publishes what the bundle's named references resolve to as
 // `Facts.ReferencedConcepts`, and the profile's `publications` check compares its digests with the page's stamps.
 
-const DRIFT = "software-project/publication-drift";
-const PUBLICATIONS = "software-project/publications";
+const DRIFT = "okfit/publication-drift";
+const PUBLICATIONS = "okfit/publications";
 const PAGE = "publications/p.md";
 const X = note("", "The X text.");
 const Y = note("", "The Y text.");
@@ -213,7 +213,7 @@ describe("Facts.ReferencedConcepts", () => {
 				name: "every code off",
 				tree: {
 					...tree,
-					"okfit.toml": `${off}\n[lint.software-project]\npublication_drift = "off"\npublication_orphan = "off"\n`,
+					"okfit.toml": `${off}\n[lint.okfit]\npublication_drift = "off"\npublication_orphan = "off"\n`,
 				},
 				disabled: [],
 				hashes: 0,

@@ -1,5 +1,5 @@
 import { PackageExports, PackageJsonFormat } from "@effected/package-json";
-import type { PluginDeclaration } from "@okfit/core";
+import type { PluginDeclaration, PluginDefinition } from "@okfit/core";
 import type { FileSystem } from "effect";
 import { Context, Effect, Layer, Path, Result } from "effect";
 import type { Digest } from "effect/crypto";
@@ -96,6 +96,11 @@ export type PluginOutcome =
  */
 export interface PluginResolverShape {
 	/**
+	 * The plugins okfit ships, loaded once for the life of the layer, in the order the front end listed them. One that does not
+	 * load, or two of one name, is a defect of the front end, never an input error.
+	 */
+	readonly builtins: Effect.Effect<ReadonlyArray<LoadedPlugin>>;
+	/**
 	 * The plugin `declaration` names, declared as `[plugins.<name>]`: loaded, or the refusal to report. Total: nothing it
 	 * reads, imports or runs fails the program. A module that blocks the thread cannot be stopped.
 	 *
@@ -183,129 +188,153 @@ const defaultOf = (module: object): Result.Result<unknown, string> => {
 	}
 };
 
+/** The built-in plugins loaded as any plugin is, no plugin and no profile of them named twice. */
+const loadBuiltins = (definitions: ReadonlyArray<PluginDefinition>): Effect.Effect<ReadonlyArray<LoadedPlugin>> =>
+	Effect.gen(function* () {
+		const loaded = yield* Effect.forEach(definitions, (definition) =>
+			Effect.orDie(loadPlugin({ origin: "builtin", definition })),
+		);
+		for (const [what, names] of [
+			["plugins", loaded.map(({ name }) => name)],
+			["profiles", loaded.flatMap(({ definition }) => Object.keys(definition.profiles ?? {}))],
+		] as const) {
+			const twice = names.find((name, at) => names.indexOf(name) !== at);
+			if (twice !== undefined) return yield* Effect.die(new Error(`two built-in ${what} are named "${twice}"`));
+		}
+		return loaded;
+	});
+
 type Loading = { readonly plugin: LoadedPlugin } | { readonly refusal: PluginRefusal };
 
 /**
- * Finds, imports and loads the plugins a config declares, and the project's own markdown rules. To declare one is to trust
- * it: whether plugins may run at all is the only gate.
+ * Holds the plugins okfit ships, and finds, imports and loads those a config declares and the project's own markdown rules.
+ * To declare one is to trust it: whether plugins may run at all is the only gate, and it holds no built-in one.
  *
  * @public
  */
 export class PluginResolver extends Context.Service<PluginResolver, PluginResolverShape>()(
 	"@okfit/engine/PluginResolver",
 ) {
-	/** The live resolver. What it keeps lasts as long as the layer. */
-	static readonly layer: Layer.Layer<PluginResolver> = Layer.effect(
-		PluginResolver,
-		Effect.gen(function* () {
-			const loads = yield* makeLoadCache<Loading>(CAPACITY);
-			// Least recently used first.
-			const lastGood = new Map<string, LoadedPlugin>();
-			const remember = (key: string, plugin: LoadedPlugin) => {
-				lastGood.delete(key);
-				lastGood.set(key, plugin);
-				for (const old of lastGood.keys()) {
-					if (lastGood.size <= CAPACITY) break;
-					lastGood.delete(old);
-				}
-			};
-			return PluginResolver.of({
-				resolveRules: makeRuleModules(),
-				held: () => ({ loads: loads.held().length, lastGood: lastGood.size }),
-				resolve: (name, declaration, scope) =>
-					Effect.gen(function* () {
-						const { path: file, package: packageName = "", version: declared } = declaration;
-						const origin = file === undefined ? "package" : "path";
-						const display = cleaned(scope, [], file ?? packageName);
-						const refusal = (
-							code: PluginRefusal["code"],
-							detail: string,
-							known: ReadonlyArray<string> = [],
-						): PluginRefusal => ({
-							code,
-							message: `[plugins.${untrustedLine(name)}] ${origin} "${display}": ${cleaned(scope, known, detail)}`,
-						});
-						if (!scope.run) {
-							return {
-								_tag: "Refused",
-								refusal: refusal(
-									"plugin-not-loaded",
-									`it was not loaded, because ${scope.because ?? "plugins may not run here"}`,
-								),
-							} as const;
-						}
-						const located = yield* Effect.result(
-							file === undefined ? locatePackage(packageName, declared, scope) : locatePath(file, scope),
-						);
-						if (Result.isFailure(located)) {
-							return {
-								_tag: "Refused",
-								refusal: refusal("plugin-unloadable", located.failure.message),
-							} as const;
-						}
-						const { real, base, version }: Located = located.success;
-						const known = file === undefined ? [real, base] : [real];
-						// All that a load depends on beside the module's text and its version.
-						const variant = JSON.stringify([name, origin, display]);
-						const key = `${variant}\0${real}`;
-						const retain = (refused: PluginRefusal, sources: PluginSources): PluginOutcome => {
-							const good = lastGood.get(key);
-							if (good === undefined || (declared !== undefined && good.version !== declared)) {
-								return { _tag: "Refused", refusal: refused, sources };
+	/**
+	 * The live resolver, over the plugins the distribution ships: the engine names none of its own. What it keeps lasts as long
+	 * as the layer, so bind the result once: a layer memoizes by reference.
+	 */
+	static readonly layer = (options: {
+		readonly builtins: ReadonlyArray<PluginDefinition>;
+	}): Layer.Layer<PluginResolver> =>
+		Layer.effect(
+			PluginResolver,
+			Effect.gen(function* () {
+				const builtins = yield* Effect.cached(loadBuiltins(options.builtins));
+				const loads = yield* makeLoadCache<Loading>(CAPACITY);
+				// Least recently used first.
+				const lastGood = new Map<string, LoadedPlugin>();
+				const remember = (key: string, plugin: LoadedPlugin) => {
+					lastGood.delete(key);
+					lastGood.set(key, plugin);
+					for (const old of lastGood.keys()) {
+						if (lastGood.size <= CAPACITY) break;
+						lastGood.delete(old);
+					}
+				};
+				return PluginResolver.of({
+					builtins,
+					resolveRules: makeRuleModules(),
+					held: () => ({ loads: loads.held().length, lastGood: lastGood.size }),
+					resolve: (name, declaration, scope) =>
+						Effect.gen(function* () {
+							const { path: file, package: packageName = "", version: declared } = declaration;
+							const origin = file === undefined ? "package" : "path";
+							const display = cleaned(scope, [], file ?? packageName);
+							const refusal = (
+								code: PluginRefusal["code"],
+								detail: string,
+								known: ReadonlyArray<string> = [],
+							): PluginRefusal => ({
+								code,
+								message: `[plugins.${untrustedLine(name)}] ${origin} "${display}": ${cleaned(scope, known, detail)}`,
+							});
+							if (!scope.run) {
+								return {
+									_tag: "Refused",
+									refusal: refusal(
+										"plugin-not-loaded",
+										`it was not loaded, because ${scope.because ?? "plugins may not run here"}`,
+									),
+								} as const;
 							}
-							remember(key, good);
-							return { _tag: "Loaded", plugin: good, sources, retained: refused };
-						};
-						const read = yield* Effect.result(readText(base, real, MAX_MODULE_BYTES, WORDS.what));
-						if (Result.isFailure(read)) {
-							const refused = refusal("plugin-unloadable", read.failure.message, known);
-							return read.failure.soft === true
-								? retain(refused, { module: real, digest: yield* digestOf("") })
-								: ({ _tag: "Refused", refusal: refused } as const);
-						}
-						const text = read.success;
-						const digest = yield* digestOf(text);
-						const services = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
-						const loading = yield* loads.get(
-							real,
-							`${digest}\0${version ?? ""}`,
-							variant,
-							Effect.gen(function* () {
-								const answer = yield* importChecked(base, { real, text }, digest, WORDS);
-								const exported =
-									"module" in answer
-										? defaultOf(answer.module)
-										: Result.fail("problem" in answer ? answer.problem : CHANGED_WHILE_LOADING);
-								if (Result.isFailure(exported)) {
-									return { refusal: refusal("plugin-unloadable", exported.failure, known) };
+							const located = yield* Effect.result(
+								file === undefined ? locatePackage(packageName, declared, scope) : locatePath(file, scope),
+							);
+							if (Result.isFailure(located)) {
+								return {
+									_tag: "Refused",
+									refusal: refusal("plugin-unloadable", located.failure.message),
+								} as const;
+							}
+							const { real, base, version }: Located = located.success;
+							const known = file === undefined ? [real, base] : [real];
+							// All that a load depends on beside the module's text and its version.
+							const variant = JSON.stringify([name, origin, display]);
+							const key = `${variant}\0${real}`;
+							const retain = (refused: PluginRefusal, sources: PluginSources): PluginOutcome => {
+								const good = lastGood.get(key);
+								if (good === undefined || (declared !== undefined && good.version !== declared)) {
+									return { _tag: "Refused", refusal: refused, sources };
 								}
-								const loaded = yield* Effect.result(
-									loadPlugin({
-										origin,
-										definition: exported.success,
-										name,
-										display,
-										version: version === undefined ? undefined : untrustedLine(version),
-									}),
-								);
-								return Result.isSuccess(loaded)
-									? { plugin: loaded.success }
-									: { refusal: refusal(loaded.failure.code, loaded.failure.problems.join("; "), known) };
-							}).pipe(
-								Effect.catchDefect((defect) =>
-									Effect.succeed({
-										refusal: refusal("plugin-unloadable", `it could not be loaded: ${textOf(defect)}`, known),
-									}),
+								remember(key, good);
+								return { _tag: "Loaded", plugin: good, sources, retained: refused };
+							};
+							const read = yield* Effect.result(readText(base, real, MAX_MODULE_BYTES, WORDS.what));
+							if (Result.isFailure(read)) {
+								const refused = refusal("plugin-unloadable", read.failure.message, known);
+								return read.failure.soft === true
+									? retain(refused, { module: real, digest: yield* digestOf("") })
+									: ({ _tag: "Refused", refusal: refused } as const);
+							}
+							const text = read.success;
+							const digest = yield* digestOf(text);
+							const services = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
+							const loading = yield* loads.get(
+								real,
+								`${digest}\0${version ?? ""}`,
+								variant,
+								Effect.gen(function* () {
+									const answer = yield* importChecked(base, { real, text }, digest, WORDS);
+									const exported =
+										"module" in answer
+											? defaultOf(answer.module)
+											: Result.fail("problem" in answer ? answer.problem : CHANGED_WHILE_LOADING);
+									if (Result.isFailure(exported)) {
+										return { refusal: refusal("plugin-unloadable", exported.failure, known) };
+									}
+									const loaded = yield* Effect.result(
+										loadPlugin({
+											origin,
+											definition: exported.success,
+											name,
+											display,
+											version: version === undefined ? undefined : untrustedLine(version),
+										}),
+									);
+									return Result.isSuccess(loaded)
+										? { plugin: loaded.success }
+										: { refusal: refusal(loaded.failure.code, loaded.failure.problems.join("; "), known) };
+								}).pipe(
+									Effect.catchDefect((defect) =>
+										Effect.succeed({
+											refusal: refusal("plugin-unloadable", `it could not be loaded: ${textOf(defect)}`, known),
+										}),
+									),
+									Effect.provideContext(services),
 								),
-								Effect.provideContext(services),
-							),
-						);
-						const sources = { module: real, digest };
-						if ("refusal" in loading) return retain(loading.refusal, sources);
-						remember(key, loading.plugin);
-						return { _tag: "Loaded", plugin: loading.plugin, sources } as const;
-					}),
-			});
-		}),
-	);
+							);
+							const sources = { module: real, digest };
+							if ("refusal" in loading) return retain(loading.refusal, sources);
+							remember(key, loading.plugin);
+							return { _tag: "Loaded", plugin: loading.plugin, sources } as const;
+						}),
+				});
+			}),
+		);
 }

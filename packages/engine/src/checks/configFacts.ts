@@ -26,7 +26,6 @@ import { scaffoldsOf } from "../config/scaffolds.js";
 import type { CitedScope } from "../config/set.js";
 import type { BundleInputs } from "../engine/events.js";
 import { compositionOf, isIncomplete, knownPluginsOf } from "../plugins/compose.js";
-import { lintProfileOf } from "../profiles/load.js";
 
 /**
  * The settings of the markdown rules over a bundle, and what turns a bundle-relative path into the config's.
@@ -179,13 +178,9 @@ export const makeConfigFacts = (
 		path: configPath,
 	}));
 	const unknownLintKeys = projection<ReadonlyArray<UnknownLintKey>>("unknownLintKeys", [], (inputs) => {
-		const { config, profile } = inputs;
+		const { config } = inputs;
 		const plugins = knownPluginsOf(compositionOf(inputs));
-		return [
-			...unknownFamilyKeys(config, lintProfileOf(profile), plugins),
-			...unknownMarkdownRules(config),
-			...Style.unknown(config, plugins),
-		];
+		return [...unknownFamilyKeys(config, plugins), ...unknownMarkdownRules(config), ...Style.unknown(config, plugins)];
 	});
 	const overrideSelectors = projection<OverrideSelectors>("overrideSelectors", NO_OVERRIDES, (inputs) => {
 		const entries = selectorsOf(inputs);

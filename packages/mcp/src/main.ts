@@ -51,14 +51,14 @@ export const main = (options: MainOptions = {}): Promise<void> =>
 			const { PluginHooks, betterleaksLayer, configServicesLayer, pluginHooksOf, telemetryRequested } = await import(
 				"@okfit/engine"
 			);
-			const { BUILTIN_PROFILES } = await import("@okfit/profiles/builtin");
+			const { BUILTIN_PLUGINS } = await import("@okfit/profiles/builtin");
 			const { Layer } = await import("effect");
 			const { resolveMcpProjectRoot } = await import("./internal/projectRoot.js");
 			const { ServerLayer } = await import("./server.js");
 
 			const projectRoot = resolveMcpProjectRoot(process.env, process.cwd());
 			const layer = ServerLayer(projectRoot, options).pipe(
-				Layer.provideMerge(configServicesLayer({ builtins: BUILTIN_PROFILES })),
+				Layer.provideMerge(configServicesLayer({ builtins: BUILTIN_PLUGINS })),
 				// The switch as this server's environment has it, which is the host's that started it.
 				Layer.provideMerge(Layer.succeed(PluginHooks, pluginHooksOf(process.env.OKFIT_HOOKS))),
 				Layer.provideMerge(betterleaksLayer),

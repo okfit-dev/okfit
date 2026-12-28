@@ -13,8 +13,8 @@ import { ENGINE_CHECKS } from "./engineChecks.js";
  * `verified-drift` (`Trust.check`, one per document, under every profile), then the engine's own lints: `resources`,
  * `untracked`, `surfaces`, `references`, `cited-code` and `secrets`, and last core's `markdown` (markdownlint's rules, a family of its own, whose
  * findings a report ranks after every other). Every code a core rule reports, and every code of the engine's six lints,
- * is a code of a check here, so no rule runs outside the registry. The conformance tier is not a check. A profile adds
- * its own checks for the roots it governs (`LoadedProfile.checks`, such as the `software-project` profile's two); they are not listed here.
+ * is a code of a check here, so no rule runs outside the registry. The conformance tier is not a check. A plugin adds
+ * its own checks for the bundles it is in force for (`Composition.checks`, such as the two of the plugin okfit ships); they are not listed here.
  *
  * @internal
  */

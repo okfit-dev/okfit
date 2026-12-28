@@ -60,6 +60,7 @@ export {
 	DiagnosticRange,
 	DiagnosticSeverity,
 	LintCode,
+	codeSourceOf,
 	isLintCode,
 } from "./Diagnostic.js";
 export { DiagnosticFix } from "./DiagnosticFix.js";
@@ -78,7 +79,7 @@ export type {
 	TypeRules,
 } from "./Facts.js";
 export { Facts, ProfileFacts, TYPE_RULE_KEYS } from "./Facts.js";
-export type { KnownPlugin, LintProfile, UnknownLintKey } from "./FamilyConfig.js";
+export type { KnownPlugin, UnknownLintKey } from "./FamilyConfig.js";
 export { unknownFamilyKeys, unknownLintKeys, unknownMarkdownRules } from "./FamilyConfig.js";
 export type {
 	FileSelector,
@@ -133,10 +134,11 @@ export type { MarkdownRule } from "./MarkdownRules.js";
 export { MARKDOWN_RULES } from "./MarkdownRules.js";
 export type { MarkdownSettings, MarkdownSettingsOverride, ScopedMarkdownSettings } from "./MarkdownSettings.js";
 export { markdownSettingsAt } from "./MarkdownSettings.js";
+export { NamespacedCode } from "./Namespace.js";
 export type {
+	CodeDefaults,
 	ContributeConfig,
 	OkfitConfigFields,
-	ProfileCodeDefaults,
 } from "./OkfitConfig.js";
 export {
 	Access,
@@ -185,16 +187,6 @@ export type {
 } from "./Plugin.js";
 export { Plugin } from "./Plugin.js";
 export { PluginDeclaration } from "./PluginTable.js";
-export type {
-	ManifestProblem,
-	ProfileApi,
-	ProfileContract,
-	ProfileModule,
-	ProfileRegister,
-} from "./Profile.js";
-export { Profile, ProfileHeader, ProfileManifest } from "./Profile.js";
-export type { NamespacedName } from "./ProfileCode.js";
-export { ProfileCode } from "./ProfileCode.js";
 export type { DocumentProse, ProseSentence, SentenceName } from "./Prose.js";
 export { Prose } from "./Prose.js";
 export type { NamedReference } from "./Reference.js";

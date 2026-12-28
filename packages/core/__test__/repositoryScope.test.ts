@@ -5,7 +5,7 @@ import { CoreChecks } from "../src/CoreChecks.js";
 import { Facts } from "../src/Facts.js";
 import { overrideUnmatchedFindings } from "../src/internal/checks/overrides.js";
 import { OkfitConfig } from "../src/OkfitConfig.js";
-import { Profile } from "../src/Profile.js";
+import { Plugin } from "../src/Plugin.js";
 
 // `[markdown] files` and `exclude`: the Markdown files of the repository that the markdown rules judge outside every bundle.
 
@@ -35,13 +35,14 @@ describe("[markdown] files and exclude", () => {
 	});
 
 	it("are refused in a profile, which cannot widen what a project lints", () => {
-		const manifest = {
-			profile: { name: "recipes", version: "1.0.0", contract: 1 },
-			markdown: { files: ["README.md"] },
-		};
-		const decoded = Profile.decodeManifest(manifest);
+		const decoded = Plugin.decode({
+			contract: 1,
+			name: "recipes",
+			profiles: { cookbook: { markdown: { files: ["README.md"] } } },
+		});
 		assert.isTrue(Result.isFailure(decoded));
-		if (Result.isFailure(decoded)) assert.deepStrictEqual(decoded.failure[0]?.path, ["markdown", "files"]);
+		if (Result.isFailure(decoded))
+			assert.deepStrictEqual(decoded.failure[0]?.path, ["profiles", "cookbook", "markdown", "files"]);
 	});
 
 	for (const glob of [

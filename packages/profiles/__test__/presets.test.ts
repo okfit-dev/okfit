@@ -5,8 +5,8 @@ import { NodeFileSystem, NodePath } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
 import { Bundle, Validate } from "@okfit/core";
 import { Effect, Layer } from "effect";
+import type { SurfaceTemplate } from "../src/okfit/presets/surfaces.js";
 import { ProfileKeys } from "../src/ProfileKeys.js";
-import type { SurfaceTemplate } from "../src/software-project/presets/surfaces.js";
 import { softwareProject } from "./utils/softwareProject.js";
 
 type DocsPreset = (typeof softwareProject.docsPresets)[number];

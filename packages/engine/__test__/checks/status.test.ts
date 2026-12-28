@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
+import type { AnyCheck, PluginDefinition } from "@okfit/core";
 import { CoreChecks, OkfitConfig } from "@okfit/core";
 import { DateTime, Duration, Effect, Option, Schema } from "effect";
 import { BUILTIN_CHECKS } from "../../src/checks/registry.js";
@@ -11,15 +12,15 @@ import {
 } from "../../src/checks/status.js";
 import type { Rejection, SourceState } from "../../src/engine/configFiles.js";
 import { makeGivenEngine } from "../../src/engine/Engine.js";
-import type { LoadedProfile } from "../../src/profiles/load.js";
+import type { LoadedProfile } from "../../src/plugins/compose.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
 import { probe } from "../utils/checks.js";
 import { NOW, NO_GIT_CHECKS, committing, enginePlatform, eventOf, givenBundle, inputsAt } from "../utils/engine.js";
-import { softwareProject } from "../utils/profiles.js";
+import { givenProfile, softwareProject } from "../utils/profiles.js";
 
 const DEFAULTS: OkfitConfig = OkfitConfig.DEFAULTS;
 const NO_PROFILE = Option.none();
-const PUBLICATIONS = "software-project/publications";
+const PUBLICATIONS = "okfit/publications";
 
 /** `NOW` moved on by `minutes`. */
 const after = (minutes: number) => DateTime.add(NOW, { minutes });
@@ -133,7 +134,7 @@ describe("describeChecks", () => {
 			);
 			assert.deepStrictEqual(
 				withProfile.slice(bare.length).map((entry) => entry.id),
-				["software-project/project", PUBLICATIONS],
+				["okfit/project", PUBLICATIONS],
 			);
 			assert.isAbove(bare.length, 0);
 			assert.strictEqual(entryOf(withProfile, PUBLICATIONS).source, "profile");
@@ -456,16 +457,10 @@ describe("Engine.checkStatus", () => {
 });
 
 describe("describeChecks for a profile's codes", () => {
-	const recipes = (codes: LoadedProfile["manifest"]["codes"], checks: LoadedProfile["checks"]): LoadedProfile => ({
-		name: "recipes",
-		origin: "builtin",
-		manifest: { profile: { name: "recipes", contract: 1 }, lint: {}, ...(codes === undefined ? {} : { codes }) },
-		config: { extensions: {} },
-		checks,
-		code: "ran",
-	});
+	const recipes = (codes: PluginDefinition["codes"], checks: ReadonlyArray<AnyCheck>): LoadedProfile =>
+		givenProfile("recipes", { checks, ...(codes === undefined ? {} : { codes }) });
 
-	it("gives a profile's code the default its manifest declares, beside a core code at the project's level", () => {
+	it("gives a profile's code the default its plugin declares, beside a core code at the project's level", () => {
 		const { check } = probe({
 			id: "recipes/photos",
 			code: "recipes/missing-photo",

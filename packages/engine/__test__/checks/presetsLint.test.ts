@@ -1,18 +1,17 @@
 import { assert, describe, it } from "@effect/vitest";
 import { OkfitConfig } from "@okfit/core";
-import { manifest } from "@okfit/profiles/software-project";
 import { Effect } from "effect";
 import type { ProjectSeed } from "../fixtures/bundles.js";
 import { ENGINE_LINT_CHECKS, lintOfSeed } from "../utils/engine.js";
-import { softwareProjectConfig } from "../utils/profiles.js";
+import { softwareProject, softwareProjectConfig } from "../utils/profiles.js";
 
 // The software-project profile's docs presets, written out as a bundle and asked of the engine's lints: the profile
 // package asserts the presets' shape and what its own check and the conformance tier say about them.
 
-const docsPresets = manifest.docs_presets ?? [];
+const docsPresets = Effect.runSync(softwareProject).definition.docs_presets ?? [];
 const merged = OkfitConfig.merge(OkfitConfig.DEFAULTS, softwareProjectConfig);
 
-/** One surface of a preset, as the manifest declares it. */
+/** One surface of a preset, as the profile declares it. */
 type SurfaceTemplate = (typeof docsPresets)[number]["surfaces"][number];
 
 const render = (template: SurfaceTemplate): string => {
@@ -28,7 +27,7 @@ const presetSeed = (surfaces: ReadonlyArray<SurfaceTemplate>): ProjectSeed => ({
 	...Object.fromEntries(surfaces.map((surface) => [`okf/${surface.file}`, render(surface)])),
 });
 
-describe("the software-project manifest's docs_presets under the engine's lints", () => {
+describe("the software-project profile's docs_presets under the engine's lints", () => {
 	for (const preset of docsPresets) {
 		it.effect(`${preset.name}: every template lints clean`, () =>
 			Effect.gen(function* () {

@@ -1,7 +1,7 @@
 /**
  * The okfit library half of profiles: derivation of `generated.at` and `generated.by` from git, provenance and trust,
- * the Publication helpers and the profile frontmatter keys. The `software-project` profile itself is
- * `@okfit/profiles/software-project`, and the list the distribution ships is `@okfit/profiles/builtin`.
+ * the Publication helpers and the profile frontmatter keys. The plugin okfit ships,
+ * with the `software-project` profile, is in `@okfit/profiles/builtin`.
  *
  * @packageDocumentation
  */

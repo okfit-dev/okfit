@@ -11,7 +11,7 @@ import type { LinkClassification } from "../confinement.js";
 import { classifyLink } from "../confinement.js";
 import type { BundleReadOnlyError } from "../errors.js";
 import { NewError } from "../errors.js";
-import type { LoadedProfile } from "../profiles/load.js";
+import type { LoadedProfile } from "../plugins/compose.js";
 
 /**
  * What `okfit new` makes, before anything is written: the new concept's bundle-relative `file` and `path` (absolute), the

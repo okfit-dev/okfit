@@ -4,7 +4,7 @@ import type { KnownPlugin, UnknownLintKey } from "./FamilyConfig.js";
 import { nameIsVisible } from "./internal/hiddenNames.js";
 import { shown, unsafeTextProblem } from "./internal/unsafeText.js";
 import type { LintConfig } from "./LintTable.js";
-import { LOCAL_NAME_PATTERN } from "./ProfileCode.js";
+import { LOCAL_NAME_PATTERN } from "./Namespace.js";
 import type { DocumentProse } from "./Prose.js";
 import { Reference } from "./Reference.js";
 
@@ -95,7 +95,7 @@ export const StyleRules = Schema.Struct({
 });
 
 /**
- * One `[styles.<name>]` table: how a bundle's prose is written, as data. A config and a profile's manifest declare it the
+ * One `[styles.<name>]` table: how a bundle's prose is written, as data. A config and a plugin's definition declare it the
  * same way, and it does nothing until a bundle's config selects it with `[bundle] style`.
  *
  * @public

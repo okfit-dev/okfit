@@ -1,7 +1,7 @@
 import type { Git } from "@effected/git";
 import type { ToolRefusal } from "@effected/mcp-kit";
 import type { AppDirs, Xdg } from "@effected/xdg";
-import type { PluginResolver, ProfileResolver } from "@okfit/engine";
+import type { PluginResolver } from "@okfit/engine";
 import type { Effect, FileSystem, Path } from "effect";
 import { Tool } from "effect/ai";
 import type { Digest } from "effect/crypto";
@@ -38,5 +38,5 @@ export const handleListBundles = (
 ): Effect.Effect<
 	Listed,
 	ToolRefusal,
-	FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git | ProfileResolver | PluginResolver | Digest.Digest
+	FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git | PluginResolver | Digest.Digest
 > => bundleList(projectRoot);

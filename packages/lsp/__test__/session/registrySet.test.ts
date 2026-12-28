@@ -298,6 +298,7 @@ describe("SessionRegistry over a bundle set", () => {
 			config: undefined,
 			checks: [],
 			codes: new Map(),
+			loaded: [],
 			plugins: [
 				{
 					name: "wp",

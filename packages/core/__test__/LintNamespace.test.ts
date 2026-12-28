@@ -7,9 +7,9 @@ import { LintCode as LintCodeSchema } from "../src/Diagnostic.js";
 import { unknownFamilyKeys, unknownLintKeys } from "../src/FamilyConfig.js";
 import { unknownPathSource, unknownPathsOf } from "../src/internal/unknownPaths.js";
 import { LintTable, lintKeyFor, lintNamespaceTable } from "../src/LintTable.js";
+import type { NamespacedCode } from "../src/Namespace.js";
 import type { OkfitConfig } from "../src/OkfitConfig.js";
 import { OkfitConfig as OkfitConfigCodec } from "../src/OkfitConfig.js";
-import type { ProfileCode } from "../src/ProfileCode.js";
 
 const decodeConfig = Schema.decodeUnknownEffect(OkfitConfigCodec);
 const declared = { "missing-photo": { default: "warn" as const }, "slow-render": { default: "info" as const } };
@@ -19,13 +19,13 @@ const withLint = (lint: OkfitConfig["lint"]): OkfitConfig => ({
 	...(lint === undefined ? {} : { lint: { ...OkfitConfigCodec.DEFAULTS.lint, ...lint } }),
 });
 
-describe("severityFor, a profile's code", () => {
+describe("severityFor, a plugin's code", () => {
 	it("gives off for recipes/missing-photo under [lint.recipes] missing_photo = off", () => {
 		const config = withLint({ recipes: { missing_photo: "off" } });
 		assert.strictEqual(OkfitConfigCodec.severityFor(config, "recipes/missing-photo", declared), "off");
 	});
 
-	it("gives the manifest's default when the sub-table is silent", () => {
+	it("gives the definition's default when the sub-table is silent", () => {
 		assert.strictEqual(
 			OkfitConfigCodec.severityFor(OkfitConfigCodec.DEFAULTS, "recipes/missing-photo", declared),
 			"warning",
@@ -55,37 +55,37 @@ describe("severityFor, a profile's code", () => {
 	it("is not fooled by a code whose local name is an object prototype member", () => {
 		const config = withLint({ recipes: { missing_photo: "off" } });
 		for (const local of ["constructor", "toString", "hasOwnProperty", "valueOf", "__proto__"]) {
-			const code = `recipes/${local}` as ProfileCode;
+			const code = `recipes/${local}` as NamespacedCode;
 			assert.strictEqual(OkfitConfigCodec.severityFor(config, code), "error", local);
 			assert.strictEqual(OkfitConfigCodec.severityFor(config, code, { [local]: { default: "info" } }), "info", local);
 			assert.strictEqual(OkfitConfigCodec.severityFor(config, code, {}), "error", local);
 		}
 		// control: an own key of the same table still wins
 		const own = withLint({ recipes: { constructor: "off" } as Record<string, "off"> });
-		assert.strictEqual(OkfitConfigCodec.severityFor(own, "recipes/constructor" as ProfileCode), "off");
+		assert.strictEqual(OkfitConfigCodec.severityFor(own, "recipes/constructor" as NamespacedCode), "off");
 	});
 
 	it("is error for a code with no namespace slash, which is no profile code", () => {
 		const config = withLint({ recipes: { missing_photo: "off" } });
-		assert.strictEqual(OkfitConfigCodec.severityFor(config, "constructor" as ProfileCode), "error");
+		assert.strictEqual(OkfitConfigCodec.severityFor(config, "constructor" as NamespacedCode), "error");
 		assert.strictEqual(
-			OkfitConfigCodec.severityFor(config, "nonsense" as ProfileCode, { nonsense: { default: "info" } }),
+			OkfitConfigCodec.severityFor(config, "nonsense" as NamespacedCode, { nonsense: { default: "info" } }),
 			"error",
 		);
-		assert.strictEqual(OkfitConfigCodec.severityFor(config, "" as ProfileCode), "error");
+		assert.strictEqual(OkfitConfigCodec.severityFor(config, "" as NamespacedCode), "error");
 	});
 
-	it("gives software-project's codes their declared default, a [lint.software-project] key over it, else error", () => {
+	it("gives the plugin okfit's codes their declared default, a [lint.okfit] key over it, else error", () => {
 		const config = OkfitConfigCodec.DEFAULTS;
 		const defaults = {
 			"project-missing": { default: "warn" as const },
 			"publication-orphan": { default: "error" as const },
 		};
-		assert.strictEqual(OkfitConfigCodec.severityFor(config, "software-project/project-missing"), "error");
-		assert.strictEqual(OkfitConfigCodec.severityFor(config, "software-project/project-missing", defaults), "warning");
-		const set = withLint({ "software-project": { project_missing: "off", publication_orphan: "info" } });
-		assert.strictEqual(OkfitConfigCodec.severityFor(set, "software-project/project-missing", defaults), "off");
-		assert.strictEqual(OkfitConfigCodec.severityFor(set, "software-project/publication-orphan", defaults), "info");
+		assert.strictEqual(OkfitConfigCodec.severityFor(config, "okfit/project-missing"), "error");
+		assert.strictEqual(OkfitConfigCodec.severityFor(config, "okfit/project-missing", defaults), "warning");
+		const set = withLint({ okfit: { project_missing: "off", publication_orphan: "info" } });
+		assert.strictEqual(OkfitConfigCodec.severityFor(set, "okfit/project-missing", defaults), "off");
+		assert.strictEqual(OkfitConfigCodec.severityFor(set, "okfit/publication-orphan", defaults), "info");
 	});
 });
 
@@ -289,40 +289,40 @@ describe("lintNamespaceTable", () => {
 });
 
 describe("unknownLintKeys", () => {
-	const profile = { namespace: "recipes", codes: ["missing-photo", "slow-render"] };
+	const recipes = [{ name: "recipes", codes: ["missing-photo", "slow-render"], styles: [], profiles: ["cookbook"] }];
 
-	it("reports nothing for the profile's own declared keys and for core keys", () => {
+	it("reports nothing for a plugin's declared keys and for core keys", () => {
 		const lint = withLint({ broken_links: "off", recipes: { missing_photo: "off", slow_render: "warn" } }).lint;
-		assert.deepStrictEqual(unknownLintKeys(lint, profile), []);
+		assert.deepStrictEqual(unknownLintKeys(lint, recipes), []);
 	});
 
-	it("reports a key the profile declares no code for, with its path", () => {
+	it("reports a key the plugin declares no code for, with its path", () => {
 		const lint = withLint({ recipes: { missing_photo: "off", missing_foto: "off" } }).lint;
-		const problems = unknownLintKeys(lint, profile);
+		const problems = unknownLintKeys(lint, recipes);
 		assert.strictEqual(problems.length, 1);
 		assert.deepStrictEqual(problems[0]?.path, ["lint", "recipes", "missing_foto"]);
 		assert.include(problems[0]?.message, 'Unknown config key "lint.recipes.missing_foto"');
 		assert.include(problems[0]?.message, "missing_photo");
 	});
 
-	it("reports a table for a namespace that is not the bundle's profile, once", () => {
+	it("reports a table for a namespace that is no plugin's of the bundle, once", () => {
 		const lint = withLint({ cooking: { a: "off", b: "off" } }).lint;
-		const problems = unknownLintKeys(lint, profile);
+		const problems = unknownLintKeys(lint, recipes);
 		assert.strictEqual(problems.length, 1);
 		assert.deepStrictEqual(problems[0]?.path, ["lint", "cooking"]);
 		assert.include(problems[0]?.message, 'Unknown config key "lint.cooking"');
 		assert.include(problems[0]?.message, '"recipes"');
 	});
 
-	it("reports every table when the bundle has no profile", () => {
+	it("reports every table when the bundle has no plugin", () => {
 		const lint = withLint({ recipes: { missing_photo: "off" } }).lint;
 		const problems = unknownLintKeys(lint, undefined);
 		assert.strictEqual(problems.length, 1);
-		assert.include(problems[0]?.message, "no profile");
+		assert.include(problems[0]?.message, "no plugin");
 	});
 
-	it("reports a stray scalar left under [lint] by a profile manifest", () => {
-		const problems = unknownLintKeys({ stray: "off" } as OkfitConfig["lint"], profile);
+	it("reports a stray scalar left under [lint] by a plugin's definition", () => {
+		const problems = unknownLintKeys({ stray: "off" } as OkfitConfig["lint"], recipes);
 		assert.deepStrictEqual(
 			problems.map((problem) => problem.path),
 			[["lint", "stray"]],
@@ -330,24 +330,24 @@ describe("unknownLintKeys", () => {
 	});
 
 	it("reports nothing for an absent [lint]", () => {
-		assert.deepStrictEqual(unknownLintKeys(undefined, profile), []);
+		assert.deepStrictEqual(unknownLintKeys(undefined, recipes), []);
 	});
 });
 
 describe("unknownFamilyKeys", () => {
-	const profile = { namespace: "recipes", codes: ["missing-photo"] };
-	const reported = (config: Pick<OkfitConfig, "lint" | "overrides">, given: typeof profile | undefined) =>
+	const recipes = [{ name: "recipes", codes: ["missing-photo"], styles: [], profiles: ["cookbook"] }];
+	const reported = (config: Pick<OkfitConfig, "lint" | "overrides">, given: typeof recipes | undefined) =>
 		unknownFamilyKeys(config, given).map(({ path }) => path.join("."));
-	const pathsOf = (config: Pick<OkfitConfig, "lint" | "overrides">) => reported(config, profile);
+	const pathsOf = (config: Pick<OkfitConfig, "lint" | "overrides">) => reported(config, recipes);
 
-	it("takes a core-owned family's table with or without a profile, default included", () => {
+	it("takes a core-owned family's table with or without a plugin, default included", () => {
 		const config = { lint: { markdown: { default: "warn", line_length: "off" } } } as const;
-		assert.deepStrictEqual(reported(config, profile), []);
+		assert.deepStrictEqual(reported(config, recipes), []);
 		assert.deepStrictEqual(reported(config, undefined), []);
 	});
 
 	it("reports a key of the family no rule alias can be spelt as, with the spelling to use", () => {
-		const found = unknownFamilyKeys({ lint: { markdown: { "line-length": "off", MD013: "off" } } }, profile);
+		const found = unknownFamilyKeys({ lint: { markdown: { "line-length": "off", MD013: "off" } } }, recipes);
 		assert.deepStrictEqual(
 			found.map(({ path }) => path.at(-1)),
 			["line-length", "MD013"],
@@ -358,8 +358,8 @@ describe("unknownFamilyKeys", () => {
 		assert.notInclude(found[1]?.message, '"MD013"');
 	});
 
-	it("reports default in a profile's table, where it sets nothing", () => {
-		const [found] = unknownFamilyKeys({ lint: { recipes: { default: "off" } } }, profile);
+	it("reports default in a plugin's table, where it sets nothing", () => {
+		const [found] = unknownFamilyKeys({ lint: { recipes: { default: "off" } } }, recipes);
 		assert.deepStrictEqual(found?.path, ["lint", "recipes", "default"]);
 		assert.include(found?.message, "[lint.markdown]");
 	});
@@ -376,21 +376,37 @@ describe("unknownFamilyKeys", () => {
 		} as const;
 		assert.deepStrictEqual(pathsOf({ overrides }), ["overrides.a.lint.recipes.nope", "overrides.b.lint.cooking"]);
 		assert.include(
-			unknownFamilyKeys({ overrides }, profile)[0]?.message,
+			unknownFamilyKeys({ overrides }, recipes)[0]?.message,
 			'Unknown config key "overrides.a.lint.recipes.nope"',
 		);
 		// The base table comes first, whatever the ids.
 		assert.deepStrictEqual(pathsOf({ lint: { cooking: { a: "off" } }, overrides })[0], "lint.cooking");
 	});
 
+	it("says what to write for a table with the name of a plugin's profile, at the base and in an override", () => {
+		const okfit = [{ name: "okfit", codes: ["publication-drift"], styles: [], profiles: ["software-project"] }];
+		const lint = { "software-project": { publication_drift: "off", other: "off" } } as const;
+		const told = unknownFamilyKeys({ lint, overrides: { a: { files: ["x"], lint } } }, okfit);
+		assert.deepStrictEqual(
+			told.map(({ message }) => message),
+			["lint.software-project", "overrides.a.lint.software-project"].map(
+				(at) =>
+					`Unknown config key "${at}": the codes of the profile "software-project" have the name of its plugin, so write [lint.okfit]`,
+			),
+		);
+		// And the table sets no level.
+		const codes = { "publication-drift": { default: "error" } } as const;
+		assert.strictEqual(OkfitConfigCodec.severityFor(withLint(lint), "okfit/publication-drift", codes), "error");
+	});
+
 	it("quotes a dotted key, as unknownPaths does, and shows any key on one short plain line", () => {
-		const [dotted] = unknownFamilyKeys({ lint: { recipes: { "a.b": "off" } } }, profile);
+		const [dotted] = unknownFamilyKeys({ lint: { recipes: { "a.b": "off" } } }, recipes);
 		assert.deepStrictEqual(dotted?.path, ["lint", "recipes", "a.b"]);
 		assert.include(dotted?.message, JSON.stringify('lint.recipes."a.b"'));
 		for (const table of ["recipes", "markdown"]) {
-			const [hostile] = unknownFamilyKeys({ lint: { [table]: { "a\u001b[31m\nb\u202e": "off" } } }, profile);
+			const [hostile] = unknownFamilyKeys({ lint: { [table]: { "a\u001b[31m\nb\u202e": "off" } } }, recipes);
 			for (const hidden of ["\u001b", "\n", "\u202e"]) assert.notInclude(hostile?.message, hidden);
-			const [long] = unknownFamilyKeys({ lint: { [table]: { ["k".repeat(10_000)]: "off" } } }, profile);
+			const [long] = unknownFamilyKeys({ lint: { [table]: { ["k".repeat(10_000)]: "off" } } }, recipes);
 			assert.isBelow(long?.message.length ?? 0, 500);
 		}
 	});

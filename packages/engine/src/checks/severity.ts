@@ -1,13 +1,13 @@
 import type {
+	CodeDefaults,
 	FileKind,
 	LintCode,
 	MarkdownCode,
-	ProfileCode,
-	ProfileCodeDefaults,
+	NamespacedCode,
 	ResolvedSeverity,
 	ScopedSeverity,
 } from "@okfit/core";
-import { OkfitConfig, Profile, coreNamespaceOf, isLintCode, severitiesOf } from "@okfit/core";
+import { OkfitConfig, Plugin, coreNamespaceOf, isLintCode, severitiesOf } from "@okfit/core";
 import type { SecretsPolicy } from "../secrets/policy.js";
 
 /**
@@ -15,7 +15,7 @@ import type { SecretsPolicy } from "../secrets/policy.js";
  *
  * @internal
  */
-export type ConfigurableCode = LintCode | MarkdownCode | ProfileCode;
+export type ConfigurableCode = LintCode | MarkdownCode | NamespacedCode;
 
 /**
  * Whether `code` is a {@link ConfigurableCode}. A conformance code is not, nor is one that belongs to nobody.
@@ -23,7 +23,7 @@ export type ConfigurableCode = LintCode | MarkdownCode | ProfileCode;
  * @internal
  */
 export const isConfigurableCode = (code: string): code is ConfigurableCode =>
-	isLintCode(code) || coreNamespaceOf(code) !== undefined || Profile.isProfileCode(code);
+	isLintCode(code) || coreNamespaceOf(code) !== undefined || Plugin.isCode(code);
 
 /**
  * What `config` gives `code` (a base severity and the overrides that set it), or `undefined` when config sets none for
@@ -35,10 +35,10 @@ export const isConfigurableCode = (code: string): code is ConfigurableCode =>
 export const configuredScope = (
 	config: OkfitConfig,
 	code: string,
-	declared: ProfileCodeDefaults | undefined,
+	declared: CodeDefaults | undefined,
 ): ScopedSeverity | undefined =>
 	isConfigurableCode(code)
-		? OkfitConfig.scopedSeverityFor(config, code, Profile.isProfileCode(code) ? declared : undefined)
+		? OkfitConfig.scopedSeverityFor(config, code, Plugin.isCode(code) ? declared : undefined)
 		: undefined;
 
 /**

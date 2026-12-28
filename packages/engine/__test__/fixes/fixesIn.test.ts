@@ -3,11 +3,11 @@ import { MarkdownEdit } from "@effected/markdown";
 import type { Diagnostic, OkfitConfig } from "@okfit/core";
 import { Effect, FileSystem, Layer } from "effect";
 import { makeGivenEngine } from "../../src/engine/Engine.js";
-import { ProfileResolver } from "../../src/profiles/resolver.js";
 import { SHAPE_CONFIG_TYPES, SHAPE_DOCUMENTS } from "../fixtures/shapes.js";
 import { ROOT, moduleConcept } from "../utils/bundle.js";
 import { NO_GIT_CHECKS, committing, edited, enginePlatform, eventOf, validating } from "../utils/engine.js";
 import { fixing, givenWith } from "../utils/fixes.js";
+import { resolvedProfile, resolverOver } from "../utils/profiles.js";
 
 // `Engine.fixesIn`: the findings of one document that carry a fix, over the text the caller holds. `Engine.fixes`: those of
 // the last validation. A profile's fix is third-party data, cleaned and checked where its finding is admitted.
@@ -150,7 +150,7 @@ const profileFixes = (
 	then: (engine: Effect.Success<ReturnType<typeof makeGivenEngine>>) => Effect.Effect<unknown> = () => Effect.void,
 ) =>
 	Effect.gen(function* () {
-		const profile = yield* ProfileResolver.use((resolver) => resolver.resolve("fx"));
+		const profile = yield* resolvedProfile("fx");
 		const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS });
 		yield* committing(engine, [givenWith({}, profile)]);
 		yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
@@ -163,12 +163,7 @@ const profileFixes = (
 			moved: yield* engine.fixesIn(ROOT, "a.md", `${A}.`),
 		};
 	}).pipe(
-		Effect.provide(
-			Layer.mergeAll(
-				enginePlatform({ [`${ROOT}/a.md`]: A }),
-				ProfileResolver.layer({ builtins: [fixing(run, options)] }),
-			),
-		),
+		Effect.provide(Layer.mergeAll(enginePlatform({ [`${ROOT}/a.md`]: A }), resolverOver([fixing(run, options)]))),
 	);
 
 const GOOD = { title: "Shout", edits: [{ offset: 0, length: 0, content: "x" }], safe: true };

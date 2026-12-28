@@ -3,8 +3,8 @@ import { assert, describe, it } from "@effect/vitest";
 import { Toml } from "@effected/toml";
 import { Effect, Schema } from "effect";
 import type { LintCode } from "../src/Diagnostic.js";
+import type { NamespacedCode } from "../src/Namespace.js";
 import { OkfitConfig } from "../src/OkfitConfig.js";
-import type { ProfileCode } from "../src/ProfileCode.js";
 import { FROZEN_LEVELS, oracleSeverity } from "./utils/severityOracle.js";
 
 // An existing valid config resolves to exactly the severities it had before families and overrides (lane E3). The oracle is
@@ -17,7 +17,7 @@ const OWNED = [
 	"recipes/missing-photo",
 	"recipes/slow-render",
 	"recipes/undeclared",
-	"software-project/publication-drift",
+	"okfit/publication-drift",
 ] as const;
 
 const decode = Schema.decodeUnknownEffect(OkfitConfig);
@@ -30,8 +30,7 @@ const CONFIGS: Readonly<Record<string, string>> = {
 	"no types": '[lint]\nunknown_type = "error"\n',
 	types: '[types.Note]\n[lint]\nunknown_type = "warn"\nstale = "off"\n',
 	"a profile's table": '[lint.recipes]\nmissing_photo = "error"\nslow_render = "info"\n',
-	"a profile's table with a key named default":
-		'[lint.recipes]\ndefault = "off"\n[lint.software-project]\ndefault = "off"\n',
+	"a profile's table with a key named default": '[lint.recipes]\ndefault = "off"\n[lint.okfit]\ndefault = "off"\n',
 	"another profile's table": '[lint.cooking]\nmissing_photo = "off"\ndefault = "off"\n',
 	"a table named markdown": '[lint.markdown]\nline_length = "warn"\n[lint]\nbroken_links = "error"\n',
 	"a stray key": '[lint]\nbrokn_links = "off"\nbroken_links = "info"\n',
@@ -42,12 +41,12 @@ const agrees = (config: OkfitConfig, where: string) => {
 		assert.strictEqual(OkfitConfig.severityFor(config, code), oracleSeverity(config, code), `${where}: ${code}`);
 	for (const code of OWNED) {
 		assert.strictEqual(
-			OkfitConfig.severityFor(config, code as ProfileCode),
+			OkfitConfig.severityFor(config, code as NamespacedCode),
 			oracleSeverity(config, code),
 			`${where}: ${code}`,
 		);
 		assert.strictEqual(
-			OkfitConfig.severityFor(config, code as ProfileCode, DECLARED),
+			OkfitConfig.severityFor(config, code as NamespacedCode, DECLARED),
 			oracleSeverity(config, code, DECLARED),
 			`${where}: ${code}, declared`,
 		);
@@ -84,7 +83,7 @@ describe("an existing config keeps its severities", () => {
 
 	it("a key of [lint.markdown] sets its code, as it does today", () => {
 		const config: OkfitConfig = { ...OkfitConfig.DEFAULTS, lint: { markdown: { line_length: "warn" } } };
-		assert.strictEqual(OkfitConfig.severityFor(config, "markdown/line-length" as ProfileCode), "warning");
+		assert.strictEqual(OkfitConfig.severityFor(config, "markdown/line-length" as NamespacedCode), "warning");
 	});
 
 	it("holds sixty-three codes", () => assert.lengthOf(CORE, 63));

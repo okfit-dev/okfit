@@ -1,16 +1,16 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, describe, it } from "@effect/vitest";
 import { MarkdownDocument, MarkdownParseOptions } from "@effected/markdown";
-import type { LintLevel, ProfileCode, ReferencedConcepts } from "@okfit/core";
+import type { LintLevel, NamespacedCode, ReferencedConcepts } from "@okfit/core";
 import { Concept, ConceptId, Diagnostic, Facts, LoadedBundle, LoadedConcept, OkfitConfig } from "@okfit/core";
 import { DateTime, Effect, Layer, Option, Result } from "effect";
 import { Digest } from "effect/crypto";
 import { Derivation } from "../src/Derivation.js";
+import { okfitPlugin } from "../src/okfit/plugin.js";
 import { Publications } from "../src/Publications.js";
-import { manifest } from "../src/software-project/manifest.js";
 import { checks } from "./utils/softwareProject.js";
 
-const publicationsCheck = checks["software-project/publications"]!;
+const publicationsCheck = checks["okfit/publications"]!;
 
 /** No named reference of the bundle resolves to a concept. */
 const NONE: ReferencedConcepts = new Map();
@@ -37,7 +37,7 @@ const publicationsLint = (bundle: LoadedBundle, config: OkfitConfig = OkfitConfi
 		.pipe(
 			Effect.map((found) =>
 				found.flatMap((entry) => {
-					const severity = OkfitConfig.severityFor(config, entry.code as ProfileCode, manifest.codes);
+					const severity = OkfitConfig.severityFor(config, entry.code as NamespacedCode, okfitPlugin.codes);
 					return severity === "off"
 						? []
 						: [entry.severity === severity ? entry : Diagnostic.make({ ...entry, severity })];
@@ -210,7 +210,7 @@ describe("publication findings over a bundle", () => {
 			);
 			const result = yield* run(bundleOf(sourceA, surface, stale));
 			assert.strictEqual(result.length, 1);
-			assert.strictEqual(result[0]?.code, "software-project/publication-drift");
+			assert.strictEqual(result[0]?.code, "okfit/publication-drift");
 		}),
 	);
 
@@ -228,7 +228,7 @@ describe("publication findings over a bundle", () => {
 			);
 			const result = yield* run(bundleOf(sourceA, sourceB, surface, pub));
 			assert.strictEqual(result.length, 1);
-			assert.strictEqual(result[0]?.code, "software-project/publication-drift");
+			assert.strictEqual(result[0]?.code, "okfit/publication-drift");
 			assert.strictEqual(result[0]?.severity, "warning");
 			assert.strictEqual(result[0]?.file, "publications/pr.md");
 			assert.isDefined(result[0]?.range);
@@ -246,7 +246,7 @@ describe("publication findings over a bundle", () => {
 			);
 			const result = yield* run(bundleOf(sourceA, surface, pub));
 			assert.strictEqual(result.length, 1);
-			assert.strictEqual(result[0]?.code, "software-project/publication-drift");
+			assert.strictEqual(result[0]?.code, "okfit/publication-drift");
 			assert.include(result[0]?.message, "interfaces/a (never stamped)");
 		}),
 	);
@@ -263,7 +263,7 @@ describe("publication findings over a bundle", () => {
 			);
 			const result = yield* run(bundleOf(sourceA, pub));
 			assert.strictEqual(result.length, 1);
-			assert.strictEqual(result[0]?.code, "software-project/publication-orphan");
+			assert.strictEqual(result[0]?.code, "okfit/publication-orphan");
 			assert.strictEqual(result[0]?.severity, "error");
 			assert.strictEqual(result[0]?.file, "publications/pr.md");
 			const range = result[0]?.range;
@@ -290,7 +290,7 @@ describe("publication findings over a bundle", () => {
 			const result = yield* run(bundleOf(sourceA, surface, pub));
 			assert.deepStrictEqual(
 				result.map((d) => d.code),
-				["software-project/publication-orphan", "software-project/publication-orphan"],
+				["okfit/publication-orphan", "okfit/publication-orphan"],
 			);
 			assert.include(result[0]?.message, "interfaces/gone");
 			assert.include(result[1]?.message, "escape");
@@ -307,7 +307,7 @@ describe("publication findings over a bundle", () => {
 			);
 			const result = yield* run(bundleOf(surface, pub));
 			assert.strictEqual(result.length, 1);
-			assert.strictEqual(result[0]?.code, "software-project/publication-orphan");
+			assert.strictEqual(result[0]?.code, "okfit/publication-orphan");
 			assert.strictEqual(result[0]?.severity, "error");
 			assert.include(result[0]?.message, "renders must be a list");
 			assert.isDefined(result[0]?.range);
@@ -322,7 +322,7 @@ describe("publication findings over a bundle", () => {
 			);
 			const result = yield* run(bundleOf(surface, pub));
 			assert.strictEqual(result.length, 1);
-			assert.strictEqual(result[0]?.code, "software-project/publication-orphan");
+			assert.strictEqual(result[0]?.code, "okfit/publication-orphan");
 			assert.include(result[0]?.message, "renders must name at least one source");
 			assert.isDefined(result[0]?.range);
 		}),
@@ -340,7 +340,7 @@ describe("publication findings over a bundle", () => {
 			);
 			const result = yield* run(bundleOf(sourceA, sourceB, pub));
 			assert.strictEqual(result.length, 1);
-			assert.strictEqual(result[0]?.code, "software-project/publication-orphan");
+			assert.strictEqual(result[0]?.code, "okfit/publication-orphan");
 			assert.include(result[0]?.message, "Interface");
 			assert.include(result[0]?.message, "Surface");
 		}),
@@ -403,7 +403,7 @@ describe("publication findings over a bundle", () => {
 				const result = yield* run(bundleOf(surface, pub));
 				assert.deepStrictEqual(
 					result.map((d) => d.code),
-					["software-project/publication-orphan"],
+					["okfit/publication-orphan"],
 				);
 				assert.include(result[0]?.message, "x-okfit-renders[1].path");
 				assert.strictEqual(result[0]?.range?.offset, pub.document.source.indexOf("../../kit/x.md"));
@@ -416,7 +416,7 @@ describe("publication findings over a bundle", () => {
 				const result = yield* run(bundleOf(sourceA, surface, pub));
 				assert.deepStrictEqual(
 					result.map((d) => d.code),
-					["software-project/publication-drift"],
+					["okfit/publication-drift"],
 				);
 				assert.include(result[0]?.message, "interfaces/a (changed)");
 				assert.notInclude(result[0]?.message, "kit:x");
@@ -428,7 +428,7 @@ describe("publication findings over a bundle", () => {
 				const result = yield* run(bundleOf(surface, rendering([{ path: "kit:x.md" }], "kit:s.md")));
 				assert.deepStrictEqual(
 					result.map((d) => d.code),
-					["software-project/publication-orphan"],
+					["okfit/publication-orphan"],
 				);
 				assert.include(result[0]?.message, 'x-okfit-surface "kit:s.md"');
 			}),
@@ -447,7 +447,7 @@ describe("publication findings over a bundle", () => {
 			);
 		const withLint = (levels: { publication_drift?: LintLevel; publication_orphan?: LintLevel }): OkfitConfig => ({
 			...OkfitConfig.DEFAULTS,
-			lint: { ...OkfitConfig.DEFAULTS.lint, "software-project": levels },
+			lint: { ...OkfitConfig.DEFAULTS.lint, okfit: levels },
 		});
 
 		it.effect("default severities report both codes", () =>
@@ -456,8 +456,8 @@ describe("publication findings over a bundle", () => {
 				assert.deepStrictEqual(
 					result.map((d) => [d.code, d.severity]),
 					[
-						["software-project/publication-drift", "warning"],
-						["software-project/publication-orphan", "error"],
+						["okfit/publication-drift", "warning"],
+						["okfit/publication-orphan", "error"],
 					].sort(([a], [b]) => (a < b ? -1 : 1)),
 				);
 			}),
@@ -468,7 +468,7 @@ describe("publication findings over a bundle", () => {
 				const result = yield* run(bundleOf(sourceA, both()), withLint({ publication_drift: "off" }));
 				assert.deepStrictEqual(
 					result.map((d) => d.code),
-					["software-project/publication-orphan"],
+					["okfit/publication-orphan"],
 				);
 			}),
 		);
@@ -478,7 +478,7 @@ describe("publication findings over a bundle", () => {
 				const result = yield* run(bundleOf(sourceA, both()), withLint({ publication_orphan: "off" }));
 				assert.deepStrictEqual(
 					result.map((d) => d.code),
-					["software-project/publication-drift"],
+					["okfit/publication-drift"],
 				);
 			}),
 		);
@@ -492,8 +492,8 @@ describe("publication findings over a bundle", () => {
 				assert.deepStrictEqual(
 					result.map((d) => [d.code, d.severity]),
 					[
-						["software-project/publication-drift", "error"],
-						["software-project/publication-orphan", "warning"],
+						["okfit/publication-drift", "error"],
+						["okfit/publication-orphan", "warning"],
 					],
 				);
 			}),
@@ -513,7 +513,7 @@ describe("publication findings over a bundle", () => {
 	);
 });
 
-describe("software-project/publications", () => {
+describe("okfit/publications", () => {
 	const runCheck = (bundle: LoadedBundle) =>
 		publicationsCheck
 			.run({ root: bundle.root, file: undefined, values: { bundle, referenced: NONE }, now: DateTime.makeUnsafe(0) })
@@ -558,15 +558,15 @@ describe("software-project/publications", () => {
 			// Control: with nothing off the same bundle is hashed and drifts.
 			const all = yield* ask(undefined);
 			assert.deepStrictEqual(all.map(({ code }) => code).toSorted(), [
-				"software-project/publication-drift",
-				"software-project/publication-orphan",
+				"okfit/publication-drift",
+				"okfit/publication-orphan",
 			]);
 			assert.isAbove(hashed.length, 0);
 			hashed.length = 0;
-			const orphanOnly = yield* ask(new Set(["software-project/publication-drift"]));
+			const orphanOnly = yield* ask(new Set(["okfit/publication-drift"]));
 			assert.deepStrictEqual(
 				orphanOnly.map(({ code }) => code),
-				["software-project/publication-orphan"],
+				["okfit/publication-orphan"],
 			);
 			assert.deepStrictEqual(hashed, []);
 		}),
@@ -577,10 +577,10 @@ describe("software-project/publications", () => {
 		assert.deepStrictEqual(
 			[check.id, check.kind, check.scope, check.codes, check.status, check.refresh, check.requires],
 			[
-				"software-project/publications",
+				"okfit/publications",
 				"memoized",
 				"bundle",
-				["software-project/publication-drift", "software-project/publication-orphan"],
+				["okfit/publication-drift", "okfit/publication-orphan"],
 				"implemented",
 				undefined,
 				undefined,
@@ -628,9 +628,9 @@ describe("software-project/publications", () => {
 			assert.deepStrictEqual(
 				found.map(({ file, code }) => `${file}:${code}`),
 				[
-					"publications/orphan.md:software-project/publication-orphan",
-					"publications/orphan.md:software-project/publication-orphan",
-					"publications/stale.md:software-project/publication-drift",
+					"publications/orphan.md:okfit/publication-orphan",
+					"publications/orphan.md:okfit/publication-orphan",
+					"publications/stale.md:okfit/publication-drift",
 				],
 			);
 		}),

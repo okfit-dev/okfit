@@ -4,7 +4,7 @@ import type {
 	DiagnosticSeverity,
 	LoadedBundle,
 	LoadedConcept,
-	ProfileApi,
+	PluginApi,
 	ReferencedConcepts,
 } from "@okfit/core";
 import { ConceptId } from "@okfit/core";
@@ -13,8 +13,8 @@ import { Derivation } from "../Derivation.js";
 import { ProfileKeys } from "../ProfileKeys.js";
 import { PUBLICATION_TYPE, Publications, SURFACE_TYPE } from "../Publications.js";
 
-const DRIFT = "software-project/publication-drift";
-const ORPHAN = "software-project/publication-orphan";
+const DRIFT = "okfit/publication-drift";
+const ORPHAN = "okfit/publication-orphan";
 
 const { isNamedSource, resolveRef, rendersOf } = Publications;
 
@@ -25,18 +25,18 @@ const compare = (a: Diagnostic, b: Diagnostic): number =>
 type Severity = DiagnosticSeverity | "off";
 
 /**
- * Every finding of every Publication in `bundle`, sorted by file then code: the body of `software-project/publications`. A source
+ * Every finding of every Publication in `bundle`, sorted by file then code: the body of `okfit/publications`. A source
  * that is a concept of another bundle is judged by its digest in `referenced`. A code at `off` is not reported, and when
  * drift is `off` no digest is computed.
  */
 const publicationFindings = (
-	api: ProfileApi,
+	okfit: PluginApi,
 	bundle: LoadedBundle,
 	referenced: ReferencedConcepts,
 	driftSeverity: Severity,
 	orphanSeverity: Severity,
 ) =>
-	api.Effect.gen(function* () {
+	okfit.Effect.gen(function* () {
 		const diagnostics: Array<Diagnostic> = [];
 		const push = (
 			concept: LoadedConcept,
@@ -45,9 +45,15 @@ const publicationFindings = (
 			message: string,
 			path: ReadonlyArray<string | number>,
 		): void => {
-			const range = api.DiagnosticRange.forFrontmatterPath(concept.document, path);
+			const range = okfit.DiagnosticRange.forFrontmatterPath(concept.document, path);
 			diagnostics.push(
-				api.Diagnostic.make({ file: concept.path, code, severity, message, ...(range === undefined ? {} : { range }) }),
+				okfit.Diagnostic.make({
+					file: concept.path,
+					code,
+					severity,
+					message,
+					...(range === undefined ? {} : { range }),
+				}),
 			);
 		};
 		for (const [id, concept] of bundle.concepts) {
@@ -147,7 +153,7 @@ const publicationFindings = (
 	});
 
 /**
- * `software-project/publications`: `publication-orphan` when an `x-okfit-surface` or `x-okfit-renders[].path` does not
+ * `okfit/publications`: `publication-orphan` when an `x-okfit-surface` or `x-okfit-renders[].path` does not
  * resolve to a bundle concept (or `renders` is malformed), and `publication-drift` when a rendered source's body digest
  * no longer matches the stamped `x-okfit-renders[].body`. A source written as a named reference (`<name>:<path>`) that is
  * no concept of the bundle drifts by the digest `Facts.ReferencedConcepts` gives for it; one that is not there is left to
@@ -156,18 +162,18 @@ const publicationFindings = (
  * concept's body does. The runner gives each finding its configured severity and drops an `off` one, and tells the check which
  * of its codes are `off`, so with drift `off` it hashes no source.
  */
-export const publicationsCheck = (api: ProfileApi): AnyCheck =>
-	api.Check.make({
-		id: "software-project/publications",
+export const publicationsCheck = (okfit: PluginApi): AnyCheck =>
+	okfit.Check.make({
+		id: "okfit/publications",
 		codes: [DRIFT, ORPHAN],
 		source: "profile",
 		scope: "bundle",
 		status: "implemented",
 		kind: "memoized",
-		reads: { bundle: api.Facts.Bundle, referenced: api.Facts.ReferencedConcepts },
+		reads: { bundle: okfit.Facts.Bundle, referenced: okfit.Facts.ReferencedConcepts },
 		run: ({ values: { bundle, referenced }, off }) =>
 			publicationFindings(
-				api,
+				okfit,
 				bundle,
 				referenced,
 				off?.has(DRIFT) === true ? "off" : "warning",

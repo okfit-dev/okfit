@@ -1,14 +1,14 @@
-import type { AnyCheck, Diagnostic, LoadedBundle, ProfileApi } from "@okfit/core";
+import type { AnyCheck, Diagnostic, LoadedBundle, PluginApi } from "@okfit/core";
 
 const PROJECT_TYPE = "Project";
 /** The bundle's root files: `okfit init` writes them and this check names them. */
 const ROOT_INDEX = "index.md";
 const ROOT_PROJECT = "project.md";
 
-/** The ids and codes of the check, qualified with the profile's name as the loader expects them. */
-const MISSING = "software-project/project-missing";
-const MULTIPLE = "software-project/project-multiple";
-const NOT_AT_ROOT = "software-project/project-not-at-root";
+/** The ids and codes of the check, in the plugin's namespace. */
+const MISSING = "okfit/project-missing";
+const MULTIPLE = "okfit/project-multiple";
+const NOT_AT_ROOT = "okfit/project-not-at-root";
 
 /** Plain code-unit order on `file` then `code`; never locale-dependent. */
 const compare = (a: Diagnostic, b: Diagnostic): number => {
@@ -24,14 +24,14 @@ const compare = (a: Diagnostic, b: Diagnostic): number => {
  * one nested yield three diagnostics. The file name `project.md` is layout guidance, not checked. `project-multiple`
  * and `project-not-at-root` range at the misplaced concept's `type` value; `project-missing` is bundle-level (`file:
  * ""`) and stays range-less. Output is sorted by `file` then `code`. The severity a finding carries here is `error`; the
- * runner sets the configured one (`[codes]` default `error`, `[lint.software-project]`).
+ * runner sets the configured one (the code's `default`, `[lint.okfit]`).
  */
-const findings = (api: ProfileApi, bundle: LoadedBundle): ReadonlyArray<Diagnostic> => {
+const findings = (okfit: PluginApi, bundle: LoadedBundle): ReadonlyArray<Diagnostic> => {
 	const projects = [...bundle.concepts.values()].filter((concept) => concept.frontmatter.type === PROJECT_TYPE);
 	const out: Array<Diagnostic> = [];
 	if (projects.length === 0) {
 		out.push(
-			api.Diagnostic.make({
+			okfit.Diagnostic.make({
 				file: "",
 				code: MISSING,
 				severity: "error",
@@ -45,9 +45,9 @@ const findings = (api: ProfileApi, bundle: LoadedBundle): ReadonlyArray<Diagnost
 				.filter((other) => other !== project)
 				.map((other) => other.path)
 				.sort();
-			const range = api.DiagnosticRange.forFrontmatterPath(project.document, ["type"]);
+			const range = okfit.DiagnosticRange.forFrontmatterPath(project.document, ["type"]);
 			out.push(
-				api.Diagnostic.make({
+				okfit.Diagnostic.make({
 					file: project.path,
 					code: MULTIPLE,
 					severity: "error",
@@ -59,9 +59,9 @@ const findings = (api: ProfileApi, bundle: LoadedBundle): ReadonlyArray<Diagnost
 	}
 	for (const project of projects) {
 		if (project.path.includes("/")) {
-			const range = api.DiagnosticRange.forFrontmatterPath(project.document, ["type"]);
+			const range = okfit.DiagnosticRange.forFrontmatterPath(project.document, ["type"]);
 			out.push(
-				api.Diagnostic.make({
+				okfit.Diagnostic.make({
 					file: project.path,
 					code: NOT_AT_ROOT,
 					severity: "error",
@@ -75,17 +75,17 @@ const findings = (api: ProfileApi, bundle: LoadedBundle): ReadonlyArray<Diagnost
 };
 
 /**
- * `software-project/project`: the one-Project-at-the-root rule as a check of the whole bundle. Memoized over the
+ * `okfit/project`: the one-Project-at-the-root rule as a check of the whole bundle. Memoized over the
  * assembled bundle, so it reads nothing on disk and reruns when any document moves.
  */
-export const projectCheck = (api: ProfileApi): AnyCheck =>
-	api.Check.make({
-		id: "software-project/project",
+export const projectCheck = (okfit: PluginApi): AnyCheck =>
+	okfit.Check.make({
+		id: "okfit/project",
 		codes: [MISSING, MULTIPLE, NOT_AT_ROOT],
 		source: "profile",
 		scope: "bundle",
 		status: "implemented",
 		kind: "memoized",
-		reads: { bundle: api.Facts.Bundle },
-		run: ({ values: { bundle } }) => api.Effect.succeed(findings(api, bundle)),
+		reads: { bundle: okfit.Facts.Bundle },
+		run: ({ values: { bundle } }) => okfit.Effect.succeed(findings(okfit, bundle)),
 	});

@@ -14,10 +14,10 @@ describe("configUnknownKeyFindings, a key a file owner chose", () => {
 		]);
 	});
 
-	it("says where a [lint] key that moved into the software-project profile's table lives now", () => {
+	it("says where a [lint] key that moved into the table of okfit's own plugin lives now", () => {
 		assert.deepStrictEqual(messages([], ["lint.publication_drift", "lint.publication_orphan", "lint.brokn_links"]), [
-			'Unknown config key "lint.publication_drift": it is now publication_drift in [lint.software-project]',
-			'Unknown config key "lint.publication_orphan": it is now publication_orphan in [lint.software-project]',
+			'Unknown config key "lint.publication_drift": it is now publication_drift in [lint.okfit]',
+			'Unknown config key "lint.publication_orphan": it is now publication_orphan in [lint.okfit]',
 			'Unknown config key "lint.brokn_links"',
 		]);
 	});
@@ -45,12 +45,12 @@ describe("unknownConfigKeys, every ignored key of one config", () => {
 				mystery: 1,
 				lint: { brokn_links: "off", cooking: { x: "off" } },
 			});
-			assert.deepStrictEqual(unknownConfigKeys(config, undefined), [
+			assert.deepStrictEqual(unknownConfigKeys(config), [
 				'Unknown config key "mystery"',
 				'Unknown config key "lint.brokn_links"',
-				'Unknown config key "lint.cooking": no profile is loaded for the bundle',
+				'Unknown config key "lint.cooking": no plugin is loaded for the bundle',
 			]);
-			assert.deepStrictEqual(unknownConfigKeys(OkfitConfig.DEFAULTS, undefined), []);
+			assert.deepStrictEqual(unknownConfigKeys(OkfitConfig.DEFAULTS), []);
 		}),
 	);
 });

@@ -16,7 +16,7 @@ import {
 import { testEnv } from "../utils/configEnv.js";
 import { withDir } from "../utils/git.js";
 import { firstPlugin, loadsOf, pluginModule, pluginProject, uniqueKey } from "../utils/plugins.js";
-import { sharedResolver, testProfiles, withResolver } from "../utils/profiles.js";
+import { sharedResolver, testPlugins, withResolver } from "../utils/profiles.js";
 import { writeTree } from "../utils/set.js";
 
 const inputAt = (dir: string, extra: Partial<ResolveProjectConfigInput> = {}): ResolveProjectConfigInput => ({
@@ -51,7 +51,7 @@ const offlineLayer = Layer.mergeAll(
 	Path.layer,
 	MemoryFileSystem.layerDying,
 	NodeCrypto.layerDigest,
-	testProfiles,
+	testPlugins,
 	Git.layerTest(),
 );
 
@@ -67,7 +67,7 @@ const contentDying = Layer.mergeAll(
 	}).pipe(Layer.provide(NodeServices.layer)),
 	Path.layer,
 	NodeCrypto.layerDigest,
-	testProfiles,
+	testPlugins,
 	Git.layerTest(),
 );
 

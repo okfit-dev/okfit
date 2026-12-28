@@ -13,7 +13,7 @@ import { PlainPlatform } from "../utils/platform.js";
 import { writeTree } from "../utils/set.js";
 
 /** One resolver of its own, so no test shares another's cache. */
-const fresh = PluginResolver.use(Effect.succeed).pipe(Effect.provide(PluginResolver.layer));
+const fresh = PluginResolver.use(Effect.succeed).pipe(Effect.provide(PluginResolver.layer({ builtins: [] })));
 
 const scopeOf = (projectRoot: string, confineRoot = projectRoot): PluginScope => ({
 	projectRoot,

@@ -71,6 +71,7 @@ export const E2E_BUILDS: ReadonlyArray<string> = [
 	"@okfit/core",
 	"@okfit/engine",
 	"@okfit/profiles",
+	"@okfit/sdk",
 ];
 
 /** The `okfit` and `okfit-mcp` bin packages and their `@okfit/*` closure, which the okf tier builds. */
@@ -80,6 +81,7 @@ export const OKF_BUILDS: ReadonlyArray<string> = [
 	"@okfit/core",
 	"@okfit/engine",
 	"@okfit/profiles",
+	"@okfit/sdk",
 ];
 
 /** The package names whose build `tier` needs, or `undefined` for the whole workspace. */

@@ -2,7 +2,7 @@ import type { StyleDeclaration } from "@okfit/core";
 
 /**
  * The writing style `plain`: short sentences, and four wordy phrases to leave behind. It is this repository's own advice and
- * follows no published standard. The profile declares it and selects it for nobody; a project does with
+ * follows no published standard. The plugin declares it and selects it for nobody; a project does with
  * `[bundle] style = "plain"`, and can change any part of it under `[styles.plain]`.
  */
 export const PLAIN: StyleDeclaration = {

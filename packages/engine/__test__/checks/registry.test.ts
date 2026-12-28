@@ -215,7 +215,7 @@ describe("the registry", () => {
 
 		it("place no check of a profile: its findings are the profile's, not core's lint", () => {
 			assert.strictEqual(
-				rankOf("resource-outside-project", "software-project/publications"),
+				rankOf("resource-outside-project", "okfit/publications"),
 				rankOf("resource-outside-project", "no-such-check"),
 			);
 		});

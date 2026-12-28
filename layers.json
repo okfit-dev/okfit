@@ -19,6 +19,7 @@
 		"@okfit/engine -> @okfit/core",
 		"@okfit/engine -> @okfit/profiles",
 		"@okfit/profiles -> @okfit/core",
+		"@okfit/profiles -> @okfit/sdk",
 		"@okfit/sdk -> @okfit/core"
 	]
 }

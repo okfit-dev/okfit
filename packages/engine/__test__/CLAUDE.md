@@ -51,15 +51,12 @@ __test__/
                         # plugins/compose.test.ts and plugins/gate.test.ts: the two pure rules (what a profile and plugins give together, and where a plugin may run);
                         # plugins/configured.test.ts: what a project that declares plugins resolves to and reports, over real files, and what a config for an older okfit is told (utils/plugins.ts: `pluginModule`, `installedPlugin`, `conceptText`, `pluginProject`, `mountedPluginProject`);
                         # plugins/ruleModule.test.ts: a `[markdown.custom_rules.<id>]` module under the same gate (utils/ruleModules.ts)
-  profiles/            # profiles/resolver.test.ts (also: a module that returns the wrong shape is `code-failed`, status/source/set mismatches,
-                        # the unknown-profile warning's name cleaned), profiles/severities.test.ts (a manifest-`off` code neither runs nor reports until the config sets a level);
+                        # plugins/builtins.test.ts: the built-in side of PluginResolver over test built-ins, the unknown-profile warning's name cleaned, and `okfitPlugin` through the one loader (utils/profiles.ts: `fixtureBuiltin`, `resolverOver`, `testPlugins`,
+                        # `resolvedProfile`, `givenProfile` for a LoadedProfile written by hand; `softwareProject`, which resolves the loaded profile once per test: two calls are two loaded profiles; `softwareProjectConfig` and
+                        # `softwareProjectLayout`, what it contributes to a config and to `okfit init`); plugins/builtinBroken.test.ts: `okfitPlugin` with one field broken is refused;
+                        # plugins/severities.test.ts: a plugin's default severity through the runner and `describeChecks` (an `off` code neither runs nor reports until the config sets a level);
                         # config/profileProse.test.ts: which strings a profile wrote and the file did not override (utils/profiles.ts's `hostileProseBuiltin`);
-                        # profiles/resolver.test.ts: ProfileResolver over test built-ins (utils/profiles.ts: `fixtureBuiltin`, `resolverOver`, `testProfiles`,
-                        # `softwareProject`, which resolves the loaded profile once per test: two calls are two loaded profiles; `softwareProjectConfig` and
-                        # `softwareProjectLayout`, what it contributes to a config and to `okfit init`), loadProfile's refusals,
-                        # a manifest's default severity through the runner and `describeChecks`, and the `software-project` built-in loading through the one loader;
                         # checks/referencedConcepts.test.ts: `Facts.ReferencedConcepts` and `publication-drift` for a source in another bundle, over a folder engine
-                        # profiles/profileApi.test.ts: `register` gets the frozen `ProfileFacts`, and a module that reaches for another fact is refused
   config/              # config/anchor.ts, config/layer.ts, config/resolve.ts; config/shapeLayers.test.ts: a type's `shape` across a profile,
                         # the project file and the local file (`false`, then a table, starts from nothing)
   context/             # context/run.ts

@@ -4,7 +4,7 @@ import { mkdir, readFile, readdir, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import type { Git } from "@effected/git";
-import type { CheckoutDeclaration, MountPlumbing, PluginResolver, ProfileResolver } from "@okfit/engine";
+import type { CheckoutDeclaration, MountPlumbing, PluginResolver } from "@okfit/engine";
 import {
 	CheckoutConfigIoError,
 	CheckoutConfigLockedError,
@@ -178,11 +178,7 @@ const GitLayer = GitAndPlatform;
 
 /** Runs `effect` with the recording plumbing (no git writes) over the real Git and platform. */
 const provided = <A, E>(
-	effect: Effect.Effect<
-		A,
-		E,
-		MountPlumbing | Git | FileSystem.FileSystem | Path.Path | Digest.Digest | ProfileResolver | PluginResolver
-	>,
+	effect: Effect.Effect<A, E, MountPlumbing | Git | FileSystem.FileSystem | Path.Path | Digest.Digest | PluginResolver>,
 ) => effect.pipe(Effect.provide(Layer.mergeAll(recordingMounts().layer, GitLayer)));
 
 const PROJECT = '[bundle]\npath = "okf"\nprofile = "none"\n';

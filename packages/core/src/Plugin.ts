@@ -10,10 +10,17 @@ import { unknownFamilyKeys } from "./FamilyConfig.js";
 import { shown, unsafeBodyProblem, unsafePathProblem, unsafeTextProblem } from "./internal/unsafeText.js";
 import type { LintKey } from "./LintTable.js";
 import { LintLevel, PROFILE_MAY_DEFAULT, isTable } from "./LintTable.js";
+import type { NamespacedCode } from "./Namespace.js";
+import {
+	BUILTIN_NAMESPACE,
+	LOCAL_NAME_PATTERN,
+	RESERVED_LOCAL_NAMES,
+	isNamespacedCode,
+	reservedNamespaceReason,
+} from "./Namespace.js";
 import type { OkfitConfig } from "./OkfitConfig.js";
 import { MarkdownTable, okfitConfigFields } from "./OkfitConfig.js";
 import { PluginNameShape } from "./PluginTable.js";
-import { LOCAL_NAME_PATTERN, RESERVED_LOCAL_NAMES, reservedNamespaceReason } from "./ProfileCode.js";
 
 /**
  * The plugin contract's versions: the major this okfit writes and the inclusive range of majors it loads. A definition
@@ -27,11 +34,10 @@ export interface PluginContract {
 	readonly supported: readonly [number, number];
 }
 
-/** The one contract, which a profile's manifest shares while it lasts. */
-export const CONTRACT: PluginContract = Object.freeze({ current: 1, supported: Object.freeze([1, 1] as const) });
+const CONTRACT: PluginContract = Object.freeze({ current: 1, supported: Object.freeze([1, 1] as const) });
 
 /** Whether this okfit loads what was written for contract major `contract`. */
-export const supportsContract = (contract: number): boolean =>
+const supportsContract = (contract: number): boolean =>
 	Number.isInteger(contract) && contract >= CONTRACT.supported[0] && contract <= CONTRACT.supported[1];
 
 /**
@@ -67,7 +73,7 @@ interface TableProblem {
 const isConformanceCode = (code: string): boolean => (ConformanceCode.literals as ReadonlyArray<string>).includes(code);
 
 /** A code's or a check's name, without its namespace. */
-export const LocalName = Schema.String.annotate({
+const LocalName = Schema.String.annotate({
 	title: "Local name",
 	description:
 		"A code or check name, written without its namespace: a lower-case letter, then lower-case letters, digits or hyphens, up to 64 characters in all.",
@@ -100,12 +106,12 @@ const CodeDeclaration = Schema.Struct({
 }).annotate({ title: "Code", description: "One entry of `codes`." });
 
 /** `codes`: every code by its name without the namespace. */
-export const CodeTables = Schema.Record(Schema.String, CodeDeclaration)
+const CodeTables = Schema.Record(Schema.String, CodeDeclaration)
 	.check(Schema.isPropertyNames(LocalName))
 	.annotate({ title: "Codes", description: "The codes the definition owns, keyed by name without the namespace." });
 
 /** What a profile gives to `[bundle]`. */
-export const ProfileBundle = Schema.Struct({
+const ProfileBundle = Schema.Struct({
 	non_concepts: okfitConfigFields.fields.bundle.schema.fields.non_concepts,
 }).annotate({
 	title: "Bundle",
@@ -118,7 +124,7 @@ export const ProfileBundle = Schema.Struct({
  * under the bundle root, so a path must be relative and stay inside it: no absolute path, no drive, no backslash, no
  * empty, `.` or `..` segment, and none of the hidden or control characters a file path is refused.
  */
-export const bundlePathProblem = (value: string): string | undefined => {
+const bundlePathProblem = (value: string): string | undefined => {
 	if (value === "") return "is empty";
 	const unsafe = unsafePathProblem(value);
 	if (unsafe !== undefined) {
@@ -146,7 +152,7 @@ const BundlePath = (description: string) =>
 	);
 
 /** A profile's `layout`: what `okfit init` scaffolds. */
-export const LayoutTable = Schema.Struct({
+const LayoutTable = Schema.Struct({
 	directories: Schema.Array(
 		Schema.Struct({
 			directory: BundlePath("A directory of the bundle, relative to its root."),
@@ -159,7 +165,7 @@ export const LayoutTable = Schema.Struct({
  * One entry of `docs_presets`: a docs-surface preset, as data. `name` and `description` are a profile's own prose: a printer
  * cleans them (`describe_vocabulary` does, with `untrustedLine`), so a new one must too.
  */
-export const DocsPresetTable = Schema.Struct({
+const DocsPresetTable = Schema.Struct({
 	name: Schema.String.annotate({
 		description: "The preset's name, unique within the profile.",
 		examples: ["npm-package"],
@@ -203,7 +209,7 @@ export const DocsPresetTable = Schema.Struct({
 }).annotate({ title: "Docs preset", description: "One entry of `docs_presets`." });
 
 /** The names of `codes` that core has taken. */
-export const coreCodeProblems = (codes: object): ReadonlyArray<TableProblem> =>
+const coreCodeProblems = (codes: object): ReadonlyArray<TableProblem> =>
 	Object.keys(codes)
 		.filter((name) => isLintCode(name) || isConformanceCode(name))
 		.map((name) => ({
@@ -239,9 +245,9 @@ const tableOf = (value: unknown): Readonly<Record<string, unknown>> => (isTable(
  * What the `lint` and the `overrides` of one profile may not say, each problem's path under `at`. The tables may be ones
  * no schema has judged: what has the wrong form is left to the schema.
  */
-export const profileTableProblems = (
+const profileTableProblems = (
 	tables: { readonly lint?: unknown; readonly overrides?: unknown },
-	at: ReadonlyArray<string> = [],
+	at: ReadonlyArray<string>,
 ): ReadonlyArray<TableProblem> => [
 	...deniedLintProblems(tableOf(tables.lint), [...at, "lint"]),
 	...Object.entries(tableOf(tables.overrides)).flatMap(([id, value]) => {
@@ -276,7 +282,7 @@ const segmentOf = (segment: PropertyKey | { readonly key: PropertyKey }): string
 };
 
 /** Every problem of a schema's refusal, each with its key path. */
-export const problemsOfIssue = (
+const problemsOfIssue = (
 	issue: SchemaIssue.Issue,
 ): ReadonlyArray<{ readonly path: ReadonlyArray<string | number>; readonly message: string }> =>
 	formatIssues(issue).issues.map(({ path, message }) => ({ path: (path ?? []).map(segmentOf), message }));
@@ -470,9 +476,10 @@ const nameProblems = (key: string, table: object, decode: typeof decodeCodeName)
 const tableProblems = (plugin: Readonly<Record<string, unknown>>, builtin: boolean): ReadonlyArray<TableProblem> => {
 	const { name } = plugin;
 	const reserved =
-		typeof name === "string" && !(builtin && name === "okfit") ? reservedNamespaceReason(name) : undefined;
+		typeof name === "string" && !(builtin && name === BUILTIN_NAMESPACE) ? reservedNamespaceReason(name) : undefined;
 	const codes = tableOf(plugin.codes);
 	const profiles = tableOf(plugin.profiles);
+	const own = { name: String(name), codes: Object.keys(codes), styles: [], profiles: Object.keys(profiles) };
 	return [
 		...(reserved === undefined ? [] : [{ path: ["name"], issue: reserved }]),
 		...Object.keys(ProfileFields.fields)
@@ -497,7 +504,7 @@ const tableProblems = (plugin: Readonly<Record<string, unknown>>, builtin: boole
 				...undefinedNames("type", profile.types, tableOf(plugin.types), [...at, "types"]),
 				...undefinedNames("tag", profile.tags, tableOf(plugin.tags), [...at, "tags"]),
 				...profileTableProblems(profile, at),
-				...unknownFamilyKeys(lint, { namespace: String(name), codes: Object.keys(codes) }).map(({ path, message }) => ({
+				...unknownFamilyKeys(lint, [own]).map(({ path, message }) => ({
 					path: [...at, ...path],
 					issue: message,
 				})),
@@ -566,6 +573,18 @@ export const Plugin: {
 	) => Result.Result<PluginDefinition, ReadonlyArray<PluginProblem>>;
 	/** The contract majors: the one this okfit writes and the inclusive range it loads. */
 	readonly CONTRACT: PluginContract;
+	/** The shape of the name after the namespace, in a code or a check id. */
+	readonly LOCAL_NAME_PATTERN: RegExp;
+	/** The code or the check id `name` of the plugin `plugin`: `qualify("recipes", "photos")` is `recipes/photos`. */
+	readonly qualify: (plugin: string, name: string) => NamespacedCode;
+	/** Whether `value` has the form of a plugin's code, `<plugin>/<name>`; a code of a family core owns does not. */
+	readonly isCode: (value: unknown) => value is NamespacedCode;
+	/**
+	 * Why `value` is no place inside a bundle, or `undefined`: the rule a profile's `layout` and preset paths are held to. A
+	 * path must be relative, with `/` separators and no empty, `.` or `..` segment, and hold no control, bidi or other hidden
+	 * character; the empty string is refused here too, so a caller that allows it (a finding with no file) tests for it first.
+	 */
+	readonly bundlePathProblem: (value: string) => string | undefined;
 } = Object.freeze({
 	decode: (input: unknown, options?: { readonly builtin?: boolean }) => {
 		try {
@@ -575,4 +594,8 @@ export const Plugin: {
 		}
 	},
 	CONTRACT,
+	LOCAL_NAME_PATTERN,
+	qualify: (plugin: string, name: string): NamespacedCode => `${plugin}/${name}`,
+	isCode: isNamespacedCode,
+	bundlePathProblem,
 });

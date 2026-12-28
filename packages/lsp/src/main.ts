@@ -69,7 +69,7 @@ export const main = (options: MainOptions = {}): Promise<void> =>
 				{ LspStdio },
 				{ configServicesLayer, betterleaksLayer, telemetryRequested },
 				{ GitHistory },
-				{ BUILTIN_PROFILES },
+				{ BUILTIN_PLUGINS },
 				{ Effect, Layer },
 				{ serverLogger },
 				{ makeReferenceTransport },
@@ -117,7 +117,7 @@ export const main = (options: MainOptions = {}): Promise<void> =>
 				Effect.provide(
 					GitHistory.layer.pipe(
 						// Built once for the process, so every window shares the one profile resolver.
-						Layer.provideMerge(configServicesLayer({ builtins: BUILTIN_PROFILES })),
+						Layer.provideMerge(configServicesLayer({ builtins: BUILTIN_PLUGINS })),
 						Layer.provideMerge(betterleaksLayer),
 						Layer.provideMerge(telemetry?.layer ?? Layer.empty),
 						Layer.provideMerge(serverLogger),

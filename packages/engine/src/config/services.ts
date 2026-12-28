@@ -1,12 +1,11 @@
 import { Git } from "@effected/git";
 import type { AppDirs, Xdg, XdgEnvError } from "@effected/xdg";
+import type { PluginDefinition } from "@okfit/core";
 import type { FileSystem, Path } from "effect";
 import { Layer } from "effect";
 import type { Digest } from "effect/crypto";
 import { OkfitPlatform } from "../platform.js";
 import { PluginResolver } from "../plugins/resolver.js";
-import type { BuiltinProfile } from "../profiles/resolver.js";
-import { ProfileResolver } from "../profiles/resolver.js";
 
 /**
  * The services that resolving a project's config and its bundle set needs (`resolveProjectConfig`, `resolveBundleSet`),
@@ -14,8 +13,7 @@ import { ProfileResolver } from "../profiles/resolver.js";
  *
  * @public
  */
-export type ConfigServices =
-	FileSystem.FileSystem | Path.Path | Digest.Digest | AppDirs | Xdg | Git | ProfileResolver | PluginResolver;
+export type ConfigServices = FileSystem.FileSystem | Path.Path | Digest.Digest | AppDirs | Xdg | Git | PluginResolver;
 
 /**
  * What {@link configServicesLayer} is built from.
@@ -23,8 +21,8 @@ export type ConfigServices =
  * @public
  */
 export interface ConfigServicesOptions {
-	/** The profiles the distribution ships (`BUILTIN_PROFILES` of `@okfit/profiles/builtin`). */
-	readonly builtins: ReadonlyArray<BuiltinProfile>;
+	/** The plugins the distribution ships (`BUILTIN_PLUGINS` of `@okfit/profiles/builtin`). */
+	readonly builtins: ReadonlyArray<PluginDefinition>;
 }
 
 /**
@@ -36,7 +34,5 @@ export interface ConfigServicesOptions {
  */
 export const configServicesLayer = (
 	options: ConfigServicesOptions,
-): Layer.Layer<Layer.Success<typeof OkfitPlatform> | Git | ProfileResolver | PluginResolver, XdgEnvError> =>
-	Layer.mergeAll(Git.layer, ProfileResolver.layer({ builtins: options.builtins }), PluginResolver.layer).pipe(
-		Layer.provideMerge(OkfitPlatform),
-	);
+): Layer.Layer<Layer.Success<typeof OkfitPlatform> | Git | PluginResolver, XdgEnvError> =>
+	Layer.mergeAll(Git.layer, PluginResolver.layer(options)).pipe(Layer.provideMerge(OkfitPlatform));

@@ -28,7 +28,7 @@ export const isProfileProse = (prose: ProfileProse, ...path: ReadonlyArray<strin
 /** The record for a config no profile contributed to. */
 export const NO_PROFILE_PROSE: ProfileProse = new Set();
 
-/** Each own entry of `record`, skipping a non-object: a config from a manifest is data, never trusted to be shaped. */
+/** Each own entry of `record`, skipping a non-object: a config from a plugin is data, never trusted to be shaped. */
 const entriesOf = <A>(record: Readonly<Record<string, A>> | undefined): ReadonlyArray<readonly [string, A]> =>
 	record === undefined ? [] : Object.entries(record);
 

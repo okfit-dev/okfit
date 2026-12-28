@@ -8,15 +8,13 @@ import type { PlatformError } from "effect";
 import { Console, Effect, FileSystem, Option, Path, Struct } from "effect";
 import type { Digest } from "effect/crypto";
 import type { ConfigMalformedError } from "../errors.js";
-import type { ComposeProblem, Composition } from "../plugins/compose.js";
+import type { ComposeProblem, Composition, LoadedProfile } from "../plugins/compose.js";
 import { compose, pluginNotesOf, qualifiedProfile } from "../plugins/compose.js";
 import type { PluginRun } from "../plugins/gate.js";
 import { pluginRun, refusingKey } from "../plugins/gate.js";
 import type { ModuleSourceNote } from "../plugins/moduleFile.js";
 import type { PluginOutcome, PluginScope } from "../plugins/resolver.js";
 import { PluginResolver } from "../plugins/resolver.js";
-import type { LoadedProfile } from "../profiles/load.js";
-import { ProfileResolver } from "../profiles/resolver.js";
 import { untrustedLine } from "../render/plainLine.js";
 import { withinRoot } from "../validate/repository.js";
 import type { DiscoveredConfig } from "./anchor.js";
@@ -156,11 +154,12 @@ export interface ResolveProjectConfigInput {
 }
 
 /**
- * `DEFAULTS < the file's profile < the severity layers < the file` (`mergeConfig`): resolves the profile the file names through the {@link ProfileResolver} (`bundle.profile`, else the
+ * `DEFAULTS < the file's profile < the severity layers < the file` (`mergeConfig`): resolves the profile the file names (`bundle.profile`, else the
  * default; `"none"` skips it), warns about an unknown name and continues with defaults (K-4), and merges. The one
  * step `resolveProjectConfig` and a mounted bundle's governing config share. `warned` is the unknown names the resolution
  * has warned about: one in it is not told again, and one told now is added. `plugins` is where the plugins `file` declares
- * are resolved from and whether they may run; without it none is. A name of the form `<plugin>/<profile>` is one of theirs.
+ * are resolved from and whether they may run; without it none is. A bare name is
+ * one of the profiles okfit ships.
  *
  * @internal
  */
@@ -180,29 +179,27 @@ export const mergeWithProfile = (
 		readonly pluginProblems: ReadonlyArray<ComposeProblem>;
 	},
 	never,
-	ProfileResolver | PluginResolver | FileSystem.FileSystem | Path.Path | Digest.Digest
+	PluginResolver | FileSystem.FileSystem | Path.Path | Digest.Digest
 > =>
 	Effect.gen(function* () {
-		const resolver = yield* ProfileResolver;
 		const requested = file.bundle?.profile ?? DEFAULT_PROFILE_NAME;
-		const qualified = qualifiedProfile(requested) !== undefined;
-		const profile = requested === "none" || qualified ? Option.none() : yield* resolver.resolve(requested);
-		if (requested !== "none" && !qualified && Option.isNone(profile) && !warned.has(requested)) {
-			warned.add(requested);
-			yield* Console.error(`warning: unknown profile "${UntrustedText.verbatim(requested)}"; continuing with defaults`);
-		}
 		const declared = plugins === undefined ? {} : (file.plugins ?? {});
 		const composed = compose({
 			requested,
-			profile,
+			builtins: yield* (yield* PluginResolver).builtins,
 			declared,
 			outcomes: yield* pluginOutcomes(declared, plugins),
 		});
-		const { composition } = composed;
+		const { composition, profile } = composed;
+		const bare = requested !== "none" && qualifiedProfile(requested) === undefined;
+		if (bare && Option.isNone(profile) && !warned.has(requested)) {
+			warned.add(requested);
+			yield* Console.error(`warning: unknown profile "${UntrustedText.verbatim(requested)}"; continuing with defaults`);
+		}
 		const { config: layer } = composition;
 		return {
 			config: yield* mergeResolvedConfig(layer, file),
-			profile: composed.profile,
+			profile,
 			profileName: requested,
 			// Another author's text all of it, a plugin's as much as a profile's.
 			profileProse: layer === undefined ? NO_PROFILE_PROSE : profileProseOf(layer, file),
@@ -212,7 +209,7 @@ export const mergeWithProfile = (
 		};
 	});
 
-/** What the resolver answers for each declared plugin. The resolver is asked for only when there is one. */
+/** What the resolver answers for each declared plugin. */
 const pluginOutcomes = (
 	declared: NonNullable<OkfitConfig["plugins"]>,
 	scopeOf: ((name: string, declaration: PluginDeclaration) => PluginScope) | undefined,
@@ -419,7 +416,7 @@ export const resolveProjectConfigFrom = (
 ): Effect.Effect<
 	ResolvedProjectConfig,
 	never,
-	Path.Path | FileSystem.FileSystem | Digest.Digest | ProfileResolver | PluginResolver | Git
+	Path.Path | FileSystem.FileSystem | Digest.Digest | PluginResolver | Git
 > =>
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;

@@ -93,7 +93,7 @@ const factValue = (
 			okfVersion: config.okf_version,
 			path: CONFIG_PATH,
 		};
-	if (key === Facts.UnknownLintKeys) return unknownFamilyKeys(config, undefined);
+	if (key === Facts.UnknownLintKeys) return unknownFamilyKeys(config);
 	if (key === Facts.DeclaredVersion) return OkfVersion.declared(bundle);
 	if (key === Facts.Actors) return config.actors;
 	if (key === Facts.Layout) return Derive.layout(bundle);

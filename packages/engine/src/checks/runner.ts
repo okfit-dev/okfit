@@ -26,7 +26,7 @@ import {
 	GitFacts,
 	LintCode,
 	MarkdownFixes,
-	Profile,
+	Plugin,
 	SecretFacts,
 	Suppressions,
 } from "@okfit/core";
@@ -684,7 +684,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		const inputs = env.inputsOf(root);
 		// A code is validated where the family is read: only a configurable code has a severity (`severity.ts`). A profile code's
 		// value is its own `[lint.<namespace>]` key, so a namespace's edit moves only its codes' facts, and the checks that
-		// read those. A profile code with no setting reads the default its manifest declares (`[codes]`), else it is an `error`.
+		// read those. A profile code with no setting reads the default its plugin declares, else it is an `error`.
 		// The value is what every file's severity is read from, equal when it is rebuilt from the same tables. `Path` is asked
 		// for only when an override gives a path something to match.
 		return (read) =>
@@ -1304,7 +1304,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 	): Pick<StoredResult, "diagnostics" | "elsewhere"> => {
 		const outside = builtinChecks.has(check)
 			? undefined
-			: given.find((entry) => entry.file !== "" && Profile.bundlePathProblem(entry.file) !== undefined);
+			: given.find((entry) => entry.file !== "" && Plugin.bundlePathProblem(entry.file) !== undefined);
 		if (outside !== undefined) {
 			const text = `check "${check.id}" gave a diagnostic for a file that is no place in the bundle: ${JSON.stringify(outside.file)}`;
 			return { diagnostics: [aboutCheck(check, root, file, text)], elsewhere: [] };
@@ -1647,7 +1647,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			isSettled: (code) => {
 				// Core's codes with no check are the config's own, which are never about a document; a profile's is a code
 				// whose check did not load.
-				if (Profile.isProfileCode(code) && !registered.has(code)) return false;
+				if (Plugin.isCode(code) && !registered.has(code)) return false;
 				return !moved(file, code) && rc.all.every((check) => !check.codes.includes(code) || isJudged(check));
 			},
 			profileMissing: (noProfile && named !== undefined && named !== "none") || isIncomplete(composition),

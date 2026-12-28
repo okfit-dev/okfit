@@ -13,7 +13,7 @@ import {
 import { mkdir, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
-import type { CheckoutDeclaration, ProfileResolver } from "@okfit/engine";
+import type { CheckoutDeclaration, PluginResolver } from "@okfit/engine";
 import {
 	CheckoutConfigChangedError,
 	CheckoutConfigGoneError,
@@ -48,7 +48,7 @@ const readdirSyncSorted = (dir: string) => readdirSync(dir).sort();
 const lockOf = (file: string) => `${file}.okfit-lock`;
 
 const provided = <A, E>(
-	effect: Effect.Effect<A, E, FileSystem.FileSystem | import("effect").Path.Path | ProfileResolver>,
+	effect: Effect.Effect<A, E, FileSystem.FileSystem | import("effect").Path.Path | PluginResolver>,
 ) => effect.pipe(Effect.provide(GitAndPlatform));
 
 describe("declareCheckout: the lock", () => {

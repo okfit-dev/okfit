@@ -269,7 +269,7 @@ export const Facts = {
 	/** The config file's own state: its unknown keys, its `okf_version` and its path. */
 	ConfigFile: key<ConfigFileFacts>("ConfigFile", "bundle"),
 	/**
-	 * The keys of `[lint]` and of each override's `lint` that set nothing under the bundle's profile (`unknownFamilyKeys`).
+	 * The keys of `[lint]` and of each override's `lint` that set nothing under the bundle's plugins (`unknownFamilyKeys`).
 	 * Two values are equal when they name the same keys in the same words, so an edit of a level leaves it.
 	 */
 	UnknownLintKeys: key<ReadonlyArray<UnknownLintKey>>("UnknownLintKeys", "bundle"),
@@ -301,7 +301,7 @@ export const Facts = {
 } as const;
 
 /**
- * The facts a profile's code may read: the profile contract's own list, handed to `register(api)` as `api.Facts`. Each is
+ * The facts a plugin's code may read: the plugin contract's own list, handed to `checks(okfit)` as `okfit.Facts`. Each is
  * the same handle as in {@link Facts}. A new key of {@link Facts} is left out on purpose, so core can add a fact without
  * promising it to profiles; adding a key here widens the profile contract.
  *

@@ -1,10 +1,9 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
 import { makeGivenEngine } from "../../src/engine/Engine.js";
-import { ProfileResolver } from "../../src/profiles/resolver.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
 import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, givenBundle, inputsAt } from "../utils/engine.js";
-import { hostileBuiltin } from "../utils/profiles.js";
+import { hostileBuiltin, resolvedProfile, resolverOver } from "../utils/profiles.js";
 
 // A profile is third-party code, and a front end opens the file a finding names (the language server joins it to the
 // bundle's root). So a finding's `file` is a place inside the bundle, or the check's findings are one failure.
@@ -15,7 +14,7 @@ const tree = { [`${ROOT}/a.md`]: moduleConcept("A") };
 /** Every diagnostic of `hx/c` after a full event over a profile whose check does `run`, by the file it names. */
 const filesOf = (run: Parameters<typeof hostileBuiltin>[0]) =>
 	Effect.gen(function* () {
-		const profile = yield* ProfileResolver.use((resolver) => resolver.resolve("hx"));
+		const profile = yield* resolvedProfile("hx");
 		const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS });
 		yield* committing(engine, [givenBundle(inputsAt(ROOT, { config: sessionConfig(), profile }))]);
 		yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
@@ -24,9 +23,7 @@ const filesOf = (run: Parameters<typeof hostileBuiltin>[0]) =>
 				.map(([file, found]) => [file, found.filter(({ code }) => code === "hx/c")] as const)
 				.filter(([, found]) => found.length > 0),
 		);
-	}).pipe(
-		Effect.provide(Layer.mergeAll(enginePlatform(tree), ProfileResolver.layer({ builtins: [hostileBuiltin(run)] }))),
-	);
+	}).pipe(Effect.provide(Layer.mergeAll(enginePlatform(tree), resolverOver([hostileBuiltin(run)]))));
 
 const HOSTILE_FILES: ReadonlyArray<readonly [string, string]> = [
 	["an absolute path", "/etc/passwd"],

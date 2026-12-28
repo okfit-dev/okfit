@@ -2353,11 +2353,11 @@
 						}
 					}
 				},
-				"title": "Profile lint severities",
-				"description": "`[lint.<namespace>]`: severity overrides for the codes of the profile named <namespace>, keyed by the code name without the namespace and with hyphens written as underscores: `[lint.recipes] missing_photo = \"off\"` sets `recipes/missing-photo`."
+				"title": "Plugin lint severities",
+				"description": "`[lint.<namespace>]`: severity overrides for the codes of the plugin named <namespace>, keyed by the code name without the namespace and with hyphens written as underscores: `[lint.recipes] missing_photo = \"off\"` sets `recipes/missing-photo`."
 			},
 			"title": "Lint severities",
-			"description": "Per-code severity overrides. Any key omitted keeps its default. A profile's codes are set in a sub-table named by the profile's namespace: [lint.recipes]."
+			"description": "Per-code severity overrides. Any key omitted keeps its default. A plugin's codes are set in a sub-table with the plugin's name: [lint.recipes]."
 		},
 		"markdown": {
 			"type": "object",
@@ -4235,11 +4235,11 @@
 									}
 								}
 							},
-							"title": "Profile lint severities",
-							"description": "`[lint.<namespace>]`: severity overrides for the codes of the profile named <namespace>, keyed by the code name without the namespace and with hyphens written as underscores: `[lint.recipes] missing_photo = \"off\"` sets `recipes/missing-photo`."
+							"title": "Plugin lint severities",
+							"description": "`[lint.<namespace>]`: severity overrides for the codes of the plugin named <namespace>, keyed by the code name without the namespace and with hyphens written as underscores: `[lint.recipes] missing_photo = \"off\"` sets `recipes/missing-photo`."
 						},
 						"title": "Lint severities",
-						"description": "Per-code severity overrides. Any key omitted keeps its default. A profile's codes are set in a sub-table named by the profile's namespace: [lint.recipes]."
+						"description": "Per-code severity overrides. Any key omitted keeps its default. A plugin's codes are set in a sub-table with the plugin's name: [lint.recipes]."
 					},
 					"markdown": {
 						"type": "object",

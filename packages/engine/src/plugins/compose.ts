@@ -1,11 +1,28 @@
 import type { AnyCheck, KnownPlugin, OkfitConfig, PluginCode, PluginDeclaration, ProfileDefinition } from "@okfit/core";
-import { Profile } from "@okfit/core";
+import { Plugin } from "@okfit/core";
 import { Option } from "effect";
-import type { LoadedProfile } from "../profiles/load.js";
 import { untrustedLine } from "../render/plainLine.js";
 import type { LoadedPlugin } from "./load.js";
 import type { ModuleSourceNote } from "./moduleFile.js";
 import type { PluginOutcome, PluginRefusal, PluginSources } from "./resolver.js";
+
+/**
+ * The profile a bundle chose, as its plugin gives it. One plugin gives one value for each of its profiles, so bundles that
+ * share a profile hold the same object.
+ *
+ * @public
+ */
+export interface LoadedProfile {
+	/** The bare name for a profile of a built-in plugin, else `<plugin>/<profile>`: what a report names. */
+	readonly name: string;
+	readonly plugin: LoadedPlugin;
+	readonly definition: ProfileDefinition;
+	/**
+	 * What it brings as the partial config merged as `DEFAULTS < profile < file`: its own tables, the types and tags it takes
+	 * of its plugin, and the plugin's styles, bare and as `<plugin>/<style>`.
+	 */
+	readonly config: OkfitConfig;
+}
 
 /**
  * One plugin a bundle's config declares, and what became of it.
@@ -44,10 +61,12 @@ export interface Composition {
 	 * tables over them, and every loaded plugin's styles as `<plugin>/<style>`. `undefined` when there is none of it.
 	 */
 	readonly config: OkfitConfig | undefined;
-	/** The checks added to okfit's own: the profile's, then every loaded plugin's. */
+	/** The checks added to okfit's own: those of every plugin in force. */
 	readonly checks: ReadonlyArray<AnyCheck>;
-	/** The codes the profile and the loaded plugins declare, by namespace. */
+	/** The codes the plugins in force declare, by namespace. */
 	readonly codes: ReadonlyMap<string, DeclaredCodes>;
+	/** The plugins in force: the built-in one the bundle's profile is of, then every declared one that loaded. */
+	readonly loaded: ReadonlyArray<LoadedPlugin>;
 	/** Every declared plugin, by name in code-point order. */
 	readonly plugins: ReadonlyArray<DeclaredPlugin>;
 }
@@ -67,9 +86,25 @@ export interface ComposeProblem {
 const NO_CHECKS: ReadonlyArray<AnyCheck> = [];
 
 /** The composition of a bundle with no profile and no plugin. @internal */
-export const NOTHING_COMPOSED: Composition = { config: undefined, checks: NO_CHECKS, codes: new Map(), plugins: [] };
+export const NOTHING_COMPOSED: Composition = {
+	config: undefined,
+	checks: NO_CHECKS,
+	codes: new Map(),
+	loaded: [],
+	plugins: [],
+};
 
-/** One value per profile, so a profile's list of checks is always the same list. */
+/** The codes and the checks of the plugins in force. One plugin's checks are always the same list. */
+const givenBy = (loaded: ReadonlyArray<LoadedPlugin>): Pick<Composition, "checks" | "codes" | "loaded"> => {
+	const lists = loaded.flatMap(({ checks }) => (checks.length === 0 ? [] : [checks]));
+	return {
+		checks: lists.length > 1 ? lists.flat() : (lists[0] ?? NO_CHECKS),
+		codes: new Map(loaded.map(({ name, definition }) => [name, definition.codes ?? {}])),
+		loaded,
+	};
+};
+
+/** One value per profile. */
 const alone = new WeakMap<LoadedProfile, Composition>();
 
 const compositionOfProfile = (profile: LoadedProfile): Composition => {
@@ -77,8 +112,7 @@ const compositionOfProfile = (profile: LoadedProfile): Composition => {
 	if (held !== undefined) return held;
 	const made: Composition = {
 		config: profile.config,
-		checks: profile.checks,
-		codes: new Map([[profile.manifest.profile.name, profile.manifest.codes ?? {}]]),
+		...givenBy([profile.plugin]),
 		plugins: [],
 	};
 	alone.set(profile, made);
@@ -86,7 +120,8 @@ const compositionOfProfile = (profile: LoadedProfile): Composition => {
 };
 
 /**
- * What a bundle was composed of. A caller that resolved no plugins gives its profile alone, which is then all there is.
+ * What a bundle was composed of. A caller that resolved no plugins gives its profile alone, whose plugin is
+ * then all there is.
  *
  * @internal
  */
@@ -102,15 +137,20 @@ export const declaredCodesFor = ({ codes }: Composition, code: string): Declared
 
 /** Every declared code, qualified with its namespace. @internal */
 export const qualifiedCodes = ({ codes }: Composition): ReadonlyArray<string> =>
-	[...codes].flatMap(([namespace, declared]) => Object.keys(declared).map((name) => Profile.qualify(namespace, name)));
+	[...codes].flatMap(([namespace, declared]) => Object.keys(declared).map((name) => Plugin.qualify(namespace, name)));
 
-/** The declared plugins as core's checks of a config's names take them. @internal */
-export const knownPluginsOf = ({ plugins }: Composition): ReadonlyArray<KnownPlugin> =>
-	plugins.map(({ name, plugin }) => ({
+/** The plugins of a bundle as core's checks of a config's names take them. @internal */
+export const knownPluginsOf = ({ loaded, plugins }: Composition): ReadonlyArray<KnownPlugin> => [
+	...loaded.map(({ name, definition }) => ({
 		name,
-		codes: plugin === undefined ? undefined : Object.keys(plugin.definition.codes ?? {}),
-		styles: plugin === undefined ? undefined : Object.keys(plugin.definition.styles ?? {}),
-	}));
+		codes: Object.keys(definition.codes ?? {}),
+		styles: Object.keys(definition.styles ?? {}),
+		profiles: Object.keys(definition.profiles ?? {}),
+	})),
+	...plugins.flatMap(({ name, plugin }) =>
+		plugin === undefined ? [{ name, codes: undefined, styles: undefined, profiles: undefined }] : [],
+	),
+];
 
 /** Whether a declared plugin did not load, so nobody knows every type, tag and code of the bundle. @internal */
 export const isIncomplete = ({ plugins }: Composition): boolean => plugins.some(({ state }) => state === "refused");
@@ -159,45 +199,68 @@ const pick = <A>(
 				}),
 			);
 
-/** A profile of a plugin as the engine holds any profile: named `<plugin>/<profile>`, its codes the plugin's. */
-const profileOf = (plugin: LoadedPlugin, name: string, chosen: ProfileDefinition): LoadedProfile => {
+/** The styles of a plugin under the names every bundle may select them by, `<plugin>/<style>`. */
+const qualifiedStyles = ({ name, definition }: LoadedPlugin): NonNullable<OkfitConfig["styles"]> =>
+	Object.fromEntries(Object.entries(definition.styles ?? {}).map(([style, rules]) => [`${name}/${style}`, rules]));
+
+/** The profiles built so far, by the plugin they are of. */
+const built = new WeakMap<LoadedPlugin, Map<string, LoadedProfile>>();
+
+/** The profile `name` of `plugin`; `undefined` when it has none of that name. */
+const profileOf = (plugin: LoadedPlugin, name: string): LoadedProfile | undefined => {
+	const profiles = built.get(plugin) ?? new Map<string, LoadedProfile>();
+	built.set(plugin, profiles);
+	const held = profiles.get(name);
+	const chosen = own(plugin.definition.profiles, name);
+	if (held !== undefined || chosen === undefined) return held;
 	const { definition } = plugin;
-	const { description, types, tags, docs_presets, layout, ...tables } = chosen;
-	const defined = {
-		...tables,
-		...(definition.styles === undefined ? {} : { styles: definition.styles }),
-		...(definition.types === undefined ? {} : { types: pick(definition.types, types) }),
-		...(definition.tags === undefined ? {} : { tags: pick(definition.tags, tags) }),
-	};
-	return {
-		name: `${plugin.name}/${name}`,
-		origin: plugin.origin,
-		...(plugin.display === undefined ? {} : { path: plugin.display }),
-		manifest: {
-			profile: {
-				name: plugin.name,
-				contract: definition.contract,
-				...(plugin.version === undefined ? {} : { version: plugin.version }),
-				...(description === undefined ? {} : { description }),
-			},
-			...defined,
-			...(definition.codes === undefined ? {} : { codes: definition.codes }),
-			...(layout === undefined ? {} : { layout }),
-			...(docs_presets === undefined ? {} : { docs_presets }),
+	const { description: _, types, tags, docs_presets: _presets, layout: _layout, ...tables } = chosen;
+	const made: LoadedProfile = {
+		name: plugin.origin === "builtin" ? name : `${plugin.name}/${name}`,
+		plugin,
+		definition: chosen,
+		config: {
+			...tables,
+			...(definition.styles === undefined ? {} : { styles: { ...definition.styles, ...qualifiedStyles(plugin) } }),
+			...(definition.types === undefined ? {} : { types: pick(definition.types, types) }),
+			...(definition.tags === undefined ? {} : { tags: pick(definition.tags, tags) }),
+			extensions: {},
 		},
-		config: { ...defined, extensions: {} },
-		// The plugin's checks are its own, and run whether or not its profile is chosen.
-		checks: NO_CHECKS,
-		code: plugin.checks.length === 0 ? "none" : "ran",
 	};
+	profiles.set(name, made);
+	return made;
+};
+
+/**
+ * The names of the profiles okfit ships, in the order its plugins list them: what a prompt may offer.
+ *
+ * @public
+ */
+export const builtinProfileNames = (builtins: ReadonlyArray<LoadedPlugin>): ReadonlyArray<string> =>
+	builtins.flatMap(({ definition }) => Object.keys(definition.profiles ?? {}));
+
+/**
+ * The profile okfit ships that `requested` names, bare (`software-project`) or in full (`okfit/software-project`);
+ * `undefined` for any other name.
+ *
+ * @public
+ */
+export const builtinProfile = (builtins: ReadonlyArray<LoadedPlugin>, requested: string): LoadedProfile | undefined => {
+	const name = qualifiedProfile(requested) ?? { plugin: undefined, profile: requested };
+	for (const plugin of builtins) {
+		const found =
+			name.plugin === undefined || name.plugin === plugin.name ? profileOf(plugin, name.profile) : undefined;
+		if (found !== undefined) return found;
+	}
+	return undefined;
 };
 
 /** What a config asks for and what was found, for {@link compose}. @internal */
 export interface ComposeInput {
 	/** `[bundle] profile`, or the default's name. */
 	readonly requested: string;
-	/** The profile that is no plugin's: a built-in one. */
-	readonly profile: Option.Option<LoadedProfile>;
+	/** The plugins okfit ships. One of them is in force when the bundle's profile is of it. */
+	readonly builtins: ReadonlyArray<LoadedPlugin>;
 	readonly declared: Readonly<Record<string, PluginDeclaration>>;
 	/** What the resolver answered for each declared plugin. */
 	readonly outcomes: ReadonlyMap<string, PluginOutcome>;
@@ -205,7 +268,7 @@ export interface ComposeInput {
 
 /** What {@link compose} answers. @internal */
 export interface Composed {
-	/** The profile in force: the one given, or that of a plugin. */
+	/** The profile in force. */
 	readonly profile: Option.Option<LoadedProfile>;
 	readonly composition: Composition;
 	/** Each plugin that did not load, then what is wrong with what the config says. */
@@ -216,7 +279,7 @@ const declaredPlugin = (
 	name: string,
 	declaration: PluginDeclaration,
 	outcome: PluginOutcome,
-	profile: LoadedProfile | undefined,
+	builtin: boolean,
 ): DeclaredPlugin => {
 	const origin = declaration.path === undefined ? "package" : "path";
 	const display = untrustedLine(declaration.path ?? declaration.package ?? "");
@@ -224,10 +287,10 @@ const declaredPlugin = (
 	const version = plugin === undefined ? declaration.version : plugin.version;
 	// Two owners of one namespace: neither the codes nor the checks of the two could be told apart.
 	const taken: PluginRefusal | undefined =
-		plugin !== undefined && profile?.manifest.profile.name === name
+		plugin !== undefined && builtin
 			? {
 					code: "plugin-unloadable",
-					message: `[plugins.${name}] ${origin} "${display}": the bundle's profile has the same name, so their codes could not be told apart: choose another profile, or remove the plugin`,
+					message: `[plugins.${name}] ${origin} "${display}": okfit ships a plugin of that name, so their codes could not be told apart: give the plugin another name`,
 				}
 			: undefined;
 	const refusal = taken ?? (outcome._tag === "Loaded" ? outcome.retained : outcome.refusal);
@@ -244,13 +307,15 @@ const declaredPlugin = (
 	};
 };
 
-/** The profile of a plugin that `requested` names, or why there is none; neither when it is no plugin's to answer. */
+/** The profile `requested` names, or why there is none; neither when another place says so. */
 const chosenProfile = (
 	requested: string,
-	found: boolean,
+	builtins: ReadonlyArray<LoadedPlugin>,
 	plugins: ReadonlyArray<DeclaredPlugin>,
 ): { readonly profile?: LoadedProfile; readonly problem?: string } => {
-	if (requested === "none" || found) return {};
+	if (requested === "none") return {};
+	const shipped = builtinProfile(builtins, requested);
+	if (shipped !== undefined) return { profile: shipped };
 	const named = `[bundle] profile = "${requested}"`;
 	const name = qualifiedProfile(requested);
 	if (name === undefined) {
@@ -262,17 +327,17 @@ const chosenProfile = (
 		};
 	}
 	const declared = plugins.find((plugin) => plugin.name === name.plugin);
-	if (declared === undefined) {
-		const names = plugins.map((plugin) => `"${plugin.name}"`).join(", ");
+	const plugin = builtins.find((builtin) => builtin.name === name.plugin) ?? declared?.plugin;
+	if (plugin === undefined) {
+		// A declared plugin that did not load is a finding already.
+		if (declared !== undefined) return {};
+		const names = plugins.map((other) => `"${other.name}"`).join(", ");
 		return {
 			problem: `${named}: no plugin named "${name.plugin}" is declared in [plugins] (${names === "" ? "it declares none" : `it declares ${names}`}), so the bundle validates against the defaults`,
 		};
 	}
-	const { plugin } = declared;
-	// A plugin that did not load is a finding already.
-	if (plugin === undefined) return {};
-	const definition = own(plugin.definition.profiles, name.profile);
-	if (definition !== undefined) return { profile: profileOf(plugin, name.profile, definition) };
+	const profile = profileOf(plugin, name.profile);
+	if (profile !== undefined) return { profile };
 	return {
 		problem: `${named}: the plugin "${name.plugin}" has no such profile (${held("profile", Object.keys(plugin.definition.profiles ?? {}))}), so the bundle validates against the defaults`,
 	};
@@ -339,40 +404,48 @@ const undefinedNames = (declaration: PluginDeclaration, plugin: LoadedPlugin): R
  * value comes out, and the order of the tables in the file changes nothing of it.
  *
  * @remarks
- * - `<plugin>/<profile>` picks the profile of a plugin. It brings the types and tags it lists, or all of the plugin's, and the
+ * - A bare name picks a profile okfit ships and `<plugin>/<profile>` that of any plugin. It brings the types and tags it lists, or all of the plugin's, and the
  *   `types` and `tags` of that plugin's own declaration are added to those.
  * - Any other plugin gives the types and tags its declaration lists, and nothing without a list.
  * - A type or a tag two sources define is reported once and taken whole from one: the profile, else the plugin whose name is
  *   first in code-point order.
- * - Every loaded plugin gives its checks, its codes and its styles, chosen or not.
+ * - Every declared plugin that loaded gives its checks, its codes and its styles, chosen or not. One okfit ships gives them
+ *   when the profile is of it, so a bundle that chose another profile gets nothing it did not name.
  *
  * @internal
  */
-export const compose = ({ requested, profile: given, declared, outcomes }: ComposeInput): Composed => {
+export const compose = ({ requested, builtins, declared, outcomes }: ComposeInput): Composed => {
 	const names = Object.keys(declared);
-	const chosen = Option.getOrUndefined(given);
 	const plugins = names
 		.flatMap((name) => {
 			const declaration = own(declared, name);
 			const outcome = outcomes.get(name);
 			return declaration === undefined || outcome === undefined
 				? []
-				: [declaredPlugin(name, declaration, outcome, chosen)];
+				: [
+						declaredPlugin(
+							name,
+							declaration,
+							outcome,
+							builtins.some((builtin) => builtin.name === name),
+						),
+					];
 		})
 		.sort(byName);
-	const { profile: ofPlugin, problem } = chosenProfile(requested, chosen !== undefined, plugins);
+	const { profile, problem } = chosenProfile(requested, builtins, plugins);
 	const wrongProfile: ReadonlyArray<ComposeProblem> =
 		problem === undefined ? [] : [{ code: "config-unknown-key", message: untrustedLine(problem) }];
-	const profile = ofPlugin ?? chosen;
-	const alonePart = compositionOf({ profile: Option.fromUndefinedOr(profile) });
-	if (plugins.length === 0) return { profile: given, composition: alonePart, problems: wrongProfile };
+	const inForce = Option.fromUndefinedOr(profile);
+	if (plugins.length === 0) {
+		return { profile: inForce, composition: compositionOf({ profile: inForce }), problems: wrongProfile };
+	}
 
 	const loaded = plugins.flatMap(({ plugin }) => (plugin === undefined ? [] : [plugin]));
 	const taken = (plugin: LoadedPlugin): Pick<OkfitConfig, Kind> => {
 		const { types = [], tags = [] } = own(declared, plugin.name) ?? {};
 		return { types: pick(plugin.definition.types, types), tags: pick(plugin.definition.tags, tags) };
 	};
-	const owner = ofPlugin === undefined ? undefined : loaded.find(({ name }) => name === ofPlugin.manifest.profile.name);
+	const owner = profile?.plugin;
 	const added = owner === undefined ? {} : taken(owner);
 	const sources: ReadonlyArray<DefinitionSource> = [
 		...(profile === undefined
@@ -391,14 +464,7 @@ export const compose = ({ requested, profile: given, declared, outcomes }: Compo
 	];
 	const types = winners("types", sources);
 	const tags = winners("tags", sources);
-	const styles = {
-		...profile?.config.styles,
-		...Object.fromEntries(
-			loaded.flatMap(({ name, definition }) =>
-				Object.entries(definition.styles ?? {}).map(([style, rules]) => [`${name}/${style}`, rules] as const),
-			),
-		),
-	};
+	const styles = Object.assign({}, profile?.config.styles, ...loaded.map(qualifiedStyles));
 	const some = (table: object): boolean => Object.keys(table).length > 0;
 	const config: OkfitConfig = {
 		...(profile?.config ?? { extensions: {} }),
@@ -406,16 +472,11 @@ export const compose = ({ requested, profile: given, declared, outcomes }: Compo
 		...(some(tags.definitions) ? { tags: tags.definitions } : {}),
 		...(some(styles) ? { styles } : {}),
 	};
-	const lists = [alonePart.checks, ...loaded.map(({ checks }) => checks)].filter((checks) => checks.length > 0);
 	return {
-		profile: Option.fromUndefinedOr(profile),
+		profile: inForce,
 		composition: {
 			config: profile === undefined && Object.keys(config).length === 1 ? undefined : config,
-			checks: lists.length > 1 ? lists.flat() : (lists[0] ?? NO_CHECKS),
-			codes: new Map([
-				...alonePart.codes,
-				...loaded.map(({ name, definition }) => [name, definition.codes ?? {}] as const),
-			]),
+			...givenBy(owner?.origin === "builtin" ? [owner, ...loaded] : loaded),
 			plugins,
 		},
 		problems: [

@@ -25,7 +25,7 @@ import { ConceptSummary } from "./ConceptSummary.js";
 /** One Surface template inside a docs preset, as `describe_vocabulary` reports it. @public */
 export const DocsPresetSurface = Schema.Struct({
 	file: Schema.String,
-	// The frontmatter to write, key by key: a profile manifest's own shape (`[[docs_presets]]`), so a profile that is not
+	// The frontmatter to write, key by key: a profile's own shape (`docs_presets`), so a profile that is not
 	// a built-in may carry keys of its own.
 	frontmatter: Schema.Record(Schema.String, Schema.String),
 	body: Schema.String,

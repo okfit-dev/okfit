@@ -1,9 +1,9 @@
 import { Schema } from "effect";
-import { LOCAL_NAME_PATTERN, RESERVED_LOCAL_NAMES } from "./ProfileCode.js";
+import { LOCAL_NAME_PATTERN, RESERVED_LOCAL_NAMES } from "./Namespace.js";
 
 /**
  * The code families core owns, `<name>/<local>`, each with the report source its findings carry. The order is the report
- * order, so a later family is appended. Every name here is also a reserved namespace, so no profile can take one.
+ * order, so a later family is appended. Every name here is also a reserved namespace, so no plugin can take one.
  *
  * @public
  */

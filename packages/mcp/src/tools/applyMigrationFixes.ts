@@ -2,7 +2,7 @@ import type { Git } from "@effected/git";
 import { UntrustedText } from "@effected/kit";
 import { ToolRefusal } from "@effected/mcp-kit";
 import type { AppDirs, Xdg } from "@effected/xdg";
-import type { PluginResolver, ProfileResolver } from "@okfit/engine";
+import type { PluginResolver } from "@okfit/engine";
 import { TargetResolutionError, Targets, applyMigrationFixes, migrationRefusalText } from "@okfit/engine";
 
 import type { FileSystem, Path, Semaphore } from "effect";
@@ -62,7 +62,7 @@ export const handleApplyMigrationFixes = (
 ): Effect.Effect<
 	Success,
 	ToolRefusal,
-	FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git | ProfileResolver | PluginResolver | Digest.Digest
+	FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git | PluginResolver | Digest.Digest
 > =>
 	lock.withPermit(
 		Effect.gen(function* () {

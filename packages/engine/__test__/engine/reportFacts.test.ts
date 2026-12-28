@@ -66,7 +66,7 @@ describe("the facts a step's report is assembled from", () => {
 				assert.strictEqual(result.signals.get("v")?.integrity, "drifted");
 				assert.deepStrictEqual(
 					result.profileDiagnostics.map(({ code }) => code),
-					["software-project/project-missing"],
+					["okfit/project-missing"],
 				);
 			}).pipe(Effect.provide(enginePlatform(SEED))),
 	);

@@ -105,8 +105,8 @@ describe("a misspelt [lint] key, whichever config file holds it", () => {
 					tier: "edit",
 				}).pipe(Effect.provide(platform));
 				assert.deepStrictEqual(unknownKeyMessages(result.report.lint), [
-					'Unknown config key "lint.publication_drift": it is now publication_drift in [lint.software-project]',
-					'Unknown config key "lint.publication_orphan": it is now publication_orphan in [lint.software-project]',
+					'Unknown config key "lint.publication_drift": it is now publication_drift in [lint.okfit]',
+					'Unknown config key "lint.publication_orphan": it is now publication_orphan in [lint.okfit]',
 				]);
 			}),
 		),
@@ -259,7 +259,7 @@ describe("a lint table that sets nothing under the bundle's profile", () => {
 	const tables = (level: string) =>
 		`${BUNDLE}[lint]
 ${level}
-[lint.software-project]
+[lint.okfit]
 bogus_key = "off"
 [lint.cooking]
 x = "off"
@@ -284,7 +284,7 @@ brokn_links = "off"
 					);
 					for (const [at, path] of [
 						"overrides.gen.lint.brokn_links",
-						"lint.software-project.bogus_key",
+						"lint.okfit.bogus_key",
 						"lint.cooking",
 					].entries()) {
 						assert.isTrue(found[at]?.message.startsWith(`Unknown config key "${path}"`), found[at]?.message);
@@ -354,10 +354,10 @@ describe("a config with no bundle of its own", () => {
 	it.effect("judges a profile's table by the profile the config names", () =>
 		Effect.gen(function* () {
 			const found = yield* issuesOf({
-				"okfit.toml": `${MOUNT}[lint.software-project]\npublication_drift = "off"\nbogus_key = "off"\n`,
+				"okfit.toml": `${MOUNT}[lint.okfit]\npublication_drift = "off"\nbogus_key = "off"\n`,
 			});
 			assert.lengthOf(found, 1);
-			assert.include(found[0]?.[2], '"lint.software-project.bogus_key"');
+			assert.include(found[0]?.[2], '"lint.okfit.bogus_key"');
 		}),
 	);
 

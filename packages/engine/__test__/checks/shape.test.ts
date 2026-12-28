@@ -5,14 +5,13 @@ import { BUILTIN_CHECKS } from "../../src/checks/registry.js";
 import type { EngineShape } from "../../src/engine/Engine.js";
 import { makeGivenEngine } from "../../src/engine/Engine.js";
 import type { EventOutcome } from "../../src/engine/events.js";
-import { loadProfile } from "../../src/profiles/load.js";
 import { UNTRUSTED_LINE_CAP, untrustedLine } from "../../src/render/plainLine.js";
 import type { RenderedDiagnostic } from "../../src/render/sort.js";
 import type { DiagnosticsByFile } from "../../src/session/diff.js";
 import { SHAPE_CONFIG_TYPES, SHAPE_DOCUMENTS, SHAPE_OTHER_DOCUMENTS, SHAPE_OTHER_TYPES } from "../fixtures/shapes.js";
 import { ROOT, sessionConfig } from "../utils/bundle.js";
 import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, givenBundle, inputsAt, opened } from "../utils/engine.js";
-import { probe } from "../utils/profiles.js";
+import { probe, resolvedProfile, resolverOver } from "../utils/profiles.js";
 
 // The `shape` check as the engine runs it: each code at its range with its message, a severity, `shape = false`, a
 // document with no title, a second bundle with shapes of its own, and which documents a change reruns the check for.
@@ -333,17 +332,12 @@ describe("severity and switching a shape off", () => {
 });
 
 describe("the shape check is core's", () => {
-	it.effect("reports a shape a profile's manifest declares, beside the check of the profile's own code", () =>
+	it.effect("reports a shape a plugin declares, beside the check of the profile's own code", () =>
 		Effect.gen(function* () {
-			const { manifest, register } = probe();
-			const profile = yield* loadProfile({
-				origin: "builtin",
-				manifest: {
-					...manifest,
-					types: { Runbook: { shape: { sections: { rollback: { heading: "Rollback" } } } } },
-				},
-				register,
+			const plugin = probe({
+				types: { Runbook: { shape: { sections: { rollback: { heading: "Rollback" } } } } },
 			});
+			const profile = Option.getOrThrow(yield* resolvedProfile("probe").pipe(Effect.provide(resolverOver([plugin]))));
 			const config = OkfitConfig.merge(sessionConfig(), profile.config);
 			const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS });
 			yield* committing(engine, [givenBundle(inputsAt(ROOT, { config, profile: Option.some(profile) }))]);

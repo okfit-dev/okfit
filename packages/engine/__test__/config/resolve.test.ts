@@ -16,8 +16,7 @@ import { TestConsole } from "effect/testing";
 import { buildConfigLayer } from "../../src/config/layer.js";
 import { resolveProjectConfig } from "../../src/config/resolve.js";
 import type { PluginResolver } from "../../src/plugins/resolver.js";
-import type { ProfileResolver } from "../../src/profiles/resolver.js";
-import { testProfiles } from "../utils/profiles.js";
+import { testPlugins } from "../utils/profiles.js";
 
 // Mirrors __test__/config/layer.test.ts's test environment exactly: Xdg's
 // own doc comment calls `layerFrom` "the test layer... it needs no
@@ -38,7 +37,7 @@ const testXdg = (): Layer.Layer<XdgType> =>
 	);
 
 const testEnv: Layer.Layer<
-	AppDirsType | XdgType | FileSystem.FileSystem | Path.Path | Digest.Digest | ProfileResolver | PluginResolver | Git
+	AppDirsType | XdgType | FileSystem.FileSystem | Path.Path | Digest.Digest | PluginResolver | Git
 > = AppDirs.layer({
 	namespace: "okfit",
 }).pipe(
@@ -46,7 +45,7 @@ const testEnv: Layer.Layer<
 	Layer.provideMerge(Git.layer),
 	Layer.provideMerge(NodeServices.layer),
 	Layer.provideMerge(NodeCrypto.layerDigest),
-	Layer.provideMerge(testProfiles),
+	Layer.provideMerge(testPlugins),
 );
 
 const makeTempDir = async (): Promise<string> => mkdtemp(join(tmpdir(), "okfit-cli-resolve-"));
@@ -284,7 +283,7 @@ describe("resolveProjectConfig", () => {
 						Layer.provideMerge(Git.layer),
 						Layer.provideMerge(NodeServices.layer),
 						Layer.provideMerge(NodeCrypto.layerDigest),
-						Layer.provideMerge(testProfiles),
+						Layer.provideMerge(testPlugins),
 					);
 					const resolved = yield* resolveIn(project, { env });
 					assert.deepStrictEqual(resolved.sources, [{ path: join(cfgHome, "okfit", "config.toml"), tier: "user" }]);
