@@ -5,6 +5,7 @@ import type {
 	BundleEntry,
 	BundlePathChoice,
 	BundleSet,
+	PluginResolver,
 	ProfileResolver,
 	ReferenceContext,
 	RenderedDiagnostic,
@@ -319,4 +320,12 @@ export interface SessionRegistryOptions {
  * @public
  */
 export type SessionRegistryServices =
-	FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git | GitHistory | Digest.Digest | ProfileResolver;
+	| FileSystem.FileSystem
+	| Path.Path
+	| AppDirs
+	| Xdg
+	| Git
+	| GitHistory
+	| Digest.Digest
+	| ProfileResolver
+	| PluginResolver;

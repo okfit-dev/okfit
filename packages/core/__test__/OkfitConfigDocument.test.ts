@@ -275,6 +275,7 @@ describe("okfitConfigDocumentFields", () => {
 				["plugin_unloadable", "plugin-unloadable"],
 				["plugin_contract_unsupported", "plugin-contract-unsupported"],
 				["plugin_not_loaded", "plugin-not-loaded"],
+				["plugin_definition_clash", "plugin-definition-clash"],
 				["surface_unmatched", "surface-unmatched"],
 				["index_metadata_invalid", "index-metadata-invalid"],
 				["entry_ignored", "entry-ignored"],

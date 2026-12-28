@@ -182,7 +182,7 @@ describe("what a plugin's checks may be", () => {
 				recipes({
 					checks: (okfit: PluginApi) => [
 						spec(okfit, { codes: ["recipes/unused-ingredient", "required-key-missing"], requires: ["git", "disk"] }),
-						spec(okfit, { id: "recipes/second", scope: "set", kind: "opaque", reads: {} }),
+						spec(okfit, { id: "recipes/second", scope: "bundle", kind: "opaque", reads: {} }),
 					],
 				}),
 			);
@@ -203,6 +203,12 @@ describe("what a plugin's checks may be", () => {
 		["an unavailable status", { status: { unavailable: "x" } }, 'status "unavailable"'],
 		["core as its source", { source: "core" }, 'source "core"'],
 		["an unknown scope", { scope: "galaxy" }, 'scope "galaxy"'],
+		["the scope the engine runs no check at", { scope: "set", kind: "opaque", reads: {} }, 'scope "set"'],
+		[
+			"a refresh policy that reads no fact of a plugin's",
+			{ kind: "opaque", refresh: { reads: { x: { _tag: "FactKey", name: "Style", scope: "bundle" } } } },
+			"refresh policy",
+		],
 		["an unknown kind", { kind: "lazy" }, 'kind "lazy"'],
 		["no run", { run: undefined }, "run"],
 		["no reads", { reads: undefined }, "reads"],

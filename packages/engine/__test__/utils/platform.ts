@@ -2,6 +2,7 @@ import { NodeCrypto, NodeServices } from "@effect/platform-node";
 import { Git } from "@effected/git";
 import { Layer } from "effect";
 import type { Digest } from "effect/crypto";
+import type { PluginResolver } from "../../src/plugins/resolver.js";
 import type { ProfileResolver } from "../../src/profiles/resolver.js";
 import { grantAll } from "./grants.js";
 import { testProcessOwner } from "./owner.js";
@@ -21,7 +22,7 @@ export const TestPlatform: Layer.Layer<TestServices> = Layer.mergeAll(
 );
 
 /** The services {@link TestPlatform} provides. */
-export type TestServices = NodeServices.NodeServices | Digest.Digest | ProfileResolver;
+export type TestServices = NodeServices.NodeServices | Digest.Digest | ProfileResolver | PluginResolver;
 
 /**
  * {@link TestPlatform} and the real `Git`, for a test that resolves a project's config: resolution asks git whether a local

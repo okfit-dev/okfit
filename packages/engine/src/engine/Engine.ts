@@ -893,6 +893,7 @@ const build = (
 					const entries = describeChecksOver(allChecks, {
 						config: Option.match(inputs, { onNone: () => OkfitConfig.DEFAULTS, onSome: (found) => found.config }),
 						profile: Option.flatMap(inputs, (found) => found.profile),
+						composition: Option.getOrUndefined(inputs)?.composition,
 						disabledChecks: options.disabledChecks,
 						secretsPolicy: Option.getOrUndefined(inputs)?.secretsPolicy,
 						ruleModules: Option.getOrUndefined(inputs)?.ruleModules,

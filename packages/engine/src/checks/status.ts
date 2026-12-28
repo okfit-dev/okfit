@@ -1,8 +1,10 @@
-import type { AnyCheck, CheckStatus, OkfitConfig, ProfileCodeDefaults, ResolvedSeverity } from "@okfit/core";
+import type { AnyCheck, CheckStatus, OkfitConfig, ResolvedSeverity } from "@okfit/core";
 import { Profile as CoreProfile, DiagnosticSeverity, severitiesOf } from "@okfit/core";
 import { Option, Schema } from "effect";
 import type { ConfigSourceInfo } from "../config/local.js";
 import type { SourceState } from "../engine/configFiles.js";
+import type { Composition } from "../plugins/compose.js";
+import { compositionOf, declaredCodesFor } from "../plugins/compose.js";
 import type { ProfileSourceNote } from "../profiles/external.js";
 import type { LoadedProfile } from "../profiles/load.js";
 import type { RuleModule } from "../profiles/ruleModule.js";
@@ -12,7 +14,7 @@ import { ReportSource } from "../render/source.js";
 import { secretsReason } from "../secrets/describe.js";
 import type { SecretsPolicy } from "../secrets/policy.js";
 import type { SecretsStatus } from "../secrets/scanner.js";
-import { BUILTIN_CHECKS, profileChecksOf, withoutDisabled } from "./registry.js";
+import { BUILTIN_CHECKS, withoutDisabled } from "./registry.js";
 import { configuredScope, mountedSecretScope, scopesOf, stricterOf } from "./severity.js";
 
 /**
@@ -108,6 +110,8 @@ export type CheckStatusEntry = typeof CheckStatusEntry.Type;
 export interface DescribeChecksInput {
 	readonly config: OkfitConfig;
 	readonly profile: Option.Option<LoadedProfile>;
+	/** The bundle's `BundleEntry.composition`: what its plugins add. Omit for a bundle that was resolved with none. */
+	readonly composition?: Composition | undefined;
 	/** The ids of the checks the front end switched off (`EngineOptions.disabledChecks`). An id that is no registered check disables nothing; the engine logs one warning naming it. */
 	readonly disabledChecks?: ReadonlySet<string> | undefined;
 	/** The bundle's `BundleEntry.secretsPolicy`: what the mounting project says of `secret-detected` in it. */
@@ -127,10 +131,10 @@ export interface DescribeChecksInput {
 const severitiesOfCode = (
 	config: OkfitConfig,
 	code: string,
-	declared: ProfileCodeDefaults | undefined,
+	composition: Composition,
 	secretsPolicy: SecretsPolicy | undefined,
 ): ReadonlyArray<ResolvedSeverity> => {
-	const scoped = configuredScope(config, code, declared);
+	const scoped = configuredScope(config, code, declaredCodesFor(composition, code));
 	if (scoped === undefined) return ["error"];
 	if (code !== "secret-detected" || secretsPolicy === undefined) return severitiesOf(scoped);
 	// A mounted bundle's level for a secret is the project's, joined with its own when it is trusted.
@@ -147,10 +151,10 @@ const severitiesOfCode = (
 const severityOfCodes = (
 	config: OkfitConfig,
 	codes: ReadonlyArray<string>,
-	declared: ProfileCodeDefaults | undefined,
+	composition: Composition,
 	secretsPolicy?: SecretsPolicy | undefined,
 ): CheckStatusEntry["severity"] => {
-	const resolved = new Set(codes.flatMap((code) => severitiesOfCode(config, code, declared, secretsPolicy)));
+	const resolved = new Set(codes.flatMap((code) => severitiesOfCode(config, code, composition, secretsPolicy)));
 	const [only] = resolved;
 	return resolved.size === 1 && only !== undefined ? only : "mixed";
 };
@@ -177,7 +181,7 @@ const unloadedChecksOf = (
 							scope: declaration.scope,
 							codes: [...codes],
 							kind: declaration.kind,
-							severity: severityOfCodes(config, codes, manifest.codes),
+							severity: severityOfCodes(config, codes, compositionOf({ profile })),
 							status: code === "disallowed" ? "profile-code-disallowed" : "checkout-untrusted",
 							requires: [...(declaration.requires ?? [])],
 						};
@@ -230,18 +234,14 @@ export const describeChecksOver = (
 	checks: ReadonlyArray<AnyCheck>,
 	input: DescribeChecksInput,
 ): ReadonlyArray<CheckStatusEntry> => {
+	const composition = compositionOf(input);
 	// The runner's own marking, so a check a front end switched off is listed as the runner treats it.
 	const marked = withoutDisabled(
-		[...checks, ...profileChecksOf(input.profile), ...ruleChecksOf(input.ruleModules, "")],
+		[...checks, ...composition.checks, ...ruleChecksOf(input.ruleModules, "")],
 		input.disabledChecks,
 	);
 	const entries = marked.map((check): CheckStatusEntry => {
-		const severity = severityOfCodes(
-			input.config,
-			check.codes,
-			Option.getOrUndefined(input.profile)?.manifest.codes,
-			input.secretsPolicy,
-		);
+		const severity = severityOfCodes(input.config, check.codes, composition, input.secretsPolicy);
 		const unchecked =
 			input.secrets?._tag === "NotChecked" &&
 			check.status === "implemented" &&
@@ -298,7 +298,7 @@ export type ConfigSourceState = typeof ConfigSourceState.Type;
  * a rejected file and keeps the last good value in force) turns a source it holds a rejection for into `rejected`, and
  * adds a rejected file that no source names. A rejection's message quotes the file, so the reason passes through the
  * plain-line filter and the 500 character cap. `profiles` (the notes of what a resolution read of each external profile)
- * adds a profile whose current text was refused as a `rejected` source of tier `profile`, with no engine needed.
+ * adds one whose current text was refused as a `rejected` source of tier `profile`, or `plugin` for a plugin's module, with no engine needed.
  *
  * @public
  */
@@ -327,12 +327,19 @@ export const describeConfigStates = (
 	// A profile a resolution read and refused (its manifest, or its module that was not imported) is a source of tier
 	// `profile` that is `rejected`, though no engine ran: the refusal is the resolution's own, kept as one plain line.
 	const refused = new Map(
-		profiles.flatMap((note) => (note.refusal === undefined ? [] : [[note.manifest, note.refusal] as const])),
+		profiles.flatMap((note) => (note.refusal === undefined ? [] : [[note.manifest, note] as const])),
 	);
-	const profile = [...refused].flatMap(([path, reason]) =>
+	const profile = [...refused].flatMap(([path, { refusal = "", role }]) =>
 		named.has(path) || rejections.has(path)
 			? []
-			: [{ path, tier: "profile", state: "rejected" as const, reason: untrustedLine(reason) }],
+			: [
+					{
+						path,
+						tier: role === "plugin" ? "plugin" : "profile",
+						state: "rejected" as const,
+						reason: untrustedLine(refusal),
+					},
+				],
 	);
 	return [...listed, ...unnamed, ...profile];
 };

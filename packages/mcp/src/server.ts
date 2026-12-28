@@ -2,7 +2,7 @@ import { Git } from "@effected/git";
 import { McpStdio, McpToolkit } from "@effected/mcp-kit";
 import type { AppDirs, Xdg } from "@effected/xdg";
 import type { Distribution } from "@okfit/engine";
-import { ProfileResolver } from "@okfit/engine";
+import { PluginResolver, ProfileResolver } from "@okfit/engine";
 import { GitHistory } from "@okfit/profiles";
 import { BUILTIN_PROFILES } from "@okfit/profiles/builtin";
 import type { FileSystem, Path, Scope, Stdio } from "effect";
@@ -104,8 +104,8 @@ export const SERVER_INSTRUCTIONS: string = [
 	"Resources cover the own bundle only: okf://index is its root index.md and okf://concept/<id> is one resource per concept (the list follows the bundle after a tool call that loads it); okf://bundles is the list_bundles payload.",
 ].join(" ");
 
-/** The profiles the server resolves a bundle's `[bundle] profile` against, bound once: a layer memoizes by reference. */
-const profiles = ProfileResolver.layer({ builtins: BUILTIN_PROFILES });
+/** What the server resolves a bundle's `[bundle] profile` and `[plugins]` with, bound once: a layer memoizes by reference. */
+const profiles = Layer.merge(ProfileResolver.layer({ builtins: BUILTIN_PROFILES }), PluginResolver.layer);
 
 /**
  * The whole server as one layer: the toolkit, one literal resource per

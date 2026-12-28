@@ -20,6 +20,18 @@ export interface LintProfile {
 }
 
 /**
+ * A plugin the bundle declares, as the checks of a config's names need it: the local names of its codes and its styles.
+ * Both are `undefined` when the plugin did not load: then nobody knows its names, and none is called unknown.
+ *
+ * @public
+ */
+export interface KnownPlugin {
+	readonly name: string;
+	readonly codes: ReadonlyArray<string> | undefined;
+	readonly styles: ReadonlyArray<string> | undefined;
+}
+
+/**
  * One lint key that sets nothing. `path` runs from the root of the config: `["lint", "recipes", "missing_foto"]`,
  * `["lint", "cooking"]` for a table that is not the bundle's profile's, or
  * `["overrides", "generated", "lint", "cooking"]` for one in an override.
@@ -65,25 +77,47 @@ const familyKeyProblem = (family: CoreCodeNamespace, key: string): string | unde
 		: `a key of [lint.${family.name}] is "default" or a rule's name, in lower case with hyphens written as underscores`;
 };
 
-/** Why `key` of the profile's own table sets nothing, or `undefined` when one of its codes spells it. */
-const profileKeyProblem = (profile: LintProfile, key: string): string | undefined => {
-	const known = profile.codes.map(lintKeyFor);
+/** Why `key` of the table of a profile or a plugin sets nothing, or `undefined` when one of its codes spells it. */
+const ownerKeyProblem = (
+	kind: "profile" | "plugin",
+	{ namespace, codes }: LintProfile,
+	key: string,
+): string | undefined => {
+	const known = codes.map(lintKeyFor);
 	if (known.includes(key)) return undefined;
 	if (key === "default") {
 		const families = CORE_CODE_NAMESPACES.map(({ name }) => `[lint.${name}]`).join(", ");
-		return `"default" sets nothing in a profile's table, only in ${families}`;
+		return `"default" sets nothing in a ${kind}'s table, only in ${families}`;
 	}
 	const declared = known.length === 0 ? "it declares no code" : `its codes are ${quoted(known)}`;
-	return `the profile "${profile.namespace}" has no such code (${declared})`;
+	return `the ${kind} "${namespace}" has no such code (${declared})`;
+};
+
+/** Why the table `name` sets nothing: whose tables the bundle has. */
+const unknownNamespace = (
+	name: string,
+	profile: LintProfile | undefined,
+	plugins: ReadonlyArray<KnownPlugin>,
+): string => {
+	if (plugins.length > 0) {
+		const owners = new Set([
+			...(profile === undefined ? [] : [profile.namespace]),
+			...plugins.map((known) => known.name),
+		]);
+		return `no profile or plugin of the bundle is named ${shown(name)} (they are ${quoted([...owners])})`;
+	}
+	return profile === undefined
+		? "no profile is loaded for the bundle"
+		: `the bundle's profile is "${profile.namespace}", so only [lint.${profile.namespace}] sets a profile's severities`;
 };
 
 /**
  * The keys of one lint table that set no severity, for the `config-unknown-key` finding, in file order. `at` is where the
  * table sits: `["lint"]`, or `["overrides", "generated", "lint"]`. Reported are:
  *
- * - a `[lint.<namespace>]` table that is neither a family's core owns nor the bundle's profile's (one finding for the
- *   table);
- * - a key of the profile's own table that none of its codes spells, `default` among them;
+ * - a `[lint.<namespace>]` table that is neither a family's core owns nor the bundle's profile's nor a declared plugin's
+ *   (one finding for the table);
+ * - a key of the profile's or a loaded plugin's own table that none of its codes spells, `default` among them;
  * - a key of a core-owned family's table (`[lint.markdown]`) that is not `default` and that no code of the family could be
  *   spelt as. A well-formed key that names no rule is left to {@link unknownMarkdownRules}.
  *
@@ -93,7 +127,7 @@ const profileKeyProblem = (profile: LintProfile, key: string): string | undefine
  * it from a config file or a manifest: the config wire drops it and records it in `OkfitConfig.unknownPaths`
  * (`lint.<key>`), and a manifest's strict schema refuses it. A non-table value that is not a core key is reported
  * defensively, for a `lint` built by another route. Pure: the caller passes the profile (`undefined` for none) and
- * decides the finding's severity from `config_unknown_key`.
+ * every declared plugin, and decides the finding's severity from `config_unknown_key`.
  *
  * @public
  */
@@ -101,6 +135,7 @@ export const unknownLintKeys = (
 	lint: LintConfig | undefined,
 	profile: LintProfile | undefined,
 	at: ReadonlyArray<string> = ["lint"],
+	plugins: ReadonlyArray<KnownPlugin> = [],
 ): ReadonlyArray<UnknownLintKey> => {
 	if (lint === undefined) return [];
 	const problems: Array<UnknownLintKey> = [];
@@ -111,18 +146,19 @@ export const unknownLintKeys = (
 			continue;
 		}
 		const family = CORE_CODE_NAMESPACES.find((namespace) => namespace.name === name);
+		const plugin = plugins.find((known) => known.name === name);
+		// Nobody knows the codes of a plugin that did not load.
+		if (plugin !== undefined && plugin.codes === undefined) continue;
 		const problemOf =
 			family !== undefined
 				? (key: string) => familyKeyProblem(family, key)
-				: profile?.namespace === name
-					? (key: string) => profileKeyProblem(profile, key)
-					: undefined;
+				: plugin?.codes !== undefined
+					? ownerKeyProblem.bind(undefined, "plugin", { namespace: name, codes: plugin.codes })
+					: profile?.namespace === name
+						? ownerKeyProblem.bind(undefined, "profile", profile)
+						: undefined;
 		if (problemOf === undefined) {
-			const reason =
-				profile === undefined
-					? "no profile is loaded for the bundle"
-					: `the bundle's profile is "${profile.namespace}", so only [lint.${profile.namespace}] sets a profile's severities`;
-			problems.push(unknownAt([...at, name], reason));
+			problems.push(unknownAt([...at, name], unknownNamespace(name, profile, plugins)));
 			continue;
 		}
 		for (const key of Object.keys(value)) {
@@ -142,11 +178,12 @@ export const unknownLintKeys = (
 export const unknownFamilyKeys = (
 	config: Pick<OkfitConfig, "lint" | "overrides">,
 	profile: LintProfile | undefined,
+	plugins: ReadonlyArray<KnownPlugin> = [],
 ): ReadonlyArray<UnknownLintKey> => [
-	...unknownLintKeys(config.lint, profile),
+	...unknownLintKeys(config.lint, profile, ["lint"], plugins),
 	...Object.entries(config.overrides ?? {})
 		.sort(([a], [b]) => (a < b ? -1 : 1))
-		.flatMap(([id, override]) => unknownLintKeys(override.lint, profile, ["overrides", id, "lint"])),
+		.flatMap(([id, override]) => unknownLintKeys(override.lint, profile, ["overrides", id, "lint"], plugins)),
 ];
 
 const [MARKDOWN_FAMILY] = CORE_CODE_NAMESPACES;

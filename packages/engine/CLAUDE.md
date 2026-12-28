@@ -50,7 +50,7 @@ src/
                               (and mergeWithProfile, `@internal`: resolves the profile and merges through severityLayers.ts, shared with set.ts; resolveProjectConfig
                               is `readProjectConfigFile`, then `readLocalConfigFile` when `projectFilePathOf` names a file and
                               `noLocal` is not set (with `noLocal`, `readWithheldLocalFile`), then `resolveProjectConfigFrom`, which reads no config file but asks where the config sits; all `@internal`)
-    severityLayers.ts      -- mergeConfig (`@internal`, pure): the one merge of a config, DEFAULTS < profile < layers < file; mergeResolvedConfig
+    severityLayers.ts      -- mergeConfig (`@internal`, pure): the one merge of a config, DEFAULTS < the composition's `config` (types and tags taken from plugins, then the profile) < layers < file; mergeResolvedConfig
                               (`@public`): the same under the layers in force, for `mergeWithProfile` and `okfit init`. Do not merge a profile
                               under a file anywhere else. SeverityLayer / SeverityLayers (`@internal` Context.Reference, by default the writing style's layer alone): a
                               layer sets levels for the codes it lists, above the profile's `[lint]` and below the project's; only a test puts
@@ -59,7 +59,7 @@ src/
                               `process`; the default is "not known", which holds all profile code), processOwnerOf (`@public`: the value a front end
                               provides, asking explicitly for the working directory's owner only when the platform has no uid), HostRestriction (`@public`: a host that holds all profile code, e.g. an editor in restricted mode, gives
                               a `reason()` read at each resolution), ownerOf / expectedOwner (`@internal`; the working directory's owner stands in only when `workingDirectory` was asked for)
-    services.ts            -- ConfigServices, configServicesLayer (`@public`): every service config resolution needs, on the live platform, under one
+    services.ts            -- ConfigServices, configServicesLayer (`@public`): every service config resolution needs, `PluginResolver` among them, on the live platform, under one
                               profile-code gate; the three front ends run on it (`packages/plugin/__test__/frontEndServices.test.ts` holds them to it)
     workingRepository.ts   -- judgeWorkingRepository (`@internal`): whether the project's config files lie inside the git repository that holds the
                               working directory (root = the nearest `.git` entry found by `Walker.ascendToMarker`, never by running git), or in the
@@ -84,13 +84,17 @@ src/
                               describes, each bundle with its own governing okfit.toml (profile, lint, references), project
                               root, access and state (`ceiling` when its own okfit.toml makes it read-only for a consumer; `ceilingOver` asks that of a directory `okfit init` writes); asks `Git` for the origin remote (never an error). A config with no bundle of its own has no
                               bundle run, so `unknownKeyIssues` puts its `config-unknown-key` findings in `BundleSet.issues`, on the project or the local file
-  plugins/                  -- what replaces profiles/ (nothing in config/ calls it yet); profiles/ takes its shared parts from here, never the other way
+  plugins/                  -- the plugins a config declares under `[plugins]`; profiles/ takes its shared parts from here, never the other way
     load.ts                 -- loadPlugin (the one loader, for a built-in too: `Plugin.decode`, the declared name, then `checks(okfit)` once and a judgement of okfit's
                                 own copies of what it returns), LoadedPlugin (deep-frozen), PluginSource, PluginOrigin, PluginRejected; also freshApi, snapshotChecks, freezeDeep, which
-                                `loadProfile` shares. There is no `[checks]` to match, so scope, kind, `run`, `reads` (only `ProfileFacts`) and `requires` are judged here and `Check.make` is asked again
+                                `loadProfile` shares. There is no `[checks]` to match, so scope (`document` or `bundle`: the runner runs no other), kind, `run`, `reads` (only `ProfileFacts`) and `requires` are judged here and `Check.make` is asked again
     resolver.ts             -- PluginResolver (Context.Service, `layer`): `resolve(name, declaration, scope)`, total, is `Loaded` (`retained`: the last good plugin and why the text now
                                 in the file is not it) or `Refused` (`plugin-unloadable`, `plugin-contract-unsupported`, `plugin-not-loaded`), each one cleaned line. Declaring a plugin is trusting it:
                                 `scope.run` is the only gate, and when it is false nothing is read. A package's module is what `PackageExports.resolveResult` (Node's algorithm) gives for `.`. The digest covers the entry module alone
+    compose.ts              -- compose (`@internal`, pure): the profile, the `[plugins]` declarations and what the resolver answered, put together as one `Composition` (`@public`: the `config` merged
+                                under the file, the `checks`, the `codes` by namespace, every DeclaredPlugin with its origin, version, state and refusal) and the problems of the config. `mergeWithProfile` calls it;
+                                the merge, the runner, `describeChecks`, `[lint]` key checks and the front ends read the composition, through `compositionOf` when a caller may have a profile alone. Put a rule about plugins here, never in set.ts or runner.ts
+    gate.ts                 -- pluginRun (`@public`, pure): the one place that says whether the plugins of a config may run, and why not (`PluginScope.run` and `because`)
     moduleFile.ts           -- the module file of a plugin, a profile or a set of markdown rules: resolveModule / locateModule (confined, an ES module, no TypeScript in node_modules), readText (bounded),
                                 importChecked (`ModuleImport.versioned` in the budget and the 5 seconds, read again after the import), cleaned, textOf, LoadStop, MAX_MODULE_BYTES, MODULE_IMPORT_TIMEOUT, MODULE_IMPORT_LIMIT, IMPORTED_MODULE_LIMIT
     packages.ts             -- findPackage: the nearest `node_modules/<name>` from the project root up to, never past, the repository root
@@ -318,7 +322,7 @@ src/
                                 runner sweeps the ones no result is made from, of those made or left by a pair since the last sweep; `Runner.stats().held.fileFacts` counts them),
                                 registry.ts (BUILTIN_CHECKS: the two load-time checks (`load-walk`, `load-document`), then core's checks in `LINT_CODE_ORDER` (`broken-links`, the
                                 per-document lints, the bundle-level ones: `config-unknown-key`, `config-okf-version-stale`, `override-unmatched`, `scaffold-invalid` (reads `Facts.Scaffolds`), both halves of `actor-email`,
-                                `missing-index`, `path-hidden-character`; last `stale`, `shape`, `shape-words`, `style-avoid`, `style-sentence-length`, `hard-wrapped-paragraph`, `cited-concept-missing` and `suppressions`, whose codes the runner gives) and profiles' two `generated-at-drift` checks, `Provenance.bodyCheck` and `Provenance.gitCheck`, then profiles' `Trust.check` (`verified-drift`), then engineChecks.ts's four (see below), last core's `markdown`; a root's checks are these plus its loaded profile's `checks` (`profileChecksOf`; software-project's `publications`), validated when first seen (an id in both lists is a defect), pruned and released with the root's other results when the profile changes;
+                                `missing-index`, `path-hidden-character`; last `stale`, `shape`, `shape-words`, `style-avoid`, `style-sentence-length`, `hard-wrapped-paragraph`, `cited-concept-missing` and `suppressions`, whose codes the runner gives) and profiles' two `generated-at-drift` checks, `Provenance.bodyCheck` and `Provenance.gitCheck`, then profiles' `Trust.check` (`verified-drift`), then engineChecks.ts's four (see below), last core's `markdown`; a root's checks are these plus its loaded profile's `checks` and its plugins' (`compositionOf`; software-project's `publications`), validated when first seen (an id in both lists is a defect), pruned and released with the root's other results when the profile changes;
                                 PRODUCER_ORDER: core's LINT_CODE_ORDER then `generated-at-drift`, the order of a file's findings in a report;
                                 rankOf(code, checkId): the load-time codes all rank -1, ahead of every producer, so a file's load findings lead
                                 it in the load's order; core's codes (and `generated-at-drift`) rank by code; the trailing checks (`verified-drift`,

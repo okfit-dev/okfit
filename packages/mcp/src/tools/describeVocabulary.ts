@@ -191,6 +191,7 @@ export const handleDescribeVocabulary = (projectRoot: string, params: DescribeVo
 		const checks = describeChecks({
 			config: entry.config,
 			profile: entry.profile,
+			composition: entry.composition,
 			secretsPolicy: entry.secretsPolicy,
 			ruleModules: entry.ruleModules,
 			secrets: Option.getOrUndefined(yield* describeSecrets(entry)),
@@ -204,6 +205,7 @@ export const handleDescribeVocabulary = (projectRoot: string, params: DescribeVo
 		const profileDescription = describeProfile({
 			config: entry.config,
 			profile: entry.profile,
+			composition: entry.composition,
 			profileProse: entry.profileProse,
 			standing: { held: entry.held, grant: entry.grant },
 			codeOwnerNote: resolved.codeOwnerNote,

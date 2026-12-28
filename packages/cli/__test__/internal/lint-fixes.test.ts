@@ -10,7 +10,7 @@ import { TestPlatform } from "../utils/platform.js";
 
 /** An entry whose loaded profile `fx` declares the code `c`: all that `checkCodes` reads of one. */
 const WITH_PROFILE = {
-	profile: Option.some({ name: "fx", manifest: { codes: { c: { description: "A code." } } } }),
+	profile: Option.some({ name: "fx", manifest: { profile: { name: "fx" }, codes: { c: { description: "A code." } } } }),
 } as unknown as BundleEntry;
 
 describe("checkCodes", () => {

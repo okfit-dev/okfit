@@ -390,6 +390,7 @@ export const makeFolders = (env: FoldersEnv): FoldersShape => {
 		projectRoot: entry.projectRoot,
 		config: entry.config,
 		profile: entry.profile,
+		composition: entry.composition,
 		configPath: entry.configPath,
 		// The name a given set has for the bundle is the one its run is recorded under.
 		name: given === undefined || entry.name === "" ? undefined : entry.name,

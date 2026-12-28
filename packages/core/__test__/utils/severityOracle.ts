@@ -62,6 +62,7 @@ export const FROZEN_LEVELS: Readonly<Record<string, Level>> = {
 	plugin_unloadable: "error",
 	plugin_contract_unsupported: "error",
 	plugin_not_loaded: "info",
+	plugin_definition_clash: "warn",
 	shape_section_missing: "warn",
 	shape_section_order: "info",
 	shape_section_content: "warn",

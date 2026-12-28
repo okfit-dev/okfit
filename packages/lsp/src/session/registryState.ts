@@ -185,14 +185,15 @@ const fingerprint = ({ entry, own }: Seen): string =>
 	]);
 
 /**
- * Whether what a folder saw before and what it resolves to now are the same for a handle: the fields above, the config
- * and profile the session answers `config()` from (the engine compares its own inputs the same way), and where its
+ * Whether what a folder saw before and what it resolves to now are the same for a handle: the fields above, the config,
+ * profile and plugins the session answers `config()` from (the engine compares its own inputs the same way), and where its
  * references lead, which only this server's validation reads.
  */
 export const sameSeen = (before: Seen, next: Seen): boolean =>
 	fingerprint(before) === fingerprint(next) &&
 	Equal.equals(before.entry.config, next.entry.config) &&
 	Equal.equals(before.entry.profile, next.entry.profile) &&
+	Equal.equals(before.entry.composition, next.entry.composition) &&
 	Equal.equals(before.entry.references, next.entry.references);
 
 /** The folders in `folders` that `path` is under, longest first. */

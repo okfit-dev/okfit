@@ -1,25 +1,32 @@
 import type { ProseParagraph } from "@effected/markdown";
 import { Schema } from "effect";
-import type { UnknownLintKey } from "./FamilyConfig.js";
+import type { KnownPlugin, UnknownLintKey } from "./FamilyConfig.js";
 import { nameIsVisible } from "./internal/hiddenNames.js";
 import { shown, unsafeTextProblem } from "./internal/unsafeText.js";
 import type { LintConfig } from "./LintTable.js";
 import { LOCAL_NAME_PATTERN } from "./ProfileCode.js";
 import type { DocumentProse } from "./Prose.js";
+import { Reference } from "./Reference.js";
+
+/** The source of an anchored pattern, without its anchors. */
+const bare = (pattern: RegExp): string => pattern.source.slice(1, -1);
 
 /** The value of `[bundle] style` that selects none, so no style may have it as a name. */
 const NO_STYLE = "none";
 
 const NAME_RULE = "a lower-case letter, then lower-case letters, digits or hyphens, up to 64 characters in all";
 
-/** `[bundle] style`: the name of a style, or `"none"`. */
+/** `<style>`, or `<plugin>/<style>` for the style of a plugin. */
+const SELECTION_PATTERN = new RegExp(`^(?:${bare(Reference.NAME_PATTERN)}/)?${bare(LOCAL_NAME_PATTERN)}$`, "u");
+
+/** `[bundle] style`: the name of a style, that of a plugin's after the plugin's name, or `"none"`. */
 export const StyleSelection = Schema.String.annotate({
 	title: "Writing style",
 	description:
-		"The `[styles.<name>]` this bundle's concepts are written in, or \"none\". A selected style turns its rules on at the levels it gives them, above the profile's `[lint]` and below the project's. It is this bundle's alone: a bundle mounted from elsewhere follows its own config.",
+		"The `[styles.<name>]` this bundle's concepts are written in, `<plugin>/<style>` for a style of a plugin in `[plugins]`, or \"none\". A selected style turns its rules on at the levels it gives them, above the profile's `[lint]` and below the project's. It is this bundle's alone: a bundle mounted from elsewhere follows its own config.",
 	default: NO_STYLE,
-	examples: ["plain"],
-}).check(Schema.isPattern(LOCAL_NAME_PATTERN));
+	examples: ["plain", "house-rules/plain"],
+}).check(Schema.isPattern(SELECTION_PATTERN));
 
 const StyleLevel = (level: "info" | "warn") =>
 	Schema.Literals(["info", "warn"]).annotate({
@@ -148,7 +155,7 @@ export interface ResolvedStyle {
  * @public
  */
 export interface StyleConfig {
-	readonly bundle?: { readonly style?: string } | undefined;
+	readonly bundle?: { readonly style?: string; readonly profile?: unknown } | undefined;
 	readonly styles?: Readonly<Record<string, StyleDeclaration>> | undefined;
 }
 
@@ -165,6 +172,19 @@ export interface StyleFinding {
 const selectedName = (config: StyleConfig): string | undefined => {
 	const name = config.bundle?.style;
 	return name === undefined || name === NO_STYLE ? undefined : name;
+};
+
+/** The plugin a qualified name (`<plugin>/<name>`) names; `undefined` for a bare one. */
+const pluginOf = (name: string): string | undefined => (name.includes("/") ? name.split("/")[0] : undefined);
+
+/** Why no style has the selected name: `qualifier` is the plugin the name gives, `plugin` that plugin when it loaded. */
+const unknownReason = (qualifier: string | undefined, plugin: KnownPlugin | undefined): string => {
+	if (qualifier === undefined) return "no [styles] table declares it";
+	if (plugin === undefined) return `no plugin named ${shown(qualifier)} is declared in [plugins]`;
+	const styles = plugin.styles ?? [];
+	const held =
+		styles.length === 0 ? "it has no style" : `its styles are ${styles.map((name) => shown(name)).join(", ")}`;
+	return `the plugin ${shown(qualifier)} has no such style (${held})`;
 };
 
 const resolve = (config: StyleConfig): ResolvedStyle | undefined => {
@@ -261,8 +281,11 @@ const avoidFindings = (
 export const Style: {
 	/** The style `config` selects, `undefined` for none and for a name no style has. */
 	readonly resolve: (config: StyleConfig) => ResolvedStyle | undefined;
-	/** The `config-unknown-key` finding of a `[bundle] style` that names no declared style; nothing for any other. */
-	readonly unknown: (config: StyleConfig) => ReadonlyArray<UnknownLintKey>;
+	/**
+	 * The `config-unknown-key` finding of a `[bundle] style` that names no declared style; nothing for any other. `plugins`
+	 * is every plugin the config declares: a style that one which did not load may have is not reported.
+	 */
+	readonly unknown: (config: StyleConfig, plugins?: ReadonlyArray<KnownPlugin>) => ReadonlyArray<UnknownLintKey>;
 	/** The levels `style` gives its codes: of a rule that checks something, and no other. */
 	readonly levels: (style: ResolvedStyle | undefined) => LintConfig;
 	/**
@@ -279,13 +302,18 @@ export const Style: {
 	readonly avoid: (prose: DocumentProse, rule: NonNullable<ResolvedStyle["avoid"]>) => ReadonlyArray<StyleFinding>;
 } = {
 	resolve,
-	unknown: (config) => {
+	unknown: (config, plugins = []) => {
 		const name = selectedName(config);
 		if (name === undefined || Object.hasOwn(config.styles ?? {}, name)) return [];
+		const profile = config.bundle?.profile;
+		// A bare name may be a style of the plugin whose profile is chosen.
+		const owner = pluginOf(name) ?? (typeof profile === "string" ? pluginOf(profile) : undefined);
+		const plugin = plugins.find((known) => known.name === owner);
+		if (plugin !== undefined && plugin.codes === undefined) return [];
 		return [
 			{
 				path: ["bundle", "style"],
-				message: `Unknown style ${shown(name)} in bundle.style: no [styles] table declares it`,
+				message: `Unknown style ${shown(name)} in bundle.style: ${unknownReason(pluginOf(name), plugin)}`,
 			},
 		];
 	},

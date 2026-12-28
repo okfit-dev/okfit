@@ -36,7 +36,7 @@ import { EngineFacts, citedNamesOf, sameCitedReferences, sameReferenceContext } 
 import type { GitUsage, Outside } from "../../src/checks/outside.js";
 import { makeOutside } from "../../src/checks/outside.js";
 import { makeReferencedConcepts } from "../../src/checks/referencedConcepts.js";
-import { profileChecksOf, rankOf, withoutDisabled } from "../../src/checks/registry.js";
+import { rankOf, withoutDisabled } from "../../src/checks/registry.js";
 import type { DueRun, Runner, RunnerEnv } from "../../src/checks/runner.js";
 import type { ConfigurableCode } from "../../src/checks/severity.js";
 import { isConfigurableCode } from "../../src/checks/severity.js";
@@ -45,6 +45,7 @@ import type { BundleInputs } from "../../src/engine/events.js";
 import { identical } from "../../src/engine/same.js";
 import { fileOfKey, memberKey, rootOfKey } from "../../src/facts/keys.js";
 import { scrubbedFailureText } from "../../src/failureText.js";
+import { compositionOf } from "../../src/plugins/compose.js";
 import type { ReferenceContext } from "../../src/validate/references.js";
 
 /**
@@ -321,7 +322,7 @@ export const makeScanRunner = (env: RunnerEnv): Runner => {
 	const seen = new Set<AnyCheck>(env.checks);
 	const checksOf = (root: string): RootChecks => {
 		const inputs = facts.current(env.inputsOf(root));
-		const own = Option.isSome(inputs) ? profileChecksOf(inputs.value.profile) : [];
+		const own = Option.isSome(inputs) ? compositionOf(inputs.value).checks : [];
 		if (own.length === 0) return builtin;
 		const held = registries.get(own);
 		if (held !== undefined) return held;
@@ -373,8 +374,8 @@ export const makeScanRunner = (env: RunnerEnv): Runner => {
 	/** What the config says of a code now, with the profile's default for a profile's code only. */
 	const scopedNow = (inputs: BundleInputs, code: ConfigurableCode): ScopedSeverity =>
 		OkfitConfig.scopedSeverityFor(inputs.config, code, declaredFor(inputs, code));
-	const declaredFor = ({ profile }: BundleInputs, code: ConfigurableCode) =>
-		Profile.isProfileCode(code) ? Option.getOrUndefined(profile)?.manifest.codes : undefined;
+	const declaredFor = (inputs: BundleInputs, code: ConfigurableCode) =>
+		Profile.isProfileCode(code) ? compositionOf(inputs).codes.get(code.slice(0, code.indexOf("/"))) : undefined;
 
 	// Read for its revision and never for its value: it moves when what the config says of the code does.
 	const severities = facts.family<unknown>("severity", (key) => {

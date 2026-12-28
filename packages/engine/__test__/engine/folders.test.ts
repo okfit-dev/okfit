@@ -16,6 +16,7 @@ import type { BundleSet } from "../../src/config/set.js";
 import { resolveBundleSet } from "../../src/config/set.js";
 import type { EngineFolderServices } from "../../src/engine/Engine.js";
 import { rejectionDiagnostics } from "../../src/engine/render.js";
+import type { PluginResolver } from "../../src/plugins/resolver.js";
 import type { ProfileResolver } from "../../src/profiles/resolver.js";
 import {
 	BROKEN,
@@ -1056,7 +1057,8 @@ describe("the engine's folders", () => {
 
 describe("the engine's folder services", () => {
 	it("EngineFolderServices is exactly the engine's services, the profile resolver and the two directories a folder's config discovery reads", () => {
-		type Services = FileSystem.FileSystem | Path.Path | Git | GitHistory | Digest.Digest | ProfileResolver;
+		type Services =
+			FileSystem.FileSystem | Path.Path | Git | GitHistory | Digest.Digest | ProfileResolver | PluginResolver;
 		// Compile-time only: this body asserts nothing at run time, so a green vitest run proves nothing here. `pnpm typecheck`
 		// runs it (it covers `__test__`): the union written by hand in `Engine.ts` drifting from this one fails there.
 		assertSame<EngineFolderServices, Services | AppDirs | Xdg>();

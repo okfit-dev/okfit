@@ -442,6 +442,14 @@ export const LintTable = Schema.Struct({
 			default: "info",
 		}),
 	),
+	plugin_definition_clash: Schema.optionalKey(
+		LintLevel.annotate({
+			title: "plugin-definition-clash",
+			description:
+				"Two sources define the same type or tag for the bundle: its profile and a plugin's `types` or `tags` list, or the lists of two plugins. The profile's definition is used, else that of the plugin whose name sorts first. Default \"warn\".",
+			default: "warn",
+		}),
+	),
 	surface_unmatched: Schema.optionalKey(
 		LintLevel.annotate({
 			title: "surface-unmatched",
@@ -738,6 +746,7 @@ export const PROFILE_MAY_DEFAULT: Readonly<Record<LintKey, boolean>> = Object.fr
 	plugin_unloadable: false,
 	plugin_contract_unsupported: false,
 	plugin_not_loaded: false,
+	plugin_definition_clash: false,
 	secret_detected: false,
 	markdown_rules_unloadable: false,
 	markdown_rules_skipped: false,

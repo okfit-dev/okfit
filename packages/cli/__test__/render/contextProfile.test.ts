@@ -6,13 +6,14 @@ import { Git } from "@effected/git";
 import {
 	ContextEnvelope,
 	OkfitPlatform,
+	PluginResolver,
 	ProfileResolver,
 	contextEnvelope,
 	describeProfile,
 	provideConfig,
 	resolveProjectConfig,
 } from "@okfit/engine";
-import { ConfigProvider, Effect, Option, Schema } from "effect";
+import { ConfigProvider, Effect, Layer, Option, Schema } from "effect";
 import { humanContext } from "../../src/render/context.js";
 import { HOSTILE_PROSE, hostileBuiltin } from "../utils/hostileProfile.js";
 
@@ -61,7 +62,7 @@ const envelopeOver = (toml: string) =>
 			}).pipe(
 				Effect.provide(Git.layer),
 				Effect.provide(OkfitPlatform),
-				Effect.provide(ProfileResolver.layer({ builtins: [hostileBuiltin] })),
+				Effect.provide(Layer.merge(ProfileResolver.layer({ builtins: [hostileBuiltin] }), PluginResolver.layer)),
 				Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: { HOME: root, XDG_CONFIG_HOME: root } }))),
 			),
 		(root) => Effect.promise(() => rm(root, { recursive: true, force: true })),

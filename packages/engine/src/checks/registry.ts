@@ -1,8 +1,6 @@
 import type { AnyCheck } from "@okfit/core";
 import { CORE_CODE_NAMESPACES, CoreChecks, LINT_CODE_ORDER, coreNamespaceOf } from "@okfit/core";
 import { Provenance, Trust } from "@okfit/profiles";
-import { Option } from "effect";
-import type { LoadedProfile } from "../profiles/load.js";
 import { ENGINE_CHECKS } from "./engineChecks.js";
 
 /**
@@ -62,17 +60,6 @@ export const BUILTIN_CHECKS: ReadonlyArray<AnyCheck> = [
 	...ENGINE_CHECKS,
 	CoreChecks.markdown,
 ];
-
-const NONE: ReadonlyArray<AnyCheck> = [];
-
-/**
- * The checks a profile adds to the built-in ones for the bundles it governs: its own list, which is a constant, so one
- * profile is one list; none for a bundle with no profile or a profile that lists none.
- *
- * @internal
- */
-export const profileChecksOf = (profile: Option.Option<LoadedProfile>): ReadonlyArray<AnyCheck> =>
-	Option.getOrUndefined(profile)?.checks ?? NONE;
 
 /** Whether the check is that of a module of the project's own markdown rules, which goes with the `markdown` check. */
 const isRuleCheck = ({ id }: AnyCheck): boolean => id.startsWith("markdown/");

@@ -22,6 +22,8 @@ import type { BundleState } from "../config/set.js";
 import { mergeConfig } from "../config/severityLayers.js";
 import type { ProfileStanding } from "../grants/held.js";
 import { HeldReason, NO_STANDING, ProfileGrantState } from "../grants/held.js";
+import type { Composition } from "../plugins/compose.js";
+import { compositionOf } from "../plugins/compose.js";
 import type { LoadedProfile } from "../profiles/load.js";
 import { ProfileCodeState } from "../profiles/load.js";
 import { JsonConfigSource, SetDiagnosticsField, copyConfigSources } from "./json.js";
@@ -640,7 +642,7 @@ const coreCodesOf = (config: OkfitConfig): ReadonlyArray<ContextCode> =>
 	});
 
 /**
- * Describes the profile of one bundle for `okfit context` and `describe_vocabulary`: its source, its codes, and the origin,
+ * Describes the profile of one bundle for `okfit context` and `describe_vocabulary`: its source, its codes and its plugins', and the origin,
  * scaffold and shape of each type of `config` (the merged config of the bundle) and the origin of each tag. Pure over the config
  * and the profile, as {@link describeChecks} is. `profileProse` (the bundle's `profileProse`) says which strings a profile
  * wrote and the project's files did not override: those, and the profile's own `version`, `description` and code
@@ -651,6 +653,8 @@ const coreCodesOf = (config: OkfitConfig): ReadonlyArray<ContextCode> =>
 export const describeProfile = (input: {
 	readonly config: OkfitConfig;
 	readonly profile: Option.Option<LoadedProfile>;
+	/** The bundle's `composition` (its entry's): what its plugins add. Omit for a bundle that was resolved with none. */
+	readonly composition?: Composition | undefined;
 	readonly profileProse: ProfileProse;
 	/** The bundle's `held` and `grant` (its entry's); absent, the profile is described as needing no grant. */
 	readonly standing?: ProfileStanding;
@@ -659,8 +663,25 @@ export const describeProfile = (input: {
 }): ProfileDescription => {
 	const { config, profile, profileProse } = input;
 	const standing = input.standing ?? NO_STANDING;
+	const composition = compositionOf(input);
+	const codes = [
+		...coreCodesOf(config),
+		...[...composition.codes].flatMap(([owner, declared]) =>
+			Object.entries(declared).map(([local, declaration]) => {
+				const code = Profile.qualify(owner, local);
+				return {
+					code,
+					owner,
+					source: Profile.reportSource(code),
+					default: declaration.default,
+					severity: OkfitConfig.severityFor(config, code, declared),
+					description: untrustedLine(declaration.description),
+				};
+			}),
+		),
+	].toSorted((a, b) => byName(a.code, b.code));
 	// What the types and tags were before the project's files: no layer declares one, so none takes part.
-	const base = mergeConfig({ profile: Option.getOrUndefined(profile)?.config });
+	const base = mergeConfig({ profile: composition.config });
 	const scaffolds = scaffoldsOf(config, profile);
 	const actor = config.actors?.agent;
 	const types = new Map(
@@ -697,13 +718,12 @@ export const describeProfile = (input: {
 	return Option.match(profile, {
 		onNone: () => ({
 			source: null,
-			codes: coreCodesOf(config).toSorted((a, b) => byName(a.code, b.code)),
+			codes,
 			types,
 			tags,
 		}),
 		onSome: (loaded): ProfileDescription => {
-			const { name, version, description, contract } = loaded.manifest.profile;
-			const declared = loaded.manifest.codes;
+			const { version, description, contract } = loaded.manifest.profile;
 			return {
 				source: {
 					origin: loaded.origin,
@@ -725,20 +745,7 @@ export const describeProfile = (input: {
 									digest_matches: standing.grant.digestMatches,
 								},
 				},
-				codes: [
-					...coreCodesOf(config),
-					...Object.entries(declared ?? {}).map(([local, declaration]) => {
-						const code = Profile.qualify(name, local);
-						return {
-							code,
-							owner: name,
-							source: Profile.reportSource(code),
-							default: declaration.default,
-							severity: OkfitConfig.severityFor(config, code, declared),
-							description: untrustedLine(declaration.description),
-						};
-					}),
-				].toSorted((a, b) => byName(a.code, b.code)),
+				codes,
 				types,
 				tags,
 			};
@@ -914,10 +921,12 @@ export const contextEnvelope = (input: {
 			requires: [...check.requires],
 			...(check.last_run === undefined ? {} : { last_run: { ...check.last_run } }),
 		})),
-		// A profile source is named by the path of a profile's own directory, another party's words: it is cleaned as the MCP
+		// A profile or plugin source is named by a path of its own directory, another party's words: it is cleaned as the MCP
 		// cleans every path it prints (`UntrustedText.verbatim`). The other tiers' paths are the project's own and stay as read.
 		config_states: input.configStates.map((state) =>
-			state.tier === "profile" ? { ...state, path: UntrustedText.verbatim(state.path) } : { ...state },
+			state.tier === "profile" || state.tier === "plugin"
+				? { ...state, path: UntrustedText.verbatim(state.path) }
+				: { ...state },
 		),
 		...(input.security === undefined ? {} : { security: input.security }),
 	};

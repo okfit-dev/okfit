@@ -8,7 +8,7 @@ import type { GitRecorder } from "@effected/git/testing";
 import type { AppDirs as AppDirsType, Xdg as XdgType } from "@effected/xdg";
 import { AppDirs, Xdg, XdgPaths } from "@effected/xdg";
 import type { GrantLookup } from "@okfit/engine";
-import { ProcessOwner, ProfileGrants, ProfileResolver, processOwnerOf } from "@okfit/engine";
+import { PluginResolver, ProcessOwner, ProfileGrants, ProfileResolver, processOwnerOf } from "@okfit/engine";
 import { GitHistory } from "@okfit/profiles";
 import { BUILTIN_PROFILES } from "@okfit/profiles/builtin";
 import type { Path } from "effect";
@@ -18,7 +18,7 @@ import type { SessionRegistryServices } from "../../src/session/registry.js";
 
 /** Layers memoize by reference; bind these once per file rather than reconstructing them per call. */
 const gitHistoryTest = GitHistory.layerTest({});
-const profilesTest = ProfileResolver.layer({ builtins: BUILTIN_PROFILES });
+const profilesTest = Layer.merge(ProfileResolver.layer({ builtins: BUILTIN_PROFILES }), PluginResolver.layer);
 /** Who the user is, as `main.ts` provides it: an engine consumer that provides nothing holds all profile code. */
 const ownerTest = Layer.succeed(ProcessOwner, processOwnerOf(process.getuid?.()));
 /**
@@ -66,7 +66,9 @@ const gitConfigGetDiesTest = Git.layerTest({
 /** Fresh, per-call temp XDG directories, mirroring `packages/engine/__test__/config/resolve.test.ts:19-34`. */
 const testEnv = (
 	options: { readonly home?: string; readonly grants?: Layer.Layer<never> } = {},
-): Layer.Layer<AppDirsType | XdgType | FileSystem.FileSystem | Path.Path | Digest.Digest | ProfileResolver> => {
+): Layer.Layer<
+	AppDirsType | XdgType | FileSystem.FileSystem | Path.Path | Digest.Digest | ProfileResolver | PluginResolver
+> => {
 	const home = options.home ?? mkdtempSync(join(tmpdir(), "okfit-lsp-xdg-"));
 	const testXdg: Layer.Layer<XdgType> = Xdg.layerFrom(
 		XdgPaths.make({

@@ -117,6 +117,8 @@ export const contextCommand = Command.make(
 				const merged = primary?.state === "invalid" ? { extensions: {} } : (primary?.config ?? resolved.config);
 				const profile =
 					primary === undefined ? resolved.profile : primary.state === "invalid" ? Option.none() : primary.profile;
+				const composition =
+					primary === undefined ? resolved.composition : primary.state === "invalid" ? undefined : primary.composition;
 
 				const ownless = !project.named && !describesOwnBundle(resolved);
 				// An `invalid` bundle (its path leaves a checkout, or its config does not parse) is reported as no loadable
@@ -196,6 +198,7 @@ export const contextCommand = Command.make(
 				const profileDescription = describeProfile({
 					config: ownless ? { extensions: {} } : merged,
 					profile: ownless || requestedNone ? Option.none() : profile,
+					composition: ownless ? undefined : composition,
 					profileProse: primary === undefined ? resolved.profileProse : primary.profileProse,
 					...(primary === undefined ? {} : { standing: { held: primary.held, grant: primary.grant } }),
 					codeOwnerNote: resolved.codeOwnerNote,
@@ -230,6 +233,7 @@ export const contextCommand = Command.make(
 						: describeChecks({
 								config: merged,
 								profile,
+								composition,
 								secretsPolicy: primary?.secretsPolicy,
 								ruleModules: primary?.ruleModules,
 								secrets: Option.getOrUndefined(

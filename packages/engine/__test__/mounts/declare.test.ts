@@ -4,7 +4,7 @@ import { mkdir, readFile, readdir, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import type { Git } from "@effected/git";
-import type { CheckoutDeclaration, MountPlumbing, ProfileResolver } from "@okfit/engine";
+import type { CheckoutDeclaration, MountPlumbing, PluginResolver, ProfileResolver } from "@okfit/engine";
 import {
 	CheckoutConfigIoError,
 	CheckoutConfigLockedError,
@@ -181,7 +181,7 @@ const provided = <A, E>(
 	effect: Effect.Effect<
 		A,
 		E,
-		MountPlumbing | Git | FileSystem.FileSystem | Path.Path | Digest.Digest | ProfileResolver
+		MountPlumbing | Git | FileSystem.FileSystem | Path.Path | Digest.Digest | ProfileResolver | PluginResolver
 	>,
 ) => effect.pipe(Effect.provide(Layer.mergeAll(recordingMounts().layer, GitLayer)));
 

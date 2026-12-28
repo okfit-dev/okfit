@@ -5,6 +5,7 @@ import { Layer } from "effect";
 import type { Digest } from "effect/crypto";
 import type { ProfileCodeTrust } from "../grants/trustLayer.js";
 import { OkfitPlatform } from "../platform.js";
+import { PluginResolver } from "../plugins/resolver.js";
 import type { BuiltinProfile } from "../profiles/resolver.js";
 import { ProfileResolver } from "../profiles/resolver.js";
 
@@ -14,7 +15,8 @@ import { ProfileResolver } from "../profiles/resolver.js";
  *
  * @public
  */
-export type ConfigServices = FileSystem.FileSystem | Path.Path | Digest.Digest | AppDirs | Xdg | Git | ProfileResolver;
+export type ConfigServices =
+	FileSystem.FileSystem | Path.Path | Digest.Digest | AppDirs | Xdg | Git | ProfileResolver | PluginResolver;
 
 /**
  * What {@link configServicesLayer} is built from.
@@ -37,9 +39,10 @@ export interface ConfigServicesOptions {
  */
 export const configServicesLayer = (
 	options: ConfigServicesOptions,
-): Layer.Layer<Layer.Success<typeof OkfitPlatform> | Git | ProfileResolver, XdgEnvError> =>
+): Layer.Layer<Layer.Success<typeof OkfitPlatform> | Git | ProfileResolver | PluginResolver, XdgEnvError> =>
 	Layer.mergeAll(
 		Git.layer,
 		ProfileResolver.layer({ builtins: options.builtins }),
+		PluginResolver.layer,
 		options.trust?.layer ?? Layer.empty,
 	).pipe(Layer.provideMerge(OkfitPlatform));

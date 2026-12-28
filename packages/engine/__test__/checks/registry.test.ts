@@ -226,9 +226,9 @@ describe("the registry", () => {
 		const declared = BUILTIN_CHECKS;
 		const checksOf = (code: string) => declared.filter((check) => check.codes.includes(code)).map((check) => check.id);
 
-		it("every lint code is the code of a check, bar the thirteen findings the set and the config layer make", () => {
+		it("every lint code is the code of a check, bar the fourteen findings the set and the config layer make", () => {
 			// `config-misplaced-key`, `bundle-config-invalid`, `profile-unloadable`, `profile-contract-unsupported` and
-			// `profile-code-skipped` are what a config file's read finds, as the three about a declared plugin and the two about a module of markdown rules are, and `config-local-tracked`, `private-concept-named` and `checkout-unsettled` are the set step's: findings of the front end's own, which no check of a bundle owns.
+			// `profile-code-skipped` are what a config file's read finds, as the four about declared plugins and the two about a module of markdown rules are, and `config-local-tracked`, `private-concept-named` and `checkout-unsettled` are the set step's: findings of the front end's own, which no check of a bundle owns.
 			const uncovered = LintCode.literals.filter((code) => checksOf(code).length === 0);
 			assert.deepStrictEqual(
 				uncovered,
@@ -244,6 +244,7 @@ describe("the registry", () => {
 					"plugin-unloadable",
 					"plugin-contract-unsupported",
 					"plugin-not-loaded",
+					"plugin-definition-clash",
 					"markdown-rules-unloadable",
 					"markdown-rules-skipped",
 				],

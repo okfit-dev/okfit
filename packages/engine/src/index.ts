@@ -235,6 +235,9 @@ export { planNew, runNew } from "./new/run.js";
 export type { DocumentInput } from "./overlay/documents.js";
 export { provideDocuments, resolveDocumentPath } from "./overlay/documents.js";
 export { OkfitPlatform } from "./platform.js";
+export type { Composition, DeclaredCodes, DeclaredPlugin } from "./plugins/compose.js";
+export type { PluginGate, PluginRun } from "./plugins/gate.js";
+export { pluginRun } from "./plugins/gate.js";
 export type { LoadedPlugin, PluginOrigin, PluginSource } from "./plugins/load.js";
 export { PluginRejected, loadPlugin } from "./plugins/load.js";
 export type {

@@ -8,6 +8,11 @@ import { Effect, FileSystem, Option, Path, PlatformError, Runtime, Schema, Struc
 import type { Digest } from "effect/crypto";
 import type { ProfileGrantView, ProfileHeld } from "../grants/held.js";
 import { heldFor, heldOf, scopeCodeOf, standingOf, withForeignOwnerHint } from "../grants/held.js";
+import type { ComposeProblem, Composition } from "../plugins/compose.js";
+import { knownPluginsOf } from "../plugins/compose.js";
+import type { PluginRun } from "../plugins/gate.js";
+import { pluginRun, refusingKey } from "../plugins/gate.js";
+import type { PluginResolver } from "../plugins/resolver.js";
 import type { ProfileRefusal, ProfileScope, ProfileSourceNote } from "../profiles/external.js";
 import { foreignOwned } from "../profiles/external.js";
 import type { LoadedProfile } from "../profiles/load.js";
@@ -30,7 +35,7 @@ import type { ProfileProse } from "./prose.js";
 import type { ConfigRead, ConfigReader } from "./readConfigFile.js";
 import { GOVERNING_FILE, isNotFound, readConfigFile, readRegular } from "./readConfigFile.js";
 import type { ResolvedProjectConfig } from "./resolve.js";
-import { mergeWithProfile } from "./resolve.js";
+import { mergeWithProfile, pluginScopeAt } from "./resolve.js";
 import { nestedRepositoryOf } from "./workingRepository.js";
 
 export type { BundleCeiling, CeilingHeld, CeilingScope } from "./ceiling.js";
@@ -121,8 +126,13 @@ export interface BundleEntry {
 	 * front end shows it as it shows another repository's, even for the project's own bundle.
 	 */
 	readonly profileProse: ProfileProse;
-	/** The files the bundle's profile (by `path` or `package`) was read from, and why its current text is not in force when it is not: what the engine records as `profile` config sources. */
+	/** The files the bundle's profile (by `path` or `package`) was read from, and the module of each of its plugins, and why its current text is not in force when it is not: what the engine records as `profile` and `plugin` config sources. */
 	readonly profileSources: ReadonlyArray<ProfileSourceNote>;
+	/**
+	 * What the profile and the plugins the bundle's config declares give together, with every declared plugin and what became of
+	 * it. Absent on an entry no resolution made: then the profile is all there is.
+	 */
+	readonly composition?: Composition;
 	/**
 	 * Why the bundle's profile code did not run, with the command or edit that lifts the hold (`undefined` when it ran, or the
 	 * profile is built in or has no code module).
@@ -426,7 +436,10 @@ interface Guard {
 	readonly checkouts: ReadonlyArray<KnownCheckout>;
 }
 
-/** Keys a mounted bundle's own config must not carry, with the file each belongs in. */
+/**
+ * Keys a mounted bundle's own config must not carry, with the file each belongs in. `plugins` and `load_plugins` are not
+ * among them: a plugin acts on the bundle whose config declares it, and either config may keep plugins off.
+ */
 const MISPLACED_KEYS = [
 	["bundles", "consumer's config (the project's okfit.toml)"],
 	["checkouts", "consumer's config (the project's okfit.toml)"],
@@ -649,6 +662,7 @@ interface Governing {
 	readonly profileFindings: ReadonlyArray<ProfileRefusal>;
 	readonly profileSources: ReadonlyArray<ProfileSourceNote>;
 	readonly profileProse: ProfileProse;
+	readonly composition: Composition;
 	readonly held: ProfileHeld | undefined;
 	readonly grant: ProfileGrantView | null;
 	readonly configPath: string | undefined;
@@ -740,13 +754,17 @@ const readGoverning = (
 		readonly profileScope: Pick<ProfileScope, "confineRoot" | "code" | "owner" | "grant">;
 		/** Why the code of a profile this bundle's config names did not run, for the finding that says so (`profileScope.code` is not `run`). */
 		readonly withheld: ProfileHeld | undefined;
+		/** Whether the plugins the config that was read declares may run. Asked only when it declares one. */
+		readonly pluginRun: Effect.Effect<PluginRun, never, FileSystem.FileSystem | Path.Path>;
+		/** The real path of the repository that holds the bundle, which none of its plugins may leave. */
+		readonly gitRoot: string | undefined;
 		/** The unknown profile names this set resolution has warned about. */
 		readonly warned: Set<string>;
 	},
 ): Effect.Effect<
 	Governing,
 	PlatformError.PlatformError,
-	FileSystem.FileSystem | Path.Path | Digest.Digest | ProfileResolver
+	FileSystem.FileSystem | Path.Path | Digest.Digest | ProfileResolver | PluginResolver
 > =>
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
@@ -848,7 +866,19 @@ const readGoverning = (
 			...options.profileScope,
 			...(foreignHold === undefined ? {} : { code: "untrusted" as const }),
 		};
-		const merged = yield* mergeWithProfile(own, scope, options.warned);
+		// The bundle's own config may hold its plugins back too, whoever mounts it.
+		const refusing = refusingKey(parsed);
+		const plugins =
+			own.plugins === undefined
+				? undefined
+				: yield* pluginScopeAt(
+						scope.projectRoot,
+						options.gitRoot,
+						refusing === undefined
+							? yield* options.pluginRun
+							: { run: false, because: `${refusing} is false in the bundle's own config` },
+					);
+		const merged = yield* mergeWithProfile(own, scope, options.warned, plugins);
 		const hold = foreignHold ?? options.withheld ?? merged.profileHeld;
 		// In a repository's project config these keys are where they belong: they say something to that repository alone.
 		const misplaced = repository === undefined ? MISPLACED_KEYS.filter(([key]) => parsed[key] !== undefined) : [];
@@ -873,6 +903,12 @@ const readGoverning = (
 			// be able to silence the note that its code did not run, or that its profile did not load.
 			...profileIssues(options.issueConfig, file, merged.profileFindings),
 			...skippedIssues(options.issueConfig, file, merged.profile, hold),
+			...pluginIssues({
+				problems: merged.pluginProblems,
+				consumer: options.issueConfig,
+				own: merged.config,
+				fileOf: () => file,
+			}),
 		];
 		const standing = standingOf({
 			profile: merged.profile,
@@ -901,7 +937,8 @@ const severityIssue = (
 		| "profile-code-skipped"
 		| "markdown-rules-skipped"
 		| "markdown-rules-unloadable"
-		| ProfileRefusal["code"],
+		| ProfileRefusal["code"]
+		| ComposeProblem["code"],
 	file: string,
 	message: string,
 ): ReadonlyArray<Diagnostic> => {
@@ -916,10 +953,15 @@ const severityIssue = (
  */
 const unknownKeyIssues = (resolved: ResolvedProjectConfig): ReadonlyArray<Diagnostic> => {
 	const profile = lintProfileOf(resolved.profile);
-	const inFile = unknownConfigKeys(resolved.fileConfig, profile);
+	const plugins = knownPluginsOf(resolved.composition);
+	// A style is one of the layer's as much as the file's.
+	const { config: layer } = resolved.composition;
+	const unknownIn = (config: OkfitConfig) =>
+		unknownConfigKeys({ ...config, styles: { ...layer?.styles, ...config.styles } }, profile, plugins);
+	const inFile = unknownIn(resolved.fileConfig);
 	const inLocal = Option.match(resolved.localConfig, {
 		onNone: () => [],
-		onSome: (config) => unknownConfigKeys(config, profile).filter((message) => !inFile.includes(message)),
+		onSome: (config) => unknownIn(config).filter((message) => !inFile.includes(message)),
 	});
 	const localPath = resolved.sources.find((source) => source.tier === "local")?.path;
 	const on = (file: string | undefined, messages: ReadonlyArray<string>) =>
@@ -1082,6 +1124,38 @@ const ruleModuleIssues = (
 		return severityIssue(resolved.config, "markdown-rules-unloadable", file, `${refusal}; ${left}`);
 	});
 };
+
+/** The file of the project's own config that declares the plugin `name`: its local overlay when that has the table. */
+const pluginFileOf = (
+	resolved: Pick<ResolvedProjectConfig, "configPath" | "sources" | "localConfig">,
+	name: string,
+): string | undefined => {
+	const local = resolved.sources.find((source) => source.tier === "local");
+	return local !== undefined &&
+		Option.exists(resolved.localConfig, (config) => Object.hasOwn(config.plugins ?? {}, name))
+		? local.path
+		: resolved.configPath;
+};
+
+/**
+ * The findings about what a config says of its plugins, each on the file that says it. A plugin that did not load is told as
+ * loudly as `consumer`, the project's config, says, so that a mounted bundle cannot silence that code of its did not run;
+ * the rest as the bundle's `own` config says. `fileOf` is given the plugin, or nothing for `[bundle] profile`.
+ */
+const pluginIssues = (input: {
+	readonly problems: ReadonlyArray<ComposeProblem>;
+	readonly consumer: OkfitConfig;
+	readonly own: OkfitConfig;
+	readonly fileOf: (plugin: string | undefined) => string | undefined;
+}): ReadonlyArray<Diagnostic> =>
+	input.problems.flatMap(({ code, plugin, message }) =>
+		severityIssue(
+			code === "config-unknown-key" || code === "plugin-definition-clash" ? input.own : input.consumer,
+			code,
+			input.fileOf(plugin) ?? "",
+			message,
+		),
+	);
 
 /** The findings for a profile a config file names and that did not load, on that file, at the severity `config` gives each code. */
 const profileIssues = (
@@ -1551,7 +1625,7 @@ export const resolveBundleSet = (
 ): Effect.Effect<
 	BundleSet,
 	BundleSetConfigError | PlatformError.PlatformError,
-	FileSystem.FileSystem | Path.Path | Digest.Digest | ProfileResolver | Git
+	FileSystem.FileSystem | Path.Path | Digest.Digest | ProfileResolver | PluginResolver | Git
 > => resolveBundleSetWith(resolved, readConfigFile);
 
 /**
@@ -1566,7 +1640,7 @@ export const resolveBundleSetWith = (
 ): Effect.Effect<
 	BundleSet,
 	BundleSetConfigError | PlatformError.PlatformError,
-	FileSystem.FileSystem | Path.Path | Digest.Digest | ProfileResolver | Git
+	FileSystem.FileSystem | Path.Path | Digest.Digest | ProfileResolver | PluginResolver | Git
 > =>
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
@@ -1613,6 +1687,17 @@ export const resolveBundleSetWith = (
 					"config-misplaced-key",
 					file,
 					`"profiles" in ${file} is ignored; only allow_code = false is honoured from a user-level or system config (it holds profile code on this machine), and allow_code = true belongs in the project's config (okfit.toml or okfit.local.toml)`,
+				),
+			);
+		}
+		// A plugin acts on the project whose config declares it, and these configs belong to none.
+		for (const file of resolved.pluginsIgnoredIn) {
+			issues.push(
+				...severityIssue(
+					consumerConfig,
+					"config-misplaced-key",
+					file,
+					`"plugins" in ${file} is ignored; a plugin is declared in a project's config (okfit.toml or okfit.local.toml)`,
 				),
 			);
 		}
@@ -2127,11 +2212,17 @@ export const resolveBundleSetWith = (
 		// link leads out of is invalid whoever named it, and one inside a checkout takes that checkout's access, which an
 		// entry may narrow and never widen. A root no checkout contains stays the consumer's own, trusted.
 		const drafts: Array<Draft> = [];
+		const ownPluginIssues = pluginIssues({
+			problems: resolved.pluginProblems,
+			consumer: resolved.config,
+			own: resolved.config,
+			fileOf: (plugin) => (plugin === undefined ? profileFileOf(resolved) : pluginFileOf(resolved, plugin)),
+		});
 		const own: Draft | undefined = describesOwnBundle(resolved)
 			? yield* asCodeRepository(yield* place(ownDraft(resolved, path)))
 			: undefined;
 		if (own !== undefined) drafts.push(own);
-		else issues.push(...unknownKeyIssues(resolved));
+		else issues.push(...unknownKeyIssues(resolved), ...ownPluginIssues);
 		for (const [name, direct] of Object.entries(declared.bundles ?? {})) {
 			if (consumed.has(name)) continue;
 			drafts.push(
@@ -2290,6 +2381,19 @@ export const resolveBundleSetWith = (
 									`the bundle lies in a nested git repository (${untrustedLine(path.basename(nested))}) that is not the working repository, and no declared checkout with trusted = true holds it (declare the repository under [checkouts] and trust it to run its profile's code)`,
 								),
 							};
+			const { real } = draft;
+			const mayRun = Effect.gen(function* () {
+				const holding =
+					innermost === undefined && Option.isSome(real)
+						? yield* nestedRepositoryOf(real.value, resolved.workingRepository)
+						: undefined;
+				return pluginRun({
+					off: resolved.pluginsOff,
+					within: draft.within,
+					trusted: resolved.trustedCheckouts,
+					nested: holding === undefined ? undefined : path.basename(holding),
+				});
+			});
 			governings.set(
 				draft,
 				Option.isSome(draft.blocked) || Option.isNone(draft.real)
@@ -2317,6 +2421,8 @@ export const resolveBundleSetWith = (
 									grant: resolved.grant,
 								},
 								withheld: code.held,
+								pluginRun: mayRun,
+								gitRoot: resolved.workingRepository,
 								warned,
 							})
 						: // A read the checkout makes fail (an unreadable directory or config) cannot be judged: the bundle is
@@ -2334,6 +2440,8 @@ export const resolveBundleSetWith = (
 									grant: resolved.grant,
 								},
 								withheld: code.held,
+								pluginRun: mayRun,
+								gitRoot: known.find((c) => c.name === innermost)?.real,
 								warned,
 							}).pipe(
 								Effect.catch(() =>
@@ -2454,6 +2562,7 @@ export const resolveBundleSetWith = (
 					profileName: resolved.profileName,
 					profileProse: resolved.profileProse,
 					profileSources: resolved.profileSources,
+					composition: resolved.composition,
 					...standingOf({
 						profile: resolved.profile,
 						hold: resolved.codeHold === undefined ? undefined : heldOf(resolved.codeHold),
@@ -2474,6 +2583,7 @@ export const resolveBundleSetWith = (
 						...(Option.isSome(draft.blocked) ? draft.blocked.value.issues : []),
 						...profileIssues(resolved.config, profileFileOf(resolved), resolved.profileFindings),
 						...skippedIssues(resolved.config, profileFileOf(resolved), resolved.profile, resolved.codeHold),
+						...ownPluginIssues,
 					],
 				};
 				bundles.push(ownEntry);
@@ -2490,6 +2600,7 @@ export const resolveBundleSetWith = (
 				profileName: governing.profileName,
 				profileProse: governing.profileProse,
 				profileSources: governing.profileSources,
+				composition: governing.composition,
 				held: governing.held,
 				grant: governing.grant,
 				configPath: governing.configPath,

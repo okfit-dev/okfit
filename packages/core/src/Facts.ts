@@ -56,6 +56,8 @@ export type TypeRule = Pick<NonNullable<OkfitConfig["types"]>[string], (typeof T
 export interface TypeRules {
 	readonly types: Readonly<Record<string, TypeRule>> | undefined;
 	readonly concepts: OkfitConfig["concepts"];
+	/** `true` when a plugin the bundle declares did not load, so a type that is not here may be one of that plugin's. */
+	readonly incomplete?: true;
 }
 
 /**
@@ -67,6 +69,8 @@ export interface TypeRules {
 export interface TagRules {
 	readonly tags: OkfitConfig["tags"];
 	readonly required: ReadonlyArray<string> | undefined;
+	/** `true` when a plugin the bundle declares did not load, so a tag that is not here may be one of that plugin's. */
+	readonly incomplete?: true;
 }
 
 /**

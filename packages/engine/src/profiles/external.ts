@@ -174,8 +174,8 @@ export interface ProfileSources {
  */
 export interface ProfileSourceNote extends ProfileSources {
 	readonly refusal?: string | undefined;
-	/** What the files are: a module of the project's own markdown rules (`manifest` is then the module), else a profile. */
-	readonly role?: "markdown-rules" | undefined;
+	/** What the files are: a module of the project's own markdown rules or of a plugin (`manifest` is then the module), else a profile. */
+	readonly role?: "markdown-rules" | "plugin" | undefined;
 }
 
 /**

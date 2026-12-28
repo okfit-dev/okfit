@@ -29,12 +29,6 @@ export interface UncoveredCode {
  * The codes a fixture tree cannot raise deterministically. A code joins this list only when no fixture can raise it.
  */
 export const UNCOVERED_CODES: ReadonlyArray<UncoveredCode> = [
-	...(["plugin-unloadable", "plugin-contract-unsupported", "plugin-not-loaded"] as const).map((code) => ({
-		code,
-		test: "packages/engine/__test__/plugins/resolver.test.ts",
-		reason:
-			"no config loads a plugin yet, so no report can hold it; the test takes it from the resolver. It leaves this list when `[plugins]` is wired in",
-	})),
 	{
 		code: "walk-unreadable",
 		test: "packages/core/__test__/Bundle.test.ts",

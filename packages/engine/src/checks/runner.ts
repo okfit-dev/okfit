@@ -42,6 +42,7 @@ import type { BundleInputs } from "../engine/events.js";
 import { identical } from "../engine/same.js";
 import { fileOfKey, memberKey, rootOfKey } from "../facts/keys.js";
 import { scrubText, scrubbedFailureText } from "../failureText.js";
+import { NOTHING_COMPOSED, compositionOf, declaredCodesFor, isIncomplete, qualifiedCodes } from "../plugins/compose.js";
 import { missesRules, ruleChecksOf, rulesInForce, sameRules } from "../profiles/ruleModule.js";
 import { plainLine } from "../render/plainLine.js";
 import type { Secrets, SecretsStatus } from "../secrets/scanner.js";
@@ -54,7 +55,7 @@ import { makeFileFacts, readsKinds, severityAtFile } from "./fileFacts.js";
 import type { GitUsage, Outside } from "./outside.js";
 import { isWithoutGit, makeOutside } from "./outside.js";
 import { makeReferencedConcepts } from "./referencedConcepts.js";
-import { profileChecksOf, rankOf, withoutDisabled } from "./registry.js";
+import { rankOf, withoutDisabled } from "./registry.js";
 import type { CodeScope } from "./severity.js";
 import { configuredScope, isConfigurableCode, mountedSecretScope, offEverywhere, scopesOf } from "./severity.js";
 
@@ -578,7 +579,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 	};
 	validateRegistry(env.checks);
 
-	/** The checks a root runs: the built-in ones and its profile's, and of those the implemented ones. */
+	/** The checks a root runs: the built-in ones and its profile's and plugins', and of those the implemented ones. */
 	interface RootChecks {
 		readonly all: ReadonlyArray<AnyCheck>;
 		readonly active: ReadonlyArray<AnyCheck>;
@@ -591,9 +592,9 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		order: new Map(all.map((check, at) => [check.id, at] as const)),
 	});
 	const builtin = rootChecks(env.checks);
-	/** The checks the engine ships: any other check a root runs is its profile's. */
+	/** The checks the engine ships: any other check a root runs is its profile's or a plugin's. */
 	const builtinChecks: ReadonlySet<AnyCheck> = new Set(env.checks);
-	/** One registry per list of profile checks (a profile's list is a constant), validated when it is first seen. */
+	/** One registry per list of checks a profile and plugins add (a profile's own list is a constant), validated when it is first seen. */
 	const registries = new WeakMap<ReadonlyArray<AnyCheck>, RootChecks>();
 	/** The registry of each root whose project has markdown rules of its own, for the modules and the profile it was made from. */
 	const withRules = new Map<
@@ -605,15 +606,18 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			readonly made: RootChecks;
 		}
 	>();
+	const sameItems = (a: ReadonlyArray<AnyCheck>, b: ReadonlyArray<AnyCheck>): boolean =>
+		a.length === b.length && a.every((check, at) => check === b[at]);
 	const checksOf = (root: string): RootChecks => {
 		const inputs = facts.current(env.inputsOf(root));
-		const own = Option.isSome(inputs) ? profileChecksOf(inputs.value.profile) : [];
+		const own = Option.isSome(inputs) ? compositionOf(inputs.value).checks : [];
 		if (Option.isSome(inputs) && rulesInForce(inputs.value.ruleModules).length > 0) {
 			const { projectRoot, ruleModules: modules } = inputs.value;
 			const prefix = prefixOf(projectRoot, root);
 			const held = withRules.get(root);
 			// A check is what a stored result is kept under, so one whose rules are the same stays the same.
-			if (held?.own === own && held.prefix === prefix && sameRules(held.modules, modules)) return held.made;
+			if (held !== undefined && sameItems(held.own, own) && held.prefix === prefix && sameRules(held.modules, modules))
+				return held.made;
 			const all = [
 				...env.checks,
 				...withoutDisabled([...own, ...ruleChecksOf(modules, projectRoot, prefix)], env.disabledChecks),
@@ -685,11 +689,12 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		return (read) =>
 			Option.match(read(inputs), {
 				onNone: (): CodeScope => ({ severity: "off", overrides: [], prefix: "" }),
-				onSome: ({ config, profile, projectRoot, secretsPolicy }): CodeScope => {
+				onSome: (held): CodeScope => {
+					const { config, projectRoot, secretsPolicy } = held;
 					const { severity, overrides } = configuredScope(
 						config,
 						code,
-						Option.getOrUndefined(profile)?.manifest.codes,
+						declaredCodesFor(compositionOf(held), code),
 					) ?? { severity: "error", overrides: [] };
 					const own = { severity, overrides, prefix: overrides.length === 0 ? "" : prefixOf(projectRoot, root) };
 					return code !== "secret-detected" || secretsPolicy === undefined
@@ -1618,15 +1623,14 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		const table = tableOf(root);
 		const rc = checksOf(root);
 		const inputs = Option.getOrUndefined(facts.current(env.inputsOf(root)));
-		const manifest = Option.getOrUndefined(inputs?.profile ?? Option.none())?.manifest;
+		const composition = inputs === undefined ? NOTHING_COMPOSED : compositionOf(inputs);
+		const noProfile = inputs === undefined || Option.isNone(inputs.profile);
 		const named = inputs?.config.bundle?.profile;
 		const codes = new Set<string>([
 			...LintCode.literals,
 			...CoreChecks.markdown.codes,
 			...rulesInForce(inputs?.ruleModules).flatMap(({ rules }) => rules.map(({ code }) => code)),
-			...(manifest === undefined
-				? []
-				: Object.keys(manifest.codes ?? {}).map((local) => Profile.qualify(manifest.profile.name, local))),
+			...qualifiedCodes(composition),
 		]);
 		const registered = new Set(rc.all.flatMap((check) => check.codes));
 		// Asked of a check at most once, and only for a code some comment names in vain: it looks at every result of the check.
@@ -1645,7 +1649,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 				if (Profile.isProfileCode(code) && !registered.has(code)) return false;
 				return !moved(file, code) && rc.all.every((check) => !check.codes.includes(code) || isJudged(check));
 			},
-			profileMissing: manifest === undefined && named !== undefined && named !== "none",
+			profileMissing: (noProfile && named !== undefined && named !== "none") || isIncomplete(composition),
 			rulesMissing: missesRules(inputs?.ruleModules),
 		});
 	};

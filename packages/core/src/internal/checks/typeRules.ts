@@ -18,13 +18,14 @@ const present = (raw: Record<string, unknown>, key: string): boolean =>
 const typeSpec = (types: TypeRules["types"], type: string) =>
 	types !== undefined && Object.hasOwn(types, type) ? types[type] : undefined;
 
+/** Silent while the types are incomplete: a plugin that did not load may define the one no loaded source does. */
 export const unknownTypeFindings = (concept: LoadedConcept, rules: TypeRules): ReadonlyArray<Located> =>
-	Object.hasOwn(rules.types ?? {}, concept.frontmatter.type)
+	rules.incomplete === true || Object.hasOwn(rules.types ?? {}, concept.frontmatter.type)
 		? []
 		: [atPath(concept, `Type "${concept.frontmatter.type}" is not declared in [types]`, ["type"])];
 
 export const requiredKeyMissingFindings = (concept: LoadedConcept, rules: TypeRules): ReadonlyArray<Located> => {
-	const declared = rules.types?.[concept.frontmatter.type]?.required ?? [];
+	const declared = typeSpec(rules.types, concept.frontmatter.type)?.required ?? [];
 	const keys = [...new Set([...(rules.concepts?.required ?? []), ...declared])];
 	const raw = concept.frontmatter.raw;
 	// Empty and missing share one code (R16); only the wording differs, and the range sits on the key when it is written.

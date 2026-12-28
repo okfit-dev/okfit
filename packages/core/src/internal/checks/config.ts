@@ -1,5 +1,5 @@
 import { Option } from "effect";
-import type { LintProfile } from "../../FamilyConfig.js";
+import type { KnownPlugin, LintProfile } from "../../FamilyConfig.js";
 import { unknownFamilyKeys, unknownMarkdownRules } from "../../FamilyConfig.js";
 import type { OkfitConfig } from "../../OkfitConfig.js";
 import { OkfVersion } from "../../OkfVersion.js";
@@ -50,17 +50,23 @@ export const configUnknownKeyFindings = (
 /**
  * The message of every key of `config` that okfit ignores, as `config-unknown-key` words them: the unknown top-level
  * keys, the dotted paths ignored under a known table, then the lint keys that set nothing under `profile` (`undefined`
- * when none is loaded). It answers whatever level the config sets `config_unknown_key` to.
+ * when none is loaded) and `plugins`, every plugin the config declares. It answers whatever level the config sets `config_unknown_key` to.
  *
  * @public
  */
-export const unknownConfigKeys = (config: OkfitConfig, profile: LintProfile | undefined): ReadonlyArray<string> =>
+export const unknownConfigKeys = (
+	config: OkfitConfig,
+	profile: LintProfile | undefined,
+	plugins: ReadonlyArray<KnownPlugin> = [],
+): ReadonlyArray<string> =>
 	configUnknownKeyFindings(
 		Object.keys(config.extensions),
 		Object.keys(config.unknownPaths ?? {}).sort(),
-		[...unknownFamilyKeys(config, profile), ...unknownMarkdownRules(config), ...Style.unknown(config)].map(
-			({ message }) => message,
-		),
+		[
+			...unknownFamilyKeys(config, profile, plugins),
+			...unknownMarkdownRules(config),
+			...Style.unknown(config, plugins),
+		].map(({ message }) => message),
 	).map(({ message }) => message);
 
 /**

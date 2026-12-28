@@ -78,7 +78,7 @@ export type {
 	TypeRules,
 } from "./Facts.js";
 export { Facts, ProfileFacts, TYPE_RULE_KEYS } from "./Facts.js";
-export type { LintProfile, UnknownLintKey } from "./FamilyConfig.js";
+export type { KnownPlugin, LintProfile, UnknownLintKey } from "./FamilyConfig.js";
 export { unknownFamilyKeys, unknownLintKeys, unknownMarkdownRules } from "./FamilyConfig.js";
 export type {
 	FileSelector,

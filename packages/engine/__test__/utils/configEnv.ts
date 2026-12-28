@@ -7,6 +7,7 @@ import { AppDirs, Xdg, XdgPaths } from "@effected/xdg";
 import type { FileSystem, Path } from "effect";
 import { Layer } from "effect";
 import type { Digest } from "effect/crypto";
+import type { PluginResolver } from "../../src/plugins/resolver.js";
 import type { ProfileResolver } from "../../src/profiles/resolver.js";
 import { grantAll } from "./grants.js";
 import { testProcessOwner } from "./owner.js";
@@ -14,7 +15,8 @@ import { testProfiles } from "./profiles.js";
 
 const HOME = "/nonexistent/home";
 
-type ConfigEnv = AppDirsType | XdgType | FileSystem.FileSystem | Path.Path | Digest.Digest | ProfileResolver | Git;
+type ConfigEnv =
+	AppDirsType | XdgType | FileSystem.FileSystem | Path.Path | Digest.Digest | ProfileResolver | PluginResolver | Git;
 
 /**
  * The config-loading test environment over the user directories `paths`, with the profile resolver the front ends build (`testProfiles`): `Xdg.layerFrom` needs no filesystem and never reads `process.env`, and

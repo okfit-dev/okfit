@@ -37,6 +37,8 @@ export interface PluginScope {
 	readonly confineRoot: string;
 	/** Whether plugins may run. When false, nothing is read and nothing is imported. */
 	readonly run: boolean;
+	/** Why they may not, and what to do about it, as one clause of the finding. */
+	readonly because?: string;
 }
 
 /**
@@ -217,7 +219,10 @@ export class PluginResolver extends Context.Service<PluginResolver, PluginResolv
 						if (!scope.run) {
 							return {
 								_tag: "Refused",
-								refusal: refusal("plugin-not-loaded", "it was not loaded, because plugins may not run here"),
+								refusal: refusal(
+									"plugin-not-loaded",
+									`it was not loaded, because ${scope.because ?? "plugins may not run here"}`,
+								),
 							} as const;
 						}
 						const located = yield* Effect.result(

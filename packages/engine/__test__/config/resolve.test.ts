@@ -15,6 +15,7 @@ import type { Digest } from "effect/crypto";
 import { TestConsole } from "effect/testing";
 import { buildConfigLayer } from "../../src/config/layer.js";
 import { resolveProjectConfig } from "../../src/config/resolve.js";
+import type { PluginResolver } from "../../src/plugins/resolver.js";
 import type { ProfileResolver } from "../../src/profiles/resolver.js";
 import { testProfiles } from "../utils/profiles.js";
 
@@ -37,7 +38,7 @@ const testXdg = (): Layer.Layer<XdgType> =>
 	);
 
 const testEnv: Layer.Layer<
-	AppDirsType | XdgType | FileSystem.FileSystem | Path.Path | Digest.Digest | ProfileResolver | Git
+	AppDirsType | XdgType | FileSystem.FileSystem | Path.Path | Digest.Digest | ProfileResolver | PluginResolver | Git
 > = AppDirs.layer({
 	namespace: "okfit",
 }).pipe(

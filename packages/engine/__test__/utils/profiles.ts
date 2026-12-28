@@ -1,7 +1,7 @@
 import type { AnyCheck, OkfitConfig, ProfileApi, ProfileManifest, ProfileRegister } from "@okfit/core";
 import { BUILTIN_PROFILES } from "@okfit/profiles/builtin";
-import type { Layer } from "effect";
-import { Effect, Option } from "effect";
+import { Effect, Layer, Option } from "effect";
+import { PluginResolver } from "../../src/plugins/resolver.js";
 import type { LoadedProfile } from "../../src/profiles/load.js";
 import type { BuiltinProfile, ProfileResolverShape } from "../../src/profiles/resolver.js";
 import { ProfileResolver } from "../../src/profiles/resolver.js";
@@ -20,12 +20,15 @@ export const fixtureBuiltin = (name: string, overrides: Partial<ProfileManifest>
 	},
 });
 
-/** The resolver over exactly `builtins`. */
-export const resolverOver = (builtins: ReadonlyArray<BuiltinProfile>): Layer.Layer<ProfileResolver> =>
-	ProfileResolver.layer({ builtins });
+/** The resolver over exactly `builtins`, and the one of plugins. */
+export const resolverOver = (builtins: ReadonlyArray<BuiltinProfile>): Layer.Layer<ProfileResolver | PluginResolver> =>
+	Layer.merge(ProfileResolver.layer({ builtins }), PluginResolver.layer);
 
 /** The resolver the engine suites share: the front ends' list, `BUILTIN_PROFILES` of `@okfit/profiles/builtin`. */
-export const testProfiles: Layer.Layer<ProfileResolver> = ProfileResolver.layer({ builtins: BUILTIN_PROFILES });
+export const testProfiles: Layer.Layer<ProfileResolver | PluginResolver> = Layer.merge(
+	ProfileResolver.layer({ builtins: BUILTIN_PROFILES }),
+	PluginResolver.layer,
+);
 
 /**
  * `software-project` as the resolver loads it, for a test that gives a bundle a profile. Each run builds a resolver of

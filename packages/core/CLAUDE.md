@@ -52,7 +52,7 @@ src/
     OverrideSelectors (bundle scope: each override's `files` and `kinds`, and the prefix from the bundle root to the project root); MarkdownSettings (document scope: each markdown rule's settings at the file, overrides applied, no level).
     `ProfileFacts` is the frozen list of the fifteen keys a profile's `register(api)` gets as `api.Facts`, the profile contract's own: a new key of `Facts` stays out of it on purpose, and Outline, OutlineShape, Prose, Style, Markdown, MarkdownSettings, Shapes, UnknownLintKeys and OverrideSelectors are not in it)
   Prose.ts (Prose.of: a concept's paragraphs and named sentences over the kit's `MarkdownProse`, built when first looked at and once; the text it skips and how it splits are in its TSDoc; Prose.wordsIn)
-  Style.ts (`[styles.<name>]` and `[bundle] style`: the schema, and Style.resolve, levels, guidance, unknown and the two pure checkers. Core declares no style)
+  Style.ts (`[styles.<name>]` and `[bundle] style`, a style's name or `<plugin>/<style>`: the schema, and Style.resolve, levels, guidance, unknown and the two pure checkers. Core declares no style)
   OutsideFacts.ts (GitFacts, DiskFacts: the outside-state services a check declares with `requires: ["git" | "disk"]`; a memoized
     check whose `run` needs one without declaring it does not compile; EngineFactServices = Digest | Path | GitFacts | DiskFacts)
   CoreChecks.ts (@internal; the per-document checks, one memoized document-scope check per lint code (id = code), and the bundle-scope ones: CoreChecks.brokenLinks,
@@ -93,7 +93,7 @@ src/
   CustomMarkdownRules.ts -- `readCustomMarkdownRules` (the kit `LintRule`s a project's own module exports, or why the module is refused; a taken name refuses it whole) and `customMarkdownCheck` (the check that runs one module's rules, each alone, so one that throws is one finding). It loads no module: the engine does
   FileScope.ts      -- FileKind (`concept`, `index`, `log`, `bundle-file`, and `file` for a Markdown file outside every bundle), FileSelector and `selectsFile` (its globs compiled once per array), ScopedSeverity, `severityAt` (the last override that selects the file
                        wins), `severitiesOf` (every severity a code can take). Paths are relative to the project root of the config; the caller makes them so
-  FamilyConfig.ts   -- which lint keys set nothing: unknownLintKeys (one `[lint]`-shaped table) and unknownFamilyKeys (`[lint]`, then each override's `lint`); the caller passes the profile (LintProfile). A module of
+  FamilyConfig.ts   -- which lint keys set nothing: unknownLintKeys (one `[lint]`-shaped table) and unknownFamilyKeys (`[lint]`, then each override's `lint`); the caller passes the profile (LintProfile) and the declared plugins (KnownPlugin: one that did not load has no `codes`, and nothing under its name is called unknown). A module of
                        its own because CoreCode.ts reaches LintTable.ts through ProfileCode.ts, so LintTable.ts cannot ask which families core owns
   Scaffold.ts       -- Scaffold.of (declared scaffold over the derived one; a `Result`: the merged pieces are checked, so `options = { title }` with no `frontmatter` fails with `ScaffoldOptionUnknown`
                        naming `description` when the definition is built), Scaffold.render (pure: `{ file, text, pending }` or a typed ScaffoldError; time and actor are arguments; `pending` lists

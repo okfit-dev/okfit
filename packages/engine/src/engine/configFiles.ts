@@ -12,7 +12,7 @@ import { isNotFound, readConfigFile } from "../config/set.js";
  *
  * @public
  */
-export type ConfigRole = "project" | "local" | "bundle" | "profile" | "markdown-rules";
+export type ConfigRole = "project" | "local" | "bundle" | "profile" | "plugin" | "markdown-rules";
 
 /**
  * Why a config file's text was not accepted. An ordinary value, never an error.

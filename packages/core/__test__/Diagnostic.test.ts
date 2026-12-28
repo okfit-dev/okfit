@@ -164,6 +164,7 @@ describe("Diagnostic", () => {
 				"plugin-unloadable",
 				"plugin-contract-unsupported",
 				"plugin-not-loaded",
+				"plugin-definition-clash",
 				"shape-section-missing",
 				"shape-section-order",
 				"shape-section-content",

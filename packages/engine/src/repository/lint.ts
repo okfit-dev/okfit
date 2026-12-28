@@ -6,7 +6,6 @@ import {
 	Facts,
 	LintCode,
 	OkfitConfig,
-	Profile,
 	Suppressions,
 	markdownSettingsAt,
 	severityAt,
@@ -16,7 +15,8 @@ import { Cause, DateTime, Effect, Option, Result } from "effect";
 import { BUILTIN_CHECKS } from "../checks/registry.js";
 import { configuredScope, kindOf } from "../checks/severity.js";
 import type { BundleEntry, BundleSet } from "../config/set.js";
-import type { LoadedProfile } from "../profiles/load.js";
+import type { Composition } from "../plugins/compose.js";
+import { NOTHING_COMPOSED, compositionOf, declaredCodesFor, isIncomplete, qualifiedCodes } from "../plugins/compose.js";
 import { missesRules, ruleChecksOf } from "../profiles/ruleModule.js";
 import { insidePrefix } from "../targets/inside.js";
 
@@ -79,14 +79,16 @@ const repositoryRules = ({ config, own, ruleModules, projectRoot }: LinterSet): 
 	ruleModules,
 	projectRoot,
 	prefix: "",
-	profile: Option.flatMap(own, ({ profile }) => profile),
+	profileMissing: Option.isNone(Option.flatMap(own, ({ profile }) => profile)),
+	composition: Option.match(own, { onNone: () => NOTHING_COMPOSED, onSome: compositionOf }),
 	at: (file) => ({ path: file, kind: "file" }),
 });
 
 /** Which config judges a text, and what file of it the text is. */
 interface TextRules {
 	readonly config: OkfitConfig;
-	readonly profile: Option.Option<LoadedProfile>;
+	readonly profileMissing: boolean;
+	readonly composition: Composition;
 	readonly at: (file: string, text: string) => FileSubject;
 	readonly ruleModules: BundleSet["ruleModules"];
 	readonly projectRoot: string;
@@ -111,13 +113,14 @@ export interface TextLinter {
 export const textLinter = (
 	set: Pick<BundleSet, "config" | "own" | "ruleModules" | "projectRoot">,
 	path: Path.Path,
-	entry?: Pick<BundleEntry, "config" | "profile" | "projectRoot" | "root" | "ruleModules">,
+	entry?: Pick<BundleEntry, "config" | "profile" | "composition" | "projectRoot" | "root" | "ruleModules">,
 ): TextLinter => {
 	if (entry === undefined) return makeTextLinter(repositoryRules(set));
 	const prefix = insidePrefix(path, entry.projectRoot, entry.root) ?? "";
 	return makeTextLinter({
 		config: entry.config,
-		profile: entry.profile,
+		profileMissing: Option.isNone(entry.profile),
+		composition: compositionOf(entry),
 		ruleModules: entry.ruleModules,
 		projectRoot: entry.projectRoot,
 		prefix,
@@ -132,10 +135,9 @@ const makeTextLinter = (rules: TextRules): TextLinter => {
 	const { config } = rules;
 	const checks = [...CHECKS, ...ruleChecksOf(rules.ruleModules, rules.projectRoot, rules.prefix)];
 	const codes = new Set(checks.flatMap((check) => check.codes));
-	const manifest = Option.getOrUndefined(rules.profile)?.manifest;
 	const scopes = new Map<string, ScopedSeverity | undefined>();
 	const levelAt = (code: string, at: FileSubject) => {
-		if (!scopes.has(code)) scopes.set(code, configuredScope(config, code, manifest?.codes));
+		if (!scopes.has(code)) scopes.set(code, configuredScope(config, code, declaredCodesFor(rules.composition, code)));
 		const scoped = scopes.get(code);
 		return scoped === undefined ? undefined : severityAt(scoped, at);
 	};
@@ -144,7 +146,7 @@ const makeTextLinter = (rules: TextRules): TextLinter => {
 		...LintCode.literals,
 		...CoreChecks.markdown.codes,
 		...codes,
-		...Object.keys(manifest?.codes ?? {}).map((name) => Profile.qualify(manifest?.profile.name ?? "", name)),
+		...qualifiedCodes(rules.composition),
 	]);
 	const leveled = (found: ReadonlyArray<Diagnostic>, at: FileSubject): ReadonlyArray<Diagnostic> =>
 		found.flatMap((entry) => {
@@ -182,7 +184,7 @@ const makeTextLinter = (rules: TextRules): TextLinter => {
 				isOff: (code) => levelAt(code, at) === "off",
 				// A code of a check that never runs here is not one a comment was written for in vain.
 				isSettled: (code) => codes.has(code),
-				profileMissing: manifest === undefined && config.bundle?.profile !== "none",
+				profileMissing: (rules.profileMissing && config.bundle?.profile !== "none") || isIncomplete(rules.composition),
 				rulesMissing: missesRules(rules.ruleModules),
 			});
 			return placed([

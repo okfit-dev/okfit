@@ -95,12 +95,13 @@
 				"style": {
 					"type": "string",
 					"title": "Writing style",
-					"description": "The `[styles.<name>]` this bundle's concepts are written in, or \"none\". A selected style turns its rules on at the levels it gives them, above the profile's `[lint]` and below the project's. It is this bundle's alone: a bundle mounted from elsewhere follows its own config.",
+					"description": "The `[styles.<name>]` this bundle's concepts are written in, `<plugin>/<style>` for a style of a plugin in `[plugins]`, or \"none\". A selected style turns its rules on at the levels it gives them, above the profile's `[lint]` and below the project's. It is this bundle's alone: a bundle mounted from elsewhere follows its own config.",
 					"default": "none",
 					"examples": [
-						"plain"
+						"plain",
+						"house-rules/plain"
 					],
-					"pattern": "^[a-z][a-z0-9-]{0,63}$"
+					"pattern": "^(?:[a-z][a-z0-9-]{1,31}\\/)?[a-z][a-z0-9-]{0,63}$"
 				},
 				"non_concepts": {
 					"type": "array",
@@ -1829,6 +1830,28 @@
 					"title": "plugin-not-loaded",
 					"description": "A plugin declared in [plugins] was not loaded because plugins may not run here. The finding says why, and the checks that need the plugin do not run. Default \"info\".",
 					"default": "info",
+					"x-taplo": {
+						"docs": {
+							"enumValues": [
+								"Never reported.",
+								"Reported as information.",
+								"Reported as a warning.",
+								"Reported as an error."
+							]
+						}
+					}
+				},
+				"plugin_definition_clash": {
+					"type": "string",
+					"enum": [
+						"off",
+						"info",
+						"warn",
+						"error"
+					],
+					"title": "plugin-definition-clash",
+					"description": "Two sources define the same type or tag for the bundle: its profile and a plugin's `types` or `tags` list, or the lists of two plugins. The profile's definition is used, else that of the plugin whose name sorts first. Default \"warn\".",
+					"default": "warn",
 					"x-taplo": {
 						"docs": {
 							"enumValues": [
@@ -3755,6 +3778,28 @@
 								"title": "plugin-not-loaded",
 								"description": "A plugin declared in [plugins] was not loaded because plugins may not run here. The finding says why, and the checks that need the plugin do not run. Default \"info\".",
 								"default": "info",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"plugin_definition_clash": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "plugin-definition-clash",
+								"description": "Two sources define the same type or tag for the bundle: its profile and a plugin's `types` or `tags` list, or the lists of two plugins. The profile's definition is used, else that of the plugin whose name sorts first. Default \"warn\".",
+								"default": "warn",
 								"x-taplo": {
 									"docs": {
 										"enumValues": [

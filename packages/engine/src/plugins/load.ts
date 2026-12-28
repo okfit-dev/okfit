@@ -1,4 +1,4 @@
-import type { AnyCheck, PluginApi, PluginDefinition } from "@okfit/core";
+import type { AnyCheck, FactKey, PluginApi, PluginDefinition } from "@okfit/core";
 import {
 	Check,
 	Diagnostic,
@@ -141,9 +141,13 @@ export const snapshotChecks = (
 	return { checks };
 };
 
-const SCOPES: ReadonlyArray<string> = ["document", "bundle", "set"];
+/** The scopes the engine runs a check at. It refuses a whole registry over one of scope `set`, so a plugin may have none. */
+const SCOPES: ReadonlyArray<string> = ["document", "bundle"];
 const KINDS: ReadonlyArray<string> = ["memoized", "opaque"];
 const FACTS: ReadonlySet<unknown> = new Set(Object.values(ProfileFacts));
+/** What a check's `refresh` reads, when it has any: a module wrote it, so nothing about its form is known. */
+const refreshReads = (refresh: unknown): Readonly<Record<string, unknown>> =>
+	isRecord(refresh) && isRecord(refresh.reads) ? refresh.reads : {};
 /** The outside state a plugin's check may require: `secrets` is for okfit's own. */
 const STATES: ReadonlyArray<unknown> = ["git", "disk"];
 
@@ -170,13 +174,21 @@ const checkProblems = (check: AnyCheck, plugin: string, codes: ReadonlySet<strin
 	if (check.source !== "profile") {
 		problems.push(`${named} has source "${check.source}" but a plugin's check is "profile"`);
 	}
-	if (!SCOPES.includes(check.scope)) problems.push(`${named} has scope "${check.scope}", which is none`);
+	if (!SCOPES.includes(check.scope))
+		problems.push(`${named} has scope "${check.scope}", which is not "document" or "bundle"`);
 	if (!KINDS.includes(check.kind)) problems.push(`${named} has kind "${check.kind}", which is none`);
 	if (typeof run !== "function") problems.push(`${named} has no function \`run\``);
 	if (!isRecord(reads)) problems.push(`${named} has no \`reads\``);
 	else {
 		for (const [name, fact] of Object.entries(reads)) {
 			if (!FACTS.has(fact)) problems.push(`${named} reads "${name}", which is no fact a plugin may read`);
+		}
+	}
+	for (const [name, fact] of Object.entries(refreshReads(check.refresh))) {
+		if (!FACTS.has(fact)) {
+			problems.push(`${named} reads "${name}" in its refresh policy, which is no fact a plugin may read`);
+		} else if (check.scope !== "document" && (fact as FactKey<unknown>).scope === "document") {
+			problems.push(`${named} reads "${name}" in its refresh policy, a fact of one document, but runs over a bundle`);
 		}
 	}
 	for (const state of check.requires ?? []) {

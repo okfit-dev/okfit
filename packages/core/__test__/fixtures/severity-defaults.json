@@ -58,6 +58,7 @@
  "plugin-unloadable": "error",
  "plugin-contract-unsupported": "error",
  "plugin-not-loaded": "info",
+ "plugin-definition-clash": "warning",
  "shape-section-missing": "warning",
  "shape-section-order": "info",
  "shape-section-content": "warning",

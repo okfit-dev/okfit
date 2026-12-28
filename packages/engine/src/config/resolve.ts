@@ -18,10 +18,17 @@ import {
 } from "../grants/held.js";
 import type { GrantLookup } from "../grants/reference.js";
 import { grantsNothing } from "../grants/reference.js";
+import type { ComposeProblem, Composition } from "../plugins/compose.js";
+import { compose, pluginNotesOf, qualifiedProfile } from "../plugins/compose.js";
+import type { PluginRun } from "../plugins/gate.js";
+import { pluginRun, refusingKey } from "../plugins/gate.js";
+import type { PluginOutcome, PluginScope } from "../plugins/resolver.js";
+import { PluginResolver } from "../plugins/resolver.js";
 import type { ExternalOutcome, ProfileRefusal, ProfileScope, ProfileSourceNote } from "../profiles/external.js";
 import type { LoadedProfile } from "../profiles/load.js";
 import { ProfileResolver } from "../profiles/resolver.js";
 import { untrustedLine } from "../render/plainLine.js";
+import { withinRoot } from "../validate/repository.js";
 import type { DiscoveredConfig } from "./anchor.js";
 import { resolveBundleRoot, resolveProjectRoot } from "./anchor.js";
 import { diskIdentity } from "./identity.js";
@@ -78,8 +85,16 @@ export interface ResolvedProjectConfig {
 	readonly profileProse: ProfileProse;
 	/** Why a profile the config names by `path` or `package` did not load: at most one; the bundle then validates against the defaults. */
 	readonly profileFindings: ReadonlyArray<ProfileRefusal>;
-	/** The files the profile was read from (none for a built-in or one that was refused before its files were read): what a front end watches. */
+	/** The files the profile was read from (none for a built-in or one that was refused before its files were read) and the module of each plugin: what a front end watches. */
 	readonly profileSources: ReadonlyArray<ProfileSourceNote>;
+	/** What the profile and the declared plugins give together, with every declared plugin and what became of it. */
+	readonly composition: Composition;
+	/** What is wrong with what the config says of its plugins, one that did not load included. @internal */
+	readonly pluginProblems: ReadonlyArray<ComposeProblem>;
+	/** Why no plugin runs for this project, whichever config declares it ({@link PluginGate.off}); `undefined` when they may. */
+	readonly pluginsOff: string | undefined;
+	/** The user-level and system configs, the one that governs included, with a `[plugins]` table: it loads nothing there. */
+	readonly pluginsIgnoredIn: ReadonlyArray<string>;
 	readonly discovered: Option.Option<DiscoveredConfig>;
 	/**
 	 * `discovered`'s path, or `undefined` when no config file was found; what `RunOptions.configPath`
@@ -179,7 +194,8 @@ export interface ResolveProjectConfigInput {
  * `DEFAULTS < the file's profile < the severity layers < the file` (`mergeConfig`): resolves the profile the file names through the {@link ProfileResolver} (`bundle.profile`, else the
  * default; `"none"` skips it), warns about an unknown name and continues with defaults (K-4), and merges. The one
  * step `resolveProjectConfig` and a mounted bundle's governing config share. `warned` is the unknown names the resolution
- * has warned about: one in it is not told again, and one told now is added.
+ * has warned about: one in it is not told again, and one told now is added. `plugins` is where the plugins `file` declares
+ * are resolved from and whether they may run; without it none is. A name of the form `<plugin>/<profile>` is one of theirs.
  *
  * @internal
  */
@@ -187,6 +203,7 @@ export const mergeWithProfile = (
 	file: OkfitConfig,
 	scope?: ProfileScope | typeof NOT_A_PROJECT_CONFIG,
 	warned: Set<string> = new Set(),
+	plugins?: PluginScope,
 ): Effect.Effect<
 	{
 		readonly config: OkfitConfig;
@@ -202,9 +219,11 @@ export const mergeWithProfile = (
 		readonly profileHeld: ProfileHeld | undefined;
 		/** Whether the profile's digest is the one the grant recorded; `undefined` when none was compared. */
 		readonly profileDigestMatches: boolean | null | undefined;
+		readonly composition: Composition;
+		readonly pluginProblems: ReadonlyArray<ComposeProblem>;
 	},
 	never,
-	ProfileResolver | FileSystem.FileSystem | Path.Path | Digest.Digest
+	ProfileResolver | PluginResolver | FileSystem.FileSystem | Path.Path | Digest.Digest
 > =>
 	Effect.gen(function* () {
 		const resolver = yield* ProfileResolver;
@@ -217,8 +236,9 @@ export const mergeWithProfile = (
 		let profileDigestMatches: boolean | null | undefined;
 		if (typeof requested === "string") {
 			profileName = requested;
-			profile = requested === "none" ? Option.none() : yield* resolver.resolve(requested);
-			if (requested !== "none" && Option.isNone(profile) && !warned.has(requested)) {
+			const qualified = qualifiedProfile(requested) !== undefined;
+			profile = requested === "none" || qualified ? Option.none() : yield* resolver.resolve(requested);
+			if (requested !== "none" && !qualified && Option.isNone(profile) && !warned.has(requested)) {
 				warned.add(requested);
 				yield* Console.error(
 					`warning: unknown profile "${UntrustedText.verbatim(requested)}"; continuing with defaults`,
@@ -240,20 +260,58 @@ export const mergeWithProfile = (
 				profileDigestMatches = outcome.digestMatches;
 			}
 		}
-		const profileProse = Option.match(profile, {
-			onNone: () => NO_PROFILE_PROSE,
-			onSome: (p) => profileProseOf(p.config, file),
-		});
-		return {
-			config: yield* mergeResolvedConfig(Option.getOrUndefined(profile)?.config, file),
+		const declared = plugins === undefined ? {} : (file.plugins ?? {});
+		const composed = compose({
+			requested: typeof requested === "string" ? requested : undefined,
 			profile,
+			declared,
+			outcomes: yield* pluginOutcomes(declared, plugins),
+		});
+		const { composition } = composed;
+		const { config: layer } = composition;
+		return {
+			config: yield* mergeResolvedConfig(layer, file),
+			profile: composed.profile,
 			profileName,
-			profileProse,
+			// Another author's text all of it, a plugin's as much as a profile's.
+			profileProse: layer === undefined ? NO_PROFILE_PROSE : profileProseOf(layer, file),
 			profileFindings,
-			profileSources,
+			profileSources: [...profileSources, ...pluginNotesOf(composition)],
 			profileHeld,
 			profileDigestMatches,
+			composition,
+			pluginProblems: composed.problems,
 		};
+	});
+
+/** What the resolver answers for each declared plugin. The resolver is asked for only when there is one. */
+const pluginOutcomes = (declared: NonNullable<OkfitConfig["plugins"]>, scope: PluginScope | undefined) =>
+	Effect.gen(function* () {
+		const outcomes = new Map<string, PluginOutcome>();
+		if (scope === undefined) return outcomes;
+		for (const [name, declaration] of Object.entries(declared)) {
+			const resolver = yield* PluginResolver;
+			outcomes.set(name, yield* resolver.resolve(name, declaration, scope));
+		}
+		return outcomes;
+	});
+
+/**
+ * Where the plugins of the config at `root` are resolved from, and what they may not leave: the repository that holds it, or
+ * the directory itself when none does. Both are real paths, as the boundary checks compare them.
+ *
+ * @internal
+ */
+export const pluginScopeAt = (
+	root: string,
+	repository: string | undefined,
+	run: PluginRun,
+): Effect.Effect<PluginScope, never, FileSystem.FileSystem | Path.Path> =>
+	Effect.gen(function* () {
+		const path = yield* Path.Path;
+		const projectRoot = yield* (yield* FileSystem.FileSystem).realPath(root).pipe(Effect.orElseSucceed(() => root));
+		const inside = repository !== undefined && withinRoot(repository, projectRoot, path);
+		return { projectRoot, confineRoot: inside ? repository : projectRoot, ...run };
 	});
 
 /**
@@ -332,6 +390,10 @@ export interface ProjectConfigFile {
 	 * own config, whose `true` then takes effect) never.
 	 */
 	readonly allowCodeIgnoredIn?: ReadonlyArray<string>;
+	/** The tier of the user-level or system config below the winner that sets `load_plugins = false`, which holds everywhere. */
+	readonly pluginsRefusedBy?: ConfigSourceInfo["tier"];
+	/** The user-level and system configs below the winner with a `[plugins]` table, which loads nothing from there: their paths. */
+	readonly pluginsIgnoredIn?: ReadonlyArray<string>;
 }
 
 /** The machine's own tiers, built once: what {@link readProjectConfigFile} asks when `--config` leaves them out of its own chain. */
@@ -393,6 +455,11 @@ export const readProjectConfigFile = (
 			source.path,
 			machine.filter((other) => other.value.profiles?.allow_code === true).map((other) => other.path),
 		);
+		const noPlugins = machine.find((other) => other.value.load_plugins === false);
+		const declaring = yield* otherFiles(
+			source.path,
+			machine.filter((other) => other.value.plugins !== undefined).map((other) => other.path),
+		);
 		return Option.some({
 			path: source.path,
 			resolver: source.resolver,
@@ -400,6 +467,8 @@ export const readProjectConfigFile = (
 			value: source.value,
 			...(refusing === undefined ? {} : { refusedBy: refusing.path }),
 			...(ignored.length === 0 ? {} : { allowCodeIgnoredIn: ignored }),
+			...(noPlugins === undefined ? {} : { pluginsRefusedBy: tierOfResolver(noPlugins.resolver) }),
+			...(declaring.length === 0 ? {} : { pluginsIgnoredIn: declaring }),
 		});
 	});
 
@@ -479,7 +548,7 @@ export const resolveProjectConfigFrom = (
 ): Effect.Effect<
 	ResolvedProjectConfig,
 	never,
-	Path.Path | FileSystem.FileSystem | Digest.Digest | ProfileResolver | Git
+	Path.Path | FileSystem.FileSystem | Digest.Digest | ProfileResolver | PluginResolver | Git
 > =>
 	Effect.gen(function* () {
 		const path = yield* Path.Path;
@@ -538,7 +607,7 @@ export const resolveProjectConfigFrom = (
 				Option.exists(found, (file) => file.unreadable === true || file.value.profiles?.allow_code === false));
 		const codeSwitchedOff = ownsProject && (refused || overlaid.profiles?.allow_code !== true);
 		const effectiveFile: OkfitConfig = !ownsProject
-			? Struct.omit(overlaid, ["profiles"])
+			? Struct.omit(overlaid, ["profiles", "plugins"])
 			: refused
 				? { ...overlaid, profiles: { ...overlaid.profiles, allow_code: false } }
 				: overlaid;
@@ -643,6 +712,24 @@ export const resolveProjectConfigFrom = (
 			: codeOffWhy !== undefined
 				? heldFor(codeOffWhy.reason, codeOffWhy.because)
 				: (placed ?? grantHoldOf(grant));
+		const inFiles = refusingKey(fileConfig);
+		const inWithheld = Option.match(withheld, { onNone: () => undefined, onSome: refusingKey });
+		const pluginsOff: string | undefined =
+			hostHeld !== undefined
+				? `${untrustedLine(hostHeld)}, which holds all plugins (trust the workspace to run them)`
+				: inFiles !== undefined
+					? `${inFiles} is false in ${shown(discoveredPath ?? "")}`
+					: Option.exists(found, (file) => file.unreadable === true)
+						? "the local config file could not be read, so it is not known whether it forbids plugins"
+						: inWithheld !== undefined
+							? `${inWithheld} is false in the local config file`
+							: discoveredSource?.pluginsRefusedBy !== undefined
+								? `load_plugins is false in the ${discoveredSource.pluginsRefusedBy} config, which holds on this whole machine`
+								: refusedBy !== undefined
+									? "[profiles] allow_code is false in a user-level or system config, which holds on this whole machine"
+									: ownsProject
+										? undefined
+										: "the config that governs this run is not a project's config";
 		const {
 			config: merged,
 			profile,
@@ -652,6 +739,8 @@ export const resolveProjectConfigFrom = (
 			profileSources,
 			profileHeld,
 			profileDigestMatches,
+			composition,
+			pluginProblems,
 		} = yield* mergeWithProfile(
 			effectiveFile,
 			ownsProject
@@ -663,6 +752,14 @@ export const resolveProjectConfigFrom = (
 						grant,
 					}
 				: NOT_A_PROJECT_CONFIG,
+			new Set(),
+			effectiveFile.plugins === undefined
+				? undefined
+				: yield* pluginScopeAt(
+						configRoot,
+						judgement.gitRoot,
+						pluginRun({ off: pluginsOff, within: [], trusted: [], nested: undefined }),
+					),
 		);
 		// When the working directory's owner stood in for the user, a hold for ownership says so.
 		const codeHold: CodeHold | undefined =
@@ -688,6 +785,15 @@ export const resolveProjectConfigFrom = (
 			profileProse,
 			profileFindings,
 			profileSources,
+			composition,
+			pluginProblems,
+			pluginsOff,
+			pluginsIgnoredIn: [
+				...(!ownsProject && fileConfig.plugins !== undefined && discoveredSource !== undefined
+					? [discoveredSource.path]
+					: []),
+				...(discoveredSource?.pluginsIgnoredIn ?? []),
+			],
 			discovered,
 			configPath: discoveredSource?.path,
 			sources: loaded,

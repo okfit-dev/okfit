@@ -2,7 +2,7 @@ import type { Git } from "@effected/git";
 import { UntrustedText } from "@effected/kit";
 import { ToolFailure, ToolRefusal } from "@effected/mcp-kit";
 import type { AppDirs, Xdg } from "@effected/xdg";
-import type { BundleEntry, BundleSet, Engine, ProfileResolver } from "@okfit/engine";
+import type { BundleEntry, BundleSet, Engine, PluginResolver, ProfileResolver } from "@okfit/engine";
 import {
 	Targets,
 	applyFixes,
@@ -170,7 +170,15 @@ export const handleApplyLintFixes = (
 ): Effect.Effect<
 	Success,
 	ToolRefusal,
-	FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git | GitHistory | ProfileResolver | Digest.Digest
+	| FileSystem.FileSystem
+	| Path.Path
+	| AppDirs
+	| Xdg
+	| Git
+	| GitHistory
+	| ProfileResolver
+	| PluginResolver
+	| Digest.Digest
 > =>
 	lock.withPermit(
 		Effect.gen(function* () {
