@@ -30,7 +30,8 @@
 		"@okfit/lsp": "workspace:*",
 		"@okfit/mcp": "workspace:*",
 		"@okfit/plugin": "workspace:*",
-		"@okfit/profiles": "workspace:*"
+		"@okfit/profiles": "workspace:*",
+		"@okfit/sdk": "workspace:*"
 	},
 	"devDependencies": {
 		"@effect/platform-node": "catalog:effected",

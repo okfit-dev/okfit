@@ -10,6 +10,7 @@ OKF is a directory of markdown files with YAML frontmatter that captures what a 
 | --- | --- |
 | `@okfit/core` | Spec-level schemas, bundle loading, link graph, validation |
 | `@okfit/profiles` | Named configuration profiles, starting with `software-project` |
+| `@okfit/sdk` | What a plugin is written with: `definePlugin` and its types |
 | `@okfit/cli` | The `okfit` command line |
 | `@okfit/mcp` | The `okfit-mcp` Model Context Protocol server |
 | `@okfit/lsp` | The okfit-lsp language server |
