@@ -76,6 +76,8 @@ const VALUES = [
 	"Derive",
 	"DerivedStatus",
 	"OkfVersion",
+	"Plugin",
+	"PluginDeclaration",
 	"Profile",
 	"ProfileCode",
 	"ProfileFacts",

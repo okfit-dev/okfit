@@ -174,6 +174,18 @@ export type {
 } from "./OutsideFacts.js";
 export { DiskFacts, GitFacts, SecretFacts } from "./OutsideFacts.js";
 export type {
+	PluginApi,
+	PluginCode,
+	PluginContract,
+	PluginDefinition,
+	PluginProblem,
+	ProfileDefinition,
+	ProfileDocsPreset,
+	ProfileLayout,
+} from "./Plugin.js";
+export { Plugin } from "./Plugin.js";
+export { PluginDeclaration } from "./PluginTable.js";
+export type {
 	ManifestProblem,
 	ProfileApi,
 	ProfileContract,

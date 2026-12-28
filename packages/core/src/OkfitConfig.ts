@@ -43,6 +43,7 @@ import {
 	lintNamespaceTable,
 } from "./LintTable.js";
 import type { MarkdownSettings, ScopedMarkdownSettings } from "./MarkdownSettings.js";
+import { PluginTables } from "./PluginTable.js";
 import type { ProfileCode } from "./ProfileCode.js";
 import { LOCAL_NAME_PATTERN } from "./ProfileCode.js";
 import { Reference } from "./Reference.js";
@@ -1135,6 +1136,15 @@ export const okfitConfigFields = Schema.Struct({
 				"How okfit treats the code of profiles that are not built in. The project's config and its local overlay can switch it on or off; a user-level or system config can only switch it off.",
 		}),
 	),
+	plugins: Schema.optionalKey(PluginTables),
+	load_plugins: Schema.optionalKey(
+		Schema.Boolean.annotate({
+			title: "Load plugins",
+			description:
+				"Whether okfit loads the plugins `[plugins]` declares. Absent means true. false in any config, a user-level one included, keeps every plugin that is not built in off; true never undoes a false.",
+			examples: [false],
+		}),
+	),
 	extensions: Schema.Record(Schema.String, Schema.Unknown),
 	// Wire bookkeeping, not a key a human writes: set by a decode (`unknownPathsOf` over the raw document) when a known table
 	// held a key okfit ignored, stripped by the encode, and absent from the published document (`okfitConfigDocumentFields`
@@ -1213,6 +1223,8 @@ export const okfitConfigDocumentFields = Schema.StructWithRest(
 		submit: okfitConfigFields.fields.submit,
 		settle: okfitConfigFields.fields.settle,
 		profiles: okfitConfigFields.fields.profiles,
+		plugins: okfitConfigFields.fields.plugins,
+		load_plugins: okfitConfigFields.fields.load_plugins,
 		concepts: okfitConfigFields.fields.concepts,
 		lifecycle: okfitConfigFields.fields.lifecycle,
 		actors: okfitConfigFields.fields.actors,
@@ -1323,15 +1335,29 @@ const OkfitConfigWire = RawTable.pipe(
 	),
 ) as unknown as Schema.Codec<OkfitConfig, Record<string, unknown>>;
 
+/**
+ * `merged` with each plugin's declaration taken whole from the later layer that has one. Merged key by key, a `path` in the
+ * local file would join the `package` of the project's file, and a declaration has one of the two.
+ */
+const withWholePlugins = (base: OkfitConfig, override: OkfitConfig, merged: OkfitConfig): OkfitConfig =>
+	base.plugins === undefined || override.plugins === undefined
+		? merged
+		: { ...merged, plugins: { ...base.plugins, ...override.plugins } };
+
 // `ConfigMerge.deep`: plain objects merge key-wise (null-prototype or not), arrays and everything
 // else are atomic, an own key on `override` wins even as `undefined`. It keeps own `__proto__`, `constructor` and
 // `prototype` keys as own data properties, so an unknown top-level table so named still reaches `extensions`.
 // A type's `shape` is merged by `withMergedShapes`: `false` then a table starts from nothing under any grouping of layers.
+// A plugin's declaration is merged whole, by `withWholePlugins`.
 const merge = (base: OkfitConfig, override: OkfitConfig): OkfitConfig =>
-	withMergedShapes(
+	withWholePlugins(
 		base,
 		override,
-		ConfigMerge.deep(base as Record<string, unknown>, override as Record<string, unknown>) as unknown as OkfitConfig,
+		withMergedShapes(
+			base,
+			override,
+			ConfigMerge.deep(base as Record<string, unknown>, override as Record<string, unknown>) as unknown as OkfitConfig,
+		),
 	);
 
 const LINT_KEY: Record<LintCode, LintTableKey> = {

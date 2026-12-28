@@ -484,6 +484,97 @@
 			"title": "Profiles",
 			"description": "How okfit treats the code of profiles that are not built in. The project's config and its local overlay can switch it on or off; a user-level or system config can only switch it off."
 		},
+		"plugins": {
+			"type": "object",
+			"additionalProperties": {
+				"type": "object",
+				"properties": {
+					"package": {
+						"type": "string",
+						"title": "Plugin package",
+						"description": "The npm package that holds the plugin. Set this or `path`.",
+						"examples": [
+							"@okfit/recipes"
+						],
+						"pattern": "^(?:@[a-z0-9~-][a-z0-9._~-]*\\/)?[a-z0-9~-][a-z0-9._~-]*$"
+					},
+					"version": {
+						"type": "string",
+						"title": "Plugin version",
+						"description": "The exact version of the package, such as 1.2.0. Version ranges are not supported yet. It may be left out when the package is in node_modules, where the project's own lockfile fixes it.",
+						"examples": [
+							"1.2.0"
+						]
+					},
+					"registry": {
+						"type": "string",
+						"title": "Plugin registry",
+						"description": "The registry to download the package from, when it is not the one npm's own settings give. It holds no credentials: they come from the user's own npm settings.",
+						"examples": [
+							"https://npm.example.com/"
+						]
+					},
+					"path": {
+						"type": "string",
+						"title": "Plugin path",
+						"description": "The plugin's module, a .ts, .mts, .js or .mjs file, relative to the project root and inside the repository. Set this or `package`.",
+						"examples": [
+							"tools/house-rules.ts"
+						],
+						"pattern": "\\.(?:ts|mts|js|mjs)$"
+					},
+					"types": {
+						"type": "array",
+						"title": "The plugin's types",
+						"description": "The types to take from this plugin beside the ones the bundle's profile brings. Absent: none of them, unless the profile is this plugin's.",
+						"examples": [
+							[
+								"Recipe"
+							]
+						],
+						"items": {
+							"type": "string"
+						}
+					},
+					"tags": {
+						"type": "array",
+						"title": "The plugin's tags",
+						"description": "The tags to take from this plugin beside the ones the bundle's profile brings. Absent: none of them, unless the profile is this plugin's.",
+						"examples": [
+							[
+								"vegan"
+							]
+						],
+						"items": {
+							"type": "string"
+						}
+					}
+				},
+				"additionalProperties": false,
+				"title": "Plugin",
+				"description": "One `[plugins.<name>]` table: set exactly one of `package` and `path`."
+			},
+			"propertyNames": {
+				"type": "string",
+				"title": "Plugin name",
+				"description": "The plugin's own name, which is also the namespace of its codes, checks, styles and profiles: a lower-case letter, then lower-case letters, digits or hyphens, two to 32 characters in all.",
+				"examples": [
+					"recipes",
+					"house-rules"
+				],
+				"pattern": "^[a-z][a-z0-9-]{1,31}$"
+			},
+			"title": "Plugins",
+			"description": "The plugins this bundle loads, keyed by each plugin's own name. A plugin is a module: declaring one says that you trust it, and okfit then runs its code with your permissions. A later config layer that declares a plugin replaces the whole table of an earlier one."
+		},
+		"load_plugins": {
+			"type": "boolean",
+			"title": "Load plugins",
+			"description": "Whether okfit loads the plugins `[plugins]` declares. Absent means true. false in any config, a user-level one included, keeps every plugin that is not built in off; true never undoes a false.",
+			"examples": [
+				false
+			]
+		},
 		"concepts": {
 			"type": "object",
 			"properties": {

@@ -1,4 +1,5 @@
 import { LintTable, isTable } from "../LintTable.js";
+import { PluginDeclaration } from "../PluginTable.js";
 import { ShapeSection, ShapeTable } from "../Shape.js";
 import { StyleDeclaration, StyleRules } from "../Style.js";
 
@@ -220,6 +221,14 @@ const styleStrays: Walker = (raw) =>
 			})
 		: [];
 
+/** The keys of each `[plugins.<name>]` table that the schema does not declare. */
+const pluginStrays: Walker = (raw) =>
+	isTable(raw.plugins)
+		? Object.entries(raw.plugins as RawTable).flatMap(([name, plugin]) =>
+				strayKeys(plugin, PluginDeclaration.fields, `plugins.${pathKey(name)}`),
+			)
+		: [];
+
 /**
  * The walkers, one per known table that ignores a key it does not know. A table that gains one adds it here: the wire,
  * the local overlay and every other reader of a raw document then agree on what was ignored.
@@ -230,6 +239,7 @@ const WALKERS: ReadonlyArray<Walker> = [
 	overrideStrays,
 	profileStrays,
 	profilesStrays,
+	pluginStrays,
 	checkoutStrays,
 	shapeStrays,
 	styleStrays,
