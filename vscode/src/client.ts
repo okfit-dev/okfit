@@ -78,7 +78,7 @@ const clientOptions = (
 	documentSelector: [...DOCUMENT_SELECTOR],
 	synchronize: { fileEvents: [...fileEvents] },
 	outputChannelName: "okfit language server",
-	// A workspace in restricted mode is told to the server, which then runs no profile code (workspace-trust.ts).
+	// A workspace in restricted mode is told to the server, which then loads no plugin (workspace-trust.ts).
 	initializationOptions: initializationOptionsOf(trusted),
 	middleware: {
 		// A server command run by a quick fix. The library's own path (`next`) shows a refusal with the server's message as it

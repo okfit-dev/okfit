@@ -27,8 +27,7 @@ export const SECRETS_CONFIG_GLOB = "**/{betterleaks.toml,.config/betterleaks.tom
 export const MARKDOWN_GLOB = "**/*.{md,markdown,mdx}";
 
 /**
- * The documents the language client serves and the profile-code grant action is offered on: markdown files and the okfit
- * config files, on disk. Shared so the two cannot disagree about where a diagnostic can appear.
+ * The documents the language client serves: markdown files and the okfit config files, on disk.
  */
 export const DOCUMENT_SELECTOR = [
 	{ scheme: "file", language: "markdown" },
