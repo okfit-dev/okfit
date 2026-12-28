@@ -28,7 +28,6 @@ export const FILE_SECONDS: Readonly<Record<string, number>> = {
 	"packages/engine/__test__/settle/runAdopt.int.test.ts": 168,
 	"packages/cli/__test__/e2e/checkout-escape.e2e.test.ts": 167,
 	"packages/cli/__test__/e2e/new.e2e.test.ts": 154,
-	"packages/cli/__test__/e2e/trust.e2e.test.ts": 143,
 	"packages/cli/__test__/e2e/init.e2e.test.ts": 127,
 	"packages/engine/__test__/submit/resolveUpdate.int.test.ts": 126,
 	"packages/engine/__test__/submit/resolveOlderCommit.int.test.ts": 124,
@@ -76,11 +75,10 @@ export const FILE_SECONDS: Readonly<Record<string, number>> = {
 	"packages/engine/__test__/mounts/plumbingLeftover.int.test.ts": 25,
 	"packages/engine/__test__/settle/rebuildUntrusted.int.test.ts": 25,
 	"packages/engine/__test__/submit/reuse.int.test.ts": 22,
-	"packages/cli/__test__/e2e/profile-path.e2e.test.ts": 21,
+	"packages/cli/__test__/e2e/plugins.e2e.test.ts": 21,
 	"packages/cli/__test__/e2e/stale.e2e.test.ts": 21,
 	"packages/engine/__test__/settle/rebuild.int.test.ts": 21,
 	"packages/cli/__test__/e2e/lint.e2e.test.ts": 20,
-	"plugin/__test__/guard/trust-hostile.test.ts": 20,
 };
 
 /** The seconds a file that is not in {@link FILE_SECONDS} counts for: about the mean of the rest. */

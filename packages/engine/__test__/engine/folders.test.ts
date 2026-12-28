@@ -51,7 +51,7 @@ import {
 } from "../utils/folders.js";
 import { heldNodes } from "../utils/folderValidate.js";
 import { withDir } from "../utils/git.js";
-import { manifestText, moduleText, overwrite, uniqueKey } from "../utils/profileReload.js";
+import { firstPlugin, overwrite, pluginModule } from "../utils/plugins.js";
 import { touching, writeTree } from "../utils/set.js";
 
 const names = (set: BundleSet) => set.bundles.map((entry) => entry.name).sort();
@@ -968,21 +968,18 @@ describe("the engine's folders", () => {
 		[1, 0],
 	] as const) {
 		it.effect(
-			`a root's inputs come from the folder that holds its profile's code, before the one whose own bundle it is (orders ${mount}, ${own})`,
+			`a root's inputs come from the folder that keeps a plugin of it off, before the one whose own bundle it is (orders ${mount}, ${own})`,
 			() =>
 				withDir("okfit-folders-", (dir) =>
 					Effect.gen(function* () {
-						const key = uniqueKey();
-						const consumer = (allow: boolean) =>
-							`[profiles]\nallow_code = ${allow}\n\n[bundles.mounted]\npath = "kb/docs"\n`;
+						const consumer = (loads: boolean) => `load_plugins = ${loads}\n\n[bundles.mounted]\npath = "kb/docs"\n`;
+						const PLUGIN = '\n[plugins.recipes]\npath = "tools/recipes.js"\n';
 						yield* writeTree(dir, {
-							"kb/okfit.toml":
-								'[profiles]\nallow_code = true\n\n[bundle]\npath = "docs"\n\n[bundle.profile]\npath = "docs/prof"\n',
-							"kb/docs/okfit.toml": '[bundle.profile]\npath = "prof"\n',
+							"kb/okfit.toml": `[bundle]\npath = "docs"\n\n[plugins.recipes]\npath = "docs/tools/recipes.js"\n`,
+							"kb/docs/okfit.toml": PLUGIN,
 							"kb/docs/index.md": "# Kb\n",
-							"kb/docs/prof/okfit-profile.toml": manifestText(),
-							"kb/docs/prof/checks.js": moduleText(key),
-							"kb/docs/prof/package.json": '{ "type": "module" }\n',
+							"kb/docs/tools/recipes.js": pluginModule("recipes"),
+							"kb/docs/package.json": '{ "type": "module" }\n',
 							"okfit.toml": consumer(false),
 						});
 						const [a, kb] = [dir, join(dir, "kb")];
@@ -990,22 +987,18 @@ describe("the engine's folders", () => {
 						const view = Effect.map(engine.bundles(), (listed) => {
 							assert.lengthOf(listed, 1);
 							const entry = listed[0]?.entry;
-							return [
-								entry?.name,
-								entry?.held?.reason,
-								Option.getOrUndefined(Option.map(entry?.profile ?? Option.none(), (loaded) => loaded.code)),
-							];
+							return [entry?.name, firstPlugin(entry?.composition).state];
 						});
 						yield* send(engine, [added({ ...folderAt(kb), order: own })]);
-						assert.deepStrictEqual(yield* view, ["docs", undefined, "ran"], "control: the own folder runs it");
+						assert.deepStrictEqual(yield* view, ["docs", "loaded"], "control: the own folder runs it");
 						yield* send(engine, [added({ ...folderAt(a), order: mount })]);
-						assert.deepStrictEqual(yield* view, ["mounted", "config-false", "disallowed"]);
+						assert.deepStrictEqual(yield* view, ["mounted", "refused"]);
 
-						// Once no folder holds it, the one whose own bundle it is decides again.
+						// Once no folder keeps it off, the one whose own bundle it is decides again.
 						const revision = yield* engine.configRevision(join(kb, "docs"));
 						yield* overwrite(a, "okfit.toml", consumer(true));
 						yield* send(engine, [changed(join(a, "okfit.toml"))]);
-						assert.deepStrictEqual(yield* view, ["docs", undefined, "ran"]);
+						assert.deepStrictEqual(yield* view, ["docs", "loaded"]);
 						assert.isAbove(yield* engine.configRevision(join(kb, "docs")), revision);
 					}),
 				).pipe(Effect.provide(foldersPlatform)),

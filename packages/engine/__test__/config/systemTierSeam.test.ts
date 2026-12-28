@@ -4,7 +4,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { SourceBoundary } from "@effected/workspaces/testing";
 import { Effect } from "effect";
 
-// `systemConfigDir` moves the system config tier, whose `allow_code = false` holds profile code on the whole machine. It
+// `systemConfigDir` moves the system config tier, whose `load_plugins = false` keeps plugins off on the whole machine. It
 // exists for tests. A front end that named it could take it from a flag, a variable or a config, and lift that refusal.
 
 const ROOT = join(import.meta.dirname, "..", "..", "..", "..");

@@ -51,17 +51,16 @@ export type { BundleView } from "./config/deciding.js";
 export { decidingView } from "./config/deciding.js";
 export type { EnclosingCheckout, ReadOnlyCheckout } from "./config/enclosing.js";
 export { enclosingCheckout } from "./config/enclosing.js";
+export { HostRestriction } from "./config/hostRestriction.js";
 export { machineConfigPaths, provideConfig } from "./config/layer.js";
 export type { ConfigSourceInfo } from "./config/local.js";
 export { localConfigPath } from "./config/local.js";
 export { localTrackedFindings } from "./config/localTracked.js";
-export type { ProcessOwnerValue } from "./config/owner.js";
-export { HostRestriction, ProcessOwner, processOwnerOf } from "./config/owner.js";
 export type { ProfileProse } from "./config/prose.js";
 export { isProfileProse } from "./config/prose.js";
 export { repositoryTrustFor } from "./config/repositoryTrust.js";
-export type { ResolveProjectConfigInput, ResolvedProjectConfig } from "./config/resolve.js";
-export { profileLabel, resolveProjectConfig } from "./config/resolve.js";
+export type { ReplacedIn, ResolveProjectConfigInput, ResolvedProjectConfig } from "./config/resolve.js";
+export { resolveProjectConfig } from "./config/resolve.js";
 export type { ConfigServices, ConfigServicesOptions } from "./config/services.js";
 export { configServicesLayer } from "./config/services.js";
 export type {
@@ -144,46 +143,6 @@ export { unknownFixCodes } from "./fixes/codes.js";
 export type { FixRounds, FixableFile, PlannedFix } from "./fixes/plan.js";
 export { planFixes } from "./fixes/plan.js";
 export type { RefusedFix } from "./fixes/write.js";
-export type { CodeHold, ProfileGrantView, ProfileHeld, ProfileStanding } from "./grants/held.js";
-export { HeldReason, ProfileGrantState } from "./grants/held.js";
-export type { GrantLookup, GrantOverrideValue, ProfileGrantsValue } from "./grants/reference.js";
-export {
-	GrantOverride,
-	ProfileGrants,
-	grantsNothing,
-	ignoredRootsNote,
-	parseTrustedRoots,
-	profileGrantsFromFile,
-	profileGrantsLayer,
-	profileGrantsPath,
-} from "./grants/reference.js";
-export type { GrantRead, MergedGrant, PinnedProfile, ProfileGrantsFile } from "./grants/store.js";
-export {
-	GRANTS_FILE_NAME,
-	GrantStoreError,
-	MAX_GRANTS,
-	MAX_GRANTS_BYTES,
-	MAX_GRANT_PROFILES,
-	ProfileGrant,
-	readGrants,
-} from "./grants/store.js";
-export type { TrustInput, TrustPlan, TrustProfile } from "./grants/trust.js";
-export { TrustError, trustErrorOf } from "./grants/trust.js";
-export type { ProfileCodeTrust, ProfileCodeTrustInput } from "./grants/trustLayer.js";
-export { profileCodeTrust } from "./grants/trustLayer.js";
-/**
- * The grant writers, for the okfit CLI alone: they check nothing about who asks, so the build strips these exports from the published declarations.
- *
- * @internal
- */
-export {
-	applyTrust,
-	planTrust,
-	pruneGrants,
-	recordGrant,
-	removeAllGrants,
-	removeGrant,
-} from "./grants/writers.js";
 export type { ConceptRef, SetGraph, SetGraphEdge, SetGraphOptions, SetGraphResult } from "./graph/runSet.js";
 export { runSetGraph } from "./graph/runSet.js";
 export type { GitignoreStep } from "./init/gitignore.js";
@@ -240,6 +199,7 @@ export type { PluginGate, PluginRun } from "./plugins/gate.js";
 export { pluginRun } from "./plugins/gate.js";
 export type { LoadedPlugin, PluginOrigin, PluginSource } from "./plugins/load.js";
 export { PluginRejected, loadPlugin } from "./plugins/load.js";
+export type { ModuleSourceNote } from "./plugins/moduleFile.js";
 export type {
 	PluginOutcome,
 	PluginRefusal,
@@ -248,14 +208,7 @@ export type {
 	PluginSources,
 } from "./plugins/resolver.js";
 export { PluginResolver } from "./plugins/resolver.js";
-export type { ProfileRefusal, ProfileSourceNote, ProfileSources } from "./profiles/external.js";
-export {
-	MANIFEST_FILE,
-	MAX_MANIFEST_BYTES,
-	MAX_MODULE_BYTES,
-	PROFILE_IMPORT_LIMIT,
-	PROFILE_IMPORT_TIMEOUT,
-} from "./profiles/external.js";
+export type { RuleModule } from "./plugins/ruleModule.js";
 export type {
 	LoadedProfile,
 	ProfileCodeState,
@@ -265,7 +218,6 @@ export type {
 export { ProfileRejected, loadProfile } from "./profiles/load.js";
 export type { BuiltinProfile, ProfileResolverShape } from "./profiles/resolver.js";
 export { ProfileResolver } from "./profiles/resolver.js";
-export type { RuleModule } from "./profiles/ruleModule.js";
 export type {
 	BundleConcept,
 	ConceptFilter,
@@ -284,8 +236,6 @@ export {
 	ContextCode,
 	ContextEnvelope,
 	ContextOrigin,
-	ContextProfileGrant,
-	ContextProfileHeld,
 	ContextProfileSource,
 	ContextScaffold,
 	ContextScaffoldOption,
@@ -301,7 +251,6 @@ export {
 export type { Distribution } from "./render/distribution.js";
 export { forDiagnostics } from "./render/exit.js";
 export { foldCheckFailures } from "./render/failures.js";
-export { TrustEnvelope, TrustGrantRow, trustEnvelope, trustGrantRow } from "./render/grants.js";
 export { GraphEnvelope, graphSetEnvelope } from "./render/graph.js";
 export {
 	JsonBundle,
@@ -341,7 +290,7 @@ export {
 	PluginHooks,
 	SecurityBundle,
 	SecurityBundleSecrets,
-	SecurityProfileCode,
+	SecurityPlugins,
 	SecuritySecrets,
 	SecurityStatus,
 	pluginHooksOf,

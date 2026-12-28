@@ -32,7 +32,7 @@ const own = {
 const security: SecurityStatus = {
 	schema: 1,
 	secrets: { state: "unavailable", reason: "Betterleaks has no build for this platform", config: "betterleaks.toml" },
-	profile_code: { may_run: false, decided_by: "ungranted", covers: "project" },
+	plugins: { declared: 2, loaded: 0, off: "load_plugins is false in okfit.toml" },
 	hooks: { turned_off_by_okfit_hooks: true },
 	local_config: { exists: true, tracked: true },
 	bundles: [
@@ -61,7 +61,7 @@ describe("the security block of okfit context", () => {
 		Effect.sync(() => {
 			assert.deepStrictEqual(block(security), [
 				"  secrets: not checked (Betterleaks has no build for this platform; rules of betterleaks.toml)",
-				"  profile code: held (ungranted)",
+				"  plugins: off, because load_plugins is false in okfit.toml (0 of 2 declared run)",
 				"  plugin hooks: all turned off by OKFIT_HOOKS",
 				"  local config: tracked by git",
 				"  okf  present  read-write  own; secrets: not checked (Betterleaks has no build for this platform); own Betterleaks config: project; text given as written: concepts, index, vocabulary, messages",
@@ -71,19 +71,19 @@ describe("the security block of okfit context", () => {
 		}),
 	);
 
-	it.effect("says a scanner that runs, a check that is off, and code allowed to run", () =>
+	it.effect("says a scanner that runs, a check that is off, and plugins that run", () =>
 		Effect.sync(() => {
 			const lines = block({
 				...security,
 				secrets: { state: "running", reason: null, config: null },
-				profile_code: { may_run: true, decided_by: "granted", covers: null },
+				plugins: { declared: 2, loaded: 1, off: null },
 				hooks: { turned_off_by_okfit_hooks: false },
 				local_config: { exists: false, tracked: null },
 				bundles: [],
 			});
 			assert.deepStrictEqual(lines, [
 				"  secrets: checked (built-in rules)",
-				"  profile code: may run (granted)",
+				"  plugins: 1 of 2 declared runs",
 				"  plugin hooks: not turned off by OKFIT_HOOKS (a hook's own switch is not read)",
 				"  local config: none",
 			]);
@@ -93,6 +93,8 @@ describe("the security block of okfit context", () => {
 			);
 			const some = { ...security, secrets: { state: "partial", reason: null, config: null } } as const;
 			assert.strictEqual(block(some)[0], "  secrets: not checked in every bundle, see each one (built-in rules)");
+			const undeclared = { ...security, plugins: { declared: 0, loaded: 0, off: null } } as const;
+			assert.strictEqual(block(undeclared)[1], "  plugins: none declared");
 			const none = { ...security, secrets: { state: "none", reason: null, config: null } } as const;
 			assert.strictEqual(block(none)[0], "  secrets: no bundle to check");
 			for (const [state, text] of [

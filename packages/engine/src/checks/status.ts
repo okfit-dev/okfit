@@ -1,14 +1,14 @@
 import type { AnyCheck, CheckStatus, OkfitConfig, ResolvedSeverity } from "@okfit/core";
-import { Profile as CoreProfile, DiagnosticSeverity, severitiesOf } from "@okfit/core";
+import { DiagnosticSeverity, severitiesOf } from "@okfit/core";
 import { Option, Schema } from "effect";
 import type { ConfigSourceInfo } from "../config/local.js";
 import type { SourceState } from "../engine/configFiles.js";
 import type { Composition } from "../plugins/compose.js";
 import { compositionOf, declaredCodesFor } from "../plugins/compose.js";
-import type { ProfileSourceNote } from "../profiles/external.js";
+import type { ModuleSourceNote } from "../plugins/moduleFile.js";
+import type { RuleModule } from "../plugins/ruleModule.js";
+import { ruleChecksOf } from "../plugins/ruleModule.js";
 import type { LoadedProfile } from "../profiles/load.js";
-import type { RuleModule } from "../profiles/ruleModule.js";
-import { ruleChecksOf } from "../profiles/ruleModule.js";
 import { untrustedLine } from "../render/plainLine.js";
 import { ReportSource } from "../render/source.js";
 import { secretsReason } from "../secrets/describe.js";
@@ -44,10 +44,7 @@ export const CheckStatusName = Schema.Literals([
 	"unavailable",
 	"disabled-by-config",
 	"disabled-by-front-end",
-	"profile-code-disallowed",
-	"checkout-untrusted",
 	"rule-code-disallowed",
-	"rule-code-untrusted",
 ]);
 /** @public */
 export type CheckStatusName = typeof CheckStatusName.Type;
@@ -64,14 +61,9 @@ export type CheckStatusName = typeof CheckStatusName.Type;
  * `status` is `planned` for a check the registry declares and does not run yet (whatever the config says of its codes),
  * `unavailable` for one that cannot run, with the `reason` as one plain line (`reason` is present for this status and for
  * no other), `disabled-by-front-end` for one the front end switched off
- * by id, `disabled-by-config` for an implemented check whose codes are all `off`, and `implemented` otherwise. A check a
- * profile's manifest declares but whose code module was never loaded is listed with the reason: `profile-code-disallowed`
- * when profile code is off (`[profiles] allow_code` is not `true` in the project's config, or a config says `false`), `checkout-untrusted` when the
- * profile's checkout is not `trusted` in the project's config. A profile in either state loads its manifest and never its
- * code, so its declared checks are listed from the manifest with that status; a built-in profile is never in either.
+ * by id, `disabled-by-config` for an implemented check whose codes are all `off`, and `implemented` otherwise.
  * A module of the project's own markdown rules (`[markdown.custom_rules.<id>]`) is one check, `markdown/<id>`. One that was
- * not imported is listed with no codes, since only its code knows them: `rule-code-disallowed` when code is off,
- * `rule-code-untrusted` when the grant, its checkout, its repository or a file's owner holds it, `disabled-by-config` when no
+ * not imported is listed with no codes, since only its code knows them: `rule-code-disallowed` when plugins are off, `disabled-by-config` when no
  * level can switch on a rule of it, and `unavailable`, with the reason, when it did not load.
  *
  * `last_run` is present only in what an engine that has run the check reports (`Engine.checkStatus`); `okfit context`
@@ -159,35 +151,6 @@ const severityOfCodes = (
 	return resolved.size === 1 && only !== undefined ? only : "mixed";
 };
 
-/**
- * The checks a profile's manifest declares when its code module was never loaded (`disallowed` or `untrusted`), one entry
- * each in the manifest's order, with the declaration the manifest gives and the reason it does not run. Empty for a profile
- * whose code ran, or that has none.
- */
-const unloadedChecksOf = (
-	config: OkfitConfig,
-	profile: Option.Option<LoadedProfile>,
-): ReadonlyArray<CheckStatusEntry> =>
-	Option.match(profile, {
-		onNone: () => [],
-		onSome: ({ manifest, code }) =>
-			code !== "disallowed" && code !== "untrusted"
-				? []
-				: Object.entries(manifest.checks ?? {}).map(([local, declaration]): CheckStatusEntry => {
-						const codes = CoreProfile.resolveCodes(manifest, declaration.codes);
-						return {
-							id: CoreProfile.qualify(manifest.profile.name, local),
-							source: "profile",
-							scope: declaration.scope,
-							codes: [...codes],
-							kind: declaration.kind,
-							severity: severityOfCodes(config, codes, compositionOf({ profile })),
-							status: code === "disallowed" ? "profile-code-disallowed" : "checkout-untrusted",
-							requires: [...(declaration.requires ?? [])],
-						};
-					}),
-	});
-
 /** The modules of markdown rules with no rule in force, one entry each: which codes one has is not known without its code. */
 const unloadedRulesOf = (modules: ReadonlyArray<RuleModule> | undefined): ReadonlyArray<CheckStatusEntry> =>
 	(modules ?? []).flatMap(({ id, state, rules, refusal }): ReadonlyArray<CheckStatusEntry> => {
@@ -212,8 +175,7 @@ const unloadedRulesOf = (modules: ReadonlyArray<RuleModule> | undefined): Readon
 const UNLOADED_RULES = {
 	off: "disabled-by-config",
 	disallowed: "rule-code-disallowed",
-	untrusted: "rule-code-untrusted",
-} as const satisfies Record<"off" | "disallowed" | "untrusted", CheckStatusName>;
+} as const satisfies Record<"off" | "disallowed", CheckStatusName>;
 
 /** What a check's own (marked) status and the severity of its codes come to. Config switches off only a check that would run. */
 const statusOf = (
@@ -260,7 +222,7 @@ export const describeChecksOver = (
 			requires: [...(check.requires ?? [])],
 		};
 	});
-	return [...entries, ...unloadedChecksOf(input.config, input.profile), ...unloadedRulesOf(input.ruleModules)];
+	return [...entries, ...unloadedRulesOf(input.ruleModules)];
 };
 
 /**
@@ -297,15 +259,15 @@ export type ConfigSourceState = typeof ConfigSourceState.Type;
  * reads a rejected config fails today and so never gets here; `recorded` (`Engine.sources()`, an engine that tolerates
  * a rejected file and keeps the last good value in force) turns a source it holds a rejection for into `rejected`, and
  * adds a rejected file that no source names. A rejection's message quotes the file, so the reason passes through the
- * plain-line filter and the 500 character cap. `profiles` (the notes of what a resolution read of each external profile)
- * adds one whose current text was refused as a `rejected` source of tier `profile`, or `plugin` for a plugin's module, with no engine needed.
+ * plain-line filter and the 500 character cap. `modules` (the notes of what a resolution read of each
+ * module) adds one whose current text was refused as a `rejected` source of its role, with no engine needed.
  *
  * @public
  */
 export const describeConfigStates = (
 	sources: ReadonlyArray<ConfigSourceInfo>,
 	recorded: ReadonlyArray<SourceState> = [],
-	profiles: ReadonlyArray<ProfileSourceNote> = [],
+	modules: ReadonlyArray<ModuleSourceNote> = [],
 ): ReadonlyArray<ConfigSourceState> => {
 	const rejections = new Map(
 		recorded.flatMap((state) =>
@@ -324,22 +286,13 @@ export const describeConfigStates = (
 	const unnamed = [...rejections].flatMap(([path, rejection]) =>
 		named.has(path) ? [] : [state(path, rejection.role)],
 	);
-	// A profile a resolution read and refused (its manifest, or its module that was not imported) is a source of tier
-	// `profile` that is `rejected`, though no engine ran: the refusal is the resolution's own, kept as one plain line.
 	const refused = new Map(
-		profiles.flatMap((note) => (note.refusal === undefined ? [] : [[note.manifest, note] as const])),
+		modules.flatMap((note) => (note.refusal === undefined ? [] : [[note.module, note] as const])),
 	);
-	const profile = [...refused].flatMap(([path, { refusal = "", role }]) =>
+	const refusals = [...refused].flatMap(([path, { refusal = "", role }]) =>
 		named.has(path) || rejections.has(path)
 			? []
-			: [
-					{
-						path,
-						tier: role === "plugin" ? "plugin" : "profile",
-						state: "rejected" as const,
-						reason: untrustedLine(refusal),
-					},
-				],
+			: [{ path, tier: role, state: "rejected" as const, reason: untrustedLine(refusal) }],
 	);
-	return [...listed, ...unnamed, ...profile];
+	return [...listed, ...unnamed, ...refusals];
 };

@@ -7,7 +7,8 @@ import { localConfigPath } from "../config/local.js";
 import { trackingOf } from "../config/localTracked.js";
 import type { ResolvedProjectConfig } from "../config/resolve.js";
 import type { BundleEntry, BundleSet, BundleState } from "../config/set.js";
-import { HeldReason } from "../grants/held.js";
+import type { Composition } from "../plugins/compose.js";
+import { compositionOf } from "../plugins/compose.js";
 import type { SecretsConfig } from "../secrets/config.js";
 import { findSecretsConfig } from "../secrets/config.js";
 import type { AskSecrets } from "../secrets/describe.js";
@@ -32,20 +33,19 @@ export const SecuritySecrets = Schema.Struct({
 export type SecuritySecrets = typeof SecuritySecrets.Type;
 
 /**
- * Whether the code of a profile named by path or package may run in this project, and what decided it: a hold's reason, or
- * the grant that allows it (`granted`, `track`, or `environment` for a root the front end trusts). `covers` says what a hold
- * is on: `project`, every profile of the project, or `profile`, the one its own config names and no other; `null` when
- * nothing holds it. A checkout that is not trusted is held whatever this says: see the bundle's `trust`.
+ * The plugins of the set: how many the configs of its bundles declare, one that two bundles declare counting twice, and how
+ * many of those run, an earlier version kept in force included. `off` is why none runs in this project, in okfit's own words;
+ * `null` when they may. A bundle in a checkout that is not trusted has its own reason: see its findings.
  *
  * @public
  */
-export const SecurityProfileCode = Schema.Struct({
-	may_run: Schema.Boolean,
-	decided_by: Schema.Literals([...HeldReason.literals, "granted", "track", "environment"]),
-	covers: Schema.NullOr(Schema.Literals(["project", "profile"])),
+export const SecurityPlugins = Schema.Struct({
+	declared: Schema.Int,
+	loaded: Schema.Int,
+	off: Schema.NullOr(Schema.String),
 });
 /** @public */
-export type SecurityProfileCode = typeof SecurityProfileCode.Type;
+export type SecurityPlugins = typeof SecurityPlugins.Type;
 
 /**
  * Whether a run would check one bundle for secrets, as that run reports it. `not-checked`: it would not, or not by all the
@@ -98,7 +98,7 @@ export type SecurityBundle = typeof SecurityBundle.Type;
 export const SecurityStatus = Schema.Struct({
 	schema: Schema.Literal(1),
 	secrets: SecuritySecrets,
-	profile_code: SecurityProfileCode,
+	plugins: SecurityPlugins,
 	/**
 	 * Whether `OKFIT_HOOKS` turns every hook of the agent plugin off, in the environment of the process that answers. A
 	 * hook's own switch (`OKFIT_SESSION_HOOK`, `OKFIT_VALIDATE_HOOK`) is not read, so `false` does not say that a hook runs.
@@ -126,7 +126,7 @@ export const pluginHooksOf = (value: string | undefined): boolean => value !== "
 /** @public */
 export interface SecurityStatusInput {
 	readonly set: BundleSet;
-	readonly resolved: Pick<ResolvedProjectConfig, "codeHold" | "grant" | "trustedCheckouts">;
+	readonly resolved: Pick<ResolvedProjectConfig, "pluginsOff" | "composition" | "trustedCheckouts">;
 	/** What makes the scanners, from `openSecrets`. */
 	readonly secrets: AskSecrets;
 }
@@ -142,16 +142,18 @@ const trustOf = (entry: BundleEntry, own: boolean, trusted: ReadonlyArray<string
 			: "untrusted"
 		: (entry.secretsPolicy?.standing ?? (own ? "own" : "untrusted"));
 
-const profileCodeOf = ({
-	codeHold,
-	grant,
-}: Pick<SecurityStatusInput["resolved"], "codeHold" | "grant">): SecurityProfileCode => {
-	if (codeHold !== undefined) return { may_run: false, decided_by: codeHold.reason, covers: codeHold.covers };
-	const { state } = grant;
-	// Nothing holds the code only under a grant that covers it, so the last branch is no state the resolver answers.
-	return state === "granted" || state === "track" || state === "environment"
-		? { may_run: true, decided_by: state, covers: null }
-		: { may_run: false, decided_by: "ungranted", covers: "project" };
+/** A project with no bundle of its own still declares plugins, which its resolution alone holds. */
+const pluginsOf = ({ set, resolved }: SecurityStatusInput): SecurityPlugins => {
+	const compositions: ReadonlyArray<Composition> = [
+		...(Option.isSome(set.own) ? [] : [resolved.composition]),
+		...set.bundles.map(compositionOf),
+	];
+	const plugins = compositions.flatMap((composition) => composition.plugins);
+	return {
+		declared: plugins.length,
+		loaded: plugins.filter(({ state }) => state !== "refused").length,
+		off: resolved.pluginsOff ?? null,
+	};
 };
 
 /** The local file that was loaded, else the one beside the project's file that `--no-local` left out. */
@@ -255,7 +257,7 @@ export const securityStatus = (
 		return {
 			schema: 1 as const,
 			secrets,
-			profile_code: profileCodeOf(input.resolved),
+			plugins: pluginsOf(input),
 			hooks: { turned_off_by_okfit_hooks: !(yield* PluginHooks) },
 			local_config: yield* localConfigOf(input),
 			bundles,

@@ -6,7 +6,7 @@
 
 import { LspTrace, LspUri } from "@effected/lsp";
 import type { Distribution } from "@okfit/engine";
-import { HostRestriction, machineConfigPaths, profileGrantsPath } from "@okfit/engine";
+import { HostRestriction, machineConfigPaths } from "@okfit/engine";
 import type { Duration } from "effect";
 import { Cause, Deferred, Effect, Exit, Option, Queue, Scope } from "effect";
 import { URI_OPTIONS } from "./convert/platform.js";
@@ -18,9 +18,9 @@ import { makeDiagnosticsFeature, makeRevalidatePublisher } from "./features/diag
 import { DOCUMENT_EVENT_METHOD, registerDocumentSync } from "./features/documentSync.js";
 import { registerHover } from "./features/hover.js";
 import { registerInlayHints } from "./features/inlayHints.js";
+import { makeModuleWatchers } from "./features/moduleWatchers.js";
 import { OKFIT_CODE_ACTION_KINDS, OKFIT_COMMANDS } from "./features/names.js";
 import { registerNavigation } from "./features/navigation.js";
-import { makeProfileWatchers } from "./features/profileWatchers.js";
 import { registerWorkspaceSymbols } from "./features/symbols.js";
 import { logLine } from "./internal/logLine.js";
 import type { ListenOutcome, LspTransportShape } from "./protocol/LspTransport.js";
@@ -100,7 +100,7 @@ const DID_CHANGE_WATCHED_FILES = "workspace/didChangeWatchedFiles";
  * How long the events for a profile's files stay quiet before they are read (a build tool rewrites a file as a burst), and
  * the longest they wait: a burst that never goes quiet is read then.
  */
-const PROFILE_FILE_WAIT = { quiet: "200 millis", maxWait: "2 seconds" } as const;
+const MODULE_FILE_WAIT = { quiet: "200 millis", maxWait: "2 seconds" } as const;
 
 /** The methods whose work `serve` queues: the four document events and the two workspace notifications. The compiler holds the span attribute to this bounded set. */
 type QueuedMethod =
@@ -174,15 +174,15 @@ export const serve = (
 		);
 	});
 
-/** What the client's `initializationOptions` said about the workspace: the reason profile code is held, once it is known. */
+/** What the client's `initializationOptions` said about the workspace: the reason plugins are held, once it is known. */
 interface HostBox {
 	reason: string | undefined;
 }
 
 /**
- * Why the host holds profile code: a `workspaceTrusted` among the client's `initializationOptions` that is anything but
+ * Why the host holds plugins: a `workspaceTrusted` among the client's `initializationOptions` that is anything but
  * boolean `true`. Only an absent key (no options, or options without it) or `true` is trusted, so a client that sends
- * `"false"`, `0`, `{}` or `null` holds the code instead of running it by a misreading.
+ * `"false"`, `0`, `{}` or `null` holds the plugins instead of running them by a misreading.
  */
 const restrictionOf = (params: InitializeParams): string | undefined => {
 	const options = params.initializationOptions as unknown;
@@ -297,16 +297,15 @@ const serveUnder = (
 			enqueue(method === UNSPANNED_NOTIFICATION ? unit : LspTrace.notification(unit, method));
 
 		// Whether the client declared `textDocument.codeAction.disabledSupport`; set in `onInitialize`, read per request.
-		// `watchProfiles`: whether it can register file watchers by relative pattern, which the profile files are watched by.
-		const capabilityBox = { disabledSupport: false, watchProfiles: false, initialized: false };
-		// The user's profile-code grants file and the user and system config files: watched with the profile files, and a change
-		// to one of them judges every profile again.
-		const userFiles = yield* makeUserFiles([yield* profileGrantsPath, ...(yield* machineConfigPaths())]);
-		const watchers = yield* makeProfileWatchers(
+		// `watchModules`: whether it can register file watchers by relative pattern, which the modules are watched by.
+		const capabilityBox = { disabledSupport: false, watchModules: false, initialized: false };
+		// The user and system config files: watched with the modules, and a change to one of them judges every project again.
+		const userFiles = yield* makeUserFiles(yield* machineConfigPaths());
+		const watchers = yield* makeModuleWatchers(
 			traced,
 			registry,
 			// A client takes no request from the server before it has sent `initialized`.
-			() => capabilityBox.watchProfiles && capabilityBox.initialized,
+			() => capabilityBox.watchModules && capabilityBox.initialized,
 			Effect.succeed(userFiles.paths),
 			registry.mountPaths,
 		);
@@ -316,8 +315,7 @@ const serveUnder = (
 				host.reason = restrictionOf(params);
 				capabilityBox.disabledSupport = params.capabilities.textDocument?.codeAction?.disabledSupport === true;
 				const watching = params.capabilities.workspace?.didChangeWatchedFiles;
-				capabilityBox.watchProfiles =
-					watching?.dynamicRegistration === true && watching.relativePatternSupport === true;
+				capabilityBox.watchModules = watching?.dynamicRegistration === true && watching.relativePatternSupport === true;
 				return Effect.as(registry.setFolders(initialFolders(params)), INITIALIZE_RESULT);
 			}),
 		);
@@ -347,25 +345,25 @@ const serveUnder = (
 		);
 		const queueWatched = (paths: ReadonlyArray<string>) =>
 			enqueueNotification(DID_CHANGE_WATCHED_FILES, feature.onWatchedFiles(paths));
-		// A profile's files are rewritten by the tools that build them as a run of events, and each one that reached the
+		// A plugin's module is rewritten by the tools that build it as a run of events, and each one that reached the
 		// engine would import the module again: they are gathered until the run has been quiet, then queued as one.
-		const profileChanges = yield* makeCoalescer(PROFILE_FILE_WAIT, queueWatched);
-		const userFileChanges = yield* makeCoalescer(PROFILE_FILE_WAIT, () =>
+		const moduleChanges = yield* makeCoalescer(MODULE_FILE_WAIT, queueWatched);
+		const userFileChanges = yield* makeCoalescer(MODULE_FILE_WAIT, () =>
 			enqueueNotification(DID_CHANGE_WATCHED_FILES, feature.onUserFilesChanged),
 		);
 		yield* traced.onNotification<DidChangeWatchedFilesParams>(DID_CHANGE_WATCHED_FILES, ({ changes }) =>
 			Effect.gen(function* () {
 				const paths = pathsOf(changes.map((change) => change.uri));
-				// A burst of events for the user's files is one re-judging, queued once it has been quiet like a profile's files.
+				// A burst of events for the user's files is one re-judging, queued once it has been quiet like a module's.
 				const ofUser = paths.filter(userFiles.has);
 				if (ofUser.length > 0) yield* userFileChanges.offer(ofUser);
-				const profileFiles = new Set(yield* registry.profileFiles);
-				const profile = paths.filter((path) => profileFiles.has(path));
-				if (profile.length > 0) yield* profileChanges.offer(profile);
-				const rest = paths.filter((path) => !profileFiles.has(path) && !userFiles.has(path));
+				const moduleFiles = new Set(yield* registry.moduleFiles);
+				const modules = paths.filter((path) => moduleFiles.has(path));
+				if (modules.length > 0) yield* moduleChanges.offer(modules);
+				const rest = paths.filter((path) => !moduleFiles.has(path) && !userFiles.has(path));
 				const onlyOfUser = paths.length > 0 && ofUser.length === paths.length;
-				// A notification that names no profile file is queued as it always was, an empty one included.
-				if (!onlyOfUser && (rest.length > 0 || profile.length === 0)) yield* queueWatched(rest);
+				// A notification that names no module is queued as it always was, an empty one included.
+				if (!onlyOfUser && (rest.length > 0 || modules.length === 0)) yield* queueWatched(rest);
 			}),
 		);
 		yield* registerDocumentSync(traced, (event) =>
@@ -387,7 +385,7 @@ const serveUnder = (
 			Effect.gen(function* () {
 				// What a burst of profile file events has gathered is dropped, not queued: a server that is going away does not
 				// import a module version for an edit nobody will see the result of.
-				yield* profileChanges.discard;
+				yield* moduleChanges.discard;
 				yield* userFileChanges.discard;
 				// A marker unit: once it runs, every unit queued before shutdown has run and scheduled its revalidate.
 				const drained = yield* Deferred.make<void>();

@@ -5,8 +5,7 @@ import { eventOf } from "../utils/engine.js";
 import type { FoldersEngine } from "../utils/folders.js";
 import { added, build, changed, folderAt, foldersPlatform, resolvedOf, sourceAt } from "../utils/folders.js";
 import { withDir } from "../utils/git.js";
-import { conceptText, installedPlugin, pluginModule } from "../utils/plugins.js";
-import { loadsOf, overwrite, realIn, uniqueKey } from "../utils/profileReload.js";
+import { conceptText, installedPlugin, loadsOf, overwrite, pluginModule, realIn, uniqueKey } from "../utils/plugins.js";
 import { writeTree } from "../utils/set.js";
 
 // A plugin through the engine, as the three front ends run it: a real project on disk, and its module as a config source,

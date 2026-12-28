@@ -99,7 +99,7 @@ const securityOf = (
 	return {
 		schema: 1,
 		secrets: { state: reason === null ? "running" : "unavailable", reason, config: null },
-		profile_code: { may_run: false, decided_by: "config-unset", covers: "project" },
+		plugins: { declared: 0, loaded: 0, off: null },
 		hooks: { turned_off_by_okfit_hooks: false },
 		local_config: { exists: false, tracked: null },
 		bundles: [
@@ -140,7 +140,7 @@ describe("okfit context: human format", () => {
 				"agent: (unset)",
 				"security:",
 				`  secrets: ${reason === null ? "checked (" : `not checked (${reason}; `}built-in rules)`,
-				"  profile code: held (config-unset)",
+				"  plugins: none declared",
 				"  plugin hooks: not turned off by OKFIT_HOOKS (a hook's own switch is not read)",
 				"  local config: none",
 				`  okf  present  read-write  own; secrets: ${reason === null ? "checked" : `not checked (${reason})`}; own Betterleaks config: project; text given as written: concepts, index, vocabulary, messages`,
@@ -245,24 +245,6 @@ describe("okfit context --format json", () => {
 			// The human block names it.
 			const human = yield* runOkfit(["context"], sandbox);
 			assert.include(human.stdout, "check broken-links: disabled-by-config\n");
-		}).pipe(Effect.provide(NodeServices.layer)),
-	);
-
-	it.effect("says when the owner of the working directory stood in for a user the platform reports no id for", () =>
-		Effect.gen(function* () {
-			const sandbox = yield* Effect.promise(() => makeSandbox());
-			yield* Effect.promise(() => copyFixtureInto(CLEAN_FIXTURE, sandbox.cwd));
-			const noteUnder = (nodeArgs: ReadonlyArray<string>) =>
-				Effect.map(
-					runOkfit(["context", "--format", "json"], { ...sandbox, nodeArgs }),
-					({ stdout }) =>
-						(JSON.parse(stdout) as { profile_source: { code_owner_note: string | null } }).profile_source
-							.code_owner_note,
-				);
-			// A platform with no user id (Windows) is one whose `process` has no `getuid`.
-			const noUid = "--import=data:text/javascript,process.getuid=undefined";
-			assert.include(yield* noteUnder([noUid]), "owner of the working directory");
-			if (process.getuid !== undefined) assert.isNull(yield* noteUnder([]));
 		}).pipe(Effect.provide(NodeServices.layer)),
 	);
 

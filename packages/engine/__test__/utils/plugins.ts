@@ -1,4 +1,29 @@
-import { uniqueKey } from "./profileReload.js";
+import { randomUUID } from "node:crypto";
+import { realpath, rm, symlink } from "node:fs/promises";
+import { join } from "node:path";
+import { Effect } from "effect";
+import type { Composition } from "../../src/plugins/compose.js";
+import { writeTree } from "./set.js";
+
+/** A key a counting module counts itself under on `globalThis`, unique to one test. */
+export const uniqueKey = (): string => `__okfit_${randomUUID().replaceAll("-", "")}`;
+
+/** How many times the counting module under `key` was evaluated: the number of times it was imported. */
+export const loadsOf = (key: string): number =>
+	((globalThis as Record<string, unknown>)[key] as number | undefined) ?? 0;
+
+/** The real path of `rel` under `dir` (a test's temp directory is itself reached through a link on some systems). */
+export const realIn = (dir: string, rel: string) => Effect.promise(() => realpath(join(dir, rel)));
+
+/** Replaces the file at `rel` under `dir` with `text`. */
+export const overwrite = (dir: string, rel: string, text: string) => writeTree(dir, { [rel]: text });
+
+/** Replaces the file at `rel` under `dir` with a link to `target`. */
+export const relink = (dir: string, rel: string, target: string) =>
+	Effect.promise(async () => {
+		await rm(join(dir, rel), { force: true });
+		await symlink(target, join(dir, rel));
+	});
 
 /** What {@link pluginModule} writes beside the plugin's name. */
 export interface PluginModuleOptions {
@@ -57,3 +82,37 @@ export const installedPlugin = (name: string, module: string, version = "1.2.0")
 	[`node_modules/${name}/package.json`]: JSON.stringify({ name, version, type: "module", exports: "./index.js" }),
 	[`node_modules/${name}/index.js`]: module,
 });
+
+type Tree = Readonly<Record<string, string>>;
+
+/** The plugin `recipes` as the file `tools/recipes.js`, which counts its imports under `key`. */
+const localPlugin = (key: string, under = ""): Tree => ({
+	[`${under}package.json`]: '{ "type": "module" }\n',
+	[`${under}tools/recipes.js`]: pluginModule("recipes", { key }),
+});
+
+/** A project whose own config declares the plugin `recipes` by path; `top` is put before the first table. */
+export const pluginProject = (key: string, top = ""): Tree => ({
+	"okfit.toml": `${top}[bundle]\npath = "okf"\nprofile = "none"\n\n[plugins.recipes]\npath = "tools/recipes.js"\n`,
+	"okf/index.md": "# Index\n",
+	...localPlugin(key),
+});
+
+/**
+ * A project that mounts the bundle `aa` of the path checkout `ss`, whose own config declares the plugin; `checkout` is more
+ * of the `[checkouts.ss]` table.
+ */
+export const mountedPluginProject = (key: string, checkout = "", top = ""): Tree => ({
+	"okfit.toml": `${top}[checkouts.ss]\nrepo = "o/n"\npath = "ss"\nkind = "path"\nbundles = ["aa"]\n${checkout}`,
+	"ss/aa/okfit.toml": '[bundle]\npath = "."\nprofile = "none"\n\n[plugins.recipes]\npath = "../tools/recipes.js"\n',
+	"ss/aa/index.md": "# Index\n",
+	...localPlugin(key, "ss/"),
+});
+
+/** What became of the first plugin of a composition, and why when it did not load. */
+export const firstPlugin = (
+	composition: Composition | undefined,
+): { readonly state: string | undefined; readonly because: string } => {
+	const plugin = composition?.plugins[0];
+	return { state: plugin?.state, because: plugin?.refusal?.message ?? "" };
+};

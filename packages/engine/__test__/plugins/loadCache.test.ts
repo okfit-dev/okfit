@@ -1,11 +1,11 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Deferred, Effect, Fiber } from "effect";
 import { makeLoadCache } from "../../src/plugins/loadCache.js";
-import type { ExternalOutcome } from "../../src/profiles/external.js";
+import type { PluginOutcome } from "../../src/plugins/resolver.js";
 
-const refused = (message: string): ExternalOutcome => ({
+const refused = (message: string): PluginOutcome => ({
 	_tag: "Refused",
-	refusal: { code: "profile-unloadable", message },
+	refusal: { code: "plugin-unloadable", message },
 });
 
 /** A load that counts how often it ran and answers `message`. */
@@ -23,10 +23,10 @@ const counting = (message: string) => {
 describe("the cache of loads", { timeout: 60_000 }, () => {
 	it.effect("a hit never runs the load again and answers the one value", () =>
 		Effect.gen(function* () {
-			const cache = yield* makeLoadCache<ExternalOutcome>(8);
+			const cache = yield* makeLoadCache<PluginOutcome>(8);
 			const load = counting("a");
-			const first = yield* cache.get("/p/okfit-profile.toml", "r1", "run", load.effect);
-			const second = yield* cache.get("/p/okfit-profile.toml", "r1", "run", load.effect);
+			const first = yield* cache.get("/p/plugin.js", "r1", "run", load.effect);
+			const second = yield* cache.get("/p/plugin.js", "r1", "run", load.effect);
 			assert.strictEqual(first, second);
 			assert.strictEqual(load.runs(), 1);
 		}),
@@ -34,7 +34,7 @@ describe("the cache of loads", { timeout: 60_000 }, () => {
 
 	it.effect("the variant is part of the key: run, disallowed and untrusted are three outcomes", () =>
 		Effect.gen(function* () {
-			const cache = yield* makeLoadCache<ExternalOutcome>(8);
+			const cache = yield* makeLoadCache<PluginOutcome>(8);
 			const ran = counting("ran");
 			const off = counting("disallowed");
 			const held = counting("held");
@@ -51,7 +51,7 @@ describe("the cache of loads", { timeout: 60_000 }, () => {
 
 	it.effect("one path keeps only its current revision: an older one is evicted", () =>
 		Effect.gen(function* () {
-			const cache = yield* makeLoadCache<ExternalOutcome>(8);
+			const cache = yield* makeLoadCache<PluginOutcome>(8);
 			const one = counting("one");
 			const two = counting("two");
 			yield* cache.get("/p/m", "r1", "run", one.effect);
@@ -68,7 +68,7 @@ describe("the cache of loads", { timeout: 60_000 }, () => {
 
 	it.effect("only `capacity` paths are kept, the least recently asked leaving first", () =>
 		Effect.gen(function* () {
-			const cache = yield* makeLoadCache<ExternalOutcome>(2);
+			const cache = yield* makeLoadCache<PluginOutcome>(2);
 			const load = counting("x");
 			yield* cache.get("/a", "r", "run", load.effect);
 			yield* cache.get("/b", "r", "run", load.effect);
@@ -83,7 +83,7 @@ describe("the cache of loads", { timeout: 60_000 }, () => {
 
 	it.effect("two requests for one profile at once run one load", () =>
 		Effect.gen(function* () {
-			const cache = yield* makeLoadCache<ExternalOutcome>(8);
+			const cache = yield* makeLoadCache<PluginOutcome>(8);
 			const gate = yield* Deferred.make<void>();
 			let runs = 0;
 			const slow = Effect.gen(function* () {

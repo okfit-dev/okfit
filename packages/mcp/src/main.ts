@@ -48,36 +48,17 @@ export const main = (options: MainOptions = {}): Promise<void> =>
 		load: async () => {
 			// No static imports of the server graph above this line.
 			const NodeRuntime = await import("@effect/platform-node/NodeRuntime");
-			const {
-				PluginHooks,
-				betterleaksLayer,
-				configServicesLayer,
-				pluginHooksOf,
-				profileCodeTrust,
-				telemetryRequested,
-			} = await import("@okfit/engine");
+			const { PluginHooks, betterleaksLayer, configServicesLayer, pluginHooksOf, telemetryRequested } = await import(
+				"@okfit/engine"
+			);
 			const { BUILTIN_PROFILES } = await import("@okfit/profiles/builtin");
-			const { delimiter, isAbsolute } = await import("node:path");
 			const { Layer } = await import("effect");
 			const { resolveMcpProjectRoot } = await import("./internal/projectRoot.js");
 			const { ServerLayer } = await import("./server.js");
 
 			const projectRoot = resolveMcpProjectRoot(process.env, process.cwd());
-			// Who the user is, for the check that profile code comes from files they own (the engine reads no `process`). A
-			// platform with no user id asks, explicitly, for the owner of the working directory instead.
-			// The user's profile-code grants, read from the data directory at each call, so a grant written while the server runs counts
-			// on the next one; and `OKFIT_TRUSTED_ROOTS`, the one override, for a run no person is at. The server cannot ask the user, so
-			// without a grant a repository's profile code stays held (`profile-code-skipped` names the command to run in a terminal).
-			const trust = profileCodeTrust({
-				trustedRoots: process.env.OKFIT_TRUSTED_ROOTS,
-				uid: process.getuid?.(),
-				delimiter,
-				isAbsolute,
-			});
-			// stdout is the protocol: a note goes to stderr.
-			if (trust.note !== undefined) process.stderr.write(`${trust.note}\n`);
 			const layer = ServerLayer(projectRoot, options).pipe(
-				Layer.provideMerge(configServicesLayer({ builtins: BUILTIN_PROFILES, trust })),
+				Layer.provideMerge(configServicesLayer({ builtins: BUILTIN_PROFILES })),
 				// The switch as this server's environment has it, which is the host's that started it.
 				Layer.provideMerge(Layer.succeed(PluginHooks, pluginHooksOf(process.env.OKFIT_HOOKS))),
 				Layer.provideMerge(betterleaksLayer),

@@ -12,11 +12,9 @@ import { runSet } from "../../src/validate/runSet.js";
 import { NOW } from "../utils/engine.js";
 import { recordingPlatform } from "../utils/folderValidate.js";
 import { withDir } from "../utils/git.js";
-import { resolveUnder } from "../utils/grantRun.js";
-import { grantAllValue } from "../utils/grants.js";
 import { TestPlatform } from "../utils/platform.js";
 import { fakeScanner, ruleOf } from "../utils/secrets.js";
-import { gitAnswering, touching, writeTree } from "../utils/set.js";
+import { gitAnswering, resolvedSetAt, touching, writeTree } from "../utils/set.js";
 
 // What the status says of each bundle is what a run over the same set reports, whatever its own config says of the check.
 
@@ -170,7 +168,7 @@ describe("the security status beside a run", { timeout: 60_000 }, () => {
 							"far-kb/a.md": NOTE,
 						});
 					input.change?.(dir);
-					const { resolved, set } = yield* resolveUnder(dir, { grants: grantAllValue });
+					const { resolved, set } = yield* resolvedSetAt(dir);
 					const calls: Array<string> = [];
 					const asked = fakeScanner();
 					const status = yield* Effect.flatMap(openSecrets, (secrets) =>
@@ -220,7 +218,7 @@ describe("the security status beside a run", { timeout: 60_000 }, () => {
 			Effect.gen(function* () {
 				yield* writeTree(dir, { ".git/HEAD": "ref: refs/heads/main\n", "okfit.toml": OWN });
 				rmSync(join(dir, "okf"), { recursive: true, force: true });
-				const { resolved, set } = yield* resolveUnder(dir);
+				const { resolved, set } = yield* resolvedSetAt(dir);
 				const fake = fakeScanner();
 				const status = yield* Effect.flatMap(openSecrets, (secrets) => securityStatus({ set, resolved, secrets })).pipe(
 					Effect.scoped,

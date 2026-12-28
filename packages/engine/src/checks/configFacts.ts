@@ -12,7 +12,15 @@ import type {
 	TypeRules,
 	UnknownLintKey,
 } from "@okfit/core";
-import { OkfitConfig, Shape, Style, TYPE_RULE_KEYS, unknownFamilyKeys, unknownMarkdownRules } from "@okfit/core";
+import {
+	OkfitConfig,
+	Shape,
+	Style,
+	TYPE_RULE_KEYS,
+	replacedKeyMessages,
+	unknownFamilyKeys,
+	unknownMarkdownRules,
+} from "@okfit/core";
 import { Equal, Option } from "effect";
 import { scaffoldsOf } from "../config/scaffolds.js";
 import type { CitedScope } from "../config/set.js";
@@ -96,7 +104,13 @@ const resolvedShapesOf = (types: OkfitConfig["types"]): ResolvedShapes =>
 		),
 	);
 
-const NO_CONFIG_FILE: ConfigFileFacts = { extensionKeys: [], unknownPaths: [], okfVersion: undefined, path: undefined };
+const NO_CONFIG_FILE: ConfigFileFacts = {
+	extensionKeys: [],
+	unknownPaths: [],
+	replaced: [],
+	okfVersion: undefined,
+	path: undefined,
+};
 
 const NO_MARKDOWN: MarkdownScope = { rules: new Map(), overrides: [], prefix: "" };
 
@@ -160,6 +174,7 @@ export const makeConfigFacts = (
 	const configFile = projection<ConfigFileFacts>("configFile", NO_CONFIG_FILE, ({ config, configPath }) => ({
 		extensionKeys: Object.keys(config.extensions),
 		unknownPaths: Object.keys(config.unknownPaths ?? {}).sort(),
+		replaced: replacedKeyMessages(config),
 		okfVersion: config.okf_version,
 		path: configPath,
 	}));

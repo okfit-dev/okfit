@@ -249,7 +249,7 @@ describe("compose, a plugin that did not load", () => {
 		assert.property(composition.config?.types, "Note");
 		assert.deepStrictEqual(problems, [{ ...REFUSAL, plugin: "aa" }]);
 		assert.deepStrictEqual(pluginNotesOf(composition), [
-			{ manifest: "/repo/aa.ts", digest: "aa", refusal: "it threw", role: "plugin" },
+			{ module: "/repo/aa.ts", digest: "aa", refusal: "it threw", role: "plugin" },
 		]);
 	});
 

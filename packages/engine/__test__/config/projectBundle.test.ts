@@ -7,7 +7,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { Effect, Option, Result } from "effect";
 import { assertWritable, readOnlyNames } from "../../src/config/access.js";
 import { withDir } from "../utils/git.js";
-import { loadsOf, manifestText, moduleText, uniqueKey } from "../utils/profileReload.js";
+import { firstPlugin, loadsOf, pluginModule, uniqueKey } from "../utils/plugins.js";
 import { entryNamed, makeDirs, recordedSetAt, setAt, touching, writeTree } from "../utils/set.js";
 
 const OWN = '[bundle]\npath = "okf"\n';
@@ -530,20 +530,24 @@ describe("what a repository may not do", () => {
 		),
 	);
 
-	it.effect("the code of its profile does not run while the checkout is untrusted", () =>
+	it.effect("the plugin it declares does not run while the checkout is untrusted", () =>
 		withDir("okfit-project-", (dir) =>
 			Effect.gen(function* () {
 				const key = uniqueKey();
 				yield* writeTree(dir, {
-					"app/okfit.toml": `${checkout("lib")}[profiles]\nallow_code = true\n`,
-					...repository("lib", ".config/okfit.toml", '[bundle]\npath = "okf"\nprofile = { path = "profile" }\n'),
-					"lib/profile/okfit-profile.toml": manifestText(),
-					"lib/profile/checks.js": moduleText(key),
+					"app/okfit.toml": checkout("lib"),
+					...repository(
+						"lib",
+						".config/okfit.toml",
+						'[bundle]\npath = "okf"\n[plugins.recipes]\npath = "tools/recipes.js"\n',
+					),
+					"lib/package.json": '{ "type": "module" }\n',
+					"lib/tools/recipes.js": pluginModule("recipes", { key }),
 				});
 				const entry = entryNamed(yield* setAt(join(dir, "app")), "lib");
 				assert.strictEqual(entry.state, "present");
 				assert.strictEqual(loadsOf(key), 0);
-				assert.strictEqual(entry.held?.reason, "checkout", JSON.stringify(entry.issues));
+				assert.include(firstPlugin(entry.composition).because, 'the checkout "lib" is not trusted');
 			}),
 		),
 	);

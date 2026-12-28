@@ -119,6 +119,7 @@ const VALUES = [
 	"LintTable",
 	"PROFILE_MAY_DEFAULT",
 	"hiddenPathMessages",
+	"replacedKeyMessages",
 	"lintKeyFor",
 	"lintNamespaceTable",
 	"unknownConfigKeys",

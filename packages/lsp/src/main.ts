@@ -67,14 +67,13 @@ export const main = (options: MainOptions = {}): Promise<void> =>
 			const [
 				NodeRuntime,
 				{ LspStdio },
-				{ configServicesLayer, betterleaksLayer, profileCodeTrust, telemetryRequested },
+				{ configServicesLayer, betterleaksLayer, telemetryRequested },
 				{ GitHistory },
 				{ BUILTIN_PROFILES },
 				{ Effect, Layer },
 				{ serverLogger },
 				{ makeReferenceTransport },
 				{ serve },
-				{ delimiter, isAbsolute },
 			] = await Promise.all([
 				import("@effect/platform-node/NodeRuntime"),
 				import("@effected/lsp"),
@@ -85,7 +84,6 @@ export const main = (options: MainOptions = {}): Promise<void> =>
 				import("./internal/serverLogger.js"),
 				import("./protocol/reference.js"),
 				import("./server.js"),
-				import("node:path"),
 			]);
 
 			// Export spans over OTLP only when the standard `OTEL_*` variables ask for it. The exporter module is
@@ -96,17 +94,6 @@ export const main = (options: MainOptions = {}): Promise<void> =>
 			// Before the server starts: a guard exit skips every finalizer, so this is the only thing that
 			// flushes the exporter on one.
 			if (telemetry !== undefined) guard.useBeforeExit(telemetry.beforeExit);
-
-			// The user's profile-code grants, read from the data directory at each resolution, and `OKFIT_TRUSTED_ROOTS`, the one
-			// override; and who the user is, for the check that profile code comes from files they own (a platform with no user id
-			// asks for the owner of the working directory instead). A note about ignored entries goes to stderr: stdout is the JSON-RPC wire.
-			const trust = profileCodeTrust({
-				trustedRoots: process.env.OKFIT_TRUSTED_ROOTS,
-				uid: process.getuid?.(),
-				delimiter,
-				isAbsolute,
-			});
-			if (trust.note !== undefined) process.stderr.write(`${trust.note}\n`);
 
 			const program = Effect.gen(function* () {
 				const transport = yield* makeReferenceTransport({ streams: { input: process.stdin, output: process.stdout } });
@@ -130,7 +117,7 @@ export const main = (options: MainOptions = {}): Promise<void> =>
 				Effect.provide(
 					GitHistory.layer.pipe(
 						// Built once for the process, so every window shares the one profile resolver.
-						Layer.provideMerge(configServicesLayer({ builtins: BUILTIN_PROFILES, trust })),
+						Layer.provideMerge(configServicesLayer({ builtins: BUILTIN_PROFILES })),
 						Layer.provideMerge(betterleaksLayer),
 						Layer.provideMerge(telemetry?.layer ?? Layer.empty),
 						Layer.provideMerge(serverLogger),

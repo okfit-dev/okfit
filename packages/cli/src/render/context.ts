@@ -46,16 +46,6 @@ const profileSourceLines = (envelope: ContextEnvelope): ReadonlyArray<string> =>
 	return [
 		`profile source: ${source.origin}${source.path === null ? "" : ` ${oneLine(source.path)}`}, contract ${source.contract}${source.version === null ? "" : `, version ${oneLine(source.version)}`}, code ${source.code_state}${source.state === "rejected" ? ", rejected" : ""}`,
 		...(source.description === null ? [] : [`profile description: ${oneLine(source.description)}`]),
-		...(source.held === null
-			? []
-			: [
-					`profile code held: ${source.held.reason}${source.held.remedy === null ? "" : `; to lift it: ${oneLine(source.held.remedy)}`}`,
-				]),
-		...(source.grant === null
-			? []
-			: [
-					`profile grant: ${source.grant.state}${source.grant.digest_matches === false ? " (the profile changed since it was granted)" : ""}${source.grant.at === null ? "" : `, granted ${oneLine(source.grant.at)}`}`,
-				]),
 	];
 };
 
@@ -282,6 +272,11 @@ const bundleSecretsText = ({ state, reason }: SecurityStatus["bundles"][number][
 const trackedText = (tracked: boolean | null): string =>
 	tracked === null ? "git could not say whether it is tracked" : tracked ? "tracked by git" : "not tracked by git";
 
+const pluginsText = ({ declared, loaded, off }: SecurityStatus["plugins"]): string => {
+	const count = declared === 0 ? "none declared" : `${loaded} of ${declared} declared ${loaded === 1 ? "runs" : "run"}`;
+	return off === null ? count : `off, because ${oneLine(off)} (${count})`;
+};
+
 /**
  * The `security:` block: what is checked in the project and what is not, then one line per bundle with its access, its trust,
  * whether it is checked for secrets, whether a Betterleaks config of its own runs, and which of its text an agent gets as written. Nothing for an envelope
@@ -290,7 +285,7 @@ const trackedText = (tracked: boolean | null): string =>
 const securityLines = (envelope: ContextEnvelope): ReadonlyArray<string> => {
 	const status = envelope.security;
 	if (status === undefined) return [];
-	const { secrets, profile_code: code, local_config: local } = status;
+	const { secrets, plugins, local_config: local } = status;
 	const rules =
 		secrets.state === "off" || secrets.state === "none"
 			? ""
@@ -301,7 +296,7 @@ const securityLines = (envelope: ContextEnvelope): ReadonlyArray<string> => {
 	return [
 		"security:",
 		`  secrets: ${SECRETS_STATE[secrets.state]}${about.length === 0 ? "" : ` (${about.join("; ")})`}`,
-		`  profile code: ${code.may_run ? "may run" : "held"} (${code.decided_by}${code.covers === "profile" ? ", this project's profile only" : ""})`,
+		`  plugins: ${pluginsText(plugins)}`,
 		`  plugin hooks: ${status.hooks.turned_off_by_okfit_hooks ? "all turned off by OKFIT_HOOKS" : "not turned off by OKFIT_HOOKS (a hook's own switch is not read)"}`,
 		`  local config: ${local.exists ? trackedText(local.tracked) : "none"}`,
 		...status.bundles.map(
@@ -369,7 +364,7 @@ const humanBundle = (envelope: ContextEnvelope, bundleRoot: string, notMounted?:
 	`config: ${envelope.config_path ?? "(none)"}`,
 	envelope.profile === null && envelope.profile_requested !== null && envelope.profile_requested !== "none"
 		? `profile: (none) (requested ${oneLine(envelope.profile_requested)}, ${
-				/^(?:path|package):/u.test(envelope.profile_requested) ? "not loaded; see the config finding" : "unknown"
+				envelope.profile_requested.includes("/") ? "not loaded; see the config finding" : "unknown"
 			})`
 		: `profile: ${envelope.profile ?? "(none)"}`,
 	...profileSourceLines(envelope),

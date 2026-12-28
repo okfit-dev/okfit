@@ -17,7 +17,7 @@ import { configuredScope, kindOf } from "../checks/severity.js";
 import type { BundleEntry, BundleSet } from "../config/set.js";
 import type { Composition } from "../plugins/compose.js";
 import { NOTHING_COMPOSED, compositionOf, declaredCodesFor, isIncomplete, qualifiedCodes } from "../plugins/compose.js";
-import { missesRules, ruleChecksOf } from "../profiles/ruleModule.js";
+import { missesRules, ruleChecksOf } from "../plugins/ruleModule.js";
 import { insidePrefix } from "../targets/inside.js";
 
 /** The checks that also judge a document of no bundle. */

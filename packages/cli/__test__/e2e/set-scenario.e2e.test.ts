@@ -240,15 +240,13 @@ describe("the bundle set, end to end", () => {
 				commit(sandbox.cwd, { message: "seed", authoredAt: "2026-09-02T00:00:00+00:00" }, sandbox.env),
 			);
 			const add = ["bundles", "add", "acme/other", "--url", join(sandbox.cwd, "no-such-repository")];
-			// The exit code pins how far each command got. Refused: `new` (the bundle declares no type) and `trust` (code is
-			// off). `bundles add` runs at the checkout's root, and with a mount resolves three times (its URL names nothing: a row, exit 0).
+			// The exit code pins how far each command got. Refused: `new` (the bundle declares no type).
+			// `bundles add` runs at the checkout's root, and with a mount resolves three times (its URL names nothing: a row, exit 0).
 			const commands: ReadonlyArray<readonly [ReadonlyArray<string>, number]> = [
 				[["sync", "--dry-run"], 0],
 				[["mv", "x", "y", "--dry-run"], 0],
 				[["new", "Note", "--dry-run"], 64],
 				[["verify", "x", "--dry-run"], 0],
-				[["trust", "--yes"], 64],
-				[["untrust"], 0],
 				[["bundles", "mount"], 0],
 				[["bundles", "update"], 0],
 				[["bundles", "settle"], 0],

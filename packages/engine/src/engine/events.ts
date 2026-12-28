@@ -6,8 +6,8 @@ import type { ResolveProjectConfigInput, ResolvedProjectConfig } from "../config
 import type { BundleEntry, BundleSet, BundleSetConfigError, CitedScope } from "../config/set.js";
 import type { ConfigMalformedError, ConfigPathNotFoundError } from "../errors.js";
 import type { Composition } from "../plugins/compose.js";
+import type { RuleModule } from "../plugins/ruleModule.js";
 import type { LoadedProfile } from "../profiles/load.js";
-import type { RuleModule } from "../profiles/ruleModule.js";
 import type { RenderedDiagnostic } from "../render/sort.js";
 import type { SecretsPolicy } from "../secrets/policy.js";
 import type { DiagnosticsByFile } from "../session/diff.js";

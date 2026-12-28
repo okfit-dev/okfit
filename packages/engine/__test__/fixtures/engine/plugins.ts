@@ -9,7 +9,7 @@ const INDEX = '---\nokf_version: "0.3"\n---\n\n# Index\n';
 /**
  * A project that raises every code about a plugin: `aa` and `bb` both give the type `Note`, `broken` is no plugin and
  * `later` is written against a contract that does not exist yet. The bundle `mounted` lies in a checkout with no
- * `trusted = true`, so the plugin its own config declares does not run.
+ * `trusted = true`, so the plugin its own config declares does not run. The module of markdown rules `gone` is not there.
  */
 export const PLUGINS_TREE: CodesProject = {
 	committed: {
@@ -38,6 +38,13 @@ export const PLUGINS_TREE: CodesProject = {
 			"",
 			"[plugins.later]",
 			'path = "tools/later.js"',
+			"",
+			"[lint.markdown]",
+			'no_todo = "warn"',
+			"",
+			"[markdown.custom_rules.gone]",
+			'module = "rules/gone.js"',
+			'files = ["**/*.md"]',
 			"",
 		].join("\n"),
 		"tools/aa.js": plugin("aa"),

@@ -4,7 +4,6 @@
  * @packageDocumentation
  */
 
-import { delimiter, isAbsolute } from "node:path";
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import { CliAudience, CliLogger, CliRuntime } from "@effected/cli-kit";
 import {
@@ -13,7 +12,6 @@ import {
 	betterleaksLayer,
 	configServicesLayer,
 	pluginHooksOf,
-	profileCodeTrust,
 	telemetryRequested,
 } from "@okfit/engine";
 import { BUILTIN_PROFILES } from "@okfit/profiles/builtin";
@@ -67,18 +65,8 @@ export interface MainOptions {
  * @public
  */
 export const main = (options: MainOptions = {}): void => {
-	// `OKFIT_TRUSTED_ROOTS` is for a run no person is at (CI, a container): the roots it lists count as granted, and file ownership is not
-	// asked there. A repository cannot set it: no config key names it. The user id is for the check that profile code comes from files
-	// the user owns; a platform with none asks for the owner of the working directory instead.
-	const trust = profileCodeTrust({
-		trustedRoots: process.env.OKFIT_TRUSTED_ROOTS,
-		uid: process.getuid?.(),
-		delimiter,
-		isAbsolute,
-	});
 	const program = Effect.gen(function* () {
 		const now = yield* nowEffect;
-		if (trust.note !== undefined) yield* Effect.logWarning(trust.note);
 		return yield* CliAudience.run(rootCommand, { version: CLI_VERSION }).pipe(
 			Effect.provideService(Now, now),
 			Effect.provideService(PluginHooks, pluginHooksOf(process.env.OKFIT_HOOKS)),
@@ -97,7 +85,7 @@ export const main = (options: MainOptions = {}): void => {
 			// itself rendered and mapped to `exitCode: 3`, rather than escaping to
 			// `NodeRuntime.runMain`'s own fatal-error path -- a stack trace on
 			// stdout and exit `1`.
-			platform: configServicesLayer({ builtins: BUILTIN_PROFILES, trust }),
+			platform: configServicesLayer({ builtins: BUILTIN_PROFILES }),
 			// The carrier the bin was installed through (null for a direct
 			// install): `main` provides it as `CurrentDistribution` around the
 			// program, for every command and the engine, and appends its

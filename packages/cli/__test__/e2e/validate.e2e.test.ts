@@ -715,7 +715,7 @@ describe("okfit validate: config discovery", () => {
 				const sandbox = yield* Effect.promise(() => makeSandbox());
 				const configPath = join(sandbox.cwd, "okfit.toml");
 				// Parses as valid TOML but violates OkfitConfig's schema (`bundle.profile`
-				// must be a name or a { path } / { package } table) — a ConfigValidationError, not a ConfigCodecError;
+				// must be a name) — a ConfigValidationError, not a ConfigCodecError;
 				// unlike ConfigCodecError, its own `path` field is populated here, so
 				// wrapping does not need an explicit `--config` to know the path.
 				yield* Effect.promise(() => writeFileDeep(configPath, `[bundle]\nprofile = 123\n`));
@@ -727,10 +727,7 @@ describe("okfit validate: config discovery", () => {
 				// fixture: `ConfigValidationError`'s own message already embeds the
 				// path once; `ConfigMalformedError` prefixes it with `malformed
 				// config <path>: ` regardless, per the K-46 fix's single message shape.
-				assert.strictEqual(
-					result.stderr,
-					`error: malformed config ${configPath}: bundle.profile: Expected string | object\n`,
-				);
+				assert.strictEqual(result.stderr, `error: malformed config ${configPath}: bundle.profile: Expected string\n`);
 			}).pipe(Effect.provide(TestPlatform)),
 	);
 

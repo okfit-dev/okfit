@@ -92,7 +92,7 @@ export type ResolvedShapes = ReadonlyMap<string, ResolvedShape>;
 
 /**
  * What a check says about the config file itself: the top-level keys it did not recognise (in the order the file gave
- * them), the dotted paths of the keys it ignored under a known table (sorted, one record across every layer), the
+ * them), the dotted paths of the keys it ignored under a known table (sorted, one record across every layer), what it says in a form no longer read, the
  * `okf_version` it states and the path it was read from.
  *
  * @public
@@ -102,6 +102,8 @@ export interface ConfigFileFacts {
 	readonly extensionKeys: ReadonlyArray<string>;
 	/** `OkfitConfig.unknownPaths`: the dotted paths of keys under a known table that okfit ignored (`lint.brokn_links`). */
 	readonly unknownPaths: ReadonlyArray<string>;
+	/** What to write instead of each thing the config says in a form okfit no longer reads (`replacedKeyMessages`). */
+	readonly replaced: ReadonlyArray<string>;
 	readonly okfVersion: string | undefined;
 	/** The config file's path, printed in messages that name it; `undefined` when no file is known. */
 	readonly path: string | undefined;

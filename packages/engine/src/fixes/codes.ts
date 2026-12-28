@@ -1,8 +1,8 @@
 import { CoreChecks, LintCode } from "@okfit/core";
 import type { BundleEntry } from "../config/set.js";
 import { compositionOf, qualifiedCodes } from "../plugins/compose.js";
-import type { RuleModule } from "../profiles/ruleModule.js";
-import { rulesInForce } from "../profiles/ruleModule.js";
+import type { RuleModule } from "../plugins/ruleModule.js";
+import { rulesInForce } from "../plugins/ruleModule.js";
 import { selects } from "./write.js";
 
 /**

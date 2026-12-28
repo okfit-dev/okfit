@@ -2,7 +2,7 @@ import { writeFileSync } from "node:fs";
 import { assert, describe, it } from "@effect/vitest";
 import { Git } from "@effected/git";
 import type { ContextShape } from "@okfit/engine";
-import { ProcessOwner, ProfileResolver } from "@okfit/engine";
+import { ProfileResolver } from "@okfit/engine";
 import { Effect, Layer } from "effect";
 import { handleDescribeVocabulary } from "../src/tools/describeVocabulary.js";
 import { copyFixtureProject, copyMountedSetProject } from "./utils/fixtureProject.js";
@@ -36,7 +36,6 @@ interface Found {
 		readonly version: string | null;
 		readonly description: string | null;
 		readonly code_state: string;
-		readonly code_owner_note: string | null;
 	} | null;
 	readonly codes: ReadonlyArray<{ readonly code: string; readonly owner: string; readonly description: string }>;
 	readonly types: ReadonlyArray<{
@@ -216,7 +215,7 @@ describe("describe_vocabulary over a mounted bundle's scaffold", () => {
 	);
 });
 
-describe("describe_vocabulary's facts `okfit new` and a hold would tell", () => {
+describe("describe_vocabulary's facts `okfit new` would tell", () => {
 	it.effect(
 		"lists the keys a new concept of a mounted bundle's type is left without, and an empty list for a type with none",
 		() =>
@@ -234,81 +233,5 @@ describe("describe_vocabulary's facts `okfit new` and a hold would tell", () => 
 				assert.deepStrictEqual(pending("Note"), ["sources", "tags"]);
 				assert.deepStrictEqual(pending("Topic"), []);
 			}).pipe(Effect.scoped),
-	);
-
-	it.effect("says when the working directory's owner stood in for the user, and null when the user is known", () =>
-		Effect.gen(function* () {
-			const noteUnder = (owner: { readonly uid: number | undefined; readonly workingDirectory?: true }) =>
-				vocabulary("").pipe(
-					Effect.provideService(ProcessOwner, owner),
-					Effect.map((found) => (found as unknown as Found).profile_source?.code_owner_note),
-				);
-			assert.include(yield* noteUnder({ uid: undefined, workingDirectory: true }), "owner of the working directory");
-			assert.isNull(yield* noteUnder({ uid: process.getuid?.() ?? 0 }));
-		}),
-	);
-});
-
-describe("describe_vocabulary's shapes", () => {
-	// A config that holds a control in a heading or an alias is refused, so a hostile one that gets here is a long one.
-	const LONG = "Long ".repeat(200).trim();
-	const SHAPE = `[types.Note]\ndescription = "A note."\n\n[types.Note.shape]\nlead = "required"\norder = ["why", "gone"]\n\n[types.Note.shape.sections.why]\nheading = "${LONG}"\naliases = ["${LONG} alias"]\nmin_links = 1\n`;
-
-	it.effect("hands the project's own shape as `okfit context` lists it, its words as written", () =>
-		Effect.gen(function* () {
-			const found = (yield* vocabulary(SHAPE)) as unknown as Found;
-			assert.deepStrictEqual(found.types.find((entry) => entry.name === "Note")?.shape, {
-				lead: "required",
-				extra_sections: "allow",
-				order: ["why"],
-				sections: [
-					{
-						id: "why",
-						heading: LONG,
-						aliases: [`${LONG} alias`],
-						required: true,
-						allow_empty: false,
-						contains: [],
-						min_links: 1,
-						min_words: null,
-						role: null,
-					},
-				],
-				notes: ['order names "gone", which is no declared section'],
-			});
-			assert.isNull(found.types.find((entry) => entry.name === "Menu")?.shape);
-		}),
-	);
-
-	it.effect("hands a mounted bundle's headings and aliases as one plain line of at most 500 characters", () =>
-		Effect.gen(function* () {
-			const root = yield* copyMountedSetProject();
-			writeFileSync(`${root}/mounts/notes/api/okfit.toml`, `[bundle]\nprofile = "none"\n\n${SHAPE}`);
-			const found = (yield* handleDescribeVocabulary(root, { bundle: "api" }).pipe(
-				Effect.provide(Hostile),
-				Effect.provide(Services),
-			)) as unknown as Found;
-			const section = found.types.find((entry) => entry.name === "Note")?.shape?.sections[0];
-			for (const text of [section?.heading, section?.aliases[0]]) {
-				assert.strictEqual(text?.length, 500);
-				assert.match(String(text), /^Long Long .*…$/u);
-			}
-		}).pipe(Effect.scoped),
-	);
-});
-
-describe("describe_vocabulary's markdown rules", () => {
-	it.effect("gives a rule's settings and globs with every hidden character made visible", () =>
-		Effect.gen(function* () {
-			const found = (yield* vocabulary(
-				'[lint.markdown]\nproper_names = "warn"\n\n[markdown.rules.proper-names]\nnames = ["ok\\u202efit", { deep = "a\\u001b[31mb" }]\nlimit = 3\n',
-			)) as unknown as {
-				readonly markdown_rules: ReadonlyArray<{ readonly code: string; readonly settings?: object }>;
-			};
-			const rule = found.markdown_rules.find(({ code }) => code === "markdown/proper-names");
-			assert.include(JSON.stringify(rule?.settings), "fit");
-			assert.propertyVal(rule?.settings, "limit", 3);
-			for (const text of stringsOf(rule)) assert.notMatch(text, UNSAFE);
-		}),
 	);
 });

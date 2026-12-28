@@ -1,5 +1,5 @@
 /**
- * Dynamic registration of `workspace/didChangeWatchedFiles` for the files the loaded profiles were read from.
+ * Dynamic registration of `workspace/didChangeWatchedFiles` for the modules the loaded plugins and markdown rules were read from.
  *
  * @packageDocumentation
  */
@@ -12,9 +12,9 @@ import type { SessionRegistryShape } from "../session/registry.js";
 
 const METHOD = "workspace/didChangeWatchedFiles";
 /** The one registration this server holds; it is replaced whole when the set of files changes. */
-const REGISTRATION_ID = "okfit-profile-files";
-/** The most profile files one registration watches: a profile is two files, and a window holds a handful of profiles. The extra files (the grants file, the user and system config files) come on top of it. */
-export const MAX_WATCHED_PROFILE_FILES = 256;
+const REGISTRATION_ID = "okfit-module-files";
+/** The most modules one registration watches: a window holds a handful. The extra files (the user and system config files) come on top of it. */
+export const MAX_WATCHED_MODULES = 256;
 /**
  * The most mount directories one registration watches, besides the files. Another repository can decide how many bundles a
  * checkout holds, so the number is bounded; a directory past it is noticed gone by the next full revalidate.
@@ -39,13 +39,13 @@ const watcherFor = (file: string) => {
 };
 
 /**
- * What {@link makeProfileWatchers} answers.
+ * What {@link makeModuleWatchers} answers.
  *
  * @internal
  */
-export interface ProfileWatchers {
+export interface ModuleWatchers {
 	/**
-	 * Registers the watchers for the files the loaded profiles were read from, in place of the ones registered before, when
+	 * Registers the watchers for the modules the loaded plugins and markdown rules were read from, in place of the ones registered before, when
 	 * the files are not the ones already registered. Does nothing for a client that did not declare dynamic registration of
 	 * file watching with relative patterns. A client that refuses the registration is logged once and asked no more.
 	 */
@@ -53,26 +53,26 @@ export interface ProfileWatchers {
 }
 
 /**
- * Keeps one dynamic registration of `workspace/didChangeWatchedFiles` in step with the files the registry's loaded
- * profiles were read from.
+ * Keeps one dynamic registration of `workspace/didChangeWatchedFiles` in step with the modules the registry's loaded
+ * plugins and markdown rules were read from.
  *
  * @remarks
- * The files come from the engine, which confined each to the repository of the config that names the profile before it
- * read it: nothing here derives a pattern from a manifest's text, and a pattern is only the directory and name of a
+ * The files come from the engine, which confined each to the repository of the config that names it before it
+ * read it: nothing here derives a pattern from a config's text, and a pattern is only the directory and name of a
  * path the engine already holds. The client's change events come back through the same `workspace/didChangeWatchedFiles`
  * notification the config files use, and the registry sends the ones on the engine's record to the engine.
  *
  * @internal
  */
-export const makeProfileWatchers = (
+export const makeModuleWatchers = (
 	transport: LspTransportShape,
 	registry: SessionRegistryShape,
 	supported: () => boolean,
-	/** Files watched besides the profiles': the user's profile-code grants file and the user and system config files, whose change re-judges every profile. */
+	/** Files watched besides the modules: the user and system config files, whose change re-judges every project. */
 	extraFiles: Effect.Effect<ReadonlyArray<string>> = Effect.succeed([]),
 	/** Directories watched besides the files, most wanted first (`registry.mountPaths`): the first {@link MAX_WATCHED_MOUNTS} of them. */
 	mounts: Effect.Effect<ReadonlyArray<string>> = Effect.succeed([]),
-): Effect.Effect<ProfileWatchers> =>
+): Effect.Effect<ModuleWatchers> =>
 	Effect.gen(function* () {
 		/** The files registered now, sorted and joined: what a later `sync` compares with. `undefined`: nothing registered. */
 		const registered = yield* Ref.make<string | undefined>(undefined);
@@ -84,15 +84,15 @@ export const makeProfileWatchers = (
 			.withPermit(
 				Effect.gen(function* () {
 					if (!supported() || (yield* Ref.get(refused))) return;
-					// The cap bounds the profile files only: the extra files (the grants file) are never cut, or a grant that changes
-					// while the server runs would go unheard in a window with many profiles.
+					// The cap bounds the modules only: the extra files are never cut, or a refusal written while the server runs would go
+					// unheard in a window with many plugins.
 					const extra = [...new Set(yield* extraFiles)].sort();
-					const profiles = [...new Set(yield* registry.profileFiles)]
+					const modules = [...new Set(yield* registry.moduleFiles)]
 						.filter((file) => !extra.includes(file))
 						.sort()
-						.slice(0, MAX_WATCHED_PROFILE_FILES);
+						.slice(0, MAX_WATCHED_MODULES);
 					const directories = (yield* mounts).slice(0, MAX_WATCHED_MOUNTS).sort();
-					const files = [...profiles, ...extra, ...directories];
+					const files = [...modules, ...extra, ...directories];
 					const watchers = files.flatMap((file) => {
 						const watcher = watcherFor(file);
 						return watcher === undefined ? [] : [watcher];
@@ -122,7 +122,7 @@ export const makeProfileWatchers = (
 					Effect.andThen(
 						Ref.set(refused, true),
 						Effect.logWarning(
-							"okfit-lsp: the client refused to watch profile files; a profile is read again when its config changes",
+							"okfit-lsp: the client refused to watch the modules of plugins; one is read again when a config changes",
 						),
 					),
 				),

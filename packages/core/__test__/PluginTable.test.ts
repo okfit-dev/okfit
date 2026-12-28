@@ -29,12 +29,11 @@ describe("[plugins.<name>]", () => {
 			const config = yield* decodeConfig({
 				plugins,
 				load_plugins: false,
-				bundle: { profile: { path: "profiles/recipes" } },
-				profiles: { allow_code: true },
+				bundle: { profile: "recipes/home" },
 			});
 			assert.deepStrictEqual<unknown>(config.plugins, plugins);
 			assert.strictEqual(config.load_plugins, false);
-			assert.deepStrictEqual(config.bundle?.profile, { path: "profiles/recipes" });
+			assert.strictEqual(config.bundle?.profile, "recipes/home");
 			assert.deepStrictEqual(config.extensions, {});
 			assert.isUndefined(config.unknownPaths);
 		}),

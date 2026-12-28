@@ -125,10 +125,7 @@ export const checkFlags = (input: InitInput): Effect.Effect<void, InitUsageError
  * both at runtime — the same `??` fallback `commands/validate.ts`'s own
  * `DEFAULT_PROFILE_NAME` uses.
  */
-const DEFAULT_PROFILE_NAME: string = (() => {
-	const profile = OkfitConfig.DEFAULTS.bundle?.profile;
-	return typeof profile === "string" ? profile : "software-project";
-})();
+const DEFAULT_PROFILE_NAME: string = OkfitConfig.DEFAULTS.bundle?.profile ?? "software-project";
 
 /** See {@link DEFAULT_PROFILE_NAME}. */
 const DEFAULT_BUNDLE_PATH: string = OkfitConfig.DEFAULTS.bundle?.path ?? "okf";
@@ -279,8 +276,7 @@ export const initProgram = (input: InitInput, cwd: string) =>
 						location: Option.isSome(input.addBundle) ? Option.some("okfit.toml" as const) : input.configLocation,
 					},
 					{
-						// A profile named by a table (a path or a package) is no name the built-in list offers: init scaffolds with the default.
-						profile: typeof fileConfig.bundle?.profile === "string" ? fileConfig.bundle.profile : DEFAULT_PROFILE_NAME,
+						profile: fileConfig.bundle?.profile ?? DEFAULT_PROFILE_NAME,
 						bundle: defaultBundle,
 						location: CONFIG_RELATIVE_PATH,
 					},

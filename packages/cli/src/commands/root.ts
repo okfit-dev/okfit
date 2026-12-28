@@ -11,7 +11,6 @@ import { newCommand } from "./new.js";
 import { queryCommand } from "./query.js";
 import { staleCommand } from "./stale.js";
 import { syncCommand } from "./sync.js";
-import { trustCommand, untrustCommand } from "./trust.js";
 import { validateCommand } from "./validate.js";
 import { verifyCommand } from "./verify.js";
 
@@ -24,7 +23,7 @@ import { verifyCommand } from "./verify.js";
  * package at all.
  *
  * `validate`, `init`, `context`, `verify`, `sync`, `lint`, `graph`,
- * `stale`, `mv`, `bundles` (with its `mount`/`update`), `new`, `trust`, `untrust`, `markdown` (with its `import`) and `query` (with its `list`/`get`/`neighbors`) are the whole
+ * `stale`, `mv`, `bundles` (with its `mount`/`update`), `new`, `markdown` (with its `import`) and `query` (with its `list`/`get`/`neighbors`) are the whole
  * command tree; nothing else is registered here.
  * Each is appended in introduction order, never reordered in, so
  * `--help`'s subcommand list reads that way too (contract §4.2). The
@@ -53,8 +52,6 @@ export const rootCommand = Command.make("okfit", {}).pipe(
 		mvCommand,
 		bundlesCommand,
 		newCommand,
-		trustCommand,
-		untrustCommand,
 		markdownCommand,
 	]),
 );

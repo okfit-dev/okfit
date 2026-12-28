@@ -1,7 +1,7 @@
 import type { AnyCheck, LintProfile, OkfitConfig, ProfileManifest, ProfileRegister } from "@okfit/core";
 import { Profile } from "@okfit/core";
 import { Effect, Option, Result, Schema } from "effect";
-import { freezeDeep, freshApi, lineOf, snapshotChecks } from "../plugins/load.js";
+import { freshApi, lineOf, snapshotChecks } from "../plugins/load.js";
 import { textOf } from "../plugins/moduleFile.js";
 import { plainLine } from "../render/plainLine.js";
 
@@ -23,31 +23,24 @@ export class ProfileRejected extends Schema.TaggedError<ProfileRejected>()("Prof
 }
 
 /**
- * Where a profile came from: the front end's built-in list, a directory of the project (`[bundle.profile] path`) or a
- * package among the project's dependencies (`[bundle.profile] package`).
+ * Where a profile came from: the front end's built-in list, or a plugin the config declares by `path` or by `package`.
  *
  * @public
  */
 export type ProfileOrigin = "builtin" | "path" | "package";
 
 /**
- * Whether the profile's code ran: `ran` (its module was registered and its checks are installed), `none` (it has no code, so
- * it declares no checks), `disallowed` (the config switched profile code off) or `untrusted` (the profile lives in a
- * checkout that is not trusted). In the last two the module is never imported and `checks` is empty; the manifest still
- * declares the checks, and `okfit context` lists them with that reason. The loader produces `disallowed` or `untrusted`
- * only when its caller withholds the code (`ProfileSource.codeWithheld`); the resolver withholds it
- * unless the project's config says `[profiles] allow_code = true` (`disallowed`, for the project's own bundle and a mounted
- * one alike) or the bundle sits in a checkout the project's config does not trust (`untrusted`). A built-in profile is never withheld.
+ * Whether the profile has code: `ran` (its module was registered and its checks are installed) or `none` (it declares no
+ * checks).
  *
  * @public
  */
-export const ProfileCodeState = Schema.Literals(["ran", "none", "disallowed", "untrusted"]);
+export const ProfileCodeState = Schema.Literals(["ran", "none"]);
 /** @public */
 export type ProfileCodeState = typeof ProfileCodeState.Type;
 
 /**
- * What the loader is given: a profile found, not yet decoded. `manifest` is a parsed manifest document (a TOML value, or
- * a built-in's literal); `register` is the code module's default export, absent for a profile with no code.
+ * What the loader is given: a profile found, not yet decoded. `manifest` is an undecoded manifest document (a built-in's literal); `register` is the code module's default export, absent for a profile with no code.
  *
  * @public
  */
@@ -55,12 +48,6 @@ export interface ProfileSource {
 	readonly origin: ProfileOrigin;
 	readonly manifest: unknown;
 	readonly register?: ProfileRegister | undefined;
-	/** Where the profile was read from, as it is shown: a path inside the project or a package name (never absolute). Absent for a built-in. */
-	readonly path?: string | undefined;
-	/** The profile's code module is not to run: its state is this, `register` is ignored and the declared checks stay unloaded. */
-	readonly codeWithheld?: "disallowed" | "untrusted" | undefined;
-	/** Freeze the loaded profile deeply, so two bundles that share it share no mutable state. For a profile read from outside the program. */
-	readonly freeze?: boolean | undefined;
 }
 
 /**
@@ -74,7 +61,7 @@ export interface LoadedProfile {
 	/** The manifest's `[profile] name`: what a report names. */
 	readonly name: string;
 	readonly origin: ProfileOrigin;
-	/** Where the profile was read from, as it is shown (a path inside the project, or a package name); absent for a built-in. */
+	/** Where the plugin that defines it was read from, as it is shown (a path inside the project, or a package name); absent for a built-in. */
 	readonly path?: string;
 	readonly manifest: ProfileManifest;
 	/**
@@ -200,13 +187,10 @@ const refuse = (profile: string, reason: ProfileRejected["reason"], problems: Re
 	new ProfileRejected({ profile: plainLine(profile), reason, problems: problems.map(plainLine) });
 
 /**
- * Judges the manifest of a profile that has not been loaded: an unsupported `contract` is named as such before the rest of
- * the manifest is judged, then the whole manifest is decoded (strict: an unknown key is a problem). Runs nothing the
- * manifest names, so a caller can refuse a manifest before it imports the module it points at.
- *
- * @internal
+ * Judges a manifest before anything it names runs: an unsupported `contract` is named as such first, then the whole manifest
+ * is decoded (strict: an unknown key is a problem).
  */
-export const judgeManifest = (manifest: unknown): Effect.Effect<ProfileManifest, ProfileRejected> =>
+const judgeManifest = (manifest: unknown): Effect.Effect<ProfileManifest, ProfileRejected> =>
 	Effect.gen(function* () {
 		const { contract, label } = headerOf(manifest);
 		if (contract !== undefined && !Profile.supports(contract)) {
@@ -252,7 +236,7 @@ export const loadProfile = (source: ProfileSource): Effect.Effect<LoadedProfile,
 		const manifest = yield* judgeManifest(source.manifest);
 		const name = manifest.profile.name;
 		const declares = Object.keys(manifest.checks ?? {}).length > 0;
-		const register = source.codeWithheld === undefined ? source.register : undefined;
+		const { register } = source;
 		let checks: ReadonlyArray<AnyCheck> = [];
 		let code: ProfileCodeState = "none";
 		if (register !== undefined) {
@@ -274,21 +258,17 @@ export const loadProfile = (source: ProfileSource): Effect.Effect<LoadedProfile,
 			if (inspected.problems.length > 0) return yield* refuse(name, "checks-mismatch", inspected.problems);
 			checks = inspected.checks;
 			code = "ran";
-		} else if (source.codeWithheld !== undefined) {
-			code = source.codeWithheld;
 		} else if (declares) {
 			return yield* refuse(name, "checks-mismatch", [
 				"the manifest declares [checks] but the profile has no code module",
 			]);
 		}
-		const loaded: LoadedProfile = {
+		return {
 			name,
 			origin: source.origin,
-			...(source.path === undefined ? {} : { path: source.path }),
 			manifest,
 			config: configOf(manifest),
-			checks: source.freeze === true ? Object.freeze(checks.map((check) => Object.freeze(check))) : checks,
+			checks,
 			code,
 		};
-		return source.freeze === true ? freezeDeep(loaded) : loaded;
 	});

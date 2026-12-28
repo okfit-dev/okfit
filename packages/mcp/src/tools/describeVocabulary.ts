@@ -184,7 +184,7 @@ const cleanVocabulary = (
 export const handleDescribeVocabulary = (projectRoot: string, params: DescribeVocabularyParams) =>
 	Effect.gen(function* () {
 		// The config and the set are enough: describing a bundle never loads it.
-		const { resolved, set } = yield* resolveProject(projectRoot);
+		const { set } = yield* resolveProject(projectRoot);
 		const entry = yield* selectEntry(set, params.bundle, { allowAbsentOwn: true });
 		if (isBundleRefusal(entry)) return entry;
 		// Nothing is run, so no check carries a `last_run`; the secret scanner is made and closed, to say whether it can be.
@@ -196,19 +196,17 @@ export const handleDescribeVocabulary = (projectRoot: string, params: DescribeVo
 			ruleModules: entry.ruleModules,
 			secrets: Option.getOrUndefined(yield* describeSecrets(entry)),
 		});
-		// Every config file this call read is committed (a rejected one fails the call); a profile whose current text was refused is listed rejected.
+		// Every config file this call read is committed (a rejected one fails the call); a plugin whose current text was refused is listed rejected.
 		const configStates = describeConfigStates(
 			set.sources,
 			[],
-			set.bundles.flatMap((bundle) => bundle.profileSources),
+			set.bundles.flatMap((bundle) => bundle.moduleSources),
 		);
 		const profileDescription = describeProfile({
 			config: entry.config,
 			profile: entry.profile,
 			composition: entry.composition,
 			profileProse: entry.profileProse,
-			standing: { held: entry.held, grant: entry.grant },
-			codeOwnerNote: resolved.codeOwnerNote,
 		});
 		const envelope = contextEnvelope({
 			projectRoot: entry.projectRoot,
@@ -240,8 +238,6 @@ export const handleDescribeVocabulary = (projectRoot: string, params: DescribeVo
 				version: nullable(source.version, untrustedLine),
 				description: nullable(source.description, untrustedLine),
 				path: nullable(source.path, UntrustedText.verbatim),
-				// The grant's time is the engine's own ISO stamp; it is cleaned like any text read from a file.
-				grant: nullable(source.grant, (grant) => ({ ...grant, at: nullable(grant.at, untrustedLine) })),
 			})),
 			agent: nullable(envelope.actors.agent, UntrustedText.verbatim),
 			types: vocabulary.types,

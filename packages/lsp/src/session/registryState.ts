@@ -179,8 +179,7 @@ const fingerprint = ({ entry, own }: Seen): string =>
 		entry.unmanagedCheckout ?? false,
 		entry.profileName,
 		entry.state,
-		entry.held ?? null,
-		(entry.ruleModules ?? []).map(({ id, state, held, source }) => [id, state, held ?? null, source?.digest ?? null]),
+		(entry.ruleModules ?? []).map(({ id, state, source }) => [id, state, source?.digest ?? null]),
 		own,
 	]);
 

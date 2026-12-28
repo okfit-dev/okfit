@@ -52,19 +52,14 @@ export const IMPORTED_MODULE_LIMIT = 256;
 /**
  * An early exit with the line to report; every branch of a loader ends in one of these or in what it loads.
  *
- * `soft` marks a failure in what the files say (a file that is too large, a manifest that is not TOML or names a module it
- * may not), as against one in where they are (a path that leaves the repository, a package that is not installed, a file
- * that cannot be resolved). Only a soft one may leave what loaded last in force. `content` is a profile's: the files read before the stop,
- * once its manifest is located and confined.
+ * `soft` marks a failure in what the files say (a file that is too large or is no ES module), as against one in where they are (a path that leaves the repository, a package that is not installed, a file
+ * that cannot be resolved). Only a soft one may leave what loaded last in force.
  *
  * @internal
  */
 export class LoadStop extends Schema.TaggedError<LoadStop>()("LoadStop", {
 	message: Schema.String,
 	soft: Schema.optionalKey(Schema.Boolean),
-	content: Schema.optionalKey(
-		Schema.Struct({ manifest: Schema.String, module: Schema.optionalKey(Schema.String), text: Schema.String }),
-	),
 }) {}
 
 const ENTRY_EXTENSIONS: ReadonlyArray<string> = [".js", ".mjs", ".ts", ".mts"];
@@ -84,7 +79,7 @@ export const textOf = (found: unknown): string => {
 
 /**
  * A path, a message or a thrown value from a module's own code, as one cleaned line with no absolute path in it. `known`
- * are the real paths of what is loaded, which read as `label`.
+ * are the real paths of what is loaded.
  *
  * @internal
  */
@@ -92,11 +87,10 @@ export const cleaned = (
 	scope: { readonly projectRoot: string; readonly confineRoot: string },
 	known: ReadonlyArray<string>,
 	text: string,
-	label = "<profile>",
 ): string => {
 	const labelled = scrubText(text, {
 		paths: [
-			...[...known].sort((a, b) => b.length - a.length).map((path) => [path, label] as const),
+			...[...known].sort((a, b) => b.length - a.length).map((path) => [path, "<plugin>"] as const),
 			[scope.projectRoot, "<project>"],
 			[scope.confineRoot, "<repository>"],
 		],
@@ -195,13 +189,27 @@ export const locateModule = (...[named, from, base, words]: Parameters<typeof re
 		return { real, text: yield* readText(base, real, MAX_MODULE_BYTES, words.what) };
 	});
 
+/**
+ * A module a resolution read, as the engine records it for a front end to watch: a plugin's, or one of the project's own
+ * markdown rules.
+ *
+ * @public
+ */
+export interface ModuleSourceNote {
+	/** The module's real path, inside the repository that holds the config naming it. */
+	readonly module: string;
+	/** The sha256 of the text that was read. */
+	readonly digest: string;
+	readonly role: "markdown-rules" | "plugin";
+	/** Why the current text is not in force, as one cleaned line with no absolute path; absent when it is. */
+	readonly refusal?: string | undefined;
+}
+
 /** What a module is called in the words of a failed import: itself, and many of its kind. */
 interface ModuleWords {
 	readonly what: string;
 	readonly many: string;
 }
-
-const PROFILE_WORDS: ModuleWords = { what: "the code module", many: "profiles" };
 
 /** What a refusal says when the process holds as many imported modules as it may ({@link ModuleImport.versioned}'s budget). */
 const importBudgetText = (limit: ModuleImportBudgetError["limit"], { what, many }: ModuleWords): string =>
@@ -269,6 +277,14 @@ const stillHolds = (dir: string, entry: { readonly real: string; readonly text: 
 	);
 
 /**
+ * What is said of a module that changed while it was imported, so that what ran is no text anybody read.
+ *
+ * @internal
+ */
+export const CHANGED_WHILE_LOADING =
+	"the module changed while it was loading, so this version of it is not used until okfit starts again";
+
+/**
  * Imports the module and then reads the file again: the import reads it by itself, so a file that was swapped after the
  * read that was judged runs text nobody judged. That cannot be undone, only told, and nothing more of the module is used. What
  * the file held in between is not known: a swap that is taken back before the second read is not seen.
@@ -279,7 +295,7 @@ export const importChecked = (
 	dir: string,
 	entry: { readonly real: string; readonly text: string },
 	moduleDigest: string,
-	words: ModuleWords = PROFILE_WORDS,
+	words: ModuleWords,
 ) =>
 	Effect.gen(function* () {
 		const version = `${entry.real}\0${moduleDigest}`;

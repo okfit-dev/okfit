@@ -9,8 +9,6 @@ import { Layer } from "effect";
 import type { Digest } from "effect/crypto";
 import type { PluginResolver } from "../../src/plugins/resolver.js";
 import type { ProfileResolver } from "../../src/profiles/resolver.js";
-import { grantAll } from "./grants.js";
-import { testProcessOwner } from "./owner.js";
 import { testProfiles } from "./profiles.js";
 
 const HOME = "/nonexistent/home";
@@ -21,7 +19,7 @@ type ConfigEnv =
 /**
  * The config-loading test environment over the user directories `paths`, with the profile resolver the front ends build (`testProfiles`): `Xdg.layerFrom` needs no filesystem and never reads `process.env`, and
  * `AppDirs.layer`'s own requirements are folded in with `provideMerge` over the live Node services. It carries the real `Git`, which
- * resolution asks whether a local file is tracked (only when that file grants something).
+ * resolution asks whether a local file is tracked (only when that file trusts a checkout).
  */
 const envOver = (
 	paths: Omit<ConstructorParameters<typeof XdgPaths>[0], "configDirs" | "dataDirs">,
@@ -34,8 +32,6 @@ const envOver = (
 		Layer.provideMerge(NodeServices.layer),
 		Layer.provideMerge(NodeCrypto.layerDigest),
 		Layer.provideMerge(testProfiles),
-		Layer.provideMerge(testProcessOwner),
-		Layer.provideMerge(grantAll),
 	);
 
 /** {@link envOver} a user whose directories do not exist: no user-level config is ever found. */

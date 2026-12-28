@@ -394,30 +394,6 @@ export const LintTable = Schema.Struct({
 			default: "error",
 		}),
 	),
-	profile_unloadable: Schema.optionalKey(
-		LintLevel.annotate({
-			title: "profile-unloadable",
-			description:
-				'A profile named by [bundle.profile] path or package could not be loaded (not found, outside the project, too large, not a valid manifest, or its code module failed), so the bundle validates against the defaults. Default "error".',
-			default: "error",
-		}),
-	),
-	profile_contract_unsupported: Schema.optionalKey(
-		LintLevel.annotate({
-			title: "profile-contract-unsupported",
-			description:
-				'A profile named by [bundle.profile] path or package was written for a profile contract this okfit does not support, so the bundle validates against the defaults. Default "error".',
-			default: "error",
-		}),
-	),
-	profile_code_skipped: Schema.optionalKey(
-		LintLevel.annotate({
-			title: "profile-code-skipped",
-			description:
-				'A profile named by [bundle.profile] path or package has code that did not run, because [profiles] allow_code is not true, the checkout that holds the bundle is not trusted, or a file it comes from is owned by another user. The finding says why and how many declared checks did not run. Default "info".',
-			default: "info",
-		}),
-	),
 	plugin_unloadable: Schema.optionalKey(
 		LintLevel.annotate({
 			title: "plugin-unloadable",
@@ -637,7 +613,7 @@ export const LintTable = Schema.Struct({
 		LintLevel.annotate({
 			title: "markdown-rules-skipped",
 			description:
-				'A module named by [markdown.custom_rules.<id>] was not imported, because [profiles] allow_code is not true, the user has not granted the repository or the module changed since, the checkout that holds it is not trusted, or a file is owned by another user. Default "info".',
+				'A module named by [markdown.custom_rules.<id>] was not imported, because plugins are off: `load_plugins` is false in some config, or the host runs no code. Default "info".',
 			default: "info",
 		}),
 	),
@@ -740,9 +716,6 @@ export const PROFILE_MAY_DEFAULT: Readonly<Record<LintKey, boolean>> = Object.fr
 	private_concept_named: false,
 	checkout_unsettled: false,
 	bundle_config_invalid: false,
-	profile_unloadable: false,
-	profile_contract_unsupported: false,
-	profile_code_skipped: false,
 	plugin_unloadable: false,
 	plugin_contract_unsupported: false,
 	plugin_not_loaded: false,

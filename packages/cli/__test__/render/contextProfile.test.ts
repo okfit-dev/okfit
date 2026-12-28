@@ -146,39 +146,6 @@ describe("okfit context prints a profile's text clean", () => {
 		}),
 	);
 
-	it.effect("human: says why the profile's code is held and which grant stands, with the command to run", () =>
-		Effect.gen(function* () {
-			const envelope = yield* envelopeOver("");
-			const source = envelope.profile_source;
-			if (source === null) throw new Error("expected a profile source");
-			const held = {
-				...envelope,
-				profile_source: {
-					...source,
-					code_state: "untrusted" as const,
-					held: { reason: "ungranted" as const, remedy: "okfit trust" },
-					grant: { state: "absent" as const, at: null, digest_matches: null },
-				},
-			};
-			const lines = humanContext(held);
-			assert.include(lines, "profile code held: ungranted; to lift it: okfit trust");
-			assert.include(lines, "profile grant: absent");
-			const tracked = humanContext({
-				...envelope,
-				profile_source: {
-					...source,
-					held: null,
-					grant: { state: "track" as const, at: "2026-12-20T22:00:00Z", digest_matches: false },
-				},
-			});
-			assert.include(
-				tracked,
-				"profile grant: track (the profile changed since it was granted), granted 2026-12-20T22:00:00Z",
-			);
-			assert.isFalse(tracked.some((line) => line.startsWith("profile code held")));
-		}),
-	);
-
 	it.effect(
 		"human: says on the scaffold line which keys are left to add by hand, and nothing when there are none",
 		() =>
@@ -235,10 +202,7 @@ describe("okfit context prints a profile's text clean", () => {
 					contract: 1,
 					path: HOSTILE_PROSE,
 					code_state: "ran" as const,
-					code_owner_note: null,
 					state: "rejected" as const,
-					held: null,
-					grant: null,
 				},
 				codes: [
 					{

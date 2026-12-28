@@ -15,6 +15,7 @@ import {
 	SchemaGetter,
 	SchemaIssue,
 	SchemaTransformation,
+	Struct,
 } from "effect";
 import { Actor, ActorPattern } from "./Actor.js";
 import type { MarkdownCode } from "./CoreCode.js";
@@ -29,7 +30,7 @@ import { hiddenIssue, hiddenText, keysAreVisible, nameIsVisible, namesAreVisible
 import { PLACEHOLDER_NAME_PATTERN, placeholdersIn } from "./internal/placeholders.js";
 import { SCAFFOLD_RESERVED_KEYS } from "./internal/scaffoldKeys.js";
 import { withMergedShapes } from "./internal/shapeMerge.js";
-import { isLintStray, unknownPathsOf } from "./internal/unknownPaths.js";
+import { isLintStray, replacedOf, unknownPathsOf } from "./internal/unknownPaths.js";
 import type { UnsafeTextProblem } from "./internal/unsafeText.js";
 import { unsafeBodyProblem, unsafePathProblem, unsafeTextProblem } from "./internal/unsafeText.js";
 import {
@@ -590,7 +591,7 @@ const CustomRulesTable = Schema.Record(
 	.annotate({
 		title: "The project's own markdown rules",
 		description:
-			"Modules of markdown rules the project supplies, one table each: [markdown.custom_rules.changesets]. A rule reports as `markdown/<name>` and is off until [lint.markdown] sets its level; it may not take a built-in rule's name. A module is code: it is imported only when `[profiles] allow_code = true` is set and the user has granted the repository with `okfit trust` (or `OKFIT_TRUSTED_ROOTS` in CI), and one in a declared checkout only when that checkout is `trusted` too. Only the project's own config sets it: the key is ignored in the config of a mounted bundle.",
+			"Modules of markdown rules the project supplies, one table each: [markdown.custom_rules.changesets]. A rule reports as `markdown/<name>` and is off until [lint.markdown] sets its level; it may not take a built-in rule's name. A module is code: naming it here runs it, as declaring a plugin does, unless `load_plugins` is false. Only the project's own config sets it: the key is ignored in the config of a mounted bundle.",
 	});
 
 // `[markdown]` at the root, which also says which files outside every bundle the rules judge: a project's to say, so
@@ -763,41 +764,13 @@ export const okfitConfigFields = Schema.Struct({
 				}),
 			),
 			profile: Schema.optionalKey(
-				Schema.Union([
-					Schema.String.annotate({
-						title: "Profile name",
-						description:
-							'The named profile merged under `DEFAULTS < profile < file`, or "none" to disable profile merging.',
-						examples: ["software-project", "none"],
-					}).check(nameIsVisible("profile name", unsafePathProblem)),
-					Schema.Struct({
-						path: Schema.optionalKey(
-							Schema.String.annotate({
-								title: "Profile path",
-								description:
-									"A directory holding okfit-profile.toml, or a file with exactly that name, relative to the project root. It must resolve, through any link, inside the project.",
-								examples: ["profiles/recipes"],
-							}).check(nameIsVisible("profile path", unsafePathProblem)),
-						),
-						package: Schema.optionalKey(
-							Schema.String.annotate({
-								title: "Profile package",
-								description:
-									"An npm package among the project's own dependencies whose package.json names the manifest in `okfit.profile`.",
-								examples: ["@acme/okfit-profile"],
-							}).check(nameIsVisible("profile package", unsafePathProblem)),
-						),
-					}).annotate({
-						title: "Profile from a path or a package",
-						description:
-							"A profile that is not built in: set exactly one of `path` and `package`. Only a project's config (its file, its local overlay or --config) can name one. Its code module can run only when `[profiles] allow_code = true` is set in the project's config: for the project's own bundle and for a bundle inside the project's repository that no declared checkout holds; for a bundle in a declared checkout it can run only when that checkout is also `trusted`. Setting those keys does not run it by itself: the user must also grant the repository with `okfit trust` (or `OKFIT_TRUSTED_ROOTS` in CI).  Profile code is fully trusted code: it can hang okfit (the 5 second limit covers only the import promise, not a synchronous loop, a timer or an open handle) and it runs with your permissions.",
-					}),
-				]).annotate({
+				Schema.String.annotate({
 					title: "Profile",
 					description:
-						'The profile merged under `DEFAULTS < profile < file`: a built-in profile\'s name, "none" to disable profile merging, or a table naming a `path` or a `package`.',
+						'The profile merged under `DEFAULTS < profile < file`: a built-in profile\'s name, "<plugin>/<profile>" for a profile of a plugin `[plugins]` declares, or "none" to disable profile merging.',
 					default: "software-project",
-				}),
+					examples: ["software-project", "recipes/home", "none"],
+				}).check(nameIsVisible("profile name", unsafePathProblem)),
 			),
 			style: Schema.optionalKey(StyleSelection),
 			non_concepts: Schema.optionalKey(
@@ -988,7 +961,7 @@ export const okfitConfigFields = Schema.Struct({
 					Schema.Boolean.annotate({
 						title: "Trusted checkout",
 						description:
-							"Whether okfit may run the code of a profile that a bundle in this checkout names. Absent means false: the profile's manifest still loads, its code module is never imported, and its checks are listed as `checkout-untrusted`. Setting it to true lets that code run on this machine with your permissions once the user has also granted the repository with `okfit trust` (or `OKFIT_TRUSTED_ROOTS` in CI); the key alone runs nothing. It never covers the checkout's git configuration, which stays in untrusted mode. Only this config file (the project's config, or its local overlay while git does not track it) can grant it; a bundle's own config cannot.",
+							"Whether okfit may run the plugins that a bundle in this checkout declares, from the checkout itself, with your permissions. Absent means false: such a plugin runs only when this project declares the same one ([plugins.<name>] with the same package and version), and then from this project's copy; any other is a `plugin-not-loaded` finding. It never covers the checkout's git configuration, which stays in untrusted mode. Only this config file (the project's config, or its local overlay while git does not track it) can say it; a bundle's own config cannot.",
 						examples: [true],
 					}),
 				),
@@ -1120,22 +1093,6 @@ export const okfitConfigFields = Schema.Struct({
 			description: "How okfit bundles settle behaves for this project.",
 		}),
 	),
-	profiles: Schema.optionalKey(
-		Schema.Struct({
-			allow_code: Schema.optionalKey(
-				Schema.Boolean.annotate({
-					title: "Allow profile code",
-					description:
-						"Whether okfit may import and run the code module of a profile named by [bundle.profile] path or package. Absent means false: the code of such a profile is not imported, its manifest still loads, each declared check is listed as `profile-code-disallowed` and a `profile-code-skipped` finding says how to turn it on. Set true in the project's config (okfit.toml, or okfit.local.toml while git does not track it) to run the code of the project's own profile and of one a bundle in this repository names (outside a declared checkout); it then runs on this machine with your permissions whenever okfit validates the project, but only once the user has also granted the repository with `okfit trust` (or `OKFIT_TRUSTED_ROOTS` in CI): the key alone runs nothing, and until then a `profile-code-skipped` finding names the command to run. False wins: it counts if the project's config, its local overlay (okfit.local.toml) or a user-level or system config sets it, so a tracked true never undoes an untracked false and a user-level false holds profile code on this machine. Only false has effect from a user-level or system config: a true there grants nothing (config-misplaced-key), and a bundle's own config cannot set the key at all (config-misplaced-key). Profiles that ship with okfit and a profile with no code module are unaffected. The 5 second limit on an import covers only its promise: a module that blocks the thread or keeps the event loop alive (a timer, an open handle) can hang okfit when code is allowed.",
-					examples: [true],
-				}),
-			),
-		}).annotate({
-			title: "Profiles",
-			description:
-				"How okfit treats the code of profiles that are not built in. The project's config and its local overlay can switch it on or off; a user-level or system config can only switch it off.",
-		}),
-	),
 	plugins: Schema.optionalKey(PluginTables),
 	load_plugins: Schema.optionalKey(
 		Schema.Boolean.annotate({
@@ -1146,6 +1103,18 @@ export const okfitConfigFields = Schema.Struct({
 		}),
 	),
 	extensions: Schema.Record(Schema.String, Schema.Unknown),
+	// Wire bookkeeping, like `unknownPaths` below: what a file still says in a form okfit no longer reads.
+	replaced: Schema.optionalKey(
+		Schema.Struct({
+			profile: Schema.optionalKey(
+				Schema.Struct({ path: Schema.optionalKey(Schema.String), package: Schema.optionalKey(Schema.String) }),
+			),
+			allow_code: Schema.optionalKey(Schema.Boolean),
+		}).annotate({
+			description:
+				"Wire bookkeeping, set by a decode and never written back: a `[bundle.profile]` table, which nothing reads, and the `allow_code` of a `[profiles]` table, whose false still keeps plugins off. The `config-unknown-key` check says what to write for each.",
+		}),
+	),
 	// Wire bookkeeping, not a key a human writes: set by a decode (`unknownPathsOf` over the raw document) when a known table
 	// held a key okfit ignored, stripped by the encode, and absent from the published document (`okfitConfigDocumentFields`
 	// lists its fields by name). A record keyed by dotted path, so the merge unions the layers; a rebuild of a config that
@@ -1222,7 +1191,6 @@ export const okfitConfigDocumentFields = Schema.StructWithRest(
 		contribute: okfitConfigFields.fields.contribute,
 		submit: okfitConfigFields.fields.submit,
 		settle: okfitConfigFields.fields.settle,
-		profiles: okfitConfigFields.fields.profiles,
 		plugins: okfitConfigFields.fields.plugins,
 		load_plugins: okfitConfigFields.fields.load_plugins,
 		concepts: okfitConfigFields.fields.concepts,
@@ -1272,8 +1240,8 @@ interface RawTable {
 }
 
 const RawTable = Schema.Record(Schema.String, Schema.Unknown);
-// The two fields the wire fills in itself: a key of that name in a file is an ordinary unknown key.
-const WIRE_FIELDS: ReadonlySet<string> = new Set(["extensions", "unknownPaths"]);
+// The fields the wire fills in itself: a key of that name in a file is an ordinary unknown key.
+const WIRE_FIELDS: ReadonlySet<string> = new Set(["extensions", "replaced", "unknownPaths"]);
 const KNOWN_KEYS = new Set(Object.keys(okfitConfigFields.fields).filter((key) => !WIRE_FIELDS.has(key)));
 
 // `[lint]` once ignored a key it did not know. It now keeps a table (`[lint.<namespace>]`), so a value that is no table
@@ -1301,6 +1269,10 @@ const withoutOverrideStrays = (overrides: unknown): unknown => {
 	return kept;
 };
 
+/** `bundle` without a `profile` that is a table, a form no longer read: `replacedOf` names it. */
+const withoutProfileTable = (bundle: unknown): unknown =>
+	isTable(bundle) && isTable((bundle as RawTable).profile) ? Struct.omit(bundle as RawTable, ["profile"]) : bundle;
+
 // Record<string, unknown> <-> struct, partitioning unknown top-level keys into
 // `extensions` (package-json internal/wire.ts precedent; contract deviation 4).
 const OkfitConfigWire = RawTable.pipe(
@@ -1315,19 +1287,23 @@ const OkfitConfigWire = RawTable.pipe(
 				for (const [key, value] of Object.entries(raw)) {
 					if (key === "lint") known[key] = withoutLintStrays(value);
 					else if (key === "overrides") known[key] = withoutOverrideStrays(value);
+					else if (key === "bundle") known[key] = withoutProfileTable(value);
 					else if (KNOWN_KEYS.has(key)) known[key] = value;
-					else extensions[key] = value;
+					// An old table: `replacedOf` and `unknownPathsOf` name what it holds.
+					else if (key !== "profiles") extensions[key] = value;
 				}
 				const unknownPaths = unknownPathsOf(raw);
+				const replaced = replacedOf(raw);
 				return {
 					...known,
 					extensions,
+					...(replaced === undefined ? {} : { replaced }),
 					...(Object.keys(unknownPaths).length === 0 ? {} : { unknownPaths }),
 				} as unknown as OkfitConfigEncoded;
 			},
 			encode: (encoded: OkfitConfigEncoded): RawTable => {
-				// `unknownPaths` is read evidence, not content: it is never written back.
-				const { extensions, unknownPaths: _readEvidence, ...known } = encoded;
+				// `replaced` and `unknownPaths` are read evidence, not content: they are never written back.
+				const { extensions, replaced: _old, unknownPaths: _readEvidence, ...known } = encoded;
 				// Typed fields win a collision: `extensions` can never shadow a known key.
 				return { ...extensions, ...known };
 			},
@@ -1414,9 +1390,6 @@ const LINT_KEY: Record<LintCode, LintTableKey> = {
 	"private-concept-named": "private_concept_named",
 	"checkout-unsettled": "checkout_unsettled",
 	"bundle-config-invalid": "bundle_config_invalid",
-	"profile-unloadable": "profile_unloadable",
-	"profile-contract-unsupported": "profile_contract_unsupported",
-	"profile-code-skipped": "profile_code_skipped",
 	"plugin-unloadable": "plugin_unloadable",
 	"plugin-contract-unsupported": "plugin_contract_unsupported",
 	"plugin-not-loaded": "plugin_not_loaded",
@@ -1496,9 +1469,6 @@ const DEFAULT_LINT: Required<typeof LintTable.Type> = {
 	private_concept_named: "warn",
 	checkout_unsettled: "warn",
 	bundle_config_invalid: "error",
-	profile_unloadable: "error",
-	profile_contract_unsupported: "error",
-	profile_code_skipped: "info",
 	plugin_unloadable: "error",
 	plugin_contract_unsupported: "error",
 	plugin_not_loaded: "info",

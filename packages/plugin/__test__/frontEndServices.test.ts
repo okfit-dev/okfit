@@ -9,47 +9,25 @@ const WORKSPACE = findWorkspaceRootSync(import.meta.dirname, nodeSyncOps) ?? ass
 
 const FRONT_ENDS = ["cli", "mcp", "lsp"] as const;
 
-/**
- * What every front end's `main.ts` holds exactly once: the gate built from the whole of what the engine asks for, the
- * one layer built from that gate, and the note about ignored entries on its way to stderr.
- */
-const WIRING = {
-	gate: /\bprofileCodeTrust\(\{\s*trustedRoots:\s*process\.env\.OKFIT_TRUSTED_ROOTS,\s*uid:\s*process\.getuid\?\.\(\),\s*delimiter,\s*isAbsolute,?\s*\}\)/g,
-	services: /\bconfigServicesLayer\(\{\s*builtins:\s*BUILTIN_PROFILES,\s*trust,?\s*\}\)/g,
-	note: /\bif \(trust\.note !== undefined\) (?:yield\* Effect\.logWarning\(trust\.note\)|process\.stderr\.write\(`\$\{trust\.note\}\\n`\));/g,
-};
+/** What every front end's `main.ts` holds exactly once: the one layer of services, built from the built-in profiles. */
+const SERVICES = /\bconfigServicesLayer\(\{\s*builtins:\s*BUILTIN_PROFILES,?\s*\}\)/g;
 
-/** The pieces the two helpers put together: a front end that names one of them wires the gate by hand again. */
-const PIECES = [
-	"ProcessOwner",
-	"processOwnerOf",
-	"profileGrantsLayer",
-	"parseTrustedRoots",
-	"ignoredRootsNote",
-	"OkfitPlatform",
-];
+/** A piece the layer puts together: a front end that names it wires its services by hand again. */
+const PIECE = /\bOkfitPlatform\b/;
 
-const countsIn = (source: string) => {
-	const code = SourceBoundary.stripComments(source);
-	return Object.fromEntries(
-		Object.entries(WIRING).map(([name, pattern]) => [name, [...code.matchAll(pattern)].length]),
-	);
-};
+const servicesIn = (source: string): number => [...SourceBoundary.stripComments(source).matchAll(SERVICES)].length;
 
-const piecesIn = (source: string): ReadonlyArray<string> => {
-	const code = SourceBoundary.stripComments(source);
-	return PIECES.filter((name) => new RegExp(`\\b${name}\\b`).test(code));
-};
+const wiresByHand = (source: string): boolean => PIECE.test(SourceBoundary.stripComments(source));
 
 // `configServicesLayer` has one set of services whoever calls it (`packages/engine/__test__/config/services.test.ts`
-// holds what is in it), so three front ends that build it from the same gate run on the same services.
+// holds what is in it), so three front ends that build it from the same profiles run on the same services.
 describe("the three front ends run on the same services", () => {
-	it.effect("each main.ts builds the one gate, the one layer and shows the note", () =>
+	it.effect("each main.ts builds the one layer", () =>
 		Effect.gen(function* () {
 			const fs = yield* FileSystem.FileSystem;
 			for (const name of FRONT_ENDS) {
 				const source = yield* fs.readFileString(`${WORKSPACE}/packages/${name}/src/main.ts`);
-				assert.deepStrictEqual(countsIn(source), { gate: 1, services: 1, note: 1 }, name);
+				assert.strictEqual(servicesIn(source), 1, name);
 			}
 		}).pipe(Effect.provide(NodeServices.layer)),
 	);
@@ -62,18 +40,16 @@ describe("the three front ends run on the same services", () => {
 			assert.isAbove(files.length, 60, "the glob found too few source files to prove anything");
 			const found: Array<string> = [];
 			for (const file of files) {
-				for (const piece of piecesIn(yield* fs.readFileString(path.join(WORKSPACE, file))))
-					found.push(`${file}: ${piece}`);
+				if (wiresByHand(yield* fs.readFileString(path.join(WORKSPACE, file)))) found.push(file);
 			}
-			assert.strictEqual(found.join("\n"), "");
+			assert.deepStrictEqual(found, []);
 		}).pipe(Effect.provide(NodeServices.layer)),
 	);
 
-	it("a call that leaves a value out, a layer without the gate and a piece in code are each seen", () => {
-		const gate = "profileCodeTrust({ trustedRoots: process.env.OKFIT_TRUSTED_ROOTS, delimiter, isAbsolute })";
-		const bare = "configServicesLayer({ builtins: BUILTIN_PROFILES })";
-		assert.deepStrictEqual(countsIn(`${gate}; ${bare}; trust.note;`), { gate: 0, services: 0, note: 0 });
-		assert.deepStrictEqual(piecesIn("Layer.succeed(ProcessOwner, { uid: 0 })"), ["ProcessOwner"]);
-		assert.deepStrictEqual(piecesIn("// provides ProcessOwner"), []);
+	it("a layer with no built-in profiles and a piece in code are each seen", () => {
+		assert.strictEqual(servicesIn("configServicesLayer({ builtins: [] })"), 0);
+		assert.strictEqual(servicesIn("configServicesLayer({ builtins: BUILTIN_PROFILES })"), 1);
+		assert.isTrue(wiresByHand("Layer.provide(OkfitPlatform)"));
+		assert.isFalse(wiresByHand("// provides OkfitPlatform"));
 	});
 });

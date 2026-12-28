@@ -8,6 +8,7 @@ import type { LoadedPlugin } from "./load.js";
 import { loadPlugin } from "./load.js";
 import { makeLoadCache } from "./loadCache.js";
 import {
+	CHANGED_WHILE_LOADING,
 	LoadStop,
 	MAX_MODULE_BYTES,
 	cleaned,
@@ -19,6 +20,8 @@ import {
 	textOf,
 } from "./moduleFile.js";
 import { findPackage } from "./packages.js";
+import type { RuleModule, RuleModuleRequest } from "./ruleModule.js";
+import { makeRuleModules } from "./ruleModule.js";
 
 /** How many plugins one resolver keeps loaded, and how many last good ones. */
 const CAPACITY = 64;
@@ -105,6 +108,10 @@ export interface PluginResolverShape {
 		declaration: PluginDeclaration,
 		scope: PluginScope,
 	) => Effect.Effect<PluginOutcome, never, FileSystem.FileSystem | Path.Path | Digest.Digest>;
+	/** A module of the project's own markdown rules (`[markdown.custom_rules.<id>]`). Total, as `resolve` is. @internal */
+	readonly resolveRules: (
+		request: RuleModuleRequest,
+	) => Effect.Effect<RuleModule, never, FileSystem.FileSystem | Path.Path | Digest.Digest>;
 	/** How many loads and how many last good plugins it holds. Both are bounded. @internal */
 	readonly held: () => { readonly loads: number; readonly lastGood: number };
 }
@@ -179,7 +186,8 @@ const defaultOf = (module: object): Result.Result<unknown, string> => {
 type Loading = { readonly plugin: LoadedPlugin } | { readonly refusal: PluginRefusal };
 
 /**
- * Finds, imports and loads the plugins a config declares. To declare one is to trust it: `scope.run` is the only gate.
+ * Finds, imports and loads the plugins a config declares, and the project's own markdown rules. To declare one is to trust
+ * it: whether plugins may run at all is the only gate.
  *
  * @public
  */
@@ -202,6 +210,7 @@ export class PluginResolver extends Context.Service<PluginResolver, PluginResolv
 				}
 			};
 			return PluginResolver.of({
+				resolveRules: makeRuleModules(),
 				held: () => ({ loads: loads.held().length, lastGood: lastGood.size }),
 				resolve: (name, declaration, scope) =>
 					Effect.gen(function* () {
@@ -214,7 +223,7 @@ export class PluginResolver extends Context.Service<PluginResolver, PluginResolv
 							known: ReadonlyArray<string> = [],
 						): PluginRefusal => ({
 							code,
-							message: `[plugins.${untrustedLine(name)}] ${origin} "${display}": ${cleaned(scope, known, detail, "<plugin>")}`,
+							message: `[plugins.${untrustedLine(name)}] ${origin} "${display}": ${cleaned(scope, known, detail)}`,
 						});
 						if (!scope.run) {
 							return {
@@ -266,11 +275,7 @@ export class PluginResolver extends Context.Service<PluginResolver, PluginResolv
 								const exported =
 									"module" in answer
 										? defaultOf(answer.module)
-										: Result.fail(
-												"problem" in answer
-													? answer.problem
-													: "the module changed while it was loading, so this version of it is not used until okfit starts again",
-											);
+										: Result.fail("problem" in answer ? answer.problem : CHANGED_WHILE_LOADING);
 								if (Result.isFailure(exported)) {
 									return { refusal: refusal("plugin-unloadable", exported.failure, known) };
 								}

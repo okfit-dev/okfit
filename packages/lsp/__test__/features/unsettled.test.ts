@@ -6,7 +6,7 @@ import { BUNDLES_REQUEST } from "../../src/features/bundles.js";
 import type { ClientCapabilities } from "../../src/protocol/types.js";
 import type { Published } from "../utils/harness.js";
 import { notify, request } from "../utils/harness.js";
-import { WATCHING_CLIENT } from "../utils/pathProfile.js";
+import { WATCHING_CLIENT } from "../utils/pathPlugin.js";
 import type { SetHarness } from "../utils/setHarness.js";
 import { makeSetHarnessWith } from "../utils/setHarness.js";
 

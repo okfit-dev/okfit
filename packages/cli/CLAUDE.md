@@ -28,10 +28,10 @@ resolver chain:
   before any layer is built — K-1), then `AppConfig.layer` is built with
   `resolvers: [ConfigResolver.explicitPath(path)]` and `xdg: false`. No
   upward walk, no XDG probe, no `systemEtc` tier. The one exception is
-  `[profiles] allow_code`: `readProjectConfigFile` (`config/resolve.ts`) still reads the user,
+  `load_plugins`: `readProjectConfigFile` (`config/resolve.ts`) still reads the user,
   native and system tiers through `machineConfigLayer` to find a `false` there
-  (`refusedBy`, which holds profile code) or a `true` (`allowCodeIgnoredIn`, which only
-  reports it), and reads nothing else from them. The system tier is always the real `/etc`:
+  (`pluginsRefusedBy`, which keeps plugins off; an old `[profiles] allow_code = false` counts too), plugins declared
+  there (`pluginsIgnoredIn`) and old forms (`replacedIn`), which it only reports, and reads nothing else from them. The system tier is always the real `/etc`:
   never add a flag or variable that sets the engine's `systemConfigDir`. A file there that does not parse fails the run, as it does without
   the flag.
 - **No `--config`:** `AppConfig.layer` with
@@ -109,9 +109,7 @@ To run the built bin by hand, after `pnpm build`: `node packages/cli/dist/prod/n
 Global audience flags (`--audience <human|agent|ci>`, `--human`, `--agent`,
 `--ci`, env `OKFIT_AUDIENCE`; more than one is exit `64`) are valid on every
 subcommand. The audience shapes output and gates prompting; it never
-refuses a command, except `okfit trust`, which refuses an agent audience when it would record a grant (`agentRefusal` in
-`commands/trust.ts`, exit `64`; `--list`, `--dry-run` and `untrust` are allowed): only the user grants profile code, and the
-refusal is a second layer behind the plugin's guard, not a boundary. Prompts (the `okfit verify` picker, the `okfit init`
+refuses a command. Prompts (the `okfit verify` picker, the `okfit init`
 wizard) run only when interactive and are loaded lazily (`ink`/`react`);
 cancelling is exit `130` with nothing written. `render/human.ts`'s `line`
 and `human` take `{ paint }` (the kit's `SeverityPaint`), not `{ color }`.
@@ -121,7 +119,7 @@ and `human` take `{ paint }` (the kit's `SeverityPaint`), not `{ color }`.
 ```text
 src/
   bin.ts               -- the shebang entry point: imports and calls main(), nothing else
-  main.ts               -- the assembled program: resolves Now, provides the engine's configServicesLayer (under profileCodeTrust) and
+  main.ts               -- the assembled program: resolves Now, provides the engine's configServicesLayer and
                             the version formatter (env.formatter), runs on @effected/cli-kit's
                             CliRuntime.main (env wiring, audienceEnvVar OKFIT_AUDIENCE, and
                             `distribution`, which provides CurrentDistribution) via CliAudience.run
@@ -181,9 +179,6 @@ src/
     mv.ts                        -- mvCommand: moves a concept and rewrites every reference, in other writable bundles too (engine's runMove)
     new.ts                       -- newCommand: makes one concept through its type's scaffold (engine's runNew); the bundle comes from creatingBundle
     markdown.ts                  -- markdownCommand with markdownImportCommand beneath it (`markdown import <path>`): prints the engine's importMarkdownlint, writes nothing
-    trust.ts                     -- trustCommand, untrustCommand: `okfit trust` (`okf/decisions/profile-code-grants.md`; plan over a resolution under no grants, confirm, record in the per-user
-                                    profile-code grants file; `--yes --dry-run --track --foreign-owner --list`) and `okfit untrust` (`--prune`, `--all`); imports no profile code.
-                                    `main.ts` provides the grants and the `OKFIT_TRUSTED_ROOTS` override (the engine's `profileCodeTrust`)
     query.ts                     -- queryCommand (list/get/neighbors subcommands over @okfit/engine's ConceptQuery; browse over every acting bundle)
     bundles.ts                    -- bundlesCommand (the list) with bundlesAddCommand / bundlesMountCommand / bundlesUpdateCommand beneath it, over the
                                     engine's inspectCheckouts / mountCheckouts / updateCheckouts; MountLayer (MountPlumbing on Git,
@@ -210,7 +205,6 @@ src/
                                       of @okfit/engine's VerifyEnvelope; the Doc forms print via Doc.print),
                                       notCurrentReason (the next step a skip or left-out line names, per kind)
     move.ts                        -- MoveLines, humanMoveDoc (human half of @okfit/engine's MoveEnvelope)
-    trust.ts                       -- trustPlanLines, humanTrustDoc, humanGrantsDoc, humanUntrustDoc (human half of the trust envelope; every value through oneLine)
     new.ts                         -- NewLines, humanNewDoc (human half of @okfit/engine's NewEnvelope; every value through oneLine)
     stale.ts                       -- humanStale / humanStaleDoc (ids link to their concept file), humanMalformed, staleSummary
     bundles.ts                     -- humanBundles (human half of @okfit/engine's BundlesEnvelope: a block per checkout, outcome

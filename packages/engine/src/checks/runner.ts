@@ -43,7 +43,7 @@ import { identical } from "../engine/same.js";
 import { fileOfKey, memberKey, rootOfKey } from "../facts/keys.js";
 import { schemaIssueText, scrubText, scrubbedFailureText } from "../failureText.js";
 import { NOTHING_COMPOSED, compositionOf, declaredCodesFor, isIncomplete, qualifiedCodes } from "../plugins/compose.js";
-import { missesRules, ruleChecksOf, rulesInForce, sameRules } from "../profiles/ruleModule.js";
+import { missesRules, ruleChecksOf, rulesInForce, sameRules } from "../plugins/ruleModule.js";
 import { plainLine } from "../render/plainLine.js";
 import type { Secrets, SecretsStatus } from "../secrets/scanner.js";
 import type { RevalidateTier } from "../session/tier.js";

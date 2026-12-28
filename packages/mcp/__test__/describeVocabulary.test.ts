@@ -188,28 +188,28 @@ describe("describe_vocabulary docs_presets", () => {
 		}).pipe(Effect.scoped),
 	);
 
-	it.effect("lists a profile whose manifest is refused as a rejected config source of tier profile", () =>
+	it.effect("lists a plugin whose module is refused as a rejected config source of tier plugin", () =>
 		Effect.gen(function* () {
 			const fs = yield* FileSystem.FileSystem;
 			const root = yield* copyFixtureProject("project");
-			yield* fs.makeDirectory(`${root}/prof`);
-			yield* fs.writeFileString(`${root}/prof/okfit-profile.toml`, "[profile\nname = broken\n");
+			yield* fs.makeDirectory(`${root}/plug`);
+			yield* fs.writeFileString(`${root}/plug/wp.js`, "export default 42;\n");
 			const config = `${root}/.config/okfit.toml`;
 			const text = yield* fs.readFileString(config);
-			yield* fs.writeFileString(config, text.replace('profile = "none"', '[bundle.profile]\npath = "prof"'));
+			yield* fs.writeFileString(config, `${text}\n[plugins.wp]\npath = "plug/wp.js"\n`);
 			const harness = yield* makeHarness(root);
 			yield* harness.initialize;
 			const result = yield* harness.callTool("describe_vocabulary", {});
 			assert.notOk(result.isError);
 			const data = result.structuredContent as DescribeVocabularyFound;
-			const rejected = data.config_states.filter((state) => state.tier === "profile");
+			const rejected = data.config_states.filter((state) => state.tier === "plugin");
 			assert.strictEqual(rejected.length, 1);
 			assert.strictEqual(rejected[0]?.state, "rejected");
-			assert.include(rejected[0]?.reason ?? "", "not valid TOML");
-			assert.isTrue(rejected[0]?.path.endsWith("/prof/okfit-profile.toml"));
+			assert.include(rejected[0]?.reason ?? "", "wp");
+			assert.isTrue(rejected[0]?.path.endsWith("/plug/wp.js"));
 			// control: the config files the call read are still committed
 			assert.isTrue(
-				data.config_states.filter((state) => state.tier !== "profile").every((s) => s.state === "committed"),
+				data.config_states.filter((state) => state.tier !== "plugin").every((s) => s.state === "committed"),
 			);
 		}).pipe(Effect.provide(NodeServices.layer), Effect.scoped),
 	);

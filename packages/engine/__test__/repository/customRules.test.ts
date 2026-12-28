@@ -103,10 +103,10 @@ describe("a project's own markdown rules in a run", { timeout: 60_000 }, () => {
 		),
 	);
 
-	it.effect("whose code is held make no comment about them a mistake", () =>
+	it.effect("that may not run make no comment about them a mistake", () =>
 		over(
 			{
-				...project(twoRules(uniqueKey()), { allow: "" }),
+				...project(twoRules(uniqueKey()), { top: "load_plugins = false\n" }),
 				"okf/a.md": `${CONCEPT}<!-- okfit-disable-next-line markdown/no-foo -->\nfoo here\n`,
 			},
 			({ bundle }) => {
@@ -157,7 +157,7 @@ describe("what a front end says of them", { timeout: 60_000 }, () => {
 						yield* writeTree(dir, files);
 						return statusOf(yield* setAt(dir))[0];
 					}).pipe(Effect.orDie);
-				const off = yield* at(project(twoRules(uniqueKey()), { allow: "" }));
+				const off = yield* at(project(twoRules(uniqueKey()), { top: "load_plugins = false\n" }));
 				assert.deepStrictEqual(off, { status: "rule-code-disallowed", codes: [], reason: undefined });
 				const unused = yield* at(project(twoRules(uniqueKey()), { levels: "" }));
 				assert.deepStrictEqual(unused, { status: "disabled-by-config", codes: [], reason: undefined });

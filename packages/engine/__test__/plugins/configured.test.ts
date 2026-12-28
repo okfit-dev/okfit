@@ -6,8 +6,8 @@ import type { Diagnostic } from "@okfit/core";
 import { GitHistory } from "@okfit/profiles";
 import { DateTime, Effect, Layer, Option } from "effect";
 import { describeChecks } from "../../src/checks/status.js";
+import { HostRestriction } from "../../src/config/hostRestriction.js";
 import { buildConfigLayer } from "../../src/config/layer.js";
-import { HostRestriction } from "../../src/config/owner.js";
 import { resolveProjectConfig } from "../../src/config/resolve.js";
 import { resolveBundleSet, selectBundles } from "../../src/config/set.js";
 import { describeProfile } from "../../src/render/context.js";
@@ -15,8 +15,7 @@ import { diagnosticsOf, runSet } from "../../src/validate/runSet.js";
 import { machineEnv } from "../utils/configEnv.js";
 import { withDir } from "../utils/git.js";
 import { TestPlatform } from "../utils/platform.js";
-import { conceptText, installedPlugin, pluginModule } from "../utils/plugins.js";
-import { loadsOf, uniqueKey } from "../utils/profileReload.js";
+import { conceptText, installedPlugin, loadsOf, pluginModule, uniqueKey } from "../utils/plugins.js";
 import { HOSTILE_PROSE } from "../utils/profiles.js";
 import { entryNamed, writeTree } from "../utils/set.js";
 
@@ -142,7 +141,7 @@ describe("a declared plugin", { timeout: TIMEOUT }, () => {
 				assert.strictEqual(resolved.composition.checks, profile.checks);
 				assert.strictEqual(resolved.composition.config, profile.config);
 				assert.deepStrictEqual(resolved.composition.plugins, []);
-				assert.deepStrictEqual(resolved.profileSources, []);
+				assert.deepStrictEqual(resolved.moduleSources, []);
 				assert.strictEqual(entryNamed(set, "okf").composition, resolved.composition);
 			}),
 		).pipe(Effect.provide(platform)),
@@ -320,7 +319,7 @@ describe("where a plugin may run", { timeout: TIMEOUT }, () => {
 					(module) => project(`${RECIPES}\n[profiles]\nallow_code = false\n`, module),
 				],
 				[
-					"allow_code is false in a user-level",
+					"allow_code is false in the user config",
 					(module) => ({
 						...project(RECIPES, module),
 						[USER]: "[profiles]\nallow_code = false\n",
@@ -496,20 +495,105 @@ describe("where a plugin may run", { timeout: TIMEOUT }, () => {
 		}),
 	);
 
-	it.effect("not in a nested repository that no declared checkout holds", () =>
+	// A submodule's `.git` is a file.
+	for (const git of ["clone/.git/HEAD", "clone/.git"]) {
+		it.effect(`not in a nested repository that no declared checkout holds (${git})`, () =>
+			Effect.gen(function* () {
+				const { loads, lines } = yield* withheld((module) => ({
+					...project('[bundles.clone]\npath = "clone"\n'),
+					".git/HEAD": "ref: refs/heads/main\n",
+					[git]: "gitdir: ../.git/modules/clone\n",
+					"clone/okfit.toml": `[bundle]\npath = "."\n\n${RECIPES}`,
+					"clone/index.md": "# Index\n",
+					"clone/package.json": module["package.json"] ?? "",
+					"clone/tools/recipes.js": module["tools/recipes.js"] ?? "",
+				}));
+				assert.strictEqual(loads, 0);
+				assert.include(having(lines, "plugin-not-loaded")[0], "nested git repository (clone)");
+			}),
+		);
+	}
+
+	it.effect("of a bundle in a checkout inside another only when both are trusted", () =>
 		Effect.gen(function* () {
-			const { loads, lines } = yield* withheld((module) => ({
-				...project('[bundles.clone]\npath = "clone"\n'),
-				".git/HEAD": "ref: refs/heads/main\n",
-				"clone/.git/HEAD": "ref: refs/heads/main\n",
-				"clone/okfit.toml": `[bundle]\npath = "."\n\n${RECIPES}`,
-				"clone/index.md": "# Index\n",
-				"clone/package.json": module["package.json"] ?? "",
-				"clone/tools/recipes.js": module["tools/recipes.js"] ?? "",
-			}));
-			assert.strictEqual(loads, 0);
-			assert.include(having(lines, "plugin-not-loaded")[0], "nested git repository (clone)");
+			const nested =
+				(outer: boolean, inner: boolean) =>
+				(module: Tree): Tree => ({
+					...project(
+						`[checkouts.outer]\nrepo = "o/outer"\npath = "ss"\nkind = "path"\nbundles = []\ntrusted = ${outer}\n\n[checkouts.inner]\nrepo = "o/inner"\npath = "ss/in"\nkind = "path"\nbundles = ["aa"]\ntrusted = ${inner}\n`,
+					),
+					"ss/in/aa/okfit.toml":
+						'[bundle]\npath = "."\nprofile = "none"\n\n[plugins.recipes]\npath = "../tools/recipes.js"\n',
+					"ss/in/aa/index.md": "# Index\n",
+					"ss/in/package.json": module["package.json"] ?? "",
+					"ss/in/tools/recipes.js": module["tools/recipes.js"] ?? "",
+				});
+			for (const [outer, inner] of [
+				[false, true],
+				[true, false],
+			] as const) {
+				const { loads, lines } = yield* withheld(nested(outer, inner));
+				assert.strictEqual(loads, 0);
+				assert.include(
+					having(lines, "plugin-not-loaded")[0],
+					`the checkout "${outer ? "inner" : "outer"}" is not trusted`,
+				);
+			}
+			assert.strictEqual((yield* withheld(nested(true, true))).loads, 1);
 		}),
+	);
+});
+
+describe("a config written for an older okfit", { timeout: TIMEOUT }, () => {
+	const OLD_PROFILE = '\n[bundle.profile]\npath = "profiles/kitchen/okfit-profile.toml"\n';
+	const told = (lines: ReadonlyArray<string>) => having(lines, "config-unknown-key");
+
+	it.effect("loads, reads nothing of its profile, and says what to write now", () =>
+		Effect.gen(function* () {
+			const { "okfit.toml": config = "", ...rest } = project("[profiles]\nallow_code = true\n", {}, "");
+			const lines = yield* reported({
+				...rest,
+				"okfit.toml": `${config}${OLD_PROFILE}`,
+				// It is not read, so it does not matter that it is not TOML.
+				"profiles/kitchen/okfit-profile.toml": "[profile\n",
+			});
+			assert.lengthOf(told(lines), 2, lines.join("\n"));
+			assert.include(told(lines)[0], 'path = "profiles/kitchen/<module>.js"');
+			assert.include(told(lines)[1], "allow_code = true does nothing");
+			assert.lengthOf(having(lines, "plugin-"), 0);
+		}),
+	);
+
+	it.effect("says it whichever tier holds it, on the file of a machine-wide one, and a false there is obeyed", () =>
+		withDir("okfit-plugins-", (dir) =>
+			Effect.gen(function* () {
+				const key = uniqueKey();
+				yield* writeTree(dir, {
+					...project(RECIPES, recipesAt({ key })),
+					"okfit.local.toml": OLD_PROFILE,
+					"xdg/okfit/config.toml": "[profiles]\nallow_code = false\n",
+					"etc/okfit/config.toml": '[bundle.profile]\npackage = "@acme/okfit-profile"\n',
+				});
+				const { found } = yield* validated(dir);
+				const lines = found.map((finding) => line(dir, finding));
+				assert.strictEqual(loadsOf(key), 0);
+				assert.lengthOf(told(lines), 3, lines.join("\n"));
+				// What the project's own two files say is a finding of its bundle, as an unknown key of theirs is.
+				assert.lengthOf(having(told(lines), "config-unknown-key : [bundle] profile is a name"), 1, lines.join("\n"));
+				assert.include(having(told(lines), "xdg/okfit/config.toml: ")[0], "load_plugins = false");
+				assert.include(having(told(lines), "etc/okfit/config.toml: ")[0], 'package = "@acme/okfit-profile"');
+			}),
+		).pipe(Effect.provide(platform)),
+	);
+
+	it.effect("control: a load_plugins that is no boolean fails the load and names its file", () =>
+		withDir("okfit-plugins-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, { ...project(""), "okfit.toml": 'load_plugins = "no"\n' });
+				const refused = yield* Effect.flip(validated(dir));
+				assert.include(String((refused as { readonly message?: string }).message), "okfit.toml");
+			}),
+		).pipe(Effect.provide(platform)),
 	);
 });
 

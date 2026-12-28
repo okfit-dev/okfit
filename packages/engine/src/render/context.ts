@@ -20,8 +20,6 @@ import { NO_PROFILE_PROSE, isProfileProse } from "../config/prose.js";
 import { scaffoldsOf } from "../config/scaffolds.js";
 import type { BundleState } from "../config/set.js";
 import { mergeConfig } from "../config/severityLayers.js";
-import type { ProfileStanding } from "../grants/held.js";
-import { HeldReason, NO_STANDING, ProfileGrantState } from "../grants/held.js";
 import type { Composition } from "../plugins/compose.js";
 import { compositionOf } from "../plugins/compose.js";
 import type { LoadedProfile } from "../profiles/load.js";
@@ -198,50 +196,12 @@ export const ContextTag = Schema.Struct({
 export type ContextTag = typeof ContextTag.Type;
 
 /**
- * Why a profile's code did not run, as a word (`reason`) and the exact command or config edit that lifts the hold (`remedy`,
- * `null` when the user has none to run: the editor holds all code). `null` in `ContextProfileSource` when the code ran, or
- * there is no code to hold. The remedy is the engine's own text; the words that say why stay in the finding.
- *
- * @public
- */
-export const ContextProfileHeld = Schema.Struct({
-	reason: HeldReason,
-	remedy: Schema.NullOr(Schema.String),
-});
-/** @public */
-export type ContextProfileHeld = typeof ContextProfileHeld.Type;
-
-/**
- * The profile-code grant that covers, or fails to cover, the bundle's profile: its `state`, when it was made (`at`, an ISO
- * time, `null` when none was) and, for a `track` grant, whether the profile's digest is still the one recorded
- * (`digest_matches`; `null` when none was compared). `null` in `ContextProfileSource` for a built-in profile and one with no
- * code module, which no grant is about.
- *
- * @public
- */
-export const ContextProfileGrant = Schema.Struct({
-	state: ProfileGrantState,
-	at: Schema.NullOr(Schema.String),
-	digest_matches: Schema.NullOr(Schema.Boolean),
-});
-/** @public */
-export type ContextProfileGrant = typeof ContextProfileGrant.Type;
-
-/**
- * The profile a bundle's config came from: where it was found (`builtin`, `path` or `package`), its name (also the
- * namespace of its codes and check ids), its own `version` and `description` (`null` when it states none; both are the
- * profile's own prose, cleaned to one plain line), the contract major it was written for, where it was read from
- * (`null` for a built-in; for a profile of a `[bundle.profile]` table, the `path` as the config wrote it, relative to the
- * project and never an absolute path, or the package's name; the text is the config's own, so a front end cleans it),
- * whether its code module `ran`, the profile has `none`, or the code was `disallowed` by the project's config
- * (`[profiles] allow_code = false`) or its checkout is `untrusted` (not `trusted` in the project's config), and whether its
- * manifest is `committed` or `rejected`. `builtin`, `path` and `package`, `ran`, `none`, `disallowed` and `untrusted`, and
- * `committed` are produced today (in the last two the manifest is read and the code never runs); `rejected` is reserved: a profile that does not load is
- * reported as a `profile-unloadable` or `profile-contract-unsupported` finding on the config file and the bundle has no
- * `profile_source`. `code_state` is the loader's `ProfileCodeState` and `origin` its `ProfileOrigin`. `code_owner_note` is
- * okfit's own sentence saying that the owner of the working directory was taken to be the user (the platform reports no user
- * id), which is the weaker check of who may have profile code run; `null` when the user is known. It is about the project, so
- * it is the same for every bundle and every profile, one with no code included.
+ * The profile a bundle's config came from: `builtin`, or a plugin's, which the project declares by `path` or by `package`;
+ * its name (`<plugin>/<profile>` for a plugin's), its own `version` and `description` (`null` when it states none; both are
+ * another author's prose, cleaned to one plain line), the contract major it was written for, the `path` or the package as
+ * the config wrote it (`null` for a built-in; the text is the config's own, so a front end cleans it), and whether it has
+ * code (`ran`) or `none`. `state` is always `committed`: `rejected` is reserved. A profile whose plugin did not load is
+ * a finding on the config file, and the bundle has no `profile_source`.
  *
  * @public
  */
@@ -253,10 +213,7 @@ export const ContextProfileSource = Schema.Struct({
 	contract: Schema.Int,
 	path: Schema.NullOr(Schema.String),
 	code_state: ProfileCodeState,
-	code_owner_note: Schema.NullOr(Schema.String),
 	state: Schema.Literals(["committed", "rejected"]),
-	held: Schema.NullOr(ContextProfileHeld),
-	grant: Schema.NullOr(ContextProfileGrant),
 });
 /** @public */
 export type ContextProfileSource = typeof ContextProfileSource.Type;
@@ -656,13 +613,8 @@ export const describeProfile = (input: {
 	/** The bundle's `composition` (its entry's): what its plugins add. Omit for a bundle that was resolved with none. */
 	readonly composition?: Composition | undefined;
 	readonly profileProse: ProfileProse;
-	/** The bundle's `held` and `grant` (its entry's); absent, the profile is described as needing no grant. */
-	readonly standing?: ProfileStanding;
-	/** The project's `ResolvedProjectConfig.codeOwnerNote`; absent becomes `null` on the wire. */
-	readonly codeOwnerNote?: string | undefined;
 }): ProfileDescription => {
 	const { config, profile, profileProse } = input;
-	const standing = input.standing ?? NO_STANDING;
 	const composition = compositionOf(input);
 	const codes = [
 		...coreCodesOf(config),
@@ -733,17 +685,7 @@ export const describeProfile = (input: {
 					contract,
 					path: loaded.path ?? null,
 					code_state: loaded.code,
-					code_owner_note: input.codeOwnerNote ?? null,
 					state: "committed",
-					held: standing.held === undefined ? null : { reason: standing.held.reason, remedy: standing.held.remedy },
-					grant:
-						standing.grant === null
-							? null
-							: {
-									state: standing.grant.state,
-									at: standing.grant.at,
-									digest_matches: standing.grant.digestMatches,
-								},
 				},
 				codes,
 				types,
@@ -921,12 +863,10 @@ export const contextEnvelope = (input: {
 			requires: [...check.requires],
 			...(check.last_run === undefined ? {} : { last_run: { ...check.last_run } }),
 		})),
-		// A profile or plugin source is named by a path of its own directory, another party's words: it is cleaned as the MCP
+		// A plugin source is named by a path of its own directory, another party's words: it is cleaned as the MCP
 		// cleans every path it prints (`UntrustedText.verbatim`). The other tiers' paths are the project's own and stay as read.
 		config_states: input.configStates.map((state) =>
-			state.tier === "profile" || state.tier === "plugin"
-				? { ...state, path: UntrustedText.verbatim(state.path) }
-				: { ...state },
+			state.tier === "plugin" ? { ...state, path: UntrustedText.verbatim(state.path) } : { ...state },
 		),
 		...(input.security === undefined ? {} : { security: input.security }),
 	};

@@ -1,10 +1,10 @@
 import type { AnyCheck, KnownPlugin, OkfitConfig, PluginCode, PluginDeclaration, ProfileDefinition } from "@okfit/core";
 import { Profile } from "@okfit/core";
 import { Option } from "effect";
-import type { ProfileSourceNote } from "../profiles/external.js";
 import type { LoadedProfile } from "../profiles/load.js";
 import { untrustedLine } from "../render/plainLine.js";
 import type { LoadedPlugin } from "./load.js";
+import type { ModuleSourceNote } from "./moduleFile.js";
 import type { PluginOutcome, PluginRefusal, PluginSources } from "./resolver.js";
 
 /**
@@ -116,11 +116,11 @@ export const knownPluginsOf = ({ plugins }: Composition): ReadonlyArray<KnownPlu
 export const isIncomplete = ({ plugins }: Composition): boolean => plugins.some(({ state }) => state === "refused");
 
 /** The modules of the plugins as config sources to watch. @internal */
-export const pluginNotesOf = ({ plugins }: Composition): ReadonlyArray<ProfileSourceNote> =>
+export const pluginNotesOf = ({ plugins }: Composition): ReadonlyArray<ModuleSourceNote> =>
 	plugins.flatMap(({ sources, refusal }) =>
 		sources === undefined
 			? []
-			: [{ manifest: sources.module, digest: sources.digest, refusal: refusal?.message, role: "plugin" as const }],
+			: [{ ...sources, role: "plugin" as const, ...(refusal === undefined ? {} : { refusal: refusal.message }) }],
 	);
 
 /** `a` before `b` in code-point order. Plugin names are ASCII, where code units and code points agree. */
@@ -194,9 +194,9 @@ const profileOf = (plugin: LoadedPlugin, name: string, chosen: ProfileDefinition
 
 /** What a config asks for and what was found, for {@link compose}. @internal */
 export interface ComposeInput {
-	/** `[bundle] profile` as a name, `undefined` when it is a table. */
-	readonly requested: string | undefined;
-	/** The profile that is no plugin's: a built-in one, or the one a table names. */
+	/** `[bundle] profile`, or the default's name. */
+	readonly requested: string;
+	/** The profile that is no plugin's: a built-in one. */
 	readonly profile: Option.Option<LoadedProfile>;
 	readonly declared: Readonly<Record<string, PluginDeclaration>>;
 	/** What the resolver answered for each declared plugin. */
@@ -246,11 +246,11 @@ const declaredPlugin = (
 
 /** The profile of a plugin that `requested` names, or why there is none; neither when it is no plugin's to answer. */
 const chosenProfile = (
-	requested: string | undefined,
+	requested: string,
 	found: boolean,
 	plugins: ReadonlyArray<DeclaredPlugin>,
 ): { readonly profile?: LoadedProfile; readonly problem?: string } => {
-	if (requested === undefined || requested === "none" || found) return {};
+	if (requested === "none" || found) return {};
 	const named = `[bundle] profile = "${requested}"`;
 	const name = qualifiedProfile(requested);
 	if (name === undefined) {

@@ -84,7 +84,7 @@ describe("a bundle set with no bundle at all", () => {
 					"agent: (unset)",
 					"security:",
 					"  secrets: no bundle to check",
-					"  profile code: held (config-unset)",
+					"  plugins: none declared",
 					"  plugin hooks: not turned off by OKFIT_HOOKS (a hook's own switch is not read)",
 					"  local config: none",
 					"",

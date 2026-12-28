@@ -35,7 +35,7 @@ __test__/
                         # (utils/profiles.ts's `hostileBuiltin`)
                         # checks/coreFamily.test.ts: a fixture check of the `markdown/<alias>` family through the whole report path (its source, count and
                         # exit code, `[lint.markdown]`, a profile's code of the same local name, a failure on every document folded to one)
-                        # checks/shape.test.ts: the `shape` check (each code at its range and message, severity, `shape = false`, profile code withheld,
+                        # checks/shape.test.ts: the `shape` check (each code at its range and message, severity, `shape = false`, a plugin kept off,
                         # a mounted bundle's own shapes, a typo in a shape table, what a change reruns it for; fixtures/shapes.ts)
                         # checks/suppressions.test.ts and engine/paritySuppressions.int.test.ts: the `okfit-disable` comments, on both tiers and over a bundle
                         # checks/markdown.test.ts: the registered `markdown` check: the files it runs for, what an edit reruns, its status; engine/parityMarkdown.int.test.ts holds its
@@ -49,7 +49,8 @@ __test__/
   plugins/             # plugins/load.test.ts: `loadPlugin` over definitions made in the test (what a check may be, a hostile `checks`); plugins/resolver.test.ts: `PluginResolver` over
                         # files and installed packages in a temporary directory (where a module may be, a package's entry and version, the import, what is kept); plugins/loadCache.test.ts;
                         # plugins/compose.test.ts and plugins/gate.test.ts: the two pure rules (what a profile and plugins give together, and where a plugin may run);
-                        # plugins/configured.test.ts: what a project that declares plugins resolves to and reports, over real files (utils/plugins.ts: `pluginModule`, `installedPlugin`, `conceptText`)
+                        # plugins/configured.test.ts: what a project that declares plugins resolves to and reports, over real files, and what a config for an older okfit is told (utils/plugins.ts: `pluginModule`, `installedPlugin`, `conceptText`, `pluginProject`, `mountedPluginProject`);
+                        # plugins/ruleModule.test.ts: a `[markdown.custom_rules.<id>]` module under the same gate (utils/ruleModules.ts)
   profiles/            # profiles/resolver.test.ts (also: a module that returns the wrong shape is `code-failed`, status/source/set mismatches,
                         # the unknown-profile warning's name cleaned), profiles/severities.test.ts (a manifest-`off` code neither runs nor reports until the config sets a level);
                         # config/profileProse.test.ts: which strings a profile wrote and the file did not override (utils/profiles.ts's `hostileProseBuiltin`);
@@ -62,7 +63,7 @@ __test__/
   config/              # config/anchor.ts, config/layer.ts, config/resolve.ts; config/shapeLayers.test.ts: a type's `shape` across a profile,
                         # the project file and the local file (`false`, then a table, starts from nothing)
   context/             # context/run.ts
-  engine/              # engine/plugins.test.ts: a local TypeScript plugin and an installed one through the engine, and an edit of the module while it lives;
+  engine/              # engine/plugins.test.ts: a local TypeScript plugin and an installed one through the engine, and an edit of the module while it lives; engine/pluginReloads.test.ts: which folders an edited module resolves again;
                         # engine/{configFiles,given,bundleLayer,bundleStep,folders,folderStaging,folderValidate,render,run}.test.ts
                         # (bundleStep.test.ts: a bundle driven as a document session, through `dispatch`: buffers, disk changes,
                         # supersession, interruption, `configPath`, and the `migrationTarget` report and `planMigration`)

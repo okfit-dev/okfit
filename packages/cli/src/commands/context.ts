@@ -200,8 +200,6 @@ export const contextCommand = Command.make(
 					profile: ownless || requestedNone ? Option.none() : profile,
 					composition: ownless ? undefined : composition,
 					profileProse: primary === undefined ? resolved.profileProse : primary.profileProse,
-					...(primary === undefined ? {} : { standing: { held: primary.held, grant: primary.grant } }),
-					codeOwnerNote: resolved.codeOwnerNote,
 				});
 				// One place makes the scanners, so what the checks and the security status share is made once.
 				const secrets = yield* openSecrets;
@@ -248,7 +246,7 @@ export const contextCommand = Command.make(
 					configStates: describeConfigStates(
 						set.sources,
 						[],
-						[...resolved.profileSources, ...set.bundles.flatMap((entry) => entry.profileSources)],
+						[...resolved.moduleSources, ...set.bundles.flatMap((entry) => entry.moduleSources)],
 					),
 					profileDescription,
 					security: yield* securityStatus({ set, resolved, secrets }),

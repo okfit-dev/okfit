@@ -15,8 +15,7 @@ import {
 } from "../../src/config/resolve.js";
 import { testEnv } from "../utils/configEnv.js";
 import { withDir } from "../utils/git.js";
-import { grantAll } from "../utils/grants.js";
-import { testProcessOwner } from "../utils/owner.js";
+import { firstPlugin, loadsOf, pluginModule, pluginProject, uniqueKey } from "../utils/plugins.js";
 import { sharedResolver, testProfiles, withResolver } from "../utils/profiles.js";
 import { writeTree } from "../utils/set.js";
 
@@ -54,13 +53,11 @@ const offlineLayer = Layer.mergeAll(
 	NodeCrypto.layerDigest,
 	testProfiles,
 	Git.layerTest(),
-	testProcessOwner,
-	grantAll,
 );
 
 /**
  * The live file system with every read of a file's content or a directory's entries dying: resolving from what was read
- * still asks where the config sits (`realPath`, `exists`), to tell whether it lies in the working repository, and nothing more.
+ * still asks for the real path of the project, which the module of a plugin is confined to, and nothing more.
  */
 const contentDying = Layer.mergeAll(
 	MemoryFileSystem.layerFaulty({
@@ -72,8 +69,6 @@ const contentDying = Layer.mergeAll(
 	NodeCrypto.layerDigest,
 	testProfiles,
 	Git.layerTest(),
-	testProcessOwner,
-	grantAll,
 );
 
 describe("resolveProjectConfig is a composition", () => {
@@ -148,6 +143,26 @@ describe("resolveProjectConfig is a composition", () => {
 				);
 				const withLocal = yield* withConfig(dir, resolveProjectConfig(inputAt(dir)));
 				assert.isTrue(Option.isSome(withLocal.localConfig));
+			}),
+		),
+	);
+
+	it.effect("takes a plugin's path from the directory of the config that declares it, whatever --root says", () =>
+		withDir("okfit-resolve-from-", (dir) =>
+			Effect.gen(function* () {
+				const [named, rerouted] = [uniqueKey(), uniqueKey()];
+				yield* writeTree(dir, {
+					...pluginProject(named),
+					"other/package.json": '{ "type": "module" }\n',
+					"other/tools/recipes.js": pluginModule("recipes", { key: rerouted }),
+				});
+				const other = join(dir, "other");
+				const input = inputAt(other, { pathArg: Option.some(other) });
+				const resolved = yield* withConfig(other, resolveProjectConfig(input));
+				assert.strictEqual(resolved.projectRoot, other);
+				assert.strictEqual(firstPlugin(resolved.composition).state, "loaded");
+				assert.strictEqual(loadsOf(named), 1);
+				assert.strictEqual(loadsOf(rerouted), 0);
 			}),
 		),
 	);

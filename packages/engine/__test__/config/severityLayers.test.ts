@@ -246,22 +246,18 @@ describe("the style layer", () => {
 });
 
 const platform = Layer.mergeAll(Git.layer, GitFixture.layer, GitHistory.layer).pipe(Layer.provideMerge(TestPlatform));
-const PROFILE = `[profile]
-name = "prof"
-contract = 1
-
-[types.Note]
-description = "A note."
-
-[tags.strict]
-description = "Selects the posture."
-
-[lint]
-broken_links = "info"
+const PLUGIN = `export default {
+	contract: 1,
+	name: "prof",
+	types: { Note: { description: "A note." } },
+	tags: { strict: { description: "Selects the posture." } },
+	profiles: { home: { description: "The profile.", lint: { broken_links: "info" } } },
+};
 `;
-const PROJECT = '[bundle]\npath = "okf"\n\n[bundle.profile]\npath = "prof"\n';
+const PROJECT = '[bundle]\npath = "okf"\nprofile = "prof/home"\n\n[plugins.prof]\npath = "tools/prof.js"\n';
 const tree = (project = "", local?: string) => ({
-	"prof/okfit-profile.toml": PROFILE,
+	"package.json": '{ "type": "module" }\n',
+	"tools/prof.js": PLUGIN,
 	"okfit.toml": `${PROJECT}${project}`,
 	...(local === undefined ? {} : { "okfit.local.toml": local }),
 	"okf/index.md": "# Index\n",

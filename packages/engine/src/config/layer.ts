@@ -23,9 +23,8 @@ import { ConfigMalformedError, ConfigPathNotFoundError } from "../errors.js";
  *   as given (not its real path), where `.git` exists, a directory or a file,
  *   links followed. It is looked for on the file system, never by running git.
  *   Outside a repository the walk goes on to the filesystem root. The marker
- *   counts whoever owns it: `workingRepository.ts` judges ownership and holds
- *   profile code, and skipping another user's `.git` here would only widen
- *   the search. The resolver is named `"project"`
+ *   counts whoever owns it: skipping another user's `.git` here would only
+ *   widen the search. The resolver is named `"project"`
  *   so `resolve.ts`/`anchor.ts` can identify it without string-matching a
  *   path tail. `systemEtc` is C-5's `/etc` tier, present unless
  *   `systemConfigDir` overrides its root (tests only — no production call
@@ -89,7 +88,7 @@ export const buildConfigLayer = (options: {
  * The `OkfitConfigFile` layer over the machine's own tiers alone: the user's XDG file, the native one and the system `/etc`
  * one, with no project resolver. `discover` on it lists exactly the sources below a project file, which is what a run with
  * `--config` (whose own layer reads the one explicit path and nothing else) still needs to ask them: what each says of
- * `[profiles] allow_code`, whose `false` is a machine-wide refusal that a flag cannot lift. A malformed file there fails the read, as
+ * `load_plugins`, whose `false` is a machine-wide refusal that a flag cannot lift. A malformed file there fails the read, as
  * it does without `--config`.
  *
  * @internal
@@ -111,7 +110,7 @@ export const machineConfigLayer = (options?: {
  * The files the machine's own tiers can be read from, there or not: `config.toml` in the user's XDG config directory and in
  * each of `$XDG_CONFIG_DIRS`, in the platform's own config directory, and below `/etc` (not on Windows). They are the ones
  * discovery asks below a project's config, in its order, and an editor watches them: any of them can say
- * `[profiles] allow_code = false`. Reads nothing.
+ * `load_plugins = false`. Reads nothing.
  *
  * @public
  */

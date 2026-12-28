@@ -1,4 +1,4 @@
-import { mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
@@ -7,19 +7,19 @@ import { Effect, Fiber } from "effect";
 import { URI_OPTIONS } from "../../src/convert/platform.js";
 import { makeServeHarness, notify, request } from "../utils/harness.js";
 import {
-	MANIFEST,
 	WATCHING_CLIENT,
-	addPathProfile,
-	linkProfileOutside,
+	addPathPlugin,
+	linkPluginOutside,
 	loadsOf,
 	moduleText,
 	realOf,
 	rewrite,
 	uniqueKey,
-} from "../utils/pathProfile.js";
+} from "../utils/pathPlugin.js";
+import { testPlatformAt } from "../utils/platform.js";
 
-// A profile is a config source: the language server asks the client to watch the files the profile was read from (and only
-// those the engine confined), reads them again when they change, and applies the same gate it applied the first time.
+// The module of a plugin is a config source: the language server asks the client to watch the file it was read from (and
+// only one the engine confined), reads it again when it changes, and applies the same gate it applied the first time.
 
 const OPEN = "okf/modules/alpha.md";
 const REGISTER = "client/registerCapability";
@@ -30,14 +30,10 @@ interface Watcher {
 	readonly kind: number;
 }
 
-/** The grants file the server watches beside the profile files: the user's `profile-grants.json` in the application's data directory. */
-const GRANTS_FILE = "profile-grants.json";
-const isGrantsWatcher = (watcher: Watcher): boolean => watcher.globPattern.pattern === GRANTS_FILE;
-/** The user's and the system's own config files, watched beside the grants file. */
-const isUserFileWatcher = (watcher: Watcher): boolean =>
-	isGrantsWatcher(watcher) || watcher.globPattern.pattern === "config.toml";
+/** The user's and the system's own config files, watched beside the modules. */
+const isUserFileWatcher = (watcher: Watcher): boolean => watcher.globPattern.pattern === "config.toml";
 
-/** The watchers of every registration the server asked for that names a profile file, in order, the ones of the user's files left out (the next test reads the grants file's): the first registration, made before any profile is read, holds those alone. */
+/** The watchers of every registration the server asked for that names a module, in order, the ones of the user's files left out: the first registration, made before any module is read, holds those alone. */
 const allRegistrations = (requests: ReadonlyArray<{ readonly method: string; readonly params: unknown }>) =>
 	requests
 		.filter((request) => request.method === REGISTER)
@@ -61,8 +57,8 @@ const asked = (h: { readonly serverRequests: ReadonlyArray<{ readonly method: st
 		assert.fail(`the server never sent ${method} ${count} time(s)`);
 	});
 
-/** Waits until the server has registered `count` times for profile files (the first registration holds the user's files alone). */
-const registeredProfiles = (
+/** Waits until the server has registered `count` times for modules (the first registration holds the user's files alone). */
+const registeredModules = (
 	h: { readonly serverRequests: ReadonlyArray<{ readonly method: string; readonly params: unknown }> },
 	count = 1,
 ) =>
@@ -71,7 +67,7 @@ const registeredProfiles = (
 			if (registrations(h.serverRequests).length >= count) return;
 			yield* Effect.sleep("50 millis");
 		}
-		assert.fail(`the server never registered profile files ${count} time(s)`);
+		assert.fail(`the server never registered modules ${count} time(s)`);
 	});
 
 const patternOf = (file: string): Watcher => ({
@@ -89,46 +85,53 @@ const noteOn = (publish: {
 	readonly diagnostics: ReadonlyArray<{ readonly code?: string | number; readonly message: string }>;
 }) => publish.diagnostics.filter((diagnostic) => diagnostic.code === "wp/note");
 
-describe("watching a profile's files", () => {
+describe("watching a plugin's module", () => {
 	it.live(
-		"asks the client to watch the manifest and the module, by relative pattern, and nothing else",
+		"asks the client to watch the module, by relative pattern, and nothing else",
 		() =>
 			Effect.gen(function* () {
 				const key = uniqueKey();
 				const h = yield* makeServeHarness({ clientCapabilities: WATCHING_CLIENT });
 				h.onServerRequest(REGISTER, () => null);
 				h.onServerRequest(UNREGISTER, () => null);
-				yield* addPathProfile(h.root, key);
+				yield* addPathPlugin(h.root, key);
 				yield* h.initialize;
 				yield* h.open(OPEN);
 				yield* h.drainUntil((publish) => publish.uri === h.uriOf(OPEN) && noteOn(publish).length > 0, "20 seconds");
-				const manifest = yield* realOf(join(h.root, "prof", "okfit-profile.toml"));
-				const module = yield* realOf(join(h.root, "prof", "checks.js"));
-				yield* registeredProfiles(h);
+				const module = yield* realOf(join(h.root, "plug", "wp.js"));
+				yield* registeredModules(h);
 				const [only, ...rest] = registrations(h.serverRequests);
 				assert.lengthOf(rest, 0);
-				assert.sameDeepMembers([...(only ?? [])], [patternOf(manifest), patternOf(module)]);
+				assert.deepStrictEqual([...(only ?? [])], [patternOf(module)]);
 			}),
 		60_000,
 	);
 
 	it.live(
-		"watches the user's grants file too, in the application's data directory",
+		"watches the user's own config, and a load_plugins = false written there takes effect without an edit in the project",
 		() =>
 			Effect.gen(function* () {
 				const key = uniqueKey();
-				const h = yield* makeServeHarness({ clientCapabilities: WATCHING_CLIENT });
+				const home = mkdtempSync(join(tmpdir(), "okfit-lsp-home-"));
+				const h = yield* makeServeHarness({
+					clientCapabilities: WATCHING_CLIENT,
+					platform: testPlatformAt(home),
+				});
 				h.onServerRequest(REGISTER, () => null);
 				h.onServerRequest(UNREGISTER, () => null);
-				yield* addPathProfile(h.root, key);
+				yield* addPathPlugin(h.root, key);
 				yield* h.initialize;
 				yield* h.open(OPEN);
+				yield* h.drainUntil((publish) => publish.uri === h.uriOf(OPEN) && noteOn(publish).length > 0, "20 seconds");
 				yield* asked(h, REGISTER);
-				const [only] = allRegistrations(h.serverRequests);
-				const grants = (only ?? []).filter(isGrantsWatcher);
-				assert.lengthOf(grants, 1);
-				assert.strictEqual(grants[0]?.kind, 7);
-				assert.match(grants[0]?.globPattern.baseUri ?? "", /\/okfit$/u);
+				const config = join(home, ".config", "okfit", "config.toml");
+				const [first] = allRegistrations(h.serverRequests);
+				assert.deepInclude((first ?? []).filter(isUserFileWatcher), patternOf(config));
+				mkdirSync(dirname(config), { recursive: true });
+				yield* rewrite(config, "load_plugins = false\n");
+				yield* watched(h, [config]);
+				yield* h.drainUntil((publish) => publish.uri === h.uriOf(OPEN) && noteOn(publish).length === 0, "20 seconds");
+				assert.strictEqual(loadsOf(key), 1);
 			}),
 		60_000,
 	);
@@ -141,7 +144,7 @@ describe("watching a profile's files", () => {
 				const h = yield* makeServeHarness({
 					clientCapabilities: { workspace: { didChangeWatchedFiles: { dynamicRegistration: true } } },
 				});
-				yield* addPathProfile(h.root, key);
+				yield* addPathPlugin(h.root, key);
 				yield* h.initialize;
 				yield* h.open(OPEN);
 				yield* h.drainUntil((publish) => publish.uri === h.uriOf(OPEN) && noteOn(publish).length > 0, "20 seconds");
@@ -154,21 +157,21 @@ describe("watching a profile's files", () => {
 	);
 
 	it.live(
-		"a profile reached through a link that leaves the project is refused, read by nothing and watched by nothing",
+		"a plugin reached through a link that leaves the project is refused, read by nothing and watched by nothing",
 		() =>
 			Effect.gen(function* () {
 				const key = uniqueKey();
-				const outside = join(mkdtempSync(join(tmpdir(), "okfit-lsp-outside-")), "prof");
+				const outside = join(mkdtempSync(join(tmpdir(), "okfit-lsp-outside-")), "plug");
 				const h = yield* makeServeHarness({ clientCapabilities: WATCHING_CLIENT });
 				h.onServerRequest(REGISTER, () => null);
 				h.onServerRequest(UNREGISTER, () => null);
-				yield* linkProfileOutside(h.root, key, outside);
+				yield* linkPluginOutside(h.root, key, outside);
 				yield* h.initialize;
 				yield* h.open(OPEN);
 				const config = yield* h.drainUntil(
 					(publish) =>
 						publish.uri === h.uriOf(".okfit.toml") &&
-						publish.diagnostics.some((diagnostic) => diagnostic.code === "profile-unloadable"),
+						publish.diagnostics.some((diagnostic) => diagnostic.code === "plugin-unloadable"),
 					"20 seconds",
 				);
 				assert.include(String(config.diagnostics[0]?.message), "outside the repository");
@@ -187,13 +190,13 @@ describe("watching a profile's files", () => {
 				const h = yield* makeServeHarness({ clientCapabilities: WATCHING_CLIENT });
 				h.onServerRequest(REGISTER, () => null);
 				h.onServerRequest(UNREGISTER, () => null);
-				yield* addPathProfile(h.root, key, { module: "we{ird}.js" });
+				yield* addPathPlugin(h.root, key, { module: "we{ird}.js" });
 				yield* h.initialize;
 				yield* h.open(OPEN);
 				yield* h.drainUntil((publish) => publish.uri === h.uriOf(OPEN) && noteOn(publish).length > 0, "20 seconds");
-				yield* registeredProfiles(h);
-				const manifest = yield* realOf(join(h.root, "prof", "okfit-profile.toml"));
-				assert.deepStrictEqual(registrations(h.serverRequests), [[patternOf(manifest)]]);
+				yield* asked(h, REGISTER);
+				yield* Effect.sleep("500 millis");
+				assert.deepStrictEqual(registrations(h.serverRequests), []);
 			}),
 		60_000,
 	);
@@ -207,14 +210,14 @@ describe("watching a profile's files", () => {
 				h.onServerRequest(REGISTER, () => {
 					throw new Error("no");
 				});
-				yield* addPathProfile(h.root, key);
+				yield* addPathPlugin(h.root, key);
 				yield* h.initialize;
 				yield* h.open(OPEN);
 				yield* h.drainUntil((publish) => publish.uri === h.uriOf(OPEN) && noteOn(publish).length > 0, "20 seconds");
 				yield* asked(h, REGISTER);
-				const manifest = yield* realOf(join(h.root, "prof", "okfit-profile.toml"));
-				yield* rewrite(manifest, MANIFEST.replace('default = "error"', 'default = "warn"'));
-				yield* watched(h, [manifest]);
+				const module = yield* realOf(join(h.root, "plug", "wp.js"));
+				yield* rewrite(module, moduleText(key, "second text"));
+				yield* watched(h, [module]);
 				yield* h.drainUntil((publish) => publish.uri === h.uriOf(OPEN), "20 seconds");
 				assert.lengthOf(allRegistrations(h.serverRequests), 1);
 			}),
@@ -222,7 +225,7 @@ describe("watching a profile's files", () => {
 	);
 });
 
-describe("a profile edited just before shutdown", () => {
+describe("a plugin edited just before shutdown", () => {
 	it.live(
 		"is not read again: the events still gathered are dropped, not flushed into a reload",
 		() =>
@@ -231,12 +234,12 @@ describe("a profile edited just before shutdown", () => {
 				const h = yield* makeServeHarness({ clientCapabilities: WATCHING_CLIENT });
 				h.onServerRequest(REGISTER, () => null);
 				h.onServerRequest(UNREGISTER, () => null);
-				yield* addPathProfile(h.root, key);
+				yield* addPathPlugin(h.root, key);
 				yield* h.initialize;
 				yield* h.open(OPEN);
 				yield* h.drainUntil((publish) => publish.uri === h.uriOf(OPEN) && noteOn(publish).length > 0, "20 seconds");
 				assert.strictEqual(loadsOf(key), 1);
-				const module = yield* realOf(join(h.root, "prof", "checks.js"));
+				const module = yield* realOf(join(h.root, "plug", "wp.js"));
 				yield* rewrite(module, moduleText(key, "second text"));
 				// the burst is still inside its quiet period when the client asks the server to shut down
 				yield* watched(h, [module]);
@@ -251,16 +254,16 @@ describe("a profile edited just before shutdown", () => {
 	);
 });
 
-describe("a profile edited in place", () => {
+describe("a plugin edited in place", () => {
 	it.live(
-		"a changed module is read again, a refused manifest keeps the last good findings and says so on the config file, a fix applies",
+		"a changed module is read again, a refused one keeps the last good findings and says so on the config file, a fix applies",
 		() =>
 			Effect.gen(function* () {
 				const key = uniqueKey();
 				const h = yield* makeServeHarness({ clientCapabilities: WATCHING_CLIENT });
 				h.onServerRequest(REGISTER, () => null);
 				h.onServerRequest(UNREGISTER, () => null);
-				yield* addPathProfile(h.root, key);
+				yield* addPathPlugin(h.root, key);
 				yield* h.initialize;
 				yield* h.open(OPEN);
 				const first = yield* h.drainUntil(
@@ -268,8 +271,7 @@ describe("a profile edited in place", () => {
 					"20 seconds",
 				);
 				assert.strictEqual(noteOn(first)[0]?.message, "a module");
-				const manifest = yield* realOf(join(h.root, "prof", "okfit-profile.toml"));
-				const module = yield* realOf(join(h.root, "prof", "checks.js"));
+				const module = yield* realOf(join(h.root, "plug", "wp.js"));
 
 				yield* rewrite(module, moduleText(key, "second text"));
 				yield* watched(h, [module]);
@@ -280,23 +282,23 @@ describe("a profile edited in place", () => {
 				assert.isAbove(noteOn(second).length, 0);
 				assert.strictEqual(loadsOf(key), 2);
 
-				yield* rewrite(manifest, "[profile\nname = broken\n");
-				yield* watched(h, [manifest]);
+				yield* rewrite(module, "export default 42;\n");
+				yield* watched(h, [module]);
 				const refusal = yield* h.drainUntil(
 					(publish) =>
 						publish.uri === h.uriOf(".okfit.toml") &&
-						publish.diagnostics.some((diagnostic) => diagnostic.code === "profile-unloadable"),
+						publish.diagnostics.some((diagnostic) => diagnostic.code === "plugin-unloadable"),
 					"20 seconds",
 				);
-				assert.include(String(refusal.diagnostics[0]?.message), "not valid TOML");
-				// the last good profile still reports: nothing published for the module's file took the finding away
+				assert.include(String(refusal.diagnostics[0]?.message), "wp");
+				// the last good plugin still reports: nothing published for the module's file took the finding away
 				for (const publish of yield* h.pollPublished) {
 					if (publish.uri === h.uriOf(OPEN)) assert.isAbove(noteOn(publish).length, 0);
 				}
 				assert.strictEqual(loadsOf(key), 2);
 
-				yield* rewrite(manifest, MANIFEST);
-				yield* watched(h, [manifest]);
+				yield* rewrite(module, moduleText(key, "third text"));
+				yield* watched(h, [module]);
 				yield* h.drainUntil(
 					(publish) => publish.uri === h.uriOf(".okfit.toml") && publish.diagnostics.length === 0,
 					"20 seconds",
@@ -306,7 +308,7 @@ describe("a profile edited in place", () => {
 	);
 
 	it.live(
-		"allow_code turned false takes effect without a restart, and no module is imported after it",
+		"load_plugins turned false takes effect without a restart, and no module is imported after it",
 		() =>
 			Effect.gen(function* () {
 				const key = uniqueKey();
@@ -314,18 +316,18 @@ describe("a profile edited in place", () => {
 				h.onServerRequest(REGISTER, () => null);
 				h.onServerRequest(UNREGISTER, () => null);
 				h.onServerRequest(UNREGISTER, () => null);
-				yield* addPathProfile(h.root, key);
+				yield* addPathPlugin(h.root, key);
 				yield* h.initialize;
 				yield* h.open(OPEN);
 				yield* h.drainUntil((publish) => publish.uri === h.uriOf(OPEN) && noteOn(publish).length > 0, "20 seconds");
 				assert.strictEqual(loadsOf(key), 1);
 				const config = join(h.root, ".okfit.toml");
 				const text = yield* Effect.promise(() => import("node:fs/promises").then((fs) => fs.readFile(config, "utf8")));
-				yield* rewrite(config, text.replace("allow_code = true", "allow_code = false"));
+				yield* rewrite(config, `load_plugins = false\n${text}`);
 				yield* watched(h, [config]);
 				yield* h.drainUntil((publish) => publish.uri === h.uriOf(OPEN) && noteOn(publish).length === 0, "20 seconds");
 
-				const module = yield* realOf(join(h.root, "prof", "checks.js"));
+				const module = yield* realOf(join(h.root, "plug", "wp.js"));
 				yield* rewrite(module, moduleText(key, "after the switch"));
 				yield* watched(h, [module]);
 				yield* Effect.sleep("500 millis");

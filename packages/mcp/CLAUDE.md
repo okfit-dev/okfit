@@ -19,9 +19,7 @@ for what moved from a hand-rolled equivalent to the kit.
 src/
   bin.ts                       -- the shebang entry point: imports and awaits main()
   main.ts                      -- McpGuard.run crash guards (@effected/mcp-kit/guard, policy
-                                   exitBeforeConnect), configServicesLayer (@okfit/engine) under the profile-code
-                                   gate (`profileCodeTrust`: the owner, the user's grants, `OKFIT_TRUSTED_ROOTS`;
-                                   read per call, so `okfit trust` takes effect on the next tool call),
+                                   exitBeforeConnect), configServicesLayer (@okfit/engine),
                                    McpStdio.launch/.teardown run by the guard.
                                    onRejection is exitBeforeConnect, not the skill's
                                    canonical "log": a rejection before the server is

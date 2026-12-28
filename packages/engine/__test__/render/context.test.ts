@@ -185,12 +185,12 @@ describe("contextEnvelope", () => {
 		}),
 	);
 
-	it("cleans the path of a profile source as the MCP does, and leaves every other tier's path as it was", () => {
-		// a profile directory is another party's name: it may carry an escape sequence or a line break
-		const hostile = "/repo/prof\u001b[31m\nowned/okfit-profile.toml";
+	it("cleans the path of a plugin source as the MCP does, and leaves every other tier's path as it was", () => {
+		// a plugin's file is another party's name: it may carry an escape sequence or a line break
+		const hostile = "/repo/prof\u001b[31m\nowned/plugin.js";
 		const configStates = [
 			{ path: hostile, tier: "project", state: "committed", reason: null },
-			{ path: hostile, tier: "profile", state: "rejected", reason: "the manifest is not valid TOML" },
+			{ path: hostile, tier: "plugin", state: "rejected", reason: "it does not exist" },
 		] as const;
 		const built = contextEnvelope({ ...baseInput, config: fullConfig, configStates });
 		assert.strictEqual(built.config_states[0]?.path, hostile);
@@ -201,9 +201,9 @@ describe("contextEnvelope", () => {
 		const plain = contextEnvelope({
 			...baseInput,
 			config: fullConfig,
-			configStates: [{ path: "/repo/prof/okfit-profile.toml", tier: "profile", state: "committed", reason: null }],
+			configStates: [{ path: "/repo/prof/plugin.js", tier: "plugin", state: "committed", reason: null }],
 		});
-		assert.strictEqual(plain.config_states[0]?.path, "/repo/prof/okfit-profile.toml");
+		assert.strictEqual(plain.config_states[0]?.path, "/repo/prof/plugin.js");
 	});
 
 	it("requires checks and configStates: a call without either does not compile", () => {

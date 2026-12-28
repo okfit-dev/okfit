@@ -14,8 +14,8 @@ export type Tracking = "tracked" | "untracked" | "unknown";
 
 /**
  * Whether git lists `file` in its index, asked from the file's own directory. It fails closed: only a real answer is
- * `untracked`. A question git cannot answer is `unknown`, which the grant decision treats as tracked, because the local
- * file's grants are safe only while the file is known to stay on this machine.
+ * `untracked`. A question git cannot answer is `unknown`, which `resolveProjectConfigFrom` treats as tracked, because a checkout
+ * the local file trusts is safe only while the file is known to stay on this machine.
  *
  * @internal
  */
@@ -36,11 +36,11 @@ export const trackingOf = (file: string): Effect.Effect<Tracking, never, Git | P
  *
  * @remarks
  * Asks the kit's `Git` (see `trackingOf`) whether the `local`-tier source of `set` is tracked. A
- * question git cannot answer (not a repository, git missing) is no finding here, and so is a run with no local file; the grant
- * decision treats it as tracked (`trackingOf`). The severity
+ * question git cannot answer (not a repository, git missing) is no finding here, and so is a run with no local file; what decides
+ * about trust treats it as tracked (`trackingOf`). The severity
  * comes from the consumer's effective config (`set.config`, whose `[lint]` is the consumer's whether or not it has a
- * `[bundle]` of its own); `off` omits the finding. The message also says what a tracked file loses: its grants of profile
- * code and of a checkout's trust count for nothing (`resolveProjectConfigFrom`), whatever the severity.
+ * `[bundle]` of its own); `off` omits the finding. The message also says what a tracked file loses: the trust it gives a
+ * checkout counts for nothing (`resolveProjectConfigFrom`), whatever the severity.
  *
  * @public
  */
@@ -60,7 +60,7 @@ export const localTrackedFindings = (
 				file,
 				code: "config-local-tracked",
 				severity,
-				message: `${file} is tracked by git, but it names bundles private to this machine; untrack it (git rm --cached ${file}) and add it to .gitignore. While it is tracked, its [profiles] allow_code = true and [checkouts.<name>] trusted = true grant nothing, because a clone brings them (only a false in it still holds code back)`,
+				message: `${file} is tracked by git, but it names bundles private to this machine; untrack it (git rm --cached ${file}) and add it to .gitignore. While it is tracked, a [checkouts.<name>] trusted = true in it counts for nothing, because a clone brings it (a trusted = false still does)`,
 			}),
 		];
 	});

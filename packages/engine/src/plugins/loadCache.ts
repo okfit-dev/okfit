@@ -8,7 +8,7 @@ interface Held<O> {
 
 /**
  * What a resolver keeps of the files it has loaded: the outcome of a load per (real path, revision, variant), the variant
- * being what else a load depends on, such as a profile's code state. It keeps nothing else: the text a load was made from
+ * being what else a load depends on, such as the name a plugin is declared under. It keeps nothing else: the text a load was made from
  * lives only in the load's own fiber.
  *
  * @internal

@@ -7,8 +7,7 @@ import { Git } from "@effected/git";
 import type { GitRecorder } from "@effected/git/testing";
 import type { AppDirs as AppDirsType, Xdg as XdgType } from "@effected/xdg";
 import { AppDirs, Xdg, XdgPaths } from "@effected/xdg";
-import type { GrantLookup } from "@okfit/engine";
-import { PluginResolver, ProcessOwner, ProfileGrants, ProfileResolver, processOwnerOf } from "@okfit/engine";
+import { PluginResolver, ProfileResolver } from "@okfit/engine";
 import { GitHistory } from "@okfit/profiles";
 import { BUILTIN_PROFILES } from "@okfit/profiles/builtin";
 import type { Path } from "effect";
@@ -19,17 +18,6 @@ import type { SessionRegistryServices } from "../../src/session/registry.js";
 /** Layers memoize by reference; bind these once per file rather than reconstructing them per call. */
 const gitHistoryTest = GitHistory.layerTest({});
 const profilesTest = Layer.merge(ProfileResolver.layer({ builtins: BUILTIN_PROFILES }), PluginResolver.layer);
-/** Who the user is, as `main.ts` provides it: an engine consumer that provides nothing holds all profile code. */
-const ownerTest = Layer.succeed(ProcessOwner, processOwnerOf(process.getuid?.()));
-/**
- * The user's profile-code grants as a test that is not about them has them: every repository granted in `track` mode, so a path
- * profile's code runs. The engine's default (and `main.ts`'s, before the user runs `okfit trust`) grants nothing.
- */
-const grantsTest = Layer.succeed(ProfileGrants, {
-	lookup: (root: string) =>
-		Effect.succeed<GrantLookup>({ state: "track", root, owner: null, covers: new Map(), at: "2026-12-20T22:00:00Z" }),
-});
-
 /**
  * `configGet` always answers `Option.none()`: the real production shape of
  * "no git identity configured" (`Derivation.generatedBy` resolves
@@ -65,11 +53,10 @@ const gitConfigGetDiesTest = Git.layerTest({
 
 /** Fresh, per-call temp XDG directories, mirroring `packages/engine/__test__/config/resolve.test.ts:19-34`. */
 const testEnv = (
-	options: { readonly home?: string; readonly grants?: Layer.Layer<never> } = {},
+	home: string = mkdtempSync(join(tmpdir(), "okfit-lsp-xdg-")),
 ): Layer.Layer<
 	AppDirsType | XdgType | FileSystem.FileSystem | Path.Path | Digest.Digest | ProfileResolver | PluginResolver
 > => {
-	const home = options.home ?? mkdtempSync(join(tmpdir(), "okfit-lsp-xdg-"));
 	const testXdg: Layer.Layer<XdgType> = Xdg.layerFrom(
 		XdgPaths.make({
 			home,
@@ -84,22 +71,18 @@ const testEnv = (
 
 	return AppDirs.layer({ namespace: "okfit" }).pipe(
 		Layer.provideMerge(testXdg),
-		Layer.provideMerge(
-			Layer.mergeAll(NodeServices.layer, NodeCrypto.layerDigest, profilesTest, ownerTest, options.grants ?? grantsTest),
-		),
+		Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layerDigest, profilesTest)),
 	);
 };
 
 /**
- * As {@link testPlatform}, but the XDG directories are under `home` (so the data directory, `<home>/.local/share/okfit`, is known to the
- * test) and the user's profile-code grants are `grants`: the layer a test about grants flips between two answers.
+ * As {@link testPlatform}, but the XDG directories are under `home`, so a test can write the user's own config,
+ * `<home>/.config/okfit/config.toml`.
  *
  * @public
  */
-export const testPlatformWithGrants = (
-	home: string,
-	grants: Layer.Layer<never>,
-): Layer.Layer<SessionRegistryServices> => Layer.mergeAll(testEnv({ home, grants }), gitTest, gitHistoryTest);
+export const testPlatformAt = (home: string): Layer.Layer<SessionRegistryServices> =>
+	Layer.mergeAll(testEnv(home), gitTest, gitHistoryTest);
 
 /**
  * `SessionRegistryServices` over fresh, per-call temp XDG directories.

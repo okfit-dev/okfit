@@ -27,13 +27,13 @@ export interface PluginGate {
 export const refusingKey = (config: OkfitConfig): string | undefined =>
 	config.load_plugins === false
 		? "load_plugins"
-		: config.profiles?.allow_code === false
+		: config.replaced?.allow_code === false
 			? "[profiles] allow_code"
 			: undefined;
 
 /**
  * Whether plugins may run, and why when they may not, as one clause. `remedy` is what to do about it: only another
- * repository's config has one, whose plugins the project may still share ({@link pluginScopeFor}).
+ * repository's config has one, whose plugins the project may still share (`pluginScopeFor`).
  *
  * @public
  */

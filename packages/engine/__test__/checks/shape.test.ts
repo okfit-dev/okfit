@@ -333,38 +333,32 @@ describe("severity and switching a shape off", () => {
 });
 
 describe("the shape check is core's", () => {
-	// The profile has a check of its own beside the shape its manifest declares. `ran` is the control: the same profile's
-	// check reports then, so its silence in the other two is the withheld code and not a check that never reports.
-	for (const code of ["ran", "disallowed", "untrusted"] as const) {
-		it.effect(`reports a shape a profile's manifest declares while the profile's code is: ${code}`, () =>
-			Effect.gen(function* () {
-				const { manifest, register } = probe();
-				const profile = yield* loadProfile({
-					origin: "builtin",
-					manifest: {
-						...manifest,
-						types: { Runbook: { shape: { sections: { rollback: { heading: "Rollback" } } } } },
-					},
-					register,
-					codeWithheld: code === "ran" ? undefined : code,
-				});
-				assert.strictEqual(profile.code, code);
-				const config = OkfitConfig.merge(sessionConfig(), profile.config);
-				const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS });
-				yield* committing(engine, [givenBundle(inputsAt(ROOT, { config, profile: Option.some(profile) }))]);
-				yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
-				const found = (yield* engine.bundleDiagnostics(ROOT)).get("runbook-ok.md") ?? [];
-				assert.deepStrictEqual(
-					found.filter((entry) => entry.code.startsWith("shape-")).map((entry) => entry.message),
-					['Type "Runbook" requires a section "Rollback"'],
-				);
-				assert.lengthOf(
-					found.filter((entry) => entry.code === "probe/late"),
-					code === "ran" ? 1 : 0,
-				);
-			}).pipe(Effect.provide(enginePlatform(SEED))),
-		);
-	}
+	it.effect("reports a shape a profile's manifest declares, beside the check of the profile's own code", () =>
+		Effect.gen(function* () {
+			const { manifest, register } = probe();
+			const profile = yield* loadProfile({
+				origin: "builtin",
+				manifest: {
+					...manifest,
+					types: { Runbook: { shape: { sections: { rollback: { heading: "Rollback" } } } } },
+				},
+				register,
+			});
+			const config = OkfitConfig.merge(sessionConfig(), profile.config);
+			const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS });
+			yield* committing(engine, [givenBundle(inputsAt(ROOT, { config, profile: Option.some(profile) }))]);
+			yield* engine.dispatch(eventOf([], { validate: [ROOT], tier: "full" }));
+			const found = (yield* engine.bundleDiagnostics(ROOT)).get("runbook-ok.md") ?? [];
+			assert.deepStrictEqual(
+				found.filter((entry) => entry.code.startsWith("shape-")).map((entry) => entry.message),
+				['Type "Runbook" requires a section "Rollback"'],
+			);
+			assert.lengthOf(
+				found.filter((entry) => entry.code === "probe/late"),
+				1,
+			);
+		}).pipe(Effect.provide(enginePlatform(SEED))),
+	);
 });
 
 describe("a mounted bundle uses its own shapes", () => {

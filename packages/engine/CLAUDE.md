@@ -55,17 +55,12 @@ src/
                               under a file anywhere else. SeverityLayer / SeverityLayers (`@internal` Context.Reference, by default the writing style's layer alone): a
                               layer sets levels for the codes it lists, above the profile's `[lint]` and below the project's; only a test puts
                               others in place, and a test pins that no front end names it
-    owner.ts               -- ProcessOwner (`@public` Context.Reference: the uid a front end provides from `process.getuid?.()`; the engine reads no
-                              `process`; the default is "not known", which holds all profile code), processOwnerOf (`@public`: the value a front end
-                              provides, asking explicitly for the working directory's owner only when the platform has no uid), HostRestriction (`@public`: a host that holds all profile code, e.g. an editor in restricted mode, gives
-                              a `reason()` read at each resolution), ownerOf / expectedOwner (`@internal`; the working directory's owner stands in only when `workingDirectory` was asked for)
-    services.ts            -- ConfigServices, configServicesLayer (`@public`): every service config resolution needs, `PluginResolver` among them, on the live platform, under one
-                              profile-code gate; the three front ends run on it (`packages/plugin/__test__/frontEndServices.test.ts` holds them to it)
-    workingRepository.ts   -- judgeWorkingRepository (`@internal`): whether the project's config files lie inside the git repository that holds the
-                              working directory (root = the nearest `.git` entry found by `Walker.ascendToMarker`, never by running git), or in the
-                              working directory itself when none does, and whether that `.git` (or the directory) and each config file are owned by the current user; real paths; fails closed. `resolveProjectConfigFrom` takes
-                              it into `ResolvedProjectConfig.codeHold`, and `codeFor` holds all profile code of such a config as `untrusted`. nestedRepositoryOf (`@internal`):
-                              the repository a bundle lies in when it is not the working one, which `set.ts` holds as `untrusted`
+    hostRestriction.ts     -- HostRestriction (`@public` Context.Reference: a host that holds all plugins, e.g. an editor in restricted mode, gives a
+                              `reason()` read at each resolution)
+    services.ts            -- ConfigServices, configServicesLayer (`@public`): every service config resolution needs, `PluginResolver` among them, on the live platform; the three front ends run on it (`packages/plugin/__test__/frontEndServices.test.ts` holds them to it)
+    workingRepository.ts   -- repositoryAbove (`@internal`): the nearest directory at or above one that holds a `.git` entry, by the file system
+                              alone; nestedRepositoryOf (`@internal`): the repository a bundle lies in when it is not the working one, whose plugins
+                              do not run
     enclosing.ts           -- enclosingCheckout, EnclosingCheckout: the declared checkout a project root lies inside, looked for in the
                               config of each directory above it, nearest first; never fails (the CLI prints it)
     ceiling.ts             -- ceilingWalk (`@internal`), BundleCeiling, CeilingScope, CeilingHeld: which `okfit.toml` at or above a
@@ -95,12 +90,15 @@ src/
                                 under the file, the `checks`, the `codes` by namespace, every DeclaredPlugin with its origin, version, state and refusal) and the problems of the config. `mergeWithProfile` calls it;
                                 the merge, the runner, `describeChecks`, `[lint]` key checks and the front ends read the composition, through `compositionOf` when a caller may have a profile alone. Put a rule about plugins here, never in set.ts or runner.ts
     gate.ts                 -- pluginRun (`@public`, pure): the one place that says whether the plugins of a config may run, and why not (`PluginScope.run` and `because`); pluginScopeFor (`@internal`, pure): a mounted bundle's plugin the project declares too (same name, package, version) is the project's copy
-    moduleFile.ts           -- the module file of a plugin, a profile or a set of markdown rules: resolveModule / locateModule (confined, an ES module, no TypeScript in node_modules), readText (bounded),
+    moduleFile.ts           -- the module file of a plugin or a set of markdown rules: resolveModule / locateModule (confined, an ES module, no TypeScript in node_modules), readText (bounded),
                                 importChecked (`ModuleImport.versioned` in the budget and the 5 seconds, read again after the import), cleaned, textOf, LoadStop, MAX_MODULE_BYTES, MODULE_IMPORT_TIMEOUT, MODULE_IMPORT_LIMIT, IMPORTED_MODULE_LIMIT
     packages.ts             -- findPackage: the nearest `node_modules/<name>` from the project root up to, never past, the repository root
     loadCache.ts            -- makeLoadCache: one outcome per (real path, revision, variant), the current revision only, one load for callers that ask at once
     pnpmStore.ts            -- inGlobalVirtualStore (`@internal`): whether pnpm's own record (`node_modules/.modules.yaml`) puts a package that resolves
                                 outside the repository in the global virtual store, so the refusal names that and the setting that turns it off
+    ruleModule.ts           -- RuleModule (`@public`), makeRuleModules (behind `PluginResolver.resolveRules`): a `[markdown.custom_rules.<id>]` module through the gate of a plugin of the
+                                same config, imported by `moduleFile.ts`'s `importChecked`, with the last good rules kept while the text in the file does not load;
+                                mayRunCustomRules (no level can switch one on: nothing is read), ruleChecksOf (the checks the runner and `repository/lint.ts` add), sameRules. `set.ts` resolves them into `BundleSet.ruleModules`
   profiles/
     load.ts                 -- loadProfile (the one loader, `okf/interfaces/profile-contract.md`: the manifest's `[profile] contract` is read first, then `Profile.decodeManifest`,
                                 then, for a profile with code, `register(api)` and a match of the checks it returns to `[checks]`: any
@@ -119,35 +117,6 @@ src/
                                 A module that returns anything but `{ checks: [...] }` of checks with string ids and codes is `code-failed` (never a
                                 defect), a registered check is matched on status (`implemented`) and source (`profile`) too, codes and requires compare
                                 as sets. The thrown text is one plain line (`plainLine`), total over a value with no text form
-    external.ts             -- readProfile / loadTexts (internal; reads the module again after its import, `changed-while-loading`), MAX_MANIFEST_BYTES, MAX_MODULE_BYTES, PROFILE_IMPORT_TIMEOUT, MANIFEST_FILE, ProfileSpec,
-                                ProfileScope, ProfileRefusal, ExternalOutcome: a profile a `[bundle.profile]` table names, by `path` or `package`. Locates it
-                                (a path relative to the project root; a package under `node_modules` from the project root up to, never past, the
-                                repository root, its `package.json` `okfit.profile` naming the manifest), reads manifest, `package.json` and entry module
-                                confined by real path (`confineReal`, `readConfinedPrefix`) under size bounds, takes a sha256 revision over the manifest
-                                and module text, and imports the module with the kit's `ModuleImport.versioned` (the version is the digest of the module text) bounded by `PROFILE_IMPORT_TIMEOUT` and, per module real path, by `PROFILE_IMPORT_LIMIT` (64 distinct versions per process, a failed import included, and `IMPORTED_MODULE_LIMIT` (256) modules; past it, no import: last good or a `profile-unloadable` that asks for a restart), only when
-                                `scope.code` is `run`. Total: every refusal is a `ProfileRefusal` (`profile-unloadable`, `profile-contract-unsupported`)
-                                with one cleaned line that names no absolute path, never a failure or defect. `ProfileResolver.resolveExternal` keeps one
-                                deep-frozen result per (manifest real path, code state), holding only the current revision (plugins/loadCache.ts); `mergeWithProfile` returns the refusals as
-                                `profileFindings`, which `set.ts` turns into findings on the config file. `ProfileSources`/`ProfileSourceNote` (`@public`: the real manifest and module paths and the digest a load was read from) ride on `ExternalOutcome`, `ResolvedProjectConfig.profileSources` and `BundleEntry.profileSources`; the resolver keeps a last good load per (manifest real path, code state), bounded, for a content refusal only, and confines its module again before it serves it (`retain`); `engine/folders.ts` lists the files as sources of role `profile` and `resolveFolder.ts` records them per folder, so a change to one resolves only the folders that hold it. `scope.code` is decided from the consumer's
-                                own config only (`okf/decisions/profile-code-trust.md`): `resolve.ts` takes `[profiles] allow_code` (absent means off, true from the files below turns it on, false wins across the
-                                project file and the local overlay; a user-level or system config can only withhold, through `refusedBy` (its `true` is reported from `allowCodeIgnoredIn`, never obeyed); a `HostRestriction` holds it too) into `ResolvedProjectConfig.codeHold` (the one hold that decided:
-                                switch, then place and owner, then grant, then the profile's own files; `covers: "profile"` for the last, which must never hold another bundle's profile),
-                                and `set.ts`'s `codeFor` adds the checkouts' `trusted` (`trustedCheckouts`, read from the two files only; every checkout containing the bundle must be trusted) and holds the code of a config that is held (outside the working repository, or a file owned by another user) and of a bundle in a nested repository no trusted checkout holds; `--no-local` reads the overlay for what it withholds only (`readWithheldLocalFile`); `disallowed`/`untrusted` load the manifest and never import the module
-    ruleModule.ts           -- RuleModule (`@public`), makeRuleModules (behind `ProfileResolver.resolveRules`): a `[markdown.custom_rules.<id>]` module through the gate of profile code (located and read as text, judged by path and digest, then imported by `plugins/moduleFile.ts`'s `importChecked`), with the last good rules kept while the grant covers their text;
-                                mayRunCustomRules (no level can switch one on: nothing is read), ruleChecksOf (the checks the runner and `repository/lint.ts` add), sameRules. `set.ts` resolves them into `BundleSet.ruleModules`
-  grants/                   -- the per-user profile-code grants (`okf/decisions/profile-code-grants.md`):
-                                store.ts (the grants file `<data dir>/profile-grants.json`: `readGrants` (never fails; an untrusted file is `Unusable`),
-                                `recordGrant`/`removeGrant`/`pruneGrants`/`removeAllGrants` (`@internal`, for the CLI alone: see below) under the kit's `AtomicFile.withLock` (a stale lock is taken over; the front end provides `CheckoutLockProcess`), `mergeGrant` (a pinned grant merges by manifest path with the root's earlier one; a mode or owner change replaces it whole), `GrantStoreError`, the strict schema and bounds),
-                                reference.ts (`ProfileGrants` and `GrantOverride` Context.References: the default grants nothing, a front end provides
-                                both through trustLayer.ts's `profileCodeTrust`, the one place `ProcessOwner`, `OKFIT_TRUSTED_ROOTS` (`parseTrustedRoots`) and `profileGrantsLayer` are put together; `lookupGrant`, `grantsNothing`,
-                                `profileGrantsPath`), held.ts (`HeldReason`, `ProfileHeld`, `changedHold`, the hold texts and remedies, `ProfileGrantView`, `standingOf`),
-                                judge.ts (`judgeCover`/`pinKeyOf`: a pinned grant covers a profile only at the digest it recorded), trust.ts (`planTrust`,
-                                `applyTrust`, `TrustError`: what `okfit trust` plans over a resolution under no grants, and records; the plan's ownership check covers the same files the later run's does (`judgedConfigFiles`, each bundle's own `okfit.toml`, the profile files), and `applyTrust` judges the repository again under the written grant and takes the grant back, refusing, when the code would still be held). The grant decides inside
-                                `judgeWorkingRepository`, `resolveProjectConfigFrom` and `set.ts`'s `codeFor`, and again in `ProfileResolver.resolveExternal`
-                                by the digest the loader read; `BundleEntry.held`/`grant` and `ContextProfileSource.held`/`grant` report it
-                                The four writers, `planTrust` and `applyTrust` leave through writers.ts, one `@internal` export in `index.ts`, and `stripInternal` in `tsconfig.json` keeps every
-                                `@internal` export and member out of the published declarations. A declaration that names an `@internal` type must be
-                                `@internal` too, or `effected package build` fails with `MISSING_EXPORT`
   mounts/
     plumbing.ts             -- MountPlumbing (Context.Service: inspect/mount/update), MountSpec, MountState, MountOutcome, MountGitError:
                                 the only code that runs git commands which change a checkout (clone, submodule add/update --init,
@@ -311,8 +280,7 @@ src/
                                 describeConfigStates (each config source `committed`, or `rejected` with its reason as one plain line,
                                 from `Engine.sources()`); `describeChecksOver` is the internal form over a registry the caller passes;
                                 `Engine.checkStatus(root)` adds `last_run` (age against the engine clock, the stored refresh reason) from
-                                `Runner.lastRuns(root)`; `okfit context` and `describe_vocabulary` call the pure two; a manifest check whose code did not load is listed after
-                                the registry's with status `profile-code-disallowed` or `checkout-untrusted`, by `unloadedChecksOf`),
+                                `Runner.lastRuns(root)`; `okfit context` and `describe_vocabulary` call the pure two),
                                 severity.ts (isConfigurableCode: a core lint code, a core-owned family's or a profile's; configuredScope: what the
                                 config gives it, a base severity and overrides (core's `scopedSeverityFor`), where only a profile's code reads the profile's `[codes]` default; the runner and status.ts both use it;
                                 `CodeScope` adds the prefix that makes a bundle path the config's; offEverywhere; kindOf: a file's `FileKind`),
@@ -611,7 +579,6 @@ src/
     sort.ts                          -- RenderedDiagnostic, collect (a lint finding of a core-owned family takes the family's source), sort (pure)
     json.ts                           -- JsonDiagnostic/Envelope/ErrorEnvelope/Summary (`fix`, `target`, `migration_findings`), json, jsonError (pure)
     exit.ts                           -- Tally, tally, forDiagnostics (pure)
-    grants.ts                          -- TrustEnvelope, trustEnvelope, TrustGrantRow (`okfit trust` and `okfit untrust --format json`)
     move.ts                            -- MoveEnvelope, moveEnvelope (envelope half)
     new.ts                             -- NewEnvelope, newEnvelope (envelope half of `okfit new`)
     bundles.ts                         -- BundlesEnvelope, bundlesEnvelope: `okfit bundles` / `bundles mount` / `bundles update` (exit_code 1 only when a checkout has an `error`)
@@ -668,10 +635,8 @@ Tests live in `__test__/`, never in `src/`; see `__test__/CLAUDE.md`.
 - Relative imports use `.js` extensions; built-ins use `node:`. Type imports
   are separate `import type` statements. TSDoc `@public` on every `src/`
   export. Tab indentation.
-- `effected.toml` keeps three `ae-forgotten-export` suppressions: `_base`,
-  for the inline `Schema.TaggedError` classes (`errors.ts`), `"Now"`, and `ProfileSpec`/`ProfileScope`/`ExternalOutcome`
-  (`@internal`, kept out of the barrel: a scope that says `run` imports a profile's code with no gate, and
-  `ProfileResolverShape.resolveExternal` is `@internal`; no other package imports them).
+- `effected.toml` keeps two `ae-forgotten-export` suppressions: `_base`,
+  for the inline `Schema.TaggedError` classes (`errors.ts`) and `"Now"`.
   `validate/run.ts`'s `Now` IS exported from the barrel (`index.ts:36`),
   kept `@internal`. K-49 kept `Now` out of the barrel when `commands/` and
   `validate/run.ts` lived in one package (a same-package import could reach
