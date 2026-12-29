@@ -28,7 +28,16 @@ export type PluginInput = Omit<PluginDefinition, "contract">;
 export type ValueAt<Shape, Key> = Shape extends unknown ? (Key extends keyof Shape ? Shape[Key] : never) : never;
 
 /**
- * `Value` with a key that no member of `Shape` has made `never`, at every depth outside a list: the compiler checks for unknown keys only
+ * What a key that has no place there is held to: something no value is, whose name in the compiler's error is the reason.
+ *
+ * @public
+ */
+export interface UnknownKey<Key> {
+	readonly "is no key okfit knows here": Key;
+}
+
+/**
+ * `Value` with a key that no member of `Shape` has made an {@link UnknownKey}, at every depth outside a list: the compiler checks for unknown keys only
  * where a literal meets its type, and {@link definePlugin} infers the type instead.
  *
  * @public
@@ -39,7 +48,7 @@ export type KnownKeys<Value, Shape> = unknown extends Shape
 		? Value
 		: {
 				readonly [Key in keyof Value]: [ValueAt<Shape, Key>] extends [never]
-					? never
+					? UnknownKey<Key>
 					: KnownKeys<Value[Key], ValueAt<Shape, Key>>;
 			};
 
@@ -62,14 +71,14 @@ export type CheckedPlugin<P> = {
 							: P[Key][Name][Field]
 						: Field extends keyof ProfileDefinition
 							? KnownKeys<P[Key][Name][Field], ProfileDefinition[Field]>
-							: never;
+							: UnknownKey<Field>;
 				};
 			}
 		: Key extends "checks"
 			? P[Key]
 			: Key extends keyof PluginInput
 				? KnownKeys<P[Key], PluginInput[Key]>
-				: never;
+				: UnknownKey<Key>;
 };
 
 /**

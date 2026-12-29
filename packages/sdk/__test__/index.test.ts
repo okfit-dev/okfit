@@ -2,6 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import type { PluginApi, PluginDefinition, ProfileDefinition } from "@okfit/core";
 import { Plugin } from "@okfit/core";
 import { Result } from "effect";
+import type { CheckedPlugin } from "../src/index.js";
 import * as Sdk from "../src/index.js";
 import { definePlugin, defineProfile } from "../src/index.js";
 
@@ -104,6 +105,14 @@ describe("definePlugin, what does not compile", () => {
 		assert.isFalse(decodes(definePlugin({ name: "recipes", lint: { status_missing: "warn" } })));
 		// @ts-expect-error a misspelt key of a profile
 		assert.isFalse(decodes(definePlugin({ name: "recipes", profiles: { cookbook: { concept: {} } } })));
+	});
+
+	it("a key that has no place, whose type names it, so the compiler's error does", () => {
+		const top: CheckedPlugin<{ name: "a"; lint: object }>["lint"] = { "is no key okfit knows here": "lint" };
+		const inProfile: CheckedPlugin<{ name: "a"; profiles: { p: { lnt: object } } }>["profiles"]["p"]["lnt"] = {
+			"is no key okfit knows here": "lnt",
+		};
+		assert.notDeepEqual<unknown>(top, inProfile);
 	});
 
 	it("a key a type, a style, a code or a table of a profile does not have", () => {
