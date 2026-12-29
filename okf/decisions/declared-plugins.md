@@ -37,10 +37,30 @@ sources:
 generated:
   by: okfit/claude-code
   at: 2026-12-29T06:04:54Z
-status: draft
+status: stable
 x-okfit-integrity:
   generated:
     body: c6c585294d15cbbc
+  verified:
+    by: human:spencer
+    at: 2026-12-29T14:03:36Z
+    content: 04b2ad13aed491b0
+    resources:
+      '../../packages/core/src/Plugin.ts': aaa2177d35c83d4c
+      '../../packages/core/src/PluginTable.ts': 374a239a03cadaff
+      '../../packages/sdk/src/index.ts': 4cfd8e01b014b01f
+      '../../packages/engine/src/plugins/gate.ts': 2e21d04ab7659d4f
+      '../../packages/engine/src/plugins/resolver.ts': 59fce19cf7a7b9be
+      '../../packages/engine/src/plugins/pluginCache.ts': d59c4257ff068c6d
+      '../../packages/engine/src/plugins/install.ts': 9cdadacfaa123cde
+      '../../packages/engine/src/plugins/download.ts': ff1303b67e87b872
+      '../../packages/engine/src/plugins/boundedDownload.ts': 009d8650fb04596c
+      '../../packages/engine/src/plugins/tar.ts': 04ebbf976ff78ccd
+      '../../packages/engine/src/plugins/load.ts': 4aa0aa99ee2f9d49
+      '../../packages/engine/src/plugins/compose.ts': 409e729093cc4e7d
+verified:
+  - by: human:spencer
+    at: 2026-12-29T14:03:36Z
 ---
 
 # A plugin is a module the project declares, and declaring it is trusting it

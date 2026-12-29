@@ -21,8 +21,11 @@ x-okfit-integrity:
     body: 976166d964b325b5
   verified:
     by: human:spencer
-    at: 2026-12-27T15:41:36Z
-    content: 435da69f2a25db50
+    at: 2026-12-29T14:03:46Z
+    content: 6b8f462990978414
+    resources:
+      '../../packages/engine/src/config/set.ts': 67168655a265f8fd
+      '../../packages/core/src/LintTable.ts': 6c88d34790bca700
 verified:
   - by: human:spencer
     at: 2026-12-23T07:54:14Z
@@ -38,6 +41,8 @@ verified:
     at: 2026-12-27T12:59:52Z
   - by: human:spencer
     at: 2026-12-27T15:41:36Z
+  - by: human:spencer
+    at: 2026-12-29T14:03:46Z
 ---
 
 # A bundle's own config governs validation and the consumer's governs presence, location, access and context

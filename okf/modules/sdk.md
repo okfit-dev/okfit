@@ -2,7 +2,7 @@
 type: Module
 title: SDK
 description: What a plugin author imports -- definePlugin, defineProfile and the types of a plugin, with nothing imported at run time.
-status: draft
+status: stable
 resource: ../../packages/sdk
 x-okfit-kind: package
 tags:
@@ -18,6 +18,16 @@ generated:
 x-okfit-integrity:
   generated:
     body: 2a68dc89a88240d9
+  verified:
+    by: human:spencer
+    at: 2026-12-29T14:03:45Z
+    content: d374d536d55a044e
+    resources:
+      '../../packages/sdk/src/index.ts': 4cfd8e01b014b01f
+      '../../packages/sdk/__test__/built.test.ts': 05f26dec0debfe7c
+verified:
+  - by: human:spencer
+    at: 2026-12-29T14:03:45Z
 ---
 
 # SDK

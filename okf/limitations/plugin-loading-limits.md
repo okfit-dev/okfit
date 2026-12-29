@@ -17,13 +17,26 @@ sources:
     title: When a downloaded copy counts.
   - resource: ../../packages/engine/src/plugins/download.ts
     title: Which npm settings a download reads.
-status: draft
+status: stable
 generated:
   by: okfit/claude-code
   at: 2026-12-29T06:04:54Z
 x-okfit-integrity:
   generated:
     body: 0df8e41f467ca462
+  verified:
+    by: human:spencer
+    at: 2026-12-29T14:03:43Z
+    content: 949456d08441a150
+    resources:
+      '../../packages/engine/src/plugins/resolver.ts': 59fce19cf7a7b9be
+      '../../packages/engine/src/plugins/moduleFile.ts': 5b50da077be5b13e
+      '../../packages/engine/src/plugins/packages.ts': 5a80d05e5fe0948d
+      '../../packages/engine/src/plugins/pluginCache.ts': d59c4257ff068c6d
+      '../../packages/engine/src/plugins/download.ts': ff1303b67e87b872
+verified:
+  - by: human:spencer
+    at: 2026-12-29T14:03:43Z
 ---
 
 # An edit to a file that a plugin's module imports is not seen until a restart

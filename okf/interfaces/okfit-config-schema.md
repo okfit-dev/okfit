@@ -67,15 +67,17 @@ verified:
     at: 2026-12-27T15:41:36Z
   - by: human:spencer
     at: 2026-12-27T17:34:59Z
+  - by: human:spencer
+    at: 2026-12-29T14:03:46Z
 x-okfit-integrity:
   generated:
     body: 86a2254fdecedba6
   verified:
     by: human:spencer
-    at: 2026-12-27T17:34:59Z
-    content: fc22a894516b726e
+    at: 2026-12-29T14:03:46Z
+    content: 4061107d816e485b
     resources:
-      '../../packages/core/src/OkfitConfig.ts': 8c94d997839707c4
+      '../../packages/core/src/OkfitConfig.ts': b9ac4c091d201ba3
 ---
 
 # okfit config file schema

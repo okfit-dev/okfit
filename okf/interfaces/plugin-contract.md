@@ -4,7 +4,7 @@ title: The plugin contract
 description: What a plugin is to okfit, the one definition its module exports, the profiles in it, the checks it gives and the PluginApi they are built with, the names and codes, the contract version, how a plugin is loaded, and the findings a refusal makes.
 x-okfit-kind: api
 resource: ../../packages/core/src/Plugin.ts
-status: draft
+status: stable
 tags:
   - architecture
   - config
@@ -21,6 +21,18 @@ generated:
 x-okfit-integrity:
   generated:
     body: 72d42ea12a1353f9
+  verified:
+    by: human:spencer
+    at: 2026-12-29T14:03:41Z
+    content: 2e7f12d8431f2121
+    resources:
+      '../../packages/core/src/Plugin.ts': aaa2177d35c83d4c
+      '../../packages/sdk/src/index.ts': 4cfd8e01b014b01f
+      '../../packages/engine/src/plugins/load.ts': 4aa0aa99ee2f9d49
+      '../../packages/engine/src/plugins/resolver.ts': 59fce19cf7a7b9be
+verified:
+  - by: human:spencer
+    at: 2026-12-29T14:03:41Z
 ---
 
 # The plugin contract

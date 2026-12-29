@@ -56,8 +56,8 @@ x-okfit-integrity:
     body: 3f24daf371512547
   verified:
     by: human:spencer
-    at: 2026-12-27T17:34:59Z
-    content: e983a2b88aff80d2
+    at: 2026-12-29T14:03:46Z
+    content: 69d17e0ec4cacc6d
     resources:
       '../../packages/engine/src/settle/run.ts': 15b84a457ed03934
       '../../packages/engine/src/settle/entry.ts': 7a05d2dcfd5a5412
@@ -72,10 +72,10 @@ x-okfit-integrity:
       '../../packages/engine/src/submit/markers.ts': 6ee45eb19bd16cb2
       '../../packages/engine/src/submit/leftoverTrees.ts': 80c2a76323a20f0a
       '../../packages/engine/src/submit/inflight.ts': b92c67dccc5a5284
-      '../../packages/engine/src/submit/lock.ts': ddba4e07d99a6a7c
+      '../../packages/engine/src/submit/lock.ts': dcb12a549370aa22
       '../../packages/engine/src/submit/update.ts': 1b7aad05cbe553cf
       '../../packages/engine/src/submit/settleStep.ts': 984d1dd60d4b82d3
-      '../../packages/cli/src/render/settle.ts': 553cddb0722e02d0
+      '../../packages/cli/src/render/settle.ts': 82b266b17e222408
       '../../plugin/src/settle-monitor/main.ts': 123129737c47f48f
 verified:
   - by: human:spencer
@@ -96,6 +96,8 @@ verified:
     at: 2026-12-27T15:41:36Z
   - by: human:spencer
     at: 2026-12-27T17:34:59Z
+  - by: human:spencer
+    at: 2026-12-29T14:03:46Z
 ---
 
 # okfit bundles settle follows each submitted pull request until it lands, repairing it by a lease-guarded rebuild and handing real conflicts to the agent

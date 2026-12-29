@@ -14,6 +14,13 @@ generated:
 x-okfit-integrity:
   generated:
     body: bcfcdb9779babb11
+  verified:
+    by: human:spencer
+    at: 2026-12-29T14:03:46Z
+    content: a88e767d56165166
+verified:
+  - by: human:spencer
+    at: 2026-12-29T14:03:46Z
 ---
 
 # LSP
