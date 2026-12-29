@@ -1,5 +1,21 @@
 # @okfit/mcp
 
+## 0.24.0
+
+### Breaking Changes
+
+- `ServerLayer` needs a `PluginResolver`. A program that builds the server itself provides `configServicesLayer({ builtins: BUILTIN_PLUGINS })` from `@okfit/engine`, which has it. The `okfit-mcp` program needs no change.
+
+### Bug Fixes
+
+- The MCP server finds a plugin that `okfit plugins install` downloaded. It looked in `node_modules` only, so in a project without a `package.json` it reported the plugin as not installed and answered without its types, tags and profile. The CLI and the editor were not affected. [#838][#838]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#838]: https://github.com/okfit-dev/okfit/pull/838
+
 ## 0.23.0
 
 ### Breaking Changes

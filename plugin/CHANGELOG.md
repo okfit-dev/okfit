@@ -1,5 +1,17 @@
 # @okfit/ai-plugins
 
+## 0.23.1
+
+### Bug Fixes
+
+- A session in a project with an okfit CLI older than 0.29.0 is told to update it. The skills describe plugins and `okfit plugins install`, which older versions do not have. [#838][#838]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#838]: https://github.com/okfit-dev/okfit/pull/838
+
 ## 0.23.0
 
 ### Breaking Changes
