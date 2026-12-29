@@ -353,13 +353,7 @@ describe("unpack refuses", () => {
 			const globals = Array.from({ length: 10 }, (_, at) => ({ name: "g", type: "g", data: keys(at) }));
 			const files = Array.from({ length: 150 }, (_, at) => ({ name: `package/${at}` }));
 			const tar = tarOf(...globals, ...files);
-			const spread = tarOf(
-				...files.flatMap((file, at) => [
-					{ name: "g", type: "g", data: keys(at).slice(0, 0) },
-					pax(`g${at}`, "1", "g"),
-					file,
-				]),
-			);
+			const spread = tarOf(...files.flatMap((file, at) => [{ name: "g", type: "g" }, pax(`g${at}`, "1", "g"), file]));
 			const started = performance.now();
 			assert.include(yield* refusalOf(tar), "headers");
 			assert.include(yield* refusalOf(spread), "headers");
