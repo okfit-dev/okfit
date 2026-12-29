@@ -15,13 +15,15 @@ verified:
     at: 2026-10-11T14:21:44Z
   - by: human:spencer
     at: 2026-12-22T19:28:53Z
+  - by: human:spencer
+    at: 2026-12-29T14:03:46Z
 x-okfit-integrity:
   generated:
     body: 1e894b4813284ac8
   verified:
     by: human:spencer
-    at: 2026-12-22T19:28:53Z
-    content: 793b341b661acf7f
+    at: 2026-12-29T14:03:46Z
+    content: d46bf7e230199f88
 ---
 
 # Exactly one Project concept, at the bundle root

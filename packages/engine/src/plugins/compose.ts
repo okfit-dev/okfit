@@ -4,7 +4,7 @@ import { Option } from "effect";
 import { untrustedLine } from "../render/plainLine.js";
 import type { LoadedPlugin } from "./load.js";
 import type { ModuleSourceNote } from "./moduleFile.js";
-import type { PluginOutcome, PluginRefusal, PluginSources } from "./resolver.js";
+import type { PluginOutcome, PluginPlace, PluginRefusal, PluginSources } from "./resolver.js";
 import { refusalMessage } from "./resolver.js";
 
 /**
@@ -36,16 +36,23 @@ export interface DeclaredPlugin {
 	readonly origin: "path" | "package";
 	/** The `path` or the `package` as the config writes it, on one plain line. */
 	readonly display: string;
+	/** Its table as the config writes it; for the project's own copy in another repository's bundle, the project's, with the bundle's `types` and `tags`. */
+	readonly declaration: PluginDeclaration;
 	/** The version of its package: the installed one when it loaded, else the one the config declares. */
 	readonly version?: string;
 	/** `retained`: its module now says something that does not load, and the last version that did is in force. */
 	readonly state: "loaded" | "retained" | "refused";
-	/** Why it did not load, or why its current text is not in force. Absent when it loaded. */
+	/**
+	 * Why it did not load, or why its current text is not in force. Absent when it loaded, and when it was `refused` because the
+	 * resolution runs no plugin's code (`withoutPluginCode`).
+	 */
 	readonly refusal?: PluginRefusal;
 	/** The plugin in force; absent when it was refused. */
 	readonly plugin?: LoadedPlugin;
-	/** The module it was read from: what a front end watches. */
+	/** The module it was read from, or the files whose coming would repair it: what a front end watches. */
 	readonly sources?: PluginSources;
+	/** Where the copy of its package that is used is; absent for a plugin that is a file, and when there is no such copy. */
+	readonly place?: PluginPlace;
 }
 
 /** The codes of one namespace, by local name. @public */
@@ -313,7 +320,9 @@ const declaredPlugin = (
 	const origin = declaration.path === undefined ? "package" : "path";
 	const display = untrustedLine(declaration.path ?? declaration.package ?? "");
 	const plugin = outcome._tag === "Loaded" ? outcome.plugin : undefined;
-	const version = plugin === undefined ? declaration.version : plugin.version;
+	const version =
+		(outcome._tag === "Located" ? outcome.version : undefined) ??
+		(plugin === undefined ? declaration.version : plugin.version);
 	// Two owners of one namespace: neither the codes nor the checks of the two could be told apart.
 	const reason =
 		"okfit ships a plugin of that name, so their codes could not be told apart: give the plugin another name";
@@ -321,17 +330,20 @@ const declaredPlugin = (
 		plugin !== undefined && builtin
 			? { code: "plugin-unloadable", reason, message: refusalMessage(name, origin, display, reason) }
 			: undefined;
-	const refusal = taken ?? (outcome._tag === "Loaded" ? outcome.retained : outcome.refusal);
+	const refusal =
+		taken ?? (outcome._tag === "Loaded" ? outcome.retained : outcome._tag === "Refused" ? outcome.refusal : undefined);
 	const inForce = taken === undefined ? plugin : undefined;
 	return {
 		name,
 		origin,
 		display,
+		declaration,
 		...(version === undefined ? {} : { version }),
 		state: inForce === undefined ? "refused" : refusal === undefined ? "loaded" : "retained",
 		...(refusal === undefined ? {} : { refusal }),
 		...(inForce === undefined ? {} : { plugin: inForce }),
-		...(outcome.sources === undefined ? {} : { sources: outcome.sources }),
+		...(outcome._tag === "Located" || outcome.sources === undefined ? {} : { sources: outcome.sources }),
+		...(outcome.place === undefined ? {} : { place: outcome.place }),
 	};
 };
 

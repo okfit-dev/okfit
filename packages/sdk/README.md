@@ -116,7 +116,9 @@ Declaring a plugin is trusting it: okfit runs its code with your permissions, fo
 
 ## Publish it
 
-A plugin can be an npm package too. Its entry must be JavaScript, because Node reads no TypeScript inside `node_modules`. A project installs it with its own package manager and declares it by name:
+A plugin can be an npm package too. Its entry must be JavaScript, because Node reads no TypeScript inside `node_modules`. Bundle everything it imports into that entry, `@okfit/sdk` included, and list those packages in `devDependencies`. okfit does not download a package that has `dependencies`, `optionalDependencies` or a peer that is not optional.
+
+A project declares it by name:
 
 ```toml
 [plugins.recipes]
@@ -124,7 +126,9 @@ package = "@acme/okfit-recipes"
 version = "1.2.0"
 ```
 
-`version` is exact, and okfit refuses the plugin when another version is installed. Leave it out to follow the project's lock file. okfit installs nothing itself.
+Then it adds the package with its own package manager, or runs `okfit plugins install`, which downloads it into okfit's own cache.
+
+`version` is exact, and okfit runs no other version. A project that has the package in `node_modules` can leave it out and follow its lock file. `okfit plugins install` needs it. For a private registry the project adds `registry`, and each user keeps the credentials in their own npm settings.
 
 ## What it installs
 

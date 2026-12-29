@@ -305,6 +305,7 @@ describe("SessionRegistry over a bundle set", () => {
 					name: "wp",
 					origin: "path",
 					display: "plug/wp.js",
+					declaration: { path: "plug/wp.js" },
 					state: "refused",
 					refusal: { code: "plugin-not-loaded", reason: because, message: because },
 				},

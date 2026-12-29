@@ -25,6 +25,7 @@ import {
 	TargetResolutionError,
 	UnknownBundleError,
 	UnknownCheckoutError,
+	UnknownPluginError,
 	VerifyConceptNotFoundError,
 	VerifyContentUnhashableError,
 	VerifyNotCurrentError,
@@ -160,6 +161,14 @@ describe("renderFailure", () => {
 		assert.deepStrictEqual(renderTyped(unknown), ['error: unknown checkout "nope"; declared: shared, private']);
 		assert.deepStrictEqual(renderTyped(new UnknownCheckoutError({ name: "nope\nfake", declared: [] })), [
 			'error: unknown checkout "nope fake"; declared: none',
+		]);
+		assert.strictEqual(unknown[Runtime.errorExitCode], 64);
+	});
+
+	it("renders an unknown plugin name as one error line listing the declared ones, and exits 64", () => {
+		const unknown = new UnknownPluginError({ names: ["nope"], declared: ["food", "recipes"] });
+		assert.deepStrictEqual(renderTyped(unknown), [
+			"error: no config declares the plugin nope (declared: food, recipes)",
 		]);
 		assert.strictEqual(unknown[Runtime.errorExitCode], 64);
 	});
@@ -546,6 +555,7 @@ describe("renderFailure: no refusal starts a line from a break inside a value (#
 			}),
 		ProjectGitError: (v) => new ProjectGitError({ message: v("a") }),
 		UnknownCheckoutError: (v) => new UnknownCheckoutError({ name: v("a"), declared: [v("b")] }),
+		UnknownPluginError: (v) => new UnknownPluginError({ names: [v("a")], declared: [v("b")] }),
 		DeclareCheckoutError: (v) => new DeclareCheckoutError({ code: "name-invalid", checkout: v("a"), detail: v("b") }),
 		InitOverwriteError: (v) => new InitOverwriteError({ cwd: v("a"), paths: [v("b"), v("c")] }),
 		InitLinkError: (v) => new InitLinkError({ cwd: v("a"), path: v("b") }),

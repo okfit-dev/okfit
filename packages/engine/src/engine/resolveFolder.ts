@@ -54,7 +54,7 @@ export const pathsOf = (record: FolderRecord): ReadonlySet<string> =>
 		...Option.toArray(record.project),
 		...Option.toArray(record.local),
 		...record.reads,
-		...record.modules.map((note) => note.module),
+		...record.modules.flatMap(({ module, elsewhere = [] }) => [module, ...elsewhere]),
 	]);
 
 /**

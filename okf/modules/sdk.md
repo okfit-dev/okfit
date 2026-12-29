@@ -2,7 +2,7 @@
 type: Module
 title: SDK
 description: What a plugin author imports -- definePlugin, defineProfile and the types of a plugin, with nothing imported at run time.
-status: draft
+status: stable
 resource: ../../packages/sdk
 x-okfit-kind: package
 tags:
@@ -14,10 +14,20 @@ sources:
     title: Holds the built entry to importing nothing at run time.
 generated:
   by: okfit/claude-code
-  at: 2026-12-29T00:50:50Z
+  at: 2026-12-29T04:10:09Z
 x-okfit-integrity:
   generated:
-    body: 8a6124710c72f6b4
+    body: 2a68dc89a88240d9
+  verified:
+    by: human:spencer
+    at: 2026-12-29T14:03:45Z
+    content: d374d536d55a044e
+    resources:
+      '../../packages/sdk/src/index.ts': 4cfd8e01b014b01f
+      '../../packages/sdk/__test__/built.test.ts': 05f26dec0debfe7c
+verified:
+  - by: human:spencer
+    at: 2026-12-29T14:03:45Z
 ---
 
 # SDK
@@ -32,7 +42,7 @@ okfit's own plugin in [Profiles](profiles.md) is written with it too, so the pac
 
 ## Rules
 
-- **It imports nothing at run time.** Every import in `src/` is an `import type` from `@okfit/core`. Bundled into a plugin, the package is two small functions. A test reads the built entry to hold it.
+- **It imports nothing at run time.** Every import in `src/` is an `import type` from `@okfit/core`. Bundled into a plugin, the package is two small functions. An author who publishes a plugin bundles it, because `okfit plugins install` refuses a package with `dependencies`. A test reads the built entry to hold it.
 - **Its declarations name `@okfit/core` alone**, so that is its one dependency. A type of `effect` reaches an author through core's own declarations.
 - **It exports no `Check`, `Facts` or `Effect` value.** A plugin builds its checks with what okfit passes to `checks`, because okfit cannot run an Effect another copy made ([why](../decisions/declared-plugins.md)).
 

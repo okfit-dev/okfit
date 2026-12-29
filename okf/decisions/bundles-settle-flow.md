@@ -49,15 +49,15 @@ sources:
     title: The five calls this Decision records, and the reason for background signing.
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T16:58:24Z
+  at: 2026-12-29T06:04:54Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: e8dee0f01b7a182d
+    body: 3f24daf371512547
   verified:
     by: human:spencer
-    at: 2026-12-27T17:34:59Z
-    content: e983a2b88aff80d2
+    at: 2026-12-29T14:03:46Z
+    content: 69d17e0ec4cacc6d
     resources:
       '../../packages/engine/src/settle/run.ts': 15b84a457ed03934
       '../../packages/engine/src/settle/entry.ts': 7a05d2dcfd5a5412
@@ -72,10 +72,10 @@ x-okfit-integrity:
       '../../packages/engine/src/submit/markers.ts': 6ee45eb19bd16cb2
       '../../packages/engine/src/submit/leftoverTrees.ts': 80c2a76323a20f0a
       '../../packages/engine/src/submit/inflight.ts': b92c67dccc5a5284
-      '../../packages/engine/src/submit/lock.ts': ddba4e07d99a6a7c
+      '../../packages/engine/src/submit/lock.ts': dcb12a549370aa22
       '../../packages/engine/src/submit/update.ts': 1b7aad05cbe553cf
       '../../packages/engine/src/submit/settleStep.ts': 984d1dd60d4b82d3
-      '../../packages/cli/src/render/settle.ts': 553cddb0722e02d0
+      '../../packages/cli/src/render/settle.ts': 82b266b17e222408
       '../../plugin/src/settle-monitor/main.ts': 123129737c47f48f
 verified:
   - by: human:spencer
@@ -96,6 +96,8 @@ verified:
     at: 2026-12-27T15:41:36Z
   - by: human:spencer
     at: 2026-12-27T17:34:59Z
+  - by: human:spencer
+    at: 2026-12-29T14:03:46Z
 ---
 
 # okfit bundles settle follows each submitted pull request until it lands, repairing it by a lease-guarded rebuild and handing real conflicts to the agent
@@ -379,8 +381,8 @@ The in-flight record is version 2 (a version 1 file still reads): each entry add
 fail the decode. Settle and submit each hold a lock in the git directory,
 `okfit-settle.lock`, for a whole run on one checkout; a second run is `busy`. The lock
 is the kit's `AtomicFile.withLock`: the lock file carries a token, and the CLI gives the
-engine the real process id and a liveness probe, so a dead owner's lock is taken over at
-once; a lock file that does not parse is judged stale by its modification time, and a
+engine the real process id, the host's name and a liveness probe, so a dead owner's lock is taken over at
+once, and one that another host wrote is judged by its age alone; a lock file that does not parse is judged stale by its modification time, and a
 lock dated more than 60 seconds ahead is stale. Before it builds, each checkout move
 removes what a killed run left: a worktree at one of okfit's temporary paths, when it is
 on the side branch `okfit-settle/checkout`, or detached, clean and without a person's

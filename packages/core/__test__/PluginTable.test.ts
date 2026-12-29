@@ -117,6 +117,15 @@ describe("[plugins.<name>]", () => {
 				assert.include(message, "registry", registry);
 				assert.notInclude(message, "pass@");
 			}
+			for (const registry of [
+				"https://npm.example.com/?token=s3cret",
+				"https://npm.example.com/#s3cret",
+				"https://npm.example.com/?",
+			]) {
+				const message = yield* refusal({ package: "okfit-plugin", registry });
+				assert.include(message, "query", registry);
+				assert.notInclude(message, "s3cret");
+			}
 		}),
 	);
 

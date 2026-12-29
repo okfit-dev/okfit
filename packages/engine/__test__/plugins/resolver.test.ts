@@ -30,7 +30,7 @@ const refusalOf = (outcome: PluginOutcome) => {
 };
 
 const loadedOf = (outcome: PluginOutcome) => {
-	if (outcome._tag !== "Loaded") throw new Error(`expected a plugin, got: ${outcome.refusal.message}`);
+	if (outcome._tag !== "Loaded") throw new Error(`expected a plugin, got: ${refusalOf(outcome).message}`);
 	return outcome;
 };
 

@@ -1,4 +1,3 @@
-import { PackageExports, PackageJsonFormat } from "@effected/package-json";
 import type { PluginDeclaration, PluginDefinition } from "@okfit/core";
 import type { FileSystem } from "effect";
 import { Context, Effect, Layer, Option, Path, Result } from "effect";
@@ -19,7 +18,9 @@ import {
 	resolveModule,
 	textOf,
 } from "./moduleFile.js";
-import { findPackage } from "./packages.js";
+import type { ReadPackage } from "./packages.js";
+import { BY_MANAGER, findPackage, packageEntry, readPackage } from "./packages.js";
+import { cachedPackageDir, findCached, overSwaps } from "./pluginCache.js";
 import type { RuleModule, RuleModuleRequest } from "./ruleModule.js";
 import { makeRuleModules } from "./ruleModule.js";
 
@@ -62,7 +63,16 @@ export const refusalMessage = (name: string, origin: "path" | "package", display
 	`[plugins.${untrustedLine(name)}] ${origin} "${display}": ${reason}`;
 
 /**
- * The file a plugin was read from: its module's real path, inside the repository, and the sha256 of the text that was read.
+ * The place a plugin's package is in: the project's own `node_modules`, or okfit's cache, where `okfit plugins install` puts
+ * what it downloads.
+ *
+ * @public
+ */
+export type PluginPlace = "node_modules" | "cache";
+
+/**
+ * The file a plugin was read from: its module's real path, inside the repository or okfit's own cache of downloaded plugins,
+ * and the sha256 of the text that was read.
  *
  * @remarks
  * The digest covers the entry module alone. What that module imports, its own files or its dependencies, Node resolves and
@@ -75,6 +85,11 @@ export const refusalMessage = (name: string, origin: "path" | "package", display
 export interface PluginSources {
 	readonly module: string;
 	readonly digest: string;
+	/**
+	 * For a package that is in neither place a plugin may come from, the other files whose coming would repair it: `module` is
+	 * the `package.json` a package manager would write, and this is the one `okfit plugins install` would.
+	 */
+	readonly elsewhere?: ReadonlyArray<string>;
 }
 
 /**
@@ -87,6 +102,8 @@ export type PluginOutcome =
 			readonly _tag: "Loaded";
 			readonly plugin: LoadedPlugin;
 			readonly sources: PluginSources;
+			/** Where the package is; absent for a plugin that is a file. */
+			readonly place?: PluginPlace;
 			/** Set when the module now says something that does not load: `plugin` is then the last that did, and this is why. */
 			readonly retained?: PluginRefusal;
 	  }
@@ -99,6 +116,15 @@ export type PluginOutcome =
 			 * has the digest of no text. Absent for a path that leaves the repository, which is neither read nor watched.
 			 */
 			readonly sources?: PluginSources;
+			/** Where the package is, when a copy of the right version was found and its plugin did not load. */
+			readonly place?: PluginPlace;
+	  }
+	| {
+			/** It was found and may run, and the resolution runs no plugin's code ({@link withoutPluginCode}). */
+			readonly _tag: "Located";
+			readonly place?: PluginPlace;
+			/** The version its package gives; absent for a plugin that is a file. */
+			readonly version?: string;
 	  };
 
 /**
@@ -120,6 +146,9 @@ export interface PluginResolverShape {
 	 * package's version changes. A module edited into one that does not load leaves the last good plugin in force. That is
 	 * for its text alone: a module that is gone, or a package of another version than the declared one, is a refusal.
 	 *
+	 * A package is looked for in `node_modules`, then in okfit's cache. It is never downloaded here. A copy in the cache that
+	 * another okfit is replacing just then is looked for again, for a tenth of a second at most.
+	 *
 	 * A definition that was judged and refused is not judged again until the module's text changes. An import that failed or
 	 * ran out of time is tried again at every resolution, within the same budget and without running code a second time.
 	 */
@@ -136,15 +165,36 @@ export interface PluginResolverShape {
 	readonly held: () => { readonly loads: number; readonly lastGood: number };
 }
 
+/** Whether a resolution stops where a plugin's code would run ({@link withoutPluginCode}). @internal */
+export const LocateOnly = Context.Reference<boolean>("okfit/LocatePluginsOnly", { defaultValue: () => false });
+
+/**
+ * Has `resolution` (a `resolveProjectConfig`, a `resolveBundleSet`) find where each declared plugin is, in which version, and
+ * whether it may run, and import nothing: no plugin and no module of markdown rules. What it answers is for
+ * `installPlugins` alone. It holds nothing the plugins define, so no finding about the config can be told from it.
+ *
+ * @public
+ */
+export const withoutPluginCode: <A, E, R>(resolution: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R> =
+	Effect.provideService(LocateOnly, true);
+
 /** A plugin's module where it is: its real path, what it may not leave, and the version of the package that holds it. */
 interface Located {
 	readonly real: string;
 	readonly base: string;
-	readonly version?: string;
+	readonly version?: string | undefined;
 }
 
-/** The module of the installed package `name`, by the entry Node would import. */
-const locatePackage = (name: string, declared: string | undefined, scope: PluginScope) =>
+/** The copy of a package that is used, and which kind of place it is in. */
+interface PackageCopy extends ReadPackage {
+	readonly place: PluginPlace;
+}
+
+/** What gets a plugin that is not in `node_modules`. */
+const INSTALL = "`okfit plugins install`";
+
+/** The copy of the package in `node_modules`, when it is of the version the config declares or the config declares none. */
+const installedCopy = (name: string, declared: string | undefined, scope: PluginScope) =>
 	Effect.gen(function* () {
 		const path = yield* Path.Path;
 		const base = yield* findPackage(name, scope);
@@ -152,42 +202,68 @@ const locatePackage = (name: string, declared: string | undefined, scope: Plugin
 			// Where a package manager run in the project would put it, when that is a place in the repository.
 			const wanted = path.join(scope.projectRoot, "node_modules", name, "package.json");
 			const place = yield* Effect.option(confined(scope.confineRoot, wanted, "the package"));
-			return yield* new LoadStop({
-				message: "the package is not installed: add it to the project with the project's package manager",
-				...(Option.isSome(place) ? { missing: place.value } : {}),
-			});
+			return { absent: Option.getOrUndefined(place) } as const;
 		}
-		const what = "its package.json";
-		const file = yield* confined(base, path.join(base, "package.json"), what, "the package");
-		const parsed = PackageJsonFormat.parseObjectResult(yield* readText(base, file, MAX_MODULE_BYTES, what));
-		if (Result.isFailure(parsed)) return yield* new LoadStop({ message: `${what} is not a JSON object` });
-		const manifest = parsed.success;
-		// A version is a version of the package the config names, so one installed under that name must be it.
-		if (typeof manifest.name === "string" && manifest.name !== name) {
-			return yield* new LoadStop({ message: `the package installed under that name is "${manifest.name}"` });
-		}
-		const version = typeof manifest.version === "string" ? manifest.version : undefined;
-		if (declared !== undefined && version !== declared) {
-			const installed = version === undefined ? "gives no version" : `is version ${version}`;
+		const found = yield* readPackage(base, name);
+		if (declared !== undefined && found.version !== declared) {
+			const installed = found.version === undefined ? "gives no version" : `is version ${found.version}`;
 			return yield* new LoadStop({
 				message: `the config declares version ${declared} but the installed package ${installed}: install the declared one, or change \`version\``,
-				missing: file,
+				missing: found.file,
 			});
 		}
-		// Node's own algorithm, with the conditions of an `import` in Node: `node`, `import` and `default`.
-		const entry = PackageExports.resolveResult(manifest, ".");
-		if (Result.isFailure(entry)) {
-			return yield* new LoadStop({
-				message: `the package gives no entry that can be imported: ${entry.failure.message}`,
-			});
-		}
-		const real = yield* resolveModule(entry.success.path, base, base, {
-			what: "the package's entry",
-			relative: "the package's entry is no file of the package",
-			place: "the package",
-		});
-		return { real, base, ...(version === undefined ? {} : { version }) } satisfies Located;
+		return { ...found, place: "node_modules" } satisfies PackageCopy;
 	});
+
+/**
+ * The copy of the package a config declares: the one in `node_modules`, else the one in okfit's own cache, which holds
+ * exact versions alone. Nothing is downloaded: with neither, the refusal says what to run and names both places.
+ */
+const packageCopy = (
+	{ package: name = "", version, registry }: PluginDeclaration,
+	scope: PluginScope,
+	cache: string | undefined,
+) =>
+	Effect.gen(function* () {
+		const path = yield* Path.Path;
+		const found = yield* Effect.result(installedCopy(name, version, scope));
+		if (Result.isSuccess(found) && "place" in found.success) return found.success;
+		const missing = Result.isSuccess(found) ? found.success.absent : found.failure.missing;
+		const refused = (message: string, places: ReadonlyArray<string | undefined>) => {
+			const [first, ...rest] = places.flatMap((place) => (place === undefined ? [] : [place]));
+			return new LoadStop({
+				message,
+				...(first === undefined ? {} : { missing: first }),
+				...(rest.length === 0 ? {} : { elsewhere: rest }),
+			});
+		};
+		if (cache === undefined || version === undefined) {
+			if (Result.isFailure(found)) return yield* found.failure;
+			const byVersion = cache === undefined ? "" : ", or add its `version` to the config so that okfit can download it";
+			return yield* refused(`the package is not installed: ${BY_MANAGER}${byVersion}`, [missing]);
+		}
+		const declaration = { package: name, version, registry };
+		const cached = yield* findCached(cache, declaration);
+		if (cached !== undefined) {
+			return { ...(yield* readPackage(cached.base, name)), place: "cache" } satisfies PackageCopy;
+		}
+		const place = yield* Effect.option(
+			confined(cache, path.join(yield* cachedPackageDir(cache, declaration), "package.json"), "the package"),
+		);
+		return yield* refused(
+			Result.isFailure(found)
+				? `${found.failure.message}. ${INSTALL} downloads a copy for okfit alone`
+				: `the package is not installed: run ${INSTALL}, or ${BY_MANAGER}`,
+			[missing, Option.getOrUndefined(place)],
+		);
+	});
+
+/** The module of a package's copy, by the entry Node would import. */
+const locateEntry = (copy: PackageCopy) =>
+	Effect.map(
+		packageEntry(copy, copy.place === "cache"),
+		(real): Located => ({ real, base: copy.base, version: copy.version }),
+	);
 
 const locatePath = (file: string, { projectRoot, confineRoot }: PluginScope) =>
 	Effect.map(
@@ -246,6 +322,8 @@ export class PluginResolver extends Context.Service<PluginResolver, PluginResolv
 		readonly builtins: ReadonlyArray<PluginDefinition>;
 		/** Called before a module of a plugin or of markdown rules is imported, each time: from then on its code may run. */
 		readonly onPluginCode?: (() => void) | undefined;
+		/** The directory of downloaded plugins, looked in after `node_modules`. Without it only `node_modules` is. */
+		readonly cache?: string | undefined;
 	}): Layer.Layer<PluginResolver> =>
 		Layer.effect(
 			PluginResolver,
@@ -262,100 +340,143 @@ export class PluginResolver extends Context.Service<PluginResolver, PluginResolv
 						lastGood.delete(old);
 					}
 				};
+				const resolveOnce: PluginResolverShape["resolve"] = (name, declaration, scope) =>
+					Effect.gen(function* () {
+						const { path: file, package: packageName = "", version: declared } = declaration;
+						const origin = file === undefined ? "package" : "path";
+						const display = cleaned(scope, [], file ?? packageName);
+						const refusal = (
+							code: PluginRefusal["code"],
+							detail: string,
+							known: ReadonlyArray<string> = [],
+						): PluginRefusal => {
+							const reason = cleaned(scope, known, detail);
+							return { code, reason, message: refusalMessage(name, origin, display, reason) };
+						};
+						if (!scope.run) {
+							const reason = cleaned(scope, [], scope.because ?? "plugins may not run here");
+							const message = refusalMessage(name, origin, display, `it was not loaded, because ${reason}`);
+							return { _tag: "Refused", refusal: { code: "plugin-not-loaded", reason, message } } as const;
+						}
+						const found = yield* Effect.result<
+							Located | PackageCopy,
+							LoadStop,
+							FileSystem.FileSystem | Path.Path | Digest.Digest
+						>(file === undefined ? packageCopy(declaration, scope, options.cache) : locatePath(file, scope));
+						const place = Result.isSuccess(found) && "place" in found.success ? { place: found.success.place } : {};
+						if (Result.isSuccess(found) && (yield* LocateOnly)) {
+							const { version } = found.success;
+							return {
+								_tag: "Located",
+								...place,
+								...(version === undefined ? {} : { version: untrustedLine(version) }),
+							} as const;
+						}
+						const located = yield* Effect.result(
+							Effect.flatMap(Effect.fromResult(found), (at) => ("place" in at ? locateEntry(at) : Effect.succeed(at))),
+						);
+						/** A refusal for where the files are, with the files whose coming would repair it. */
+						const misplaced = ({ message, missing, elsewhere }: LoadStop, known: ReadonlyArray<string> = []) =>
+							Effect.gen(function* () {
+								const refused = {
+									_tag: "Refused",
+									refusal: refusal("plugin-unloadable", message, known),
+									...place,
+								} as const;
+								if (missing === undefined) return refused;
+								const digest = yield* digestOf("");
+								const others = elsewhere === undefined ? {} : { elsewhere };
+								return { ...refused, sources: { module: missing, digest, ...others } };
+							});
+						if (Result.isFailure(located)) return yield* misplaced(located.failure);
+						const { real, base, version }: Located = located.success;
+						const known = file === undefined ? [real, base] : [real];
+						// All that a load depends on beside the module's text and its version.
+						const variant = JSON.stringify([name, origin, display]);
+						const key = `${variant}\0${real}`;
+						const retain = (refused: PluginRefusal, sources: PluginSources): PluginOutcome => {
+							const good = lastGood.get(key);
+							if (good === undefined || (declared !== undefined && good.version !== declared)) {
+								return { _tag: "Refused", refusal: refused, sources, ...place };
+							}
+							remember(key, good);
+							return { _tag: "Loaded", plugin: good, sources, ...place, retained: refused };
+						};
+						const read = yield* Effect.result(readText(base, real, MAX_MODULE_BYTES, WORDS.what));
+						if (Result.isFailure(read)) {
+							if (read.failure.soft !== true) return yield* misplaced(read.failure, known);
+							const refused = refusal("plugin-unloadable", read.failure.message, known);
+							return retain(refused, { module: real, digest: yield* digestOf("") });
+						}
+						const text = read.success;
+						const digest = yield* digestOf(text);
+						const services = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
+						const loading = yield* loads.get(
+							real,
+							`${digest}\0${version ?? ""}`,
+							variant,
+							Effect.gen(function* () {
+								options.onPluginCode?.();
+								const answer = yield* importChecked(
+									base,
+									{ real, text },
+									digest,
+									WORDS,
+									"place" in place && place.place === "cache",
+								);
+								if ("problem" in answer) {
+									return { refusal: refusal("plugin-unloadable", answer.problem, known), retry: true } as const;
+								}
+								const exported = "module" in answer ? defaultOf(answer.module) : Result.fail(CHANGED_WHILE_LOADING);
+								if (Result.isFailure(exported)) {
+									return { refusal: refusal("plugin-unloadable", exported.failure, known) };
+								}
+								const loaded = yield* Effect.result(
+									loadPlugin({
+										origin,
+										definition: exported.success,
+										name,
+										display,
+										version: version === undefined ? undefined : untrustedLine(version),
+									}),
+								);
+								return Result.isSuccess(loaded)
+									? { plugin: loaded.success }
+									: { refusal: refusal(loaded.failure.code, loaded.failure.problems.join("; "), known) };
+							}).pipe(
+								Effect.catchDefect((defect) =>
+									Effect.succeed({
+										refusal: refusal("plugin-unloadable", `it could not be loaded: ${textOf(defect)}`, known),
+									}),
+								),
+								Effect.provideContext(services),
+							),
+						);
+						const sources = { module: real, digest };
+						if ("refusal" in loading) return retain(loading.refusal, sources);
+						remember(key, loading.plugin);
+						return { _tag: "Loaded", plugin: loading.plugin, sources, ...place } as const;
+					});
 				return PluginResolver.of({
 					builtins,
 					resolveRules: makeRuleModules(options.onPluginCode),
 					held: () => ({ loads: loads.held().length, lastGood: lastGood.size }),
 					resolve: (name, declaration, scope) =>
 						Effect.gen(function* () {
-							const { path: file, package: packageName = "", version: declared } = declaration;
-							const origin = file === undefined ? "package" : "path";
-							const display = cleaned(scope, [], file ?? packageName);
-							const refusal = (
-								code: PluginRefusal["code"],
-								detail: string,
-								known: ReadonlyArray<string> = [],
-							): PluginRefusal => {
-								const reason = cleaned(scope, known, detail);
-								return { code, reason, message: refusalMessage(name, origin, display, reason) };
-							};
-							if (!scope.run) {
-								const reason = cleaned(scope, [], scope.because ?? "plugins may not run here");
-								const message = refusalMessage(name, origin, display, `it was not loaded, because ${reason}`);
-								return { _tag: "Refused", refusal: { code: "plugin-not-loaded", reason, message } } as const;
+							const once = resolveOnce(name, declaration, scope);
+							const { package: packageName, version, registry } = declaration;
+							const { cache } = options;
+							if (!scope.run || cache === undefined || packageName === undefined || version === undefined) {
+								return yield* once;
 							}
-							const located = yield* Effect.result(
-								file === undefined ? locatePackage(packageName, declared, scope) : locatePath(file, scope),
+							const dir = yield* cachedPackageDir(cache, { package: packageName, version, registry });
+							return yield* overSwaps(
+								dir,
+								once,
+								(outcome) =>
+									(outcome._tag === "Refused" || (outcome._tag === "Loaded" && outcome.retained !== undefined)) &&
+									outcome.place !== "node_modules",
 							);
-							/** A refusal for where the files are, with the file whose coming would repair it. */
-							const misplaced = ({ message, missing }: LoadStop, known: ReadonlyArray<string> = []) =>
-								Effect.gen(function* () {
-									const refused = { _tag: "Refused", refusal: refusal("plugin-unloadable", message, known) } as const;
-									if (missing === undefined) return refused;
-									return { ...refused, sources: { module: missing, digest: yield* digestOf("") } };
-								});
-							if (Result.isFailure(located)) return yield* misplaced(located.failure);
-							const { real, base, version }: Located = located.success;
-							const known = file === undefined ? [real, base] : [real];
-							// All that a load depends on beside the module's text and its version.
-							const variant = JSON.stringify([name, origin, display]);
-							const key = `${variant}\0${real}`;
-							const retain = (refused: PluginRefusal, sources: PluginSources): PluginOutcome => {
-								const good = lastGood.get(key);
-								if (good === undefined || (declared !== undefined && good.version !== declared)) {
-									return { _tag: "Refused", refusal: refused, sources };
-								}
-								remember(key, good);
-								return { _tag: "Loaded", plugin: good, sources, retained: refused };
-							};
-							const read = yield* Effect.result(readText(base, real, MAX_MODULE_BYTES, WORDS.what));
-							if (Result.isFailure(read)) {
-								if (read.failure.soft !== true) return yield* misplaced(read.failure, known);
-								const refused = refusal("plugin-unloadable", read.failure.message, known);
-								return retain(refused, { module: real, digest: yield* digestOf("") });
-							}
-							const text = read.success;
-							const digest = yield* digestOf(text);
-							const services = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
-							const loading = yield* loads.get(
-								real,
-								`${digest}\0${version ?? ""}`,
-								variant,
-								Effect.gen(function* () {
-									options.onPluginCode?.();
-									const answer = yield* importChecked(base, { real, text }, digest, WORDS);
-									if ("problem" in answer) {
-										return { refusal: refusal("plugin-unloadable", answer.problem, known), retry: true } as const;
-									}
-									const exported = "module" in answer ? defaultOf(answer.module) : Result.fail(CHANGED_WHILE_LOADING);
-									if (Result.isFailure(exported)) {
-										return { refusal: refusal("plugin-unloadable", exported.failure, known) };
-									}
-									const loaded = yield* Effect.result(
-										loadPlugin({
-											origin,
-											definition: exported.success,
-											name,
-											display,
-											version: version === undefined ? undefined : untrustedLine(version),
-										}),
-									);
-									return Result.isSuccess(loaded)
-										? { plugin: loaded.success }
-										: { refusal: refusal(loaded.failure.code, loaded.failure.problems.join("; "), known) };
-								}).pipe(
-									Effect.catchDefect((defect) =>
-										Effect.succeed({
-											refusal: refusal("plugin-unloadable", `it could not be loaded: ${textOf(defect)}`, known),
-										}),
-									),
-									Effect.provideContext(services),
-								),
-							);
-							const sources = { module: real, digest };
-							if ("refusal" in loading) return retain(loading.refusal, sources);
-							remember(key, loading.plugin);
-							return { _tag: "Loaded", plugin: loading.plugin, sources } as const;
 						}),
 				});
 			}),

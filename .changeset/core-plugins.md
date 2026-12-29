@@ -12,7 +12,7 @@
 
 ### The config schema has `[plugins.<name>]` and `load_plugins`
 
-`bundle.profile` is a string only, and `[profiles]` is gone. In your config, declare the plugin in `[plugins.<name>]`, write `profile = "<plugin>/<profile>"`, and use `load_plugins = false` in place of `allow_code = false`. An old config still decodes, and `config-unknown-key` says what to write for each old form.
+`bundle.profile` is a string only, and `[profiles]` is gone. In your config, declare the plugin in `[plugins.<name>]`, write `profile = "<plugin>/<profile>"`, and use `load_plugins = false` in place of `allow_code = false`. The `registry` of a plugin is an `http` or `https` URL with no user name, password, query or fragment. An old config still decodes, and `config-unknown-key` says what to write for each old form.
 
 ## Features
 

@@ -1,11 +1,12 @@
 import { PosixPath } from "@effected/walker";
 import type { BundleEntry, BundleSet, ReferenceRoot } from "@okfit/engine";
+import { withoutTrailingSlashes } from "@okfit/engine";
 import type { Path } from "effect";
 import { Option } from "effect";
 
 /** A repository-relative directory in one spelling: no `.` or empty segment, no trailing `/`, `""` for the repository's own root. */
 const normalized = (path: string): string => {
-	const clean = PosixPath.normalize(path).replace(/\/+$/, "");
+	const clean = withoutTrailingSlashes(PosixPath.normalize(path));
 	return clean === "." ? "" : clean;
 };
 

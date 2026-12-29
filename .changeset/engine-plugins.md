@@ -20,6 +20,17 @@ Resolving a config runs the plugins it declares, except those of a config found 
 
 ## Features
 
-* A project can declare several plugins, from files and installed packages, and use the types, tags, styles and checks of all of them together.
+* A project can declare several plugins, from files and npm packages, and use the types, tags, styles and checks of all of them together.
 * A plugin whose changed text does not load keeps its last good version in a running process. A failed import is tried again at the next resolution.
 * `configServicesLayer` and `PluginResolver.layer` take `onPluginCode`, called before the code of a plugin may run. `pluginErrorText` gives one clean line, with no absolute path, for what that code threw or rejected with.
+* `installPlugins` downloads the declared packages into okfit's own cache and gives a `PluginInstallRow` for each, or fails with `UnknownPluginError`. Give it a config resolved under `withoutPluginCode`, which finds the plugins and runs none, and provide `CheckoutLockProcess` so that the lock of a killed install on the same host is taken at once. `PluginResolver` looks in that cache after `node_modules`: `configServicesLayer` sets it up, and `PluginResolver.layer` takes it as `cache`.
+* `PluginOutcome.place` says where a package came from, and `PluginSources.elsewhere` is the second path to watch for one that is missing.
+* `withoutTrailingSlashes` drops the slashes at the end of a path or a URL in linear time.
+
+## Bug Fixes
+
+* A checkout's lock records the host as well as the process id, through the new optional `host` of `CheckoutLockProcess`. A container and its host that share a checkout no longer take each other's fresh lock.
+
+## Performance
+
+* A path or URL in a config that ends in a very long run of slashes no longer holds the engine up.

@@ -17,6 +17,7 @@ The bundle set, the local config overlay, access and named references live in
 src/
   platform.ts           -- OKFIT_APP_NAMESPACE, OkfitPlatform: the one XDG/Node
                             platform layer both front ends provide
+  trailingSlashes.ts    -- withoutTrailingSlashes (`@public`): in linear time, where a regular expression would not be
   regularFiles.ts       -- refuseSpecialFiles (`@internal`): the Node file system with every read of a FIFO, a socket or a device
                             refused by a non-blocking open and the open file's own type; `OkfitPlatform` serves it, so a
                             read anywhere (the kit's included) cannot hang. The one file under `src/` that opens with `node:fs/promises`
@@ -91,10 +92,15 @@ src/
                                 under the file, the `checks`, the `codes` by namespace, every DeclaredPlugin with its origin, version, state and refusal) and the problems of the config. `mergeWithProfile` calls it;
                                 A built-in is in force only when the bundle's profile is of it (`builtinProfile`: by its bare name or `okfit/<profile>`); a declared plugin with a built-in's name is refused. `Composition.loaded` is every plugin in force, `plugins` the declared ones;
                                 the merge, the runner, `describeChecks`, `[lint]` key checks and the front ends read the composition, through `compositionOf` when a caller may have a profile alone. Put a rule about plugins here, never in set.ts or runner.ts
-    gate.ts                 -- pluginRun (`@internal`, pure): the one place that says whether the plugins of a config may run, and why not (`PluginScope.run` and `because`); pluginScopeFor (`@internal`, pure): a mounted bundle's plugin the project declares too (same name, package, version) is the project's copy
+    gate.ts                 -- pluginRun (`@internal`, pure): the one place that says whether the plugins of a config may run, and why not (`PluginScope.run` and `because`); pluginRequestFor (`@internal`, pure): a mounted bundle's plugin the project declares too (same name, package, version) is asked for by the project's declaration, registry included; only `types` and `tags` are the bundle's
     moduleFile.ts           -- the module file of a plugin or a set of markdown rules: resolveModule / locateModule (confined, an ES module, no TypeScript in node_modules), readText (bounded),
                                 importChecked (`ModuleImport.versioned` in the budget and the 5 seconds, read again after the import; a rejected promise among the exports is handled at once), cleaned, withoutPaths, textOf, pluginErrorText (`@public`: one clean line for what plugin code threw), LoadStop (`missing`: the path whose coming repairs it), MAX_MODULE_BYTES, MODULE_IMPORT_TIMEOUT, MODULE_IMPORT_LIMIT, IMPORTED_MODULE_LIMIT
-    packages.ts             -- findPackage: the nearest `node_modules/<name>` from the project root up to, never past, the repository root
+    packages.ts             -- findPackage: the nearest `node_modules/<name>` from the project root up to, never past, the repository root; readPackage and packageEntry: the manifest and the entry of any copy; parsePackage and checkEntry: the same rules for a package that is still in memory
+    pluginCache.ts          -- okfit's cache of downloaded packages (`@internal`): cachedPackageDir (registry key, package, version), findCached (a complete copy: the record RECORD_FILE names it and every file has its size), registryUrl (empty for what is no http or https URL), overSwaps (a load made again, at most twice, when an install replaced the copy meanwhile). Offline; the resolver asks it after `node_modules`
+    install.ts              -- installPlugins (`@public`): one PluginInstallRow for each declared package, UnknownPluginError before anything is downloaded. Give it a resolution made under `withoutPluginCode` (resolver.ts: finds each plugin, imports nothing) and `CheckoutLockProcess`. It imports download.ts dynamically, and nothing else may import that file: no other command loads the npm client
+    download.ts             -- one package from its registry into the cache: the user's npm settings and never the project's `.npmrc`, the hash, the refusals (dependencies, links, TypeScript), the lock and the atomic write
+    boundedDownload.ts      -- for download.ts alone: DownloadLimits (a reference, so a test can make them small), boundedClient (every body read whole within its limit), verifiedArchive (the bytes whose hash the kit's `PackageTarball` checked; the `tar` it would run runs nothing), inflated
+    tar.ts                  -- unpack (`@internal`): the files of a package from its tar bytes, by effect's decoder. Plain files and directories of `package/` only, safe names, no two that some disks take for one, within the limits. Never run a `tar` program instead: it decodes by its own rules, so what is judged would not be what it unpacks
     loadCache.ts            -- makeLoadCache: one outcome per (real path, revision, variant), the current revision only, one load for callers that ask at once; an outcome that `keeps` refuses is not kept
     refusedPromise.ts       -- refusedPromise (`@internal`, total): is this a promise where none is taken? Its rejection is then handled. Ask it before refusing any value a plugin gave
     pnpmStore.ts            -- inGlobalVirtualStore (`@internal`): whether pnpm's own record (`node_modules/.modules.yaml`) puts a package that resolves
@@ -513,8 +519,8 @@ src/
     inflight.ts               -- InFlightRecord (`okfit-submit.json` in the checkout's git directory, version 2; reads version 1),
                                   InFlightEntry, InFlightFile, InFlightRecordError
     lock.ts                    -- withCheckoutLock (`okfit-settle.lock` in the git directory: the kit's `AtomicFile.withLock`,
-                                  confined to it; a stale lock is taken over by the kit), CheckoutBusy, CheckoutLockProcess (the pid and
-                                  is-running seam a front end provides; the default takes over by age alone)
+                                  confined to it; a stale lock is taken over by the kit), CheckoutBusy, CheckoutLockProcess (the pid, host and
+                                  is-running seam a front end provides; a lock another host wrote goes by age alone; the default takes over by age alone)
     leftoverTrees.ts           -- clearLeftoverTrees (removes the registered worktrees `owned` picks, then a branch, that a killed run
                                   left; the caller holds the lock and has checked the branch holds no commit but okfit's own),
                                   isTempTree, clearReplayLeftovers (the `okfit-submit/<topic>` branches and worktrees a killed replay

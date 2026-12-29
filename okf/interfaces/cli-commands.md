@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-29T00:50:22Z
+  at: 2026-12-29T06:04:54Z
 tags:
   - architecture
 verified:
@@ -93,23 +93,25 @@ verified:
     at: 2026-12-27T17:34:59Z
   - by: human:spencer
     at: 2026-12-27T18:21:11Z
+  - by: human:spencer
+    at: 2026-12-29T14:03:46Z
 x-okfit-integrity:
   generated:
-    body: c56a7172010a6ecb
+    body: 119c44d9bb777f71
   verified:
     by: human:spencer
-    at: 2026-12-27T18:21:11Z
-    content: 82a66b56393014fb
+    at: 2026-12-29T14:03:46Z
+    content: fe8ccf4096096f77
     resources:
-      '../../packages/cli/README.md': 2137f4bbd1788271
+      '../../packages/cli/README.md': 37e7aeb72f268f2f
 ---
 
-# okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale, mv, bundles, new, trust, untrust, markdown
+# okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale, mv, bundles, new, markdown, plugins
 
 ## Subcommands and --root
 
-`okfit` has fifteen subcommands: `validate`, `init`, `context`, `verify`,
-`query`, `sync`, `lint`, `graph`, `stale`, `mv`, `bundles`, `new`, `trust`, `untrust`, `markdown`. `--root <dir>` (every command but `markdown`): the
+`okfit` has fourteen subcommands: `validate`, `init`, `context`, `verify`,
+`query`, `sync`, `lint`, `graph`, `stale`, `mv`, `bundles`, `new`, `markdown`, `plugins`. `--root <dir>` (every command but `markdown`): the
 project root config discovery starts from. It replaced the `[path]` positional
 in phase 4 so positionals are concept targets everywhere. The **project
 root** is never the bundle root (`<project root>/<bundle.path>`, `okf` by
@@ -666,6 +668,50 @@ The file is stamped by the clock and the config: with `[actors] agent` set, its 
   - Every other key.
 - Text from the file is untrusted. In a comment it is one line with no hidden character; in a value every control, line-break and hidden character is a TOML escape, so what a terminal shows is what the config says.
 
+## okfit plugins install
+
+`okfit plugins install [<name>...] [--force] [--root <dir>] [--config <file>] [--no-local] [--format human|json]` downloads the npm packages the project's configs declare in [`[plugins.<name>]`](okfit-config-schema.md#pluginsname). It is for a project that does not have them in `node_modules`. It is the only command that downloads a plugin: every other command, the hooks, the MCP server and the editor use what is there ([why](../decisions/declared-plugins.md)). With names it acts on those plugins alone. It covers the bundles the project mounts too, takes no `--bundle`, and bare `okfit plugins` prints help.
+
+Every command looks for a package in this order:
+
+1. In `node_modules`, from the project root up to the repository root. A copy is used when the config gives no `version` or the copy has that version.
+2. In okfit's own cache, for a plugin with a `version`.
+3. Nowhere else. The plugin is then `plugin-unloadable`, and the finding names this command, or says to add a `version` when there is none.
+
+The cache is `plugins/<registry>/<package>/<version>/` in okfit's cache directory (`$XDG_CACHE_HOME/okfit`, or the platform's own). `<registry>` is `default`, or a hash of the plugin's `registry`. All projects of the user share it. The file `.okfit-plugin.json` beside a package's files records the registry, the hash and each file with its size. A copy that lacks a file, or has one of another size, counts as absent.
+
+Each package is one line of the output, with a state:
+
+- `installed`: it was downloaded now.
+- `present`: the cache already had it, from the registry that would be asked now.
+- `node_modules`: the project has its own copy, so nothing was downloaded.
+- `skipped`: okfit may not run this plugin here, so it is not downloaded. The line gives the reason, such as `load_plugins = false` or a mounted repository that is not trusted.
+- `failed`: it could not be downloaded, and the line says why. A package with no `version` and no copy in `node_modules` is `failed` too, because okfit chooses no version.
+
+`--force` downloads again what the cache has, and leaves a copy in `node_modules` alone.
+
+When the config names no `registry` and your npm settings now give another one than the copy came from, the package is downloaded again without `--force`. Only this command compares the two: `okfit validate` uses the copy that is there. When such a download or one with `--force` fails, the line is `failed`, says that the older copy stays in use, and that copy is used.
+
+**Where it downloads from.** The plugin's `registry`, or the registry your own npm settings give for the package. Those settings are your user `.npmrc`, npm's global one and the `npm_config_*` variables, and they also give credentials, proxies and certificates. The registry must be a whole `http` or `https` URL there too, not a host alone. A credential is sent only to the host it is configured for. The project's `.npmrc` is never read, because a cloned repository could use it to send your token to another host.
+
+**What it refuses.** Each of these is a `failed` line:
+
+- An archive with no `sha256`, `sha384` or `sha512` hash from the registry, or one that does not match it.
+- An archive that is not a gzipped tar with its files in a directory `package/`, as npm packs it.
+- An archive that holds another package or version than was asked for.
+- An archive that holds a link, a device or anything else that is not a plain file or a directory.
+- A file name that leads out of the package or holds a backslash, a colon or a control character. Two names that differ only in case or Unicode form are refused too, because some disks take them for one.
+- An answer about the package over 32 MiB, or an archive over 32 MiB.
+- An archive that unpacks to over 80 MiB, or holds over 64 MiB of files or over 20,000 files and directories.
+- A package with `dependencies`, `optionalDependencies` or a peer that is not optional. Add it with the project's package manager.
+- A package whose entry is TypeScript, or over 1 MiB.
+
+A package has 60 seconds, two are downloaded at once, and a failed one is not tried again. okfit reads the archive itself and runs no other program. Two installs of one package at the same time wait for each other, and the lock of one that was killed on the same host is taken at once.
+
+The command runs no script of a package, no plugin and no module of `[markdown.custom_rules]`, also when copies are there already. So `--force` can replace a plugin whose code ends the process or never returns.
+
+The exit code is `1` when a line is `failed`, else `0`, also when there is nothing to download. A name no config declares is exit `64`, and then nothing is downloaded. `--format json` prints `schema` (1), `okfit_version`, `engine_version`, `distribution`, `command` (`plugins install`), `project_root`, `plugins` and `exit_code`. Each entry of `plugins` has `name`, `package` and `state`, with `version`, `bundle` and `reason` when there is one. `files` lists the plugins you named that are files of the project, which need no download.
+
 ## okfit bundles
 
 `okfit bundles [--fetch] [<name>...]` lists the checkouts the project declares
@@ -834,7 +880,7 @@ Only changed files under the root of a bundle the consumer may write are carried
 - **Modes.** The default is a foreground run, which does everything. `--remote-only` (the background monitor's mode) never changes the checkout's files, index, `HEAD` or branches, but for the `okfit-submit/<topic>` branch and temporary worktree a killed run left. It removes those when it can tell they are okfit's and sees no edit of a person's beside okfit's commit there. What needs the checkout is reported `needs-foreground`. `--check` reads only: no push, no merge request, nothing written. `--check` with `--remote-only` is a usage error (`64`). `--drop <topic>` (repeatable) forgets an in-flight entry of the one named checkout and leaves its pull request open; it is foreground only and needs exactly one checkout, else `64`. An entry whose topic is not a topic is named `#<n>`, its position from 1 as a report shows it; quote it (`--drop '#2'`), since an unquoted `#` starts a shell comment. `--drop` also takes the topic (or the `#<n>` its row shows) of a commit an earlier update left in the checkout with no entry any more. Its change is saved as a patch and the commit is taken out of the checkout. Until every such commit is named in one run, settle does not move the checkout.
 - **`--restore <topic>`** puts back into the working files what the pull request of that marked entry changes and they lack: the files a `change-incomplete` refusal of `submit` lists. It is foreground only and needs exactly one checkout, else `64` (`restore-needs-foreground`, `restore-needs-one-checkout`). The change is merged into each file as it is, so no edit is overwritten, and the edits of those files are saved as a patch first. A clash gets conflict markers, listed in `conflicted`. The other entries are settled as always, and nothing else is done for this one. A topic with no entry, and an entry that is not marked or whose change is a local commit, is a `failed` row with `operation` `restore`.
 - **A stopped move is finished first.** When an earlier run stopped after it took working edits out of the checkout, a foreground run puts them back before anything else, with no token and no network, and lists the files in `put_back`. An edit made since stays. What cannot go back is in `unapplied`, and its backup in `saved`, once. When the backup is gone, a new one is written first. The other modes report `needs-foreground` with action `finish` and change nothing.
-- **Lock.** A checkout is settled under a lock in its git directory. The CLI gives the engine this process's id and a probe (`process.kill(pid, 0)`: `EPERM` is running, `ESRCH` is gone), so a lock whose holder died is taken over at once, for `settle` and `submit` alike. A lock held by a running process is `busy`.
+- **Lock.** A checkout is settled under a lock in its git directory. The CLI gives the engine this process's id, the host's name and a probe (`process.kill(pid, 0)`: `EPERM` is running, `ESRCH` is gone). So a lock whose holder died is taken over at once, for `settle` and `submit` alike. A lock held by a running process is `busy`. A process id means nothing on another host, such as a container that shares the checkout. So a lock from there is `busy` until it has not been written for 15 minutes.
 - **Outcomes**, one per in-flight entry:
   - `landed`, `repaired` and `requeued`.
   - `waiting` (`on`: `queue`, `checks`, `approval`).
@@ -885,7 +931,7 @@ With no `--config` flag, `okfit` resolves config tier by tier:
 | `64` | Usage error, or a refused request: okfit could read what it needed and declines to do what was asked |
 | `3` | Infrastructure failure: a file, the config or git could not be read or written |
 | `2` | One or more conformance errors |
-| `1` | One or more lint or profile errors; for `okfit bundles`, a git failure on a checkout (an invalid checkout is `64`); for `okfit bundles submit`, a conflict, an invalid edited tree or a failed step; for `okfit lint` and `okfit validate` with `--require-secrets`, a bundle that was not checked for secrets |
+| `1` | One or more lint or profile errors; for `okfit bundles`, a git failure on a checkout (an invalid checkout is `64`); for `okfit bundles submit`, a conflict, an invalid edited tree or a failed step; for `okfit plugins install`, a package that could not be downloaded; for `okfit lint` and `okfit validate` with `--require-secrets`, a bundle that was not checked for secrets |
 | `0` | Otherwise |
 
 A command that refuses a write exits `64`, and one that could not read or write exits `3`, so a caller can tell a refused request from a broken disk. Refused requests are a link `init`, `new`, `mv`, `verify` or `sync --publication` will not write through, a file `init` or `new` would overwrite, a bundle that is read-only, and every refusal of `verify` and `verify --revoke`. Those last refusals are a target that is no concept or that changed since it was read, and an identity `[actors].humans` does not list. They are also a status or a `generated.at` that keeps a verification from counting, nothing to revoke, and frontmatter or content okfit cannot edit or hash. Nothing is written to a refused target. `3` stays the code of a config that is missing or malformed, a git identity that is missing or malformed, a file that is not valid UTF-8, a failed write, and a plain `sync` whose files changed under its plan. `okfit query get` and `query neighbors` write nothing and keep `3` for an unknown id.
@@ -894,7 +940,7 @@ A run over several bundles exits with the highest code of any of them, so a refu
 
 okfit reads regular files only. A FIFO, a socket or a device at a path okfit itself reads, there or behind a link, never holds the command up. At a `.md` path of a bundle it is the finding `walk-unreadable` (`symlink-escape` when a link leads to it outside the bundle) and the file is left out. At a file the command cannot do without, such as the config it discovers or an index `sync` would write, the command ends with exit `3` and a message that names the file. A path given to `--config` that is not a regular file is refused before it is read, with exit `64`. The files git opens for okfit (`.gitignore`, `.gitattributes`, `.git/HEAD`, `~/.gitconfig`) are not covered: git waits on a FIFO there, and okfit ends each such git call after 30 seconds, so a command that makes several can take longer.
 
-A usage error (`64`) prints its help and parse errors on stderr and leaves stdout empty, so a hook that parses stdout as JSON never sees help text. When the command takes `--format` and the arguments hold `--format json` or `--format=json`, a usage error the argument parser raises (an unknown flag or subcommand, a bad or missing flag value) also prints one error envelope on stdout. The envelope has `exit_code` `64`, `error.tag` the first parse error's tag, and the messages joined with a semicolon and a space, with help still on stderr. A command without `--format` (`init`, the bare `query` group) prints no envelope: there `--format json` is itself the usage error. `--format human|json` is declared once as a global setting and attached to each command that takes it (`validate`, `context`, `lint`, `stale`, `mv`, `new`, `sync`, `verify`, `trust`, `untrust`, `query list|get|neighbors`, and `bundles` with its subcommands), so `--help` lists it under the global flags. The usage envelope is printed through `CliRuntime.main`'s `renderUsageError`. `graph` keeps a local `--format mermaid|dot|json` (default `mermaid`), because effect rejects two global settings that share a flag name; `main.ts` checks `graph`'s arguments directly for that one command (effected#1435 tracks removing this). An explicit `--help` and a bare command group print help on stdout and exit `0`.
+A usage error (`64`) prints its help and parse errors on stderr and leaves stdout empty, so a hook that parses stdout as JSON never sees help text. When the command takes `--format` and the arguments hold `--format json` or `--format=json`, a usage error the argument parser raises (an unknown flag or subcommand, a bad or missing flag value) also prints one error envelope on stdout. The envelope has `exit_code` `64`, `error.tag` the first parse error's tag, and the messages joined with a semicolon and a space, with help still on stderr. A command without `--format` (`init`, the bare `query` and `plugins` groups) prints no envelope: there `--format json` is itself the usage error. `--format human|json` is declared once as a global setting and attached to each command that takes it (`validate`, `context`, `lint`, `stale`, `mv`, `new`, `sync`, `verify`, `plugins install`, `query list|get|neighbors`, and `bundles` with its subcommands), so `--help` lists it under the global flags. The usage envelope is printed through `CliRuntime.main`'s `renderUsageError`. `graph` keeps a local `--format mermaid|dot|json` (default `mermaid`), because effect rejects two global settings that share a flag name; `main.ts` checks `graph`'s arguments directly for that one command (effected#1435 tracks removing this). An explicit `--help` and a bare command group print help on stdout and exit `0`.
 
 Higher wins when several apply; warnings and info never change the exit
 code. `okfit lint` uses this same
@@ -917,7 +963,7 @@ Four of those fields are about versions, and only two of them are worth comparin
 - `bundle_root` and `index_path`, which are `null` for a set with no bundle of its own.
 - `config_schema_version`, core's `CONFIG_SCHEMA_VERSION`: the `major.minor` label of the schema the loaded config was checked against (`okf/interfaces/okfit-config-schema.md`).
 
-It also carries `cli_version`, the running `@okfit/cli` version (`null` only when the envelope is built outside the CLI). The agent plugin's SessionStart hook compares it to the minimum CLI the plugin declares and treats a missing value as an outdated CLI ([the minimum-CLI Decision](../decisions/plugin-declares-minimum-cli.md)). Its last key is `security` ([what is checked and what is not](#what-is-checked-and-what-is-not)). `okfit verify --format json` prints a distinct `VerifyEnvelope` with `schema`, `okfit_version`, `engine_version`, `distribution`, `id`, `path`, `verified`, `status` (`{ from, to }` or `null` without `--stable`/`--draft`), `dry_run`, `exit_code`. `okfit verify --all`/`--type --format json` prints a distinct `VerifyBatchEnvelope` instead, with `schema`, `okfit_version`, `engine_version`, `distribution`, `verified_by`, `verified_at`, `concepts`, `skipped`, `dry_run`, `exit_code`. A run over several bundles prints an array of them, each with a `bundle`; an entry for a bundle that refused or failed has `refused` (`reason`, `message`) instead of `verified_by` and `verified_at`, and `exit_code` is that bundle's own. `okfit query list --format json` prints `QueryListEnvelope` (`schema`, `okfit_version`, `engine_version`, `distribution`, `total`, `items`); `query get` prints `QueryGetEnvelope` (same header, `concept`: the summary fields plus `frontmatter`, `links` and `drift`); `query neighbors` prints `QueryNeighborsEnvelope` (same header, `id`, `outgoing`, `incoming`). `okfit lint --format json` reuses `JsonEnvelope` unchanged — same shape as `okfit validate`'s — with `summary.conformance_errors` always `0` and no `core.conformance`-sourced entry ever in `diagnostics`. With `--fix`, and only then, it has `lint_fixes`: `dry_run`, and `bundles`, one entry per bundle the run covered. Each has `bundle`, `applied` (`path`, `codes`), `refused` (`file`, `codes`, `reason`), `drifts`, `settled` (`false` when a file in `refused` is one whose fixes keep changing each other). It also has `failed` (`message`, `exit_code`, `written`) or `skipped: "read-only"` when it was not fixed. When the run covered [Markdown outside the bundles](#markdown-outside-the-bundles) it has `outside` (`files`, how many were linted, and `unread`, each with `file` and `reason`), their findings carry no `bundle`, and `lint_fixes.outside` holds `applied`, `refused`, `settled` and, when a write failed, `failed`. `okfit graph --format json` prints a distinct `GraphEnvelope` with `schema`, `okfit_version`, `engine_version`, `producer`, `distribution`, `okf_version`, `root`, `profile`, `summary` (`nodes`, `edges`), `nodes`, `edges`. `okfit stale --format json` prints a distinct `StaleEnvelope` with `schema`, `okfit_version`, `engine_version`, `producer`, `distribution`, `okf_version`, `root`, `profile`, `as_of`, `summary` (`concepts`, `stale`, `malformed`), `items`, `malformed`. An infrastructure failure under `--format json` prints `JsonErrorEnvelope` — `schema`, `okfit_version`, `engine_version`, `distribution`, `exit_code`, `error` — and nothing else on stdout. `exit_code` is `3` for most errors, or `64` when the underlying typed error is one of the usage-tier errors that carries its own `[Runtime.errorExitCode]` (`SyncStagedLogError`, `VerifySelectionError`, `UnknownBundleError`, `BundleReadOnlyError`, `BundleSetConfigError`). It is `1` when git cannot be asked about the project's own repository (`ProjectGitError`). A usage error the argument parser raises prints the same envelope with `exit_code` `64` and the parser's error tag — it always matches the process's own exit code.
+It also carries `cli_version`, the running `@okfit/cli` version (`null` only when the envelope is built outside the CLI). The agent plugin's SessionStart hook compares it to the minimum CLI the plugin declares and treats a missing value as an outdated CLI ([the minimum-CLI Decision](../decisions/plugin-declares-minimum-cli.md)). Its last key is `security` ([what is checked and what is not](#what-is-checked-and-what-is-not)). `okfit verify --format json` prints a distinct `VerifyEnvelope` with `schema`, `okfit_version`, `engine_version`, `distribution`, `id`, `path`, `verified`, `status` (`{ from, to }` or `null` without `--stable`/`--draft`), `dry_run`, `exit_code`. `okfit verify --all`/`--type --format json` prints a distinct `VerifyBatchEnvelope` instead, with `schema`, `okfit_version`, `engine_version`, `distribution`, `verified_by`, `verified_at`, `concepts`, `skipped`, `dry_run`, `exit_code`. A run over several bundles prints an array of them, each with a `bundle`; an entry for a bundle that refused or failed has `refused` (`reason`, `message`) instead of `verified_by` and `verified_at`, and `exit_code` is that bundle's own. `okfit query list --format json` prints `QueryListEnvelope` (`schema`, `okfit_version`, `engine_version`, `distribution`, `total`, `items`); `query get` prints `QueryGetEnvelope` (same header, `concept`: the summary fields plus `frontmatter`, `links` and `drift`); `query neighbors` prints `QueryNeighborsEnvelope` (same header, `id`, `outgoing`, `incoming`). `okfit lint --format json` reuses `JsonEnvelope` unchanged — same shape as `okfit validate`'s — with `summary.conformance_errors` always `0` and no `core.conformance`-sourced entry ever in `diagnostics`. With `--fix`, and only then, it has `lint_fixes`: `dry_run`, and `bundles`, one entry per bundle the run covered. Each has `bundle`, `applied` (`path`, `codes`), `refused` (`file`, `codes`, `reason`), `drifts`, `settled` (`false` when a file in `refused` is one whose fixes keep changing each other). It also has `failed` (`message`, `exit_code`, `written`) or `skipped: "read-only"` when it was not fixed. When the run covered [Markdown outside the bundles](#markdown-outside-the-bundles) it has `outside` (`files`, how many were linted, and `unread`, each with `file` and `reason`), their findings carry no `bundle`, and `lint_fixes.outside` holds `applied`, `refused`, `settled` and, when a write failed, `failed`. `okfit graph --format json` prints a distinct `GraphEnvelope` with `schema`, `okfit_version`, `engine_version`, `producer`, `distribution`, `okf_version`, `root`, `profile`, `summary` (`nodes`, `edges`), `nodes`, `edges`. `okfit stale --format json` prints a distinct `StaleEnvelope` with `schema`, `okfit_version`, `engine_version`, `producer`, `distribution`, `okf_version`, `root`, `profile`, `as_of`, `summary` (`concepts`, `stale`, `malformed`), `items`, `malformed`. An infrastructure failure under `--format json` prints `JsonErrorEnvelope` — `schema`, `okfit_version`, `engine_version`, `distribution`, `exit_code`, `error` — and nothing else on stdout. `exit_code` is `3` for most errors, or `64` when the underlying typed error is one of the usage-tier errors that carries its own `[Runtime.errorExitCode]` (`SyncStagedLogError`, `VerifySelectionError`, `UnknownBundleError`, `UnknownPluginError`, `BundleReadOnlyError`, `BundleSetConfigError`). It is `1` when git cannot be asked about the project's own repository (`ProjectGitError`). A usage error the argument parser raises prints the same envelope with `exit_code` `64` and the parser's error tag — it always matches the process's own exit code.
 
 ## Message conventions
 

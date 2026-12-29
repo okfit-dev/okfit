@@ -632,7 +632,13 @@ export const makeFolders = (env: FoldersEnv): FoldersShape => {
 			for (const note of record.modules) if (!notes.has(note.module)) notes.set(note.module, note);
 		}
 		for (const module of [...moduleRevisions.keys()]) if (!notes.has(module)) moduleRevisions.delete(module);
-		return [...notes].map(([module, { refusal, digest, role }]): SourceState => {
+		// The other places a plugin that is not there may come to: watched as the first is, and with nothing to say.
+		const awaited = new Map(
+			[...notes.values()].flatMap(({ elsewhere = [], digest }) =>
+				elsewhere.flatMap((file) => (notes.has(file) ? [] : [[file, digest] as const])),
+			),
+		);
+		const states = [...notes].map(([module, { refusal, digest, role }]): SourceState => {
 			const held = moduleRevisions.get(module);
 			if (refusal === undefined && held?.digest !== digest) {
 				moduleRevisions.set(module, { digest, revision: (held?.revision ?? 0) + 1 });
@@ -650,6 +656,12 @@ export const makeFolders = (env: FoldersEnv): FoldersShape => {
 				digest,
 			};
 		});
+		return [
+			...states,
+			...[...awaited].map(
+				([path, digest]): SourceState => ({ kind: "config", path, revision: 0, rejection: Option.none(), digest }),
+			),
+		];
 	};
 
 	const commit: FoldersShape["commit"] = (plan) => {
