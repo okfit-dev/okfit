@@ -52,7 +52,7 @@ const inProject = <A, E, R>(
 	);
 
 const loadedOf = (outcome: PluginOutcome) => {
-	if (outcome._tag !== "Loaded") throw new Error(`expected a plugin, got: ${outcome.refusal.message}`);
+	if (outcome._tag !== "Loaded") throw new Error(`expected a plugin, got: ${refusedOf(outcome).refusal.message}`);
 	return outcome;
 };
 const refusedOf = (outcome: PluginOutcome) => {

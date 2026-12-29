@@ -209,7 +209,7 @@ export type {
 	PluginScope,
 	PluginSources,
 } from "./plugins/resolver.js";
-export { PluginResolver } from "./plugins/resolver.js";
+export { PluginResolver, withoutPluginCode } from "./plugins/resolver.js";
 export type { RuleModule } from "./plugins/ruleModule.js";
 export type {
 	BundleConcept,

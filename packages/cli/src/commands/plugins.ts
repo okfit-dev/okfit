@@ -1,7 +1,7 @@
 import { posix, win32 } from "node:path";
 import { CliExit } from "@effected/cli-kit";
 import { CurrentDistribution } from "@effected/kit";
-import { installPlugins, jsonError, provideConfig } from "@okfit/engine";
+import { installPlugins, jsonError, provideConfig, withoutPluginCode } from "@okfit/engine";
 import { Console, Effect, Option, Schema } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { configFlag, noLocalFlag } from "../internal/bundle-flag.js";
@@ -53,15 +53,18 @@ export const pluginsInstallCommand = Command.make(
 			const distribution = Option.getOrUndefined(yield* CurrentDistribution);
 			const json = input.format === "json";
 			const body = Effect.gen(function* () {
-				const { resolved, set } = yield* resolveSet({
-					root: input.root,
-					config: input.config,
-					// It acts on plugins, whichever bundle's config declares them: there is no --bundle here.
-					bundle: Option.none(),
-					noLocal: input.noLocal,
-					cwd,
-					requireRoot: false,
-				});
+				// No plugin runs, so that one whose code ends the process or never returns can still be replaced.
+				const { resolved, set } = yield* withoutPluginCode(
+					resolveSet({
+						root: input.root,
+						config: input.config,
+						// It acts on plugins, whichever bundle's config declares them: there is no --bundle here.
+						bundle: Option.none(),
+						noLocal: input.noLocal,
+						cwd,
+						requireRoot: false,
+					}),
+				);
 				const rows = yield* installPlugins({
 					set,
 					resolved,

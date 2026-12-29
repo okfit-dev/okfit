@@ -118,6 +118,13 @@ export type PluginOutcome =
 			readonly sources?: PluginSources;
 			/** Where the package is, when a copy of the right version was found and its plugin did not load. */
 			readonly place?: PluginPlace;
+	  }
+	| {
+			/** It was found and may run, and the resolution runs no plugin's code ({@link withoutPluginCode}). */
+			readonly _tag: "Located";
+			readonly place?: PluginPlace;
+			/** The version its package gives; absent for a plugin that is a file. */
+			readonly version?: string;
 	  };
 
 /**
@@ -156,6 +163,19 @@ export interface PluginResolverShape {
 	/** How many loads and how many last good plugins it holds. Both are bounded. @internal */
 	readonly held: () => { readonly loads: number; readonly lastGood: number };
 }
+
+/** Whether a resolution stops where a plugin's code would run ({@link withoutPluginCode}). @internal */
+export const LocateOnly = Context.Reference<boolean>("okfit/LocatePluginsOnly", { defaultValue: () => false });
+
+/**
+ * Has `resolution` (a `resolveProjectConfig`, a `resolveBundleSet`) find where each declared plugin is, in which version, and
+ * whether it may run, and import nothing: no plugin and no module of markdown rules. What it answers is for
+ * `installPlugins` alone. It holds nothing the plugins define, so no finding about the config can be told from it.
+ *
+ * @public
+ */
+export const withoutPluginCode: <A, E, R>(resolution: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R> =
+	Effect.provideService(LocateOnly, true);
 
 /** A plugin's module where it is: its real path, what it may not leave, and the version of the package that holds it. */
 interface Located {
@@ -345,6 +365,14 @@ export class PluginResolver extends Context.Service<PluginResolver, PluginResolv
 								FileSystem.FileSystem | Path.Path | Digest.Digest
 							>(file === undefined ? packageCopy(declaration, scope, options.cache) : locatePath(file, scope));
 							const place = Result.isSuccess(found) && "place" in found.success ? { place: found.success.place } : {};
+							if (Result.isSuccess(found) && (yield* LocateOnly)) {
+								const { version } = found.success;
+								return {
+									_tag: "Located",
+									...place,
+									...(version === undefined ? {} : { version: untrustedLine(version) }),
+								} as const;
+							}
 							const located = yield* Effect.result(
 								Effect.flatMap(Effect.fromResult(found), (at) =>
 									"place" in at ? locateEntry(at) : Effect.succeed(at),

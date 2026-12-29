@@ -134,8 +134,9 @@ const planned = ({ plugin, bundle }: Declared, cache: string, force: boolean) =>
  * @remarks
  * One plugin's failure is its row's and stops no other. The effect fails only for a name no config declares.
  *
- * Only plugins that may run are downloaded, as the resolution that made `set` and `resolved` found: those it kept out are
- * `skipped`. A plugin that is a file (`path`) needs no download and has no row.
+ * Give it what a resolution under `withoutPluginCode` made: any other has run the code of every plugin that is there already,
+ * and a copy whose code ends the process could then never be replaced. Only plugins that may run are downloaded, as that
+ * resolution found: those it kept out are `skipped`. A plugin that is a file (`path`) needs no download and has no row.
  *
  * Which registry is asked, and with which credential, is for npm's settings: the user's and the global npmrc and
  * `npm_config_*`. The project's `.npmrc` is never read, because a cloned file could send the user's token to another host.

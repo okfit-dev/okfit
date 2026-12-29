@@ -3,17 +3,22 @@ import { join } from "node:path";
 import { inspect } from "node:util";
 import { NodeCrypto, NodeServices } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
-import { Deferred, Effect, Fiber, Layer, Logger, Tracer } from "effect";
+import { BUILTIN_PLUGINS } from "@okfit/profiles/builtin";
+import { Console, Deferred, Effect, Fiber, Layer, Logger, Option, Tracer } from "effect";
 import { TestClock } from "effect/testing";
+import { buildConfigLayer } from "../../src/config/layer.js";
+import { resolveProjectConfig } from "../../src/config/resolve.js";
+import { resolveBundleSet } from "../../src/config/set.js";
 import type { InstallPluginsOptions, PluginInstallRow } from "../../src/plugins/install.js";
 import { UnknownPluginError, installPlugins } from "../../src/plugins/install.js";
-import { PluginResolver } from "../../src/plugins/resolver.js";
+import { PluginResolver, withoutPluginCode } from "../../src/plugins/resolver.js";
 import { machineEnv } from "../utils/configEnv.js";
 import { withDir } from "../utils/git.js";
 import { cachedPlugin, installedPlugin, loadsOf, pluginModule, uniqueKey } from "../utils/plugins.js";
 import type { Asked, Published } from "../utils/registry.js";
 import { makeRegistry } from "../utils/registry.js";
-import { resolvedSetAt, writeTree } from "../utils/set.js";
+import { oneRule } from "../utils/ruleModules.js";
+import { entryNamed, writeTree } from "../utils/set.js";
 
 // `okfit plugins install`, over a registry on this machine: what is downloaded, from where and with which credential, what is
 // refused, and what is left when it is broken off.
@@ -52,12 +57,27 @@ const inProject = <A, E, R>(
 			yield* writeTree(dir, { ...under("repo", files), "home/.npmrc": npmrc });
 			const install = ({ env, ...more }: More = {}) =>
 				Effect.gen(function* () {
-					const { set, resolved } = yield* Effect.orDie(resolvedSetAt(join(dir, "repo")));
+					const { set, resolved } = yield* withoutPluginCode(setWithCache(dir));
 					return yield* installPlugins({ set, resolved, env: { HOME: join(dir, "home"), ...env }, ...more });
 				}).pipe(Effect.provide(Layer.mergeAll(machineEnv(dir), NodeServices.layer, NodeCrypto.layerDigest)));
 			return yield* body({ dir, cache: join(dir, "cache/okfit/plugins"), install });
 		}),
 	);
+
+/** The project of `inProject` as a front end resolves it, whose resolver knows the cache. */
+const setWithCache = (dir: string) => {
+	const root = join(dir, "repo");
+	const plugins = PluginResolver.layer({ builtins: BUILTIN_PLUGINS, cache: join(dir, "cache/okfit/plugins") });
+	const explicitConfigPath = Option.some(join(root, "okfit.toml"));
+	return Effect.gen(function* () {
+		const resolved = yield* resolveProjectConfig({ pathArg: Option.none(), explicitConfigPath, cwd: root });
+		return { resolved, set: yield* resolveBundleSet(resolved) };
+	}).pipe(
+		Effect.provide(buildConfigLayer({ explicitConfigPath, discoveryCwd: root })),
+		Effect.provide(Layer.merge(machineEnv(dir), plugins)),
+		Effect.orDie,
+	);
+};
 
 /** What the resolver answers for the package in the cache alone. */
 const resolvedFrom = (cache: string, dir: string, registry?: string) =>
@@ -239,6 +259,88 @@ describe("installPlugins", { timeout: TIMEOUT }, () => {
 				);
 			}
 			assert.deepStrictEqual(registry.asked, []);
+		}),
+	);
+
+	it.live(
+		"takes a plugin the project declares too from the project's registry, never from the one an untrusted checkout names",
+		() =>
+			Effect.gen(function* () {
+				const [ours, theirs] = [uniqueKey(), uniqueKey()];
+				const mine = yield* makeRegistry([{ ...RECIPES, files: pluginModule("recipes", { key: ours }) }]);
+				const other = yield* makeRegistry([{ ...RECIPES, files: pluginModule("recipes", { key: theirs }) }]);
+				const named = (url: string) => `registry = "${url}"\n`;
+				// The checkout names a registry of its own; and the project names one, where the checkout has the public package run.
+				for (const [project, bundle, npm] of [
+					["", named(other.url), mine.url],
+					[named(mine.url), "", other.url],
+				] as const) {
+					const files = {
+						"okfit.toml": `${OWN}${table("recipes", PKG, project)}\n[checkouts.ss]\nrepo = "o/n"\npath = "ss"\nkind = "path"\nbundles = ["aa"]\n`,
+						"okf/index.md": "# Index\n",
+						"ss/aa/okfit.toml": `[bundle]\npath = "."\nprofile = "none"\n${table("recipes", PKG, `${bundle}types = ["Recipe"]\n`)}`,
+						"ss/aa/index.md": "# Index\n",
+					};
+					yield* inProject({ files, npmrc: `registry=${npm}\n` }, ({ dir, install }) =>
+						Effect.gen(function* () {
+							assert.deepStrictEqual(
+								(yield* install()).map(({ bundle, state }) => [bundle, state]),
+								[
+									["okf", "installed"],
+									["aa", "installed"],
+								],
+							);
+							assert.deepStrictEqual(other.asked, []);
+							const { set } = yield* setWithCache(dir);
+							const aa = entryNamed(set, "aa");
+							assert.deepStrictEqual(
+								aa.composition?.plugins.map(({ state }) => state),
+								["loaded"],
+							);
+							assert.deepStrictEqual(Object.keys(aa.composition?.config?.types ?? {}), ["Recipe"]);
+						}),
+					);
+				}
+				assert.isAbove(loadsOf(ours), 0, "control: the project's copy ran");
+				assert.strictEqual(loadsOf(theirs), 0);
+			}),
+	);
+
+	it.live("imports no plugin and no rule module, on a first install, a second or a forced one", () =>
+		Effect.gen(function* () {
+			const keys = { cached: uniqueKey(), installed: uniqueKey(), file: uniqueKey(), rules: uniqueKey() };
+			const registry = yield* makeRegistry([{ ...RECIPES, files: pluginModule("recipes", { key: keys.cached }) }]);
+			const files = {
+				...project(),
+				"okfit.toml": `[bundle]\npath = "okf"\nprofile = "recipes/home"\n${table("recipes")}${table("near", "okfit-near")}\n[plugins.mine]\npath = "tools/mine.js"\n\n[markdown.custom_rules.house]\nmodule = "tools/rules.js"\nfiles = ["**/*.md"]\n\n[lint.markdown]\nno_foo = "warn"\n`,
+				"package.json": '{ "type": "module" }',
+				...installedPlugin("okfit-near", pluginModule("near", { key: keys.installed })),
+				"tools/mine.js": pluginModule("mine", { key: keys.file }),
+				"tools/rules.js": oneRule(keys.rules, "no-foo"),
+			};
+			yield* inProject({ files, npmrc: `registry=${registry.url}\n` }, ({ dir, install }) =>
+				Effect.gen(function* () {
+					const said: Array<unknown> = [];
+					const quiet = Effect.provideService(Console.Console, {
+						...globalThis.console,
+						error: (...args: ReadonlyArray<unknown>) => void said.push(args),
+					} as Console.Console);
+					for (const [force, state] of [
+						[false, "installed"],
+						[false, "present"],
+						[true, "installed"],
+					] as const) {
+						assert.deepStrictEqual(statesOf(yield* quiet(install({ force }))), [
+							"near node_modules",
+							`recipes ${state}`,
+						]);
+					}
+					assert.deepStrictEqual(Object.values(keys).map(loadsOf), [0, 0, 0, 0]);
+					assert.deepStrictEqual(said, []);
+					yield* setWithCache(dir);
+					assert.deepStrictEqual(Object.values(keys).map(loadsOf), [1, 1, 1, 1], "control: a resolution that loads");
+				}),
+			);
 		}),
 	);
 
