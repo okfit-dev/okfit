@@ -102,6 +102,29 @@ describe("withCheckoutLock", () => {
 		),
 	);
 
+	it.effect("records its host, and never takes the fresh lock of another host for a dead process's", () =>
+		withDir("okfit-lock-", (dir) =>
+			provide(
+				Effect.gen(function* () {
+					yield* TestClock.setTime(1_000_000);
+					const here = Effect.provideService(CheckoutLockProcess, {
+						pid: 4242,
+						host: "here",
+						isRunning: () => false,
+					});
+					const inside = Effect.promise(async () => JSON.parse(await readFile(join(dir, LOCK), "utf8")).host);
+					assert.strictEqual(yield* withCheckoutLock(dir, inside).pipe(here), "here");
+					const write = (host: string) =>
+						Effect.promise(() => writeFile(join(dir, LOCK), JSON.stringify({ pid: 999, host, at: 1_000_000 })));
+					yield* write("a-container");
+					assert.strictEqual(tagOf(yield* withCheckoutLock(dir, Effect.void).pipe(here, Effect.flip)), "CheckoutBusy");
+					yield* write("here");
+					assert.strictEqual(yield* withCheckoutLock(dir, Effect.succeed("ran")).pipe(here), "ran", "control");
+				}),
+			),
+		),
+	);
+
 	it.effect(
 		"ages a { pid, at } lock from its `at`, not its fresh file: past 15 minutes taken, younger one of a live process refused",
 		() =>

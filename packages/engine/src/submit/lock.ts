@@ -11,16 +11,25 @@ import { InFlightRecordError } from "./inflight.js";
 export class CheckoutBusy extends Schema.TaggedError<CheckoutBusy>()("CheckoutBusy", { path: Schema.String }) {}
 
 /**
- * The process facts the checkout lock needs and the engine may not read itself (it reads no `process`): this
- * process's id, and whether another one is running. The default records pid `0` and treats every pid as running, so a
+ * The process facts the engine's locks need and the engine may not read itself (it reads no `process`): this
+ * process's id and host, and whether another process is running. The default records pid `0` and treats every pid as running, so a
  * lock is then taken over only when it is old; a front end that owns the process provides the real pair.
  *
  * @public
  */
 export const CheckoutLockProcess = Context.Reference<{
 	readonly pid: number;
+	/** This host's name. A lock that another host recorded is never judged by `isRunning`, only by its age. */
+	readonly host?: string | undefined;
 	readonly isRunning: (pid: number) => boolean;
 }>("okfit/CheckoutLockProcess", { defaultValue: () => ({ pid: 0, isRunning: () => true }) });
+
+/** The process that takes a lock, as the kit records it: the checkout's lock, and the one of a plugin's copy. @internal */
+export const lockOwner = ({ pid, host, isRunning }: typeof CheckoutLockProcess.Service) => ({
+	pid,
+	isAlive: isRunning,
+	...(host === undefined ? {} : { host }),
+});
 
 const LOCK = "okfit-settle.lock";
 
@@ -43,7 +52,7 @@ export const withCheckoutLock = <A, E, R>(
 		const file = path.join(gitDir, LOCK);
 		return yield* AtomicFile.withLock(file, effect, {
 			confineTo: gitDir,
-			owner: { pid: proc.pid, isAlive: proc.isRunning },
+			owner: lockOwner(proc),
 			// A third of the 15 minutes after which the kit lets another caller take a lock over.
 			refreshEvery: "5 minutes",
 		}).pipe(

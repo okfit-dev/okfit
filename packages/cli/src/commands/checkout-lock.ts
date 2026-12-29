@@ -1,3 +1,4 @@
+import { hostname } from "node:os";
 import { CheckoutLockProcess } from "@okfit/engine";
 import { Layer } from "effect";
 
@@ -20,12 +21,13 @@ export const isProcessRunning = (pid: number): boolean => {
 };
 
 /**
- * The process facts the engine's checkout lock needs and the engine may not read itself: this process's id, and the
- * probe for another one. With it a lock whose holder died is taken over at once rather than after 15 minutes.
+ * The process facts the engine's checkout lock needs and the engine may not read itself: this process's id and host,
+ * and the probe for another process. With it a lock whose holder died is taken over at once rather than after 15 minutes.
  *
  * @internal
  */
 export const CheckoutLockLayer = Layer.succeed(CheckoutLockProcess, {
 	pid: process.pid,
+	host: hostname(),
 	isRunning: isProcessRunning,
 });
