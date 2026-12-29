@@ -9,14 +9,14 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-29T02:04:37Z
+  at: 2026-12-29T06:04:54Z
 x-okfit-integrity:
   generated:
-    body: bdadc55be8a45607
+    body: 4e986dc46cd0b179
   verified:
     by: human:spencer
-    at: 2026-12-27T18:21:11Z
-    content: 90de1623591a4659
+    at: 2026-12-29T14:03:46Z
+    content: 39e096266272791c
 verified:
   - by: human:spencer
     at: 2026-12-05T23:43:50Z
@@ -62,6 +62,8 @@ verified:
     at: 2026-12-27T17:34:59Z
   - by: human:spencer
     at: 2026-12-27T18:21:11Z
+  - by: human:spencer
+    at: 2026-12-29T14:03:46Z
 ---
 
 # Engine
@@ -215,16 +217,23 @@ The engine models a project as a set of bundles (the decisions are indexed in [t
 `plugins/` finds, loads and composes [plugins](../glossary/plugin.md) ([the contract](../interfaces/plugin-contract.md), [why](../decisions/declared-plugins.md)):
 
 - `resolver.ts` has `PluginResolver`, the service every config resolution asks. Its layer takes the plugins the front end ships (`builtins`), and `configServicesLayer({ builtins })` in `config/services.ts` builds it with the rest for the CLI, the MCP server and the language server. Both take `onPluginCode`, which is called before each import of a plugin or a rule module: from then on such code may have run ([the CLI](cli.md) uses it).
-- `packages.ts` finds an installed package in `node_modules`, never above the repository root. `pnpmStore.ts` recognises pnpm's global virtual store, so the refusal can name the setting that turns it off.
+- `packages.ts` finds an installed package in `node_modules`, never above the repository root, and reads the manifest and entry of any copy. `pnpmStore.ts` recognises pnpm's global virtual store, so the refusal can name the setting that turns it off.
+- `pluginCache.ts` says where a downloaded package is kept and whether a copy is complete. `PluginResolver.layer` takes the directory as `cache`, and `configServicesLayer` supplies it. The resolver looks there after `node_modules`, for a plugin with a `version` only. `PluginOutcome.place` says which of the two a package came from. An install that replaces a copy moves the old one away first. When a load fails just then, `overSwaps` makes it again, at most twice.
+- `install.ts` has `installPlugins`, what [`okfit plugins install`](../interfaces/cli-commands.md#okfit-plugins-install) runs. It gives one `PluginInstallRow` for each declared package, and `UnknownPluginError` for a name no config declares.
+- A caller of `installPlugins` resolves the config under `withoutPluginCode` (`resolver.ts`). That resolution finds where each plugin is and imports nothing, so its result is for `installPlugins` alone.
+- The caller also provides `CheckoutLockProcess`, with which the lock of a killed install on the same host is taken at once. Without it, or when another `host` wrote the lock, the next install waits until the lock is 30 seconds old.
+- `download.ts` gets one package from its registry with `@effected/npm`. `install.ts` imports it only when there is something to download, so no other command loads it. The kit's reader of npm settings is given a project directory that does not exist, which keeps the project's `.npmrc` out.
+- `boundedDownload.ts` stands between that client and the registry. It limits what is read and inflated (`DownloadLimits`), with `@effected/http` for the bodies. The kit's `PackageTarball` checks the hash and then wants to run `tar`. `verifiedArchive` gives it a program that runs nothing, and takes the checked bytes.
+- `tar.ts` reads those bytes with Effect's tar decoder and says what a package may hold: plain files and directories of `package/` with safe names. The package is judged in memory, before anything is written to the cache.
 - `moduleFile.ts` reads a module by real path, confined to the repository, and imports it through the kit's `ModuleImport.versioned` under the digest of its text. Its bounds are `MAX_MODULE_BYTES` (1 MiB), `MODULE_IMPORT_TIMEOUT` (five seconds) and `MODULE_IMPORT_LIMIT` (64 versions of one module for each process).
 - After the import it reads the module again. When the text changed meanwhile, nothing the module exports is used, and that version stays refused until the process restarts.
 - A failed import is tried again at the next resolution. That costs nothing of the 64 versions and runs no code twice. A version that ran out of time is waited for again for 100 ms only. Node remembers a module whose own code threw, so a new try gives the same error.
-- A `LoadStop` for a module or a package that is not where it should be carries `missing`, the path a repair would show in. The resolver gives it as the source of the refusal, so a front end can watch it. A path outside the repository is never given.
+- A `LoadStop` for a module or a package that is not where it should be carries `missing`, the path a repair would show in. The resolver gives it as the source of the refusal, so a front end can watch it. `PluginSources.elsewhere` holds the other paths to watch, such as the package's place in the cache. A path outside the repository is never given.
 - `load.ts` has `loadPlugin` (`@internal`), the one loader of every plugin, built-in or not. It decodes the default export and calls `checks` once. It copies, judges and freezes every field of each check, so nothing the module changes later reaches the runner. Any problem refuses the plugin whole.
 - `refusedPromise.ts` says whether a value is a promise where okfit takes none, and handles its rejection, which would otherwise end the process.
 - `pluginErrorText` (`moduleFile.ts`, public) is one clean line, with no absolute path, for what the code of a plugin threw.
 - `loadCache.ts` keeps the outcome of a load for each module and revision, a refused definition included, but not a failed import. The resolver also keeps the last good plugin of a module, for a later text that does not load.
-- `gate.ts` says whether a bundle's plugins may run (`pluginRun`, `@internal`), and where they are looked for (`pluginScopeFor`). The one answer for a whole project is `ResolvedProjectConfig.pluginsOff`.
+- `gate.ts` says whether a bundle's plugins may run (`pluginRun`, `@internal`), and how a mounted bundle's plugin is asked for (`pluginRequestFor`). A plugin such a bundle shares with the project is asked for by the project's declaration, its registry included, with the bundle's `types` and `tags`. The one answer for a whole project is `ResolvedProjectConfig.pluginsOff`.
 - `compose.ts` joins the profile and the other plugins of a bundle into a `Composition`: the definitions with the plugin each is from, the codes, the checks, and every declared plugin with what became of it.
 - `ruleModule.ts` loads the modules of `[markdown.custom_rules]` ([what the table means](../interfaces/okfit-config-schema.md#markdowncustom_rulesid)) with the same reads and the same import. A `RuleModule` has a `state` (`loaded`, `off`, `disallowed` or `unloadable`), and `ruleChecksOf` makes one check for each module.
 

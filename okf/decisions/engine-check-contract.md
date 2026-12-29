@@ -51,23 +51,23 @@ x-okfit-integrity:
     body: ea6757e801669d07
   verified:
     by: human:spencer
-    at: 2026-12-27T17:34:59Z
-    content: a9cea8313981ae3a
+    at: 2026-12-29T14:03:46Z
+    content: cca55aa69555941e
     resources:
-      '../../packages/core/src/Check.ts': fef9ca1e60074b66
-      '../../packages/core/src/Facts.ts': 8830cc67ed9de0e5
-      '../../packages/core/src/OutsideFacts.ts': 1dbb61a2f65be10f
-      '../../packages/core/src/CoreChecks.ts': 9a21aab0cc1ea504
+      '../../packages/core/src/Check.ts': cf44c1d22c0e5d27
+      '../../packages/core/src/Facts.ts': 028d75e47c37b399
+      '../../packages/core/src/OutsideFacts.ts': cc5a81941498108e
+      '../../packages/core/src/CoreChecks.ts': 57edd439c0555c7e
       '../../packages/profiles/src/Provenance.ts': e8c066bc47109bb1
       '../../packages/profiles/src/Trust.ts': fb8ffef0ff20fc8d
-      '../../packages/profiles/src/software-project/publications.ts': 062b2e57e018f84d
-      '../../packages/engine/src/checks/runner.ts': e5a7825cd76565b9
-      '../../packages/engine/src/checks/registry.ts': 098ee777d1b3fed0
+      '../../packages/profiles/src/okfit/publications.ts': 860c7f146f8d38ae
+      '../../packages/engine/src/checks/runner.ts': bd56a8c48c477fc1
+      '../../packages/engine/src/checks/registry.ts': b188050d7b089888
       '../../packages/engine/src/checks/outside.ts': 65dffe25adc19c9d
       '../../packages/engine/src/checks/engineChecks.ts': 2be79e4e2929b9e9
-      '../../packages/engine/src/checks/status.ts': 45fe3a95efd96812
-      '../../packages/engine/__test__/checks/refresh.test.ts': e9ee523869b8ae9b
-      '../../packages/engine/__test__/checks/runner.test.ts': 6954ef48a20b118f
+      '../../packages/engine/src/checks/status.ts': 87f5b6902fd7d449
+      '../../packages/engine/__test__/checks/refresh.test.ts': 949a56820e6ba839
+      '../../packages/engine/__test__/checks/runner.test.ts': 44c3b98c67a526c5
 verified:
   - by: human:spencer
     at: 2026-12-13T19:27:29Z
@@ -91,6 +91,8 @@ verified:
     at: 2026-12-27T04:03:24Z
   - by: human:spencer
     at: 2026-12-27T17:34:59Z
+  - by: human:spencer
+    at: 2026-12-29T14:03:46Z
 ---
 
 # A check is declared in core as data with an Effect run, and the engine reruns it by what it read

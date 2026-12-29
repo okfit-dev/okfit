@@ -6,6 +6,7 @@ import { Effect, FileSystem, Option, Path, Runtime, Schema } from "effect";
 import type { BundleSet, BundleState, CheckoutEntry } from "../config/set.js";
 import { BundleSetConfigError } from "../config/set.js";
 import { scrubbedFailureText } from "../failureText.js";
+import { withoutTrailingSlashes } from "../trailingSlashes.js";
 import { withinRoot } from "../validate/repository.js";
 import type { MountAction, MountOutcome, MountSkipReason, MountSpec, MountState } from "./plumbing.js";
 import { MountGitError, MountPlumbing, mountPaths } from "./plumbing.js";
@@ -140,7 +141,7 @@ export const mountUrl = (repo: string, resolveLocal: (relative: string) => strin
 	const written = form.path;
 	if (written.startsWith("/")) return written;
 	if (written === "." || written === ".." || /^(\.{1,2}\/|~)/.test(written)) return resolveLocal(written);
-	const bare = written.replace(/\/+$/, "").replace(/\.git$/, "");
+	const bare = withoutTrailingSlashes(written).replace(/\.git$/, "");
 	return bare.split("/").length >= 3 ? `https://${bare}.git` : `https://github.com/${bare}.git`;
 };
 

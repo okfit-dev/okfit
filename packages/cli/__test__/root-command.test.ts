@@ -6,8 +6,8 @@ describe("rootCommand", () => {
 		assert.strictEqual(rootCommand.name, "okfit");
 	});
 
-	it("registers markdown last, after new", () => {
+	it("registers plugins last, after markdown", () => {
 		const names = rootCommand.subcommands.flatMap((group) => group.commands.map((command) => command.name));
-		assert.deepStrictEqual(names.slice(-4), ["mv", "bundles", "new", "markdown"]);
+		assert.deepStrictEqual(names.slice(-4), ["bundles", "new", "markdown", "plugins"]);
 	});
 });

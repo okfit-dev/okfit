@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import type { PluginDeclaration } from "@okfit/core";
 import type { PluginGate } from "../../src/plugins/gate.js";
-import { pluginRun, pluginScopeFor } from "../../src/plugins/gate.js";
+import { pluginRequestFor, pluginRun } from "../../src/plugins/gate.js";
 
 const OPEN: PluginGate = { off: undefined, within: [], trusted: [], nested: undefined };
 
@@ -36,7 +36,7 @@ describe("pluginRun", () => {
 	});
 });
 
-describe("pluginScopeFor, a plugin of a bundle in a repository the project does not trust", () => {
+describe("pluginRequestFor, a plugin of a bundle in a repository the project does not trust", () => {
 	const PROJECT = { projectRoot: "/project", confineRoot: "/project", run: true } as const;
 	const THEIRS = {
 		projectRoot: "/project/ss",
@@ -46,12 +46,37 @@ describe("pluginScopeFor, a plugin of a bundle in a repository the project does 
 		remedy: "set trusted = true on [checkouts.ss]",
 	} as const;
 	const package_ = { package: "okfit-recipes", version: "1.2.0" };
-	const scopeOf = (declaration: PluginDeclaration, project: Readonly<Record<string, PluginDeclaration>>) =>
-		pluginScopeFor("recipes", declaration, THEIRS, { declared: project, scope: PROJECT });
+	const requestOf = (declaration: PluginDeclaration, project: Readonly<Record<string, PluginDeclaration>>) =>
+		pluginRequestFor("recipes", declaration, THEIRS, { declared: project, scope: PROJECT });
+	const scopeOf = (...args: Parameters<typeof requestOf>) => requestOf(...args).scope;
 
 	it("is the project's own copy when the project declares the same name, package and version", () => {
 		assert.strictEqual(scopeOf({ ...package_, types: ["Recipe"] }, { recipes: { ...package_, tags: [] } }), PROJECT);
 		assert.strictEqual(scopeOf({ package: "p" }, { recipes: { package: "p" } }), PROJECT);
+	});
+
+	it("is asked for in the project's words, its registry or none included, and only `types` and `tags` are the bundle's", () => {
+		const [ours, theirs] = ["https://ours.example.com", "https://theirs.example.com"];
+		const own = { ...package_, types: ["Dish"], tags: ["vegan"] };
+		const lists = { types: ["Recipe"] };
+		for (const [project, bundle] of [
+			[own, { ...package_, ...lists, registry: theirs }],
+			[
+				{ ...own, registry: ours },
+				{ ...package_, ...lists },
+			],
+			[
+				{ ...own, registry: ours },
+				{ ...package_, ...lists, registry: theirs },
+			],
+		] as const) {
+			const { registry } = { registry: undefined, ...project };
+			assert.deepStrictEqual(requestOf(bundle, { recipes: project }).declaration, {
+				...package_,
+				...(registry === undefined ? {} : { registry }),
+				...lists,
+			});
+		}
 	});
 
 	it("is not loaded when any of the three differs, and both remedies are told", () => {
@@ -80,12 +105,18 @@ describe("pluginScopeFor, a plugin of a bundle in a repository the project does 
 	it("shares nothing while plugins are off, and leaves a scope that runs as it is", () => {
 		const off = { ...THEIRS, because: "the switch is off", remedy: undefined };
 		const project = { declared: { recipes: package_ }, scope: PROJECT };
-		assert.strictEqual(pluginScopeFor("recipes", package_, off, project), off);
+		assert.deepStrictEqual(pluginRequestFor("recipes", package_, off, project), { declaration: package_, scope: off });
 		const trusted = { ...THEIRS, run: true };
-		assert.strictEqual(pluginScopeFor("recipes", package_, trusted, project), trusted);
+		const theirs = { ...package_, registry: "https://theirs.example.com" };
+		assert.deepStrictEqual(pluginRequestFor("recipes", theirs, trusted, project), {
+			declaration: theirs,
+			scope: trusted,
+		});
 	});
 
 	it("reads the project's own entry alone", () => {
-		assert.isFalse(pluginScopeFor("constructor", { package: "p" }, THEIRS, { declared: {}, scope: PROJECT }).run);
+		assert.isFalse(
+			pluginRequestFor("constructor", { package: "p" }, THEIRS, { declared: {}, scope: PROJECT }).scope.run,
+		);
 	});
 });

@@ -1,6 +1,7 @@
 import { posix } from "node:path";
 import type { Cancelled, CliTheme, NotInteractive } from "@effected/cli-kit";
 import { CliUi, Select, TextInput } from "@effected/cli-kit/ui";
+import { withoutTrailingSlashes } from "@okfit/engine";
 import { Effect, Option, Runtime, Schema } from "effect";
 
 /**
@@ -44,7 +45,7 @@ export const checkBundleDir = (
 	if (posix.isAbsolute(trimmed) || /^[A-Za-z]:[\\/]/.test(trimmed)) {
 		return { ok: false, reason: "must be relative to the project root" };
 	}
-	const normal = posix.normalize(trimmed.replaceAll("\\", "/")).replace(/\/+$/, "");
+	const normal = withoutTrailingSlashes(posix.normalize(trimmed.replaceAll("\\", "/")));
 	if (normal === "" || normal === ".") return { ok: false, reason: "must name a subdirectory of the project root" };
 	if (normal === ".." || normal.startsWith("../")) return { ok: false, reason: "must not escape the project root" };
 	return { ok: true, dir: normal };

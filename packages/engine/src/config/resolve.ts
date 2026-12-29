@@ -10,7 +10,7 @@ import type { Digest } from "effect/crypto";
 import type { ConfigMalformedError } from "../errors.js";
 import type { ComposeProblem, Composition, LoadedProfile } from "../plugins/compose.js";
 import { compose, pluginNotesOf, qualifiedProfile } from "../plugins/compose.js";
-import type { PluginRun } from "../plugins/gate.js";
+import type { PluginRequest, PluginRun } from "../plugins/gate.js";
 import { pluginRun, refusingKey } from "../plugins/gate.js";
 import type { ModuleSourceNote } from "../plugins/moduleFile.js";
 import type { PluginOutcome, PluginScope } from "../plugins/resolver.js";
@@ -157,8 +157,8 @@ export interface ResolveProjectConfigInput {
  * `DEFAULTS < the file's profile < the severity layers < the file` (`mergeConfig`): resolves the profile the file names (`bundle.profile`, else the
  * default; `"none"` skips it), warns about an unknown name and continues with defaults (K-4), and merges. The one
  * step `resolveProjectConfig` and a mounted bundle's governing config share. `warned` is the unknown names the resolution
- * has warned about: one in it is not told again, and one told now is added. `plugins` is where the plugins `file` declares
- * are resolved from and whether they may run; without it none is. A bare name is
+ * has warned about: one in it is not told again, and one told now is added. `plugins` says how each plugin `file`
+ * declares is asked for, from where, and whether it may run; without it none is. A bare name is
  * one of the profiles okfit ships.
  *
  * @internal
@@ -166,7 +166,7 @@ export interface ResolveProjectConfigInput {
 export const mergeWithProfile = (
 	file: OkfitConfig,
 	warned: Set<string> = new Set(),
-	plugins?: (name: string, declaration: PluginDeclaration) => PluginScope,
+	plugins?: (name: string, declaration: PluginDeclaration) => PluginRequest,
 ): Effect.Effect<
 	{
 		readonly config: OkfitConfig;
@@ -183,12 +183,15 @@ export const mergeWithProfile = (
 > =>
 	Effect.gen(function* () {
 		const requested = file.bundle?.profile ?? DEFAULT_PROFILE_NAME;
-		const declared = plugins === undefined ? {} : (file.plugins ?? {});
+		const requests =
+			plugins === undefined
+				? []
+				: Object.entries(file.plugins ?? {}).map(([name, declared]) => [name, plugins(name, declared)] as const);
 		const composed = compose({
 			requested,
 			builtins: yield* (yield* PluginResolver).builtins,
-			declared,
-			outcomes: yield* pluginOutcomes(declared, plugins),
+			declared: Object.fromEntries(requests.map(([name, { declaration }]) => [name, declaration])),
+			outcomes: yield* pluginOutcomes(requests),
 		});
 		const { composition, profile } = composed;
 		const bare = requested !== "none" && qualifiedProfile(requested) === undefined;
@@ -210,16 +213,12 @@ export const mergeWithProfile = (
 	});
 
 /** What the resolver answers for each declared plugin. */
-const pluginOutcomes = (
-	declared: NonNullable<OkfitConfig["plugins"]>,
-	scopeOf: ((name: string, declaration: PluginDeclaration) => PluginScope) | undefined,
-) =>
+const pluginOutcomes = (requests: ReadonlyArray<readonly [string, PluginRequest]>) =>
 	Effect.gen(function* () {
+		const { resolve } = yield* PluginResolver;
 		const outcomes = new Map<string, PluginOutcome>();
-		if (scopeOf === undefined) return outcomes;
-		for (const [name, declaration] of Object.entries(declared)) {
-			const resolver = yield* PluginResolver;
-			outcomes.set(name, yield* resolver.resolve(name, declaration, scopeOf(name, declaration)));
+		for (const [name, { declaration, scope }] of requests) {
+			outcomes.set(name, yield* resolve(name, declaration, scope));
 		}
 		return outcomes;
 	});
@@ -540,7 +539,7 @@ export const resolveProjectConfigFrom = (
 			moduleSources,
 			composition,
 			pluginProblems,
-		} = yield* mergeWithProfile(effectiveFile, new Set(), () => plugins);
+		} = yield* mergeWithProfile(effectiveFile, new Set(), (_, declaration) => ({ declaration, scope: plugins }));
 		const bundleRoot = resolveBundleRoot(projectRoot, merged, path);
 		return {
 			projectRoot,

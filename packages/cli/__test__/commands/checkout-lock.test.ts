@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { hostname } from "node:os";
 import { assert, describe, it } from "@effect/vitest";
 import { CheckoutLockProcess } from "@okfit/engine";
 import { Effect } from "effect";
@@ -38,6 +39,7 @@ describe("CheckoutLockLayer", () => {
 		Effect.gen(function* () {
 			const lock = yield* CheckoutLockProcess;
 			assert.strictEqual(lock.pid, process.pid);
+			assert.strictEqual(lock.host, hostname());
 			assert.isTrue(lock.isRunning(process.pid));
 			assert.isFalse(lock.isRunning(deadPid()));
 		}).pipe(Effect.provide(CheckoutLockLayer)),

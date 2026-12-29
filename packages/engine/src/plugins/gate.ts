@@ -1,4 +1,5 @@
 import type { OkfitConfig, PluginDeclaration } from "@okfit/core";
+import { Struct } from "effect";
 import { untrustedLine } from "../render/plainLine.js";
 import type { PluginScope } from "./resolver.js";
 
@@ -33,7 +34,7 @@ export const refusingKey = (config: OkfitConfig): string | undefined =>
 
 /**
  * Whether plugins may run, and why when they may not, as one clause. `remedy` is what to do about it: only another
- * repository's config has one, whose plugins the project may still share (`pluginScopeFor`).
+ * repository's config has one, whose plugins the project may still share (`pluginRequestFor`).
  *
  * @public
  */
@@ -80,27 +81,44 @@ export interface ProjectPlugins {
 	readonly scope: PluginScope;
 }
 
+/** One plugin as it is asked for: by which declaration, and from where. @internal */
+export interface PluginRequest {
+	readonly declaration: PluginDeclaration;
+	readonly scope: PluginScope;
+}
+
 /**
- * Where one plugin that a mounted bundle's config declares is resolved from. `scope` is that of the bundle's own config. When
+ * How one plugin that a mounted bundle's config declares is asked for. `scope` is that of the bundle's own config. When
  * it may not run there because the repository is not trusted, and the project declares a plugin of the same name, package and
- * version, the project's copy is the one used: its scope is the answer, and nothing of the other repository is read. The
- * `types` and `tags` the bundle lists stay its own. A plugin given by `path` is a file of the other repository, so it is
- * never shared.
+ * version, the project's copy is the one used: its scope and its declaration are the answer, the registry or the lack of one
+ * included, and nothing of the other repository says where the code is from. The `types` and `tags` the bundle lists stay its
+ * own. A plugin given by `path` is a file of the other repository, so it is never shared.
  *
  * @internal
  */
-export const pluginScopeFor = (
+export const pluginRequestFor = (
 	name: string,
-	{ path, package: packageName = "", version }: PluginDeclaration,
+	declaration: PluginDeclaration,
 	scope: PluginScope & { readonly remedy?: string | undefined },
 	project: ProjectPlugins,
-): PluginScope => {
-	if (scope.run || scope.remedy === undefined) return scope;
-	const because = (remedies: string): PluginScope => ({ ...scope, because: `${scope.because}: ${remedies}` });
+): PluginRequest => {
+	if (scope.run || scope.remedy === undefined) return { declaration, scope };
+	const { path, package: packageName = "", version, types, tags } = declaration;
+	const because = (remedies: string): PluginRequest => ({
+		declaration,
+		scope: { ...scope, because: `${scope.because}: ${remedies}` },
+	});
 	if (path !== undefined) return because(`${scope.remedy} to run it`);
 	const own = Object.hasOwn(project.declared, name) ? project.declared[name] : undefined;
 	if (own !== undefined && own.path === undefined && own.package === packageName && own.version === version) {
-		return project.scope;
+		return {
+			declaration: {
+				...Struct.omit(own, ["types", "tags"]),
+				...(types === undefined ? {} : { types }),
+				...(tags === undefined ? {} : { tags }),
+			},
+			scope: project.scope,
+		};
 	}
 	const same = `package = "${packageName}"${version === undefined ? " and no version" : ` and version = "${version}"`}`;
 	return because(`declare it in the project's config, [plugins.${name}] with ${same}, or ${scope.remedy}`);

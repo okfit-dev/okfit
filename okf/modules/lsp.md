@@ -10,10 +10,17 @@ tags:
   - dx
 generated:
   by: okfit/claude-code
-  at: 2026-12-29T02:04:37Z
+  at: 2026-12-29T04:10:09Z
 x-okfit-integrity:
   generated:
-    body: 441c875f93e81372
+    body: bcfcdb9779babb11
+  verified:
+    by: human:spencer
+    at: 2026-12-29T14:03:46Z
+    content: a88e767d56165166
+verified:
+  - by: human:spencer
+    at: 2026-12-29T14:03:46Z
 ---
 
 # LSP
@@ -121,7 +128,7 @@ A watched change reaches the engine as a `ConfigChanged` for the file, which loa
 
 A plugin that no longer loads keeps its last good checks and definitions when the refusal is about its text, and puts `plugin-unloadable` on the config file. A module that does not exist is watched at its path, so it is seen when it is made, and when it is deleted and made again. The same holds for a module of markdown rules.
 
-For a package that is not installed, or that is installed at another version than the declared one, the server watches a `package.json`. Two limits follow. A package that is not installed is watched at `<project>/node_modules/<name>/package.json` only, so one that arrives in a directory above is not seen. A wrong version is watched at the real path of the installed `package.json`, so the right one is seen only when the package manager rewrites that file in place.
+For a package that is not installed, or that is installed at another version than the declared one, the server watches a `package.json` in `node_modules`. When the config gives a `version` it also watches the package's place in okfit's cache, so `okfit plugins install` takes effect with no restart. Two limits follow. A package that is not installed is watched at `<project>/node_modules/<name>/package.json`, so one that arrives in a directory above is not seen. A wrong version is watched at the real path of the installed `package.json`, so in `node_modules` the right one is seen only when the package manager rewrites that file in place.
 
 A file that the module imports is not watched ([plugin loading limits](../limitations/plugin-loading-limits.md)). Without client support no module is watched, and a plugin is read again when the config file changes.
 

@@ -2,7 +2,7 @@
 type: Glossary
 title: Plugin
 description: A module a project declares in [plugins.<name>], which defines types, tags, styles, codes, checks and profiles; not the agent plugin and not the @okfit/plugin package.
-status: draft
+status: stable
 tags:
   - architecture
   - config
@@ -15,6 +15,15 @@ generated:
 x-okfit-integrity:
   generated:
     body: a28b0fd5b4815971
+  verified:
+    by: human:spencer
+    at: 2026-12-29T14:03:38Z
+    content: c1506c6210ce2934
+    resources:
+      '../../packages/core/src/Plugin.ts': aaa2177d35c83d4c
+verified:
+  - by: human:spencer
+    at: 2026-12-29T14:03:38Z
 ---
 
 # Plugin

@@ -2,9 +2,10 @@ import { Git } from "@effected/git";
 import type { AppDirs, Xdg, XdgEnvError } from "@effected/xdg";
 import type { PluginDefinition } from "@okfit/core";
 import type { FileSystem, Path } from "effect";
-import { Layer } from "effect";
+import { Effect, Layer } from "effect";
 import type { Digest } from "effect/crypto";
 import { OkfitPlatform } from "../platform.js";
+import { pluginCacheRoot } from "../plugins/pluginCache.js";
 import { PluginResolver } from "../plugins/resolver.js";
 
 /**
@@ -37,4 +38,7 @@ export interface ConfigServicesOptions {
 export const configServicesLayer = (
 	options: ConfigServicesOptions,
 ): Layer.Layer<Layer.Success<typeof OkfitPlatform> | Git | PluginResolver, XdgEnvError> =>
-	Layer.mergeAll(Git.layer, PluginResolver.layer(options)).pipe(Layer.provideMerge(OkfitPlatform));
+	Layer.mergeAll(
+		Git.layer,
+		Layer.unwrap(Effect.map(pluginCacheRoot, (cache) => PluginResolver.layer({ ...options, cache }))),
+	).pipe(Layer.provideMerge(OkfitPlatform));

@@ -29,9 +29,11 @@ const registryProblem = (value: string): string | undefined => {
 	if (url === null || (url.protocol !== "https:" && url.protocol !== "http:")) {
 		return "Expected the registry's http or https URL";
 	}
-	return url.username === "" && url.password === ""
-		? undefined
-		: "Expected a registry URL with no user name or password: credentials belong in the user's own .npmrc";
+	if (url.username !== "" || url.password !== "") {
+		return "Expected a registry URL with no user name or password: credentials belong in the user's own .npmrc";
+	}
+	// A package's own path is written after the registry's, so neither has a place in it, and a query may hold a token.
+	return /[?#]/u.test(value) ? "Expected a registry URL with no query and no fragment (no `?` and no `#`)" : undefined;
 };
 
 const names = (what: string, example: string) =>

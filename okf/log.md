@@ -41,6 +41,7 @@
 * Updated okfit
 * Updated scratchpad
 * Updated An edit to a file that a plugin's module imports is not seen until a restart
+* Updated okfit bundles settle follows submitted pull requests until they land, repairing by lease-guarded rebuild or handing the conflict to the agent
 
 ## 2026-12-28
 

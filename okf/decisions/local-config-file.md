@@ -25,11 +25,19 @@ x-okfit-integrity:
     body: 40b84fb5f02a4474
   verified:
     by: human:spencer
-    at: 2026-12-23T07:54:14Z
-    content: 56f9901727d0b304
+    at: 2026-12-29T14:03:46Z
+    content: b56a15a2b8e08ad0
+    resources:
+      '../../packages/engine/src/config/resolve.ts': dab543050119dd35
+      '../../packages/engine/src/config/local.ts': 04a9734f24665926
+      '../../packages/engine/src/config/localTracked.ts': 63accfc8e2158290
+      '../../packages/engine/src/init/gitignore.ts': 720cea541f31c9a4
+      '../../packages/cli/src/internal/bundle-flag.ts': 881cd8da77f297d6
 verified:
   - by: human:spencer
     at: 2026-12-23T07:54:14Z
+  - by: human:spencer
+    at: 2026-12-29T14:03:46Z
 ---
 
 # The local config file is a project-tier overlay, never part of discovery

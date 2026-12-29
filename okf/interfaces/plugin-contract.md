@@ -4,7 +4,7 @@ title: The plugin contract
 description: What a plugin is to okfit, the one definition its module exports, the profiles in it, the checks it gives and the PluginApi they are built with, the names and codes, the contract version, how a plugin is loaded, and the findings a refusal makes.
 x-okfit-kind: api
 resource: ../../packages/core/src/Plugin.ts
-status: draft
+status: stable
 tags:
   - architecture
   - config
@@ -17,10 +17,22 @@ sources:
     title: Where a module may be, and the bounds of a load.
 generated:
   by: okfit/claude-code
-  at: 2026-12-29T02:04:37Z
+  at: 2026-12-29T04:10:09Z
 x-okfit-integrity:
   generated:
-    body: 4f0249f3f3caa2cf
+    body: 72d42ea12a1353f9
+  verified:
+    by: human:spencer
+    at: 2026-12-29T14:03:41Z
+    content: 2e7f12d8431f2121
+    resources:
+      '../../packages/core/src/Plugin.ts': aaa2177d35c83d4c
+      '../../packages/sdk/src/index.ts': 4cfd8e01b014b01f
+      '../../packages/engine/src/plugins/load.ts': 4aa0aa99ee2f9d49
+      '../../packages/engine/src/plugins/resolver.ts': 59fce19cf7a7b9be
+verified:
+  - by: human:spencer
+    at: 2026-12-29T14:03:41Z
 ---
 
 # The plugin contract
@@ -115,7 +127,7 @@ The map holds the path fields and body links that are a concept of a loaded bund
 
 The engine loads every plugin the same way, built-in or not. A front end passes okfit's own plugins (`BUILTIN_PLUGINS` of `@okfit/profiles/builtin`) to `PluginResolver.layer({ builtins })`. The engine does not import that subpath.
 
-1. The module is found and read. A `path` is relative to the project root of the config that declares it, and must stay inside the repository by real path. A `package` is looked for as `node_modules/<name>` from the project root up to the repository root, and its entry is the one Node would import. The name in its `package.json` must be the declared one, and so must its version when the config gives one. A package ships JavaScript, because Node reads no TypeScript inside `node_modules`.
+1. The module is found and read. A `path` is relative to the project root of the config that declares it, and must stay inside the repository by real path. A `package` is looked for as `node_modules/<name>` from the project root up to the repository root, then in the cache that [`okfit plugins install`](cli-commands.md#okfit-plugins-install) fills, and its entry is the one Node would import. The name in its `package.json` must be the declared one, and so must its version when the config gives one. A package ships JavaScript, because Node reads no TypeScript inside `node_modules`. A package that is to be downloaded by okfit has everything it imports bundled into it, `@okfit/sdk` included: one with `dependencies` is refused.
 2. The module is imported. It may be 1 MiB at most, and an import that has not settled after five seconds is given up. A failed import is tried again the next time okfit resolves the plugin.
 3. The default export is decoded, and its `name` is compared with the name it was declared under.
 4. `checks` is called and every check it returned is judged.

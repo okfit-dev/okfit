@@ -1,5 +1,13 @@
 import type { SettleNext, SettleOutcome, SettleReport, SubmitSettled } from "@okfit/engine";
-import { REASONS, SettleDropRefusalCode, SubmitRefusalCode, backupTopic, isTopic, settleNext } from "@okfit/engine";
+import {
+	REASONS,
+	SettleDropRefusalCode,
+	SubmitRefusalCode,
+	backupTopic,
+	isTopic,
+	settleNext,
+	withoutTrailingSlashes,
+} from "@okfit/engine";
 import { Option, Schema } from "effect";
 import { oneLine } from "./text.js";
 
@@ -60,7 +68,7 @@ const ABSOLUTE = /^(?:[/\\]|[A-Za-z]:)/;
 /** A path as a checkout-relative, one-line text; one that is absolute outside the checkout, or climbs out of it, is not shown. */
 const pathOf = (path: string, dir: string | undefined): string => {
 	const text = oneLine(path);
-	const inside = dir === undefined ? undefined : oneLine(dir).replace(/\/+$/, "");
+	const inside = dir === undefined ? undefined : withoutTrailingSlashes(oneLine(dir));
 	const relative = ABSOLUTE.test(text)
 		? inside !== undefined && text.startsWith(`${inside}/`)
 			? text.slice(inside.length + 1)

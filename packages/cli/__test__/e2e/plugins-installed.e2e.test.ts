@@ -151,7 +151,7 @@ describe("the design's own example, through the built bin", () => {
 			yield* Effect.promise(() => installed(sandbox.cwd, "@okfit/recipes", "1.3.0", RECIPES));
 			// Not one word about the type `Recipe`, which nobody can know now.
 			assert.deepStrictEqual(yield* findings(sandbox), [
-				'plugin-unloadable: [plugins.recipes] package "@okfit/recipes": the config declares version 1.2.0 but the installed package is version 1.3.0: install the declared one, or change `version`',
+				'plugin-unloadable: [plugins.recipes] package "@okfit/recipes": the config declares version 1.2.0 but the installed package is version 1.3.0: install the declared one, or change `version`. `okfit plugins install` downloads a copy for okfit alone',
 				'style-avoid: "utilize": write "use"',
 			]);
 			const { stdout } = yield* runOkfit(["context"], sandbox);

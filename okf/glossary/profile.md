@@ -2,7 +2,7 @@
 type: Glossary
 title: Profile
 description: A named collection in a plugin that a bundle chooses with [bundle] profile, saying which types and tags it has and how strict the checks are; not the plugin that holds it.
-status: draft
+status: stable
 tags:
   - architecture
   - config
@@ -15,6 +15,15 @@ generated:
 x-okfit-integrity:
   generated:
     body: aa00238bafa94fa1
+  verified:
+    by: human:spencer
+    at: 2026-12-29T14:03:40Z
+    content: 60dbc1d4ca5869f9
+    resources:
+      '../../packages/core/src/Plugin.ts': aaa2177d35c83d4c
+verified:
+  - by: human:spencer
+    at: 2026-12-29T14:03:40Z
 ---
 
 # Profile

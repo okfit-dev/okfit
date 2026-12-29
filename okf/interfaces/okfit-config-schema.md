@@ -7,7 +7,7 @@ resource: ../../packages/core/src/OkfitConfig.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-29T02:16:46Z
+  at: 2026-12-29T04:59:04Z
 tags:
   - architecture
 verified:
@@ -67,15 +67,17 @@ verified:
     at: 2026-12-27T15:41:36Z
   - by: human:spencer
     at: 2026-12-27T17:34:59Z
+  - by: human:spencer
+    at: 2026-12-29T14:03:46Z
 x-okfit-integrity:
   generated:
-    body: 671a48c7ff4abd98
+    body: 86a2254fdecedba6
   verified:
     by: human:spencer
-    at: 2026-12-27T17:34:59Z
-    content: fc22a894516b726e
+    at: 2026-12-29T14:03:46Z
+    content: 4061107d816e485b
     resources:
-      '../../packages/core/src/OkfitConfig.ts': 8c94d997839707c4
+      '../../packages/core/src/OkfitConfig.ts': b9ac4c091d201ba3
 ---
 
 # okfit config file schema
@@ -219,9 +221,9 @@ style = "house-rules/plain"
 | Key | Meaning |
 | --- | --- |
 | `path` | The module, a `.ts`, `.mts`, `.js` or `.mjs` file, relative to the project root and inside the repository. It may not be absolute. Set this or `package`, never both |
-| `package` | An npm package. okfit looks for it in `node_modules`, from the project root up to the repository root, and installs nothing: add it with the project's package manager |
-| `version` | With `package`: the exact version, such as `1.2.0`. The installed package must have it. Left out, the project's own lock file decides. Ranges and tags are refused |
-| `registry` | With `package`: read and checked, and used by nothing yet |
+| `package` | An npm package. okfit looks for it in `node_modules`, from the project root up to the repository root, then in its own cache. Add it with the project's package manager, or run [`okfit plugins install`](cli-commands.md#okfit-plugins-install) |
+| `version` | With `package`: the exact version, such as `1.2.0`. The package okfit runs must have it. Left out, the project's own lock file decides, and `okfit plugins install` cannot download the package. Ranges and tags are refused |
+| `registry` | With `package`: the `http` or `https` URL of the registry `okfit plugins install` downloads it from. Left out, your own npm settings decide. It may hold no user name, password, query or fragment: credentials stay in your own npm settings |
 | `types`, `tags` | Names the plugin defines, to use beside the profile of another plugin. The profile of the plugin itself brings its own |
 
 Every declared plugin that loads gives its checks, its codes and its styles, whichever profile the bundle has. Its types and tags count only when they are listed here or when the bundle's profile brings them. The order in which definitions merge, each over the one before: okfit's defaults, the types and tags listed from other plugins, the profile, the project's config, its local file.

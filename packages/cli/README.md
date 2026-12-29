@@ -1,6 +1,6 @@
 # @okfit/cli
 
-The `okfit` command line for [Open Knowledge Format (OKF)](https://github.com/open-knowledge-format/open-knowledge-format/blob/main/SPEC.md) v0.3 bundles: `okfit validate`, `okfit init`, `okfit context`, `okfit verify`, `okfit query`, `okfit mv`, `okfit new`, `okfit bundles`, and `okfit sync`. The full subcommand list is `okf/interfaces/cli-commands.md`'s to keep, not this sentence's to count.
+The `okfit` command line for [Open Knowledge Format (OKF)](https://github.com/open-knowledge-format/open-knowledge-format/blob/main/SPEC.md) v0.3 bundles: `okfit validate`, `okfit init`, `okfit context`, `okfit verify`, `okfit query`, `okfit mv`, `okfit new`, `okfit bundles`, `okfit plugins install`, and `okfit sync`. The full subcommand list is `okf/interfaces/cli-commands.md`'s to keep, not this sentence's to count.
 
 > **Part of the okfit kit.** Most users want **[@okfit/plugin](https://www.npmjs.com/package/@okfit/plugin)**, which pulls this package in automatically.
 
@@ -22,6 +22,7 @@ okfit new <type> [--set <name=value>]... [--bundle <name>] [--root <dir>] [--con
 okfit bundles [<name>...] [--fetch] [--root <dir>] [--config <file>] [--no-local] [--format human|json]
 okfit bundles mount [<name>...] [--root <dir>] [--config <file>] [--no-local] [--format human|json]
 okfit bundles update [<name>...] [--root <dir>] [--config <file>] [--no-local] [--format human|json]
+okfit plugins install [<name>...] [--force] [--root <dir>] [--config <file>] [--no-local] [--format human|json]
 ```
 
 `okfit --version` prints `okfit <cli> (engine <engine>, okf <okf>,
@@ -636,7 +637,7 @@ envelope on stdout).
 
 ## Using a plugin
 
-A plugin adds concept types, tags, writing styles, checks and profiles. It is a file of your project or an npm package you installed. Declare it in `okfit.toml`, and choose one of its profiles if you want one:
+A plugin adds concept types, tags, writing styles, checks and profiles. It is a file of your project or an npm package. Declare it in `okfit.toml`, and choose one of its profiles if you want one:
 
 ```toml
 [plugins.recipes]
@@ -648,7 +649,30 @@ profile = "recipes/cookbook"
 
 `okfit context` lists each plugin with what became of it. One that does not load gives a `plugin-unloadable` finding in `okfit validate`, with the reason.
 
-Declaring a plugin is trusting it: every okfit command that reads the config runs its code with your permissions. Read `[plugins]` before you run okfit in a repository you do not know. `load_plugins = false` at the top of a config keeps every plugin off, and in your user-level config it does so in every project. A repository your config mounts runs its own plugins only when its `[checkouts.<name>]` says `trusted = true`, or when your project declares the same package at the same version. Outside any git repository, a config found in a directory above runs no plugin, unless you name it with `--root` or `--config`.
+### `okfit plugins install`
+
+A plugin that is an npm package can come from your project's `node_modules`, or okfit can download it for you:
+
+```toml
+[plugins.recipes]
+package = "@acme/okfit-recipes"
+version = "1.2.0"
+```
+
+```console
+$ okfit plugins install
+installed     recipes  @acme/okfit-recipes 1.2.0
+```
+
+The package goes into okfit's own cache, not into your project, and every project of yours that declares the same version uses it. A copy in `node_modules` comes first. No other command downloads a plugin, so run this one in CI before `okfit validate`. It needs an exact `version`, and it exits `1` when a package could not be downloaded.
+
+okfit downloads from the registry your own npm settings name, with your own credentials. It does not read the project's `.npmrc`, because a repository you cloned could use one to send your token to another host. For a package in another registry, add `registry = "https://npm.example.com/"` to the plugin's table and keep the credentials in your own `.npmrc`.
+
+The archive must match the hash the registry gives. The command runs no script of the package and no plugin, not even one you already have, so it can also replace a plugin that crashes okfit. A package that has `dependencies` is refused: add that one with your project's package manager. `--force` downloads again a package that okfit already has. okfit does that by itself when your npm settings now name another registry than the copy came from.
+
+### Trust
+
+Declaring a plugin is trusting it: every okfit command that reads the config, except `okfit plugins install`, runs its code with your permissions. Read `[plugins]` before you run okfit in a repository you do not know. `load_plugins = false` at the top of a config keeps every plugin off, and in your user-level config it does so in every project. A repository your config mounts runs its own plugins only when its `[checkouts.<name>]` says `trusted = true`, or when your project declares the same package at the same version. Outside any git repository, a config found in a directory above runs no plugin, unless you name it with `--root` or `--config`.
 
 To write a plugin, see the README of [`@okfit/sdk`](https://github.com/okfit-dev/okfit/tree/main/packages/sdk#readme).
 

@@ -21,8 +21,12 @@ x-okfit-integrity:
     body: de4908660f09bb0e
   verified:
     by: human:spencer
-    at: 2026-12-26T22:57:57Z
-    content: 91f9de10eeec2973
+    at: 2026-12-29T14:03:46Z
+    content: 8a5fb62a9ac9ccb3
+    resources:
+      '../../packages/profiles/src/okfit/plugin.ts': a59168aa962e31c7
+      '../../packages/profiles/__test__/SoftwareProject.shapes.test.ts': c0729114593b9ffa
+      '../../.config/okfit.toml': dd3b40e89ffff4c7
 verified:
   - by: human:spencer
     at: 2026-12-23T07:54:14Z
@@ -30,6 +34,8 @@ verified:
     at: 2026-12-23T22:36:54Z
   - by: human:spencer
     at: 2026-12-26T22:57:57Z
+  - by: human:spencer
+    at: 2026-12-29T14:03:46Z
 ---
 
 # The software-project profile ships ten document shapes with their lints off

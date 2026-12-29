@@ -9,9 +9,9 @@ import type { Digest } from "effect/crypto";
 import type { ComposeProblem, Composition, LoadedProfile } from "../plugins/compose.js";
 import { knownPluginsOf } from "../plugins/compose.js";
 import type { PluginRun, ProjectPlugins } from "../plugins/gate.js";
-import { pluginRun, pluginScopeFor, refusingKey } from "../plugins/gate.js";
+import { pluginRequestFor, pluginRun, refusingKey } from "../plugins/gate.js";
 import type { ModuleSourceNote } from "../plugins/moduleFile.js";
-import { PluginResolver } from "../plugins/resolver.js";
+import { LocateOnly, PluginResolver } from "../plugins/resolver.js";
 import type { RuleModule } from "../plugins/ruleModule.js";
 import { mayRunCustomRules, rulesInForce } from "../plugins/ruleModule.js";
 import { untrustedLine } from "../render/plainLine.js";
@@ -842,7 +842,7 @@ const readGoverning = (
 			options.warned,
 			plugins === undefined
 				? undefined
-				: (name, declaration) => pluginScopeFor(name, declaration, plugins, options.projectPlugins),
+				: (name, declaration) => pluginRequestFor(name, declaration, plugins, options.projectPlugins),
 		);
 		// In a repository's project config these keys are where they belong: they say something to that repository alone.
 		const misplaced = repository === undefined ? MISPLACED_KEYS.filter(([key]) => parsed[key] !== undefined) : [];
@@ -942,7 +942,7 @@ const ruleModulesOf = (
 > =>
 	Effect.gen(function* () {
 		const tables = Object.entries(resolved.config.markdown?.custom_rules ?? {}).sort(([a], [b]) => (a < b ? -1 : 1));
-		if (tables.length === 0) return [];
+		if (tables.length === 0 || (yield* LocateOnly)) return [];
 		// The project's own config names them, so they run as its plugins do.
 		const state = !mayRunCustomRules(resolved.config)
 			? "off"

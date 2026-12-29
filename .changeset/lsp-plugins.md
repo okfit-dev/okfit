@@ -13,4 +13,4 @@ There is no permission step any more, and `profile-code-skipped` with its data f
 ## Features
 
 * An edit to the module of a plugin takes effect without a restart. A plugin whose new text does not load keeps its last good version, and `plugin-unloadable` says why on the config file.
-* A plugin whose file does not exist yet is loaded when you create it. So is a package once it is installed in the project's own `node_modules`.
+* A plugin whose file does not exist yet is loaded when you create it. So is a package once it is installed in the project's own `node_modules`, or downloaded with `okfit plugins install`.

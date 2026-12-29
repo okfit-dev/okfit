@@ -17,3 +17,7 @@ There is no permission step any more. In your config, declare what was in `[bund
 ## Features
 
 * `list_bundles` and `okf://bundles` give the `plugins` of each bundle with their `state`.
+
+## Performance
+
+* A reference path in a config that ends in a very long run of slashes no longer holds the server up.

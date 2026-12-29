@@ -12,4 +12,4 @@ okfit has no command that grants a repository's code any more, so the hook that 
 
 ## Documentation
 
-* The `okf-config` skill describes `[plugins.<name>]`, `load_plugins` and what to write for each old form.
+* The `okf-config` skill describes `[plugins.<name>]`, `load_plugins`, `okfit plugins install` and what to write for each old form.

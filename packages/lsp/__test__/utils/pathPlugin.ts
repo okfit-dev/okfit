@@ -102,3 +102,33 @@ export const realOf = (file: string) => Effect.promise(() => realpath(file));
 
 /** Replaces `file` with `text`. */
 export const rewrite = (file: string, text: string) => Effect.promise(() => writeFile(file, text, "utf8"));
+
+/**
+ * Puts a complete copy of the package `@acme/<name>` in the plugin cache `cache`, as `okfit plugins install` leaves one, with
+ * `text` as its module. Answers the directory.
+ */
+export const cachePackage = (cache: string, name: string, text: string) =>
+	Effect.promise(async () => {
+		const dir = join(cache, "default", "@acme", name, "1.0.0");
+		const files = {
+			"package.json": JSON.stringify({
+				name: `@acme/${name}`,
+				version: "1.0.0",
+				type: "module",
+				exports: "./index.js",
+			}),
+			"index.js": text,
+		};
+		const record = {
+			package: `@acme/${name}`,
+			version: "1.0.0",
+			registry: "https://registry.npmjs.org",
+			integrity: "sha512-AAAA",
+			files: Object.fromEntries(Object.entries(files).map(([file, body]) => [file, Buffer.byteLength(body)])),
+		};
+		await mkdir(dir, { recursive: true });
+		for (const [file, body] of Object.entries({ ...files, ".okfit-plugin.json": JSON.stringify(record) })) {
+			await writeFile(join(dir, file), body, "utf8");
+		}
+		return dir;
+	});

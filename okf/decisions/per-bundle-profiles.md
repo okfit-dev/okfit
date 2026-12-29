@@ -23,11 +23,17 @@ x-okfit-integrity:
     body: 9692649ac04d4a9e
   verified:
     by: human:spencer
-    at: 2026-12-23T07:54:14Z
-    content: 5de69f7fed58bd6c
+    at: 2026-12-29T14:03:46Z
+    content: 7f4094af0f3103b3
+    resources:
+      '../../packages/engine/src/validate/runSet.ts': 8b3bb36e4ed11622
+      '../../packages/engine/src/config/resolve.ts': dab543050119dd35
+      '../../packages/profiles/src/okfit/project.ts': fd41086da204322b
 verified:
   - by: human:spencer
     at: 2026-12-23T07:54:14Z
+  - by: human:spencer
+    at: 2026-12-29T14:03:46Z
 ---
 
 # Each bundle picks its own profile, and one Project at the bundle root is a per-bundle rule

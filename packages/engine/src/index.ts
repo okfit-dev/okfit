@@ -196,17 +196,20 @@ export { provideDocuments, resolveDocumentPath } from "./overlay/documents.js";
 export { OkfitPlatform } from "./platform.js";
 export type { Composition, DeclaredCodes, DeclaredPlugin, DefinitionOwners, LoadedProfile } from "./plugins/compose.js";
 export { builtinProfile, builtinProfileNames, pluginsAlone } from "./plugins/compose.js";
+export type { InstallPluginsOptions, PluginInstallRow, PluginInstallState } from "./plugins/install.js";
+export { UnknownPluginError, installPlugins } from "./plugins/install.js";
 export type { LoadedPlugin, PluginOrigin } from "./plugins/load.js";
 export type { ModuleSourceNote } from "./plugins/moduleFile.js";
 export { pluginErrorText } from "./plugins/moduleFile.js";
 export type {
 	PluginOutcome,
+	PluginPlace,
 	PluginRefusal,
 	PluginResolverShape,
 	PluginScope,
 	PluginSources,
 } from "./plugins/resolver.js";
-export { PluginResolver } from "./plugins/resolver.js";
+export { PluginResolver, withoutPluginCode } from "./plugins/resolver.js";
 export type { RuleModule } from "./plugins/ruleModule.js";
 export type {
 	BundleConcept,
@@ -406,6 +409,7 @@ export type { ResolvedTarget } from "./targets/resolve.js";
 export { Targets } from "./targets/resolve.js";
 export { telemetryRequested } from "./telemetry.js";
 export { telemetryOffLine } from "./telemetryOff.js";
+export { withoutTrailingSlashes } from "./trailingSlashes.js";
 export type { ContextTrustOptions } from "./trust/run.js";
 export { runContextTrust } from "./trust/run.js";
 export type {
