@@ -1,5 +1,32 @@
 # @okfit/pnpm-plugin-okfit
 
+## 0.1.17
+
+### Features
+
+- The `okfit` catalog serves `@okfit/sdk`, which a plugin for okfit is written with. [#835][#835]
+
+### Maintenance
+
+#### Updates 8 catalog:okfit versions
+
+- `@okfit/cli` ^0.28.0 -> ^0.29.0 (peer ^0.29.0)
+- `@okfit/core` ^0.24.0 -> ^0.25.0 (peer ^0.25.0)
+- `@okfit/engine` ^0.35.0 -> ^0.36.0 (peer ^0.36.0)
+- `@okfit/lsp` ^0.17.0 -> ^0.18.0 (peer ^0.18.0)
+- `@okfit/mcp` ^0.22.0 -> ^0.23.0 (peer ^0.23.0)
+- `@okfit/plugin` ^0.6.20 -> ^0.6.21 (peer ^0.6.0)
+- `@okfit/profiles` ^0.20.0 -> ^0.21.0 (peer ^0.21.0)
+- `@okfit/sdk` ^0.0.0 -> ^0.1.0 (peer ^0.1.0) [#761][#761]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#761]: https://github.com/okfit-dev/okfit/pull/761
+
+[#835]: https://github.com/okfit-dev/okfit/pull/835
+
 ## 0.1.16
 
 ### Maintenance

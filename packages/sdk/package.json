@@ -1,6 +1,6 @@
 {
 	"name": "@okfit/sdk",
-	"version": "0.0.0",
+	"version": "0.1.0",
 	"private": true,
 	"description": "Write an okfit plugin: concept types, tags, writing styles, checks and profiles, as one typed module.",
 	"keywords": ["okf", "open-knowledge-format", "okfit", "okfit-plugin", "sdk"],
