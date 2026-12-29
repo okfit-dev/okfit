@@ -154,6 +154,72 @@ describe("the text of a profile check's findings", () => {
 		}),
 	);
 
+	it.effect(
+		"an absolute path in what it throws or fails with is not in the finding, and the bundle's own paths are",
+		() =>
+			Effect.gen(function* () {
+				for (const run of [
+					() => Effect.fail(new Error(`no /Users/someone/x/y.js for ${ROOT}/sub/dir/a.md (file:///opt/z.js)`)),
+					(() => {
+						throw `no /Users/someone/x/y.js for ${ROOT}/sub/dir/a.md (file:///opt/z.js)`;
+					}) as never,
+				]) {
+					const [message = ""] = yield* messagesOf(run);
+					assert.include(message, "no <path> for <bundle>/sub/dir/a.md (<path>");
+					assert.notInclude(message, "/Users");
+					assert.notInclude(message, "/opt");
+				}
+			}),
+	);
+
+	it.effect("what it gives instead of an Effect or a list is one finding, a rejected promise among them", () =>
+		Effect.gen(function* () {
+			const late = () => Promise.reject(new Error("late"));
+			for (const [run, says] of [
+				[() => 42, "its run did not return an Effect"],
+				[late, "its run returned a promise, not an Effect"],
+				[() => Effect.succeed(late() as unknown), "not a list of diagnostics"],
+				[() => Effect.succeed([late()]), "malformed"],
+			] as const) {
+				const messages = yield* messagesOf(run as never);
+				assert.lengthOf(messages, 1);
+				assert.include(messages[0], says);
+			}
+		}),
+	);
+
+	it.effect("a diagnostic is read once, and one that throws while it is read fails the check alone", () =>
+		Effect.gen(function* () {
+			const given = (message: () => string) =>
+				Effect.succeed([
+					{
+						file: "",
+						code: "hx/c",
+						severity: "error",
+						get message() {
+							return message();
+						},
+					},
+				]);
+			const [thrown = ""] = yield* messagesOf(() =>
+				given(() => {
+					throw new Error("getter boom");
+				}),
+			);
+			assert.include(thrown, 'check "hx/c" failed: ');
+			assert.include(thrown, "getter boom");
+			let reads = 0;
+			const once = yield* messagesOf(() =>
+				given(() => {
+					reads += 1;
+					if (reads > 1) throw new Error("read twice");
+					return "fine";
+				}),
+			);
+			assert.deepStrictEqual(once, ["fine"]);
+		}),
+	);
+
 	it.effect("a built-in check's message is left as it wrote it", () =>
 		Effect.gen(function* () {
 			const engine = yield* makeGivenEngine(

@@ -183,6 +183,26 @@ describe("an opaque check's refresh policy", () => {
 		}).pipe(Effect.provide(enginePlatform(SEED))),
 	);
 
+	it.effect("an answer that is none reruns the check as a policy that throws does, a rejected promise among them", () =>
+		Effect.gen(function* () {
+			let answer: () => unknown = () => undefined;
+			const opaque = opaqueAt("odd", "footnote-undefined", { reads: {}, check: () => answer() as boolean });
+			const engine = yield* started({ checks: [opaque.check] });
+			for (const [minute, [given, says]] of [
+				[() => Promise.reject(new Error("late")), "it answered a promise"],
+				[() => "often", "neither"],
+				[() => null, "neither"],
+			].entries() as Iterable<[number, [() => unknown, string]]>) {
+				answer = given;
+				const outcome = yield* validateRoot(engine, "full", minute + 1);
+				assert.deepStrictEqual(ran(outcome), ["odd:"]);
+				const [found] = validatedOf(outcome.bundles.get(ROOT)).current.get("") ?? [];
+				assert.include(found?.message, 'check "odd" refresh policy failed: ');
+				assert.include(found?.message, says);
+			}
+		}).pipe(Effect.provide(enginePlatform(SEED))),
+	);
+
 	it.effect("a stored policy failure is due on the next full event, whatever the policy then answers", () =>
 		Effect.gen(function* () {
 			let throwing = true;

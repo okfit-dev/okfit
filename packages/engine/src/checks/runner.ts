@@ -11,7 +11,6 @@ import type {
 	MemoizedInput,
 	OpaqueInput,
 	OutsideState,
-	RefreshAnswer,
 	RefreshPolicy,
 	ResolvedSeverity,
 	Suppression,
@@ -21,6 +20,7 @@ import {
 	CoreChecks,
 	Diagnostic,
 	DiagnosticFix,
+	DiagnosticRange,
 	DiskFacts,
 	Facts,
 	GitFacts,
@@ -43,6 +43,8 @@ import { identical } from "../engine/same.js";
 import { fileOfKey, memberKey, rootOfKey } from "../facts/keys.js";
 import { schemaIssueText, scrubText, scrubbedFailureText } from "../failureText.js";
 import { NOTHING_COMPOSED, compositionOf, declaredCodesFor, isIncomplete, qualifiedCodes } from "../plugins/compose.js";
+import { textOf as textOfThrown, withoutPaths } from "../plugins/moduleFile.js";
+import { refusedPromise } from "../plugins/refusedPromise.js";
 import { missesRules, ruleChecksOf, rulesInForce, sameRules } from "../plugins/ruleModule.js";
 import { plainLine } from "../render/plainLine.js";
 import type { Secrets, SecretsStatus } from "../secrets/scanner.js";
@@ -257,7 +259,7 @@ interface StoredResult {
 	 */
 	readonly elsewhere: ReadonlyArray<string>;
 	/**
-	 * The check object that made the result. A profile that was loaded again brings new check objects under the same ids,
+	 * The check object that made the result. A plugin that was loaded again brings new check objects under the same ids,
 	 * and code that changed is not the code whose answer was kept, whatever its reads did.
 	 */
 	readonly check: AnyCheck;
@@ -337,34 +339,67 @@ const describeThrown = (found: unknown, root: string): string => {
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
 
 /** Whether `value` is a diagnostic range as the report reads it. */
-const isRange = (value: unknown): boolean =>
+const isRange = (value: unknown): value is DiagnosticRange =>
 	isRecord(value) && ["offset", "length", "line", "character"].every((key) => Number.isFinite(value[key]));
 
+/** What a run gave, judged: the diagnostics, or why it is no list of them. */
+type Given = { readonly diagnostics: ReadonlyArray<Diagnostic> } | { readonly problem: string };
+
 /**
- * Why `value`, what a check's run succeeded with, is not a list of diagnostics, or `undefined` when it is: a check is
- * code the runner does not control, so what it gives is checked as data before anything reads it.
+ * What a check's run succeeded with, judged as data before anything reads it: a check is code the runner does not control.
+ * With `copy` each diagnostic is read once, into an object of the runner's own, so a getter or a Proxy among them is read
+ * here and never again. Total: reading may run the check's own code, and one that throws is a problem too.
  */
-const resultProblem = (value: unknown): string | undefined => {
-	if (!Array.isArray(value)) return "it gave a result that is not a list of diagnostics";
-	for (const entry of value) {
-		if (
-			!isRecord(entry) ||
-			typeof entry.code !== "string" ||
-			typeof entry.file !== "string" ||
-			typeof entry.message !== "string" ||
-			(entry.severity !== "error" && entry.severity !== "warning" && entry.severity !== "info") ||
-			(entry.range !== undefined && !isRange(entry.range))
-		)
-			return "it gave a diagnostic that is malformed";
+const judgeResult = (value: unknown, copy: boolean): Given => {
+	try {
+		if (!Array.isArray(value)) {
+			refusedPromise(value);
+			return { problem: "it gave a result that is not a list of diagnostics" };
+		}
+		const entries: ReadonlyArray<unknown> = copy ? value.map(copyOf) : value;
+		return entries.every(isDiagnosticLike)
+			? { diagnostics: entries }
+			: { problem: "it gave a diagnostic that is malformed" };
+	} catch (thrown) {
+		return { problem: `reading what it gave threw: ${textOfThrown(thrown)}` };
 	}
-	return undefined;
 };
+
+/** The fields of a diagnostic that a report has, read once, its fix by {@link fixOf}; what is no object stays as it is. */
+const copyOf = (entry: unknown): unknown => {
+	if (refusedPromise(entry) || !isRecord(entry)) return undefined;
+	const { file, code, severity, message, range } = entry;
+	const fix = fixOf(entry);
+	return {
+		file,
+		code,
+		severity,
+		message,
+		...(range === undefined ? {} : { range: rangeOf(range) }),
+		...(fix === undefined ? {} : { fix }),
+	};
+};
+
+const rangeOf = (range: unknown): unknown => {
+	if (!isRecord(range)) return range;
+	const { offset, length, line, character } = range;
+	const copy = { offset, length, line, character };
+	return isRange(copy) ? DiagnosticRange.make(copy) : copy;
+};
+
+const isDiagnosticLike = (entry: unknown): entry is Diagnostic =>
+	isRecord(entry) &&
+	typeof entry.code === "string" &&
+	typeof entry.file === "string" &&
+	typeof entry.message === "string" &&
+	(entry.severity === "error" || entry.severity === "warning" || entry.severity === "info") &&
+	(entry.range === undefined || isRange(entry.range));
 
 /**
  * The fix of a diagnostic a check gave, or `undefined` when it has none or the value is no fix: it is read as data, as the
  * rest of a result is. Reading it may run the check's own code (a getter, a proxy), so one that throws is no fix either.
  */
-const fixOf = (entry: Diagnostic): DiagnosticFix | undefined => {
+const fixOf = (entry: Readonly<Record<string, unknown>>): DiagnosticFix | undefined => {
 	try {
 		const given: unknown = entry.fix;
 		if (!isRecord(given)) return undefined;
@@ -381,8 +416,6 @@ const fixOf = (entry: Diagnostic): DiagnosticFix | undefined => {
 		return undefined;
 	}
 };
-
-const describeCause = (cause: Cause.Cause<unknown>, root: string): string => describeThrown(Cause.squash(cause), root);
 
 /**
  * The refusal of the repository's git config a cause carries, if it does: a trust refusal, never a finding about a
@@ -682,9 +715,9 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		const root = rootOfKey(key);
 		const code = fileOfKey(key);
 		const inputs = env.inputsOf(root);
-		// A code is validated where the family is read: only a configurable code has a severity (`severity.ts`). A profile code's
+		// A code is validated where the family is read: only a configurable code has a severity (`severity.ts`). A plugin code's
 		// value is its own `[lint.<namespace>]` key, so a namespace's edit moves only its codes' facts, and the checks that
-		// read those. A profile code with no setting reads the default its plugin declares, else it is an `error`.
+		// read those. A plugin code with no setting reads the default its plugin declares, else it is an `error`.
 		// The value is what every file's severity is read from, equal when it is rebuilt from the same tables. `Path` is asked
 		// for only when an override gives a path something to match.
 		return (read) =>
@@ -826,10 +859,28 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		return { values, revisions: revisionsOf(check, root, file, []) };
 	};
 
-	/** What a policy's answer says: a bare boolean has no reason. */
-	const verdictOf = (answer: boolean | RefreshAnswer): Verdict | undefined => {
+	/** What a policy's answer says: a bare boolean has no reason. Throws for one that is no answer, as the policy itself may. */
+	const verdictOf = (answer: unknown): Verdict | undefined => {
 		if (typeof answer === "boolean") return answer ? { refresh: true, reason: undefined } : undefined;
-		return answer._tag === "Refresh" ? { refresh: true, reason: answer.reason } : undefined;
+		if (refusedPromise(answer)) throw new Error("it answered a promise, not whether to refresh");
+		const { _tag, reason }: { readonly _tag?: unknown; readonly reason?: unknown } = isRecord(answer) ? answer : {};
+		if (_tag === "Reuse") return undefined;
+		if (_tag === "Refresh") return { refresh: true, reason: typeof reason === "string" ? reason : undefined };
+		throw new Error("it answered neither a boolean nor what Check.refresh or Check.reuse gives");
+	};
+
+	/**
+	 * {@link describeThrown} for a check: one that is not built in is third-party code, so its text loses every absolute path,
+	 * as the reason a plugin did not load does.
+	 */
+	const describeFailed = (check: AnyCheck, found: unknown, root: string): string => {
+		const text = describeThrown(found, root);
+		if (builtinChecks.has(check)) return text;
+		const projectRoot = Option.match(facts.current(env.inputsOf(root)), {
+			onNone: () => root,
+			onSome: (inputs) => inputs.projectRoot,
+		});
+		return withoutPaths({ projectRoot, confineRoot: projectRoot }, [], text);
 	};
 
 	/**
@@ -838,6 +889,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 	 * failure as the reason and as a diagnostic of the new result.
 	 */
 	const ask = (
+		check: AnyCheck,
 		policy: RefreshPolicy,
 		root: string,
 		file: string | undefined,
@@ -860,7 +912,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 				}),
 			);
 		} catch (cause) {
-			const failure = describeThrown(cause, root);
+			const failure = describeFailed(check, cause, root);
 			return { refresh: true, reason: `refresh policy failed: ${failure}`, failure };
 		}
 	};
@@ -1185,7 +1237,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		if (stored.failed && event.full) return OWED;
 		if (check.kind === "memoized") return undefined;
 		// An opaque check with no policy runs on every `full` event.
-		const answer = check.refresh === undefined ? OWED : ask(check.refresh, root, file, stored, event.now);
+		const answer = check.refresh === undefined ? OWED : ask(check, check.refresh, root, file, stored, event.now);
 		// A result that carries a policy failure is not one worth keeping, whatever the policy answers now.
 		return answer === undefined && stored.policyFailed ? OWED : answer;
 	};
@@ -1218,10 +1270,10 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		});
 
 	/**
-	 * The text of a finding of `check` as a report carries it. A check that is not built in is a profile's, third-party
+	 * The text of a finding of `check` as a report carries it. A check that is not built in is a plugin's, third-party
 	 * code: what it says (a message it returned, the text of its failure) is one plain line, so no front end meets an
-	 * escape sequence, a bidi control or a line break of a profile's, whichever bundle the check ran over. It is cleaned
-	 * and never cut: the default profile's own messages end in their remediation, and a bound belongs to the front end that
+	 * escape sequence, a bidi control or a line break of a plugin's, whichever bundle the check ran over. It is cleaned
+	 * and never cut: the messages of okfit's own plugin end in their remediation, and a bound belongs to the front end that
 	 * prints the line. A built-in check's text stays as it was written: one that quotes a document cleans what it quotes.
 	 */
 	const plain = (check: AnyCheck, text: string): string => (builtinChecks.has(check) ? text : plainLine(text));
@@ -1234,7 +1286,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 	};
 
 	/**
-	 * A finding of `check` as a report carries it. A profile's check is third-party code, so its message and its fix's title
+	 * A finding of `check` as a report carries it. A plugin's check is third-party code, so its message and its fix's title
 	 * are plain lines ({@link plain}), the text its fix writes keeps its lines and loses what a reader cannot see, and a fix
 	 * that is malformed or does not fit the text of the file it names (`text`) is dropped and the finding kept. The markdown
 	 * group is composed under the markdown rules' own policy, so no other check's fix is in it.
@@ -1243,12 +1295,9 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		if (builtinChecks.has(check)) return entry;
 		const message = plain(check, entry.message);
 		if (message === entry.message && !("fix" in entry)) return entry;
-		// Every field but the fix, which only `fixOf` may read.
-		const { file, code, severity, range } = entry;
-		const rest = { file, code, severity, ...(range === undefined ? {} : { range }) };
-		const fix = fixOf(entry);
+		const { fix, ...rest } = entry;
 		const title = plain(check, fix?.title ?? "");
-		const held = text(file);
+		const held = text(entry.file);
 		if (fix === undefined || title === "" || held === undefined || !DiagnosticFix.fits(fix, held))
 			return Diagnostic.make({ ...rest, message });
 		return Diagnostic.make({
@@ -1292,7 +1341,7 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 	/**
 	 * What a successful run gave: the diagnostics of the codes the check declared, each at its configured severity, and
 	 * one failure naming the check when it gave one of a code it did not declare, with the other files a document run's
-	 * findings were about. A profile's check that names a file that is no place in the bundle (absolute, climbing out, with a backslash or a hidden character) gives that one
+	 * findings were about. A plugin's check that names a file that is no place in the bundle (absolute, climbing out, with a backslash or a hidden character) gives that one
 	 * failure and nothing else: a front end opens the file a finding names.
 	 */
 	const admit = (
@@ -1359,6 +1408,30 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 	const inputOf = (check: AnyCheck, input: MemoizedInput<CheckReads>, now: DateTime.Utc): OpaqueInput<CheckReads> =>
 		check.kind === "opaque" ? { ...input, now } : (input as OpaqueInput<CheckReads>);
 
+	/**
+	 * One run of `check` as an Effect that gives judged diagnostics. `run` is the check's own code: it may throw, return
+	 * something that is no Effect, or succeed with something that is no list of diagnostics. Each is the check's failure.
+	 *
+	 * A check's requirements are `any` in a registry; the caller provides the engine's context, which serves what one may need.
+	 */
+	const runOf = (
+		check: AnyCheck,
+		input: MemoizedInput<CheckReads>,
+		now: DateTime.Utc,
+	): Effect.Effect<ReadonlyArray<Diagnostic>, unknown, EngineServices> =>
+		Effect.suspend((): Effect.Effect<unknown, unknown, EngineServices> => {
+			const made: unknown = check.run(inputOf(check, input, now));
+			if (Effect.isEffect(made)) return made as Effect.Effect<unknown, unknown, EngineServices>;
+			return Effect.fail(
+				refusedPromise(made) ? "its run returned a promise, not an Effect" : "its run did not return an Effect",
+			);
+		}).pipe(
+			Effect.flatMap((value) => {
+				const given = judgeResult(value, !builtinChecks.has(check));
+				return "problem" in given ? Effect.fail(given.problem) : Effect.succeed(given.diagnostics);
+			}),
+		);
+
 	/** The member of the `result` family for a key, made if need be, and noted as one of the root's results. */
 	const track = (root: string, key: string): Source<StoredResult | undefined> => {
 		const table = tableOf(root);
@@ -1424,16 +1497,11 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 				});
 			}
 			const usage: GitUsage = { revision: undefined };
-			// A check's requirements are `any` in a registry; the engine's context serves what a check may require.
 			// The outside state is served per root, and only to a check that declared it; the revision of git's answers is noted
 			// in `usage` and stored beside the result.
 			// The bundle's trust is applied inside the captured services: provided context merges, and a trust the engine
 			// captured when it was built would otherwise override the one its repository is granted.
-			// `run` is the check's own code: it may throw, or return something that is no Effect. Either is the check's failure.
-			const served = Effect.suspend(() => {
-				const made: unknown = check.run(inputOf(check, { root, file, values, off }, now));
-				return Effect.isEffect(made) ? made : Effect.fail("its run did not return an Effect");
-			}).pipe(under, Effect.provideContext(env.context)) as Effect.Effect<ReadonlyArray<Diagnostic>, unknown>;
+			const served = runOf(check, { root, file, values, off }, now).pipe(under, Effect.provideContext(env.context));
 			const withGit = requiresOf(check, "git")
 				? Effect.provideService(served, GitFacts, outside().gitFor(root, usage))
 				: served;
@@ -1465,27 +1533,21 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 			let elsewhere: ReadonlyArray<string> = [];
 			let failed = false;
 
-			const malformed = exit._tag === "Success" ? resultProblem(exit.value) : undefined;
-
 			if (exit._tag === "Success") {
-				if (malformed === undefined) {
-					({ diagnostics, elsewhere } = admit(check, root, file, exit.value));
-					// Noted in the same turn as the severities were read there. The levels at the document itself were noted
-					// before the run, which was told what is `off`.
-					if (file !== undefined && elsewhere.length > 0)
-						for (const [name, at] of revisionsIn(levelNodesOf(check, root, file, elsewhere)))
-							if (!revisions.has(name)) revisions.set(name, at);
-				} else {
-					diagnostics = [aboutCheck(check, root, file, checkFailureMessage(check.id, malformed))];
-					failed = true;
-				}
+				({ diagnostics, elsewhere } = admit(check, root, file, exit.value));
+				// Noted in the same turn as the severities were read there. The levels at the document itself were noted
+				// before the run, which was told what is `off`.
+				if (file !== undefined && elsewhere.length > 0)
+					for (const [name, at] of revisionsIn(levelNodesOf(check, root, file, elsewhere)))
+						if (!revisions.has(name)) revisions.set(name, at);
 			} else if (Cause.hasInterruptsOnly(exit.cause)) {
 				return yield* Effect.interrupt;
 			} else {
 				// A refusal of the repository's git config guards what runs there: it is never a finding about the check.
 				const refusal = refusalOf(exit.cause);
 				if (refusal !== undefined) return yield* Effect.fail(refusal);
-				diagnostics = [aboutCheck(check, root, file, checkFailureMessage(check.id, describeCause(exit.cause, root)))];
+				const said = describeFailed(check, Cause.squash(exit.cause), root);
+				diagnostics = [aboutCheck(check, root, file, checkFailureMessage(check.id, said))];
 				failed = true;
 			}
 			// The check ran all the same; its result says its policy could not be asked, after the run's own findings.
@@ -1746,16 +1808,12 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 					]),
 				);
 				const exit = yield* Effect.exit(
-					Effect.suspend(() => {
-						const made: unknown = check.run(inputOf(check, { root, file, values, off }, EPOCH));
-						return Effect.isEffect(made) ? made : Effect.fail("its run did not return an Effect");
-					}).pipe(Effect.provideContext(env.context)) as Effect.Effect<ReadonlyArray<Diagnostic>, unknown>,
+					runOf(check, { root, file, values, off }, EPOCH).pipe(Effect.provideContext(env.context)),
 				);
 				if (exit._tag === "Failure") {
 					if (Cause.hasInterruptsOnly(exit.cause)) return yield* Effect.interrupt;
 					continue;
 				}
-				if (resultProblem(exit.value) !== undefined) continue;
 				found.push(...admit(check, root, file, exit.value, (name) => (name === file ? text : undefined)).diagnostics);
 			}
 			// The rest was stored by a run over the file as the graph holds it, so its offsets are of no other text.
