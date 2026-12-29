@@ -1,4 +1,4 @@
-import { appendFile } from "node:fs/promises";
+import { appendFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
@@ -8,6 +8,7 @@ import {
 	WATCHING_CLIENT,
 	addPackagePlugin,
 	addPathPlugin,
+	installPackage,
 	loadsOf,
 	moduleText,
 	realOf,
@@ -53,6 +54,14 @@ const untilRefused = (h: ServeHarness, refused: boolean) =>
 			publish.diagnostics.some(
 				({ code, message }) => code === "plugin-unloadable" && String(message).includes("not today"),
 			) === refused,
+		"20 seconds",
+	);
+
+/** Waits until the config file has a finding whose message holds `says`. */
+const untilConfigSays = (h: ServeHarness, says: string) =>
+	h.drainUntil(
+		(publish) =>
+			publish.uri === h.uriOf(CONFIG) && publish.diagnostics.some(({ message }) => String(message).includes(says)),
 		"20 seconds",
 	);
 
@@ -137,4 +146,85 @@ describe("a plugin repaired and broken while the server runs", () => {
 			90_000,
 		);
 	}
+});
+
+describe("a plugin that is not there while the server runs", () => {
+	it.live(
+		"a file deleted and made again is seen both times, for its path is watched all along",
+		() =>
+			Effect.gen(function* () {
+				const key = uniqueKey();
+				const h = yield* serving;
+				yield* addPathPlugin(h.root, key);
+				const module = yield* realOf(join(h.root, "plug", "wp.js"));
+				yield* h.initialize;
+				yield* h.open(OPEN);
+				yield* untilNote(h, "a module");
+				yield* registeredModules(h);
+
+				yield* Effect.promise(() => rm(module));
+				yield* watched(h, [module]);
+				yield* untilConfigSays(h, "does not exist");
+				yield* rewrite(module, moduleText(key, "made again"));
+				yield* watched(h, [module]);
+				yield* untilNote(h, "made again");
+				// One registration, never taken back: the client's watcher did not go away with the file.
+				assert.deepStrictEqual(registrations(h.serverRequests), [[patternOf(module)]]);
+			}),
+		90_000,
+	);
+
+	it.live(
+		"a package that is not installed is seen when its package.json comes, and its module is watched from then on",
+		() =>
+			Effect.gen(function* () {
+				const h = yield* serving;
+				yield* Effect.promise(() =>
+					appendFile(
+						join(h.root, CONFIG),
+						'\n[bundle]\npath = "okf"\nprofile = "none"\n\n[plugins.wp]\npackage = "@acme/wp"\n',
+					),
+				);
+				const manifest = join(yield* realOf(h.root), "node_modules", "@acme", "wp", "package.json");
+				yield* h.initialize;
+				yield* h.open(OPEN);
+				yield* untilConfigSays(h, "not installed");
+				yield* registeredModules(h);
+				assert.deepStrictEqual(registrations(h.serverRequests), [[patternOf(manifest)]]);
+
+				yield* installPackage(h.root, "wp", moduleText(uniqueKey(), "installed"));
+				yield* watched(h, [manifest]);
+				yield* untilNote(h, "installed");
+				yield* registeredModules(h, 2);
+				const module = yield* realOf(join(h.root, "node_modules", "@acme", "wp", "index.js"));
+				assert.deepStrictEqual(registrations(h.serverRequests).at(-1), [patternOf(module)]);
+			}),
+		90_000,
+	);
+
+	it.live(
+		"a file it imports that comes later is seen at the next event for the plugin, and no keystroke imports it",
+		() =>
+			Effect.gen(function* () {
+				const key = uniqueKey();
+				const h = yield* serving;
+				yield* addPathPlugin(h.root, key);
+				const module = yield* realOf(join(h.root, "plug", "wp.js"));
+				yield* rewrite(module, `import "./late.js";\n${moduleText(key, "with its helper")}`);
+				yield* h.initialize;
+				yield* h.open(OPEN);
+				yield* untilConfigSays(h, "late.js");
+				yield* rewrite(join(h.root, "plug", "late.js"), "export {};\n");
+				for (let turn = 0; turn < 5; turn++) {
+					yield* h.change(OPEN, `---\ntype: Module\ntitle: Alpha\ndescription: Edit ${turn}.\n---\n\n# Alpha\n`);
+					yield* Effect.sleep("300 millis");
+				}
+				assert.strictEqual(loadsOf(key), 0, "a keystroke imported the module");
+				// The plugin is saved again, its text unchanged.
+				yield* watched(h, [module]);
+				yield* untilNote(h, "with its helper");
+				assert.strictEqual(loadsOf(key), 1);
+			}),
+		90_000,
+	);
 });
