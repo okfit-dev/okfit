@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T17:08:01Z
+  at: 2026-12-29T00:50:50Z
 x-okfit-integrity:
   generated:
-    body: 64dc21d3032ac563
+    body: b0b4951ba5d73ece
 ---
 
 # Core
@@ -36,44 +36,7 @@ staleness, index and log rendering), and conformance validation.
 
 ## Layout
 
-`src/index.ts` is the public barrel and never exports from `internal/`. The
-per-family schema files -- `Actor.ts` (with `ActorPattern` and the `Actor.matches`/`allowed`/`isPattern` allow-list helpers), `Timestamp.ts`, `Source.ts`,
-`Generated.ts`, `Verification.ts`, `Status.ts`, `AttestedComputation.ts` --
-sit alongside `Concept.ts`, `Bundle.ts`, `Graph.ts`, `Derive.ts`, and
-`Validate.ts` (the conformance tier, `Validate.conformance`, and `loadTimeLint`); `Check.ts`, `Facts.ts`, `OutsideFacts.ts` and `CoreChecks.ts` hold the check contract
-([below](#the-check-contract-and-the-split-loader)); `Shape.ts` holds document shapes ([below](#document-shapes)). `OkfitConfig.ts` holds the spec 4.2 struct, `DEFAULTS`,
-`merge`, `scopedSeverityFor`, `severityFor`, `scopedMarkdownSettings`, `read`, the `OkfitConfigFile` tag, and the whole
-config JSON Schema contract -- `okfitConfigDocumentFields`,
-`CONFIG_SCHEMA_VERSION`, `okfitConfigSchemaHost`, `SCHEMA_DIRECTIVE` --
-which `lib/configs/schemastore.config.ts` publishes to the repo-root
-`schemas/` tree via `pnpm schema:build` / `schema:check` (see [The engine
-version, not the producer version, is what a report is compared
-on](../decisions/comparable-version.md)).
-`LintTable.ts` holds the `[lint]` table and `DEFAULT_LINT`, split out of
-`OkfitConfig.ts`. `FileScope.ts` holds what an override selects (`FileKind`, `selectsFile`) and a scoped severity with its
-reading at a file (`severityAt`, `severitiesOf`); `MarkdownSettings.ts` does the same for the settings of the markdown rules
-(`markdownSettingsAt`), over the same selectors in the same order; `CustomMarkdownRules.ts` reads the rules a module of a project exports (`readCustomMarkdownRules`, which refuses a name that is taken) and makes the check that runs them (`customMarkdownCheck`), without loading any module; `FamilyConfig.ts` says which lint keys set nothing (`unknownLintKeys` for one
-table, `unknownFamilyKeys` for `[lint]` and every override's `lint`). It is a module of its own because `CoreCode.ts` reaches
-`LintTable.ts` through `ProfileCode.ts`, so `LintTable.ts` cannot ask which families core owns. `RepoIdentity.ts` normalises a repository to `host/owner/name`
-(idempotent, built on `GitRemote.parseIdentity` with `minSegments: 2` and `strict`); `Reference.ts` is the `name:path` parser
-with the name pattern and reserved schemes. The config struct also carries the
-bundle-set keys `repo`, `bundle.name`, `bundle_set`, `bundles`, `checkouts`,
-`references` and `contribute`, a reference's `path` that is rejected at
-decode unless it is a relative directory inside its repository, and `Diagnostic.ts`
-the seven bundle-set lint codes ([okfit config file
-schema](../interfaces/okfit-config-schema.md)). Core reads no disk and no git for
-any of it: resolving a reference and asking `origin` live in
-[Engine](engine.md). `@effected/git` (for `GitRemote`) and `@effected/kit` (for
-`DurationWords`, which words the `generated.at` tolerance) are peers of this package
-and dev dependencies; a frontmatter offset counts a leading BOM.
-`internal/` is the engine: `position`, `fence`, `walk`, `frontmatter`,
-`reserved`, `links`, `checks/` (the body of every lint, one file per family), `templates`
-(`packages/core/CLAUDE.md:17-26`). Posix path arithmetic is `@effected/walker`'s
-`PosixPath`, which never reads the working directory; actor allow-list
-matching is `@effected/glob`'s `Wildcard`; the fence state and the value
-offset are `@effected/markdown`'s `FrontmatterSource.split`, held to the `---`
-fence; and `footnote-undefined` reads the parser's
-`unresolvedFootnoteReferences`.
+`src/index.ts` is the public barrel and never exports from `internal/`. The per-family schema files -- `Actor.ts` (with `ActorPattern` and the `Actor.matches`/`allowed`/`isPattern` allow-list helpers), `Timestamp.ts`, `Source.ts`, `Generated.ts`, `Verification.ts`, `Status.ts`, `AttestedComputation.ts` -- sit alongside `Concept.ts`, `Bundle.ts`, `Graph.ts`, `Derive.ts`, and `Validate.ts` (the conformance tier, `Validate.conformance`, and `loadTimeLint`); `Check.ts`, `Facts.ts`, `OutsideFacts.ts` and `CoreChecks.ts` hold the check contract ([below](#the-check-contract-and-the-split-loader)); `Shape.ts` holds document shapes ([below](#document-shapes)). `OkfitConfig.ts` holds the spec 4.2 struct, `DEFAULTS`, `merge`, `scopedSeverityFor`, `severityFor`, `scopedMarkdownSettings`, `read`, the `OkfitConfigFile` tag, and the whole config JSON Schema contract -- `okfitConfigDocumentFields`, `CONFIG_SCHEMA_VERSION`, `okfitConfigSchemaHost`, `SCHEMA_DIRECTIVE` -- which `lib/configs/schemastore.config.ts` publishes to the repo-root `schemas/` tree via `pnpm schema:build` / `schema:check` (see [The engine version, not the producer version, is what a report is compared on](../decisions/comparable-version.md)). `LintTable.ts` holds the `[lint]` table and `DEFAULT_LINT`, split out of `OkfitConfig.ts`. `FileScope.ts` holds what an override selects (`FileKind`, `selectsFile`) and a scoped severity with its reading at a file (`severityAt`, `severitiesOf`); `MarkdownSettings.ts` does the same for the settings of the markdown rules (`markdownSettingsAt`), over the same selectors in the same order; `CustomMarkdownRules.ts` reads the rules a module of a project exports (`readCustomMarkdownRules`, which refuses a name that is taken) and makes the check that runs them (`customMarkdownCheck`), without loading any module; `FamilyConfig.ts` says which lint keys set nothing (`unknownLintKeys` for one table, `unknownFamilyKeys` for `[lint]` and every override's `lint`). It is a module of its own because `CoreCode.ts` reaches `LintTable.ts` through `Namespace.ts`, so `LintTable.ts` cannot ask which families core owns. `RepoIdentity.ts` normalises a repository to `host/owner/name` (idempotent, built on `GitRemote.parseIdentity` with `minSegments: 2` and `strict`); `Reference.ts` is the `name:path` parser with the name pattern and reserved schemes. The config struct also carries the bundle-set keys `repo`, `bundle.name`, `bundle_set`, `bundles`, `checkouts`, `references` and `contribute`, a reference's `path` that is rejected at decode unless it is a relative directory inside its repository, and `Diagnostic.ts` the seven bundle-set lint codes ([okfit config file schema](../interfaces/okfit-config-schema.md)). Core reads no disk and no git for any of it: resolving a reference and asking `origin` live in [Engine](engine.md). `@effected/git` (for `GitRemote`) and `@effected/kit` (for `DurationWords`, which words the `generated.at` tolerance) are peers of this package and dev dependencies; a frontmatter offset counts a leading BOM. `internal/` is the engine: `position`, `fence`, `walk`, `frontmatter`, `reserved`, `links`, `checks/` (the body of every lint, one file per family), `templates` (`packages/core/CLAUDE.md:17-26`). Posix path arithmetic is `@effected/walker`'s `PosixPath`, which never reads the working directory; actor allow-list matching is `@effected/glob`'s `Wildcard`; the fence state and the value offset are `@effected/markdown`'s `FrontmatterSource.split`, held to the `---` fence; and `footnote-undefined` reads the parser's `unresolvedFootnoteReferences`.
 
 `internal/walk.ts` is now a thin adapter over `@effected/walker`'s
 `descend(pattern, { onUnreadable: "record" })` rather than a hand-rolled
@@ -96,31 +59,7 @@ any other value as a defect, not a typed failure
 
 ## Config rules
 
-`OkfitConfig` is a `Schema.Struct` where every key is `optionalKey` except
-`extensions`; unknown top-level TOML keys land in `extensions` as a warning,
-never an error, since config only tightens the spec
-(`packages/core/CLAUDE.md:32`). `merge` is pure and never mutates -- arrays
-replace wholesale. Core exports only the `OkfitConfigFile` tag; discovery,
-XDG, and the layer belong to the CLI (`packages/core/CLAUDE.md:33`).
-`Bundle.load` needs `FileSystem` and `Path`; `OkfitConfig.read` needs
-`FileSystem`. `Graph.fromBundle` treats a path-valued field or link whose
-target, resolved from its concept's directory, lands outside the bundle
-root as an external reference: no graph node and no `broken-links`
-diagnostic, exactly like a URL (`packages/core/README.md:26`).
-`OkfitConfig.merge` deep-merges tables, applied `DEFAULTS < profile < file`
-by the caller (`packages/core/README.md:15-24`); in the engine that caller is one function, which can also put
-[severity layers](engine.md#severity-layers) between the profile and the file. A type's `shape` is the one
-key with a merge rule of its own ([below](#document-shapes)). The `[lint]` table's
-seventy-three keys, including `generated_at_drift`, `generated_missing`,
-`verified_before_change` (default `warn`) and the
-ten added for OKF v0.3 (`index_metadata_invalid`, `entry_ignored`,
-`value_malformed`, `value_unknown`, `frontmatter_missing`, `type_missing`,
-`symlink_escape`, `superseded_by_orphan` and `superseded_by_unresolved`, all
-default `warn`, and `resource_outside_project`, default `info`), and `non_concept_unlisted` (default `warn`, silent unless `[bundle] non_concepts` is set); three more, `computation_missing` (an Attested Computation with no computation; no `runtime` needed), `config_okf_version_stale` (the config's `okf_version` differs from the root index's; the message names the config file, and `--fix` never edits the config) and `generated_at_future` (a `generated.at` more than five minutes later than now, in `internal/checks/verification.ts`; `GeneratedAtFuture.ts` holds the five-minute tolerance, the text messages quote (`GENERATED_AT_TOLERANCE_TEXT`), and the check for a verification that a re-stamp would make count), all three default `warn`. The config file's path reaches `config-unknown-key` and `config-okf-version-stale` through `ConfigFileFacts.path` (`Facts.ConfigFile`), so they can name it; core reads nothing from it. All are enumerated in `okf/interfaces/okfit-config-schema.md`. `generated-missing`
-(issue #73, `internal/checks/actors.ts`) fires only when
-`actors.agent` is set and a concept's frontmatter has no `generated` block
-at all (or one written as null, `""` or `[]`) -- surfacing the gap at validate
-time instead of leaving it to `okfit sync`'s post-commit `skipped` report.
+`OkfitConfig` is a `Schema.Struct` where every key is `optionalKey` except `extensions`; unknown top-level TOML keys land in `extensions` as a warning, never an error, since config only tightens the spec (`packages/core/CLAUDE.md:32`). `merge` is pure and never mutates -- arrays replace wholesale. Core exports only the `OkfitConfigFile` tag; discovery, XDG, and the layer belong to the CLI (`packages/core/CLAUDE.md:33`). `Bundle.load` needs `FileSystem` and `Path`; `OkfitConfig.read` needs `FileSystem`. `Graph.fromBundle` treats a path-valued field or link whose target, resolved from its concept's directory, lands outside the bundle root as an external reference: no graph node and no `broken-links` diagnostic, exactly like a URL (`packages/core/README.md:26`). `OkfitConfig.merge` deep-merges tables, applied `DEFAULTS < profile < file` by the caller (`packages/core/README.md:15-24`), with [the types and tags taken from other plugins](../interfaces/okfit-config-schema.md#pluginsname) under the profile; in the engine that caller is one function, which can also put [severity layers](engine.md#severity-layers) between the profile and the file. A type's `shape` is the one key with a merge rule of its own ([below](#document-shapes)). The `[lint]` table's seventy-five keys, including `generated_at_drift`, `generated_missing`, `verified_before_change` (default `warn`) and the ten added for OKF v0.3 (`index_metadata_invalid`, `entry_ignored`, `value_malformed`, `value_unknown`, `frontmatter_missing`, `type_missing`, `symlink_escape`, `superseded_by_orphan` and `superseded_by_unresolved`, all default `warn`, and `resource_outside_project`, default `info`), and `non_concept_unlisted` (default `warn`, silent unless `[bundle] non_concepts` is set); three more, `computation_missing` (an Attested Computation with no computation; no `runtime` needed), `config_okf_version_stale` (the config's `okf_version` differs from the root index's; the message names the config file, and `--fix` never edits the config) and `generated_at_future` (a `generated.at` more than five minutes later than now, in `internal/checks/verification.ts`; `GeneratedAtFuture.ts` holds the five-minute tolerance, the text messages quote (`GENERATED_AT_TOLERANCE_TEXT`), and the check for a verification that a re-stamp would make count), all three default `warn`. The config file's path reaches `config-unknown-key` and `config-okf-version-stale` through `ConfigFileFacts.path` (`Facts.ConfigFile`), so they can name it; core reads nothing from it. All are enumerated in `okf/interfaces/okfit-config-schema.md`. `generated-missing` (issue #73, `internal/checks/actors.ts`) fires only when `actors.agent` is set and a concept's frontmatter has no `generated` block at all (or one written as null, `""` or `[]`) -- surfacing the gap at validate time instead of leaving it to `okfit sync`'s post-commit `skipped` report.
 
 ## Diagnostic ranges
 
@@ -285,25 +224,9 @@ Core reads OKF v0.3 bundles and still reads v0.2 ones. The pieces:
   `Result<MarkdownDocument, MarkdownParseError>`; `Bundle.load` and `okfit mv`
   both parse through it, so the two cannot disagree about what a file is.
 
-## The profile contract and scaffolds
+## The plugin contract and scaffolds
 
-`Profile.ts` is the public profile contract and `ProfileCode.ts` the leaf it and `Diagnostic.ts` share: types and
-schemas plus one frozen `Profile` object, no Node import and no state. `Profile.decodeManifest` is the one way to
-decode `okfit-profile.toml` (strict: an unknown key is a problem), `Profile.Header` reads the `[profile]` table alone,
-`Profile.CONTRACT` and `Profile.supports` judge the contract major, and `Profile.qualify`, `resolveCodes`,
-`reportSource`, `isProfileCode`, `isReservedNamespace` and `bundlePathProblem` are the pure helpers; `ProfileApi`,
-`ProfileModule` and `ProfileRegister` are what a code module is written against. The reserved namespaces and local
-names live in `ProfileCode.ts`, and `PROFILE_MAY_DEFAULT` in `LintTable.ts` says which `[lint]` keys a manifest may
-default. What the contract promises a profile author is [the profile contract](../interfaces/profile-contract.md); why
-it is shaped so is [the Decision](../decisions/profile-contract.md). `LintConfig` is `[lint]` plus the
-`[lint.<namespace>]` sub-tables, and `unknownFamilyKeys` is the source of the `config-unknown-key` finding for a
-sub-table or key that sets nothing under the bundle's profile. A manifest may carry `[overrides]` and `[markdown.rules]`, the same
-schemas as the config's. `Scaffold.ts` renders a type's scaffold purely (`Scaffold.of`,
-`Scaffold.render`, `Scaffold.slug`): `{ file, text, pending }` or a typed error, with time and actor as arguments, and
-refuses control, bidi and other invisible characters in a value, a body or a file path.
-`Scaffold.pending` answers the `pending` of a render given the required options alone, by the same rule and with nothing rendered; `okfit context` lists it for each type.
-`Facts.TypeRules`, `Tags`
-and `Scaffolds` are the narrow config projections a check reads.
+`Plugin.ts` is the public plugin contract and `Namespace.ts` the leaf it and `Diagnostic.ts` share: types and schemas plus one frozen `Plugin` object, no Node import and no state. `Plugin.decode` is the one way to read a plugin's definition. It is strict, an unknown key being a problem, and it is total: it calls nothing the plugin gives and never throws. It reports every problem at once with its key path. `Plugin.CONTRACT` holds the contract majors, and `Plugin.qualify`, `isCode` and `bundlePathProblem` are the pure helpers; `PluginDefinition`, `ProfileDefinition` and `PluginApi` are what a plugin is written against. `PluginTable.ts` holds the `[plugins.<name>]` table of the config. The reserved namespaces and local names live in `Namespace.ts`, and `PROFILE_MAY_DEFAULT` in `LintTable.ts` says which `[lint]` keys a profile may default. What the contract promises a plugin author is [the plugin contract](../interfaces/plugin-contract.md); why it is shaped so is [the Decision](../decisions/declared-plugins.md). `LintConfig` is `[lint]` plus the `[lint.<plugin>]` sub-tables, and `unknownFamilyKeys` is the source of the `config-unknown-key` finding for a sub-table or key that no plugin of the bundle knows. What an old config still says in a form okfit no longer reads is kept in `OkfitConfig.replaced`, so the finding can name the new form. A profile may carry `overrides` and `markdown.rules`, the same schemas as the config's. `Scaffold.ts` renders a type's scaffold purely (`Scaffold.of`, `Scaffold.render`, `Scaffold.slug`): `{ file, text, pending }` or a typed error, with time and actor as arguments, and refuses control, bidi and other invisible characters in a value, a body or a file path. `Scaffold.pending` answers the `pending` of a render given the required options alone, by the same rule and with nothing rendered; `okfit context` lists it for each type. `Facts.TypeRules`, `Tags` and `Scaffolds` are the narrow config projections a check reads.
 
 ## Document shapes
 
@@ -335,11 +258,7 @@ offers a fix can tell which finding a diagnostic is about.
 
 ## Codes and their sources
 
-`CoreCode.ts` holds the code families core owns: `CORE_CODE_NAMESPACES` gives each family's name and report source
-in report order (today `markdown`), `MarkdownCode` is the schema of `markdown/<alias>`, a member of `DiagnosticCode`,
-and `coreNamespaceOf` finds a code's family. A family's name is also a reserved namespace, so no profile can take it.
-`Profile.reportSource` answers a `CodeSource` from where the code is defined, not from its shape: a bare code's entry
-in `Diagnostic.ts`, else its family's source, else `profile`.
+`CoreCode.ts` holds the code families core owns: `CORE_CODE_NAMESPACES` gives each family's name and report source in report order (today `markdown`), `MarkdownCode` is the schema of `markdown/<alias>`, a member of `DiagnosticCode`, and `coreNamespaceOf` finds a code's family. A family's name is also a reserved namespace, so no plugin can take it. `codeSourceOf` answers a `CodeSource` from where the code is defined, not from its shape: a bare code's entry in `Diagnostic.ts`, else its family's source, else `profile`.
 
 `CoreChecks.markdown` (id `markdown`, source `markdown`) reports the family's codes. `internal/checks/markdown.ts` takes the
 rules of `@effected/markdown-lint`, gives each the code of its first name a code can spell, and passes the kit only the rules
@@ -359,66 +278,14 @@ declares it and the engine runs it, so core keeps no state and no opinion about
 when a check reruns ([A check is declared in core as data with an Effect run,
 and the engine reruns it by what it read](../decisions/engine-check-contract.md)).
 
-- **A check is data.** `Check.make` takes an `id`, the `codes` it may emit (at
-  least one, each a core code, a core-owned family's or a profile's), a report
-  `source`, a `scope` (`CheckScope`: `document`, `bundle` or `set`), a `status`
-  (`CheckStatus`: `implemented`, `planned` or `{ unavailable: "<reason>" }`; the
-  fourth value, `disabled-by-front-end`, is the engine's mark for a check a front
-  end switched off, and no check may declare it), the facts it
-  `reads` by name, the outside state it `requires` (`git`, `disk`; default none),
-  a `kind` and a `run`. `run` receives the root, the file of a document-scope
-  run and the read values, and returns an Effect of diagnostics; a memoized
-  check's input is a `MemoizedInput` with no clock, an opaque one's an
-  `OpaqueInput` that adds `now`. `kind` is `memoized` or `opaque`; an opaque
-  check may declare a `RefreshPolicy` (`maxAge`, or a pure `check` over its own facts, the result's
-  age and `now`, answering a boolean or `Check.refresh(reason)` /
-  `Check.reuse(reason)`). `documents` is `"all"` for a document check that is true of any Markdown file, one outside every bundle included; without it a check is
-  about bundles. `Check.make` throws on a check with no code, a code
-  that is none of those three, the status `disabled-by-front-end`, an
-  `unavailable` reason with no visible text, a memoized check that declares
-  `refresh`, and a bundle- or set-scope check that reads a document-scope fact. The
-  types limit a memoized check's requirements to `Digest` and `Path` plus the `GitFacts` and
-  `DiskFacts` it declares in `requires`, so one that needs `FileSystem` or `Git`
-  itself must be opaque, and a `run` that asks for git without declaring it does
-  not compile; an opaque check that declares `requires`, or an unknown state,
-  throws. `AnyCheck` types a registry.
-- **Facts are keys.** `Facts.Document` (one document's `ParsedFile`, document
-  scope), `Facts.LinkTargets`, `Facts.Bundle`, `Facts.TypeRules`, `Facts.Actors`,
-  `Facts.ConfigFile`, `Facts.NonConcepts`, `Facts.Layout`, `Facts.DeclaredVersion`
-  and `Facts.Walk` (bundle scope) and `Facts.Now` (set scope, the clock) are typed
-  handles, and so are the three behind document shapes: `Facts.Outline` (a concept's
-  headings with their ranges and counts) and `Facts.OutlineShape` (the same without
-  them), document scope, and `Facts.Prose` (a concept's prose, document scope), `Facts.Style` (the selected writing style, bundle scope) and `Facts.Shapes` (every type's resolved shape), bundle
-  scope. `Facts.UnknownLintKeys` (the lint keys that set nothing) and `Facts.OverrideSelectors` (what each override
-  selects) are bundle scope and core's own. The engine resolves them all to values. `Facts.Markdown` (document scope) is a
-  `MarkdownFile`, the text and the parse of any Markdown file the walk loads: a
-  concept, an index, a log or none of these. `Facts.MarkdownSettings` (document scope, core's own) is a map of each
-  markdown rule's settings at one file, overrides applied. `Facts.Document` still holds a parse for
-  a concept only. The config facts hold only their
-  part of the config (the type rules, the actor lists, the config file's own
-  keys, the non-concept list), so another key's change does not rerun a check. A
-  document-scope check may read a fact of any scope. A profile gets `ProfileFacts`,
-  a frozen list of fifteen, and not `Facts`: a new fact is left out of it on purpose
-  ([The profile contract](../interfaces/profile-contract.md#the-code-module)).
+- **A check is data.** `Check.make` takes an `id`, the `codes` it may emit (at least one, each a core code, a core-owned family's or a plugin's), a report `source`, a `scope` (`CheckScope`: `document`, `bundle` or `set`), a `status` (`CheckStatus`: `implemented`, `planned` or `{ unavailable: "<reason>" }`; the fourth value, `disabled-by-front-end`, is the engine's mark for a check a front end switched off, and no check may declare it), the facts it `reads` by name, the outside state it `requires` (`git`, `disk`; default none), a `kind` and a `run`. `run` receives the root, the file of a document-scope run and the read values, and returns an Effect of diagnostics; a memoized check's input is a `MemoizedInput` with no clock, an opaque one's an `OpaqueInput` that adds `now`. `kind` is `memoized` or `opaque`; an opaque check may declare a `RefreshPolicy` (`maxAge`, or a pure `check` over its own facts, the result's age and `now`, answering a boolean or `Check.refresh(reason)` / `Check.reuse(reason)`). `documents` is `"all"` for a document check that is true of any Markdown file, one outside every bundle included; without it a check is about bundles. `Check.make` throws on a check with no code, a code that is none of those three, the status `disabled-by-front-end`, an `unavailable` reason with no visible text, a memoized check that declares `refresh`, and a bundle- or set-scope check that reads a document-scope fact. The types limit a memoized check's requirements to `Digest` and `Path` plus the `GitFacts` and `DiskFacts` it declares in `requires`, so one that needs `FileSystem` or `Git` itself must be opaque, and a `run` that asks for git without declaring it does not compile; an opaque check that declares `requires`, or an unknown state, throws. `AnyCheck` types a registry.
+- **Facts are keys.** `Facts.Document` (one document's `ParsedFile`, document scope), `Facts.LinkTargets`, `Facts.Bundle`, `Facts.TypeRules`, `Facts.Actors`, `Facts.ConfigFile`, `Facts.NonConcepts`, `Facts.Layout`, `Facts.DeclaredVersion` and `Facts.Walk` (bundle scope) and `Facts.Now` (set scope, the clock) are typed handles, and so are the three behind document shapes: `Facts.Outline` (a concept's headings with their ranges and counts) and `Facts.OutlineShape` (the same without them), document scope, and `Facts.Prose` (a concept's prose, document scope), `Facts.Style` (the selected writing style, bundle scope) and `Facts.Shapes` (every type's resolved shape), bundle scope. `Facts.UnknownLintKeys` (the lint keys that set nothing) and `Facts.OverrideSelectors` (what each override selects) are bundle scope and core's own. The engine resolves them all to values. `Facts.Markdown` (document scope) is a `MarkdownFile`, the text and the parse of any Markdown file the walk loads: a concept, an index, a log or none of these. `Facts.MarkdownSettings` (document scope, core's own) is a map of each markdown rule's settings at one file, overrides applied. `Facts.Document` still holds a parse for a concept only. The config facts hold only their part of the config (the type rules, the actor lists, the config file's own keys, the non-concept list), so another key's change does not rerun a check. A document-scope check may read a fact of any scope. A plugin gets `ProfileFacts`, a frozen list of fifteen, and not `Facts`: a new fact is left out of it on purpose ([The plugin contract](../interfaces/plugin-contract.md#the-checks)).
 - **Outside state is a service.** `OutsideFacts.ts` declares `GitFacts` and
   `DiskFacts` (and their shapes, `EngineFactServices`, `OutsideState`) that the
   engine provides to a check that declares `requires`; core names them and holds
   no state. `DiskFacts` includes `lstat` and `confinedReal` beside the reads and
   glob matches a resource lint needs. `SecretFacts` answers the secrets found in a text; core knows no scanner.
-- **Every lint is a check.** `CoreChecks` (`@internal`) holds a check for each
-  lint core reports: `broken-links`, the per-document lints (the type rules, the
-  verification and status lints, `actor-prefix-unknown`, the footnote lints, the
-  supersession lints, `computation-missing`, `non-concept-unlisted`,
-  `generated-missing`, `generated-at-future`, `stale`, and `shape`, one check for the six
-  body `shape-*` codes, `shape-words` for the seventh, `style-avoid`, `style-sentence-length` and `cited-concept-missing`), the bundle-level ones
-  (`config-unknown-key`, `config-okf-version-stale`, `override-unmatched`, `scaffold-invalid`, `actor-email` in two halves,
-  `missing-index`, `path-hidden-character`) and the two load-time ones, `load-walk` and `load-document`. `profile-unloadable` and `profile-contract-unsupported` are lint codes about the config with no check of their own: the engine's set step reports them on the config file that names a profile by table.
-  Each body is a `*Findings` function in `internal/checks/` that the check calls,
-  and `LINT_CODE_ORDER` is the order the codes report in. Core exports no
-  function that runs every lint; `Validate.conformance` is the conformance tier
-  (conformance is not a check), `loadTimeLint` answers the load-time findings for a caller with a
-  bundle in hand, and `isLintCode` is the one guard for a lint code.
-  `Derive.layout(bundle)` builds the layout `missing-index` and `path-hidden-character` read.
+- **Every lint is a check.** `CoreChecks` (`@internal`) holds a check for each lint core reports: `broken-links`, the per-document lints (the type rules, the verification and status lints, `actor-prefix-unknown`, the footnote lints, the supersession lints, `computation-missing`, `non-concept-unlisted`, `generated-missing`, `generated-at-future`, `stale`, and `shape`, one check for the six body `shape-*` codes, `shape-words` for the seventh, `style-avoid`, `style-sentence-length` and `cited-concept-missing`), the bundle-level ones (`config-unknown-key`, `config-okf-version-stale`, `override-unmatched`, `scaffold-invalid`, `actor-email` in two halves, `missing-index`, `path-hidden-character`) and the two load-time ones, `load-walk` and `load-document`. The four `plugin-*` codes are lint codes about the config with no check of their own: the engine's set step reports them on the config file that declares the plugin. Each body is a `*Findings` function in `internal/checks/` that the check calls, and `LINT_CODE_ORDER` is the order the codes report in. Core exports no function that runs every lint; `Validate.conformance` is the conformance tier (conformance is not a check), `loadTimeLint` answers the load-time findings for a caller with a bundle in hand, and `isLintCode` is the one guard for a lint code. `Derive.layout(bundle)` builds the layout `missing-index` and `path-hidden-character` read.
 - **`Bundle.load` is split.** `Bundle.read` does the walk, the link checks and
   one confined read per Markdown file and returns a `BundleRead` (the files, the
   walk's findings, and one `BundleReadEntry` per `.md` file: its text, or the

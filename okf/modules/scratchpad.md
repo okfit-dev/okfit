@@ -13,10 +13,10 @@ sources:
     resource: ../../scratchpad/CLAUDE.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-25T04:04:17Z
+  at: 2026-12-29T00:50:50Z
 x-okfit-integrity:
   generated:
-    body: c36656a3aa418ef1
+    body: f6145c298a640b38
 ---
 
 # scratchpad
@@ -39,20 +39,7 @@ other member. But it is a fixture, not a package: `"private": true`, no
 `publishConfig`, no `effected.toml`, no build scripts. Its only scripts
 are the three runners (`probe`, `check`, `reset`).
 
-Its manifest lists `effect: catalog:effected` and every published
-`@okfit/*` package at `workspace:*` (`core`, `profiles`, `engine`, `cli`,
-`mcp`, `plugin`) -- the manifest **is** the probe roster, so a package
-missing from it is unprobeable here, and a new workspace package
-has to be added to it explicitly. It also carries `@effected/git`,
-`@effected/memfs`, `@effected/xdg` and `@effected/markdown` at
-`catalog:effected`, for probes that touch what the `@okfit/*` packages
-themselves touch, plus `vscode-languageserver` and `vscode-jsonrpc` as
-devDependencies so LSP-roadmap probes of those two libraries type-check
-here. Dev dependencies are `@effect/platform-node` and `@effect/vitest`
-(`catalog:effected`), `tsx`, `typescript` and `@types/node`
-(`catalog:build`). It carries no `vitest` devDependency of its own -- the
-project runs through the root vitest install, and adding one locally
-would only invite version skew.
+Its manifest lists `effect: catalog:effected` and every published `@okfit/*` package at `workspace:*` (`core`, `sdk`, `profiles`, `engine`, `cli`, `mcp`, `plugin`) -- the manifest **is** the probe roster, so a package missing from it is unprobeable here, and a new workspace package has to be added to it explicitly. It also carries `@effected/git`, `@effected/memfs`, `@effected/xdg` and `@effected/markdown` at `catalog:effected`, for probes that touch what the `@okfit/*` packages themselves touch, plus `vscode-languageserver` and `vscode-jsonrpc` as devDependencies so LSP-roadmap probes of those two libraries type-check here. Dev dependencies are `@effect/platform-node` and `@effect/vitest` (`catalog:effected`), `tsx`, `typescript` and `@types/node` (`catalog:build`). It carries no `vitest` devDependency of its own -- the project runs through the root vitest install, and adding one locally would only invite version skew.
 
 Three exclusions make it a "ghost": listed in the `ignore` array of
 `.changeset/config.json`; left out of the root `vitest.config.ts` project list when

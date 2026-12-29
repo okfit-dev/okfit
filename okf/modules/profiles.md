@@ -1,7 +1,7 @@
 ---
 type: Module
 title: Profiles
-description: The opinionated layer over core -- named okfit config profiles plus derivation rules for generated.at and generated.by.
+description: The opinionated layer over core -- the plugin okfit ships, with its software-project profile, plus derivation rules for generated.at and generated.by.
 status: stable
 resource: ../../packages/profiles
 x-okfit-kind: package
@@ -9,21 +9,17 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T12:41:20Z
+  at: 2026-12-29T00:50:50Z
 x-okfit-integrity:
   generated:
-    body: 118ea94f5c741101
+    body: 745472e5f893e869
 ---
 
 # Profiles
 
 ## Purpose
 
-`@okfit/profiles` is the opinionated layer over `@okfit/core`. It ships
-named profiles: a complete `OkfitConfig` value (types, tags, fields, lint
-severities) plus derivation code (`generated.at` from git, human actor from
-git config). Core stays opinion-free; everything that says what a bundle
-*should* contain lives here (`packages/profiles/CLAUDE.md:1-6`).
+`@okfit/profiles` is the opinionated layer over `@okfit/core`. It ships the [plugin](../glossary/plugin.md) named `okfit`, whose one [profile](../glossary/profile.md) is `software-project` (types, tags, fields, lint severities, checks), plus derivation code (`generated.at` from git, human actor from git config). Core stays opinion-free; everything that says what a bundle *should* contain lives here (`packages/profiles/CLAUDE.md:1-6`).
 
 ## Layout
 
@@ -42,28 +38,9 @@ Decision](../decisions/profile-shapes.md).
 
 It also declares the writing style `plain` ([the keys](../interfaces/okfit-config-schema.md#stylesname-and-bundle-style)) and selects it for nobody: a sentence of at most 40 words, reported at `info`, and four phrases to avoid, reported at `warn`. The style is this repository's own advice, in its own words, and claims to follow no published standard. A project turns it on with `[bundle] style = "plain"`.
 
-The `software-project` profile is written on core's public profile contract
-(see [the profile contract](../interfaces/profile-contract.md) and [Core](core.md)): `src/software-project/manifest.ts` is its manifest (types,
-tags, lint defaults, `[codes]`, `[checks]`, docs presets, layout and the
-`Project` scaffold) and `register.ts` its code module, `register(api)`, which
-builds the two checks (`project.ts`, `publications.ts`) from the `api` it is
-handed. They are reached through `@okfit/profiles/software-project` and
-`@okfit/profiles/builtin` (`BUILTIN_PROFILES`, the list the front ends hand to
-the engine's `ProfileResolver`), never from the package barrel; the engine names
-no profile and imports neither subpath. There is no `Profile` value, `Profiles`
-facade or `PROFILE_NAMES` any more. `GitHistory.ts` and `BodyProvenance.ts` are the
-git-log-walking primitives. `Derivation.ts` is the
-`body`/`generatedAt`/`humanActorId`/`generatedBy`/`verifier`/`staleAfter` facade
-(`packages/profiles/CLAUDE.md:8-22`). `generatedAt` and `--staged` sync both
-take their root from `Git.repoRoot` with `{ ignoreRepositoryEnv: true }`,
-because `git rev-parse --show-toplevel` names the caller's own directory when a
-linked worktree's hook exports `GIT_DIR` (#315). `verifier` resolves the human and gates them on the `[actors].humans` allow-list (`HumanActorNotAllowedError`), and `Trust` reports `actor-not-allowed` as a `DriftReason`; see [A non-empty actors list is an allow-list and okfit never stores emails](../decisions/actor-allow-list.md).
+The plugin is written as any other is, with `definePlugin` of [`@okfit/sdk`](sdk.md) on [the plugin contract](../interfaces/plugin-contract.md). `src/okfit/plugin.ts` is its definition: types, tags, codes, the `software-project` profile with its lint defaults, docs presets and layout, and the `Project` scaffold. Its `checks` build the two checks (`project.ts`, `publications.ts`) with what okfit passes in, and `styles.ts` holds the `plain` writing style. It is reached through `@okfit/profiles/builtin` (`okfitPlugin`, and `BUILTIN_PLUGINS`, the list the front ends hand to the engine's `PluginResolver`), never from the package barrel; the engine names no plugin and does not import the subpath. `GitHistory.ts` and `BodyProvenance.ts` are the git-log-walking primitives. `Derivation.ts` is the `body`/`generatedAt`/`humanActorId`/`generatedBy`/`verifier`/`staleAfter` facade (`packages/profiles/CLAUDE.md:8-22`). `generatedAt` and `--staged` sync both take their root from `Git.repoRoot` with `{ ignoreRepositoryEnv: true }`, because `git rev-parse --show-toplevel` names the caller's own directory when a linked worktree's hook exports `GIT_DIR` (#315). `verifier` resolves the human and gates them on the `[actors].humans` allow-list (`HumanActorNotAllowedError`), and `Trust` reports `actor-not-allowed` as a `DriftReason`; see [A non-empty actors list is an allow-list and okfit never stores emails](../decisions/actor-allow-list.md).
 
-`software-project/presets/` holds the docs-surface presets as manifest data
-(`[[docs_presets]]`): `npm-package`, `monorepo-router`, `monorepo-shared-docs`
-and the additive `site`. Each is a set of Surface templates whose bodies instruct
-the page author; core's manifest schema refuses a preset file, a layout directory
-or a body that is not safe to write.
+`okfit/presets/` holds the docs-surface presets as data of the profile (`docs_presets`): `npm-package`, `monorepo-router`, `monorepo-shared-docs` and the additive `site`. Each is a set of Surface templates whose bodies instruct the page author; core's schema refuses a preset file, a layout directory or a body that is not safe to write.
 
 `GitHistory.layer` no longer spawns git itself: it is a thin adapter over
 `@effected/git` 0.12.0's `Git.log`, forwarding `paths: [path], follow:
@@ -88,9 +65,7 @@ imports `@effect/platform-node` or `node:child_process` directly. No
 `process.cwd()` and no environment reads anywhere in `src/`: `writer` and
 `cwd` are explicit arguments (P-16) (`packages/profiles/CLAUDE.md:28,31`).
 
-A profile manifest may default only its own codes and the core codes about a bundle's content (`PROFILE_MAY_DEFAULT` in
-core's `LintTable.ts`): a manifest `[lint]` that sets a trust, provenance, confinement or config code is refused at decode,
-naming the code. The project's own config can still set any code.
+A profile may default only the codes of its own plugin and the core codes about a bundle's content (`PROFILE_MAY_DEFAULT` in core's `LintTable.ts`): a `lint` that sets a trust, provenance, confinement or config code refuses the plugin, naming the code. The project's own config can still set any code.
 
 ## Provenance linting
 
@@ -184,53 +159,15 @@ choice changes, and names `superseded_by` (on the deprecated Decision) and
 it is a spec key that core already reads as a path field, and a declared path
 field of the same name would be listed twice by `okfit mv`.
 
-The `generated-at-drift` lint anchors its diagnostic at the `generated.at`
-value itself (`Provenance.ts`), through
-[Core](core.md)'s `DiagnosticRange.forFrontmatterPath`, rather than the
-frontmatter block. The `software-project/project` check's `project-not-at-root`
-finding anchors the same way, at the misplaced Project concept's `type` value;
-`project-missing` and `project-multiple` stay bundle-level. Its codes are
-`software-project/project-missing`, `software-project/project-multiple` and
-`software-project/project-not-at-root`, default `error`, configured in
-`[lint.software-project]` like any profile code.
+The `generated-at-drift` lint anchors its diagnostic at the `generated.at` value itself (`Provenance.ts`), through [Core](core.md)'s `DiagnosticRange.forFrontmatterPath`, rather than the frontmatter block. The `okfit/project` check's `project-not-at-root` finding anchors the same way, at the misplaced Project concept's `type` value; `project-missing` and `project-multiple` stay bundle-level. Its codes are `okfit/project-missing`, `okfit/project-multiple` and `okfit/project-not-at-root`, default `error`, configured in `[lint.okfit]` like the codes of any plugin.
 
 ## Publication linting
 
-The `software-project/publications` check (`src/software-project/publications.ts`)
-runs the `software-project/publication-drift` and
-`software-project/publication-orphan` lints over concepts of type `Publication`: a memoized
-bundle-scope check reading `Facts.Bundle` and `Facts.ReferencedConcepts`, requiring `Digest.Digest` and no
-outside state (a rendered source's body is a concept's own source in the bundle, or a digest that fact holds); it hashes no source while the runner
-reports `software-project/publication-drift` as `off`. Their keys are
-`publication_drift` (default `warn`) and `publication_orphan` (default `error`) in
-`[lint.software-project]`; the old top-level `[lint]` spellings are gone with no
-alias and draw `config-unknown-key` with a hint to the new table. A Publication whose `x-okfit-renders` entry carries a
-`body` digest (16-hex) that no longer matches `Derivation.bodyDigest` of the rendered
-source concept reports drift. An orphan is reported for an `x-okfit-surface` that
-resolves to no bundle concept or to a concept whose type is not `Surface`
-(the message names the actual type), an `x-okfit-renders[].path` that resolves to
-nothing and is not a named source, an empty `x-okfit-renders` list, or a malformed one. An absent `x-okfit-surface` is
-skipped here and left to `required-key-missing`. `Publications.isNamedSource(raw)` says whether a
-render source has the shape `<name>:<path>`; one that has it is never an orphan.
+The `okfit/publications` check (`src/okfit/publications.ts`) runs the `okfit/publication-drift` and `okfit/publication-orphan` lints over concepts of type `Publication`: a memoized bundle-scope check reading `Facts.Bundle` and `Facts.ReferencedConcepts`, requiring `Digest.Digest` and no outside state (a rendered source's body is a concept's own source in the bundle, or a digest that fact holds); it hashes no source while the runner reports `okfit/publication-drift` as `off`. Their keys are `publication_drift` (default `warn`) and `publication_orphan` (default `error`) in `[lint.okfit]`; the old top-level `[lint]` spellings are gone with no alias and draw `config-unknown-key` with a hint to the new table. A Publication whose `x-okfit-renders` entry carries a `body` digest (16-hex) that no longer matches `Derivation.bodyDigest` of the rendered source concept reports drift. An orphan is reported for an `x-okfit-surface` that resolves to no bundle concept or to a concept whose type is not `Surface` (the message names the actual type), an `x-okfit-renders[].path` that resolves to nothing and is not a named source, an empty `x-okfit-renders` list, or a malformed one. An absent `x-okfit-surface` is skipped here and left to `required-key-missing`. `Publications.isNamedSource(raw)` says whether a render source has the shape `<name>:<path>`; one that has it is never an orphan.
 
 A source of that shape that is a concept of a loaded bundle drifts like any other. The check compares its stamp with the digest `Facts.ReferencedConcepts` holds under the text the page wrote. The message names the source by that text and says nothing else of the other bundle, which may be private. A page that mixes sources of its own and of other bundles gets one finding. Any other source of that shape is left to the engine's `references` check (`reference-undeclared`, `reference-missing` or `reference-not-mounted`).
 
-`Publications.resolveRef(from, raw)` resolves a reference to a bundle-relative
-id: a leading `/` starts from the bundle root, anything else from the
-referencing file's directory; a `#` or `?` suffix is stripped and the value is
-percent-decoded (a malformed escape is left as written). It returns `""` when
-the reference climbs above the bundle root. It knowingly differs from core's
-resolver in three ways, listed in its TSDoc: it does not treat a URL as
-external (a URL yields no concept and is reported as an orphan), it has no v0.2
-root fallback for a bare value, and `/` alone and a climb above the root both
-yield no concept.
-The software-project manifest declares this check in `[checks]`, the loader
-matches it to what `register(api)` returns, and the engine registers a root's profile checks beside the built-in ones, so a
-`profile = "none"` repository that declares its own `Publication` type gets none
-of them, and a config change that switches the profile drops the publication
-findings. The engine's `surfaces` check (`surface-unmatched`, in
-`validate/surfaces.ts`) is separate: it warns when a Surface's glob `resource`
-matches nothing on disk.
+`Publications.resolveRef(from, raw)` resolves a reference to a bundle-relative id: a leading `/` starts from the bundle root, anything else from the referencing file's directory; a `#` or `?` suffix is stripped and the value is percent-decoded (a malformed escape is left as written). It returns `""` when the reference climbs above the bundle root. It knowingly differs from core's resolver in three ways, listed in its TSDoc: it does not treat a URL as external (a URL yields no concept and is reported as an orphan), it has no v0.2 root fallback for a bare value, and `/` alone and a climb above the root both yield no concept. The engine runs the checks of a bundle's plugins beside the built-in ones, and counts okfit's own plugin only while the profile is one of its own. So a `profile = "none"` repository that declares its own `Publication` type gets none of them, and a config change that switches the profile drops the publication findings. The engine's `surfaces` check (`surface-unmatched`, in `validate/surfaces.ts`) is separate: it warns when a Surface's glob `resource` matches nothing on disk.
 
 ## Repository reads
 

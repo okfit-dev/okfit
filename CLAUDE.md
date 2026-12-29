@@ -18,11 +18,14 @@ This repository dogfoods its own OKF bundle at `okf/`. Start at
 `okf/index.md` for the full map; by area:
 
 - **The workspace root and every package** --
-  `okf/modules/*.md` (`workspace`, `core`, `profiles`, `engine`, `cli`,
+  `okf/modules/*.md` (`workspace`, `core`, `sdk`, `profiles`, `engine`, `cli`,
   `mcp`, `lsp`, `plugin`, `pnpm-plugin`, `ai-plugins`, `vscode-extension`).
 - **The agent plugin** (one pluginfinity source built into Claude Code and
   GitHub Copilot plugins; changesets package `@okfit/ai-plugins`) --
   `plugin/CLAUDE.md`, `okf/modules/ai-plugins.md`. Never edit `plugin/builds/`; run `pnpm plugin:build`.
+- **okfit plugins and profiles** (the modules a project declares in `okfit.toml`; not the agent plugin) --
+  `okf/glossary/plugin.md`, `okf/glossary/profile.md`, `okf/interfaces/plugin-contract.md`,
+  `okf/decisions/declared-plugins.md`.
 - **The VS Code extension** -- `vscode/CLAUDE.md`,
   `okf/modules/vscode-extension.md`,
   `okf/runbooks/publish-vscode-extension.md`.

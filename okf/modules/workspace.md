@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T05:38:49Z
+  at: 2026-12-29T00:50:50Z
 x-okfit-integrity:
   generated:
-    body: 994a97e3c5d4e09b
+    body: a365a37ee3ad0815
   verified:
     by: human:spencer
     at: 2026-12-24T16:11:06Z
@@ -38,17 +38,11 @@ verified:
 
 ## Purpose
 
-okfit's monorepo root holds the seven `packages/*` workspace packages (`core`,
-`profiles`, `engine`, `cli`, `mcp`, `lsp`, `plugin`) plus `plugin`,
-`vscode`, and
-`.repos/effect`: read-only vendored Effect v4 source that is never written to
-(`CLAUDE.md:16-27`). Each package has its own `CLAUDE.md` and
-`__test__/CLAUDE.md` (`CLAUDE.md:30`).
+okfit's monorepo root holds the eight `@okfit` packages under `packages/*` (`core`, `sdk`, `profiles`, `engine`, `cli`, `mcp`, `lsp`, `plugin`) and the [pnpm plugin](pnpm-plugin.md), plus `plugin`, `vscode`, and `.repos/effect`: read-only vendored Effect v4 source that is never written to (`CLAUDE.md:16-27`). Each package has its own `CLAUDE.md` and `__test__/CLAUDE.md` (`CLAUDE.md:30`).
 
 ## Layout
 
-- `packages/*` -- one directory per `@okfit` library (`core`, `profiles`,
-  `engine`, `cli`, `mcp`, `lsp`, `plugin`).
+- `packages/*` -- one directory per `@okfit` library (`core`, `sdk`, `profiles`, `engine`, `cli`, `mcp`, `lsp`, `plugin`).
 - `plugin` -- the pluginfinity source of the okfit agent plugin (private
   workspace package `@okfit/ai-plugins`), built into Claude Code and GitHub
   Copilot plugins, tagged but never published to npm; see [AI
@@ -65,13 +59,7 @@ okfit's monorepo root holds the seven `packages/*` workspace packages (`core`,
   `test-sequencer.ts`) and the e2e children's resolve hook
   (`built-siblings.mjs`, `e2e-siblings.mjs`); see [Tests run in
   tiers](../decisions/test-tiers.md).
-- `layers.json` -- the intended package-dependency layering (`plugin` →
-  `cli`/`mcp`/`lsp` → `engine` → `profiles` → `core`), checked against the
-  real package manifest graph by `packages/plugin/__test__/e2e/workspaceLayering.e2e.test.ts`
-  through `@effected/workspaces/testing`'s `WorkspaceLayering`/
-  `LayerPolicy` -- see [okfit's front ends build on
-  @effected/{engine,cli,mcp} rather than hand-rolled
-  equivalents](../decisions/effected-kit-adoption.md).
+- `layers.json` -- the intended package-dependency layering (`plugin` → `cli`/`mcp`/`lsp` → `engine` → `profiles` → `sdk` → `core`), checked against the real package manifest graph by `packages/plugin/__test__/e2e/workspaceLayering.e2e.test.ts` through `@effected/workspaces/testing`'s `WorkspaceLayering`/ `LayerPolicy` -- see [okfit's front ends build on @effected/{engine,cli,mcp} rather than hand-rolled equivalents](../decisions/effected-kit-adoption.md).
 
 ## Rules
 

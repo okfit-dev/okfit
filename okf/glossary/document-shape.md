@@ -10,19 +10,15 @@ sources:
 status: draft
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T21:03:12Z
+  at: 2026-12-29T00:50:50Z
 x-okfit-integrity:
   generated:
-    body: cd9d23338c664445
+    body: 2b4621aa79285807
 ---
 
 # Document shape
 
-A **document shape** is the structure the bodies of one concept type hold: which
-sections there are, which are required, the order they come in and what each must
-contain. A type declares it as `[types.<Name>.shape]`, in a config or in a
-profile's manifest, and core's `shape` check reports a body that departs from it
-([the keys](../interfaces/okfit-config-schema.md#typesnameshape)).
+A **document shape** is the structure the bodies of one concept type hold: which sections there are, which are required, the order they come in and what each must contain. A type declares it as `[types.<Name>.shape]`, in a config or in a plugin, and core's `shape` check reports a body that departs from it ([the keys](../interfaces/okfit-config-schema.md#typesnameshape)).
 
 A shape is made of a few parts, each with its own word here. A **section** is a
 heading at depth 2 with all that follows it, subsections included, up to the next

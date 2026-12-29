@@ -25,6 +25,21 @@
 * Updated okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale
 * Updated okfit config file schema
 * Updated okfit-mcp — MCP tool and resource contract
+* Added An editor may need a restart to see that a plugin can load now
+* Updated CLI
+* Updated Core
+* Updated Document shape
+* Updated Engine
+* Updated Integration worlds, from okfit's own repository to a city-guide organization
+* Updated LSP
+* Added Plugin
+* Added Profile
+* Updated Profiles
+* Added SDK
+* Updated VS Code Extension
+* Updated Workspace
+* Updated okfit
+* Updated scratchpad
 
 ## 2026-12-28
 
