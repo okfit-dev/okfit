@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-29T04:10:09Z
+  at: 2026-12-29T04:59:04Z
 x-okfit-integrity:
   generated:
-    body: 581c44308ab0fd96
+    body: ff55e4dcfdcb8fa4
   verified:
     by: human:spencer
     at: 2026-12-27T18:21:11Z
@@ -196,6 +196,6 @@ entries (`packages/cli/CLAUDE.md`, K-35). `@okfit/engine` declares no
 `peerDependencies` of its own, so nothing here satisfies one on engine's
 behalf.
 
-`commands/plugins.ts` is `okfit plugins install` ([what it does](../interfaces/cli-commands.md#okfit-plugins-install)). The work is the engine's `installPlugins`. The command finds npm's global directory from `process`, which the engine does not read, and `render/plugins.ts` has the lines and the JSON document.
+`commands/plugins.ts` is `okfit plugins install` ([what it does](../interfaces/cli-commands.md#okfit-plugins-install)). The work is the engine's `installPlugins`, over a config resolved under `withoutPluginCode`, so no plugin runs. The command finds npm's global directory from `process`, which the engine does not read, and `render/plugins.ts` has the lines and the JSON document.
 
 Telemetry: the `okfit` bin's OTLP export follows [Telemetry export at the three entry points](../interfaces/telemetry.md).

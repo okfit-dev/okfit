@@ -7,7 +7,7 @@ resource: ../../packages/core/src/OkfitConfig.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-29T04:10:09Z
+  at: 2026-12-29T04:59:04Z
 tags:
   - architecture
 verified:
@@ -69,7 +69,7 @@ verified:
     at: 2026-12-27T17:34:59Z
 x-okfit-integrity:
   generated:
-    body: 0dd568ff55c04e20
+    body: 86a2254fdecedba6
   verified:
     by: human:spencer
     at: 2026-12-27T17:34:59Z
@@ -221,7 +221,7 @@ style = "house-rules/plain"
 | `path` | The module, a `.ts`, `.mts`, `.js` or `.mjs` file, relative to the project root and inside the repository. It may not be absolute. Set this or `package`, never both |
 | `package` | An npm package. okfit looks for it in `node_modules`, from the project root up to the repository root, then in its own cache. Add it with the project's package manager, or run [`okfit plugins install`](cli-commands.md#okfit-plugins-install) |
 | `version` | With `package`: the exact version, such as `1.2.0`. The package okfit runs must have it. Left out, the project's own lock file decides, and `okfit plugins install` cannot download the package. Ranges and tags are refused |
-| `registry` | With `package`: the `http` or `https` URL of the registry `okfit plugins install` downloads it from. Left out, your own npm settings decide. It may hold no user name or password: credentials stay in your own npm settings |
+| `registry` | With `package`: the `http` or `https` URL of the registry `okfit plugins install` downloads it from. Left out, your own npm settings decide. It may hold no user name, password, query or fragment: credentials stay in your own npm settings |
 | `types`, `tags` | Names the plugin defines, to use beside the profile of another plugin. The profile of the plugin itself brings its own |
 
 Every declared plugin that loads gives its checks, its codes and its styles, whichever profile the bundle has. Its types and tags count only when they are listed here or when the bundle's profile brings them. The order in which definitions merge, each over the one before: okfit's defaults, the types and tags listed from other plugins, the profile, the project's config, its local file.

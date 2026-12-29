@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-29T04:10:09Z
+  at: 2026-12-29T04:59:04Z
 tags:
   - architecture
 verified:
@@ -95,7 +95,7 @@ verified:
     at: 2026-12-27T18:21:11Z
 x-okfit-integrity:
   generated:
-    body: 005bc0ecaac9417d
+    body: 945284b8d3178c72
   verified:
     by: human:spencer
     at: 2026-12-27T18:21:11Z
@@ -681,23 +681,30 @@ The cache is `plugins/<registry>/<package>/<version>/` in okfit's cache director
 Each package is one line of the output, with a state:
 
 - `installed`: it was downloaded now.
-- `present`: the cache already had it.
+- `present`: the cache already had it, from the registry that would be asked now.
 - `node_modules`: the project has its own copy, so nothing was downloaded.
 - `skipped`: okfit may not run this plugin here, so it is not downloaded. The line gives the reason, such as `load_plugins = false` or a mounted repository that is not trusted.
 - `failed`: it could not be downloaded, and the line says why. A package with no `version` and no copy in `node_modules` is `failed` too, because okfit chooses no version.
 
-`--force` downloads again what the cache has, and leaves a copy in `node_modules` alone. When a download with `--force` fails, the older copy stays in use.
+`--force` downloads again what the cache has, and leaves a copy in `node_modules` alone.
 
-**Where it downloads from.** The plugin's `registry`, or the registry your own npm settings give for the package. Those settings are your user `.npmrc`, npm's global one and the `npm_config_*` variables, and they also give credentials, proxies and certificates. A credential is sent only to the host it is configured for. The project's `.npmrc` is never read, because a cloned repository could use it to send your token to another host.
+When the config names no `registry` and your npm settings now give another one than the copy came from, the package is downloaded again without `--force`. Only this command compares the two: `okfit validate` uses the copy that is there. When such a download or one with `--force` fails, the line is `failed` and the older copy stays in use.
+
+**Where it downloads from.** The plugin's `registry`, or the registry your own npm settings give for the package. Those settings are your user `.npmrc`, npm's global one and the `npm_config_*` variables, and they also give credentials, proxies and certificates. The registry must be a whole `http` or `https` URL there too, not a host alone. A credential is sent only to the host it is configured for. The project's `.npmrc` is never read, because a cloned repository could use it to send your token to another host.
 
 **What it refuses.** Each of these is a `failed` line:
 
 - An archive with no `sha256`, `sha384` or `sha512` hash from the registry, or one that does not match it.
-- An archive that holds another package or version than was asked for, a link, or over 64 MiB of files.
+- An archive that is not one gzipped tar with its files in a directory `package/`, as npm packs it.
+- An archive that holds another package or version than was asked for, or a link.
+- An answer about the package over 4 MiB, or an archive over 32 MiB.
+- An archive that unpacks to over 80 MiB, or holds over 64 MiB of files.
 - A package with `dependencies`, `optionalDependencies` or a peer that is not optional. Add it with the project's package manager.
 - A package whose entry is TypeScript, or over 1 MiB.
 
-A package has 60 seconds, four are downloaded at once, and a failed one is not tried again. Unpacking uses the program `tar`. No script of a package runs, and neither does the plugin itself. The command does read the config first, so plugins that are already there run, as in every command.
+A package has 60 seconds, four are downloaded at once, and a failed one is not tried again. Unpacking uses the program `tar`; on Windows it is the one Windows comes with, by its full path. Two installs of one package at the same time wait for each other, and the lock of one that was killed is taken at once.
+
+The command runs no script of a package, no plugin and no module of `[markdown.custom_rules]`, also when copies are there already. So `--force` can replace a plugin whose code ends the process or never returns.
 
 The exit code is `1` when a line is `failed`, else `0`, also when there is nothing to download. A name no config declares is exit `64`, and then nothing is downloaded. `--format json` prints `schema` (1), `okfit_version`, `engine_version`, `distribution`, `command` (`plugins install`), `project_root`, `plugins` and `exit_code`. Each entry of `plugins` has `name`, `package` and `state`, with `version`, `bundle` and `reason` when there is one. `files` lists the plugins you named that are files of the project, which need no download.
 

@@ -24,6 +24,8 @@ sources:
     title: What okfit plugins install does with each declared package.
   - resource: ../../packages/engine/src/plugins/download.ts
     title: The download, the npm settings it reads and what it refuses.
+  - resource: ../../packages/engine/src/plugins/boundedDownload.ts
+    title: How much of a download is read and unpacked, and by which program.
   - resource: ../../packages/engine/src/plugins/load.ts
     title: The one loader of every plugin, built in or not.
   - resource: ../../packages/engine/src/plugins/compose.ts
@@ -32,11 +34,11 @@ sources:
     title: What the contract is, from a plugin author's side.
 generated:
   by: okfit/claude-code
-  at: 2026-12-29T04:10:09Z
+  at: 2026-12-29T04:59:04Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: 8fbdf51fe582e261
+    body: f23b74624f03f523
 ---
 
 # A plugin is a module the project declares, and declaring it is trusting it
@@ -59,7 +61,8 @@ That cost more than it gave. An author wrote every check twice, once as a declar
 - **okfit passes its own values to `checks`.** A plugin builds its checks with the `Check`, `Facts` and `Effect` it is given and imports only types. A repository and a globally installed okfit hold different copies of `effect`, and one copy cannot run an Effect of the other.
 - **What a check may read is a fixed list.** `Facts` holds fifteen facts, not every fact core has. A new core fact is left out until it is added on purpose, so core can change its own without breaking plugins. A plugin defines no facts. A test holds the list.
 - **One command downloads, and no other does.** `okfit plugins install` gets the declared packages that a project does not have in `node_modules`, for a repository that has no `package.json`, such as one in another language. `okfit validate`, the hooks, the MCP server and an editor never download: a plugin they do not find is a finding that names the command. So okfit fetches a plugin only when somebody asks, and no check or hook waits for a registry.
-- **okfit downloads an exact version into its own cache.** With no `version` it downloads nothing and chooses none. `node_modules` is looked in first, so a project that has the package there keeps its own copy. The archive must match the hash the registry gives, and no script of the package runs.
+- **okfit downloads an exact version into its own cache.** With no `version` it downloads nothing and chooses none. `node_modules` is looked in first, so a project that has the package there keeps its own copy. The archive must match the hash the registry gives and stay within fixed sizes.
+- **The command that installs runs no plugin.** It runs no script of a package, no plugin and no module of `[markdown.custom_rules]`, also when a copy is there already. A plugin whose code ends the process or never returns could otherwise not be replaced by the command that is there to replace it.
 - **The project's `.npmrc` is not read.** The registry and its credentials come from the user's own npm settings. A `.npmrc` in a cloned repository can name any host and can put `${NPM_TOKEN}` in what is sent there, so reading it could hand the user's token to a stranger. A project names a private registry with the key `registry`, which may hold no credentials. A credential goes only to the host it is configured for.
 - **A package that needs other packages is not downloaded.** One with `dependencies`, `optionalDependencies` or a peer that is not optional is refused. okfit would have to choose versions, keep a lock file and lay out a tree, which is a package manager's work. An author bundles what the plugin imports, `@okfit/sdk` included, or the project adds the package with its own package manager.
 - **The contract version starts to move at okfit 1.0.0.** Until then contract 1 changes in place, and a plugin and the okfit that loads it are upgraded together.
@@ -68,7 +71,7 @@ That cost more than it gave. An author wrote every check twice, once as a declar
 ## What still keeps a plugin from running
 
 - `load_plugins = false` in the project's config or its local file keeps every plugin off. In a user-level or system config it does so on the whole machine, under `--config` and `--no-local` too. No setting turns plugins on, so a `false` anywhere wins. The old `[profiles] allow_code = false` still counts as one.
-- A bundle mounted from another repository runs its plugins only when every declared checkout that holds it is `trusted = true`, or when the project declares the same package with the same name and version. In the second case okfit runs the project's own copy and reads nothing of the other repository's.
+- A bundle mounted from another repository runs its plugins only when every declared checkout that holds it is `trusted = true`, or when the project declares the same package with the same name and version. In the second case okfit runs the project's own copy: the package, the version and the registry are those of the project's table, and only `types` and `tags` come from the bundle's. Otherwise a repository the project does not trust could name a registry of its own, serve other code there under the same name and version, and have it run.
 - A bundle in a nested git repository that no declared checkout holds runs none.
 - An editor workspace that is not trusted runs none.
 - Outside any git repository, a config found in a directory above the one okfit looks in runs none, because such a directory may be shared with others. The rest of the config applies. To run its plugins, run okfit in the directory that holds the config, or name it with `--root` or `--config`.
@@ -99,6 +102,6 @@ Outside any git repository, okfit takes the config of the nearest directory abov
 
 okfit does not contain a plugin. Once a module is imported it can do what the user can, it cannot be unloaded, and one that never returns hangs the process. The limits a reader meets are in [plugin loading limits](../limitations/plugin-loading-limits.md).
 
-`okfit plugins install` runs no code of what it downloads. The next command that reads the config does. The command itself reads the config first, so a plugin that is already there runs then, as in every command.
+`okfit plugins install` runs no plugin's code. The next command that reads the config does.
 
 An author writes one file, and a mistake in it is one finding with the key path. An old config keeps loading: each old key is reported with what to write in its place.

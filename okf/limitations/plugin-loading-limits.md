@@ -20,10 +20,10 @@ sources:
 status: draft
 generated:
   by: okfit/claude-code
-  at: 2026-12-29T04:10:09Z
+  at: 2026-12-29T04:59:04Z
 x-okfit-integrity:
   generated:
-    body: 010fb4ff1f01d1f7
+    body: 220d28fcfc5ee6a1
 ---
 
 # An edit to a file that a plugin's module imports is not seen until a restart
@@ -42,8 +42,9 @@ A process that lives long, such as the language server or the MCP server, has lo
 - **An exception from a timer ends the command line.** When a plugin's code throws from a timer or another callback nobody waits for, `okfit` ends with Node's own stack and exit code 1, without its report. A promise that a plugin leaves rejected does not do that ([CLI](../modules/cli.md)).
 - **An npm alias is refused.** With `"recipes": "npm:@acme/recipes@1.2.0"` in `package.json`, the plugin declared as `package = "recipes"` is `plugin-unloadable`, and the finding names the package that is installed under that name. A copy that `okfit plugins install` downloaded is used instead when there is one, and that is the package really named `recipes`.
 - **Nothing cleans the cache of downloaded plugins.** An older version stays until you delete its directory.
-- **A changed file in the cache is not always noticed.** okfit compares the names and sizes of the files, not their content. A copy also stays in use after your npm settings name another registry. `okfit plugins install --force` downloads it again.
+- **A changed file in the cache is not always noticed.** okfit compares the names and sizes of the files, not their content. `okfit plugins install --force` downloads the package again.
 - **Some npm settings are not seen.** okfit does not read the `npmrc` that ships inside npm. Homebrew sets npm's global directory there, so a global `npmrc` in that directory is missed. Put the setting in your user `.npmrc`.
+- **Downloading is not tested on Windows.** okfit runs the `tar.exe` in the `System32` directory of Windows to unpack a package. No test runs that there.
 - **`npx` and `npm run` can pass on a project's settings.** npm may export them as `npm_config_*` variables, and okfit cannot tell those from your own. In a repository you do not trust, run `okfit` directly.
 
 ## Why it is acceptable, and what would fix it

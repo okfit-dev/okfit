@@ -668,11 +668,11 @@ The package goes into okfit's own cache, not into your project, and every projec
 
 okfit downloads from the registry your own npm settings name, with your own credentials. It does not read the project's `.npmrc`, because a repository you cloned could use one to send your token to another host. For a package in another registry, add `registry = "https://npm.example.com/"` to the plugin's table and keep the credentials in your own `.npmrc`.
 
-The archive must match the hash the registry gives, and no script of the package runs. A package that has `dependencies` is refused: add that one with your project's package manager. `--force` downloads again a package that okfit already has.
+The archive must match the hash the registry gives. The command runs no script of the package and no plugin, not even one you already have, so it can also replace a plugin that crashes okfit. A package that has `dependencies` is refused: add that one with your project's package manager. `--force` downloads again a package that okfit already has. okfit does that by itself when your npm settings now name another registry than the copy came from.
 
 ### Trust
 
-Declaring a plugin is trusting it: every okfit command that reads the config runs its code with your permissions. Read `[plugins]` before you run okfit in a repository you do not know. `load_plugins = false` at the top of a config keeps every plugin off, and in your user-level config it does so in every project. A repository your config mounts runs its own plugins only when its `[checkouts.<name>]` says `trusted = true`, or when your project declares the same package at the same version. Outside any git repository, a config found in a directory above runs no plugin, unless you name it with `--root` or `--config`.
+Declaring a plugin is trusting it: every okfit command that reads the config, except `okfit plugins install`, runs its code with your permissions. Read `[plugins]` before you run okfit in a repository you do not know. `load_plugins = false` at the top of a config keeps every plugin off, and in your user-level config it does so in every project. A repository your config mounts runs its own plugins only when its `[checkouts.<name>]` says `trusted = true`, or when your project declares the same package at the same version. Outside any git repository, a config found in a directory above runs no plugin, unless you name it with `--root` or `--config`.
 
 To write a plugin, see the README of [`@okfit/sdk`](https://github.com/okfit-dev/okfit/tree/main/packages/sdk#readme).
 

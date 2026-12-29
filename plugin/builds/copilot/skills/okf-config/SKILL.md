@@ -58,14 +58,14 @@ validation on the file without any further setup.
   writing styles and profiles. Exactly one of `path = "tools/okf.js"` (a module
   file in this repository, a path from the project root) or `package =
   "@acme/okfit-plugin"` (an npm package, with an optional exact `version` it
-  must have and an optional `registry` URL, which may hold no credentials), and optional `types` and `tags`: lists of what to take from the
+  must have and an optional `registry` URL with no credentials, query or fragment), and optional `types` and `tags`: lists of what to take from the
   plugin without choosing a profile of it. Declaring a plugin is trusting it, as
   with a dependency: okfit runs its module with the user's permissions, so do not
   add one the user did not ask for. Only a project's config can declare one; a
   user-level or system config that does gets `config-misplaced-key`.
   A package is used from the project's `node_modules`, else from okfit's own
   cache, which only `okfit plugins install` fills. That command needs a
-  `version`, uses the user's npm settings and never the project's `.npmrc`, and
+  `version`, runs no plugin, uses the user's npm settings and never the project's `.npmrc`, and
   refuses a package with `dependencies`. Run it when a `plugin-unloadable`
   finding names it, and not for a plugin the user did not ask for.
 - `load_plugins` (top level, default `true`) -- `false` in the project's config, the
