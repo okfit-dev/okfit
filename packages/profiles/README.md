@@ -489,7 +489,7 @@ The tables merge key by key, as above, so a project changes the limit, adds a ph
 
 ## Layout
 
-The manifest's `[layout]` is scaffolding data for `okfit init`, never part of `OkfitConfig` (P-26); the bundle root's `index.md` and `log.md` are `okfit init`'s own, and the project file is the `Project` type's scaffold `file`:
+The profile's `layout` is scaffolding data for `okfit init`, never part of `OkfitConfig` (P-26); the bundle root's `index.md` and `log.md` are `okfit init`'s own, and the project file is the `Project` type's scaffold `file`:
 
 ```text
 directories:
@@ -518,7 +518,7 @@ Each directory carries its own `index.md`. What `okfit init` writes into these f
 
 ## What a front end shows of a profile
 
-`okfit context` and the MCP server's `describe_vocabulary` say where a profile's vocabulary came from, so a reader sees what a profile adds to the project and what the project changed. Both answer `profile_plugin` and `profile_description`, `plugins` (each plugin's `name`, `origin`, `version` and `state`, and the `reason` when it did not load), `codes` (each `[codes.<name>]` entry namespaced as `<profile>/<name>`, with its default level, the level the config resolves it to and its `description`), and, per type, `origin` (`plugin`, `project` or `both`) with the `plugin` it is from and `scaffold` (the file pattern and options `okfit new` takes, with the ones a required key derives from `fields` listed too), `pending` (the required keys the scaffold leaves for the author to add) and `shape` (the sections a body of the type holds, with every default filled in). The profile's own strings (`version`, `description`, a code's `description`, a scaffold option's `description` and `values`, a section's `heading` and `aliases`) are written by whoever wrote the manifest, so a front end prints each as one plain line: no control character, bidi override or line break reaches a terminal or an agent. Keep that in mind when you write one; a manifest needs no escaping of its own.
+`okfit context` and the MCP server's `describe_vocabulary` say where a profile's vocabulary came from, so a reader sees what a profile adds to the project and what the project changed. Both answer `profile_plugin` and `profile_description`, `plugins` (each plugin's `name`, `origin`, `version` and `state`, and the `reason` when it did not load), `codes` (each code a plugin declares, namespaced as `<plugin>/<name>`, with its default level, the level the config resolves it to and its `description`), and, per type, `origin` (`plugin`, `project` or `both`) with the `plugin` it is from and `scaffold` (the file pattern and options `okfit new` takes, with the ones a required key derives from `fields` listed too), `pending` (the required keys the scaffold leaves for the author to add) and `shape` (the sections a body of the type holds, with every default filled in). The plugin's own strings (its version, a profile's `description`, a code's `description`, a scaffold option's `description` and `values`, a section's `heading` and `aliases`) are written by whoever wrote the plugin, so a front end prints each as one plain line: no control character, bidi override or line break reaches a terminal or an agent. Keep that in mind when you write one; a plugin needs no escaping of its own.
 
 ## Derivation
 

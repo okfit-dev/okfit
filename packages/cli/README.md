@@ -634,6 +634,24 @@ The exit code is the highest across bundles. Stdout holds results; in text outpu
 or refused bundle is one line on stderr (`--format json` carries a refused bundle as an
 envelope on stdout).
 
+## Using a plugin
+
+A plugin adds concept types, tags, writing styles, checks and profiles. It is a file of your project or an npm package you installed. Declare it in `okfit.toml`, and choose one of its profiles if you want one:
+
+```toml
+[plugins.recipes]
+path = "tools/recipes.ts"
+
+[bundle]
+profile = "recipes/cookbook"
+```
+
+`okfit context` lists each plugin with what became of it. One that does not load gives a `plugin-unloadable` finding in `okfit validate`, with the reason.
+
+Declaring a plugin is trusting it: every okfit command that reads the config runs its code with your permissions. Read `[plugins]` before you run okfit in a repository you do not know. `load_plugins = false` at the top of a config keeps every plugin off, and in your user-level config it does so in every project. A repository your config mounts runs its own plugins only when its `[checkouts.<name>]` says `trusted = true`, or when your project declares the same package at the same version.
+
+To write a plugin, see the README of [`@okfit/sdk`](https://github.com/okfit-dev/okfit/tree/main/packages/sdk#readme).
+
 ## Config discovery
 
 With no `--config` flag, `okfit` walks upward from `--root` (default:

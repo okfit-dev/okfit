@@ -34,7 +34,7 @@ __test__/
                         # checks/profileText.test.ts: a profile check's message and failure text come out one plain line, a built-in's is untouched
                         # (utils/profiles.ts's `hostileBuiltin`)
                         # checks/coreFamily.test.ts: a fixture check of the `markdown/<alias>` family through the whole report path (its source, count and
-                        # exit code, `[lint.markdown]`, a profile's code of the same local name, a failure on every document folded to one)
+                        # exit code, `[lint.markdown]`, a plugin's code of the same local name, a failure on every document folded to one)
                         # checks/shape.test.ts: the `shape` check (each code at its range and message, severity, `shape = false`, a plugin kept off,
                         # a mounted bundle's own shapes, a typo in a shape table, what a change reruns it for; fixtures/shapes.ts)
                         # checks/suppressions.test.ts and engine/paritySuppressions.int.test.ts: the `okfit-disable` comments, on both tiers and over a bundle

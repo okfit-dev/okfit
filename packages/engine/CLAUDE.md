@@ -265,7 +265,7 @@ src/
                                 `Engine.checkStatus(root)` adds `last_run` (age against the engine clock, the stored refresh reason) from
                                 `Runner.lastRuns(root)`; `okfit context` and `describe_vocabulary` call the pure two),
                                 severity.ts (isConfigurableCode: a core lint code, a core-owned family's or a profile's; configuredScope: what the
-                                config gives it, a base severity and overrides (core's `scopedSeverityFor`), where only a profile's code reads the profile's `[codes]` default; the runner and status.ts both use it;
+                                config gives it, a base severity and overrides (core's `scopedSeverityFor`), where only a plugin's code reads the default its plugin gives it; the runner and status.ts both use it;
                                 `CodeScope` adds the prefix that makes a bundle path the config's; offEverywhere; kindOf: a file's `FileKind`),
                                 fileFacts.ts (makeFileFacts: what the config says of one file of a root, by value: `levels[<root>\0<file>\0<codes>]`, the
                                 level of each of a check's codes there, and `markdownSettings[<root>\0<file>]`, `Facts.MarkdownSettings`, from
