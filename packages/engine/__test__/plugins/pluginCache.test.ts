@@ -4,6 +4,7 @@ import { assert, describe, it } from "@effect/vitest";
 import type { PluginDeclaration } from "@okfit/core";
 import { ConfigProvider, Effect, Layer } from "effect";
 import { configServicesLayer } from "../../src/config/services.js";
+import { registryUrl } from "../../src/plugins/pluginCache.js";
 import type { PluginOutcome, PluginResolverShape } from "../../src/plugins/resolver.js";
 import { PluginResolver } from "../../src/plugins/resolver.js";
 import { withDir } from "../utils/git.js";
@@ -59,6 +60,20 @@ const refusedOf = (outcome: PluginOutcome) => {
 	return outcome;
 };
 const reasonOf = (outcome: PluginOutcome): string => refusedOf(outcome).refusal.message;
+
+describe("registryUrl", () => {
+	it("is one spelling: no user part, no fragment, no slash at the end", () => {
+		assert.strictEqual(registryUrl("HTTPS://me:pw@NPM.example.com:443/a//#x"), "https://npm.example.com/a");
+		assert.strictEqual(registryUrl("no url"), "");
+	});
+
+	it("takes no long time over a long run of slashes that does not end the URL", () => {
+		const url = `${ELSEWHERE}${"/".repeat(200_000)}x`;
+		const started = performance.now();
+		assert.strictEqual(registryUrl(url), url);
+		assert.isBelow(performance.now() - started, 1000);
+	});
+});
 
 describe("a plugin in the cache", { timeout: TIMEOUT }, () => {
 	it.effect("loads, with the version the config declares", () =>

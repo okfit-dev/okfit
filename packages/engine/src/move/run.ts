@@ -16,6 +16,7 @@ import type { BundleReadOnlyError, TargetResolutionError } from "../errors.js";
 import { MoveError, MoveWriteError } from "../errors.js";
 import { readConfined, writeConfined } from "../sync/write.js";
 import { Targets } from "../targets/resolve.js";
+import { withoutTrailingSlashes } from "../trailingSlashes.js";
 import { stripBom } from "../verify/locate.js";
 import type { LeftReference, OtherBundleEdits } from "./across.js";
 import { labelOf, planAcross } from "./across.js";
@@ -114,7 +115,7 @@ const resolveDestination = Effect.fn("Move.destination")(function* (
 			Effect.orElseSucceed(() => false),
 		);
 	const trailingSlash = /\/$/.test(to);
-	const spelled = trailingSlash ? to.replace(/\/+$/, "") : to;
+	const spelled = withoutTrailingSlashes(to);
 	const base = posix.basename(sourcePath);
 
 	const underCwd = path.isAbsolute(spelled) ? spelled : path.resolve(cwd, spelled);

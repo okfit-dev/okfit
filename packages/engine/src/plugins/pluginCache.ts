@@ -1,6 +1,7 @@
 import { AppDirs } from "@effected/xdg";
 import { Effect, FileSystem, Option, Path, Schema } from "effect";
 import type { Digest } from "effect/crypto";
+import { withoutTrailingSlashes } from "../trailingSlashes.js";
 import { MAX_MODULE_BYTES, confined, digestOf, readText } from "./moduleFile.js";
 import { readPackage } from "./packages.js";
 
@@ -54,7 +55,7 @@ export const registryUrl = (registry: string): string => {
 	url.hash = "";
 	url.username = "";
 	url.password = "";
-	return url.href.replace(/\/+$/u, "");
+	return withoutTrailingSlashes(url.href);
 };
 
 /**
