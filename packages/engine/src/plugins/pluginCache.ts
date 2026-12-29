@@ -19,6 +19,14 @@ export interface CachedPackage {
 /** A package that is to be in the cache, and its directory there. @internal */
 export interface CacheTarget extends CachedPackage {
 	readonly dir: string;
+	/** The registry the complete copy that is there is from, when it may stay if npm's settings still give that one. */
+	readonly kept?: string | undefined;
+}
+
+/** A complete copy in the cache: its real path, and the registry it was downloaded from. @internal */
+export interface CachedCopy {
+	readonly base: string;
+	readonly registry: string;
 }
 
 /** The file that says a cached copy is complete, in the package's own directory. @internal */
@@ -48,11 +56,17 @@ export const pluginCacheRoot: Effect.Effect<string, never, AppDirs | Path.Path> 
 	return (yield* Path.Path).join((yield* AppDirs).dirs.cache, "plugins");
 });
 
-/** A registry's URL in one spelling, with no slash at its end and no user part: npm's settings may put a password there. @internal */
+/**
+ * A registry's URL in one spelling, with no slash at its end, no user part and no query: npm's settings may put a password
+ * there. The empty text for what is no http or https URL, such as a host alone.
+ *
+ * @internal
+ */
 export const registryUrl = (registry: string): string => {
 	const url = URL.parse(registry);
-	if (url === null) return "";
+	if (url === null || (url.protocol !== "https:" && url.protocol !== "http:")) return "";
 	url.hash = "";
+	url.search = "";
 	url.username = "";
 	url.password = "";
 	return withoutTrailingSlashes(url.href);
@@ -75,7 +89,7 @@ export const cachedPackageDir = (
 	});
 
 /**
- * The real path of the complete copy of a package in the plugin cache, `undefined` when there is none. A copy is complete when
+ * The complete copy of a package in the plugin cache, `undefined` when there is none. A copy is complete when
  * its record is there and names it, its `package.json` gives the same name and version, and it has every file the record
  * lists at its size. Total: a cache that cannot be read holds nothing.
  *
@@ -84,7 +98,7 @@ export const cachedPackageDir = (
 export const findCached = (
 	cache: string,
 	declaration: CachedPackage,
-): Effect.Effect<string | undefined, never, FileSystem.FileSystem | Path.Path | Digest.Digest> =>
+): Effect.Effect<CachedCopy | undefined, never, FileSystem.FileSystem | Path.Path | Digest.Digest> =>
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
@@ -100,7 +114,7 @@ export const findCached = (
 				Effect.map(fs.stat(path.join(base, file)), (info) => info.type === "File" && Number(info.size) === size),
 			{ concurrency: STATS_AT_ONCE },
 		);
-		return whole.every(Boolean) ? base : undefined;
+		return whole.every(Boolean) ? { base, registry: record.registry } : undefined;
 	}).pipe(
 		Effect.option,
 		Effect.map(Option.getOrUndefined),

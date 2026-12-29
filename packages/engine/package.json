@@ -39,6 +39,7 @@
 		"@effected/git": "catalog:effected:exact",
 		"@effected/github": "catalog:effected:exact",
 		"@effected/glob": "catalog:effected:exact",
+		"@effected/http": "catalog:effected:exact",
 		"@effected/jsonc": "catalog:effected:exact",
 		"@effected/kit": "catalog:effected:exact",
 		"@effected/markdown": "catalog:effected:exact",

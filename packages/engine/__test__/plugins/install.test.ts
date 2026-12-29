@@ -1,6 +1,10 @@
-import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { mkdir, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
+import { hostname } from "node:os";
 import { join } from "node:path";
-import { inspect } from "node:util";
+import { inspect, promisify } from "node:util";
+import { gzipSync } from "node:zlib";
 import { NodeCrypto, NodeServices } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
 import { BUILTIN_PLUGINS } from "@okfit/profiles/builtin";
@@ -9,9 +13,11 @@ import { TestClock } from "effect/testing";
 import { buildConfigLayer } from "../../src/config/layer.js";
 import { resolveProjectConfig } from "../../src/config/resolve.js";
 import { resolveBundleSet } from "../../src/config/set.js";
+import { DownloadLimits } from "../../src/plugins/boundedDownload.js";
 import type { InstallPluginsOptions, PluginInstallRow } from "../../src/plugins/install.js";
 import { UnknownPluginError, installPlugins } from "../../src/plugins/install.js";
 import { PluginResolver, withoutPluginCode } from "../../src/plugins/resolver.js";
+import { CheckoutLockProcess } from "../../src/submit/lock.js";
 import { machineEnv } from "../utils/configEnv.js";
 import { withDir } from "../utils/git.js";
 import { cachedPlugin, installedPlugin, loadsOf, pluginModule, uniqueKey } from "../utils/plugins.js";
@@ -653,6 +659,190 @@ describe("an install that is broken off, or that is not alone", { timeout: TIMEO
 					}
 				}),
 			);
+		}),
+	);
+});
+
+describe("what installPlugins takes from a registry", { timeout: TIMEOUT }, () => {
+	const KIB = 1024;
+	const ROOMY = { metadata: 64 * KIB, archive: 64 * KIB, inflated: 1024 * KIB, files: 512 * KIB, record: 64 * KIB };
+	/** Why the one package was refused under `limits`, and that nothing of it was kept. */
+	const refused = (published: Partial<Published>, limits: Partial<typeof ROOMY> = {}) =>
+		Effect.gen(function* () {
+			const registry = yield* makeRegistry([{ ...RECIPES, ...published }]);
+			return yield* inProject({ npmrc: `registry=${registry.url}\n` }, ({ cache, install }) =>
+				Effect.gen(function* () {
+					const reason = reasonOf(yield* install());
+					assert.deepStrictEqual(yield* leftIn(cache), []);
+					return reason;
+				}),
+			);
+		}).pipe(Effect.provideService(DownloadLimits, { ...ROOMY, ...limits }));
+
+	/** The gzipped tar of the entry `root` of a directory that `fill` filled, and the tar itself. */
+	const tarOf = (root: string, fill: (dir: string) => Promise<unknown>) =>
+		withDir("okfit-tar-", (dir) =>
+			Effect.promise(async () => {
+				await fill(dir);
+				await promisify(execFile)("tar", ["-cf", join(dir, "it.tar"), "-C", dir, root], {
+					env: { ...process.env, COPYFILE_DISABLE: "1" },
+				});
+				return readFile(join(dir, "it.tar"));
+			}),
+		);
+	const packageIn = (root: string) => async (dir: string) => {
+		await mkdir(join(dir, root), { recursive: true });
+		await writeFile(
+			join(dir, root, "package.json"),
+			JSON.stringify({ name: PKG, version: "1.2.0", exports: "./index.js" }),
+		);
+		await writeFile(join(dir, root, "index.js"), pluginModule("recipes"));
+	};
+
+	it.live("reads no more of a description than its limit, however long it goes on", () =>
+		Effect.gen(function* () {
+			let sent = 0;
+			const registry = yield* makeRegistry([RECIPES], (_, response) => {
+				const chunk = Buffer.alloc(64 * KIB, 32);
+				const more = () => {
+					while (!response.destroyed) {
+						sent += chunk.length;
+						if (!response.write(chunk)) return void response.once("drain", more);
+					}
+				};
+				more();
+				return true;
+			});
+			yield* inProject({ npmrc: `registry=${registry.url}\n` }, ({ install }) =>
+				Effect.gen(function* () {
+					const reason = reasonOf(yield* install());
+					assert.strictEqual(
+						reason,
+						`${registry.host} sent a description of the package larger than ${64 * KIB} bytes`,
+					);
+				}),
+			);
+			assert.isBelow(sent, 64 * KIB * KIB, "the read stopped");
+		}).pipe(Effect.provideService(DownloadLimits, ROOMY)),
+	);
+
+	it.live("reads no more of an archive than its limit", () =>
+		Effect.gen(function* () {
+			const files = { "index.js": pluginModule("recipes"), "data.txt": randomBytes(48 * KIB).toString("hex") };
+			assert.include(yield* refused({ files }, { archive: 32 * KIB }), `sent an archive larger than ${32 * KIB} bytes`);
+		}),
+	);
+
+	it.live("unpacks no archive that is small and holds much", () =>
+		Effect.gen(function* () {
+			const files = { "index.js": pluginModule("recipes"), "zeros.txt": "0".repeat(2048 * KIB) };
+			assert.strictEqual(yield* refused({ files }), `the archive unpacks to more than ${1024 * KIB} bytes`);
+		}),
+	);
+
+	it.live("refuses a package whose files are too large together, or too many", () =>
+		Effect.gen(function* () {
+			const files = { "index.js": pluginModule("recipes"), "zeros.txt": "0".repeat(600 * KIB) };
+			assert.strictEqual(yield* refused({ files }), `the package is larger than ${512 * KIB} bytes`);
+			const many = Object.fromEntries(Array.from({ length: 60 }, (_, at) => [`file-${at}.txt`, ""]));
+			assert.strictEqual(
+				yield* refused({ files: { "index.js": pluginModule("recipes"), ...many } }, { record: KIB }),
+				"the package holds too many files",
+			);
+		}),
+	);
+
+	it.live("refuses an archive that `tar` could read and okfit did not measure", () =>
+		Effect.gen(function* () {
+			const tar = yield* tarOf("package", packageIn("package"));
+			const twice = gzipSync(gzipSync(tar));
+			assert.include(yield* refused({ archive: twice }), "directory `package/`");
+			for (const archive of [
+				Buffer.concat([gzipSync(tar.subarray(0, 512)), gzipSync(tar.subarray(512))]),
+				gzipSync(tar).subarray(0, -20),
+				tar,
+			]) {
+				assert.include(yield* refused({ archive }), "damaged, or is not a gzip archive");
+			}
+			const registry = yield* makeRegistry([{ ...RECIPES, archive: gzipSync(tar) }]);
+			yield* inProject({ npmrc: `registry=${registry.url}\n` }, ({ install }) =>
+				Effect.gen(function* () {
+					assert.deepStrictEqual(statesOf(yield* install()), ["recipes installed"], "control");
+				}),
+			);
+		}),
+	);
+
+	it.live("says so when the archive's directory is not `package/`", () =>
+		Effect.gen(function* () {
+			const archive = gzipSync(yield* tarOf("recipes", packageIn("recipes")));
+			assert.include(yield* refused({ archive }), "does not hold its files in a directory `package/`");
+		}),
+	);
+
+	it.live("copies nothing of the directory a `package` that is a link leads to", () =>
+		withDir("okfit-victim-", (victim) =>
+			Effect.gen(function* () {
+				yield* Effect.promise(() => packageIn("mine")(victim));
+				const tar = yield* tarOf("package", (dir) => symlink(join(victim, "mine"), join(dir, "package")));
+				assert.strictEqual(yield* refused({ archive: gzipSync(tar) }), "the archive's `package` is no directory");
+			}),
+		),
+	);
+
+	it.live("downloads again when npm's settings give another registry than the copy is from", () =>
+		Effect.gen(function* () {
+			const first = yield* makeRegistry([RECIPES]);
+			const second = yield* makeRegistry([RECIPES]);
+			const empty = yield* makeRegistry([]);
+			yield* inProject({ npmrc: `registry=${first.url}\n` }, ({ dir, cache, install }) =>
+				Effect.gen(function* () {
+					const use = (registry: string) => writeTree(dir, { "home/.npmrc": `registry=${registry}\n` });
+					yield* install();
+					yield* use(second.url);
+					assert.deepStrictEqual(statesOf(yield* install()), ["recipes installed"]);
+					assert.lengthOf(second.asked, 2);
+					yield* use(`${second.url}/`);
+					assert.deepStrictEqual(statesOf(yield* install()), ["recipes present"]);
+					yield* use("npm.example.com");
+					assert.deepStrictEqual(statesOf(yield* install()), ["recipes present"], "no registry to compare with");
+					yield* use(empty.url);
+					assert.include(reasonOf(yield* install()), "HTTP 404");
+					assert.strictEqual((yield* resolvedFrom(cache, dir))._tag, "Loaded", "the older copy stays");
+					assert.lengthOf(second.asked, 2);
+				}),
+			);
+		}),
+	);
+
+	it.live("says that npm's registry setting is no URL, without quoting it", () =>
+		Effect.gen(function* () {
+			for (const setting of ["npm.example.com", "npm.example.com:4873", "localhost:4873/s3cret"]) {
+				yield* inProject({ npmrc: `registry=${setting}\n` }, ({ install }) =>
+					Effect.gen(function* () {
+						const reason = reasonOf(yield* install());
+						assert.include(reason, "is no http or https URL", setting);
+						assert.notInclude(reason, "s3cret");
+						assert.notInclude(reason, "4873");
+					}),
+				);
+			}
+		}),
+	);
+
+	it.live("takes the lock of an install whose process is gone at once, and waits for one that runs", () =>
+		Effect.gen(function* () {
+			const registry = yield* makeRegistry([RECIPES]);
+			const under = (alive: boolean) =>
+				inProject({ npmrc: `registry=${registry.url}\n` }, ({ cache, install }) =>
+					Effect.gen(function* () {
+						const lock = JSON.stringify({ pid: 999_999, host: hostname(), at: Date.now() });
+						yield* writeTree(cache, { [`default/${PKG}/.1.2.0.lock`]: lock });
+						return yield* install().pipe(Effect.timeoutOption("5 seconds"));
+					}),
+				).pipe(Effect.provideService(CheckoutLockProcess, { pid: process.pid, isRunning: () => alive }));
+			assert.deepStrictEqual(Option.map(yield* under(false), statesOf), Option.some(["recipes installed"]));
+			assert.isTrue(Option.isNone(yield* under(true)), "control: it waits");
 		}),
 	);
 });

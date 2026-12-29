@@ -15,10 +15,11 @@ import { cachedPackageDir, findCached, pluginCacheRoot } from "./pluginCache.js"
  * What {@link installPlugins} did about one package a config declares as a plugin:
  *
  * - `installed`: it was downloaded into okfit's cache;
- * - `present`: the cache holds a complete copy already, so nothing was asked of the registry;
+ * - `present`: the cache holds a complete copy already, from the registry that would be asked, so nothing was asked of it;
  * - `node_modules`: the project has it installed, and that copy is the one used;
  * - `skipped`: its config's plugins may not run here, so nothing is downloaded for it;
- * - `failed`: there is no copy, or no new one under `force`, and `reason` says why.
+ * - `failed`: there is no copy, or no new one under `force` or from the registry npm's settings give now, and `reason` says
+ *   why. An older copy stays, and is used.
  *
  * @public
  */
@@ -123,8 +124,13 @@ const planned = ({ plugin, bundle }: Declared, cache: string, force: boolean) =>
 			);
 		}
 		const wanted = { package: name, version, registry };
-		if (!force && (yield* findCached(cache, wanted)) !== undefined) return settled("present");
-		return { row, wanted: { ...wanted, dir: yield* cachedPackageDir(cache, wanted) } } satisfies Planned;
+		const cached = force ? undefined : yield* findCached(cache, wanted);
+		if (cached !== undefined && registry !== undefined) return settled("present");
+		// With no registry in the config, npm's settings give it, and they may give another one than when the copy was made.
+		return {
+			row,
+			wanted: { ...wanted, dir: yield* cachedPackageDir(cache, wanted), kept: cached?.registry },
+		} satisfies Planned;
 	});
 
 /**
@@ -141,6 +147,9 @@ const planned = ({ plugin, bundle }: Declared, cache: string, force: boolean) =>
  * Which registry is asked, and with which credential, is for npm's settings: the user's and the global npmrc and
  * `npm_config_*`. The project's `.npmrc` is never read, because a cloned file could send the user's token to another host.
  * Nothing of a package is run: neither its install scripts nor the plugin.
+ *
+ * A second install of one package waits for the first. Provide `CheckoutLockProcess` so that the lock of one whose process is
+ * gone is taken at once; without it the next install waits until the lock is 30 seconds old.
  *
  * @public
  */
@@ -170,7 +179,7 @@ export const installPlugins = Effect.fn("Plugins.install")(function* ({
 	const wanted = new Map(
 		plan.flatMap((entry) => (entry.wanted === undefined ? [] : [[entry.wanted.dir, entry.wanted]])),
 	);
-	const failures = new Map<string, string | undefined>();
+	const outcomes = new Map<string, Pick<PluginInstallRow, "state" | "reason">>();
 	if (wanted.size > 0) {
 		// Loaded here so that no command but this one loads npm's settings, its registry client and its HTTP client.
 		const { downloader } = yield* Effect.promise(() => import("./download.js"));
@@ -178,16 +187,17 @@ export const installPlugins = Effect.fn("Plugins.install")(function* ({
 			Effect.flatMap((download) =>
 				Effect.forEach(
 					wanted.values(),
-					(target) => Effect.map(download(target), (reason) => failures.set(target.dir, reason)),
+					(target) => Effect.map(download(target), (outcome) => outcomes.set(target.dir, outcome)),
 					{ concurrency: DOWNLOADS_AT_ONCE, discard: true },
 				),
 			),
 			Effect.scoped,
 		);
 	}
-	return plan.map((entry): PluginInstallRow => {
-		if (entry.wanted === undefined) return entry.row;
-		const reason = failures.get(entry.wanted.dir);
-		return reason === undefined ? { ...entry.row, state: "installed" } : { ...entry.row, state: "failed", reason };
-	});
+	return plan.map(
+		(entry): PluginInstallRow =>
+			entry.wanted === undefined
+				? entry.row
+				: { ...entry.row, ...(outcomes.get(entry.wanted.dir) ?? { state: "failed" }) },
+	);
 });

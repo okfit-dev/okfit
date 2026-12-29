@@ -242,8 +242,10 @@ const packageCopy = (
 			return yield* refused(`the package is not installed: ${BY_MANAGER}${byVersion}`, [missing]);
 		}
 		const declaration = { package: name, version, registry };
-		const base = yield* findCached(cache, declaration);
-		if (base !== undefined) return { ...(yield* readPackage(base, name)), place: "cache" } satisfies PackageCopy;
+		const cached = yield* findCached(cache, declaration);
+		if (cached !== undefined) {
+			return { ...(yield* readPackage(cached.base, name)), place: "cache" } satisfies PackageCopy;
+		}
 		const place = yield* Effect.option(
 			confined(cache, path.join(yield* cachedPackageDir(cache, declaration), "package.json"), "the package"),
 		);

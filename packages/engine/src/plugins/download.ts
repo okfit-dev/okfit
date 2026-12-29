@@ -1,9 +1,14 @@
 import { AtomicDirectory, AtomicFile } from "@effected/files";
 import type { RegistryReadError, TarballError } from "@effected/npm";
-import { IntegrityHash, NpmConfig, NpmRegistry, PackageTarball, registryHost } from "@effected/npm";
+import { IntegrityHash, NpmConfig, NpmRegistry, PackageTarball } from "@effected/npm";
 import { NpmHttpClient } from "@effected/npm/node";
-import { Duration, Effect, FileSystem, Layer, Option, Path, Schema } from "effect";
+import { Context, Duration, Effect, FileSystem, Layer, Option, Path, Schema } from "effect";
+import { HttpClient } from "effect/http";
+import { ChildProcessSpawner } from "effect/process";
 import { untrustedLine } from "../render/plainLine.js";
+import { CheckoutLockProcess } from "../submit/lock.js";
+import { DownloadLimits, NO_PACKAGE_DIRECTORY, boundedClients, hostOf, tarSpawner } from "./boundedDownload.js";
+import type { PluginInstallRow } from "./install.js";
 import { LoadStop, MAX_MODULE_BYTES, readText } from "./moduleFile.js";
 import { BY_MANAGER, packageEntry, readPackage } from "./packages.js";
 import type { CacheTarget } from "./pluginCache.js";
@@ -17,10 +22,7 @@ import { PluginRecord, RECORD_FILE, findCached, registryUrl } from "./pluginCach
 /** The longest one package may take, all of it: the questions, the download and the unpacking. */
 const TIME_LIMIT = Duration.seconds(60);
 
-/** The most bytes the files of a package may have: a plugin is a few modules, and all of it is read into memory. */
-const MAX_PACKAGE_BYTES = 64 * 1024 * 1024;
-
-/** How old the lock of an install that was killed is before the next one takes it. */
+/** How old the lock of an install that was killed is before the next one takes it, when nobody can say that it was. */
 const LOCK_STALE = Duration.seconds(30);
 
 /** The hashes that are proof of anything today; the registry's `sha1` is not. */
@@ -33,9 +35,6 @@ const NAMED_NEEDS = 5;
 const untraced = Effect.withTracerEnabled(false);
 
 const stop = (message: string) => new LoadStop({ message });
-
-/** The host of a URL, and nothing else of it: its user part and its query may hold a credential. */
-const hostOf = (url: string): string => untrustedLine(registryHost(url));
 
 /** What a host said when it did not give what was asked, by its HTTP status. */
 const statusText = (host: string, status: number | undefined): string =>
@@ -102,11 +101,22 @@ const judge = (base: string, { package: name, version }: CacheTarget) =>
 		yield* readText(base, yield* packageEntry(found, true), MAX_MODULE_BYTES, "the package's entry");
 	});
 
+/** The real path of the directory an archive was unpacked to. One that is a link could be any directory of the user's. */
+const unpackedAt = (dir: string) =>
+	Effect.gen(function* () {
+		const fs = yield* FileSystem.FileSystem;
+		const entry = yield* Effect.option(fs.lstat(dir));
+		if (Option.isNone(entry)) return yield* stop(NO_PACKAGE_DIRECTORY);
+		if (entry.value.type !== "Directory") return yield* stop("the archive's `package` is no directory");
+		return yield* fs.realPath(dir);
+	});
+
 /** Every file of the unpacked package. One that is a link refuses the package: it could lead out of it. */
 const filesOf = (base: string) =>
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
+		const max = (yield* DownloadLimits).files;
 		const files: Array<readonly [string, Uint8Array]> = [];
 		let total = 0;
 		for (const name of yield* fs.readDirectory(base, { recursive: true })) {
@@ -115,11 +125,18 @@ const filesOf = (base: string) =>
 			if (type !== "File")
 				return yield* stop("the archive holds a link or a special file, which okfit does not unpack");
 			total += Number(size);
-			if (total > MAX_PACKAGE_BYTES) return yield* stop(`the package is larger than ${MAX_PACKAGE_BYTES} bytes`);
+			if (total > max) return yield* stop(`the package is larger than ${max} bytes`);
 			files.push([name, yield* fs.readFile(path.join(base, name))]);
 		}
 		return files;
 	});
+
+/** What became of one package. */
+type Outcome = Pick<PluginInstallRow, "state" | "reason">;
+
+const PRESENT: Outcome = { state: "present" };
+
+const failed = ({ message }: LoadStop): Outcome => ({ state: "failed", reason: untrustedLine(message) });
 
 /** What {@link downloader} works with. */
 interface DownloaderOptions {
@@ -167,11 +184,12 @@ const commit = (
 			...from,
 			files: Object.fromEntries(files.map(([name, bytes]) => [name, bytes.byteLength])),
 		});
-		if (record.length > MAX_MODULE_BYTES) return yield* stop("the package holds too many files");
+		if (record.length > (yield* DownloadLimits).record) return yield* stop("the package holds too many files");
 		const parent = path.dirname(target.dir);
 		yield* fs.makeDirectory(parent, { recursive: true });
 		const write = Effect.gen(function* () {
-			if (!force && (yield* findCached(cache, target)) !== undefined) return;
+			const cached = force ? undefined : yield* findCached(cache, target);
+			if (cached !== undefined && (target.registry !== undefined || cached.registry === from.registry)) return;
 			yield* AtomicDirectory.write(target.dir, [...files, [RECORD_FILE, record]]).pipe(
 				// The new copy is in place; the old one that is left is removed by the next write.
 				Effect.catchIf(
@@ -180,7 +198,9 @@ const commit = (
 				),
 			);
 		});
+		const { pid, isRunning } = yield* CheckoutLockProcess;
 		yield* AtomicFile.withLock(path.join(parent, `.${target.version}.lock`), write, {
+			owner: { pid, isAlive: isRunning },
 			staleAfter: LOCK_STALE,
 			refreshEvery: Duration.divideUnsafe(LOCK_STALE, 3),
 			timeout: TIME_LIMIT,
@@ -192,36 +212,46 @@ const commit = (
 	);
 
 /**
- * Reads npm's settings and answers what puts one package into `dir` of the cache, which answers why it could not. Total:
- * settings that cannot be read are the reason of each package. The scope holds the HTTP client.
+ * Reads npm's settings and answers what puts one package into `dir` of the cache, which answers what became of it. Total:
+ * settings that cannot be read are the reason of each package that has no copy. The scope holds the HTTP client.
  *
  * @internal
  */
 export const downloader = (options: DownloaderOptions) =>
 	Effect.gen(function* () {
 		const config = yield* settings(options);
-		const services = yield* Layer.build(
-			Layer.merge(NpmRegistry.layer, PackageTarball.layer).pipe(
-				Layer.provide(NpmHttpClient.layer(config, { env: options.env })),
-			),
-		).pipe(
+		const transport = yield* Layer.build(NpmHttpClient.layer(config, { env: options.env })).pipe(
 			Effect.mapError(({ setting }) =>
 				stop(`npm's setting \`${setting}\` cannot be used, or the file it names cannot be read`),
 			),
 		);
-		return (target: CacheTarget) =>
+		const spawner = yield* tarSpawner(options.env);
+		const download = (target: CacheTarget, registry: string) =>
 			Effect.gen(function* () {
-				const fs = yield* FileSystem.FileSystem;
 				const { package: name, version } = target;
-				const registry = registryUrl(target.registry ?? config.registryFor(name));
+				if (registry === "") {
+					return yield* stop(
+						"the registry npm's settings give for it is no http or https URL: write the whole of it, as in https://npm.example.com/",
+					);
+				}
+				const clients = yield* boundedClients(Context.get(transport, HttpClient.HttpClient));
+				const services = yield* Layer.build(
+					Layer.merge(
+						Layer.provide(NpmRegistry.layer, Layer.succeed(HttpClient.HttpClient, clients.metadata)),
+						Layer.provide(PackageTarball.layer, [
+							Layer.succeed(HttpClient.HttpClient, clients.archive),
+							Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, spawner),
+						]),
+					),
+				);
 				const host = hostOf(registry);
 				const credential = config.credentialFor(`${registry}/${encodeURIComponent(name)}`);
-				const found = yield* (yield* NpmRegistry)
+				const found = yield* Context.get(services, NpmRegistry)
 					.version(name, version, {
 						registry,
 						...(Option.isSome(credential) ? { credential: credential.value } : {}),
 					})
-					.pipe(Effect.mapError((error) => stop(registryText(host, error))));
+					.pipe(Effect.mapError((error) => clients.refusal() ?? stop(registryText(host, error))));
 				if (Option.isNone(found)) {
 					return yield* stop(
 						`${host} has no version ${version} of it (HTTP 404), or shows it only to a user who is logged in`,
@@ -238,16 +268,15 @@ export const downloader = (options: DownloaderOptions) =>
 						`${host} gives no hash (sha256 or stronger) to check the package by, so it was not downloaded`,
 					);
 				}
-				const unpacked = yield* (yield* PackageTarball)
+				const unpacked = yield* Context.get(services, PackageTarball)
 					.extract(found.value, { credentials: config })
-					.pipe(Effect.mapError((error) => stop(tarballText(hostOf(tarball), error))));
-				const base = yield* fs.realPath(unpacked);
+					.pipe(Effect.mapError((error) => clients.refusal() ?? stop(tarballText(hostOf(tarball), error))));
+				const base = yield* unpackedAt(unpacked);
 				const files = yield* filesOf(base);
 				yield* judge(base, target);
 				yield* commit(options, target, files, { registry, integrity });
 			}).pipe(
 				Effect.scoped,
-				Effect.provide(services),
 				Effect.mapError((error) =>
 					error instanceof LoadStop ? error : stop("the archive does not hold a package that can be read"),
 				),
@@ -256,10 +285,21 @@ export const downloader = (options: DownloaderOptions) =>
 					orElse: () => Effect.fail(stop(`it took longer than ${Duration.toSeconds(TIME_LIMIT)} seconds`)),
 				}),
 				Effect.catchDefect(() => Effect.fail(stop("okfit could not download it"))),
-				Effect.match({ onFailure: ({ message }) => untrustedLine(message), onSuccess: () => undefined }),
+				Effect.match({ onFailure: failed, onSuccess: () => ({ state: "installed" }) as const }),
 				untraced,
 			);
+		return (target: CacheTarget): Effect.Effect<Outcome, never, Effect.Services<ReturnType<typeof download>>> => {
+			const registry = registryUrl(target.registry ?? config.registryFor(target.package));
+			const same = target.kept !== undefined && (registry === "" || registry === target.kept);
+			return same ? Effect.succeed(PRESENT) : download(target, registry);
+		};
 	}).pipe(
-		Effect.catch(({ message }) => Effect.succeed(() => Effect.succeed(untrustedLine(message)))),
+		// Nothing can be said of the registry then, so a copy that is there stays as it is.
+		Effect.catch((error) =>
+			Effect.succeed(
+				(target: CacheTarget): Effect.Effect<Outcome> =>
+					Effect.succeed(target.kept === undefined ? failed(error) : PRESENT),
+			),
+		),
 		untraced,
 	);
