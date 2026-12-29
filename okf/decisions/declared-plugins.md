@@ -25,7 +25,9 @@ sources:
   - resource: ../../packages/engine/src/plugins/download.ts
     title: The download, the npm settings it reads and what it refuses.
   - resource: ../../packages/engine/src/plugins/boundedDownload.ts
-    title: How much of a download is read and unpacked, and by which program.
+    title: How much of a download is read and inflated.
+  - resource: ../../packages/engine/src/plugins/tar.ts
+    title: What a package's archive may hold.
   - resource: ../../packages/engine/src/plugins/load.ts
     title: The one loader of every plugin, built in or not.
   - resource: ../../packages/engine/src/plugins/compose.ts
@@ -34,11 +36,11 @@ sources:
     title: What the contract is, from a plugin author's side.
 generated:
   by: okfit/claude-code
-  at: 2026-12-29T04:59:04Z
+  at: 2026-12-29T06:04:54Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: f23b74624f03f523
+    body: c6c585294d15cbbc
 ---
 
 # A plugin is a module the project declares, and declaring it is trusting it
@@ -62,6 +64,7 @@ That cost more than it gave. An author wrote every check twice, once as a declar
 - **What a check may read is a fixed list.** `Facts` holds fifteen facts, not every fact core has. A new core fact is left out until it is added on purpose, so core can change its own without breaking plugins. A plugin defines no facts. A test holds the list.
 - **One command downloads, and no other does.** `okfit plugins install` gets the declared packages that a project does not have in `node_modules`, for a repository that has no `package.json`, such as one in another language. `okfit validate`, the hooks, the MCP server and an editor never download: a plugin they do not find is a finding that names the command. So okfit fetches a plugin only when somebody asks, and no check or hook waits for a registry.
 - **okfit downloads an exact version into its own cache.** With no `version` it downloads nothing and chooses none. `node_modules` is looked in first, so a project that has the package there keeps its own copy. The archive must match the hash the registry gives and stay within fixed sizes.
+- **okfit reads the archive itself.** It runs no `tar` program. Each such program decides for itself how to decode a file, so what okfit checked beforehand would not be what gets unpacked. okfit decodes the archive once, in its own process, and what it judged is what it writes.
 - **The command that installs runs no plugin.** It runs no script of a package, no plugin and no module of `[markdown.custom_rules]`, also when a copy is there already. A plugin whose code ends the process or never returns could otherwise not be replaced by the command that is there to replace it.
 - **The project's `.npmrc` is not read.** The registry and its credentials come from the user's own npm settings. A `.npmrc` in a cloned repository can name any host and can put `${NPM_TOKEN}` in what is sent there, so reading it could hand the user's token to a stranger. A project names a private registry with the key `registry`, which may hold no credentials. A credential goes only to the host it is configured for.
 - **A package that needs other packages is not downloaded.** One with `dependencies`, `optionalDependencies` or a peer that is not optional is refused. okfit would have to choose versions, keep a lock file and lay out a tree, which is a package manager's work. An author bundles what the plugin imports, `@okfit/sdk` included, or the project adds the package with its own package manager.

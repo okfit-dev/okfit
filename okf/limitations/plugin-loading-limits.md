@@ -20,10 +20,10 @@ sources:
 status: draft
 generated:
   by: okfit/claude-code
-  at: 2026-12-29T04:59:04Z
+  at: 2026-12-29T06:04:54Z
 x-okfit-integrity:
   generated:
-    body: 220d28fcfc5ee6a1
+    body: 0df8e41f467ca462
 ---
 
 # An edit to a file that a plugin's module imports is not seen until a restart
@@ -44,7 +44,8 @@ A process that lives long, such as the language server or the MCP server, has lo
 - **Nothing cleans the cache of downloaded plugins.** An older version stays until you delete its directory.
 - **A changed file in the cache is not always noticed.** okfit compares the names and sizes of the files, not their content. `okfit plugins install --force` downloads the package again.
 - **Some npm settings are not seen.** okfit does not read the `npmrc` that ships inside npm. Homebrew sets npm's global directory there, so a global `npmrc` in that directory is missed. Put the setting in your user `.npmrc`.
-- **Downloading is not tested on Windows.** okfit runs the `tar.exe` in the `System32` directory of Windows to unpack a package. No test runs that there.
+- **Downloading is not tested on Windows.** No test of `okfit plugins install` runs there.
+- **A command that runs while an install replaces a plugin can miss it.** okfit looks again, at most twice, so a finding that the plugin did not load is rare then. Run the command again.
 - **`npx` and `npm run` can pass on a project's settings.** npm may export them as `npm_config_*` variables, and okfit cannot tell those from your own. In a repository you do not trust, run `okfit` directly.
 
 ## Why it is acceptable, and what would fix it

@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-29T04:59:04Z
+  at: 2026-12-29T06:04:54Z
 tags:
   - architecture
 verified:
@@ -95,7 +95,7 @@ verified:
     at: 2026-12-27T18:21:11Z
 x-okfit-integrity:
   generated:
-    body: 945284b8d3178c72
+    body: 119c44d9bb777f71
   verified:
     by: human:spencer
     at: 2026-12-27T18:21:11Z
@@ -688,21 +688,23 @@ Each package is one line of the output, with a state:
 
 `--force` downloads again what the cache has, and leaves a copy in `node_modules` alone.
 
-When the config names no `registry` and your npm settings now give another one than the copy came from, the package is downloaded again without `--force`. Only this command compares the two: `okfit validate` uses the copy that is there. When such a download or one with `--force` fails, the line is `failed` and the older copy stays in use.
+When the config names no `registry` and your npm settings now give another one than the copy came from, the package is downloaded again without `--force`. Only this command compares the two: `okfit validate` uses the copy that is there. When such a download or one with `--force` fails, the line is `failed`, says that the older copy stays in use, and that copy is used.
 
 **Where it downloads from.** The plugin's `registry`, or the registry your own npm settings give for the package. Those settings are your user `.npmrc`, npm's global one and the `npm_config_*` variables, and they also give credentials, proxies and certificates. The registry must be a whole `http` or `https` URL there too, not a host alone. A credential is sent only to the host it is configured for. The project's `.npmrc` is never read, because a cloned repository could use it to send your token to another host.
 
 **What it refuses.** Each of these is a `failed` line:
 
 - An archive with no `sha256`, `sha384` or `sha512` hash from the registry, or one that does not match it.
-- An archive that is not one gzipped tar with its files in a directory `package/`, as npm packs it.
-- An archive that holds another package or version than was asked for, or a link.
-- An answer about the package over 4 MiB, or an archive over 32 MiB.
-- An archive that unpacks to over 80 MiB, or holds over 64 MiB of files.
+- An archive that is not a gzipped tar with its files in a directory `package/`, as npm packs it.
+- An archive that holds another package or version than was asked for.
+- An archive that holds a link, a device or anything else that is not a plain file or a directory.
+- A file name that leads out of the package or holds a backslash, a colon or a control character. Two names that differ only in case or Unicode form are refused too, because some disks take them for one.
+- An answer about the package over 32 MiB, or an archive over 32 MiB.
+- An archive that unpacks to over 80 MiB, or holds over 64 MiB of files or over 20,000 files and directories.
 - A package with `dependencies`, `optionalDependencies` or a peer that is not optional. Add it with the project's package manager.
 - A package whose entry is TypeScript, or over 1 MiB.
 
-A package has 60 seconds, four are downloaded at once, and a failed one is not tried again. Unpacking uses the program `tar`; on Windows it is the one Windows comes with, by its full path. Two installs of one package at the same time wait for each other, and the lock of one that was killed is taken at once.
+A package has 60 seconds, two are downloaded at once, and a failed one is not tried again. okfit reads the archive itself and runs no other program. Two installs of one package at the same time wait for each other, and the lock of one that was killed on the same host is taken at once.
 
 The command runs no script of a package, no plugin and no module of `[markdown.custom_rules]`, also when copies are there already. So `--force` can replace a plugin whose code ends the process or never returns.
 
@@ -876,7 +878,7 @@ Only changed files under the root of a bundle the consumer may write are carried
 - **Modes.** The default is a foreground run, which does everything. `--remote-only` (the background monitor's mode) never changes the checkout's files, index, `HEAD` or branches, but for the `okfit-submit/<topic>` branch and temporary worktree a killed run left. It removes those when it can tell they are okfit's and sees no edit of a person's beside okfit's commit there. What needs the checkout is reported `needs-foreground`. `--check` reads only: no push, no merge request, nothing written. `--check` with `--remote-only` is a usage error (`64`). `--drop <topic>` (repeatable) forgets an in-flight entry of the one named checkout and leaves its pull request open; it is foreground only and needs exactly one checkout, else `64`. An entry whose topic is not a topic is named `#<n>`, its position from 1 as a report shows it; quote it (`--drop '#2'`), since an unquoted `#` starts a shell comment. `--drop` also takes the topic (or the `#<n>` its row shows) of a commit an earlier update left in the checkout with no entry any more. Its change is saved as a patch and the commit is taken out of the checkout. Until every such commit is named in one run, settle does not move the checkout.
 - **`--restore <topic>`** puts back into the working files what the pull request of that marked entry changes and they lack: the files a `change-incomplete` refusal of `submit` lists. It is foreground only and needs exactly one checkout, else `64` (`restore-needs-foreground`, `restore-needs-one-checkout`). The change is merged into each file as it is, so no edit is overwritten, and the edits of those files are saved as a patch first. A clash gets conflict markers, listed in `conflicted`. The other entries are settled as always, and nothing else is done for this one. A topic with no entry, and an entry that is not marked or whose change is a local commit, is a `failed` row with `operation` `restore`.
 - **A stopped move is finished first.** When an earlier run stopped after it took working edits out of the checkout, a foreground run puts them back before anything else, with no token and no network, and lists the files in `put_back`. An edit made since stays. What cannot go back is in `unapplied`, and its backup in `saved`, once. When the backup is gone, a new one is written first. The other modes report `needs-foreground` with action `finish` and change nothing.
-- **Lock.** A checkout is settled under a lock in its git directory. The CLI gives the engine this process's id and a probe (`process.kill(pid, 0)`: `EPERM` is running, `ESRCH` is gone), so a lock whose holder died is taken over at once, for `settle` and `submit` alike. A lock held by a running process is `busy`.
+- **Lock.** A checkout is settled under a lock in its git directory. The CLI gives the engine this process's id, the host's name and a probe (`process.kill(pid, 0)`: `EPERM` is running, `ESRCH` is gone). So a lock whose holder died is taken over at once, for `settle` and `submit` alike. A lock held by a running process is `busy`. A process id means nothing on another host, such as a container that shares the checkout. So a lock from there is `busy` until it has not been written for 15 minutes.
 - **Outcomes**, one per in-flight entry:
   - `landed`, `repaired` and `requeued`.
   - `waiting` (`on`: `queue`, `checks`, `approval`).

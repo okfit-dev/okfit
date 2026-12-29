@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-29T04:59:04Z
+  at: 2026-12-29T06:04:54Z
 x-okfit-integrity:
   generated:
-    body: ff55e4dcfdcb8fa4
+    body: bb0221e457709a15
   verified:
     by: human:spencer
     at: 2026-12-27T18:21:11Z
@@ -104,7 +104,7 @@ edits to its knowledge repository](../decisions/bundles-submit-flow.md).
 repeatable `--drop`. `settleUsage` refuses a contradiction before any checkout is
 read (exit `64`): `--check` with `--remote-only`, `--drop` with either, `--drop`
 without exactly one checkout, or a `--drop` value that is neither a topic nor a
-`#<n>` position, and `--restore` on the same terms with a topic only. The command gives the engine the real process id and a liveness
+`#<n>` position, and `--restore` on the same terms with a topic only. The command gives the engine the real process id, the host's name and a liveness
 probe for the checkout lock, runs `settleCheckouts` on the live git and GitHub
 layers, and prints through `render/settle.ts`: a reason only when it is one of
 okfit's fixed ones, a topic only when it is a topic, a pull request as a number, and

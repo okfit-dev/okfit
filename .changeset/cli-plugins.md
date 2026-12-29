@@ -61,6 +61,10 @@ okfit plugins install
 * A promise that a plugin leaves rejected does not cost you the report. It is one line on stderr, and the exit code stays the report's.
 * New codes: `plugin-unloadable`, `plugin-contract-unsupported`, `plugin-not-loaded` and `plugin-definition-clash`. The `profile-*` codes about loading are gone.
 
+## Bug Fixes
+
+* `okfit bundles submit` and `okfit bundles settle` no longer take over the lock of a run that is still going on another host, such as a container that shares the checkout. The checkout is `busy` instead.
+
 ## Performance
 
 * A path or URL in a config that ends in a very long run of slashes no longer holds okfit up.
