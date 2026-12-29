@@ -9,8 +9,11 @@ const WORKSPACE = findWorkspaceRootSync(import.meta.dirname, nodeSyncOps) ?? ass
 
 const FRONT_ENDS = ["cli", "mcp", "lsp"] as const;
 
-/** What every front end's `main.ts` holds exactly once: the one layer of services, built from the built-in profiles. */
-const SERVICES = /\bconfigServicesLayer\(\{\s*builtins:\s*BUILTIN_PLUGINS,?\s*\}\)/g;
+/**
+ * What every front end's `main.ts` holds exactly once: the one layer of services, built from the built-in profiles. The
+ * command line passes `onPluginCode` besides, which is told of a load and changes no service.
+ */
+const SERVICES = /\bconfigServicesLayer\(\{\s*builtins:\s*BUILTIN_PLUGINS,?\s*(?:onPluginCode,?\s*)?\}\)/g;
 
 /** A piece the layer puts together: a front end that names it wires its services by hand again. */
 const PIECE = /\bOkfitPlatform\b/;
@@ -49,6 +52,7 @@ describe("the three front ends run on the same services", () => {
 	it("a layer with no built-in profiles and a piece in code are each seen", () => {
 		assert.strictEqual(servicesIn("configServicesLayer({ builtins: [] })"), 0);
 		assert.strictEqual(servicesIn("configServicesLayer({ builtins: BUILTIN_PLUGINS })"), 1);
+		assert.strictEqual(servicesIn("configServicesLayer({ builtins: BUILTIN_PLUGINS, onPluginCode })"), 1);
 		assert.isTrue(wiresByHand("Layer.provide(OkfitPlatform)"));
 		assert.isFalse(wiresByHand("// provides OkfitPlatform"));
 	});

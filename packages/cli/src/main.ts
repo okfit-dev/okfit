@@ -20,6 +20,7 @@ import { rootCommand } from "./commands/root.js";
 import { renderFailure } from "./errors.js";
 import { drainedTeardown } from "./internal/drained-teardown.js";
 import { Format } from "./internal/format.js";
+import { guardStrayRejections } from "./internal/strayRejections.js";
 import { isGraphPath, usageEnvelope, wantsJson } from "./internal/usageEnvelope.js";
 import { versionFormatter } from "./internal/versionFormatter.js";
 import { CLI_VERSION } from "./version.js";
@@ -62,9 +63,16 @@ export interface MainOptions {
  * `catchTag("ShowHelp", ...)` remap this package used to carry is gone --
  * it duplicated what the kit's own assembly already does.
  *
+ * A promise that a plugin leaves rejected does not end the run (`guardStrayRejections`).
+ *
  * @public
  */
 export const main = (options: MainOptions = {}): void => {
+	void guardStrayRejections(process, (onPluginCode) => launch(options, onPluginCode));
+};
+
+/** The program of {@link main}. `onPluginCode` is called before the code of a plugin may run. */
+const launch = (options: MainOptions, onPluginCode: () => void): void => {
 	const program = Effect.gen(function* () {
 		const now = yield* nowEffect;
 		return yield* CliAudience.run(rootCommand, { version: CLI_VERSION }).pipe(
@@ -85,7 +93,7 @@ export const main = (options: MainOptions = {}): void => {
 			// itself rendered and mapped to `exitCode: 3`, rather than escaping to
 			// `NodeRuntime.runMain`'s own fatal-error path -- a stack trace on
 			// stdout and exit `1`.
-			platform: configServicesLayer({ builtins: BUILTIN_PLUGINS }),
+			platform: configServicesLayer({ builtins: BUILTIN_PLUGINS, onPluginCode }),
 			// The carrier the bin was installed through (null for a direct
 			// install): `main` provides it as `CurrentDistribution` around the
 			// program, for every command and the engine, and appends its
