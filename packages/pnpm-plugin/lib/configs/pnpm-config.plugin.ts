@@ -41,12 +41,12 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 					source: "workspace",
 				},
 				"@okfit/mcp": {
-					dependency: "^0.23.0",
-					peer: { value: "^0.23.0", strategy: "lock-minor" },
+					dependency: "^0.24.0",
+					peer: { value: "^0.24.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
 				"@okfit/plugin": {
-					dependency: "^0.6.21",
+					dependency: "^0.6.22",
 					peer: { value: "^0.6.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
