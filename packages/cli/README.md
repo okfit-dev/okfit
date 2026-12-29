@@ -648,7 +648,7 @@ profile = "recipes/cookbook"
 
 `okfit context` lists each plugin with what became of it. One that does not load gives a `plugin-unloadable` finding in `okfit validate`, with the reason.
 
-Declaring a plugin is trusting it: every okfit command that reads the config runs its code with your permissions. Read `[plugins]` before you run okfit in a repository you do not know. `load_plugins = false` at the top of a config keeps every plugin off, and in your user-level config it does so in every project. A repository your config mounts runs its own plugins only when its `[checkouts.<name>]` says `trusted = true`, or when your project declares the same package at the same version.
+Declaring a plugin is trusting it: every okfit command that reads the config runs its code with your permissions. Read `[plugins]` before you run okfit in a repository you do not know. `load_plugins = false` at the top of a config keeps every plugin off, and in your user-level config it does so in every project. A repository your config mounts runs its own plugins only when its `[checkouts.<name>]` says `trusted = true`, or when your project declares the same package at the same version. Outside any git repository, a config found in a directory above runs no plugin, unless you name it with `--root` or `--config`.
 
 To write a plugin, see the README of [`@okfit/sdk`](https://github.com/okfit-dev/okfit/tree/main/packages/sdk#readme).
 

@@ -26,11 +26,11 @@ sources:
     title: What the contract is, from a plugin author's side.
 generated:
   by: okfit/claude-code
-  at: 2026-12-29T02:04:37Z
+  at: 2026-12-29T02:16:46Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: 3657c55e15cd5c02
+    body: eda4fb0823c8b8d7
 ---
 
 # A plugin is a module the project declares, and declaring it is trusting it
@@ -61,6 +61,7 @@ That cost more than it gave. An author wrote every check twice, once as a declar
 - A bundle mounted from another repository runs its plugins only when every declared checkout that holds it is `trusted = true`, or when the project declares the same package with the same name and version. In the second case okfit runs the project's own copy and reads nothing of the other repository's.
 - A bundle in a nested git repository that no declared checkout holds runs none.
 - An editor workspace that is not trusted runs none.
+- Outside any git repository, a config found in a directory above the one okfit looks in runs none, because such a directory may be shared with others. The rest of the config applies. To run its plugins, run okfit in the directory that holds the config, or name it with `--root` or `--config`.
 - A plugin is declared in a project's config only. `[plugins]` in a user-level or system config is ignored and reported.
 - A module must lie inside the repository that declares it, by real path. A package must be installed in its `node_modules`, under its own name and at the declared version. okfit installs nothing and fetches nothing.
 - A plugin's profile cannot set the severity of a code that guards trust, provenance, confinement or the config.
@@ -82,7 +83,7 @@ Read `[plugins]` in a repository's config before you run okfit in it, as you rea
 
 `--root` or `--config` that points into another repository makes that repository the project, and the plugins its config declares run. That holds even when the current project mounts the repository as a checkout it does not trust: a checkout's trust says what runs when the current project reads the bundle, not what runs when you name the repository yourself.
 
-Outside any git repository, okfit takes the config of the nearest directory above that has one, and it runs the plugins of that config. The earlier check of who owns the files is gone with the grant, so do not run okfit in a shared directory that others can write.
+Outside any git repository, okfit takes the config of the nearest directory above that has one, but not its plugins. A project that is not under git therefore runs okfit in its own root, or names it, to use its plugins. The earlier check of who owns the files is gone with the grant, so do not run okfit in a directory where others can write the config.
 
 okfit does not contain a plugin. Once a module is imported it can do what the user can, it cannot be unloaded, and one that never returns hangs the process. The limits a reader meets are in [plugin loading limits](../limitations/plugin-loading-limits.md).
 

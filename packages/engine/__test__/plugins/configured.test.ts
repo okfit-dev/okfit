@@ -42,17 +42,19 @@ const recipesAt = (options?: Parameters<typeof pluginModule>[1]): Tree => ({
 	"tools/recipes.js": pluginModule("recipes", options),
 });
 
-/** The project at `dir` as okfit resolves it when it runs there, its set, and all that a validation reports. */
-const validated = (dir: string) =>
+/** The project at `dir` as okfit resolves it when it runs there, or in `cwd`, with `--config` or `--root` when given, its set, and all that a validation reports. */
+const validated = (dir: string, cwd = dir, named: { readonly config?: string; readonly root?: string } = {}) =>
 	Effect.gen(function* () {
 		const systemConfigDir = join(dir, "etc");
+		const explicitConfigPath = Option.fromUndefinedOr(named.config);
+		const pathArg = Option.fromUndefinedOr(named.root);
 		const resolved = yield* resolveProjectConfig({
-			pathArg: Option.none(),
-			explicitConfigPath: Option.none(),
-			cwd: dir,
+			pathArg,
+			explicitConfigPath,
+			cwd,
 			systemConfigDir,
 		}).pipe(
-			Effect.provide(buildConfigLayer({ explicitConfigPath: Option.none(), discoveryCwd: dir, systemConfigDir })),
+			Effect.provide(buildConfigLayer({ explicitConfigPath, discoveryCwd: named.root ?? cwd, systemConfigDir })),
 			Effect.provide(machineEnv(dir)),
 		);
 		const set = yield* resolveBundleSet(resolved);
@@ -345,6 +347,44 @@ describe("where a plugin may run", { timeout: TIMEOUT }, () => {
 			assert.strictEqual(loads, 1);
 			assert.deepStrictEqual(lines, [FOUND]);
 		}),
+	);
+
+	it.effect("not from a config in a directory above, outside any git repository, unless it is named", () =>
+		withDir("okfit-plugins-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, { ...project(RECIPES, recipesAt()), "deep/er/note.txt": "" });
+				const below = join(dir, "deep/er");
+				const { resolved, found } = yield* validated(dir, below);
+				const lines = found.map((each) => line(dir, each));
+				assert.lengthOf(lines, 1, lines.join("\n"));
+				assert.match(lines[0] ?? "", /^info plugin-not-loaded okfit\.toml: .*in a directory above.*git repository/);
+				assert.notInclude(lines[0] ?? "", dir);
+				assert.isDefined(resolved.pluginsOff);
+				// controls: the directory that holds it, the file named, and the same place inside a repository
+				const ran = (validation: { readonly found: ReadonlyArray<Diagnostic> }) =>
+					validation.found.map((each) => line(dir, each));
+				assert.deepStrictEqual(ran(yield* validated(dir)), [FOUND]);
+				assert.deepStrictEqual(ran(yield* validated(dir, below, { config: join(dir, "okfit.toml") })), [FOUND]);
+				assert.deepStrictEqual(ran(yield* validated(dir, below, { root: dir })), [FOUND]);
+				const rooted = yield* validated(dir, dir, { root: below });
+				assert.isDefined(rooted.resolved.pluginsOff);
+				yield* writeTree(dir, { ".git/HEAD": "ref: refs/heads/main\n" });
+				assert.deepStrictEqual(ran(yield* validated(dir, below)), [FOUND]);
+			}),
+		).pipe(Effect.provide(platform)),
+	);
+
+	it.effect("from a config under .config of the directory okfit runs in, outside any git repository", () =>
+		withDir("okfit-plugins-", (dir) =>
+			Effect.gen(function* () {
+				const { "okfit.toml": config = "", ...files } = project(RECIPES, recipesAt());
+				yield* writeTree(dir, { ...files, ".config/okfit.toml": config });
+				assert.deepStrictEqual(
+					(yield* validated(dir)).found.map((each) => line(dir, each)),
+					[FOUND],
+				);
+			}),
+		).pipe(Effect.provide(platform)),
 	);
 
 	it.effect("not from a user-level config, which is told so, whether or not a project's config governs", () =>

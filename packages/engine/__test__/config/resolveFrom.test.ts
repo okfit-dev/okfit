@@ -153,6 +153,7 @@ describe("resolveProjectConfig is a composition", () => {
 				const [named, rerouted] = [uniqueKey(), uniqueKey()];
 				yield* writeTree(dir, {
 					...pluginProject(named),
+					".git/HEAD": "ref: refs/heads/main\n",
 					"other/package.json": '{ "type": "module" }\n',
 					"other/tools/recipes.js": pluginModule("recipes", { key: rerouted }),
 				});

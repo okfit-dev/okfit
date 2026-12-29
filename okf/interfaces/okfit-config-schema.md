@@ -7,7 +7,7 @@ resource: ../../packages/core/src/OkfitConfig.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-29T00:50:22Z
+  at: 2026-12-29T02:16:46Z
 tags:
   - architecture
 verified:
@@ -69,7 +69,7 @@ verified:
     at: 2026-12-27T17:34:59Z
 x-okfit-integrity:
   generated:
-    body: 8e040760931cd353
+    body: 671a48c7ff4abd98
   verified:
     by: human:spencer
     at: 2026-12-27T17:34:59Z
@@ -241,6 +241,8 @@ A bare name okfit does not ship is a warning on stderr. When a declared plugin h
 ### `load_plugins`
 
 `false` in the project's config or its local file keeps every declared plugin off, and every module of [`[markdown.custom_rules]`](#markdowncustom_rulesid). In a user-level or system config it does so in every project on the machine, under `--config` and `--no-local` too. In a mounted bundle's own config it keeps off the plugins that bundle declares. `true` changes nothing: it never undoes a `false`. The plugin okfit ships always loads.
+
+Outside any git repository, a config found in a directory above the one okfit looks in runs no plugin either. Run okfit in the directory that holds the config, or name it with `--root` or `--config`.
 
 ## `[types.<Name>.shape]`
 

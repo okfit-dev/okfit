@@ -72,7 +72,8 @@ validation on the file without any further setup.
   local file, or a user-level or system config keeps every declared plugin and
   every module of markdown rules off; `true` never undoes a `false`, and
   `--no-local` still obeys a local one. An editor workspace in restricted mode
-  keeps them off too.
+  keeps them off too, and so does a config found in a directory above the one
+  okfit runs in when neither is in a git repository.
 - A bundle in a declared checkout runs its plugins only when the project's config
   says `[checkouts.<name>] trusted = true` (default `false`; the project file or
   the untracked local file alone can say it), or when the project declares a

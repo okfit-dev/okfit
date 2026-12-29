@@ -32,7 +32,7 @@ profile = "recipes/cookbook"
 
 `okfit trust`, `okfit untrust` and `OKFIT_TRUSTED_ROOTS` are gone. okfit runs the plugins a config declares, with your permissions, in a repository you just cloned too.
 
-**Migration:** remove these commands and the variable from your scripts. Read `[plugins]` before you run okfit in a repository you do not know, or set `load_plugins = false` in your user-level config. A mounted repository's plugins still run only when its `[checkouts.<name>]` says `trusted = true` or your project declares the same package at the same version.
+**Migration:** remove these commands and the variable from your scripts. Read `[plugins]` before you run okfit in a repository you do not know, or set `load_plugins = false` in your user-level config. A mounted repository's plugins still run only when its `[checkouts.<name>]` says `trusted = true` or your project declares the same package at the same version. Outside any git repository, a config found in a directory above runs none, unless you name it with `--root` or `--config`.
 
 ### `okfit context --format json` has a new shape
 

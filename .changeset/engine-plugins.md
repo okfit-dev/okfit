@@ -12,7 +12,7 @@
 
 ### Declared plugins run without a permission step
 
-Resolving a config runs the plugins it declares. A program that must run none sets the `HostRestriction` reference, as the language server does for an untrusted workspace.
+Resolving a config runs the plugins it declares, except those of a config found in a directory above, outside any git repository, that nobody named. A program that must run none sets the `HostRestriction` reference, as the language server does for an untrusted workspace.
 
 ### The context output has a new shape
 

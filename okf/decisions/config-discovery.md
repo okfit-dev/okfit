@@ -6,7 +6,7 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-29T00:50:22Z
+  at: 2026-12-29T02:16:46Z
 status: stable
 verified:
   - by: human:spencer
@@ -25,7 +25,7 @@ verified:
     at: 2026-12-23T07:54:14Z
 x-okfit-integrity:
   generated:
-    body: 67200fa407ec5ba8
+    body: 446214078cd36b14
   verified:
     by: human:spencer
     at: 2026-12-23T07:54:14Z
@@ -79,7 +79,7 @@ a submodule have). The entry is looked for on the file system and git is never
 run. A config above the repository belongs to something else, and one planted in
 a shared parent directory is not picked up. Three edges are deliberate:
 
-- **Outside a repository** the walk goes on to the filesystem root, as it always did.
+- **Outside a repository** the walk goes on to the filesystem root, as it always did. A config found that way, above the directory the walk began in, is read, but [its plugins do not run](declared-plugins.md#what-still-keeps-a-plugin-from-running).
 - **A `.git` another user owns** stops the walk like any other. Skipping it would widen the search to directories above it, whose config declares plugins that would then run.
 - **A mounted checkout is a repository of its own**, so a command run inside one
   never takes the consumer's config. `enclosingCheckout` still looks above on

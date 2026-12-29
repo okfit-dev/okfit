@@ -493,6 +493,15 @@ export const resolveProjectConfigFrom = (
 					Effect.orElseSucceed(() => undefined),
 				)
 			: undefined;
+		// In a repository the search for a config stops at its root. Outside one it goes on up into directories that may be
+		// anybody's, so a config found above the one the search began in (`--root`, else where okfit runs), which nobody
+		// named, runs no code.
+		const searchedFrom = Option.getOrElse(input.pathArg, () => input.cwd);
+		const foundAbove =
+			discoveredSource?.resolver === "project" &&
+			Option.isNone(input.explicitConfigPath) &&
+			!(yield* sameDirectory(configRoot, searchedFrom)) &&
+			(yield* outsideRepositories(searchedFrom));
 		// The file named in the finding that says why no plugin ran: relative to the project root, and cleaned.
 		const shown = (file: string): string => {
 			const relative = path.relative(projectRoot, file);
@@ -513,9 +522,11 @@ export const resolveProjectConfigFrom = (
 							? `${inWithheld} is false in the local config file`
 							: discoveredSource?.pluginsRefusedBy !== undefined
 								? `${discoveredSource.pluginsRefusedBy.key} is false in the ${discoveredSource.pluginsRefusedBy.tier} config, which holds on this whole machine`
-								: ownsProject
-									? undefined
-									: "the config that governs this run is not a project's config";
+								: foundAbove
+									? "the config is in a directory above the one okfit looked in, outside any git repository: run okfit in that directory, or name the file with --config"
+									: ownsProject
+										? undefined
+										: "the config that governs this run is not a project's config";
 		const plugins = yield* pluginScopeAt(
 			configRoot,
 			workingRepository,
@@ -560,6 +571,20 @@ export const resolveProjectConfigFrom = (
 			trustedCheckouts: ownsProject ? trustedCheckoutsOf(fileConfig, localConfig, withheld) : [],
 		};
 	});
+
+/** Whether two directories are one, by real path; one that cannot be read is no other. */
+const sameDirectory = (a: string, b: string) =>
+	Effect.gen(function* () {
+		const fs = yield* FileSystem.FileSystem;
+		return (yield* fs.realPath(a)) === (yield* fs.realPath(b));
+	}).pipe(Effect.orElseSucceed(() => false));
+
+/** Whether no git repository holds `directory`; one that cannot be inspected counts as outside, so no code runs on a guess. */
+const outsideRepositories = (directory: string) =>
+	Effect.gen(function* () {
+		const real = yield* (yield* FileSystem.FileSystem).realPath(directory);
+		return (yield* repositoryAbove(real)) === undefined;
+	}).pipe(Effect.orElseSucceed(() => true));
 
 /** Whether `config` trusts a checkout. */
 const trustsCheckout = (config: OkfitConfig): boolean =>
