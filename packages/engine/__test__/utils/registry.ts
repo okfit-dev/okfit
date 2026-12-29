@@ -56,6 +56,20 @@ const archiveFor = (published: Published): Promise<Buffer> => {
 	return made;
 };
 
+/** What the registry says of one version; a `tarball` that is a path is on the registry itself. */
+const versionJson = (
+	{ name, version, tarball, hash }: { name: string; version: string; tarball: string; hash: string | null },
+	url: string,
+): string =>
+	JSON.stringify({
+		name,
+		version,
+		dist: {
+			tarball: tarball.startsWith("/") ? `${url}${tarball}` : tarball,
+			...(hash === null ? {} : { integrity: hash }),
+		},
+	});
+
 /** One request a registry got. */
 export interface Asked {
 	readonly path: string;
@@ -72,27 +86,23 @@ export const makeRegistry = (
 ) =>
 	Effect.gen(function* () {
 		const asked: Array<Asked> = [];
-		const routes = new Map<string, (url: string) => string | Buffer>();
+		const tarballs = new Map<string, Buffer>();
+		const versions = new Map<string, { name: string; version: string; tarball: string; hash: string | null }>();
 		for (const published of packages) {
 			const { name, version = "1.2.0", integrity, tarball } = published;
 			const bytes = published.archive ?? (yield* Effect.promise(() => archiveFor(published)));
 			const hash =
 				integrity === undefined ? `sha512-${createHash("sha512").update(bytes).digest("base64")}` : integrity;
 			const archive = `/-/${name}-${version}.tgz`;
-			routes.set(archive, () => bytes);
-			routes.set(`/${name}/${version}`, (url) =>
-				JSON.stringify({
-					name,
-					version,
-					dist: { tarball: tarball ?? `${url}${archive}`, ...(hash === null ? {} : { integrity: hash }) },
-				}),
-			);
+			tarballs.set(archive, bytes);
+			versions.set(`/${name}/${version}`, { name, version, tarball: tarball ?? archive, hash });
 		}
 		const server = createServer((request, response) => {
 			const path = decodeURIComponent(request.url ?? "");
 			asked.push({ path, authorization: request.headers.authorization });
 			if (answer(request, response)) return;
-			const body = routes.get(path)?.(`http://${request.headers.host}`);
+			const found = versions.get(path);
+			const body = found === undefined ? tarballs.get(path) : versionJson(found, `http://${request.headers.host}`);
 			response.writeHead(body === undefined ? 404 : 200, { connection: "close" });
 			response.end(body ?? "{}");
 		});
