@@ -2,9 +2,7 @@ import { mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
-import { LspUri } from "@effected/lsp";
 import { Effect, Fiber } from "effect";
-import { URI_OPTIONS } from "../../src/convert/platform.js";
 import { makeServeHarness, notify, request } from "../utils/harness.js";
 import {
 	WATCHING_CLIENT,
@@ -17,74 +15,23 @@ import {
 	uniqueKey,
 } from "../utils/pathPlugin.js";
 import { testPlatformAt } from "../utils/platform.js";
+import {
+	REGISTER,
+	UNREGISTER,
+	allRegistrations,
+	asked,
+	isUserFileWatcher,
+	noteOn,
+	patternOf,
+	registeredModules,
+	registrations,
+	watched,
+} from "../utils/watching.js";
 
 // The module of a plugin is a config source: the language server asks the client to watch the file it was read from (and
 // only one the engine confined), reads it again when it changes, and applies the same gate it applied the first time.
 
 const OPEN = "okf/modules/alpha.md";
-const REGISTER = "client/registerCapability";
-const UNREGISTER = "client/unregisterCapability";
-
-interface Watcher {
-	readonly globPattern: { readonly baseUri: string; readonly pattern: string };
-	readonly kind: number;
-}
-
-/** The user's and the system's own config files, watched beside the modules. */
-const isUserFileWatcher = (watcher: Watcher): boolean => watcher.globPattern.pattern === "config.toml";
-
-/** The watchers of every registration the server asked for that names a module, in order, the ones of the user's files left out: the first registration, made before any module is read, holds those alone. */
-const allRegistrations = (requests: ReadonlyArray<{ readonly method: string; readonly params: unknown }>) =>
-	requests
-		.filter((request) => request.method === REGISTER)
-		.map(
-			(request) =>
-				(request.params as { registrations: ReadonlyArray<{ registerOptions: { watchers: ReadonlyArray<Watcher> } }> })
-					.registrations[0]?.registerOptions.watchers ?? [],
-		);
-const registrations = (requests: ReadonlyArray<{ readonly method: string; readonly params: unknown }>) =>
-	allRegistrations(requests)
-		.map((watchers) => watchers.filter((watcher) => !isUserFileWatcher(watcher)))
-		.filter((watchers) => watchers.length > 0);
-
-/** Waits until the server has asked `count` times for `method`; fails the test when it has not within ten seconds. */
-const asked = (h: { readonly serverRequests: ReadonlyArray<{ readonly method: string }> }, method: string, count = 1) =>
-	Effect.gen(function* () {
-		for (let turn = 0; turn < 200; turn++) {
-			if (h.serverRequests.filter((request) => request.method === method).length >= count) return;
-			yield* Effect.sleep("50 millis");
-		}
-		assert.fail(`the server never sent ${method} ${count} time(s)`);
-	});
-
-/** Waits until the server has registered `count` times for modules (the first registration holds the user's files alone). */
-const registeredModules = (
-	h: { readonly serverRequests: ReadonlyArray<{ readonly method: string; readonly params: unknown }> },
-	count = 1,
-) =>
-	Effect.gen(function* () {
-		for (let turn = 0; turn < 200; turn++) {
-			if (registrations(h.serverRequests).length >= count) return;
-			yield* Effect.sleep("50 millis");
-		}
-		assert.fail(`the server never registered modules ${count} time(s)`);
-	});
-
-const patternOf = (file: string): Watcher => ({
-	globPattern: { baseUri: LspUri.fromPath(dirname(file), URI_OPTIONS), pattern: file.slice(dirname(file).length + 1) },
-	kind: 7,
-});
-
-/** A `workspace/didChangeWatchedFiles` notification for `files` (changed). */
-const watched = (h: { readonly client: Parameters<typeof notify>[0] }, files: ReadonlyArray<string>) =>
-	notify(h.client, "workspace/didChangeWatchedFiles", {
-		changes: files.map((file) => ({ uri: LspUri.fromPath(file, URI_OPTIONS), type: 2 })),
-	});
-
-const noteOn = (publish: {
-	readonly diagnostics: ReadonlyArray<{ readonly code?: string | number; readonly message: string }>;
-}) => publish.diagnostics.filter((diagnostic) => diagnostic.code === "wp/note");
-
 describe("watching a plugin's module", () => {
 	it.live(
 		"asks the client to watch the module, by relative pattern, and nothing else",

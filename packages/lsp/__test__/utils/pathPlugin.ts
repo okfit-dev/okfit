@@ -58,6 +58,26 @@ export const addPathPlugin = (root: string, key: string, files: { readonly modul
 		await declare(root, module);
 	});
 
+/**
+ * Installs the package `@acme/<name>` as pnpm does, a link in `node_modules` to its files in the virtual store, with `text` as
+ * its module, and makes the fixture project declare it as the plugin `name`.
+ */
+export const addPackagePlugin = (root: string, name: string, text: string) =>
+	Effect.promise(async () => {
+		const store = `.pnpm/@acme+${name}@1.0.0/node_modules/@acme/${name}`;
+		const modules = join(root, "node_modules");
+		await mkdir(join(modules, store), { recursive: true });
+		await mkdir(join(modules, "@acme"), { recursive: true });
+		await writeFile(
+			join(modules, store, "package.json"),
+			JSON.stringify({ name: `@acme/${name}`, version: "1.0.0", type: "module", exports: "./index.js" }),
+			"utf8",
+		);
+		await writeFile(join(modules, store, "index.js"), text, "utf8");
+		await symlink(join("..", store), join(modules, "@acme", name));
+		await appendFile(join(root, ".okfit.toml"), `\n[plugins.${name}]\npackage = "@acme/${name}"\n`, "utf8");
+	});
+
 /** As {@link addPathPlugin}, with `plug` a link to `outside`, a directory that is not the project's. */
 export const linkPluginOutside = (root: string, key: string, outside: string) =>
 	Effect.promise(async () => {
