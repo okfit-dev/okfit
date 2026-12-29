@@ -1,8 +1,9 @@
 import { AppDirs } from "@effected/xdg";
 import { Effect, FileSystem, Option, Path, Schema } from "effect";
 import type { Digest } from "effect/crypto";
+import { diskIdentity } from "../config/identity.js";
 import { withoutTrailingSlashes } from "../trailingSlashes.js";
-import { MAX_MODULE_BYTES, confined, digestOf, readText } from "./moduleFile.js";
+import { MAX_MODULE_BYTES, SWAP, confined, digestOf, readText } from "./moduleFile.js";
 import { readPackage } from "./packages.js";
 
 /**
@@ -19,8 +20,8 @@ export interface CachedPackage {
 /** A package that is to be in the cache, and its directory there. @internal */
 export interface CacheTarget extends CachedPackage {
 	readonly dir: string;
-	/** The registry the complete copy that is there is from, when it may stay if npm's settings still give that one. */
-	readonly kept?: string | undefined;
+	/** The complete copy that is there already, which stays in use when no new one is had. */
+	readonly copy?: CachedCopy | undefined;
 }
 
 /** A complete copy in the cache: its real path, and the registry it was downloaded from. @internal */
@@ -28,6 +29,10 @@ export interface CachedCopy {
 	readonly base: string;
 	readonly registry: string;
 }
+
+/** The lock of an install that puts a copy into `dir`, beside it. @internal */
+export const copyLock = (path: Path.Path, dir: string): string =>
+	path.join(path.dirname(dir), `.${path.basename(dir)}.lock`);
 
 /** The file that says a cached copy is complete, in the package's own directory. @internal */
 export const RECORD_FILE = ".okfit-plugin.json";
@@ -121,3 +126,31 @@ export const findCached = (
 		// No copy is an answer here, and the span of the read that found none would end with a path of the user's home.
 		Effect.withTracerEnabled(false),
 	);
+
+/**
+ * `attempt`, made again when it `failed` and another okfit replaced the copy at `dir` meanwhile: the old copy is moved away
+ * before the new one is moved in, so for a moment there is none, and what was read before is of the old one. It waits only
+ * while a replacement can be seen: the old copy moved aside (`AtomicDirectory` names it so), or an install's lock on a copy
+ * that is there. So a package that is not installed costs no wait.
+ *
+ * @internal
+ */
+export const overSwaps = <A, E, R>(
+	dir: string,
+	attempt: Effect.Effect<A, E, R>,
+	failed: (answer: A) => boolean,
+): Effect.Effect<A, E, R | FileSystem.FileSystem | Path.Path> =>
+	Effect.gen(function* () {
+		const fs = yield* FileSystem.FileSystem;
+		const path = yield* Path.Path;
+		const there = (file: string) => fs.exists(file).pipe(Effect.orElseSucceed(() => false));
+		const aside = path.join(path.dirname(dir), `.${path.basename(dir)}.old`);
+		for (let left = SWAP.times; ; left -= 1) {
+			const before = yield* diskIdentity(dir);
+			const answer = yield* attempt;
+			if (left === 0 || !failed(answer)) return answer;
+			if ((yield* diskIdentity(dir)) !== before) continue;
+			if (!(yield* there(aside)) && !((yield* there(copyLock(path, dir))) && (yield* there(dir)))) return answer;
+			yield* Effect.sleep(SWAP.pause);
+		}
+	});

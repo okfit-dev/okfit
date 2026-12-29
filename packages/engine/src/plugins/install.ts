@@ -2,7 +2,6 @@ import type { AppDirs } from "@effected/xdg";
 import type { FileSystem, Path } from "effect";
 import { Effect, Option, Runtime, Schema } from "effect";
 import type { Digest } from "effect/crypto";
-import type { ChildProcessSpawner } from "effect/process";
 import type { ResolvedProjectConfig } from "../config/resolve.js";
 import type { BundleSet } from "../config/set.js";
 import { untrustedLine } from "../render/plainLine.js";
@@ -77,8 +76,8 @@ export class UnknownPluginError extends Schema.TaggedError<UnknownPluginError>()
 	}
 }
 
-/** Downloads at once: enough to be quick, few enough for a registry that counts requests. */
-const DOWNLOADS_AT_ONCE = 4;
+/** Downloads at once: each holds its archive and what is in it in memory. */
+const DOWNLOADS_AT_ONCE = 2;
 
 /** What a row needs before it can be settled: nothing, or the package that must be in the cache. */
 type Planned =
@@ -124,12 +123,12 @@ const planned = ({ plugin, bundle }: Declared, cache: string, force: boolean) =>
 			);
 		}
 		const wanted = { package: name, version, registry };
-		const cached = force ? undefined : yield* findCached(cache, wanted);
-		if (cached !== undefined && registry !== undefined) return settled("present");
+		const copy = yield* findCached(cache, wanted);
+		if (!force && copy !== undefined && registry !== undefined) return settled("present");
 		// With no registry in the config, npm's settings give it, and they may give another one than when the copy was made.
 		return {
 			row,
-			wanted: { ...wanted, dir: yield* cachedPackageDir(cache, wanted), kept: cached?.registry },
+			wanted: { ...wanted, dir: yield* cachedPackageDir(cache, wanted), copy },
 		} satisfies Planned;
 	});
 
@@ -163,7 +162,7 @@ export const installPlugins = Effect.fn("Plugins.install")(function* ({
 }: InstallPluginsOptions): Effect.fn.Return<
 	ReadonlyArray<PluginInstallRow>,
 	UnknownPluginError,
-	AppDirs | ChildProcessSpawner.ChildProcessSpawner | Digest.Digest | FileSystem.FileSystem | Path.Path
+	AppDirs | Digest.Digest | FileSystem.FileSystem | Path.Path
 > {
 	const declared = declaredIn(set, resolved);
 	const known = new Set(declared.map(({ plugin }) => plugin.name));

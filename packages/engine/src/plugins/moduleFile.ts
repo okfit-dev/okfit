@@ -3,7 +3,7 @@ import { ModuleImport } from "@effected/commands";
 import { confineReal } from "@effected/walker";
 import { readConfinedPrefix } from "@okfit/core";
 import type { FileSystem } from "effect";
-import { Duration, Effect, Path, Redacted, Schema } from "effect";
+import { Duration, Effect, Path, Redacted, Schedule, Schema } from "effect";
 import { Digest } from "effect/crypto";
 import { schemaIssueText, scrubText } from "../failureText.js";
 import { untrustedLine } from "../render/plainLine.js";
@@ -174,6 +174,12 @@ const errorReason = (error: unknown): string => {
 	return "_tag" in error ? String(error._tag) : "unreadable";
 };
 
+/** That a file with this extension is an ES module by its name. @internal */
+export const moduleName = (extension: string, what: string) =>
+	ENTRY_EXTENSIONS.includes(extension)
+		? Effect.void
+		: Effect.fail(new LoadStop({ message: `${what} must be an ES module: .js, .mjs, .ts or .mts`, soft: true }));
+
 /**
  * The real path of the module `named` relative to `from`: inside `base` through any link, and an ES module by its name.
  * `words.what` names it in a refusal, `words.relative` is the refusal of a path that is not relative, and `words.place` is
@@ -191,9 +197,7 @@ export const resolveModule = (
 		const path = yield* Path.Path;
 		if (named === "" || path.isAbsolute(named)) return yield* new LoadStop({ message: words.relative, soft: true });
 		const real = yield* confined(base, path.resolve(from, named), words.what, words.place);
-		if (!ENTRY_EXTENSIONS.includes(path.extname(real))) {
-			return yield* new LoadStop({ message: `${words.what} must be an ES module: .js, .mjs, .ts or .mts`, soft: true });
-		}
+		yield* moduleName(path.extname(real), words.what);
 		if (path.extname(real).endsWith("ts") && real.split(path.sep).includes("node_modules")) {
 			return yield* new LoadStop({
 				message: `a TypeScript ${words.what.replace(/^the /u, "")} cannot be loaded from node_modules; ship JavaScript`,
@@ -331,9 +335,20 @@ const versionOf = (real: string, digest: string): string => `${real}\0${digest}`
  */
 const imported = new Map<string, "same" | "changed">();
 
-/** Whether the module still holds the text that was read. A file that cannot be read again, by the same confined read, does not. */
-const stillHolds = (dir: string, entry: { readonly real: string; readonly text: string }) =>
+/**
+ * How a read is made again of a copy in okfit's cache that another okfit may be replacing, which leaves none there for a moment.
+ *
+ * @internal
+ */
+export const SWAP = { times: 2, pause: Duration.millis(50) };
+
+/**
+ * Whether the module still holds the text that was read. A file that cannot be read again, by the same confined read, does
+ * not; one of a copy that may be `replaced` is asked for again first, for the answer is kept.
+ */
+const stillHolds = (dir: string, entry: { readonly real: string; readonly text: string }, replaced: boolean) =>
 	readText(dir, entry.real, MAX_MODULE_BYTES, "the module").pipe(
+		Effect.retry({ times: replaced ? SWAP.times : 0, schedule: Schedule.spaced(SWAP.pause) }),
 		Effect.map((text) => text === entry.text),
 		Effect.orElseSucceed(() => false),
 	);
@@ -349,7 +364,8 @@ export const CHANGED_WHILE_LOADING =
 /**
  * Imports the module and then reads the file again: the import reads it by itself, so a file that was swapped after the
  * read that was judged runs text nobody judged. That cannot be undone, only told, and nothing more of the module is used. What
- * the file held in between is not known: a swap that is taken back before the second read is not seen.
+ * the file held in between is not known: a swap that is taken back before the second read is not seen. `replaced` says that
+ * the module is of a copy in the cache, which an install may replace.
  *
  * @internal
  */
@@ -358,6 +374,7 @@ export const importChecked = (
 	entry: { readonly real: string; readonly text: string },
 	moduleDigest: string,
 	words: ModuleWords,
+	replaced = false,
 ) =>
 	Effect.gen(function* () {
 		const version = versionOf(entry.real, moduleDigest);
@@ -365,7 +382,7 @@ export const importChecked = (
 		const answer = yield* importModule(entry.real, moduleDigest, words);
 		// No import was started, or this version was imported before and is answered from memory.
 		if (("ran" in answer && answer.ran === "none") || imported.get(version) === "same") return answer;
-		if (!(yield* stillHolds(dir, entry))) {
+		if (!(yield* stillHolds(dir, entry, replaced))) {
 			imported.set(version, "changed");
 			return { changed: "ran" in answer ? answer.ran : "all" } as const;
 		}
