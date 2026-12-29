@@ -19,7 +19,7 @@ import {
 	textOf,
 } from "./moduleFile.js";
 import type { ReadPackage } from "./packages.js";
-import { findPackage, packageEntry, readPackage } from "./packages.js";
+import { BY_MANAGER, findPackage, packageEntry, readPackage } from "./packages.js";
 import { cachedPackageDir, findCached } from "./pluginCache.js";
 import type { RuleModule, RuleModuleRequest } from "./ruleModule.js";
 import { makeRuleModules } from "./ruleModule.js";
@@ -216,11 +216,10 @@ const packageCopy = (
 				...(rest.length === 0 ? {} : { elsewhere: rest }),
 			});
 		};
-		const byManager = "add it to the project with the project's package manager";
 		if (cache === undefined || version === undefined) {
 			if (Result.isFailure(found)) return yield* found.failure;
 			const byVersion = cache === undefined ? "" : ", or add its `version` to the config so that okfit can download it";
-			return yield* refused(`the package is not installed: ${byManager}${byVersion}`, [missing]);
+			return yield* refused(`the package is not installed: ${BY_MANAGER}${byVersion}`, [missing]);
 		}
 		const declaration = { package: name, version, registry };
 		const base = yield* findCached(cache, declaration);
@@ -231,7 +230,7 @@ const packageCopy = (
 		return yield* refused(
 			Result.isFailure(found)
 				? `${found.failure.message}. ${INSTALL} downloads a copy for okfit alone`
-				: `the package is not installed: run ${INSTALL}, or ${byManager}`,
+				: `the package is not installed: run ${INSTALL}, or ${BY_MANAGER}`,
 			[missing, Option.getOrUndefined(place)],
 		);
 	});

@@ -196,6 +196,8 @@ export { provideDocuments, resolveDocumentPath } from "./overlay/documents.js";
 export { OkfitPlatform } from "./platform.js";
 export type { Composition, DeclaredCodes, DeclaredPlugin, DefinitionOwners, LoadedProfile } from "./plugins/compose.js";
 export { builtinProfile, builtinProfileNames, pluginsAlone } from "./plugins/compose.js";
+export type { InstallPluginsOptions, PluginInstallRow, PluginInstallState } from "./plugins/install.js";
+export { UnknownPluginError, installPlugins } from "./plugins/install.js";
 export type { LoadedPlugin, PluginOrigin } from "./plugins/load.js";
 export type { ModuleSourceNote } from "./plugins/moduleFile.js";
 export { pluginErrorText } from "./plugins/moduleFile.js";

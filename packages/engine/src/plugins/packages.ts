@@ -31,6 +31,9 @@ export const findPackage = (name: string, scope: { readonly projectRoot: string;
 		return undefined;
 	});
 
+/** What to do about a package okfit does not get, or cannot. @internal */
+export const BY_MANAGER = "add it to the project with the project's package manager";
+
 /** A package's `package.json`, whose version the package need not give. @internal */
 export interface ReadPackage {
 	/** The package's own directory, by real path. */

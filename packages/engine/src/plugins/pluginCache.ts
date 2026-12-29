@@ -15,6 +15,11 @@ export interface CachedPackage {
 	readonly registry?: string | undefined;
 }
 
+/** A package that is to be in the cache, and its directory there. @internal */
+export interface CacheTarget extends CachedPackage {
+	readonly dir: string;
+}
+
 /** The file that says a cached copy is complete, in the package's own directory. @internal */
 export const RECORD_FILE = ".okfit-plugin.json";
 
@@ -42,11 +47,13 @@ export const pluginCacheRoot: Effect.Effect<string, never, AppDirs | Path.Path> 
 	return (yield* Path.Path).join((yield* AppDirs).dirs.cache, "plugins");
 });
 
-/** A registry's URL in one spelling, with no slash at its end. @internal */
+/** A registry's URL in one spelling, with no slash at its end and no user part: npm's settings may put a password there. @internal */
 export const registryUrl = (registry: string): string => {
 	const url = URL.parse(registry);
-	if (url === null) return registry;
+	if (url === null) return "";
 	url.hash = "";
+	url.username = "";
+	url.password = "";
 	return url.href.replace(/\/+$/u, "");
 };
 
@@ -93,4 +100,9 @@ export const findCached = (
 			{ concurrency: STATS_AT_ONCE },
 		);
 		return whole.every(Boolean) ? base : undefined;
-	}).pipe(Effect.option, Effect.map(Option.getOrUndefined));
+	}).pipe(
+		Effect.option,
+		Effect.map(Option.getOrUndefined),
+		// No copy is an answer here, and the span of the read that found none would end with a path of the user's home.
+		Effect.withTracerEnabled(false),
+	);
