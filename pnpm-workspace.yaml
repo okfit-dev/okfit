@@ -4,7 +4,7 @@ allowBuilds:
 autoInstallPeers: true
 configDependencies:
   "@effected/pnpm-plugin-effected": 0.33.2
-  "@savvy-web/pnpm-plugin-silk": 6.3.0
+  "@savvy-web/pnpm-plugin-silk": 6.4.0
   "@tsdoctor/pnpm-plugin-tsdoctor": 0.2.23
   "@vitest-agent/pnpm-plugin-vitest-agent": 1.1.4
 minimumReleaseAgeExclude:
