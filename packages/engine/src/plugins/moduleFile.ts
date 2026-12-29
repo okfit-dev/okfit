@@ -56,8 +56,8 @@ export const IMPORTED_MODULE_LIMIT = 256;
  * `soft` marks a failure in what the files say (a file that is too large or is no ES module), as against one in where they are (a path that leaves the repository, a package that is not installed, a file
  * that cannot be resolved). Only a soft one may leave what loaded last in force.
  *
- * `missing` is the real path of the file whose coming would repair it, for a front end to watch. Only a path shown to stay
- * inside what it may not leave is ever given.
+ * `missing` is the real path of the file whose coming would repair it, for a front end to watch, and `elsewhere` are the
+ * other files that would do as well. Only a path shown to stay inside what it may not leave is ever given.
  *
  * @internal
  */
@@ -65,6 +65,7 @@ export class LoadStop extends Schema.TaggedError<LoadStop>()("LoadStop", {
 	message: Schema.String,
 	soft: Schema.optionalKey(Schema.Boolean),
 	missing: Schema.optionalKey(Schema.String),
+	elsewhere: Schema.optionalKey(Schema.Array(Schema.String)),
 }) {}
 
 const ENTRY_EXTENSIONS: ReadonlyArray<string> = [".js", ".mjs", ".ts", ".mts"];
@@ -220,10 +221,12 @@ export const locateModule = (...[named, from, base, words]: Parameters<typeof re
  * @public
  */
 export interface ModuleSourceNote {
-	/** The module's real path, inside the repository that holds the config naming it. */
+	/** The module's real path: inside the repository that holds the config naming it, or a downloaded plugin's in okfit's own cache. */
 	readonly module: string;
 	/** The sha256 of the text that was read. */
 	readonly digest: string;
+	/** Other files whose coming would repair a plugin that did not load, none of which is of use now. */
+	readonly elsewhere?: ReadonlyArray<string> | undefined;
 	readonly role: "markdown-rules" | "plugin";
 	/** Why the current text is not in force, as one cleaned line with no absolute path; absent when it is. */
 	readonly refusal?: string | undefined;

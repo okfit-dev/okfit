@@ -201,6 +201,7 @@ export type { ModuleSourceNote } from "./plugins/moduleFile.js";
 export { pluginErrorText } from "./plugins/moduleFile.js";
 export type {
 	PluginOutcome,
+	PluginPlace,
 	PluginRefusal,
 	PluginResolverShape,
 	PluginScope,

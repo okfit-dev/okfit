@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { realpath, rm, symlink } from "node:fs/promises";
 import { join } from "node:path";
 import { Effect } from "effect";
@@ -84,6 +84,47 @@ export const installedPlugin = (name: string, module: string, version = "1.2.0")
 });
 
 type Tree = Readonly<Record<string, string>>;
+
+/** The key of the plugin cache's directory for `registry`: `default` for none, else what the URL without its last slash hashes to. */
+export const registryKey = (registry?: string): string =>
+	registry === undefined ? "default" : createHash("sha256").update(registry).digest("hex").slice(0, 16);
+
+/**
+ * The files of a complete copy of the package `name` in a plugin cache, relative to the cache: `package.json`, `files`
+ * (`index.js` when it is a module's text) and the record that lists them.
+ */
+export const cachedPlugin = (
+	name: string,
+	files: string | Tree,
+	{
+		version = "1.2.0",
+		registry,
+		manifest = {},
+	}: {
+		readonly version?: string;
+		readonly registry?: string;
+		readonly manifest?: Readonly<Record<string, unknown>>;
+	} = {},
+): Tree => {
+	const at = `${registryKey(registry)}/${name}/${version}`;
+	const all: Tree = {
+		"package.json": JSON.stringify({ name, version, type: "module", exports: "./index.js", ...manifest }),
+		...(typeof files === "string" ? { "index.js": files } : files),
+	};
+	const record = {
+		package: name,
+		version,
+		registry: registry ?? "https://registry.npmjs.org",
+		integrity: "sha512-AAAA",
+		files: Object.fromEntries(Object.entries(all).map(([file, text]) => [file, Buffer.byteLength(text)])),
+	};
+	return Object.fromEntries(
+		Object.entries({ ...all, ".okfit-plugin.json": JSON.stringify(record) }).map(([file, text]) => [
+			`${at}/${file}`,
+			text,
+		]),
+	);
+};
 
 /** The plugin `recipes` as the file `tools/recipes.js`, which counts its imports under `key`. */
 const localPlugin = (key: string, under = ""): Tree => ({

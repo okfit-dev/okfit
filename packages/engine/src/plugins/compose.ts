@@ -4,7 +4,7 @@ import { Option } from "effect";
 import { untrustedLine } from "../render/plainLine.js";
 import type { LoadedPlugin } from "./load.js";
 import type { ModuleSourceNote } from "./moduleFile.js";
-import type { PluginOutcome, PluginRefusal, PluginSources } from "./resolver.js";
+import type { PluginOutcome, PluginPlace, PluginRefusal, PluginSources } from "./resolver.js";
 import { refusalMessage } from "./resolver.js";
 
 /**
@@ -36,6 +36,8 @@ export interface DeclaredPlugin {
 	readonly origin: "path" | "package";
 	/** The `path` or the `package` as the config writes it, on one plain line. */
 	readonly display: string;
+	/** Its table as the config writes it. */
+	readonly declaration: PluginDeclaration;
 	/** The version of its package: the installed one when it loaded, else the one the config declares. */
 	readonly version?: string;
 	/** `retained`: its module now says something that does not load, and the last version that did is in force. */
@@ -44,8 +46,10 @@ export interface DeclaredPlugin {
 	readonly refusal?: PluginRefusal;
 	/** The plugin in force; absent when it was refused. */
 	readonly plugin?: LoadedPlugin;
-	/** The module it was read from: what a front end watches. */
+	/** The module it was read from, or the files whose coming would repair it: what a front end watches. */
 	readonly sources?: PluginSources;
+	/** Where the copy of its package that is used is; absent for a plugin that is a file, and when there is no such copy. */
+	readonly place?: PluginPlace;
 }
 
 /** The codes of one namespace, by local name. @public */
@@ -327,11 +331,13 @@ const declaredPlugin = (
 		name,
 		origin,
 		display,
+		declaration,
 		...(version === undefined ? {} : { version }),
 		state: inForce === undefined ? "refused" : refusal === undefined ? "loaded" : "retained",
 		...(refusal === undefined ? {} : { refusal }),
 		...(inForce === undefined ? {} : { plugin: inForce }),
 		...(outcome.sources === undefined ? {} : { sources: outcome.sources }),
+		...(outcome.place === undefined ? {} : { place: outcome.place }),
 	};
 };
 

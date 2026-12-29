@@ -1,0 +1,96 @@
+import { AppDirs } from "@effected/xdg";
+import { Effect, FileSystem, Option, Path, Schema } from "effect";
+import type { Digest } from "effect/crypto";
+import { MAX_MODULE_BYTES, confined, digestOf, readText } from "./moduleFile.js";
+import { readPackage } from "./packages.js";
+
+/**
+ * One package as a config declares it, for the plugin cache: with no `registry`, the one npm's own settings give.
+ *
+ * @internal
+ */
+export interface CachedPackage {
+	readonly package: string;
+	readonly version: string;
+	readonly registry?: string | undefined;
+}
+
+/** The file that says a cached copy is complete, in the package's own directory. @internal */
+export const RECORD_FILE = ".okfit-plugin.json";
+
+/**
+ * What {@link RECORD_FILE} holds. `files` is every other file of the copy with its size in bytes: a cache is a place other
+ * programs delete from, so a copy with a file gone or cut short counts as none and is downloaded again.
+ *
+ * @internal
+ */
+export const PluginRecord = Schema.fromJsonString(
+	Schema.Struct({
+		package: Schema.String,
+		version: Schema.String,
+		registry: Schema.String,
+		integrity: Schema.String,
+		files: Schema.Record(Schema.String, Schema.Int),
+	}),
+);
+
+/** How many files of a copy are asked for at once. */
+const STATS_AT_ONCE = 16;
+
+/** The one directory every downloaded plugin of this user is in. @internal */
+export const pluginCacheRoot: Effect.Effect<string, never, AppDirs | Path.Path> = Effect.gen(function* () {
+	return (yield* Path.Path).join((yield* AppDirs).dirs.cache, "plugins");
+});
+
+/** A registry's URL in one spelling, with no slash at its end. @internal */
+export const registryUrl = (registry: string): string => {
+	const url = URL.parse(registry);
+	if (url === null) return registry;
+	url.hash = "";
+	return url.href.replace(/\/+$/u, "");
+};
+
+/**
+ * The directory of a package in the plugin cache, whether or not anything is there: one for each registry, package and
+ * version, so that one registry's package never answers for another's.
+ *
+ * @internal
+ */
+export const cachedPackageDir = (
+	cache: string,
+	{ package: name, version, registry }: CachedPackage,
+): Effect.Effect<string, never, Path.Path | Digest.Digest> =>
+	Effect.gen(function* () {
+		const path = yield* Path.Path;
+		const key = registry === undefined ? "default" : (yield* digestOf(registryUrl(registry))).slice(0, 16);
+		return path.join(cache, key, name, version);
+	});
+
+/**
+ * The real path of the complete copy of a package in the plugin cache, `undefined` when there is none. A copy is complete when
+ * its record is there and names it, its `package.json` gives the same name and version, and it has every file the record
+ * lists at its size. Total: a cache that cannot be read holds nothing.
+ *
+ * @internal
+ */
+export const findCached = (
+	cache: string,
+	declaration: CachedPackage,
+): Effect.Effect<string | undefined, never, FileSystem.FileSystem | Path.Path | Digest.Digest> =>
+	Effect.gen(function* () {
+		const fs = yield* FileSystem.FileSystem;
+		const path = yield* Path.Path;
+		const base = yield* confined(cache, yield* cachedPackageDir(cache, declaration), "the package", "the cache");
+		const text = yield* readText(base, path.join(base, RECORD_FILE), MAX_MODULE_BYTES, "the record");
+		const record = yield* Schema.decodeEffect(PluginRecord)(text);
+		const { manifest } = yield* readPackage(base, declaration.package);
+		if (record.package !== declaration.package || record.version !== declaration.version) return undefined;
+		if (manifest.name !== declaration.package || manifest.version !== declaration.version) return undefined;
+		const whole = yield* Effect.forEach(
+			Object.entries(record.files),
+			([file, size]) =>
+				Effect.map(fs.stat(path.join(base, file)), (info) => info.type === "File" && Number(info.size) === size),
+			{ concurrency: STATS_AT_ONCE },
+		);
+		return whole.every(Boolean) ? base : undefined;
+	}).pipe(Effect.option, Effect.map(Option.getOrUndefined));
