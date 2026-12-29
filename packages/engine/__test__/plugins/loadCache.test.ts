@@ -5,7 +5,7 @@ import type { PluginOutcome } from "../../src/plugins/resolver.js";
 
 const refused = (message: string): PluginOutcome => ({
 	_tag: "Refused",
-	refusal: { code: "plugin-unloadable", message },
+	refusal: { code: "plugin-unloadable", reason: message, message },
 });
 
 /** A load that counts how often it ran and answers `message`. */

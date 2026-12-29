@@ -6,6 +6,8 @@ import { readOnlyNames } from "../config/access.js";
 import { runContextSet } from "../config/contextBundles.js";
 import type { BundleEntry, BundleSet } from "../config/set.js";
 import type { JsonBundle } from "./json.js";
+import type { ContextPlugin } from "./plugins.js";
+import { describePlugins } from "./plugins.js";
 import { describeBundle } from "./set.js";
 
 /**
@@ -24,6 +26,11 @@ export interface BundleRow extends Omit<JsonBundle, "concepts"> {
 	readonly purpose: string | null;
 	/** The `description` of the bundle's root `index.md`; `null` when it is not present or has none. */
 	readonly description: string | null;
+	/**
+	 * Its plugins, as `okfit context` lists them, by name and state alone: why one did not load is that command's to say. Empty
+	 * for a bundle that is not present, whose config was read by nothing.
+	 */
+	readonly plugins: ReadonlyArray<Pick<ContextPlugin, "name" | "state">>;
 	/** `null` when the bundle is not present or could not be loaded. */
 	readonly concepts: number | null;
 	/**
@@ -99,6 +106,7 @@ export const bundleRows = (
 					own: Option.exists(set.own, (own) => own.root === entry.root),
 					purpose: about?.purpose ?? null,
 					description: about?.description ?? null,
+					plugins: entry.state === "present" ? describePlugins(entry).map(({ name, state }) => ({ name, state })) : [],
 					concepts: loaded === undefined ? null : shared.concepts,
 					...(error === undefined ? {} : { error }),
 					...(entry.access === "read" ? { read_only_by: readOnlyNames(entry) } : {}),

@@ -6,7 +6,8 @@ import {
 	ConfigSourceState,
 	ContextCode,
 	ContextMarkdownRule,
-	ContextProfileSource,
+	ContextPlugin,
+	ContextPluginState,
 	ContextTag,
 	ContextType,
 	JsonDiagnostic,
@@ -78,14 +79,18 @@ export const DescribeVocabularyFound = Schema.Struct({
 	config_path: Schema.NullOr(Schema.String),
 	profile: Schema.NullOr(Schema.String),
 	profile_requested: Schema.NullOr(Schema.String),
-	/** Where the resolved profile came from (`null` when `profile` is). */
-	profile_source: Schema.NullOr(ContextProfileSource),
+	/** The plugin the profile is of, one of `plugins` (`null` when `profile` is). */
+	profile_plugin: Schema.NullOr(Schema.String),
+	/** What the profile says it is. */
+	profile_description: Schema.NullOr(Schema.String),
+	/** The bundle's plugins: the built-in one its profile is of, then every one its config declares, loaded or not. */
+	plugins: Schema.Array(ContextPlugin),
 	agent: Schema.NullOr(Schema.String),
 	types: Schema.Array(ContextType),
 	tags: Schema.Array(ContextTag),
 	/** The markdown rules that report somewhere in the bundle, with their settings. */
 	markdown_rules: Schema.Array(ContextMarkdownRule),
-	/** The codes the profile declares, each with its default and its severity under the config. */
+	/** The codes of core and of the plugins, each with its default and its severity under the config. */
 	codes: Schema.Array(ContextCode),
 	docs_presets: Schema.Array(DocsPreset),
 	/** Every check the bundle's engine registers, in registry order, with its resolved severity and whether it runs. */
@@ -602,6 +607,8 @@ export const ListedBundle = Schema.Struct({
 	error: Schema.optionalKey(Schema.String),
 	okf_version: Schema.NullOr(Schema.String),
 	profile: Schema.NullOr(Schema.String),
+	/** Its plugins and what became of each; `describe_vocabulary` says why one did not load. Empty when it is not present. */
+	plugins: Schema.Array(Schema.Struct({ name: Schema.String, state: ContextPluginState })),
 	/** Why it is not mounted, as one clause; absent in every other state. */
 	reason: Schema.optionalKey(Schema.String),
 	/** What made it read-only: checkout names, `[bundles.<name>]`, `okfit.toml` for the bundle's own config, and `code repository` for the bundle a mounted code repository has at home; absent when read-write. */

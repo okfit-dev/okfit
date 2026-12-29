@@ -297,6 +297,7 @@ describe("SessionRegistry over a bundle set", () => {
 		composition: {
 			config: undefined,
 			checks: [],
+			owners: { types: new Map(), tags: new Map(), styles: new Map() },
 			codes: new Map(),
 			loaded: [],
 			plugins: [
@@ -305,7 +306,7 @@ describe("SessionRegistry over a bundle set", () => {
 					origin: "path",
 					display: "plug/wp.js",
 					state: "refused",
-					refusal: { code: "plugin-not-loaded", message: because },
+					refusal: { code: "plugin-not-loaded", reason: because, message: because },
 				},
 			],
 		},

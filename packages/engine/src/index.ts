@@ -194,8 +194,8 @@ export { planNew, runNew } from "./new/run.js";
 export type { DocumentInput } from "./overlay/documents.js";
 export { provideDocuments, resolveDocumentPath } from "./overlay/documents.js";
 export { OkfitPlatform } from "./platform.js";
-export type { Composition, DeclaredCodes, DeclaredPlugin, LoadedProfile } from "./plugins/compose.js";
-export { builtinProfile, builtinProfileNames } from "./plugins/compose.js";
+export type { Composition, DeclaredCodes, DeclaredPlugin, DefinitionOwners, LoadedProfile } from "./plugins/compose.js";
+export { builtinProfile, builtinProfileNames, pluginsAlone } from "./plugins/compose.js";
 export type { PluginGate, PluginRun } from "./plugins/gate.js";
 export { pluginRun } from "./plugins/gate.js";
 export type { LoadedPlugin, PluginOrigin, PluginSource } from "./plugins/load.js";
@@ -223,12 +223,11 @@ export { ConceptQuery } from "./query/ConceptQuery.js";
 export type { BundleRow, BundleRowsOptions } from "./render/bundleRows.js";
 export { bundleRows } from "./render/bundleRows.js";
 export { BundlesEnvelope, bundlesEnvelope } from "./render/bundles.js";
-export type { ProfileDescription } from "./render/context.js";
+export type { DefinitionOrigin, ProfileDescription } from "./render/context.js";
 export {
 	ContextCode,
 	ContextEnvelope,
 	ContextOrigin,
-	ContextProfileSource,
 	ContextScaffold,
 	ContextScaffoldOption,
 	ContextShape,
@@ -261,6 +260,7 @@ export { ContextMarkdownRule, ContextMarkdownRuleOverride } from "./render/markd
 export { MoveEnvelope, moveEnvelope } from "./render/move.js";
 export { NewEnvelope, newEnvelope } from "./render/new.js";
 export { UNTRUSTED_LINE_CAP, plainLine, untrustedLine } from "./render/plainLine.js";
+export { ContextPlugin, ContextPluginState } from "./render/plugins.js";
 export {
 	ConceptSummary,
 	QueryGetEnvelope,

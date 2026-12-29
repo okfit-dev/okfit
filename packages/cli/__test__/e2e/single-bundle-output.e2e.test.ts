@@ -92,9 +92,9 @@ const withoutKeys = (list: unknown, names: ReadonlyArray<string>): unknown =>
 /**
  * `context`'s additions since the snapshot, taken out. The check status: the JSON keys `checks` and `config_states` and the
  * text's count line and the lines of seven checks, `secrets` (where the scanner has no build), `shape` (the profile sets its codes `off`),
- * `hard-wrapped-paragraph`, `cited-concept-missing` and `markdown` (off until a config sets them), `style-avoid` and `style-sentence-length` (off until a style is selected); any other check's line still fails. What the profile says of itself (profile contract, task 6): `profile_source`, `codes`, a type's `origin`,
- * `scaffold`, `scaffold_error`, `pending` and `shape`, a tag's `origin`, and in the text the `profile source:` and
- * `profile description:` lines, the `codes:` block and each type's `scaffold:` and `shape:` lines. What is checked here and what
+ * `hard-wrapped-paragraph`, `cited-concept-missing` and `markdown` (off until a config sets them), `style-avoid` and `style-sentence-length` (off until a style is selected); any other check's line still fails. What the plugins are and what they say: `profile_plugin`, `profile_description`,
+ * `plugins`, `codes`, a type's `origin`, `plugin`, `scaffold`, `scaffold_error`, `pending` and `shape`, a tag's `origin` and `plugin`,
+ * and in the text the plugin on the `profile:` line, the `profile description:` line, the `plugins:` and `codes:` blocks and each type's `scaffold:` and `shape:` lines. What is checked here and what
  * is not: the JSON key `security` and the text's `security:` block. The markdown rules: the JSON key `markdown_rules`.
  */
 const withoutCheckStatus = (isJson: boolean, stdout: string): unknown => {
@@ -106,21 +106,32 @@ const withoutCheckStatus = (isJson: boolean, stdout: string): unknown => {
 			.replace(/^check markdown: disabled-by-config\n/mu, "")
 			.replace(/^check secrets: unavailable \(Betterleaks has no build for this platform\)\n/mu, "")
 			.replace(/^checks: \d+ implemented\n/mu, "")
-			.replace(/^profile (?:source|description): .*\n/gmu, "")
-			.replace(/^(?:codes|security):\n(?: {2}.*\n)+/gmu, "")
+			.replace(/^(profile: .*) \(plugin okfit\)$/mu, "$1")
+			.replace(/^profile description: .*\n/gmu, "")
+			.replace(/^(?:codes|plugins|security):\n(?: {2}.*\n)+/gmu, "")
 			.replace(/^ {4}(?:scaffold|shape): .*\n/gmu, "");
 	}
 	const parsed = JSON.parse(stdout) as Record<string, unknown>;
 	return Object.fromEntries(
 		Object.entries(parsed)
 			.filter(
-				([key]) => !["checks", "config_states", "profile_source", "codes", "markdown_rules", "security"].includes(key),
+				([key]) =>
+					![
+						"checks",
+						"config_states",
+						"profile_plugin",
+						"profile_description",
+						"plugins",
+						"codes",
+						"markdown_rules",
+						"security",
+					].includes(key),
 			)
 			.map(([key, value]) =>
 				key === "types"
-					? [key, withoutKeys(value, ["origin", "scaffold", "scaffold_error", "pending", "shape"])]
+					? [key, withoutKeys(value, ["origin", "plugin", "scaffold", "scaffold_error", "pending", "shape"])]
 					: key === "tags"
-						? [key, withoutKeys(value, ["origin"])]
+						? [key, withoutKeys(value, ["origin", "plugin"])]
 						: [key, value],
 			),
 	);

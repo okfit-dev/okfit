@@ -31,12 +31,8 @@ interface ScaffoldOptions {
 }
 
 interface Found {
-	readonly profile_source: {
-		readonly name: string;
-		readonly version: string | null;
-		readonly description: string | null;
-		readonly code_state: string;
-	} | null;
+	readonly profile_plugin: string | null;
+	readonly profile_description: string | null;
 	readonly codes: ReadonlyArray<{ readonly code: string; readonly owner: string; readonly description: string }>;
 	readonly types: ReadonlyArray<{
 		readonly name: string;
@@ -89,7 +85,7 @@ describe("describe_vocabulary over the project's own bundle", () => {
 				assert.include(String(text), "[31m x y");
 			}
 			// The profile's `description`, a code's description and a scaffold's text are in the answer too
-			// (`profile_source`, `codes`, `types[].scaffold`); no string of it carries a control either.
+			// (`profile_description`, `codes`, `types[].scaffold`); no string of it carries a control either.
 			// A preset body is Markdown to write (its own guards run at decode), so its lines are the one exception.
 			for (const text of stringsOf(result, ["body"])) assert.notMatch(text, UNSAFE);
 		}),
@@ -113,12 +109,11 @@ describe("describe_vocabulary over the project's own bundle", () => {
 });
 
 describe("describe_vocabulary's profile fields", () => {
-	it.effect("hands the profile's source, description and each code's description cleaned", () =>
+	it.effect("hands the profile's plugin, description and each code's description cleaned", () =>
 		Effect.gen(function* () {
 			const found = (yield* vocabulary("")) as unknown as Found;
 			// control: the profile loaded, and the fields are there
-			assert.strictEqual(found.profile_source?.name, "hx");
-			assert.strictEqual(found.profile_source?.code_state, "none");
+			assert.strictEqual(found.profile_plugin, "hx");
 			const own = found.codes.filter((code) => code.owner === "hx");
 			assert.deepStrictEqual(
 				own.map((code) => code.code),
@@ -126,7 +121,7 @@ describe("describe_vocabulary's profile fields", () => {
 			);
 			// control: core's codes are listed beside it
 			assert.isTrue(found.codes.some((code) => code.owner === "core" && code.code === "broken-links"));
-			const texts = [found.profile_source?.description, own[0]?.description];
+			const texts = [found.profile_description, own[0]?.description];
 			for (const text of texts) {
 				assert.isString(text);
 				assert.notMatch(String(text), UNSAFE);
@@ -154,7 +149,7 @@ describe("describe_vocabulary's profile fields", () => {
 					assert.notMatch(String(text), UNSAFE);
 					assert.include(String(text), "[31m x y");
 				}
-				assert.strictEqual(found.types.find((entry) => entry.name === "Menu")?.origin, "profile");
+				assert.strictEqual(found.types.find((entry) => entry.name === "Menu")?.origin, "plugin");
 			}),
 	);
 

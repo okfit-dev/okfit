@@ -5,6 +5,7 @@ import { untrustedLine } from "../render/plainLine.js";
 import type { LoadedPlugin } from "./load.js";
 import type { ModuleSourceNote } from "./moduleFile.js";
 import type { PluginOutcome, PluginRefusal, PluginSources } from "./resolver.js";
+import { refusalMessage } from "./resolver.js";
 
 /**
  * The profile a bundle chose, as its plugin gives it. One plugin gives one value for each of its profiles, so bundles that
@@ -50,6 +51,13 @@ export interface DeclaredPlugin {
 /** The codes of one namespace, by local name. @public */
 export type DeclaredCodes = Readonly<Record<string, PluginCode>>;
 
+/** Which plugin gives each definition of {@link Composition.config}, by the name it has there. @public */
+export interface DefinitionOwners {
+	readonly types: ReadonlyMap<string, string>;
+	readonly tags: ReadonlyMap<string, string>;
+	readonly styles: ReadonlyMap<string, string>;
+}
+
 /**
  * What a bundle gets from its profile and its plugins together: the one value the merge, the checks and the front ends read.
  *
@@ -61,6 +69,8 @@ export interface Composition {
 	 * tables over them, and every loaded plugin's styles as `<plugin>/<style>`. `undefined` when there is none of it.
 	 */
 	readonly config: OkfitConfig | undefined;
+	/** The plugin each type, tag and style of `config` was taken from: of a clash, the one whose definition is used. */
+	readonly owners: DefinitionOwners;
 	/** The checks added to okfit's own: those of every plugin in force. */
 	readonly checks: ReadonlyArray<AnyCheck>;
 	/** The codes the plugins in force declare, by namespace. */
@@ -88,11 +98,20 @@ const NO_CHECKS: ReadonlyArray<AnyCheck> = [];
 /** The composition of a bundle with no profile and no plugin. @internal */
 export const NOTHING_COMPOSED: Composition = {
 	config: undefined,
+	owners: { types: new Map(), tags: new Map(), styles: new Map() },
 	checks: NO_CHECKS,
 	codes: new Map(),
 	loaded: [],
 	plugins: [],
 };
+
+/**
+ * What a project with no bundle of its own shows of its plugins: the ones it declares, for the bundles it mounts, and nothing
+ * they give, since there is no bundle to give it to.
+ *
+ * @public
+ */
+export const pluginsAlone = ({ plugins }: Composition): Composition => ({ ...NOTHING_COMPOSED, plugins });
 
 /** The codes and the checks of the plugins in force. One plugin's checks are always the same list. */
 const givenBy = (loaded: ReadonlyArray<LoadedPlugin>): Pick<Composition, "checks" | "codes" | "loaded"> => {
@@ -104,15 +123,25 @@ const givenBy = (loaded: ReadonlyArray<LoadedPlugin>): Pick<Composition, "checks
 	};
 };
 
+/** Every definition of `table` as one of `plugin`. */
+const allOf = (plugin: LoadedPlugin, table: object | undefined): ReadonlyArray<readonly [string, string]> =>
+	Object.keys(table ?? {}).map((name) => [name, plugin.name]);
+
 /** One value per profile. */
 const alone = new WeakMap<LoadedProfile, Composition>();
 
 const compositionOfProfile = (profile: LoadedProfile): Composition => {
 	const held = alone.get(profile);
 	if (held !== undefined) return held;
+	const { config, plugin } = profile;
 	const made: Composition = {
-		config: profile.config,
-		...givenBy([profile.plugin]),
+		config,
+		owners: {
+			types: new Map(allOf(plugin, config.types)),
+			tags: new Map(allOf(plugin, config.tags)),
+			styles: new Map(allOf(plugin, config.styles)),
+		},
+		...givenBy([plugin]),
 		plugins: [],
 	};
 	alone.set(profile, made);
@@ -286,12 +315,11 @@ const declaredPlugin = (
 	const plugin = outcome._tag === "Loaded" ? outcome.plugin : undefined;
 	const version = plugin === undefined ? declaration.version : plugin.version;
 	// Two owners of one namespace: neither the codes nor the checks of the two could be told apart.
+	const reason =
+		"okfit ships a plugin of that name, so their codes could not be told apart: give the plugin another name";
 	const taken: PluginRefusal | undefined =
 		plugin !== undefined && builtin
-			? {
-					code: "plugin-unloadable",
-					message: `[plugins.${name}] ${origin} "${display}": okfit ships a plugin of that name, so their codes could not be told apart: give the plugin another name`,
-				}
+			? { code: "plugin-unloadable", reason, message: refusalMessage(name, origin, display, reason) }
 			: undefined;
 	const refusal = taken ?? (outcome._tag === "Loaded" ? outcome.retained : outcome.refusal);
 	const inForce = taken === undefined ? plugin : undefined;
@@ -345,8 +373,9 @@ const chosenProfile = (
 
 /** One source of types and tags: the bundle's profile, or a plugin that lists some in its declaration. */
 interface DefinitionSource extends Pick<OkfitConfig, Kind> {
-	/** `undefined` for the profile. */
-	readonly plugin: string | undefined;
+	/** The plugin that gives them: the profile's own, for the profile. */
+	readonly plugin: string;
+	readonly isProfile: boolean;
 	readonly label: string;
 }
 
@@ -365,11 +394,10 @@ const winners = <K extends Kind>(kind: K, sources: ReadonlyArray<DefinitionSourc
 	}
 	const clashes = [...holders].flatMap(([name, sharing]): ReadonlyArray<ComposeProblem> => {
 		const [winner, loser] = sharing;
-		if (winner === undefined || loser?.plugin === undefined) return [];
-		const used =
-			winner.plugin === undefined
-				? "the profile's definition is used"
-				: `that of ${winner.label} is used, the first by name`;
+		if (winner === undefined || loser === undefined) return [];
+		const used = winner.isProfile
+			? "the profile's definition is used"
+			: `that of ${winner.label} is used, the first by name`;
 		return [
 			{
 				code: "plugin-definition-clash",
@@ -380,7 +408,10 @@ const winners = <K extends Kind>(kind: K, sources: ReadonlyArray<DefinitionSourc
 			},
 		];
 	});
-	return { definitions: Object.fromEntries(definitions), clashes };
+	const owners = new Map(
+		[...holders].flatMap(([name, [winner]]) => (winner === undefined ? [] : [[name, winner.plugin]])),
+	);
+	return { definitions: Object.fromEntries(definitions), owners, clashes };
 };
 
 /** The names a declaration lists that its plugin does not define. */
@@ -452,7 +483,8 @@ export const compose = ({ requested, builtins, declared, outcomes }: ComposeInpu
 			? []
 			: [
 					{
-						plugin: undefined,
+						plugin: profile.plugin.name,
+						isProfile: true,
 						label: `the profile "${profile.name}"`,
 						types: { ...added.types, ...profile.config.types },
 						tags: { ...added.tags, ...profile.config.tags },
@@ -460,11 +492,21 @@ export const compose = ({ requested, builtins, declared, outcomes }: ComposeInpu
 				]),
 		...loaded
 			.filter((plugin) => plugin !== owner)
-			.map((plugin) => ({ plugin: plugin.name, label: `the plugin "${plugin.name}"`, ...taken(plugin) })),
+			.map((plugin) => ({
+				plugin: plugin.name,
+				isProfile: false,
+				label: `the plugin "${plugin.name}"`,
+				...taken(plugin),
+			})),
 	];
 	const types = winners("types", sources);
 	const tags = winners("tags", sources);
-	const styles = Object.assign({}, profile?.config.styles, ...loaded.map(qualifiedStyles));
+	const given = [
+		...(profile === undefined ? [] : [{ plugin: profile.plugin, styles: profile.config.styles }]),
+		...loaded.map((plugin) => ({ plugin, styles: qualifiedStyles(plugin) })),
+	];
+	const styles = Object.assign({}, ...given.map((from) => from.styles));
+	const styleOwners = given.flatMap((from) => allOf(from.plugin, from.styles));
 	const some = (table: object): boolean => Object.keys(table).length > 0;
 	const config: OkfitConfig = {
 		...(profile?.config ?? { extensions: {} }),
@@ -476,11 +518,14 @@ export const compose = ({ requested, builtins, declared, outcomes }: ComposeInpu
 		profile: inForce,
 		composition: {
 			config: profile === undefined && Object.keys(config).length === 1 ? undefined : config,
+			owners: { types: types.owners, tags: tags.owners, styles: new Map(styleOwners) },
 			...givenBy(owner?.origin === "builtin" ? [owner, ...loaded] : loaded),
 			plugins,
 		},
 		problems: [
-			...plugins.flatMap(({ name, refusal }) => (refusal === undefined ? [] : [{ ...refusal, plugin: name }])),
+			...plugins.flatMap(({ name, refusal }) =>
+				refusal === undefined ? [] : [{ code: refusal.code, message: refusal.message, plugin: name }],
+			),
 			...wrongProfile,
 			...loaded.flatMap((plugin) => {
 				const declaration = own(declared, plugin.name);

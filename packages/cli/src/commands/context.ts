@@ -16,6 +16,7 @@ import {
 	enclosingCheckout,
 	jsonError,
 	openSecrets,
+	pluginsAlone,
 	provideConfig,
 	runContext,
 	runContextSet,
@@ -198,7 +199,8 @@ export const contextCommand = Command.make(
 				const profileDescription = describeProfile({
 					config: ownless ? { extensions: {} } : merged,
 					profile: ownless || requestedNone ? Option.none() : profile,
-					composition: ownless ? undefined : composition,
+					// A project with no bundle of its own still declares plugins, for the bundles it mounts: they are listed, and give it nothing.
+					composition: ownless ? pluginsAlone(resolved.composition) : composition,
 					profileProse: primary === undefined ? resolved.profileProse : primary.profileProse,
 				});
 				// One place makes the scanners, so what the checks and the security status share is made once.

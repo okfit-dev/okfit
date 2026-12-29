@@ -83,7 +83,6 @@ const softwareProjectChecks = Effect.gen(function* () {
 }).pipe(Effect.provide([betterleaksLayer, NodeServices.layer]));
 const SOFTWARE_PROJECT_TYPES = EXPECTED_VOCABULARY.types;
 const SOFTWARE_PROJECT_TAGS = EXPECTED_VOCABULARY.tags;
-const SOFTWARE_PROJECT_SOURCE = EXPECTED_VOCABULARY.profile_source;
 const SOFTWARE_PROJECT_CODES = EXPECTED_VOCABULARY.codes;
 /** The human renderer's type block (bullets plus constraint lines), between the `types:` and `tags:` headers. */
 const HUMAN_LINES = humanContext(EXPECTED_VOCABULARY);
@@ -130,10 +129,10 @@ describe("okfit context: human format", () => {
 				`project root: ${sandbox.cwd}`,
 				`bundle root: ${bundleRoot}`,
 				"config: (none)",
-				"profile: software-project",
-				...HUMAN_LINES.filter(
-					(line) => line.startsWith("profile source: ") || line.startsWith("profile description: "),
-				),
+				"profile: software-project (plugin okfit)",
+				...HUMAN_LINES.filter((line) => line.startsWith("profile description: ")),
+				"plugins:",
+				"  okfit  loaded  built in",
 				`index.md: ${join(bundleRoot, "index.md")} (exists)`,
 				"agent: (unset)",
 				"security:",
@@ -190,7 +189,11 @@ describe("okfit context --format json", () => {
 					config_path: null,
 					profile: "software-project",
 					profile_requested: null,
-					profile_source: SOFTWARE_PROJECT_SOURCE,
+					profile_plugin: "okfit",
+					profile_description: EXPECTED_VOCABULARY.profile_description,
+					plugins: [
+						{ name: "okfit", origin: "builtin", declared_as: null, version: null, state: "loaded", reason: null },
+					],
 					index_path: join(bundleRoot, "index.md"),
 					index_exists: true,
 					actors: { agent: null },

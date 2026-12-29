@@ -31,7 +31,7 @@ import type { DescribeVocabularyParams } from "../schema/tools.js";
 import { DescribeVocabularySuccess, DescribeVocabularyParams as Params } from "../schema/tools.js";
 
 const DESCRIPTION =
-	"Returns one bundle's resolved okfit configuration: roots, profile and where it came from, agent actor, every concept type (its origin, how a new concept is scaffolded, its pending keys, its body sections) and tag, codes, markdown rules, docs_presets, checks (severity and status, never when last run) and config_states. Optional bundle name. Call this first, before filtering or writing any concept.";
+	"Returns one bundle's resolved okfit configuration: roots, profile, plugins and which of them loaded, agent actor, every concept type (its origin, how a new concept is scaffolded, its pending keys, its body sections) and tag, codes, markdown rules, docs_presets, checks (severity and status, never when last run) and config_states. Call this first, before filtering or writing any concept.";
 
 /**
  * No `dependencies`: since Effect 4.1 a declared dependency becomes a
@@ -155,6 +155,7 @@ const cleanVocabulary = (
 			required: nullable(type.required, (names) => names.map(UntrustedText.verbatim)),
 			require_verified: type.require_verified,
 			origin: type.origin,
+			plugin: type.plugin,
 			scaffold: cleanScaffold(type.scaffold, own),
 			// One plain line already; a mounted bundle's is cut like its other prose.
 			scaffold_error: nullable(type.scaffold_error, (text) => (own ? text : untrustedLine(text))),
@@ -176,6 +177,7 @@ const cleanVocabulary = (
 			name: UntrustedText.verbatim(tag.name),
 			description: nullable(tag.description, (text) => description(text, "tags", tag.name, "description")),
 			origin: tag.origin,
+			plugin: tag.plugin,
 		})),
 	};
 };
@@ -234,14 +236,10 @@ export const handleDescribeVocabulary = (projectRoot: string, params: DescribeVo
 			config_path: envelope.config_path === null ? null : UntrustedText.verbatim(envelope.config_path),
 			profile: nullable(envelope.profile, UntrustedText.verbatim),
 			profile_requested: nullable(envelope.profile_requested, UntrustedText.verbatim),
-			profile_source: nullable(envelope.profile_source, (source) => ({
-				...source,
-				name: UntrustedText.verbatim(source.name),
-				// A profile's own words, already one plain line.
-				version: nullable(source.version, untrustedLine),
-				description: nullable(source.description, untrustedLine),
-				path: nullable(source.path, UntrustedText.verbatim),
-			})),
+			profile_plugin: envelope.profile_plugin,
+			// The profile's own words and the plugins' rows are one plain line each already.
+			profile_description: envelope.profile_description,
+			plugins: envelope.plugins,
 			agent: nullable(envelope.actors.agent, UntrustedText.verbatim),
 			types: vocabulary.types,
 			tags: vocabulary.tags,

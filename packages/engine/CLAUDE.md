@@ -556,6 +556,7 @@ src/
                                     `read_only_by`; `concepts` null when absent or unloadable), raw text; MCP's `list_bundles` and the LSP's
                                     `okfit/bundles` answer from it, the second with the bundles it already holds (`load`)
     stale.ts                         -- staleSetReport (the stale envelope of a run over entries of a set, as `okfit stale --format json` prints it)
+    plugins.ts                       -- ContextPlugin, describePlugins (`@internal`): the one list of a bundle's plugins and their states, for the context envelope and `bundleRows`
     markdownRules.ts          the markdown rules that report in a bundle, for the context envelope
     plainLine.ts                     -- plainLine, untrustedLine (500), UNTRUSTED_LINE_CAP: thin wrappers over the kit's `UntrustedText.line` (invisible/bidi/TAG removed, controls, breaks and blank fillers to a space, whitespace collapsed; a joiner between pictographs kept); names and paths use `UntrustedText.verbatim` directly, and the CLI's oneLine calls `UntrustedText.line` in `whitespace: "preserve"` mode
     source.ts                        -- DiagnosticSource (the typed set: core's CodeSource and "migrate"), KNOWN_SOURCES, ReportSource (the open string of published JSON)

@@ -78,20 +78,14 @@ const assertCoreCodes = (codes: ReadonlyArray<ContextCode>) => {
 };
 
 describe("describeProfile", () => {
-	it.effect("names the profile source and description, and lists the profile's codes with their severity", () =>
+	it.effect("names the profile's plugin and description, and lists the plugin's codes with their severity", () =>
 		Effect.gen(function* () {
 			const loaded = yield* load();
 			const described = describe_(loaded);
-			assert.deepStrictEqual(described.source, {
-				origin: "builtin",
-				name: "recipes",
-				version: null,
-				description: "A recipe collection.",
-				contract: 1,
-				path: null,
-				code_state: "none",
-				state: "committed",
-			});
+			assert.deepStrictEqual([described.plugin, described.description], ["recipes", "A recipe collection."]);
+			assert.deepStrictEqual(described.plugins, [
+				{ name: "recipes", origin: "builtin", declared_as: null, version: null, state: "loaded", reason: null },
+			]);
 			assert.deepStrictEqual(profileOwned(described.codes), [
 				{
 					code: "recipes/missing-photo",
@@ -117,14 +111,14 @@ describe("describeProfile", () => {
 		}),
 	);
 
-	it.effect("has no source and core's codes alone for a bundle with no profile", () =>
+	it.effect("has no plugin and core's codes alone for a bundle with no profile", () =>
 		Effect.sync(() => {
 			const described = describeProfile({
 				config: { extensions: {} },
 				profile: Option.none(),
 				profileProse: new Set(),
 			});
-			assert.isNull(described.source);
+			assert.deepStrictEqual([described.plugin, described.description, described.plugins], [null, null, []]);
 			assert.deepStrictEqual(profileOwned(described.codes), []);
 			assertCoreCodes(described.codes);
 		}),
@@ -137,14 +131,14 @@ describe("the context envelope for a profile", () => {
 			const loaded = yield* load();
 			const config = merged(loaded);
 			const built = contextEnvelope({ ...base, config, profileDescription: describe_(loaded) });
-			assert.strictEqual(built.profile_source?.name, "recipes");
+			assert.strictEqual(built.profile_plugin, "recipes");
 			assert.deepStrictEqual(
 				profileOwned(built.codes).map((code) => code.code),
 				["recipes/missing-photo"],
 			);
 			assertCoreCodes(built.codes);
 			const recipe = built.types.find((type) => type.name === "Recipe");
-			assert.strictEqual(recipe?.origin, "profile");
+			assert.deepStrictEqual([recipe?.origin, recipe?.plugin], ["plugin", "recipes"]);
 			assert.isNull(recipe?.scaffold_error);
 			// `serves` is optional, so `okfit new` leaves the key it fills to the author unless it is given.
 			assert.deepStrictEqual(recipe?.pending, ["x-okfit-serves"]);
@@ -165,8 +159,8 @@ describe("the context envelope for a profile", () => {
 				],
 			});
 			assert.deepStrictEqual(
-				built.tags.map((tag) => [tag.name, tag.origin]),
-				[["vegan", "profile"]],
+				built.tags.map((tag) => [tag.name, tag.origin, tag.plugin]),
+				[["vegan", "plugin", "recipes"]],
 			);
 			// What it says survives the wire.
 			assert.deepStrictEqual(
@@ -190,17 +184,17 @@ describe("the context envelope for a profile", () => {
 				profileDescription: describe_(loaded, file),
 			});
 			assert.deepStrictEqual(
-				built.types.map((type) => [type.name, type.origin]),
+				built.types.map((type) => [type.name, type.origin, type.plugin]),
 				[
-					["Menu", "project"],
-					["Recipe", "both"],
+					["Menu", "project", null],
+					["Recipe", "both", "recipes"],
 				],
 			);
 			assert.deepStrictEqual(
-				built.tags.map((tag) => [tag.name, tag.origin]),
+				built.tags.map((tag) => [tag.name, tag.origin, tag.plugin]),
 				[
-					["local", "project"],
-					["vegan", "profile"],
+					["local", "project", null],
+					["vegan", "plugin", "recipes"],
 				],
 			);
 		}),
@@ -221,11 +215,12 @@ describe("the context envelope for a profile", () => {
 		}),
 	);
 
-	it.effect("describes a bundle with no profile with a null source, core's codes and every type its own", () =>
+	it.effect("describes a bundle with no profile with no plugin, core's codes and every type its own", () =>
 		Effect.sync(() => {
 			const config: OkfitConfig = { extensions: {}, types: { Note: { description: "A note." } } };
 			const built = contextEnvelope({ ...base, profile: null, profileRequested: "none", config });
-			assert.isNull(built.profile_source);
+			assert.isNull(built.profile_plugin);
+			assert.deepStrictEqual(built.plugins, []);
 			assert.deepStrictEqual(profileOwned(built.codes), []);
 			assertCoreCodes(built.codes);
 			assert.strictEqual(built.types[0]?.origin, "project");
@@ -273,8 +268,8 @@ describe("the context envelope cleans what a profile says", () => {
 			const loaded = { ...given, plugin: { ...given.plugin, version: hostile("v") } };
 			const built = contextEnvelope({ ...base, config: merged(loaded), profileDescription: describe_(loaded) });
 			const texts = [
-				built.profile_source?.version,
-				built.profile_source?.description,
+				built.plugins[0]?.version,
+				built.profile_description,
 				built.codes.find((code) => code.owner === "recipes")?.description,
 			];
 			for (const [index, label] of ["v", "d", "code"].entries()) {

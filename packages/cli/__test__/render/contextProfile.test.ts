@@ -83,7 +83,7 @@ describe("okfit context prints a profile's text clean", () => {
 			const envelope = yield* envelopeOver("");
 			const json = Schema.encodeSync(ContextEnvelope)(envelope);
 			// control: the profile loaded and its fields are there
-			assert.strictEqual(json.profile_source?.name, "hx");
+			assert.strictEqual(json.profile_plugin, "hx");
 			const own = json.codes.filter((code) => code.owner === "hx");
 			assert.lengthOf(own, 1);
 			// control: core's codes are listed beside it
@@ -91,7 +91,7 @@ describe("okfit context prints a profile's text clean", () => {
 			const recipe = json.types.find((type) => type.name === "Recipe")?.scaffold?.options ?? [];
 			const menu = json.types.find((type) => type.name === "Menu")?.scaffold?.options ?? [];
 			const texts = [
-				json.profile_source?.description,
+				json.profile_description,
 				own[0]?.description,
 				recipe.find((option) => option.name === "owner")?.description,
 				recipe.find((option) => option.name === "owner")?.values?.[0]?.description,
@@ -107,7 +107,9 @@ describe("okfit context prints a profile's text clean", () => {
 			}
 			// What the project wrote of these fields is not in the answer at all (it wrote none): no string of the new
 			// fields, anywhere in the wire form, carries a control.
-			const wire = JSON.parse(JSON.stringify({ source: json.profile_source, codes: json.codes }));
+			const wire = JSON.parse(
+				JSON.stringify({ description: json.profile_description, plugins: json.plugins, codes: json.codes }),
+			);
 			for (const text of strings(wire)) assert.notMatch(text, UNSAFE);
 		}),
 	);
@@ -129,7 +131,9 @@ describe("okfit context prints a profile's text clean", () => {
 			const envelope = yield* envelopeOver("");
 			const lines = humanContext(envelope);
 			for (const needle of [
-				"profile source: builtin, contract 1, code none",
+				"profile: hx (plugin hx)",
+				"plugins:",
+				"  hx  loaded  built in",
 				"profile description: d [31m x y",
 				"codes:",
 				"  hx/c  error  code [31m x y",
@@ -190,16 +194,18 @@ describe("okfit context prints a profile's text clean", () => {
 			if (note === undefined) throw new Error("expected the Note type");
 			const raw = {
 				...built,
-				profile_source: {
-					origin: "builtin" as const,
-					name: "hx",
-					version: HOSTILE_PROSE,
-					description: HOSTILE_PROSE,
-					contract: 1,
-					path: HOSTILE_PROSE,
-					code_state: "ran" as const,
-					state: "rejected" as const,
-				},
+				profile_plugin: HOSTILE_PROSE,
+				profile_description: HOSTILE_PROSE,
+				plugins: [
+					{
+						name: HOSTILE_PROSE,
+						origin: "package" as const,
+						declared_as: HOSTILE_PROSE,
+						version: HOSTILE_PROSE,
+						state: "retained" as const,
+						reason: HOSTILE_PROSE,
+					},
+				],
 				codes: [
 					{
 						code: `hx/${HOSTILE_PROSE}`,
@@ -214,6 +220,7 @@ describe("okfit context prints a profile's text clean", () => {
 					{
 						...note,
 						origin: "both" as const,
+						plugin: `other ${HOSTILE_PROSE}`,
 						pending: [HOSTILE_PROSE],
 						scaffold: {
 							file: HOSTILE_PROSE,
@@ -248,12 +255,14 @@ describe("okfit context prints a profile's text clean", () => {
 			};
 			const lines = humanContext(raw);
 			// control: each field is printed
-			assert.isTrue(lines.some((line) => line.startsWith("profile source: builtin ")));
+			assert.isTrue(lines.some((line) => line.startsWith("profile: hx (plugin ")));
 			assert.isTrue(lines.some((line) => line.startsWith("profile description: ")));
+			assert.isTrue(lines.some((line) => line.includes("an earlier version runs  package ")));
+			assert.isTrue(lines.some((line) => line.startsWith("    why: ")));
 			assert.isTrue(lines.some((line) => line.startsWith("    scaffold: does not fit: ")));
 			assert.isTrue(lines.some((line) => line.startsWith("    shape: ")));
 			assert.isTrue(lines.some((line) => line.startsWith("    shape note: ")));
-			assert.isTrue(lines.some((line) => line.includes("(changed here)")));
+			assert.isTrue(lines.some((line) => line.includes("(from the plugin other ") && line.endsWith("changed here)")));
 			for (const line of lines) assert.notMatch(line, UNSAFE);
 		}),
 	);

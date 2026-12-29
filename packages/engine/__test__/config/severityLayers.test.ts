@@ -328,7 +328,7 @@ describe("a layer in a resolved project", { timeout: 60_000 }, () => {
 				assert.deepStrictEqual(layered.own.profileProse, plain.own.profileProse);
 				assert.deepStrictEqual(layered.context.types, plain.context.types);
 				assert.deepStrictEqual(layered.context.tags, plain.context.tags);
-				assert.strictEqual(layered.context.tags.get("strict"), "profile");
+				assert.strictEqual(layered.context.tags.get("strict")?.origin, "plugin");
 				const unknown = (from: typeof plain) => from.run.filter((each) => each.code === "config-unknown-key");
 				assert.isAbove(unknown(plain).length, 0);
 				assert.deepStrictEqual(unknown(layered), unknown(plain));

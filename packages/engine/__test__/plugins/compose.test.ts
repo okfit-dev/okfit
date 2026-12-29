@@ -31,7 +31,7 @@ const loaded = (name: string, definition: Definition = {}): PluginOutcome => ({
 	sources: { module: `/repo/${name}.ts`, digest: name },
 });
 
-const REFUSAL: PluginRefusal = { code: "plugin-unloadable", message: "it threw" };
+const REFUSAL: PluginRefusal = { code: "plugin-unloadable", reason: "it threw", message: "path: it threw" };
 const refused: PluginOutcome = { _tag: "Refused", refusal: REFUSAL };
 
 /** A plugin okfit ships, with one profile, `home` unless the definition has others. */
@@ -273,6 +273,58 @@ describe("compose, what every loaded plugin gives", () => {
 	});
 });
 
+describe("compose, whose each definition is", () => {
+	const rules = { rules: {} };
+	const okfit = builtin("okfit", {
+		types: described("Note"),
+		tags: described("quick"),
+		styles: { plain: rules },
+		profiles: { home: {} },
+	});
+	const aa = loaded("aa", {
+		types: described("Note", "Menu"),
+		tags: described("quick", "slow"),
+		styles: { plain: rules },
+		profiles: { p: { types: ["Menu"] } },
+	});
+	const bb = loaded("bb", { types: described("Menu") });
+	const ownersOf = ({ composition: { owners } }: ReturnType<typeof composed>) => ({
+		types: Object.fromEntries(owners.types),
+		tags: Object.fromEntries(owners.tags),
+		styles: Object.fromEntries(owners.styles),
+	});
+
+	it("is the profile's plugin when nothing else is declared, and nobody with no profile", () => {
+		assert.deepStrictEqual(ownersOf(composed({}, "home", okfit)), {
+			types: { Note: "okfit" },
+			tags: { quick: "okfit" },
+			styles: { plain: "okfit", "okfit/plain": "okfit" },
+		});
+		assert.deepStrictEqual(ownersOf(composed({})), { types: {}, tags: {}, styles: {} });
+	});
+
+	it("is the plugin that lists it, but the profile's in a clash", () => {
+		const plugins = { aa: { outcome: aa, types: ["Note", "Menu"], tags: ["quick", "slow"] } };
+		assert.deepStrictEqual(ownersOf(composed(plugins, "home", okfit)), {
+			types: { Note: "okfit", Menu: "aa" },
+			tags: { quick: "okfit", slow: "aa" },
+			styles: { plain: "okfit", "okfit/plain": "okfit", "aa/plain": "aa" },
+		});
+	});
+
+	it("is the first plugin by name in a clash of two that are not the profile's", () => {
+		const plugins = { bb: { outcome: bb, types: ["Menu"] }, aa: { outcome: aa, types: ["Menu"] } };
+		assert.deepStrictEqual(ownersOf(composed(plugins)).types, { Menu: "aa" });
+	});
+
+	it("is the profile's plugin for what that plugin's own declaration adds to the profile", () => {
+		const plugins = { bb: { outcome: bb, types: ["Menu"] }, aa: { outcome: aa, types: ["Note"] } };
+		const owners = ownersOf(composed(plugins, "aa/p"));
+		assert.deepStrictEqual(owners.types, { Note: "aa", Menu: "aa" });
+		assert.deepStrictEqual(owners.styles, { plain: "aa", "aa/plain": "aa" });
+	});
+});
+
 describe("compose, a plugin that did not load", () => {
 	it("is one problem, whatever asks for it, and leaves the rest as they are", () => {
 		const { profile, composition, problems } = composed(
@@ -280,7 +332,7 @@ describe("compose, a plugin that did not load", () => {
 			"bad/home",
 		);
 		assert.isTrue(Option.isNone(profile));
-		assert.deepStrictEqual(problems, [{ ...REFUSAL, plugin: "bad" }]);
+		assert.deepStrictEqual(problems, [{ code: REFUSAL.code, message: REFUSAL.message, plugin: "bad" }]);
 		assert.isTrue(isIncomplete(composition));
 		assert.deepStrictEqual(
 			composition.plugins.map(({ name, state, version }) => [name, state, version]),
@@ -303,9 +355,9 @@ describe("compose, a plugin that did not load", () => {
 		assert.isFalse(isIncomplete(composition));
 		assert.strictEqual(composition.plugins[0]?.state, "retained");
 		assert.property(composition.config?.types, "Note");
-		assert.deepStrictEqual(problems, [{ ...REFUSAL, plugin: "aa" }]);
+		assert.deepStrictEqual(problems, [{ code: REFUSAL.code, message: REFUSAL.message, plugin: "aa" }]);
 		assert.deepStrictEqual(pluginNotesOf(composition), [
-			{ module: "/repo/aa.ts", digest: "aa", refusal: "it threw", role: "plugin" },
+			{ module: "/repo/aa.ts", digest: "aa", refusal: "path: it threw", role: "plugin" },
 		]);
 	});
 

@@ -828,7 +828,9 @@ one above:
  "config_path": null,
  "profile": "software-project",
  "profile_requested": null,
- "profile_source": { "origin": "builtin", "name": "software-project", "version": null, "description": "...", "contract": 1, "path": null, "code_state": "ran", "state": "committed" },
+ "profile_plugin": "okfit",
+ "profile_description": "...",
+ "plugins": [{ "name": "okfit", "origin": "builtin", "declared_as": null, "version": null, "state": "loaded", "reason": null }],
  "index_path": "/abs/path/to/my-repo/okf/index.md",
  "index_exists": true,
  "actors": { "agent": null },
@@ -854,22 +856,23 @@ profile `okfit` does not recognise — `profile` is `null` but
 --format human` prints `profile: (none) (requested <name>, unknown)` in
 that one case.
 
-`profile_source` is `null` when `profile` is. `codes` lists the codes the profile
-declares (`{ code, owner, source, default, severity, description }`, sorted by code), and
-each entry of `types` carries `origin` (`profile`, `project` or `both`), `scaffold`
+`plugins` lists the plugin okfit ships that the profile is of, then every plugin the config declares, loaded or not. `origin` is `builtin`, `path` or `package`, `declared_as` is that path or package as the config writes it, and `state` is `loaded`, `retained` (an earlier version runs, because the current one does not load) or `refused` (it did not load), with the `reason` for the last two. `profile_plugin` names the plugin the profile is of, and `profile_description` is what the profile says it is; both are `null` when `profile` is. The human format names the plugin on the `profile:` line and prints a `plugins:` block, where a refused plugin reads `NOT LOADED` with a `why:` line under it.
+
+`codes` lists okfit's own codes and those the plugins declare (`{ code, owner, source, default, severity, description }`, sorted by code), and
+each entry of `types` carries `origin` (`plugin`, `project` or `both`), `plugin` (the plugin it is from, `null` for the project's own), `scaffold`
 (`{ file, options }`, how `okfit new` makes the type; `null` with `scaffold_error` saying why
 when it does not fit) and `shape` (`{ lead, extra_sections, order, sections, notes }`, the sections a
 body of the type holds with every default filled in and what of the declaration has no effect; `null`
-for a type with no shape), and each entry of `tags` an `origin`. A profile's own text in these
+for a type with no shape), and each entry of `tags` an `origin` and a `plugin`. A plugin's own text in these
 (`version`, `description`, a code's and a scaffold option's description, a section's heading and
-aliases) is one plain line of at most 500 characters; the human format adds a `profile source:` line,
+aliases) is one plain line of at most 500 characters; the human format adds a `profile description:` line,
 a `codes:` block, and a `scaffold:` and a `shape:` line under each type.
 
 Each entry of `types` also has `pending`: the required keys `okfit new` leaves out when it is given only the options `scaffold` marks required, such as a Reference's `sources`. The list is empty when there are none. The human format ends the `scaffold:` line with them (`; add by hand: sources`).
 
 `markdown_rules` lists each Markdown rule that reports somewhere in the bundle, with its `code`, its `key` in `[lint.markdown]`, markdownlint's `name` for it (`MD013`, or `null`), its `description` and its `severity`. `settings` and `overrides` are there when the config sets some. A rule that is off everywhere is left out. The human format prints them as a `markdown rules:` block, and nothing when only okfit's own rule is on.
 
-`style` (`{ name, description, guidance }`) is there only when the bundle selects a writing style with `[bundle] style`. `guidance` is what the style asks of a writer, one line per rule and per phrase; the human format prints it as a `style:` block at the end.
+`style` (`{ name, description, guidance, origin, plugin }`) is there only when the bundle selects a writing style with `[bundle] style`. `guidance` is what the style asks of a writer, one line per rule and per phrase; the human format prints it as a `style:` block at the end.
 
 ## Message conventions
 

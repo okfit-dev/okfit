@@ -65,12 +65,22 @@ describe("a declared plugin, through the built bin", () => {
 			const sandbox = yield* seeded();
 			const envelope = yield* context(sandbox);
 			assert.strictEqual(envelope.profile, "recipes/home");
-			assert.strictEqual(envelope.profile_source?.origin, "path");
-			// Never absolute: no part of the user's home or temp directory reaches the envelope's profile source.
-			assert.strictEqual(envelope.profile_source?.path, "tools/recipes.js");
+			assert.strictEqual(envelope.profile_plugin, "recipes");
+			// Never absolute: no part of the user's home or temp directory reaches the row.
+			assert.deepStrictEqual(envelope.plugins, [
+				{
+					name: "recipes",
+					origin: "path",
+					declared_as: "tools/recipes.js",
+					version: null,
+					state: "loaded",
+					reason: null,
+				},
+			]);
 			assert.strictEqual(envelope.checks.find(({ id }) => id === "recipes/photos")?.status, "implemented");
 			assert.deepStrictEqual(envelope.security?.plugins, { declared: 1, loaded: 1, off: null });
 			const human = yield* runOkfit(["context"], sandbox);
+			assert.include(human.stdout, "\nplugins:\n  recipes  loaded  file tools/recipes.js\n");
 			assert.include(human.stdout, "plugins: 1 of 1 declared runs");
 		}).pipe(Effect.provide(NodeServices.layer)),
 	);
@@ -120,7 +130,10 @@ describe("a declared plugin, through the built bin", () => {
 			assert.notInclude(message, sandbox.cwd);
 			assert.notInclude(stdout, "\u202e");
 
-			const states = (yield* context(sandbox)).config_states;
+			const { config_states: states, plugins } = yield* context(sandbox);
+			assert.strictEqual(plugins[0]?.state, "refused");
+			assert.include(plugins[0]?.reason, "boom");
+			assert.notInclude(JSON.stringify(plugins), sandbox.cwd);
 			const rejected = states.filter(({ tier }) => tier === "plugin");
 			assert.lengthOf(rejected, 1);
 			assert.strictEqual(rejected[0]?.state, "rejected");

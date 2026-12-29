@@ -51,8 +51,15 @@ export interface PluginScope {
  */
 export interface PluginRefusal {
 	readonly code: "plugin-unloadable" | "plugin-contract-unsupported" | "plugin-not-loaded";
+	/** The reason alone, for a place that names the plugin already. */
+	readonly reason: string;
+	/** The finding: which plugin, then the reason. */
 	readonly message: string;
 }
+
+/** The finding of a refusal, from the parts of the plugin's declaration, each one clean line. @internal */
+export const refusalMessage = (name: string, origin: "path" | "package", display: string, reason: string): string =>
+	`[plugins.${untrustedLine(name)}] ${origin} "${display}": ${reason}`;
 
 /**
  * The file a plugin was read from: its module's real path, inside the repository, and the sha256 of the text that was read.
@@ -250,18 +257,14 @@ export class PluginResolver extends Context.Service<PluginResolver, PluginResolv
 								code: PluginRefusal["code"],
 								detail: string,
 								known: ReadonlyArray<string> = [],
-							): PluginRefusal => ({
-								code,
-								message: `[plugins.${untrustedLine(name)}] ${origin} "${display}": ${cleaned(scope, known, detail)}`,
-							});
+							): PluginRefusal => {
+								const reason = cleaned(scope, known, detail);
+								return { code, reason, message: refusalMessage(name, origin, display, reason) };
+							};
 							if (!scope.run) {
-								return {
-									_tag: "Refused",
-									refusal: refusal(
-										"plugin-not-loaded",
-										`it was not loaded, because ${scope.because ?? "plugins may not run here"}`,
-									),
-								} as const;
+								const reason = cleaned(scope, [], scope.because ?? "plugins may not run here");
+								const message = refusalMessage(name, origin, display, `it was not loaded, because ${reason}`);
+								return { _tag: "Refused", refusal: { code: "plugin-not-loaded", reason, message } } as const;
 							}
 							const located = yield* Effect.result(
 								file === undefined ? locatePackage(packageName, declared, scope) : locatePath(file, scope),
