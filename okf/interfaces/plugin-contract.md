@@ -17,10 +17,10 @@ sources:
     title: Where a module may be, and the bounds of a load.
 generated:
   by: okfit/claude-code
-  at: 2026-12-29T00:50:22Z
+  at: 2026-12-29T00:55:33Z
 x-okfit-integrity:
   generated:
-    body: 438f121ec8436c00
+    body: 812f7a623e3770da
 ---
 
 # The plugin contract
@@ -108,7 +108,7 @@ The map holds the path fields and body links that are a concept of a loaded bund
 
 ## Loading
 
-The engine's `loadPlugin` is the one loader of every plugin, built-in or not. A front end passes okfit's own plugins (`BUILTIN_PLUGINS` of `@okfit/profiles/builtin`) to `PluginResolver.layer({ builtins })`. The engine does not import that subpath.
+The engine loads every plugin the same way, built-in or not. A front end passes okfit's own plugins (`BUILTIN_PLUGINS` of `@okfit/profiles/builtin`) to `PluginResolver.layer({ builtins })`. The engine does not import that subpath.
 
 1. The module is found and read. A `path` is relative to the project root of the config that declares it, and must stay inside the repository by real path. A `package` is looked for as `node_modules/<name>` from the project root up to the repository root, and its entry is the one Node would import. The name in its `package.json` must be the declared one, and so must its version when the config gives one. A package ships JavaScript, because Node reads no TypeScript inside `node_modules`.
 2. The module is imported. It may be 1 MiB at most, and an import that has not settled after five seconds is given up.
@@ -117,7 +117,7 @@ The engine's `loadPlugin` is the one loader of every plugin, built-in or not. A 
 
 Any problem refuses the plugin whole: nothing is half loaded. What a load gives is frozen, and bundles that declare a plugin in the same words share it.
 
-A plugin edited into one that does not load leaves the last good one in force in a long-lived process, with the finding. That is for the text of the module alone. A module that is gone, or a package of another version than the declared one, is a refusal. What a process remembers of a load is in [plugin loading limits](../limitations/plugin-loading-limits.md).
+A plugin edited into one that does not load leaves the last good one in force in a long-lived process, with the finding. That is for the text of the module alone. A module that is gone, or a package of another version than the declared one, is a refusal. What a long process does not see is in [plugin loading limits](../limitations/plugin-loading-limits.md).
 
 ## What the user sees when a plugin does not load
 

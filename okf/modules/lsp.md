@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: okfit/claude-code
-  at: 2026-12-29T00:50:50Z
+  at: 2026-12-29T00:55:33Z
 x-okfit-integrity:
   generated:
-    body: f440f2f8775808c9
+    body: a6c008b18dad7709
 ---
 
 # LSP
@@ -119,7 +119,7 @@ The user and system config files (`machineConfigPaths`) are watched besides, out
 
 A watched change reaches the engine as a `ConfigChanged` for the file, which loads the plugin through the gate the first load went through, with no restart. The change events for these files are gathered until 200 ms pass with none (`session/coalesce.ts`, `makeCoalescer`), or two seconds after the first when they never stop, and read as one. A burst still gathering when the client asks the server to shut down is dropped.
 
-A plugin that no longer loads keeps its last good checks and definitions when the refusal is about its text, and puts `plugin-unloadable` on the config file. A plugin whose module was never found is not watched: it is read again when the config file changes ([plugin loading limits](../limitations/plugin-loading-limits.md)). Without client support that holds for every plugin.
+A plugin that no longer loads keeps its last good checks and definitions when the refusal is about its text, and puts `plugin-unloadable` on the config file. A file that the module imports is not watched ([plugin loading limits](../limitations/plugin-loading-limits.md)). Without client support no module is watched, and a plugin is read again when the config file changes.
 
 A client that sends `initializationOptions.workspaceTrusted` that is anything but `true` (VS Code's restricted mode sends `false`; an absent key is trusted) runs no declared plugin and no rule module, and a finding says so.
 

@@ -40,6 +40,7 @@
 * Updated Workspace
 * Updated okfit
 * Updated scratchpad
+* Updated An edit to a file that a plugin's module imports is not seen until a restart
 
 ## 2026-12-28
 
