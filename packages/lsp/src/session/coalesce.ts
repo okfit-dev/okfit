@@ -14,7 +14,7 @@ export interface Coalescer {
 
 /**
  * A {@link Coalescer} that calls `deliver` with every distinct path offered since the last delivery once `quiet` has passed
- * with no new offer, or `maxWait` since the burst began. A profile's module is rewritten by the tools that build it as a run of change events, and each one that
+ * with no new offer, or `maxWait` since the burst began. A plugin's module is rewritten by the tools that build it as a run of change events, and each one that
  * reached the engine would load the module again: a process holds every module version it imports.
  *
  * @remarks

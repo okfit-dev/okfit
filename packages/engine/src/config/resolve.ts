@@ -73,7 +73,7 @@ export interface ResolvedProjectConfig {
 	readonly composition: Composition;
 	/** What is wrong with what the config says of its plugins, one that did not load included. @internal */
 	readonly pluginProblems: ReadonlyArray<ComposeProblem>;
-	/** Why no plugin runs for this project, whichever config declares it ({@link PluginGate.off}); `undefined` when they may. */
+	/** Why no plugin runs for this project, whichever config declares it (`PluginGate.off`); `undefined` when they may. */
 	readonly pluginsOff: string | undefined;
 	/** The user-level and system configs, the one that governs included, with a `[plugins]` table: it loads nothing there. */
 	readonly pluginsIgnoredIn: ReadonlyArray<string>;

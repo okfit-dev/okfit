@@ -97,8 +97,8 @@ const DID_CHANGE_WORKSPACE_FOLDERS = "workspace/didChangeWorkspaceFolders";
 const DID_CHANGE_WATCHED_FILES = "workspace/didChangeWatchedFiles";
 
 /**
- * How long the events for a profile's files stay quiet before they are read (a build tool rewrites a file as a burst), and
- * the longest they wait: a burst that never goes quiet is read then.
+ * How long the events for the modules of plugins and markdown rules stay quiet before they are read (a build tool rewrites a
+ * file as a burst), and the longest they wait: a burst that never goes quiet is read then.
  */
 const MODULE_FILE_WAIT = { quiet: "200 millis", maxWait: "2 seconds" } as const;
 
@@ -237,7 +237,7 @@ const serveUnder = (
 		const registry = yield* makeSessionRegistry({
 			delay,
 			maxWait,
-			// A resolution may have moved the profile files; the client is asked in a fiber of its own, never in the caller's.
+			// A resolution may have moved the modules of plugins; the client is asked in a fiber of its own, never in the caller's.
 			onResolve: (folder, resolution, rejections) =>
 				Effect.andThen(
 					Effect.andThen(publisher.publishSet(folder, resolution, rejections), outside.onResolve(folder, resolution)),
@@ -383,7 +383,7 @@ const serveUnder = (
 		yield* registerInlayHints(traced, registry, feature.documents);
 		yield* traced.onShutdown(() =>
 			Effect.gen(function* () {
-				// What a burst of profile file events has gathered is dropped, not queued: a server that is going away does not
+				// What a burst of module events has gathered is dropped, not queued: a server that is going away does not
 				// import a module version for an edit nobody will see the result of.
 				yield* moduleChanges.discard;
 				yield* userFileChanges.discard;

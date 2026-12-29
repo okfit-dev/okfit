@@ -116,7 +116,7 @@ export const main = (options: MainOptions = {}): Promise<void> =>
 				// those. This provide is the logger of a server that exports nothing.
 				Effect.provide(
 					GitHistory.layer.pipe(
-						// Built once for the process, so every window shares the one profile resolver.
+						// Built once for the process, so every window shares the one plugin resolver.
 						Layer.provideMerge(configServicesLayer({ builtins: BUILTIN_PLUGINS })),
 						Layer.provideMerge(betterleaksLayer),
 						Layer.provideMerge(telemetry?.layer ?? Layer.empty),

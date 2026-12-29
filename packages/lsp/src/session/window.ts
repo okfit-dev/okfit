@@ -218,7 +218,7 @@ export interface WindowEngine {
 /**
  * How long one folder operation waits, in all, for its folders' config files (and what else their resolution reads) before
  * the window goes on without those that did not answer. A local project resolves in milliseconds, and a disk that has to
- * spin up or a large profile module in a few seconds. A cold network mount can take longer: its folders are resolved again
+ * spin up or a large plugin module in a few seconds. A cold network mount can take longer: its folders are resolved again
  * once the read has ended, a few times in a row at most. An operation that comes after waits its turn behind the stalled one for this long at most, and
  * then waits for nothing that is still under way, but a folder that stalls on a file nothing has read yet costs its own
  * operation the limit again, until as many reads are late as the engine allows.

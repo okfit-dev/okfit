@@ -27,8 +27,8 @@ export const isConfigurableCode = (code: string): code is ConfigurableCode =>
 
 /**
  * What `config` gives `code` (a base severity and the overrides that set it), or `undefined` when config sets none for
- * it. `declared` is the `[codes]` table of the bundle's profile, keyed by local name. Only a profile's code reads it: a
- * core-owned family's code may share its local name with one of the profile's, and must not take that code's default.
+ * it. `declared` is the `codes` of the plugin that owns `code`, keyed by local name. Only a plugin's code reads it: a
+ * core-owned family's code may share its local name with one of a plugin's, and must not take that code's default.
  *
  * @internal
  */

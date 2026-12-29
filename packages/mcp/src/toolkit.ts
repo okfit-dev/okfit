@@ -48,7 +48,7 @@ export const OkfitToolkit = Toolkit.make(
  * The platform services the handlers run on: config and bundle loading
  * (`FileSystem`, `Path`, `AppDirs`, `Xdg`), the body and content digests
  * (`Digest`), and `validate_bundle`'s `generated-at-drift` lint (`Git`,
- * `GitHistory`), and the profile resolver config resolution names a bundle's profile through.
+ * `GitHistory`), and the plugin resolver config resolution loads a bundle's plugins through.
  *
  * @internal
  */
