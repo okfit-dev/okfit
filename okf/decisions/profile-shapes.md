@@ -7,7 +7,7 @@ tags:
   - architecture
   - docs
 sources:
-  - resource: ../../packages/profiles/src/software-project/manifest.ts
+  - resource: ../../packages/profiles/src/okfit/plugin.ts
     title: The ten shapes and the six keys set off.
   - resource: ../../packages/profiles/__test__/SoftwareProject.shapes.test.ts
     title: What each shape requires, and what the shapes report over this repository's own headings.

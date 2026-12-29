@@ -11,14 +11,15 @@ sources:
     title: The switch is read from the project's file and its local overlay, false wins.
   - resource: ../../packages/engine/src/config/set.ts
     title: codeFor decides the code state of a bundle from the consumer's config and its checkout; the profile-code-skipped finding.
-  - resource: ../../packages/engine/src/profiles/external.ts
+  - resource: https://github.com/okfit-dev/okfit/blob/861ec6b2d02c52dbd2e8cefea04ae4d12feb49dd/packages/engine/src/profiles/external.ts
     title: ProfileScope.code withholds the module; the manifest still loads.
   - resource: ./profile-code-grants.md
     title: The per-user grant that a project's own allow_code = true now also needs.
 generated:
   by: okfit/claude-code
   at: 2026-12-24T19:44:31Z
-status: stable
+status: deprecated
+superseded_by: /decisions/declared-plugins.md
 x-okfit-integrity:
   generated:
     body: 73f742b6ce09c399

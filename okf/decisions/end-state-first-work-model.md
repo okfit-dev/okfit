@@ -12,11 +12,11 @@ sources:
     last_modified: "2026-12-13"
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T03:05:05Z
+  at: 2026-12-29T00:50:22Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 56f209d8e1142520
+    body: dd74b615541b4a0d
   verified:
     by: human:spencer
     at: 2026-12-23T07:54:14Z
@@ -30,15 +30,7 @@ verified:
 
 ## Context
 
-When this was decided okfit had many features ahead: multi-bundle sets, markdownlint-style rules,
-Betterleaks, a controlled-language grammar for prose (STE) and plugin loading. Mounted bundles and
-profile code have been built since.
-Each ends up as facts and checks in the engine's fact graph ([The fact graph is
-okfit's own contract over effect/reactivity](fact-graph-on-effect-reactivity.md)),
-read by checks declared as data ([A check is declared in core as data with an
-Effect run, and the engine reruns it by what it read](engine-check-contract.md)).
-Planning by feature epics hid how far each epic was from done: an epic names a
-theme, not an observable end state, so "mostly built" had no measure.[^owner-2026-12-13]
+When this was decided okfit had many features ahead: multi-bundle sets, markdownlint-style rules, Betterleaks, a controlled-language grammar for prose (STE) and plugin loading. Mounted bundles and plugins have been built since. Each ends up as facts and checks in the engine's fact graph ([The fact graph is okfit's own contract over effect/reactivity](fact-graph-on-effect-reactivity.md)), read by checks declared as data ([A check is declared in core as data with an Effect run, and the engine reruns it by what it read](engine-check-contract.md)). Planning by feature epics hid how far each epic was from done: an epic names a theme, not an observable end state, so "mostly built" had no measure.[^owner-2026-12-13]
 
 ## Decision
 
@@ -80,12 +72,7 @@ The domains describe where a check belongs and what it may know:
 | okfit | The config model, `x-okfit-integrity`, trust and vocabulary | -- |
 | The document | The markdown body: markdownlint-style rules, STE and section structure | -- |
 
-Rules are scoped to the documents they apply to, and the innermost scope wins.
-Example: OKF's `index.md` has several H1 headings, so a single-H1 rule is
-switched off in the OKF index scope even when a user's config enables it. okfit takes
-those settings from `okfit.toml` and profile manifests, and reads no `.markdownlint` file. The exact precedence
-ladder across scopes (a user's config, a bundle's config, a profile, OKF itself) is
-not decided here; this Decision fixes only that the innermost scope wins.
+Rules are scoped to the documents they apply to, and the innermost scope wins. Example: OKF's `index.md` has several H1 headings, so a single-H1 rule is switched off in the OKF index scope even when a user's config enables it. okfit takes those settings from `okfit.toml` and plugins, and reads no `.markdownlint` file. The exact precedence ladder across scopes (a user's config, a bundle's config, a profile, OKF itself) is not decided here; this Decision fixes only that the innermost scope wins.
 
 ## Alternatives considered
 

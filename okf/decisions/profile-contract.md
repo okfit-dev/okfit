@@ -6,7 +6,7 @@ tags:
   - architecture
   - config
 sources:
-  - resource: ../../packages/core/src/Profile.ts
+  - resource: https://github.com/okfit-dev/okfit/blob/861ec6b2d02c52dbd2e8cefea04ae4d12feb49dd/packages/core/src/Profile.ts
     title: The public contract, the manifest schema, ProfileApi and the helpers.
   - resource: ../../packages/core/src/Facts.ts
     title: Facts and ProfileFacts, the frozen list a profile's code gets.
@@ -14,21 +14,22 @@ sources:
     title: The question of what ProfileApi promises when core adds a fact.
   - resource: https://github.com/okfit-dev/okfit/issues/720
     title: Drift of a page rendered from a concept in another bundle, which the fifteenth fact was added for.
-  - resource: ../../packages/engine/src/profiles/load.ts
+  - resource: https://github.com/okfit-dev/okfit/blob/861ec6b2d02c52dbd2e8cefea04ae4d12feb49dd/packages/engine/src/profiles/load.ts
     title: The one loader and the check-to-manifest match.
-  - resource: ../../packages/engine/__test__/profiles/profileApi.test.ts
+  - resource: https://github.com/okfit-dev/okfit/blob/861ec6b2d02c52dbd2e8cefea04ae4d12feb49dd/packages/engine/__test__/profiles/profileApi.test.ts
     title: The test that pins the nine members and the fifteen facts.
   - resource: ../../packages/profiles/src/builtin.ts
     title: BUILTIN_PROFILES, the list the okfit distribution ships.
-  - resource: ../interfaces/profile-contract.md
+  - resource: ../interfaces/plugin-contract.md
     title: What the contract is, from a profile author's side.
 generated:
   by: okfit/claude-code
   at: 2026-12-27T00:22:19Z
-status: stable
+status: deprecated
+superseded_by: /decisions/declared-plugins.md
 x-okfit-integrity:
   generated:
-    body: 46d610ee63a154cd
+    body: 8e4b7e593706773f
   verified:
     by: human:spencer
     at: 2026-12-27T04:03:24Z
@@ -51,7 +52,7 @@ contract the default profile was a literal inside `@okfit/profiles` that the eng
 not come from anywhere else. Profiles that live in a repository or ship as packages need a form that okfit can read
 without running them, because [who may run profile code](profile-code-trust.md) is the user's choice and a profile
 must still describe its vocabulary when its code is withheld. The contract itself is
-[the profile contract](../interfaces/profile-contract.md).
+[the profile contract](../interfaces/plugin-contract.md).
 
 ## Decision
 

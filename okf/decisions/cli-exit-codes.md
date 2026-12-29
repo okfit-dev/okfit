@@ -6,7 +6,7 @@ tags:
   - architecture
 generated:
   by: human:spencer
-  at: 2026-12-23T23:51:30Z
+  at: 2026-12-29T00:50:22Z
 status: stable
 verified:
   - by: human:spencer
@@ -23,7 +23,7 @@ verified:
     at: 2026-12-24T02:21:58Z
 x-okfit-integrity:
   generated:
-    body: 97024d99a2948004
+    body: ea1fab4f70117931
   verified:
     by: human:spencer
     at: 2026-12-24T02:21:58Z
@@ -47,18 +47,7 @@ wins when several tiers apply; warnings and info never change the exit code;
 profile diagnostics fold into tier 1
 (ruling K-7).
 
-A request okfit refuses because of what the caller asked is `64`, not `3`: an
-unknown `--bundle` name, a write that names a read-only bundle, and a config
-that describes a bundle set that cannot exist (two bundles with one name or one
-real directory) each carry exit `64` on their own error. The same holds for every write okfit declines: a link
-`init`, `new`, `mv`, `verify`, `verify --revoke` or `sync --publication` will not write through, a file `init` or `new` would
-overwrite, and every refusal of `verify`, whatever its reason. `3` is left for a file, a config or a git that could not be
-read or written, so a caller can tell a refused request from a broken disk; a write of `mv` that fails part way is `3`. One stop part way is still `64`: a link found at a file `mv` is about to write is
-`write-refused`, even after other files were written. A link found at the destination directory after the writes is `3`. `okfit trust` and `okfit untrust` run no lint or conformance tier either: a refusal about what was asked (the project does not allow profile code, no terminal to ask in and no `--yes`, an agent audience, two other owners, a bound of the grants file) is `64`, a grants file that cannot be trusted is `3` and is never rewritten, a lock another run holds or a failed write is `1`, and declining the question is `130`. An unreadable local
-config file and a file that is not valid UTF-8 where a command must read it as
-text are infrastructure failures, `3`. A bundle that is not mounted never moves
-the code. `okfit bundles`, `bundles mount` and `bundles update` run no lint or conformance tier: they use `1` for a git failure
-on one checkout, and `0` for a skipped or `unavailable` one. A `mount` or `update` that meets an invalid checkout in scope (a path that can never be mounted as declared), or a list that names one, processes every other checkout, prints every row and exits `64`, which wins over a `1`; an unnamed list reports the row and exits `0`. A set that cannot be resolved after a write is `64` and the write's rows still print; `bundles add` uses `1` for a project config lock another process holds or a config that cannot be written, and `3` for a config that cannot be read.
+A request okfit refuses because of what the caller asked is `64`, not `3`: an unknown `--bundle` name, a write that names a read-only bundle, and a config that describes a bundle set that cannot exist (two bundles with one name or one real directory) each carry exit `64` on their own error. The same holds for every write okfit declines: a link `init`, `new`, `mv`, `verify`, `verify --revoke` or `sync --publication` will not write through, a file `init` or `new` would overwrite, and every refusal of `verify`, whatever its reason. `3` is left for a file, a config or a git that could not be read or written, so a caller can tell a refused request from a broken disk; a write of `mv` that fails part way is `3`. One stop part way is still `64`: a link found at a file `mv` is about to write is `write-refused`, even after other files were written. A link found at the destination directory after the writes is `3`. An unreadable local config file and a file that is not valid UTF-8 where a command must read it as text are infrastructure failures, `3`. A bundle that is not mounted never moves the code. `okfit bundles`, `bundles mount` and `bundles update` run no lint or conformance tier: they use `1` for a git failure on one checkout, and `0` for a skipped or `unavailable` one. A `mount` or `update` that meets an invalid checkout in scope (a path that can never be mounted as declared), or a list that names one, processes every other checkout, prints every row and exits `64`, which wins over a `1`; an unnamed list reports the row and exits `0`. A set that cannot be resolved after a write is `64` and the write's rows still print; `bundles add` uses `1` for a project config lock another process holds or a config that cannot be written, and `3` for a config that cannot be read.
 
 ## Alternatives rejected
 

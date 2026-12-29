@@ -23,20 +23,17 @@ sources:
     title: The ticket.
 generated:
   by: okfit/claude-code
-  at: 2026-12-25T04:04:17Z
+  at: 2026-12-29T00:50:22Z
 x-okfit-integrity:
   generated:
-    body: 64a43ecd4176f5a4
+    body: b60cfb55c5e37332
 ---
 
 # A fix travels on its diagnostic, and one planner and one writer apply it
 
 ## Context
 
-The kit's markdown rules already know the edit that repairs most of what they find, and okfit dropped it. The one fix the
-editor had for a lint, the insert of a missing section, was a query of its own on the engine that only the language server
-called. A third place, the OKF migration, had a guarded writer that nothing else could use. A command that fixes lint
-findings needed all three to be one thing, and a [profile](../interfaces/profile-contract.md) had no way to offer a fix.
+The kit's markdown rules already know the edit that repairs most of what they find, and okfit dropped it. The one fix the editor had for a lint, the insert of a missing section, was a query of its own on the engine that only the language server called. A third place, the OKF migration, had a guarded writer that nothing else could use. A command that fixes lint findings needed all three to be one thing, and a [plugin](../interfaces/plugin-contract.md) had no way to offer a fix.
 
 ## Decision
 
@@ -76,10 +73,7 @@ kit adds later is a suggestion until someone has looked at it.
 - where a line starts with `$$`, or a line of the paragraph defines a term (`: What it is`);
 - beside a script that writes no spaces between words (Chinese, Japanese, Thai and others), where a space would be one the author did not write.
 
-**A fix from a profile's check is untrusted, as its message is.** The engine cleans its title and its text where it
-admits the finding. A fix that is ill formed (an offset outside the text, two edits that overlap, a wrong type) is
-dropped and the finding stays. So is one that starts or ends an edit inside a character or a CRLF, and one that throws
-when it is read. The `markdown` group belongs to the kit's rules, so a profile's fix never joins it.
+**A fix from a plugin's check is untrusted, as its message is.** The engine cleans its title and its text where it admits the finding. A fix that is ill formed (an offset outside the text, two edits that overlap, a wrong type) is dropped and the finding stays. So is one that starts or ends an edit inside a character or a CRLF, and one that throws when it is read. The `markdown` group belongs to the kit's rules, so a plugin's fix never joins it.
 
 **One planner, in rounds.** `planFixes` is pure over texts and a function that checks them again. In each round the
 `markdown` group is put together by the kit's own rule for its fixes, and the others in the order of the report, each taken
@@ -97,9 +91,7 @@ before the plan, except for a dry run.
 **Outside the bundles.** A file of [the repository scope](repository-scope.md) is planned and written the same way, confined to the
 project root instead of a bundle's.
 
-**A lint fix is an ordinary edit.** It leaves `generated`, `verified` and every recorded digest as they are, and names the
-concepts whose verification it ended. A profile's check could give a fix for any part of a file, so one that would change `verified`, `generated` or a recorded digest is refused, whatever it calls itself. Joining the lines of a verified concept is such an edit too: its rendered text is the same, its body is not, so it reads as changed until a human verifies it again. This is unlike the [migration fixes](migration-is-a-report.md), which record the body
-digest again.
+**A lint fix is an ordinary edit.** It leaves `generated`, `verified` and every recorded digest as they are, and names the concepts whose verification it ended. A plugin's check could give a fix for any part of a file, so one that would change `verified`, `generated` or a recorded digest is refused, whatever it calls itself. Joining the lines of a verified concept is such an edit too: its rendered text is the same, its body is not, so it reads as changed until a human verifies it again. This is unlike the [migration fixes](migration-is-a-report.md), which record the body digest again.
 
 **The front ends only choose.** `okfit lint --fix` applies the safe fixes and reports what remains. The language server
 offers the fix of each finding, safe or not, and `source.fixAll.okfit` for all the safe ones. It asks for them over the
