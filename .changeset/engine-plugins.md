@@ -1,0 +1,24 @@
+---
+"@okfit/engine": minor
+---
+
+## Breaking Changes
+
+### `PluginResolver` replaces `ProfileResolver`
+
+`ProfileResolver`, `loadProfile`, `ProfileRejected`, `profileLabel` and the types about where a profile came from are gone, with every export about grants (`ProfileGrants`, `GrantOverride`, `HeldReason`, `profileCodeTrust`, `trustEnvelope` and the rest) and `ProcessOwner`.
+
+**Migration:** give the plugins your program ships to `PluginResolver.layer({ builtins })`, for example `BUILTIN_PLUGINS` of `@okfit/profiles/builtin`. Read `composition` on a bundle's entry for its definitions, codes, checks and plugins. Delete code that looked up or wrote a grant.
+
+### Declared plugins run without a permission step
+
+Resolving a config runs the plugins it declares. A program that must run none sets the `HostRestriction` reference, as the language server does for an untrusted workspace.
+
+### The context output has a new shape
+
+`profile_source` is gone from what `okfit context` and `describe_vocabulary` give. `profile_plugin`, `profile_description` and `plugins` replace it, and the `origin` of a type or a tag is `plugin` where it was `profile`.
+
+## Features
+
+* A project can declare several plugins, from files and installed packages, and use the types, tags, styles and checks of all of them together.
+* A plugin whose changed text does not load keeps its last good version in a running process.
