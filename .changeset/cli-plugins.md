@@ -40,7 +40,22 @@ profile = "recipes/cookbook"
 
 ## Features
 
-* A plugin can be a file of the project (`path`, a `.ts` file included) or an installed npm package (`package`, with an optional exact `version`), and a bundle can use several.
+### `okfit plugins install` downloads declared plugins
+
+A project with no `node_modules` can now use a plugin from npm. The command downloads each `package` in `[plugins.<name>]` at its exact `version` into okfit's own cache, checks it against the registry's hash and runs none of its scripts.
+
+```bash
+okfit plugins install
+```
+
+* It is the only command that downloads. A copy in `node_modules` comes first.
+* It uses your own npm settings and credentials and never the project's `.npmrc`. Set `registry` in the plugin's table for another registry.
+* A package that has `dependencies` is refused. Add it with your package manager.
+* It exits `1` when a package could not be downloaded.
+
+### Plugins from files and packages
+
+* A plugin can be a file of the project (`path`, a `.ts` file included) or an npm package (`package`, with an optional exact `version`), and a bundle can use several.
 * `types` and `tags` in `[plugins.<name>]` bring definitions from a plugin whose profile the bundle did not choose, and `style = "<plugin>/<style>"` takes its writing style.
 * A promise that a plugin leaves rejected does not cost you the report. It is one line on stderr, and the exit code stays the report's.
 * New codes: `plugin-unloadable`, `plugin-contract-unsupported`, `plugin-not-loaded` and `plugin-definition-clash`. The `profile-*` codes about loading are gone.

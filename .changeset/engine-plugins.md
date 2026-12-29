@@ -20,6 +20,8 @@ Resolving a config runs the plugins it declares, except those of a config found 
 
 ## Features
 
-* A project can declare several plugins, from files and installed packages, and use the types, tags, styles and checks of all of them together.
+* A project can declare several plugins, from files and npm packages, and use the types, tags, styles and checks of all of them together.
 * A plugin whose changed text does not load keeps its last good version in a running process. A failed import is tried again at the next resolution.
 * `configServicesLayer` and `PluginResolver.layer` take `onPluginCode`, called before the code of a plugin may run. `pluginErrorText` gives one clean line, with no absolute path, for what that code threw or rejected with.
+* `installPlugins` downloads the declared packages into okfit's own cache and gives a `PluginInstallRow` for each, or fails with `UnknownPluginError`. `PluginResolver` looks in that cache after `node_modules`: `configServicesLayer` sets it up, and `PluginResolver.layer` takes it as `cache`.
+* `PluginOutcome.place` says where a package came from, and `PluginSources.elsewhere` is the second path to watch for one that is missing.

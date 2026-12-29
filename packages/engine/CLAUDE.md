@@ -17,6 +17,7 @@ The bundle set, the local config overlay, access and named references live in
 src/
   platform.ts           -- OKFIT_APP_NAMESPACE, OkfitPlatform: the one XDG/Node
                             platform layer both front ends provide
+  trailingSlashes.ts    -- withoutTrailingSlashes (`@internal`): in linear time, where a regular expression would not be
   regularFiles.ts       -- refuseSpecialFiles (`@internal`): the Node file system with every read of a FIFO, a socket or a device
                             refused by a non-blocking open and the open file's own type; `OkfitPlatform` serves it, so a
                             read anywhere (the kit's included) cannot hang. The one file under `src/` that opens with `node:fs/promises`
@@ -94,7 +95,10 @@ src/
     gate.ts                 -- pluginRun (`@internal`, pure): the one place that says whether the plugins of a config may run, and why not (`PluginScope.run` and `because`); pluginScopeFor (`@internal`, pure): a mounted bundle's plugin the project declares too (same name, package, version) is the project's copy
     moduleFile.ts           -- the module file of a plugin or a set of markdown rules: resolveModule / locateModule (confined, an ES module, no TypeScript in node_modules), readText (bounded),
                                 importChecked (`ModuleImport.versioned` in the budget and the 5 seconds, read again after the import; a rejected promise among the exports is handled at once), cleaned, withoutPaths, textOf, pluginErrorText (`@public`: one clean line for what plugin code threw), LoadStop (`missing`: the path whose coming repairs it), MAX_MODULE_BYTES, MODULE_IMPORT_TIMEOUT, MODULE_IMPORT_LIMIT, IMPORTED_MODULE_LIMIT
-    packages.ts             -- findPackage: the nearest `node_modules/<name>` from the project root up to, never past, the repository root
+    packages.ts             -- findPackage: the nearest `node_modules/<name>` from the project root up to, never past, the repository root; readPackage and packageEntry: the manifest and the entry of any copy
+    pluginCache.ts          -- okfit's cache of downloaded packages (`@internal`): cachedPackageDir (registry key, package, version), findCached (a complete copy: the record RECORD_FILE names it and every file has its size), registryUrl. Offline; the resolver asks it after `node_modules`
+    install.ts              -- installPlugins (`@public`): one PluginInstallRow for each declared package, UnknownPluginError before anything is downloaded. It imports download.ts dynamically, and nothing else may import that file: no other command loads the npm client
+    download.ts             -- one package from its registry into the cache: the user's npm settings and never the project's `.npmrc`, the hash, the refusals (dependencies, links, size, TypeScript), the lock and the atomic write
     loadCache.ts            -- makeLoadCache: one outcome per (real path, revision, variant), the current revision only, one load for callers that ask at once; an outcome that `keeps` refuses is not kept
     refusedPromise.ts       -- refusedPromise (`@internal`, total): is this a promise where none is taken? Its rejection is then handled. Ask it before refusing any value a plugin gave
     pnpmStore.ts            -- inGlobalVirtualStore (`@internal`): whether pnpm's own record (`node_modules/.modules.yaml`) puts a package that resolves

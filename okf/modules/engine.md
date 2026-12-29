@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-29T02:04:37Z
+  at: 2026-12-29T04:10:09Z
 x-okfit-integrity:
   generated:
-    body: bdadc55be8a45607
+    body: 7a987ca5e1dbe239
   verified:
     by: human:spencer
     at: 2026-12-27T18:21:11Z
@@ -215,11 +215,14 @@ The engine models a project as a set of bundles (the decisions are indexed in [t
 `plugins/` finds, loads and composes [plugins](../glossary/plugin.md) ([the contract](../interfaces/plugin-contract.md), [why](../decisions/declared-plugins.md)):
 
 - `resolver.ts` has `PluginResolver`, the service every config resolution asks. Its layer takes the plugins the front end ships (`builtins`), and `configServicesLayer({ builtins })` in `config/services.ts` builds it with the rest for the CLI, the MCP server and the language server. Both take `onPluginCode`, which is called before each import of a plugin or a rule module: from then on such code may have run ([the CLI](cli.md) uses it).
-- `packages.ts` finds an installed package in `node_modules`, never above the repository root. `pnpmStore.ts` recognises pnpm's global virtual store, so the refusal can name the setting that turns it off.
+- `packages.ts` finds an installed package in `node_modules`, never above the repository root, and reads the manifest and entry of any copy. `pnpmStore.ts` recognises pnpm's global virtual store, so the refusal can name the setting that turns it off.
+- `pluginCache.ts` says where a downloaded package is kept and whether a copy is complete. `PluginResolver.layer` takes the directory as `cache`, and `configServicesLayer` supplies it. The resolver looks there after `node_modules`, for a plugin with a `version` only. `PluginOutcome.place` says which of the two a package came from.
+- `install.ts` has `installPlugins`, what [`okfit plugins install`](../interfaces/cli-commands.md#okfit-plugins-install) runs. It gives one `PluginInstallRow` for each declared package, and `UnknownPluginError` for a name no config declares.
+- `download.ts` gets one package from its registry with `@effected/npm`. `install.ts` imports it only when there is something to download, so no other command loads it. The kit's reader of npm settings is given a project directory that does not exist, which keeps the project's `.npmrc` out.
 - `moduleFile.ts` reads a module by real path, confined to the repository, and imports it through the kit's `ModuleImport.versioned` under the digest of its text. Its bounds are `MAX_MODULE_BYTES` (1 MiB), `MODULE_IMPORT_TIMEOUT` (five seconds) and `MODULE_IMPORT_LIMIT` (64 versions of one module for each process).
 - After the import it reads the module again. When the text changed meanwhile, nothing the module exports is used, and that version stays refused until the process restarts.
 - A failed import is tried again at the next resolution. That costs nothing of the 64 versions and runs no code twice. A version that ran out of time is waited for again for 100 ms only. Node remembers a module whose own code threw, so a new try gives the same error.
-- A `LoadStop` for a module or a package that is not where it should be carries `missing`, the path a repair would show in. The resolver gives it as the source of the refusal, so a front end can watch it. A path outside the repository is never given.
+- A `LoadStop` for a module or a package that is not where it should be carries `missing`, the path a repair would show in. The resolver gives it as the source of the refusal, so a front end can watch it. `PluginSources.elsewhere` holds the other paths to watch, such as the package's place in the cache. A path outside the repository is never given.
 - `load.ts` has `loadPlugin` (`@internal`), the one loader of every plugin, built-in or not. It decodes the default export and calls `checks` once. It copies, judges and freezes every field of each check, so nothing the module changes later reaches the runner. Any problem refuses the plugin whole.
 - `refusedPromise.ts` says whether a value is a promise where okfit takes none, and handles its rejection, which would otherwise end the process.
 - `pluginErrorText` (`moduleFile.ts`, public) is one clean line, with no absolute path, for what the code of a plugin threw.

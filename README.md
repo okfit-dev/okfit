@@ -22,7 +22,7 @@ Copilot plugin (`plugin/builds/copilot/`).
 
 ## Using a plugin
 
-A plugin adds concept types, tags, writing styles, checks and profiles to okfit. It is one module, a file of your project or an npm package you installed. Declare it in `okfit.toml`, and choose one of its profiles if you want one:
+A plugin adds concept types, tags, writing styles, checks and profiles to okfit. It is one module, a file of your project or an npm package. Declare it in `okfit.toml`, and choose one of its profiles if you want one:
 
 ```toml
 [plugins.recipes]
@@ -31,6 +31,8 @@ path = "tools/recipes.ts"
 [bundle]
 profile = "recipes/cookbook"
 ```
+
+An npm package can be in your project's `node_modules`, or `okfit plugins install` downloads the declared version for okfit alone.
 
 Declaring a plugin is trusting it: okfit then runs its code with your permissions, and so does everyone else who runs okfit in the repository. Read `[plugins]` before you run okfit in a repository you do not know, or set `load_plugins = false` in your user-level config. To write one, start with [`@okfit/sdk`](packages/sdk/README.md).
 
