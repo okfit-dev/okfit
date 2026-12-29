@@ -409,6 +409,7 @@ export type { ResolvedTarget } from "./targets/resolve.js";
 export { Targets } from "./targets/resolve.js";
 export { telemetryRequested } from "./telemetry.js";
 export { telemetryOffLine } from "./telemetryOff.js";
+export { withoutTrailingSlashes } from "./trailingSlashes.js";
 export type { ContextTrustOptions } from "./trust/run.js";
 export { runContextTrust } from "./trust/run.js";
 export type {

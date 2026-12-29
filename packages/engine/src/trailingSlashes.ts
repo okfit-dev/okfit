@@ -2,7 +2,7 @@
  * Drops every trailing `/` without a regex: a `/\/+$/` pattern is quadratic on a long run of slashes that does not end the
  * text, and what it reads may come from another person's config.
  *
- * @internal
+ * @public
  */
 export const withoutTrailingSlashes = (text: string): string => {
 	let end = text.length;

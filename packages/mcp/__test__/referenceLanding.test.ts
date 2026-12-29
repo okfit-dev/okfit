@@ -29,6 +29,11 @@ describe("bundleAtRoot, a reference root whose repository is not present here", 
 		}
 	});
 
+	it("takes a path of many slashes, which another repository may write, in linear time", { timeout: 5000 }, () => {
+		assert.isNull(bundleAtRoot(POSIX, set, root(`${"/".repeat(200_000)}x`)));
+		assert.strictEqual(bundleAtRoot(POSIX, set, root(`infra${"/".repeat(200_000)}`)), "infra");
+	});
+
 	it("finds nothing for another path, another repository or the repository's own root", () => {
 		assert.isNull(bundleAtRoot(POSIX, set, root("other")));
 		assert.isNull(bundleAtRoot(POSIX, set, root("infra/sub")));
