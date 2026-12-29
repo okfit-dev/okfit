@@ -141,4 +141,21 @@ describe("the evidence of an old form", () => {
 			assert.notInclude(text, gone);
 		}
 	});
+
+	it("names the module below the old path, whatever slashes end it, in time linear in its length", () => {
+		const said = (path: string): string => replacedKeyMessages({ replaced: { profile: { path } } })[0] ?? "";
+		for (const path of [
+			"tools/recipes",
+			"tools/recipes///",
+			"tools/recipes/okfit-profile.toml",
+			"tools/recipes//okfit-profile.toml",
+		]) {
+			assert.include(said(path), "tools/recipes/<module>.js", path);
+		}
+		for (const path of ["okfit-profile.toml", "/", ""]) assert.notInclude(said(path), "/<module>.js", path);
+		// Backtracking from every slash of a run that does not end the path takes tens of seconds at this length.
+		const started = performance.now();
+		said(`${"/".repeat(300_000)}x`);
+		assert.isBelow(performance.now() - started, 1000);
+	});
 });

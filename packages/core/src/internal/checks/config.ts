@@ -29,9 +29,16 @@ const unknownPathMessage = (path: string): string =>
 			? `Unknown config key ${shown(path)}: it is ignored, so it keeps no plugin off; to do that, write load_plugins = false at the top of the config`
 			: `Unknown config key ${shown(path)}`;
 
+/** Drops every trailing `/` without a regex (a `/\/+$/` pattern is quadratic on a long run of slashes). */
+const withoutTrailingSlashes = (path: string): string => {
+	let end = path.length;
+	while (end > 0 && path.charCodeAt(end - 1) === 0x2f) end -= 1;
+	return path.slice(0, end);
+};
+
 /** The directory of the module a plugin takes from what `[bundle.profile] path` named, a directory or a manifest in one. */
 const moduleIn = (path: string): string => {
-	const directory = path.replace(/(?:^|\/)okfit-profile\.toml$/u, "").replace(/\/+$/u, "");
+	const directory = withoutTrailingSlashes(path.replace(/(?:^|\/)okfit-profile\.toml$/u, ""));
 	return `${directory === "" ? "" : `${directory}/`}<module>.js`;
 };
 
