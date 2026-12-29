@@ -14,7 +14,7 @@ import { CHANGED_WHILE_LOADING, cleaned, digestOf, importChecked, locateModule, 
  *   even read; `disallowed`, plugins are off for the project, so it was not read either; `unloadable`, it did not load.
  * - `refusal`: why the current text is not in force: the reason of an `unloadable` module, and of a `loaded` one whose
  *   rules are those of the last text that did load.
- * - `source`: the file, by real path, and the digest of the text that was read.
+ * - `source`: the file, by real path, and the digest of the text that was read, or of no text for a file that is not there.
  *
  * @public
  */
@@ -66,7 +66,10 @@ const readRules = (exported: object, taken: ReadonlyArray<CustomMarkdownRules>) 
  *
  * @internal
  */
-export const makeRuleModules = (): ((
+export const makeRuleModules = (
+	/** As `PluginResolver.layer` takes it. */
+	onPluginCode?: (() => void) | undefined,
+): ((
 	request: RuleModuleRequest,
 ) => Effect.Effect<RuleModule, never, FileSystem.FileSystem | Path.Path | Digest.Digest>) => {
 	const lastGood = new Map<string, CustomMarkdownRules>();
@@ -82,12 +85,20 @@ export const makeRuleModules = (): ((
 				relative: "the rule module must be a path relative to the project root",
 			}).pipe(
 				Effect.map((file) => ({ file })),
-				Effect.catchTag("LoadStop", (stop) => Effect.succeed({ problem: stop.message })),
+				Effect.catchTag("LoadStop", (stop) => Effect.succeed({ stop })),
 			);
-			if ("problem" in located) return { ...shown, state: "unloadable", refusal: refused(located.problem) } as const;
+			if ("stop" in located) {
+				const { message, missing } = located.stop;
+				const refusal = refused(message);
+				const unloadable = { ...shown, state: "unloadable", refusal } as const;
+				if (missing === undefined) return unloadable;
+				const digest = yield* digestOf("");
+				return { ...unloadable, source: { module: missing, digest, role: "markdown-rules", refusal } } as const;
+			}
 			const { file } = located;
 			const digest = yield* digestOf(file.text);
 			const source = { module: file.real, digest, role: "markdown-rules" } as const;
+			onPluginCode?.();
 			const answer = yield* importChecked(root, file, digest, WORDS);
 			const read =
 				"module" in answer

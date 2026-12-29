@@ -30,11 +30,15 @@ export interface LoadCache<O> {
 }
 
 /**
- * A {@link LoadCache} that keeps at most `capacity` files, the least recently asked leaving first.
+ * A {@link LoadCache} that keeps at most `capacity` files, the least recently asked leaving first. An outcome that `keeps`
+ * says no to answers those who wait for it and is not kept: the next request loads again.
  *
  * @internal
  */
-export const makeLoadCache = <O>(capacity: number): Effect.Effect<LoadCache<O>> =>
+export const makeLoadCache = <O>(
+	capacity: number,
+	keeps: (outcome: O) => boolean = () => true,
+): Effect.Effect<LoadCache<O>> =>
 	Effect.sync(() => {
 		const entries = new Map<string, Held<O>>();
 		return {
@@ -58,8 +62,9 @@ export const makeLoadCache = <O>(capacity: number): Effect.Effect<LoadCache<O>> 
 						load.pipe(
 							Effect.exit,
 							Effect.flatMap((exit) => {
-								// A load that did not answer is not kept: the next request asks again.
-								if (!Exit.isSuccess(exit) && held.outcomes.get(variant) === outcome) held.outcomes.delete(variant);
+								// A load that did not answer is not kept either.
+								const kept = Exit.isSuccess(exit) && keeps(exit.value);
+								if (!kept && held.outcomes.get(variant) === outcome) held.outcomes.delete(variant);
 								return Deferred.done(outcome, exit);
 							}),
 						),

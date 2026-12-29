@@ -1,4 +1,4 @@
-import { rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Layer } from "effect";
@@ -211,6 +211,36 @@ describe("one resolver over several texts of a module", { timeout: 60_000 }, () 
 				assert.strictEqual(kept.state, "loaded");
 				assert.deepStrictEqual(codesOf(kept), ["markdown/no-bar", "markdown/no-foo"]);
 				assert.include(kept.refusal, "MD009");
+			}),
+		),
+	);
+
+	it.effect("a module that is missing is a source, one outside the project is not, and a new one loads", () =>
+		inDir((dir) =>
+			Effect.gen(function* () {
+				const key = uniqueKey();
+				yield* writeTree(dir, ruleRepo(twoRules(key)));
+				rmSync(join(dir, KEY));
+				const missing = yield* load(dir);
+				assert.strictEqual(missing.state, "unloadable");
+				assert.strictEqual(missing.source?.module, join(realpathSync(dir), KEY));
+				assert.strictEqual(missing.source?.refusal, missing.refusal);
+				symlinkSync(join(dir, "..", "okfit-not-there.js"), join(dir, KEY));
+				assert.isUndefined((yield* load(dir)).source);
+				rmSync(join(dir, KEY));
+				writeFileSync(join(dir, KEY), twoRules(key));
+				assert.strictEqual((yield* load(dir)).state, "loaded");
+			}),
+		),
+	);
+
+	it.effect("a module whose import failed is imported again once what it needs is there", () =>
+		inDir((dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, ruleRepo(`import "./late.js";\n${twoRules(uniqueKey())}`));
+				assert.strictEqual((yield* load(dir)).state, "unloadable");
+				writeFileSync(join(dir, "rules", "late.js"), "export {};\n");
+				assert.strictEqual((yield* load(dir)).state, "loaded");
 			}),
 		),
 	);

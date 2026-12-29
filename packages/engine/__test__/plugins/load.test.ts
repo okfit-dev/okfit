@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import type { AnyCheck, PluginApi } from "@okfit/core";
-import { Effect } from "effect";
+import { Duration, Effect } from "effect";
 import type { PluginSource } from "../../src/plugins/load.js";
 import { loadPlugin } from "../../src/plugins/load.js";
 
@@ -219,6 +219,20 @@ describe("what a plugin's checks may be", () => {
 		],
 		["a requirement no plugin may have", { requires: ["secrets"] }, '"secrets"'],
 		["a refresh policy on a memoized check", { refresh: { maxAge: 1 } }, "cannot declare refresh"],
+		[
+			"a refresh policy that is a word",
+			{ kind: "opaque", refresh: "often" },
+			'"recipes/ingredients" has a refresh policy',
+		],
+		["an empty refresh policy", { kind: "opaque", refresh: {} }, "neither a `maxAge` nor"],
+		["a refresh policy that reads null", { kind: "opaque", refresh: { reads: null, check: () => true } }, "`reads`"],
+		["a refresh policy that only reads", { kind: "opaque", refresh: { reads: {} } }, "no function `check`"],
+		["a refresh policy that only asks", { kind: "opaque", refresh: { check: () => true } }, "`reads`"],
+		["a maxAge that is no Duration", { kind: "opaque", refresh: { maxAge: "soon" } }, "no Duration"],
+		["requires that is no list", { requires: "git" }, "`requires` that is no list"],
+		["an unknown onEdit", { onEdit: "always" }, "`onEdit`"],
+		["an unknown value of documents", { documents: "some" }, "`documents`"],
+		["documents outside the bundle", { documents: "all" }, 'documents "all"'],
 	];
 	for (const [label, over, expected] of refusals) {
 		it.effect(`refuses a check with ${label}`, () =>
@@ -255,6 +269,11 @@ describe("a hostile plugin", () => {
 		],
 		["checks that returns nothing", recipes({ checks: () => undefined }), "did not return a list"],
 		["checks that returns a promise that rejects", recipes({ checks: async () => throwing("late")() }), "promise"],
+		[
+			"a check that is a promise",
+			recipes({ checks: () => [Promise.reject(new Error("late"))] }),
+			"check that is a promise",
+		],
 		["a check that is null", recipes({ checks: () => [null] }), "no string id"],
 		[
 			"a check whose codes are no list",
@@ -294,6 +313,12 @@ describe("a hostile plugin", () => {
 		);
 	}
 
+	it.effect("is one refusal: a promise in the place of a definition", () =>
+		Effect.gen(function* () {
+			assert.include(yield* problemsOf(Promise.reject(new Error("late"))), "the default export is a promise");
+		}),
+	);
+
 	it.effect("gives plain lines, whatever it writes", () =>
 		Effect.gen(function* () {
 			const problems = yield* problemsOf(recipes({ checks: throwing(`a${RLO}b\nc`) }));
@@ -327,6 +352,71 @@ describe("a hostile plugin", () => {
 			const check: AnyCheck | undefined = plugin.checks[0];
 			assert.strictEqual(check?.id, "recipes/ingredients");
 			assert.deepStrictEqual(check?.codes, ["recipes/unused-ingredient"]);
+		}),
+	);
+
+	it.effect("gives the runner judged copies: what the module changes or throws later changes nothing", () =>
+		Effect.gen(function* () {
+			const refresh: Record<string, unknown> = { reads: {}, check: () => true };
+			const requires = ["git"];
+			let reads = 0;
+			const plugin = yield* load(
+				recipes({
+					checks: (okfit: PluginApi) => [
+						spec(okfit, { kind: "opaque", refresh }),
+						spec(okfit, { id: "recipes/second", requires }),
+						spec(okfit, {
+							id: "recipes/late",
+							kind: "opaque",
+							refresh: {
+								get reads() {
+									reads += 1;
+									if (reads > 1) throw new Error("read twice");
+									return {};
+								},
+								check: () => true,
+							},
+						}),
+						spec(okfit, { id: "recipes/aged", kind: "opaque", refresh: { maxAge: Duration.minutes(5) } }),
+					],
+				}),
+			);
+			(refresh.reads as Record<string, unknown>).late = null;
+			refresh.reads = null;
+			requires.push("secrets");
+			const readsOf = (check: AnyCheck | undefined) =>
+				check?.refresh !== undefined && "reads" in check.refresh ? check.refresh.reads : undefined;
+			const [first, second, late, aged] = plugin.checks;
+			assert.deepStrictEqual(Object.keys(first?.refresh ?? {}), ["reads", "check"]);
+			assert.deepStrictEqual(readsOf(first), {});
+			assert.deepStrictEqual(second?.requires, ["git"]);
+			assert.deepStrictEqual(readsOf(late), {});
+			assert.deepStrictEqual(aged?.refresh, { maxAge: Duration.minutes(5) });
+			for (const { refresh } of [first, late, aged] as ReadonlyArray<AnyCheck>) {
+				assert.isTrue(Object.isFrozen(refresh));
+				if (refresh !== undefined && "reads" in refresh) assert.isTrue(Object.isFrozen(refresh.reads));
+			}
+		}),
+	);
+
+	it.effect("cannot answer one thing when its codes are judged and another when they are used", () =>
+		Effect.gen(function* () {
+			let reads = 0;
+			const plugin = yield* load(
+				recipes({
+					checks: (okfit: PluginApi) => [
+						spec(okfit, {
+							codes: new Proxy(["recipes/unused-ingredient"], {
+								get: (target, key) => {
+									if (key === "0") reads += 1;
+									return key === "0" && reads > 1 ? 5 : Reflect.get(target, key);
+								},
+							}),
+						}),
+					],
+				}),
+			);
+			assert.deepStrictEqual(plugin.checks[0]?.codes, ["recipes/unused-ingredient"]);
 		}),
 	);
 });

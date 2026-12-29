@@ -23,6 +23,8 @@ export type ConfigServices = FileSystem.FileSystem | Path.Path | Digest.Digest |
 export interface ConfigServicesOptions {
 	/** The plugins the distribution ships (`BUILTIN_PLUGINS` of `@okfit/profiles/builtin`). */
 	readonly builtins: ReadonlyArray<PluginDefinition>;
+	/** Called before the code of a plugin the config declares may run, each time (`PluginResolver.layer`). */
+	readonly onPluginCode?: (() => void) | undefined;
 }
 
 /**

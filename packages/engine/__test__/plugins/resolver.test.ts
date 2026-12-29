@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import type { PluginDeclaration } from "@okfit/core";
@@ -573,6 +573,188 @@ describe("what the resolver keeps", { timeout: 60_000 }, () => {
 				const { loads, lastGood } = resolver.held();
 				assert.strictEqual(loads, 64);
 				assert.strictEqual(lastGood, 64);
+			}),
+		),
+	);
+});
+
+describe("a plugin that is not there yet", { timeout: 60_000 }, () => {
+	const sourceOf = (outcome: PluginOutcome) => (outcome._tag === "Refused" ? outcome.sources?.module : undefined);
+	const realOf = (dir: string) => Effect.promise(() => realpath(dir));
+
+	it.effect("a file that is missing is a source, so what watches it sees it made, and made again", () =>
+		withDir("okfit-plugin-", (dir) =>
+			Effect.gen(function* () {
+				const real = yield* realOf(dir);
+				const resolver = yield* fresh;
+				const ask = resolve(resolver, "recipes", { path: "tools/p.mjs" }, scopeOf(dir));
+				assert.strictEqual(sourceOf(yield* ask), join(real, "tools/p.mjs"));
+				yield* writeTree(dir, { "tools/p.mjs": moduleOf("recipes") });
+				loadedOf(yield* ask);
+				yield* Effect.promise(() => rm(join(dir, "tools/p.mjs")));
+				const gone = yield* ask;
+				assert.include(refusalOf(gone).message, "does not exist");
+				assert.strictEqual(sourceOf(gone), join(real, "tools/p.mjs"));
+				yield* writeTree(dir, { "tools/p.mjs": moduleOf("recipes") });
+				loadedOf(yield* ask);
+			}),
+		),
+	);
+
+	it.effect("a package that is missing or of another version is known by the package.json that would repair it", () =>
+		withDir("okfit-plugin-", (dir) =>
+			Effect.gen(function* () {
+				const manifest = join(yield* realOf(dir), "node_modules", PKG, "package.json");
+				const ask = resolve(yield* fresh, "recipes", { package: PKG, version: "1.2.0" }, scopeOf(dir));
+				const absent = yield* ask;
+				assert.include(refusalOf(absent).message, "not installed");
+				assert.strictEqual(sourceOf(absent), manifest);
+				yield* writeTree(dir, installed(PKG, { version: "1.1.0" }));
+				const older = yield* ask;
+				assert.include(refusalOf(older).message, "1.1.0");
+				assert.strictEqual(sourceOf(older), manifest);
+				yield* writeTree(dir, installed(PKG));
+				loadedOf(yield* ask);
+			}),
+		),
+	);
+
+	it.effect(
+		"nothing outside the repository is a source: a path, a link, a dangling link or a linked node_modules",
+		() =>
+			withDir("okfit-plugin-", (dir) =>
+				Effect.gen(function* () {
+					yield* writeTree(dir, { "repo/okfit.toml": "", "away/there.mjs": moduleOf("recipes") });
+					yield* link(join(dir, "away/there.mjs"), join(dir, "repo/linked.mjs"));
+					yield* link(join(dir, "away/not-there.mjs"), join(dir, "repo/dangling.mjs"));
+					yield* link(join(dir, "away"), join(dir, "repo/out"));
+					yield* link(join(dir, "away"), join(dir, "repo/node_modules"));
+					const resolver = yield* fresh;
+					for (const declaration of [
+						{ path: "../away/not-there.mjs" },
+						{ path: "../away/there.mjs" },
+						{ path: "linked.mjs" },
+						{ path: "dangling.mjs" },
+						{ path: "out/not-there.mjs" },
+						{ package: PKG },
+					]) {
+						const outcome = yield* resolve(resolver, "recipes", declaration, scopeOf(join(dir, "repo")));
+						refusalOf(outcome);
+						assert.isUndefined(sourceOf(outcome), JSON.stringify(declaration));
+					}
+				}),
+			),
+	);
+});
+
+describe("a plugin whose import failed", { timeout: 60_000 }, () => {
+	it.effect("is imported again at the next resolution: a file or a package it needs may have come", () =>
+		withDir("okfit-plugin-", (dir) =>
+			Effect.gen(function* () {
+				const key = uniqueKey();
+				yield* writeTree(dir, {
+					"file.mjs": `import "./helper.mjs";\n${moduleOf("recipes", key)}`,
+					"dep.mjs": `import "okfit-late-dependency";\n${moduleOf("recipes", key)}`,
+				});
+				const resolver = yield* fresh;
+				const ask = (path: string) => resolve(resolver, "recipes", { path }, scopeOf(dir));
+				for (const path of ["file.mjs", "dep.mjs"]) refusalOf(yield* ask(path));
+				assert.strictEqual(loadsOf(key), 0);
+				yield* writeTree(dir, {
+					"helper.mjs": "export {};\n",
+					...installed("okfit-late-dependency", { main: "index.js" }, { "index.js": "export {};\n" }),
+				});
+				for (const path of ["file.mjs", "dep.mjs"]) loadedOf(yield* ask(path));
+				// And what loaded is kept, as any plugin that loaded is.
+				loadedOf(yield* ask("file.mjs"));
+				assert.strictEqual(loadsOf(key), 2);
+			}),
+		),
+	);
+
+	it.effect("uses up no budget and runs no code while it stays broken, however often it is asked for", () =>
+		withDir("okfit-plugin-", (dir) =>
+			Effect.gen(function* () {
+				const key = uniqueKey();
+				const broken = `${moduleOf("recipes", key)}throw new Error("still broken");\n`;
+				yield* writeTree(dir, { "p.mjs": broken });
+				const resolver = yield* fresh;
+				const ask = resolve(resolver, "recipes", { path: "p.mjs" }, scopeOf(dir));
+				for (let turn = 0; turn < MODULE_IMPORT_LIMIT * 2; turn++) {
+					assert.include(refusalOf(yield* ask).message, "still broken");
+				}
+				assert.strictEqual(loadsOf(key), 1);
+				yield* writeTree(dir, { "p.mjs": moduleOf("recipes", key) });
+				loadedOf(yield* ask);
+			}),
+		),
+	);
+
+	it.effect("a definition that was judged and refused is not judged again", () =>
+		withDir("okfit-plugin-", (dir) =>
+			Effect.gen(function* () {
+				const key = uniqueKey();
+				const count = `globalThis.${key} = (globalThis.${key} ?? 0) + 1;`;
+				yield* writeTree(dir, {
+					"p.mjs": `export default { contract: 1, name: "recipes", checks: () => { ${count} return 5; } };\n`,
+				});
+				const resolver = yield* fresh;
+				const ask = resolve(resolver, "recipes", { path: "p.mjs" }, scopeOf(dir));
+				for (let turn = 0; turn < 3; turn++) assert.include(refusalOf(yield* ask).message, "did not return a list");
+				assert.strictEqual(loadsOf(key), 1);
+			}),
+		),
+	);
+
+	// `it.live`: on the test clock the bound never elapses.
+	it.live("one that ran out of time is waited for once, and loads when it has finished since", () =>
+		withDir("okfit-plugin-", (dir) =>
+			Effect.gen(function* () {
+				const key = uniqueKey();
+				yield* writeTree(dir, {
+					"p.mjs": `await new Promise((resolve) => { globalThis.${key} = resolve; });\nexport default { contract: 1, name: "recipes" };\n`,
+				});
+				const resolver = yield* fresh;
+				const ask = resolve(resolver, "recipes", { path: "p.mjs" }, scopeOf(dir));
+				refusalOf(yield* ask);
+				const [took, again] = yield* Effect.timed(ask);
+				assert.include(refusalOf(again).message, "did not finish importing");
+				assert.isBelow(Duration.toMillis(took), 2000);
+				(globalThis as unknown as Record<string, () => void>)[key]?.();
+				loadedOf(yield* ask);
+			}),
+		),
+	);
+
+	it.effect("a default export that is a rejected promise is one refusal", () =>
+		withDir("okfit-plugin-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, { "p.mjs": 'export default Promise.reject(new Error("late"));\n' });
+				const outcome = yield* resolve(yield* fresh, "recipes", { path: "p.mjs" }, scopeOf(dir));
+				assert.include(refusalOf(outcome).message, "the default export is a promise");
+			}),
+		),
+	);
+
+	it.effect("the front end is told before the first plugin's code may run, and never for a built-in", () =>
+		withDir("okfit-plugin-", (dir) =>
+			Effect.gen(function* () {
+				const key = uniqueKey();
+				yield* writeTree(dir, { "p.mjs": moduleOf("recipes", key) });
+				const told: Array<number> = [];
+				const resolver = yield* PluginResolver.use(Effect.succeed).pipe(
+					Effect.provide(
+						PluginResolver.layer({
+							builtins: [{ contract: 1, name: "okfit" }],
+							onPluginCode: () => told.push(loadsOf(key)),
+						}),
+					),
+				);
+				yield* resolver.builtins;
+				refusalOf(yield* resolve(resolver, "recipes", { path: "absent.mjs" }, scopeOf(dir)));
+				assert.deepStrictEqual(told, []);
+				loadedOf(yield* resolve(resolver, "recipes", { path: "p.mjs" }, scopeOf(dir)));
+				assert.deepStrictEqual(told, [0]);
 			}),
 		),
 	);

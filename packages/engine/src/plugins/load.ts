@@ -1,9 +1,10 @@
 import type { AnyCheck, FactKey, PluginApi, PluginDefinition } from "@okfit/core";
 import { Check, Diagnostic, DiagnosticFix, DiagnosticRange, Plugin, ProfileFacts, isLintCode } from "@okfit/core";
-import { Effect, Path, Result, Schema } from "effect";
+import { Duration, Effect, Path, Result, Schema } from "effect";
 import { Digest } from "effect/crypto";
 import { plainLine } from "../render/plainLine.js";
 import { textOf } from "./moduleFile.js";
+import { refusedPromise } from "./refusedPromise.js";
 
 /**
  * A plugin whose definition or whose checks were refused, whole. `plugin` names it, `code` is the finding it becomes and
@@ -99,29 +100,64 @@ const freezeDeep = <T>(value: T): T => {
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
 
+/** `value` read once: a copy when it is a list, or undefined. */
+const listOf = (value: unknown): ReadonlyArray<unknown> | undefined => (Array.isArray(value) ? [...value] : undefined);
+
 /**
- * The checks a module gave, read once into plain copies, so a getter or a Proxy among them is read here and never again; or
- * why they are not checks with an id and codes. Throws when a module's own object throws while it is read; the caller turns
- * that into a refusal.
+ * A check's refresh policy read once into a copy of its own, its reads and its age included, of the one form the runner
+ * takes it as: `maxAge` when it has one, else `reads` and `check`. What is not of either form stays as it was read, for
+ * {@link refreshProblem} to refuse.
+ */
+const copyRefresh = (refresh: unknown): unknown => {
+	if (!isRecord(refresh)) return refresh;
+	const { maxAge, reads, check } = refresh;
+	if (maxAge !== undefined) {
+		// Made again by this okfit's own `effect`: the value may come from another copy of it.
+		return { maxAge: Duration.isDuration(maxAge) ? Duration.millis(Duration.toMillis(maxAge)) : maxAge };
+	}
+	return { reads: isRecord(reads) ? { ...reads } : reads, check };
+};
+
+/** Why the copy {@link copyRefresh} made is no refresh policy, or undefined when it is one. */
+const refreshProblem = (refresh: unknown): string | undefined => {
+	if (!isRecord(refresh)) return "has a refresh policy that is no object";
+	const { maxAge, reads, check } = refresh;
+	if (maxAge !== undefined) {
+		return Duration.isDuration(maxAge) ? undefined : "has a refresh policy whose `maxAge` is no Duration";
+	}
+	if (reads === undefined && check === undefined) {
+		return "has a refresh policy that gives neither a `maxAge` nor `reads` and a `check`";
+	}
+	if (!isRecord(reads)) return "has a refresh policy with no `reads`";
+	return typeof check === "function" ? undefined : "has a refresh policy with no function `check`";
+};
+
+/**
+ * The checks a module gave, read once into plain copies, so a getter or a Proxy among them is read here and never again, and
+ * nothing the module changes later reaches the runner; or why they are not checks with an id and codes. Throws when a
+ * module's own object throws while it is read; the caller turns that into a refusal.
  */
 const snapshotChecks = (
 	listed: ReadonlyArray<unknown>,
 ): { readonly problem: string } | { readonly checks: ReadonlyArray<AnyCheck> } => {
 	const checks: Array<AnyCheck> = [];
-	for (const item of listed) {
+	const items = [...listed];
+	// Every one of them, before the first refusal returns: each may be a promise that rejects.
+	if (items.filter(refusedPromise).length > 0) return { problem: "checks returned a check that is a promise" };
+	for (const item of items) {
 		if (!isRecord(item)) return { problem: "checks returned a check with no string id" };
 		const copy = { ...item };
 		if (typeof copy.id !== "string") return { problem: "checks returned a check with no string id" };
-		const codes: unknown = copy.codes;
-		if (!Array.isArray(codes) || codes.some((code) => typeof code !== "string")) {
+		const codes = listOf(copy.codes);
+		if (codes === undefined || codes.some((code) => typeof code !== "string")) {
 			return { problem: `checks returned the check "${copy.id}" with no list of codes` };
 		}
-		const requires: unknown = copy.requires;
 		checks.push({
 			...copy,
-			codes: [...codes],
-			...(Array.isArray(requires) ? { requires: [...requires] } : {}),
+			codes,
+			...(copy.requires === undefined ? {} : { requires: listOf(copy.requires) ?? copy.requires }),
 			...(isRecord(copy.reads) ? { reads: { ...copy.reads } } : {}),
+			...(copy.refresh === undefined ? {} : { refresh: copyRefresh(copy.refresh) }),
 		} as unknown as AnyCheck);
 	}
 	return { checks };
@@ -139,7 +175,15 @@ const STATES: ReadonlyArray<unknown> = ["git", "disk"];
 
 /** What is wrong with `check`, whose fields a module wrote and no type holds; `codes` are the plugin's own, qualified. */
 const checkProblems = (check: AnyCheck, plugin: string, codes: ReadonlySet<string>): ReadonlyArray<string> => {
-	const { status, run, reads }: { status: unknown; run: unknown; reads: unknown } = check;
+	const {
+		status,
+		run,
+		reads,
+		requires,
+		refresh,
+		documents,
+		onEdit,
+	}: Readonly<Partial<Record<keyof AnyCheck, unknown>>> = check;
 	const named = `check "${check.id}"`;
 	const problems: Array<string> = [];
 	const prefix = `${plugin}/`;
@@ -170,15 +214,25 @@ const checkProblems = (check: AnyCheck, plugin: string, codes: ReadonlySet<strin
 			if (!FACTS.has(fact)) problems.push(`${named} reads "${name}", which is no fact a plugin may read`);
 		}
 	}
-	for (const [name, fact] of Object.entries(refreshReads(check.refresh))) {
+	if (documents !== undefined && documents !== "bundle" && documents !== "all") {
+		problems.push(`${named} has a \`documents\` that is not "bundle"`);
+	}
+	if (onEdit !== undefined && onEdit !== "skip") problems.push(`${named} has an \`onEdit\` that is not "skip"`);
+	// A memoized check may have none at all, which `Check.make` says.
+	const wrong = refresh === undefined || check.kind === "memoized" ? undefined : refreshProblem(refresh);
+	if (wrong !== undefined) problems.push(`${named} ${wrong}`);
+	for (const [name, fact] of Object.entries(refreshReads(refresh))) {
 		if (!FACTS.has(fact)) {
 			problems.push(`${named} reads "${name}" in its refresh policy, which is no fact a plugin may read`);
 		} else if (check.scope !== "document" && (fact as FactKey<unknown>).scope === "document") {
 			problems.push(`${named} reads "${name}" in its refresh policy, a fact of one document, but runs over a bundle`);
 		}
 	}
-	for (const state of check.requires ?? []) {
-		if (!STATES.includes(state)) problems.push(`${named} requires "${state}", which a plugin's check may not`);
+	if (requires !== undefined && !Array.isArray(requires)) problems.push(`${named} has \`requires\` that is no list`);
+	else {
+		for (const state of requires ?? []) {
+			if (!STATES.includes(state)) problems.push(`${named} requires "${state}", which a plugin's check may not`);
+		}
 	}
 	if (problems.length > 0) return problems;
 	try {
@@ -200,9 +254,7 @@ const checksOf = (definition: PluginDefinition): Result.Result<ReadonlyArray<Any
 		return Result.fail([`checks threw: ${textOf(thrown)}`]);
 	}
 	try {
-		if (listed instanceof Promise) {
-			// Nobody waits for it, and a rejection nobody handles ends the process.
-			listed.catch(() => undefined);
+		if (refusedPromise(listed)) {
 			return Result.fail(["checks returned a promise: it must return the list of checks itself"]);
 		}
 		if (!Array.isArray(listed)) return Result.fail(["checks did not return a list of checks"]);
@@ -217,7 +269,16 @@ const checksOf = (definition: PluginDefinition): Result.Result<ReadonlyArray<Any
 		});
 		if (problems.length > 0) return Result.fail(problems);
 		for (const check of snapshot.checks) {
-			for (const part of [check.codes, check.requires, check.reads, check]) Object.freeze(part);
+			for (const part of [
+				check.codes,
+				check.requires,
+				check.reads,
+				refreshReads(check.refresh),
+				check.refresh,
+				check,
+			]) {
+				Object.freeze(part);
+			}
 		}
 		return Result.succeed(snapshot.checks);
 	} catch (thrown) {
@@ -233,6 +294,9 @@ const judge = (source: PluginSource): Result.Result<LoadedPlugin, PluginRejected
 		code: PluginRejected["code"] = "plugin-unloadable",
 	) => Result.fail(new PluginRejected({ plugin: plainLine(plugin), code, problems: problems.map(plainLine) }));
 	const label = source.name ?? "(built-in)";
+	if (refusedPromise(source.definition)) {
+		return refuse(label, ["the default export is a promise: export the definition itself"]);
+	}
 	if (!isRecord(source.definition)) {
 		return refuse(label, ["the default export is no plugin definition: export what `definePlugin` returns"]);
 	}

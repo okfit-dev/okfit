@@ -1,7 +1,7 @@
 import { PackageExports, PackageJsonFormat } from "@effected/package-json";
 import type { PluginDeclaration, PluginDefinition } from "@okfit/core";
 import type { FileSystem } from "effect";
-import { Context, Effect, Layer, Path, Result } from "effect";
+import { Context, Effect, Layer, Option, Path, Result } from "effect";
 import type { Digest } from "effect/crypto";
 import { untrustedLine } from "../render/plainLine.js";
 import type { LoadedPlugin } from "./load.js";
@@ -67,7 +67,8 @@ export const refusalMessage = (name: string, origin: "path" | "package", display
  * @remarks
  * The digest covers the entry module alone. What that module imports, its own files or its dependencies, Node resolves and
  * keeps for the life of the process: an edit there is seen only when the entry changes too, and not even then for a file
- * this process imported already.
+ * this process imported already. A file or a package that was missing is another matter: the import failed, so it is made
+ * again at the next resolution.
  *
  * @public
  */
@@ -92,7 +93,11 @@ export type PluginOutcome =
 	| {
 			readonly _tag: "Refused";
 			readonly refusal: PluginRefusal;
-			/** The module, when the refusal came from what it says: watching it is how a fix is seen. */
+			/**
+			 * The file a repair would show in, for a front end to watch: the module, when the refusal came from what it says or
+			 * from its not being there; or the package.json that is missing or gives another version. A file that is not there
+			 * has the digest of no text. Absent for a path that leaves the repository, which is neither read nor watched.
+			 */
 			readonly sources?: PluginSources;
 	  };
 
@@ -114,6 +119,9 @@ export interface PluginResolverShape {
 	 * Bundles that declare one plugin in the same words share one frozen value, loaded again when its module's text or its
 	 * package's version changes. A module edited into one that does not load leaves the last good plugin in force. That is
 	 * for its text alone: a module that is gone, or a package of another version than the declared one, is a refusal.
+	 *
+	 * A definition that was judged and refused is not judged again until the module's text changes. An import that failed or
+	 * ran out of time is tried again at every resolution, within the same budget and without running code a second time.
 	 */
 	readonly resolve: (
 		name: string,
@@ -141,8 +149,12 @@ const locatePackage = (name: string, declared: string | undefined, scope: Plugin
 		const path = yield* Path.Path;
 		const base = yield* findPackage(name, scope);
 		if (base === undefined) {
+			// Where a package manager run in the project would put it, when that is a place in the repository.
+			const wanted = path.join(scope.projectRoot, "node_modules", name, "package.json");
+			const place = yield* Effect.option(confined(scope.confineRoot, wanted, "the package"));
 			return yield* new LoadStop({
 				message: "the package is not installed: add it to the project with the project's package manager",
+				...(Option.isSome(place) ? { missing: place.value } : {}),
 			});
 		}
 		const what = "its package.json";
@@ -159,6 +171,7 @@ const locatePackage = (name: string, declared: string | undefined, scope: Plugin
 			const installed = version === undefined ? "gives no version" : `is version ${version}`;
 			return yield* new LoadStop({
 				message: `the config declares version ${declared} but the installed package ${installed}: install the declared one, or change \`version\``,
+				missing: file,
 			});
 		}
 		// Node's own algorithm, with the conditions of an `import` in Node: `node`, `import` and `default`.
@@ -211,7 +224,10 @@ const loadBuiltins = (definitions: ReadonlyArray<PluginDefinition>): Effect.Effe
 		return loaded;
 	});
 
-type Loading = { readonly plugin: LoadedPlugin } | { readonly refusal: PluginRefusal };
+type Loading =
+	| { readonly plugin: LoadedPlugin }
+	/** `retry`: the import failed, for a reason that may lie outside the module's own text, so the next request tries it again. */
+	| { readonly refusal: PluginRefusal; readonly retry?: true };
 
 /**
  * Holds the plugins okfit ships, and finds, imports and loads those a config declares and the project's own markdown rules.
@@ -228,12 +244,14 @@ export class PluginResolver extends Context.Service<PluginResolver, PluginResolv
 	 */
 	static readonly layer = (options: {
 		readonly builtins: ReadonlyArray<PluginDefinition>;
+		/** Called before a module of a plugin or of markdown rules is imported, each time: from then on its code may run. */
+		readonly onPluginCode?: (() => void) | undefined;
 	}): Layer.Layer<PluginResolver> =>
 		Layer.effect(
 			PluginResolver,
 			Effect.gen(function* () {
 				const builtins = yield* Effect.cached(loadBuiltins(options.builtins));
-				const loads = yield* makeLoadCache<Loading>(CAPACITY);
+				const loads = yield* makeLoadCache<Loading>(CAPACITY, (loading) => !("retry" in loading));
 				// Least recently used first.
 				const lastGood = new Map<string, LoadedPlugin>();
 				const remember = (key: string, plugin: LoadedPlugin) => {
@@ -246,7 +264,7 @@ export class PluginResolver extends Context.Service<PluginResolver, PluginResolv
 				};
 				return PluginResolver.of({
 					builtins,
-					resolveRules: makeRuleModules(),
+					resolveRules: makeRuleModules(options.onPluginCode),
 					held: () => ({ loads: loads.held().length, lastGood: lastGood.size }),
 					resolve: (name, declaration, scope) =>
 						Effect.gen(function* () {
@@ -269,12 +287,14 @@ export class PluginResolver extends Context.Service<PluginResolver, PluginResolv
 							const located = yield* Effect.result(
 								file === undefined ? locatePackage(packageName, declared, scope) : locatePath(file, scope),
 							);
-							if (Result.isFailure(located)) {
-								return {
-									_tag: "Refused",
-									refusal: refusal("plugin-unloadable", located.failure.message),
-								} as const;
-							}
+							/** A refusal for where the files are, with the file whose coming would repair it. */
+							const misplaced = ({ message, missing }: LoadStop, known: ReadonlyArray<string> = []) =>
+								Effect.gen(function* () {
+									const refused = { _tag: "Refused", refusal: refusal("plugin-unloadable", message, known) } as const;
+									if (missing === undefined) return refused;
+									return { ...refused, sources: { module: missing, digest: yield* digestOf("") } };
+								});
+							if (Result.isFailure(located)) return yield* misplaced(located.failure);
 							const { real, base, version }: Located = located.success;
 							const known = file === undefined ? [real, base] : [real];
 							// All that a load depends on beside the module's text and its version.
@@ -290,10 +310,9 @@ export class PluginResolver extends Context.Service<PluginResolver, PluginResolv
 							};
 							const read = yield* Effect.result(readText(base, real, MAX_MODULE_BYTES, WORDS.what));
 							if (Result.isFailure(read)) {
+								if (read.failure.soft !== true) return yield* misplaced(read.failure, known);
 								const refused = refusal("plugin-unloadable", read.failure.message, known);
-								return read.failure.soft === true
-									? retain(refused, { module: real, digest: yield* digestOf("") })
-									: ({ _tag: "Refused", refusal: refused } as const);
+								return retain(refused, { module: real, digest: yield* digestOf("") });
 							}
 							const text = read.success;
 							const digest = yield* digestOf(text);
@@ -303,11 +322,12 @@ export class PluginResolver extends Context.Service<PluginResolver, PluginResolv
 								`${digest}\0${version ?? ""}`,
 								variant,
 								Effect.gen(function* () {
+									options.onPluginCode?.();
 									const answer = yield* importChecked(base, { real, text }, digest, WORDS);
-									const exported =
-										"module" in answer
-											? defaultOf(answer.module)
-											: Result.fail("problem" in answer ? answer.problem : CHANGED_WHILE_LOADING);
+									if ("problem" in answer) {
+										return { refusal: refusal("plugin-unloadable", answer.problem, known), retry: true } as const;
+									}
+									const exported = "module" in answer ? defaultOf(answer.module) : Result.fail(CHANGED_WHILE_LOADING);
 									if (Result.isFailure(exported)) {
 										return { refusal: refusal("plugin-unloadable", exported.failure, known) };
 									}

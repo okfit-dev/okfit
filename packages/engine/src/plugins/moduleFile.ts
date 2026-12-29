@@ -7,6 +7,7 @@ import { Duration, Effect, Path, Redacted, Schema } from "effect";
 import { Digest } from "effect/crypto";
 import { schemaIssueText, scrubText } from "../failureText.js";
 import { untrustedLine } from "../render/plainLine.js";
+import { refusedPromise } from "./refusedPromise.js";
 
 /**
  * The most bytes of a module okfit imports (and of a package's `package.json`) that are read.
@@ -55,11 +56,15 @@ export const IMPORTED_MODULE_LIMIT = 256;
  * `soft` marks a failure in what the files say (a file that is too large or is no ES module), as against one in where they are (a path that leaves the repository, a package that is not installed, a file
  * that cannot be resolved). Only a soft one may leave what loaded last in force.
  *
+ * `missing` is the real path of the file whose coming would repair it, for a front end to watch. Only a path shown to stay
+ * inside what it may not leave is ever given.
+ *
  * @internal
  */
 export class LoadStop extends Schema.TaggedError<LoadStop>()("LoadStop", {
 	message: Schema.String,
 	soft: Schema.optionalKey(Schema.Boolean),
+	missing: Schema.optionalKey(Schema.String),
 }) {}
 
 const ENTRY_EXTENSIONS: ReadonlyArray<string> = [".js", ".mjs", ".ts", ".mts"];
@@ -83,11 +88,22 @@ export const textOf = (found: unknown): string => {
  *
  * @internal
  */
-export const cleaned = (
-	scope: { readonly projectRoot: string; readonly confineRoot: string },
-	known: ReadonlyArray<string>,
-	text: string,
-): string => {
+export const cleaned = (scope: CleaningScope, known: ReadonlyArray<string>, text: string): string =>
+	untrustedLine(withoutPaths(scope, known, text));
+
+/** The directories {@link cleaned} knows by name. */
+interface CleaningScope {
+	readonly projectRoot: string;
+	readonly confineRoot: string;
+}
+
+/**
+ * What {@link cleaned} does about paths, and nothing else: the text keeps its lines and its length. A path under a label
+ * (`<project>/a/b.js`) says nothing of the machine and stays.
+ *
+ * @internal
+ */
+export const withoutPaths = (scope: CleaningScope, known: ReadonlyArray<string>, text: string): string => {
 	const labelled = scrubText(text, {
 		paths: [
 			...[...known].sort((a, b) => b.length - a.length).map((path) => [path, "<plugin>"] as const),
@@ -95,13 +111,23 @@ export const cleaned = (
 			[scope.confineRoot, "<repository>"],
 		],
 	});
-	return untrustedLine(
-		labelled
-			.replace(/file:\/\/\S*/gu, "<path>")
-			.replace(/(?<![\p{L}\p{N}_.@~-])(?:[A-Za-z]:\\|\\\\)[^\s'"`)]*/gu, "<path>")
-			.replace(/(?<![\p{L}\p{N}_.@~-])\/(?:[\p{L}\p{N}_.@~+ -]+\/)+[\p{L}\p{N}_.@~+-]*/gu, "<path>"),
-	);
+	return labelled
+		.replace(/file:\/\/\S*/gu, "<path>")
+		.replace(/(?<![\p{L}\p{N}_.@~-])(?:[A-Za-z]:\\|\\\\)[^\s'"`)]*/gu, "<path>")
+		.replace(
+			/(?<![\p{L}\p{N}_.@~-]|<(?:bundle|plugin|project|repository)>)\/(?:[\p{L}\p{N}_.@~+ -]+\/)+[\p{L}\p{N}_.@~+-]*/gu,
+			"<path>",
+		);
 };
+
+/**
+ * What a plugin's code threw or rejected with, where no config is at hand to clean it for: one cleaned line with no absolute
+ * path in it. Total, whatever was thrown.
+ *
+ * @public
+ */
+export const pluginErrorText = (thrown: unknown): string =>
+	cleaned({ projectRoot: "", confineRoot: "" }, [], textOf(thrown));
 
 /** The refusal of a path that leaves `place`. */
 export const outsideWords = (what: string, place = "the repository"): string => `${what} resolves outside ${place}`;
@@ -133,12 +159,10 @@ export const readText = (base: string, real: string, max: number, what: string) 
 		Effect.mapError((error) =>
 			error instanceof LoadStop
 				? error
-				: new LoadStop({
-						message:
-							error._tag === "PlatformError" && error.reason._tag === "NotFound"
-								? `${what} does not exist`
-								: `${what} could not be read (${errorReason(error)})`,
-					}),
+				: error._tag === "PlatformError" && error.reason._tag === "NotFound"
+					? // The read is confined to `base`, and answers this only for a path that stays inside it.
+						new LoadStop({ message: `${what} does not exist`, missing: real })
+					: new LoadStop({ message: `${what} could not be read (${errorReason(error)})` }),
 		),
 	);
 
@@ -228,8 +252,30 @@ const importFailureText = (error: ModuleImportError, { what }: ModuleWords): str
 };
 
 /**
+ * Handles the rejection of each promise among the exports of a module, as soon as it is imported: what loads it reads the
+ * file again first, and by then the process has ended over a rejection that nobody handled.
+ */
+const handleRejected = (module: object): void => {
+	try {
+		Object.values(module).forEach(refusedPromise);
+	} catch {
+		// A binding that throws when it is read is for what loads the module to say.
+	}
+};
+
+/** The versions that ran out of {@link MODULE_IMPORT_TIMEOUT}, by real path and digest. The import budget bounds it. */
+const unfinished = new Set<string>();
+
+/** How long a version that ran out of time once is waited for again: long enough for one that has finished since to answer. */
+const LATE_ANSWER = Duration.millis(100);
+
+/**
  * What a module exports. The version is the digest of the module's own text, so an edited module is a new import;
  * the kit counts the versions, and one past the budget is not imported.
+ *
+ * A failed import may be asked for again: the kit then imports the same version, which takes no more of the budget. One that
+ * missed a file or a package loads once that is there. One whose code threw fails as before, as Node remembers it, and runs
+ * nothing twice. One that ran out of time is still the same import, so it is not waited for in full again.
  */
 const importModule = (
 	real: string,
@@ -241,14 +287,23 @@ const importModule = (
 	| { readonly problem: string; readonly ran: "all" | "some" | "none" },
 	never,
 	FileSystem.FileSystem | Path.Path
-> =>
-	ModuleImport.versioned(real, {
+> => {
+	const version = versionOf(real, moduleDigest);
+	return ModuleImport.versioned(real, {
 		digest: moduleDigest,
 		maxVersions: MODULE_IMPORT_LIMIT,
 		maxModules: IMPORTED_MODULE_LIMIT,
-		timeout: MODULE_IMPORT_TIMEOUT,
+		timeout: unfinished.has(version) ? LATE_ANSWER : MODULE_IMPORT_TIMEOUT,
 	}).pipe(
-		Effect.map((module) => ({ module: module as object })),
+		Effect.map((module) => {
+			handleRejected(module as object);
+			return { module: module as object };
+		}),
+		Effect.tapError((error) =>
+			Effect.sync(() => {
+				if (error._tag === "ModuleImportError" && error.reason === "timedOut") unfinished.add(version);
+			}),
+		),
 		Effect.catch((error) =>
 			Effect.succeed(
 				error._tag === "ModuleImportBudgetError"
@@ -260,6 +315,10 @@ const importModule = (
 			),
 		),
 	);
+};
+
+/** One version of a module, as the tables of this process know it. */
+const versionOf = (real: string, digest: string): string => `${real}\0${digest}`;
 
 /**
  * What this process knows of each version of a module it imported, by real path and digest: `same` when the file still
@@ -298,7 +357,7 @@ export const importChecked = (
 	words: ModuleWords,
 ) =>
 	Effect.gen(function* () {
-		const version = `${entry.real}\0${moduleDigest}`;
+		const version = versionOf(entry.real, moduleDigest);
 		if (imported.get(version) === "changed") return { changed: "all" } as const;
 		const answer = yield* importModule(entry.real, moduleDigest, words);
 		// No import was started, or this version was imported before and is answered from memory.

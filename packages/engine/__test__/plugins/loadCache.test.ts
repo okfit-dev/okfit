@@ -101,4 +101,23 @@ describe("the cache of loads", { timeout: 60_000 }, () => {
 			assert.strictEqual(runs, 1);
 		}),
 	);
+
+	it.effect("an outcome it is told not to keep answers whoever waits for it, and the next request loads again", () =>
+		Effect.gen(function* () {
+			const cache = yield* makeLoadCache<PluginOutcome>(8, () => false);
+			const gate = yield* Deferred.make<void>();
+			const load = counting("again");
+			const held = Effect.andThen(Deferred.await(gate), load.effect);
+			const waiting = yield* Effect.forkChild(
+				Effect.all([cache.get("/p/m", "r1", "run", held), cache.get("/p/m", "r1", "run", held)], { concurrency: 2 }),
+			);
+			yield* Effect.yieldNow;
+			yield* Deferred.succeed(gate, undefined);
+			const [a, b] = yield* Fiber.join(waiting);
+			assert.strictEqual(a, b);
+			assert.strictEqual(load.runs(), 1);
+			yield* cache.get("/p/m", "r1", "run", held);
+			assert.strictEqual(load.runs(), 2);
+		}),
+	);
 });
