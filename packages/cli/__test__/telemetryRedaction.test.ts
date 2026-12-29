@@ -11,29 +11,13 @@ import { NodeHttpServer } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
 import { OtlpCollector } from "@effected/plugin/testing";
 import { Data, Effect } from "effect";
+import { scopedEnv } from "./utils/scopedEnv.js";
 
 /** The path the failing probe span's message holds. */
 const SECRET_PATH = "/secret/dir/okfit.toml";
 
 /** A failure whose message holds a path, as a real error's message can. */
 class ProbeFailure extends Data.TaggedError("ProbeFailure")<{ readonly message: string }> {}
-
-/** Sets `env` on `process.env` for the scope and puts the earlier values back when it closes. */
-const scopedEnv = (env: Record<string, string>) =>
-	Effect.acquireRelease(
-		Effect.sync(() => {
-			const saved = Object.fromEntries(Object.keys(env).map((key) => [key, process.env[key]]));
-			Object.assign(process.env, env);
-			return saved;
-		}),
-		(saved) =>
-			Effect.sync(() => {
-				for (const [key, value] of Object.entries(saved)) {
-					if (value === undefined) delete process.env[key];
-					else process.env[key] = value;
-				}
-			}),
-	);
 
 describe("the CLI's exported telemetry", () => {
 	// Catches: the telemetry layer losing its `TelemetryRedaction.layer` wrap, which exports the error's message (and so

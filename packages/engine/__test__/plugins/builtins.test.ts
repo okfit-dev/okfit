@@ -4,7 +4,7 @@ import { Effect, Exit, Layer, Option } from "effect";
 import { TestConsole } from "effect/testing";
 import { mergeWithProfile } from "../../src/config/resolve.js";
 import { resolveBundleSet } from "../../src/config/set.js";
-import { PluginResolver } from "../../src/plugins/resolver.js";
+import { PluginResolver, withoutPluginCode } from "../../src/plugins/resolver.js";
 import { withDir } from "../utils/git.js";
 import { PlainPlatform, TestPlatform } from "../utils/platform.js";
 import { fixtureBuiltin, probe, resolvedProfile, resolverOver, testPlugins } from "../utils/profiles.js";
@@ -46,6 +46,20 @@ describe("the plugins okfit ships", { timeout: 60_000 }, () => {
 			);
 			assert.lengthOf(yield* TestConsole.errorLines, 1);
 		}),
+	);
+
+	it.effect(
+		"an unknown profile name warns when no plugin code runs too: a name with no plugin before it is a built-in's",
+		() =>
+			Effect.gen(function* () {
+				yield* withoutPluginCode(mergeWithProfile({ extensions: {}, bundle: { profile: "made-up-unrun" } })).pipe(
+					Effect.provide(resolverOver([fixtureBuiltin("fixture")])),
+					Effect.provide(PlainPlatform),
+				);
+				assert.deepStrictEqual(yield* TestConsole.errorLines, [
+					'warning: unknown profile "made-up-unrun"; continuing with defaults',
+				]);
+			}),
 	);
 
 	it.effect(

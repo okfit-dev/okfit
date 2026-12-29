@@ -14,7 +14,7 @@ import type { PluginRequest, PluginRun } from "../plugins/gate.js";
 import { pluginRun, refusingKey } from "../plugins/gate.js";
 import type { ModuleSourceNote } from "../plugins/moduleFile.js";
 import type { PluginOutcome, PluginScope } from "../plugins/resolver.js";
-import { LocateOnly, PluginResolver } from "../plugins/resolver.js";
+import { PluginResolver } from "../plugins/resolver.js";
 import { untrustedLine } from "../render/plainLine.js";
 import { withinRoot } from "../validate/repository.js";
 import type { DiscoveredConfig } from "./anchor.js";
@@ -195,7 +195,7 @@ export const mergeWithProfile = (
 		});
 		const { composition, profile } = composed;
 		const bare = requested !== "none" && qualifiedProfile(requested) === undefined;
-		if (bare && Option.isNone(profile) && !warned.has(requested) && !(yield* LocateOnly)) {
+		if (bare && Option.isNone(profile) && !warned.has(requested)) {
 			warned.add(requested);
 			yield* Console.error(`warning: unknown profile "${UntrustedText.verbatim(requested)}"; continuing with defaults`);
 		}
