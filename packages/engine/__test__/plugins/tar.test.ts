@@ -203,6 +203,10 @@ describe("unpack, the forms a header has", () => {
 			assert.include(twice, "one name twice");
 			const files = yield* filesOf(tarOf({ name: "package/a" }, { name: "package/.OKFIT-Plugin.json" }));
 			assert.deepStrictEqual(Object.keys(files), ["a"]);
+			// As a directory it would stand where the record goes.
+			assert.deepStrictEqual(yield* filesOf(tarOf({ name: "package/.okfit-plugin.JSON/a" }, { name: "package/b" })), {
+				b: "",
+			});
 			assert.deepStrictEqual(Object.keys(yield* filesOf(tarOf({ name: "package/s/.okfit-plugin.json" }))), [
 				"s/.okfit-plugin.json",
 			]);
@@ -265,6 +269,10 @@ describe("unpack refuses", () => {
 			assert.include(yield* refusalOf(tarOf({ name: bytes })), "a name okfit does not unpack", "no UTF-8");
 			const long = tarOf(pax("path", `package/${"a/".repeat(600)}b`), { name: "package/x" });
 			assert.include(yield* refusalOf(long), "a name okfit does not unpack", "too long");
+			// A disk takes 255 bytes for one part of a path.
+			const part = (length: number) => tarOf(pax("path", `package/d/${"a".repeat(length)}`), { name: "package/x" });
+			assert.include(yield* refusalOf(part(256)), "a name okfit does not unpack", "a part too long");
+			assert.deepStrictEqual(Object.keys(yield* filesOf(part(255))), [`d/${"a".repeat(255)}`]);
 			// A NUL ends a name in a header and is refused in a pax record, so none is ever in a name.
 			const nul = tarOf(pax("path", `package/a${String.fromCodePoint(0)}b`), { name: "package/x" });
 			assert.include(yield* refusalOf(nul), "damaged");
@@ -275,6 +283,8 @@ describe("unpack refuses", () => {
 		Effect.gen(function* () {
 			const composed = String.fromCodePoint(0xe9);
 			const apart = `e${String.fromCodePoint(0x301)}`;
+			const sharp = String.fromCodePoint(0x1e9e);
+			const theta = String.fromCodePoint(0x3f4);
 			for (const [first, second] of [
 				["package/a", "package/a"],
 				["package/a", "package/A"],
@@ -284,6 +294,10 @@ describe("unpack refuses", () => {
 				["package/a", "package/a/b"],
 				["package/a/b", "package/a"],
 				["package/a", "package/A/b"],
+				// Letters that upper case alone does not bring together, and APFS does.
+				[`package/${sharp}`, `package/${sharp.toLowerCase()}`],
+				[`package/${sharp}`, "package/ss"],
+				[`package/${theta}`, `package/${theta.toLowerCase()}`],
 			] as const) {
 				assert.include(yield* refusalOf(tarOf({ name: first }, { name: second })), "one name twice", second);
 			}

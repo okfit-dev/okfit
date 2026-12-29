@@ -25,6 +25,9 @@ const TOO_MANY = "the package holds too many files";
 /** The longest name, in characters: no disk takes a longer path. */
 const MAX_NAME = 1024;
 
+/** The longest part of a name between two slashes, in bytes: no disk takes a longer one. */
+const MAX_PART = 255;
+
 /**
  * How many pax records may be in force for one entry; a package manager writes a handful. The decoder keeps every record of a
  * global header and copies them all for each entry, so an archive with many of both would take minutes.
@@ -35,7 +38,9 @@ const MAX_RECORDS = 64;
 const NOT_PLAIN = /[\\:\p{Cc}\uFFFD]/u;
 
 /** A name as a disk that ignores case and Unicode form compares it. */
-const folded = (name: string): string => name.normalize("NFD").toUpperCase().normalize("NFD");
+const folded = (name: string): string =>
+	// Upper case alone leaves a few capitals apart from their small letters, U+1E9E among them.
+	name.normalize("NFD").toLowerCase().toUpperCase().normalize("NFD");
 
 const RECORD = folded(RECORD_FILE);
 
@@ -51,7 +56,9 @@ const nameOf = ({ path, type }: Tar.Header) => {
 	const plain =
 		name.length <= MAX_NAME &&
 		!NOT_PLAIN.test(name) &&
-		name.split("/").every((part) => part !== "" && part !== "." && part !== "..");
+		name
+			.split("/")
+			.every((part) => part !== "" && part !== "." && part !== ".." && Buffer.byteLength(part) <= MAX_PART);
 	return plain
 		? Effect.succeed(name)
 		: Effect.fail(stop(`the archive holds a name okfit does not unpack: ${JSON.stringify(name.slice(0, 80))}`));
@@ -75,7 +82,7 @@ const makeNames = () => {
 /**
  * The files of a package, by their paths in it, from the bytes of its tar archive. Anything that is not a plain file or a
  * directory of `package/` refuses the whole package, and so does what is over a limit, before it is read. A file named as
- * okfit's own record is left out.
+ * okfit's own record, or in a directory named so, is left out.
  *
  * @internal
  */
@@ -113,7 +120,7 @@ export const unpack = (
 							at += part.length;
 						}),
 					);
-					if (folded(name) !== RECORD) files.push([name, bytes]);
+					if (folded(name).split("/", 1)[0] !== RECORD) files.push([name, bytes]);
 				}),
 			),
 		);
