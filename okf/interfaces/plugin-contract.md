@@ -17,10 +17,10 @@ sources:
     title: Where a module may be, and the bounds of a load.
 generated:
   by: okfit/claude-code
-  at: 2026-12-29T00:55:33Z
+  at: 2026-12-29T02:04:37Z
 x-okfit-integrity:
   generated:
-    body: 812f7a623e3770da
+    body: 4f0249f3f3caa2cf
 ---
 
 # The plugin contract
@@ -81,10 +81,15 @@ Each check is made with `okfit.Check.make` and has:
 - `codes`: the plugin's own codes, each declared in `codes`, or core lint codes. Never a conformance code or a `markdown/<alias>` code.
 - `source: "profile"` and `status: "implemented"`, always.
 - `scope`: `document` or `bundle`. A `document` check does not run for a file where all its codes are `off`, so give a check that reports about other files the scope `bundle`. The scope `set` is core's own.
-- `kind`: `memoized` or `opaque`, and `requires` with `git`, `disk` or both when it reads them.
+- `kind`: `memoized` or `opaque`, and `requires`, a list with `git`, `disk` or both, when it reads them.
+- `refresh`, for an `opaque` check only: when its stored result has to run again. It is `{ maxAge }`, a `Duration` from any copy of `effect`, or `{ reads, check }`, facts as in `reads` and a function that answers a boolean, `okfit.Check.refresh(reason)` or `okfit.Check.reuse(reason)`. With no `refresh` the check runs at every full validation.
+- `documents`: `"bundle"`, or left out, which means the same. `onEdit`: `"skip"`, so that the check does not run while the user types, or left out.
+- `run`: a function that returns an Effect of a list of diagnostics.
 - `reads`: facts of `okfit.Facts` by a name of your choice, which `run` gets back under the same names in `values`.
 
-A check the running okfit could not run refuses the whole plugin.
+A check the running okfit could not run refuses the whole plugin. okfit reads each field once, into a frozen copy of its own, so changing a check after `checks` returned it does nothing.
+
+A promise is refused wherever okfit wants a value or an Effect. As the default export, as what `checks` returns or as one of the checks, it refuses the plugin. So `run` cannot be `async`: a `run` that returns a promise is a failure of that check, reported as a finding, and so is a refresh `check` that answers one. Wrap a promise in `okfit.Effect.tryPromise` inside the Effect.
 
 A check's diagnostic may carry a `fix` ([why](../decisions/fixes-on-diagnostics.md)), built with `okfit.DiagnosticFix.make` or as plain data: a one-line `title`, `edits` (each `offset`, `length` and `content`, over the text of the diagnostic's own file without a byte order mark), and `safe`. `okfit lint --fix` applies it when `safe` is `true`, and the editor offers it either way. okfit removes hidden characters from the title and the text, ignores a `group`, and drops a fix whose edits overlap, leave the text or start or end inside a character or a CRLF, that throws when it is read, or that is not of this form; the finding is reported all the same. Several inserts at one offset are written in the order they are listed, before a replacement that starts there.
 
@@ -111,13 +116,13 @@ The map holds the path fields and body links that are a concept of a loaded bund
 The engine loads every plugin the same way, built-in or not. A front end passes okfit's own plugins (`BUILTIN_PLUGINS` of `@okfit/profiles/builtin`) to `PluginResolver.layer({ builtins })`. The engine does not import that subpath.
 
 1. The module is found and read. A `path` is relative to the project root of the config that declares it, and must stay inside the repository by real path. A `package` is looked for as `node_modules/<name>` from the project root up to the repository root, and its entry is the one Node would import. The name in its `package.json` must be the declared one, and so must its version when the config gives one. A package ships JavaScript, because Node reads no TypeScript inside `node_modules`.
-2. The module is imported. It may be 1 MiB at most, and an import that has not settled after five seconds is given up.
+2. The module is imported. It may be 1 MiB at most, and an import that has not settled after five seconds is given up. A failed import is tried again the next time okfit resolves the plugin.
 3. The default export is decoded, and its `name` is compared with the name it was declared under.
 4. `checks` is called and every check it returned is judged.
 
 Any problem refuses the plugin whole: nothing is half loaded. What a load gives is frozen, and bundles that declare a plugin in the same words share it.
 
-A plugin edited into one that does not load leaves the last good one in force in a long-lived process, with the finding. That is for the text of the module alone. A module that is gone, or a package of another version than the declared one, is a refusal. What a long process does not see is in [plugin loading limits](../limitations/plugin-loading-limits.md).
+A plugin edited into one that does not load leaves the last good one in force in a long-lived process, with the finding. That is for the text of the module alone. A module that is gone, or a package of another version than the declared one, is a refusal. An editor watches the path of a missing file, and loads the plugin when the file is there. What a long process does not see is in [plugin loading limits](../limitations/plugin-loading-limits.md).
 
 ## What the user sees when a plugin does not load
 

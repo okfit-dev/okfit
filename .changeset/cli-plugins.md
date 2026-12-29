@@ -42,4 +42,5 @@ profile = "recipes/cookbook"
 
 * A plugin can be a file of the project (`path`, a `.ts` file included) or an installed npm package (`package`, with an optional exact `version`), and a bundle can use several.
 * `types` and `tags` in `[plugins.<name>]` bring definitions from a plugin whose profile the bundle did not choose, and `style = "<plugin>/<style>"` takes its writing style.
+* A promise that a plugin leaves rejected does not cost you the report. It is one line on stderr, and the exit code stays the report's.
 * New codes: `plugin-unloadable`, `plugin-contract-unsupported`, `plugin-not-loaded` and `plugin-definition-clash`. The `profile-*` codes about loading are gone.

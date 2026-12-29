@@ -26,11 +26,11 @@ sources:
     title: What the contract is, from a plugin author's side.
 generated:
   by: okfit/claude-code
-  at: 2026-12-29T00:50:22Z
+  at: 2026-12-29T02:04:37Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: 22d3b9bfbb84cc33
+    body: 3657c55e15cd5c02
 ---
 
 # A plugin is a module the project declares, and declaring it is trusting it
@@ -79,6 +79,8 @@ A plugin that did not load is a finding with the reason, never silence. No type,
 ## Consequences
 
 Read `[plugins]` in a repository's config before you run okfit in it, as you read its `package.json` before you install it. To look at a repository you do not trust, set `load_plugins = false` in your user-level config. okfit then reads the bundle and runs none of its plugins.
+
+`--root` or `--config` that points into another repository makes that repository the project, and the plugins its config declares run. That holds even when the current project mounts the repository as a checkout it does not trust: a checkout's trust says what runs when the current project reads the bundle, not what runs when you name the repository yourself.
 
 Outside any git repository, okfit takes the config of the nearest directory above that has one, and it runs the plugins of that config. The earlier check of who owns the files is gone with the grant, so do not run okfit in a shared directory that others can write.
 

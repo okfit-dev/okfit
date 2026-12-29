@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-29T00:50:50Z
+  at: 2026-12-29T02:04:37Z
 x-okfit-integrity:
   generated:
-    body: 76beb36bd314eee1
+    body: 48012bfaf781c4a7
   verified:
     by: human:spencer
     at: 2026-12-27T18:21:11Z
@@ -164,6 +164,8 @@ A target is matched as the disk would find it (`./`, another case, another Unico
 Config loading has two branches, chosen once per invocation, never one chain with a conditional resolver list (K-10/K-57), assembled in [Engine](engine.md)'s `config/layer.ts#buildConfigLayer` as ONE `AppConfig.layer(OkfitConfigFile, ...)` call varying only the chain options: `--config <file>` given -- the path is statted first, then the layer carries only `resolvers: [ConfigResolver.explicitPath(path)]` and `xdg: false`, no upward walk, no XDG probe (the user, native and system tiers are still read for `load_plugins`: a `false` there keeps every plugin off whatever the flag says). No `--config` -- the layer carries `resolvers: [ConfigResolver.upwardWalk({ filenames: [".okfit.toml", "okfit.toml", ".config/okfit.toml"], stopAtMarker: [".git"], name: "project" })]` and `systemEtc: true`, landing personal defaults at `$XDG_CONFIG_HOME/okfit/config.toml` (`xdg`/`native` stay on their defaults) and system defaults at `/etc/okfit/config.toml`. A `ConfigCodecError`/`ConfigValidationError` from either branch is wrapped into `ConfigMalformedError` naming the failing path. Exit codes: `0` clean, `1` lint/profile errors, `2` conformance errors, `3` infrastructure failure, `64` usage error, `130` interrupt (`packages/cli/CLAUDE.md`).
 
 The exit code is handed on only when stdout and stderr have drained (`internal/drained-teardown.ts`, the `runMain` teardown): a write to a pipe is asynchronous on macOS and Windows, and `process.exit` before it is through cuts a report over 64 KB. A reader that closes the pipe early ends the wait, with the same code.
+
+A promise that a plugin leaves rejected does not end the run. `main` runs the program under the kit's `ProcessGuard`, for rejections only (`internal/strayRejections.ts`). The engine says through `onPluginCode` that the code of a plugin or a rule module may run now. From then on a stray rejection is one clean line on stderr, and the report and its exit code are what they would have been. Before that it is a bug of okfit: it is reported with its stack and exits `1`. An exception nobody caught, such as one from a plugin's timer, still ends the process ([plugin loading limits](../limitations/plugin-loading-limits.md)). The servers have [a rule of their own](../decisions/server-crash-survival.md).
 
 ## Process and dependency boundaries
 

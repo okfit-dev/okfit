@@ -226,6 +226,8 @@ src/
                                       destinationStays (mv), creatingBundle (new), jsonBundles, printSkipped / printSources. Commands never re-derive any of it
     drained-teardown.ts           -- drainedTeardown: the `runMain` teardown of `main.ts`, which exits only when stdout and stderr have drained; `process.exit`
                                       alone cuts a report over 64 KB in a pipe on macOS and Windows
+    strayRejections.ts            -- guardStrayRejections: `main` runs under the kit's `ProcessGuard`, for rejections only. Once `onPluginCode` was called a stray rejection is one line on
+                                      stderr and the run goes on; before that it is okfit's bug and exits 1. An uncaught exception is left to Node
     report-set.ts                 -- reportOf / reportEnvelope: the findings, exit code and JSON envelope validate and lint share (the findings are narrowed to the targets, then a check failure every document shares is folded to one by the engine's `foldCheckFailures`)
     printJson.ts                  -- printJson: the one way a command prints its JSON document (the kit's `CliFormat.printJson` on one
                                       line, `escape: "invisible"`): a bidi, zero-width or other invisible character in a path, title or

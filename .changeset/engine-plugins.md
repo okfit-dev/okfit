@@ -21,4 +21,5 @@ Resolving a config runs the plugins it declares. A program that must run none se
 ## Features
 
 * A project can declare several plugins, from files and installed packages, and use the types, tags, styles and checks of all of them together.
-* A plugin whose changed text does not load keeps its last good version in a running process.
+* A plugin whose changed text does not load keeps its last good version in a running process. A failed import is tried again at the next resolution.
+* `configServicesLayer` and `PluginResolver.layer` take `onPluginCode`, called before the code of a plugin may run. `pluginErrorText` gives one clean line, with no absolute path, for what that code threw or rejected with.
