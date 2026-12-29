@@ -11,6 +11,7 @@ import { printJson } from "../internal/printJson.js";
 import { rootFlag } from "../internal/root.js";
 import { PluginsInstallEnvelope, humanPluginsInstall, pluginsInstallEnvelope } from "../render/plugins.js";
 import { CLI_VERSION } from "../version.js";
+import { CheckoutLockLayer } from "./checkout-lock.js";
 
 /**
  * npm's own global prefix, whose `etc/npmrc` holds the machine's settings, as `@npmcli/config` derives it: `PREFIX`, else
@@ -84,6 +85,8 @@ export const pluginsInstallCommand = Command.make(
 				else for (const text of humanPluginsInstall(envelope)) yield* Console.log(text);
 				if (envelope.exit_code !== 0) yield* CliExit.set(envelope.exit_code);
 			}).pipe(
+				// The lock of an install whose process is gone is taken at once.
+				Effect.provide(CheckoutLockLayer),
 				provideConfig({
 					explicitConfigPath: input.config,
 					discoveryCwd: Option.getOrElse(input.root, () => cwd),

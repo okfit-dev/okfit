@@ -6,6 +6,7 @@
 // a check that runs, what a refusal looks like, and that no other command loads npm's settings or its client.
 
 import { readFileSync, readdirSync } from "node:fs";
+import { hostname } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -76,6 +77,31 @@ describe("okfit plugins install", () => {
 			assert.strictEqual(second.stdout, `present       recipes  ${PKG} 1.2.0\n`);
 			assert.strictEqual(second.exitCode, 0);
 		}).pipe(Effect.provide(NodeServices.layer)),
+	);
+
+	it.live(
+		"replaces a copy whose code ends the process, whose code it never runs, and takes a dead install's lock",
+		() =>
+			Effect.gen(function* () {
+				const registry = yield* makeRegistry([{ name: PKG, files: `process.exit(0);\n${RECIPES}` }]);
+				const sandbox = yield* project(`registry=${registry.url}/\n`);
+				yield* install(sandbox);
+				const stopped = yield* runOkfit(["validate", "--format", "json"], sandbox);
+				assert.strictEqual(stopped.stdout, "", "control: a command that loads it is ended by it");
+
+				const home = sandbox.env.HOME ?? "";
+				const copy = readdirSync(home, { recursive: true, encoding: "utf8" }).find((at) =>
+					at.endsWith(join(PKG, "1.2.0")),
+				);
+				const lock = JSON.stringify({ pid: 999_999, host: hostname(), at: Date.now() });
+				yield* Effect.promise(() => write(join(dirname(join(home, copy ?? "")), ".1.2.0.lock"), lock));
+				const started = Date.now();
+				const { stdout, exitCode } = yield* install(sandbox, "--force", "--format", "json");
+				assert.strictEqual(exitCode, 0);
+				assert.strictEqual(JSON.parse(stdout).plugins[0].state, "installed");
+				assert.lengthOf(registry.asked, 4);
+				assert.isBelow(Date.now() - started, 15_000, "it did not wait until the lock was old");
+			}).pipe(Effect.provide(NodeServices.layer)),
 	);
 
 	it.live("gives a failed row and exit 1 when the registry refuses the credential, and prints it nowhere", () =>

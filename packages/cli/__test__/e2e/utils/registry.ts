@@ -24,6 +24,8 @@ export interface Published {
 	readonly integrity?: string | null;
 	/** Where the registry says the archive is, in place of itself. */
 	readonly tarball?: string;
+	/** The archive itself, in place of the one made from `files`. */
+	readonly archive?: Buffer;
 }
 
 /** The archive `npm publish` would make: everything under `package/`. */
@@ -74,7 +76,7 @@ export const makeRegistry = (
 		const routes = new Map<string, (url: string) => string | Buffer>();
 		for (const published of packages) {
 			const { name, version = "1.2.0", integrity, tarball } = published;
-			const bytes = yield* Effect.promise(() => archiveFor(published));
+			const bytes = published.archive ?? (yield* Effect.promise(() => archiveFor(published)));
 			const hash =
 				integrity === undefined ? `sha512-${createHash("sha512").update(bytes).digest("base64")}` : integrity;
 			const archive = `/-/${name}-${version}.tgz`;
