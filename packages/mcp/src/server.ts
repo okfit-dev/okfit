@@ -1,10 +1,8 @@
 import { Git } from "@effected/git";
 import { McpStdio, McpToolkit } from "@effected/mcp-kit";
 import type { AppDirs, Xdg } from "@effected/xdg";
-import type { Distribution } from "@okfit/engine";
-import { PluginResolver } from "@okfit/engine";
+import type { Distribution, PluginResolver } from "@okfit/engine";
 import { GitHistory } from "@okfit/profiles";
-import { BUILTIN_PLUGINS } from "@okfit/profiles/builtin";
 import type { FileSystem, Path, Scope, Stdio } from "effect";
 import { Layer } from "effect";
 import type { McpServer } from "effect/ai";
@@ -37,6 +35,9 @@ import { MCP_VERSION } from "./version.js";
  * and content digest; `OkfitPlatform` supplies it through
  * `NodeCrypto.layerDigest`, since `NodeServices.layer` no longer carries crypto.
  *
+ * `PluginResolver` finds a bundle's `[bundle] profile` and `[plugins]`. The caller gives it, as `configServicesLayer` of
+ * `@okfit/engine` does: only the caller knows okfit's cache, where `okfit plugins install` puts a plugin.
+ *
  * @public
  */
 export type PlatformServices =
@@ -46,7 +47,8 @@ export type PlatformServices =
 	| Xdg
 	| Stdio.Stdio
 	| ChildProcessSpawner.ChildProcessSpawner
-	| Digest.Digest;
+	| Digest.Digest
+	| PluginResolver;
 
 /**
  * Options `ServerLayer` accepts, beyond `projectRoot`. `distribution`
@@ -104,9 +106,6 @@ export const SERVER_INSTRUCTIONS: string = [
 	"Resources cover the own bundle only: okf://index is its root index.md and okf://concept/<id> is one resource per concept (the list follows the bundle after a tool call that loads it); okf://bundles is the list_bundles payload.",
 ].join(" ");
 
-/** What the server resolves a bundle's `[bundle] profile` and `[plugins]` with, bound once: a layer memoizes by reference. */
-const plugins = PluginResolver.layer({ builtins: BUILTIN_PLUGINS });
-
 /**
  * The whole server as one layer: the toolkit, one literal resource per
  * concept of the own bundle (`okf://concept/<id>`, registered at boot and
@@ -153,7 +152,7 @@ export const ServerLayer = (
 ): Layer.Layer<McpServer.McpServer | McpServer.McpRequest<"Requires", Scope.Scope>, never, PlatformServices> => {
 	// One registry for the boot registrations and the toolkit's reconcile hook: the same instance, bound once.
 	const conceptRegistry = conceptRegistryLayer(projectRoot).pipe(
-		Layer.provide(Layer.mergeAll(Git.layer, plugins, secretScannersLayer)),
+		Layer.provide(Layer.mergeAll(Git.layer, secretScannersLayer)),
 	);
 	return McpStdio.layer({
 		name: "okfit",
@@ -173,7 +172,7 @@ export const ServerLayer = (
 			// `generated-at-drift` check, so `ToolsLayer` captures `Git | GitHistory`.
 			// `Layer.provide`, not `Layer.provideMerge` — nothing downstream needs
 			// `Git`/`GitHistory` themselves, only the discharge.
-			Layer.provide(Layer.mergeAll(Git.layer, GitHistory.layer, conceptRegistry, plugins)),
+			Layer.provide(Layer.mergeAll(Git.layer, GitHistory.layer, conceptRegistry)),
 			Layer.provide(secretScannersLayer),
 		),
 	});

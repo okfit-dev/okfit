@@ -96,7 +96,7 @@ const NodePlatformLayer = Layer.provideMerge(
 const PluginsLayer = PluginResolver.layer({ builtins: BUILTIN_PLUGINS });
 /**
  * The platform layer the harness's server runs on, exported for a test that calls a seam function directly. It carries the
- * plugin resolver a seam function resolves a bundle's profile through (the server builds its own).
+ * plugin resolver that the server and the seam functions resolve a bundle's profile through.
  */
 export const PlatformLayer = Layer.mergeAll(
 	Xdg.layer,
