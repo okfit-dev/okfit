@@ -5,7 +5,7 @@ import { Bundle } from "../src/Bundle.js";
 import { INTEGRITY_KEY } from "../src/Integrity.js";
 import type { OkfitConfig } from "../src/OkfitConfig.js";
 import { OkfitConfig as OkfitConfigCodec } from "../src/OkfitConfig.js";
-import { Profile } from "../src/Profile.js";
+import { Plugin } from "../src/Plugin.js";
 import type { ScaffoldDefinition } from "../src/Scaffold.js";
 import { Scaffold } from "../src/Scaffold.js";
 import { definitionOf } from "./utils/scaffold.js";
@@ -631,10 +631,10 @@ describe("frontmatter keys only a human or okfit writes", () => {
 		}),
 	);
 
-	it.effect("a profile manifest refuses each too, at the same place", () =>
+	it.effect("a plugin's definition refuses each too, at the same place", () =>
 		Effect.gen(function* () {
 			for (const key of RESERVED) {
-				const result = Profile.decodeManifest({ profile: { name: "demo", contract: 1 }, types: declare(key, "x") });
+				const result = Plugin.decode({ contract: 1, name: "demo", types: declare(key, "x") });
 				if (Result.isSuccess(result)) throw new Error(`${key} was accepted`);
 				assert.isTrue(
 					result.failure.some((problem) => problem.message.includes(`"${key}"`)),

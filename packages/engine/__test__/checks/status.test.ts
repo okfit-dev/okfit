@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
+import type { AnyCheck, PluginDefinition } from "@okfit/core";
 import { CoreChecks, OkfitConfig } from "@okfit/core";
 import { DateTime, Duration, Effect, Option, Schema } from "effect";
 import { BUILTIN_CHECKS } from "../../src/checks/registry.js";
@@ -11,15 +12,15 @@ import {
 } from "../../src/checks/status.js";
 import type { Rejection, SourceState } from "../../src/engine/configFiles.js";
 import { makeGivenEngine } from "../../src/engine/Engine.js";
-import type { LoadedProfile } from "../../src/profiles/load.js";
+import type { LoadedProfile } from "../../src/plugins/compose.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
 import { probe } from "../utils/checks.js";
 import { NOW, NO_GIT_CHECKS, committing, enginePlatform, eventOf, givenBundle, inputsAt } from "../utils/engine.js";
-import { softwareProject } from "../utils/profiles.js";
+import { givenProfile, softwareProject } from "../utils/profiles.js";
 
 const DEFAULTS: OkfitConfig = OkfitConfig.DEFAULTS;
 const NO_PROFILE = Option.none();
-const PUBLICATIONS = "software-project/publications";
+const PUBLICATIONS = "okfit/publications";
 
 /** `NOW` moved on by `minutes`. */
 const after = (minutes: number) => DateTime.add(NOW, { minutes });
@@ -133,7 +134,7 @@ describe("describeChecks", () => {
 			);
 			assert.deepStrictEqual(
 				withProfile.slice(bare.length).map((entry) => entry.id),
-				["software-project/project", PUBLICATIONS],
+				["okfit/project", PUBLICATIONS],
 			);
 			assert.isAbove(bare.length, 0);
 			assert.strictEqual(entryOf(withProfile, PUBLICATIONS).source, "profile");
@@ -248,17 +249,14 @@ describe("describeChecks", () => {
 });
 
 describe("the status list", () => {
-	it("is these seven", () => {
+	it("is these six", () => {
 		assert.deepStrictEqual(CheckStatusName.literals, [
 			"implemented",
 			"planned",
 			"unavailable",
 			"disabled-by-config",
 			"disabled-by-front-end",
-			"profile-code-disallowed",
-			"checkout-untrusted",
 			"rule-code-disallowed",
-			"rule-code-untrusted",
 		]);
 	});
 
@@ -370,32 +368,36 @@ describe("describeConfigStates", () => {
 	});
 });
 
-describe("describeConfigStates over the profile files a resolution read", () => {
+describe("describeConfigStates over the modules a resolution read", () => {
 	const sources = [{ path: "/repo/okfit.toml", tier: "project" as const }];
 	const note = (refusal: string | undefined) => ({
-		manifest: "/repo/prof/okfit-profile.toml",
-		module: "/repo/prof/checks.js",
+		module: "/repo/tools/recipes.js",
 		digest: "d",
+		role: "plugin" as const,
 		...(refusal === undefined ? {} : { refusal }),
 	});
 
-	it("lists a profile whose current text is refused as rejected, tier profile, with the reason as one plain line", () => {
-		const states = describeConfigStates(sources, [], [note('[bundle.profile] path "prof": not valid TOML\nat line 2')]);
+	it("lists a plugin whose current text is refused as rejected, tier plugin, with the reason as one plain line", () => {
+		const states = describeConfigStates(
+			sources,
+			[],
+			[note('plugin "recipes" (tools/recipes.js): it threw\nat line 2')],
+		);
 		assert.deepStrictEqual(states.at(-1), {
-			path: "/repo/prof/okfit-profile.toml",
-			tier: "profile",
+			path: "/repo/tools/recipes.js",
+			tier: "plugin",
 			state: "rejected",
-			reason: '[bundle.profile] path "prof": not valid TOML at line 2',
+			reason: 'plugin "recipes" (tools/recipes.js): it threw at line 2',
 		});
 		assert.strictEqual(states.length, 2);
 	});
 
-	it("lists nothing for a profile that loaded, and a manifest several bundles name once", () => {
+	it("lists nothing for a plugin that loaded, and a module several bundles name once", () => {
 		assert.deepStrictEqual(describeConfigStates(sources, [], [note(undefined)]), [
 			{ path: "/repo/okfit.toml", tier: "project", state: "committed", reason: null },
 		]);
 		const states = describeConfigStates(sources, [], [note("refused"), note("refused")]);
-		assert.strictEqual(states.filter((state) => state.tier === "profile").length, 1);
+		assert.strictEqual(states.filter((state) => state.tier === "plugin").length, 1);
 	});
 });
 
@@ -454,68 +456,37 @@ describe("Engine.checkStatus", () => {
 	);
 });
 
-describe("describeChecks for a profile whose code did not load", () => {
-	/** A profile that declares one check and one code, as it stands when the switch kept its module from loading. */
-	const notLoaded = (code: "disallowed" | "untrusted"): LoadedProfile => ({
-		name: "recipes",
-		origin: "builtin",
-		manifest: {
-			profile: { name: "recipes", contract: 1, checks: "./checks.js" },
-			lint: {},
-			codes: { "missing-photo": { description: "A Recipe has no photo.", default: "warn" } },
-			checks: {
-				photos: { codes: ["missing-photo", "broken-links"], scope: "document", kind: "memoized", requires: ["disk"] },
-			},
-		},
-		config: { extensions: {} },
-		checks: [],
-		code,
-	});
+describe("describeChecks for a profile's codes", () => {
+	const recipes = (codes: PluginDefinition["codes"], checks: ReadonlyArray<AnyCheck>): LoadedProfile =>
+		givenProfile("recipes", { checks, ...(codes === undefined ? {} : { codes }) });
 
-	it("lists a declared check as profile-code-disallowed when the config disallowed the code, with its declaration", () => {
-		// The project made the core code an error, so the check's two codes resolve differently (`warn` by the manifest).
-		const config: OkfitConfig = { ...DEFAULTS, lint: { ...DEFAULTS.lint, broken_links: "error" } };
-		const entries = describeChecks({ config, profile: Option.some(notLoaded("disallowed")) });
-		const bare = describeChecks({ config, profile: NO_PROFILE });
-		assert.deepStrictEqual(
-			entries.slice(0, bare.length).map((entry) => entry.id),
-			bare.map((entry) => entry.id),
-		);
-		assert.deepStrictEqual(entries.slice(bare.length), [
-			{
-				id: "recipes/photos",
-				source: "profile",
-				scope: "document",
-				codes: ["recipes/missing-photo", "broken-links"],
-				kind: "memoized",
-				severity: "mixed",
-				status: "profile-code-disallowed",
-				requires: ["disk"],
-			},
-		]);
-	});
-
-	it("lists it as checkout-untrusted when the profile's checkout is not trusted", () => {
-		const entries = describeChecks({ config: DEFAULTS, profile: Option.some(notLoaded("untrusted")) });
-		assert.strictEqual(entryOf(entries, "recipes/photos").status, "checkout-untrusted");
-	});
-
-	it("lists no check for a profile that has none, and keeps a loaded profile's checks as they were", () => {
-		const bare = describeChecks({ config: DEFAULTS, profile: NO_PROFILE });
-		const loaded = {
-			...notLoaded("disallowed"),
-			code: "none" as const,
-			manifest: { profile: { name: "recipes", contract: 1 } },
+	it("gives a profile's code the default its plugin declares, beside a core code at the project's level", () => {
+		const { check } = probe({
+			id: "recipes/photos",
+			code: "recipes/missing-photo",
+			alsoCodes: ["broken-links"],
+			source: "profile",
+			scope: "document",
+			reads: {},
+		});
+		const profile = recipes({ "missing-photo": { description: "No photo.", default: "warn" } }, [check]);
+		const at = (level: "warn" | "error") => {
+			const config: OkfitConfig = { ...DEFAULTS, lint: { ...DEFAULTS.lint, broken_links: level } };
+			return entryOf(describeChecks({ config, profile: Option.some(profile) }), "recipes/photos").severity;
 		};
-		assert.strictEqual(describeChecks({ config: DEFAULTS, profile: Option.some(loaded) }).length, bare.length);
+		assert.strictEqual(at("warn"), "warning");
+		assert.strictEqual(at("error"), "mixed");
+	});
+
+	it("lists no check for a profile that has none", () => {
+		assert.strictEqual(
+			describeChecks({ config: DEFAULTS, profile: Option.some(recipes(undefined, [])) }).length,
+			describeChecks({ config: DEFAULTS, profile: NO_PROFILE }).length,
+		);
 	});
 
 	it("does not give a core-owned family's code the default of a profile's code with the same local name", () => {
-		const held = notLoaded("disallowed");
-		const shadowing: LoadedProfile = {
-			...held,
-			manifest: { ...held.manifest, codes: { "line-length": { description: "x", default: "error" } }, checks: {} },
-		};
+		const shadowing = recipes({ "line-length": { description: "x", default: "error" } }, []);
 		const family = probe({
 			id: "family",
 			code: "markdown/line-length",

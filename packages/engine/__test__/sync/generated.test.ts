@@ -1801,8 +1801,8 @@ describe("syncGenerated: the x-okfit-integrity migration (#478)", () => {
 								`---\ntype: Publication\nresource: page.md\n${ProfileKeys.surface}: s\n${ProfileKeys.renders}:\n${entries}${tail}---${BODY}`,
 							);
 							const bundle = yield* Bundle.load({ root });
-							const publications = (yield* softwareProject).checks.find(
-								(check) => check.id === "software-project/publications",
+							const publications = (yield* softwareProject).plugin.checks.find(
+								(check) => check.id === "okfit/publications",
 							)!;
 							const found = yield* publications.run({
 								root,
@@ -1812,7 +1812,7 @@ describe("syncGenerated: the x-okfit-integrity migration (#478)", () => {
 							});
 							assert.notInclude(
 								found.map((d) => d.code),
-								"software-project/publication-drift",
+								"okfit/publication-drift",
 							);
 							assert.isDefined(
 								Publications.rendersOf([...bundle.concepts.values()].find((c) => c.path === "page.md")!),

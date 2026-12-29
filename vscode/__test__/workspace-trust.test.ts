@@ -21,7 +21,7 @@ describe("workspace trust", () => {
 		const declared = manifest.capabilities?.untrustedWorkspaces;
 		expect(declared?.supported).toBe("limited");
 		expect(typeof declared?.description).toBe("string");
-		expect(String(declared?.description)).toContain("profile");
+		expect(String(declared?.description)).toContain("plugin");
 	});
 
 	it("restricts every contributed setting that names a program to run, so a workspace's value is ignored until it is trusted", () => {

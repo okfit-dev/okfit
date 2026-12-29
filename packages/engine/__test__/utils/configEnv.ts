@@ -7,19 +7,17 @@ import { AppDirs, Xdg, XdgPaths } from "@effected/xdg";
 import type { FileSystem, Path } from "effect";
 import { Layer } from "effect";
 import type { Digest } from "effect/crypto";
-import type { ProfileResolver } from "../../src/profiles/resolver.js";
-import { grantAll } from "./grants.js";
-import { testProcessOwner } from "./owner.js";
-import { testProfiles } from "./profiles.js";
+import type { PluginResolver } from "../../src/plugins/resolver.js";
+import { testPlugins } from "./profiles.js";
 
 const HOME = "/nonexistent/home";
 
-type ConfigEnv = AppDirsType | XdgType | FileSystem.FileSystem | Path.Path | Digest.Digest | ProfileResolver | Git;
+type ConfigEnv = AppDirsType | XdgType | FileSystem.FileSystem | Path.Path | Digest.Digest | PluginResolver | Git;
 
 /**
- * The config-loading test environment over the user directories `paths`, with the profile resolver the front ends build (`testProfiles`): `Xdg.layerFrom` needs no filesystem and never reads `process.env`, and
+ * The config-loading test environment over the user directories `paths`, with the profile resolver the front ends build (`testPlugins`): `Xdg.layerFrom` needs no filesystem and never reads `process.env`, and
  * `AppDirs.layer`'s own requirements are folded in with `provideMerge` over the live Node services. It carries the real `Git`, which
- * resolution asks whether a local file is tracked (only when that file grants something).
+ * resolution asks whether a local file is tracked (only when that file trusts a checkout).
  */
 const envOver = (
 	paths: Omit<ConstructorParameters<typeof XdgPaths>[0], "configDirs" | "dataDirs">,
@@ -31,9 +29,7 @@ const envOver = (
 		Layer.provideMerge(Git.layer),
 		Layer.provideMerge(NodeServices.layer),
 		Layer.provideMerge(NodeCrypto.layerDigest),
-		Layer.provideMerge(testProfiles),
-		Layer.provideMerge(testProcessOwner),
-		Layer.provideMerge(grantAll),
+		Layer.provideMerge(testPlugins),
 	);
 
 /** {@link envOver} a user whose directories do not exist: no user-level config is ever found. */

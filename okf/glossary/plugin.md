@@ -1,0 +1,31 @@
+---
+type: Glossary
+title: Plugin
+description: A module a project declares in [plugins.<name>], which defines types, tags, styles, codes, checks and profiles; not the agent plugin and not the @okfit/plugin package.
+status: draft
+tags:
+  - architecture
+  - config
+sources:
+  - resource: ../../packages/core/src/Plugin.ts
+    title: The definition a plugin's module exports.
+generated:
+  by: okfit/claude-code
+  at: 2026-12-29T00:50:50Z
+x-okfit-integrity:
+  generated:
+    body: a28b0fd5b4815971
+---
+
+# Plugin
+
+A **plugin** is a module that a project declares in its config, as `[plugins.<name>]`, and that okfit then runs. It defines things for a bundle to use: concept types, tags, writing styles, codes, checks and [profiles](profile.md). It is written with `definePlugin` of [`@okfit/sdk`](../modules/sdk.md), as a file of the project or as an npm package, and it has no manifest beside it ([the contract](../interfaces/plugin-contract.md)).
+
+okfit ships one plugin of its own, named `okfit`. It needs no declaration, and its code lives in [`@okfit/profiles`](../modules/profiles.md).
+
+Two other things in this repository have the word in their name, and neither is a plugin in this sense:
+
+- The **agent plugin** ([`@okfit/ai-plugins`](../modules/ai-plugins.md), in `plugin/`) is what Claude Code and GitHub Copilot install. It brings skills, hooks and servers to an agent.
+- **`@okfit/plugin`** ([its module](../modules/plugin.md)) is the npm package that installs the command line, the MCP server and the language server together.
+
+Where the sense is not clear from the text, write "the agent plugin" or the package's name for these two, and "plugin" alone for the module.

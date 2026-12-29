@@ -26,7 +26,7 @@ const lint = [
 	Diagnostic.make({ file: "", code: "missing-index", severity: "info", message: "no index" }),
 ];
 const profile: RunResult["profileDiagnostics"] = [
-	Diagnostic.make({ file: "", code: "software-project/project-missing", severity: "error", message: "no project" }),
+	Diagnostic.make({ file: "", code: "okfit/project-missing", severity: "error", message: "no project" }),
 ];
 const sessionMigration: ReadonlyArray<MigrationFinding> = [
 	{ file: "index.md", code: "okf-version-undeclared", severity: "info", message: "undeclared", fix: "okf-version" },

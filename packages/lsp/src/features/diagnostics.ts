@@ -43,9 +43,8 @@ export interface DiagnosticsFeature {
 	 */
 	readonly onWatchedFiles: (paths: ReadonlyArray<string>) => Effect.Effect<void>;
 	/**
-	 * The user's profile-code grants file changed (`okfit trust`, `okfit untrust`), or a user or system config file did: every
-	 * workspace folder is resolved again, so each profile is judged against them as they are now, and every live bundle is
-	 * validated in full.
+	 * A user or system config file changed: every workspace folder is resolved again, so the plugins of each are judged by what
+	 * it says now, and every live bundle is validated in full.
 	 */
 	readonly onUserFilesChanged: Effect.Effect<void>;
 	/**
@@ -349,17 +348,6 @@ export const makeRevalidatePublisher = (
 		): Effect.Effect<void> =>
 			Effect.gen(function* () {
 				const report = setReportFor(folder, resolution, path, rejections);
-				// Why a profile's or a rule module's code did not run, for the finding that says so: each hold is the text its finding quotes.
-				const holds =
-					resolution._tag === "Resolved"
-						? [...resolution.set.bundles, ...(resolution.set.ruleModules ?? [])].flatMap(({ held }) =>
-								held === undefined ? [] : [held],
-							)
-						: [];
-				const heldFor = (finding: RenderedDiagnostic) =>
-					finding.code === "profile-code-skipped" || finding.code === "markdown-rules-skipped"
-						? holds.find((held) => finding.message.includes(held.because))
-						: undefined;
 				const unplaced = report.get(UNPLACED);
 				if (unplaced === undefined) {
 					unplacedLogged.delete(folder);
@@ -379,7 +367,7 @@ export const makeRevalidatePublisher = (
 					if (target === UNPLACED) continue;
 					after.set(
 						LspUri.fromPath(target, URI_OPTIONS),
-						findings.map((finding) => toLspDiagnostic(finding, undefined, heldFor(finding))),
+						findings.map((finding) => toLspDiagnostic(finding, undefined)),
 					);
 				}
 				if (after.size === 0) setFindings.delete(folder);
@@ -532,8 +520,8 @@ export const makeDiagnosticsFeature = (
 			});
 
 		/**
-		 * The user's profile-code grants file (`okfit trust` or `okfit untrust` ran) or a user or system config file changed: every
-		 * folder is resolved again, which judges each profile against them as they are now, and every live bundle is validated in full.
+		 * A user or system config file changed: every folder is resolved again, which judges its plugins by what the file says
+		 * now, and every live bundle is validated in full.
 		 */
 		const onUserFilesChanged: Effect.Effect<void> = Effect.gen(function* () {
 			unserved.clear();

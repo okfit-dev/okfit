@@ -20,11 +20,11 @@ sources:
     title: repositoryTrustFor, the one place a bundle's placement grants the consumer's trust or seals a checkout.
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T12:41:20Z
+  at: 2026-12-29T00:50:22Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 57cf7c1204dc10eb
+    body: dd75272f97d69744
   verified:
     by: human:spencer
     at: 2026-12-27T12:59:52Z
@@ -110,8 +110,7 @@ one resolver replaced them.
   - `okfit sync --staged` stays strict in every checkout, because it ends in a `git add`, which
     runs the filters the repository's config names.
   - The mount commands' own look at a checkout (`okfit bundles`) stays strict.
-  - The profile code of the repository is still not trusted: that is
-    [another question](profile-code-trust.md).
+  - Whether the plugins that repository's bundles declare may run is [another question](declared-plugins.md#what-still-keeps-a-plugin-from-running), with its own key.
 - **A local address is refused before anything is written.** A checkout okfit
   would clone, initialise or add from a local path or `file://` URL would name
   it as `remote.origin.url`, which the strict mode refuses, so `bundles mount`

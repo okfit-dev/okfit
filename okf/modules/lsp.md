@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T17:11:54Z
+  at: 2026-12-29T02:04:37Z
 x-okfit-integrity:
   generated:
-    body: 4f022c9a0a2ce315
+    body: 441c875f93e81372
 ---
 
 # LSP
@@ -111,27 +111,21 @@ A folder operation numbers its answers, and the registry never replaces an answe
 
 The session registry is several files over one state (`session/registryState.ts`). `session/folders.ts` holds what each folder resolves to, `session/roots.ts` the handle of each served root, and `session/configEvents.ts` what a changed config file does. `session/registry.ts` puts them together. Folders that share a root and that one event resolved move it together, so the event installs and announces one handle for it. The window drops a folder only after it has asked the registry, in the same turn, that it is still gone.
 
-## Profile files
+## Plugin files
 
-A path or package profile is a config source: the engine records its real manifest and module per
-folder. When the client declares `workspace.didChangeWatchedFiles.dynamicRegistration` and
-`relativePatternSupport`, the server registers one `workspace/didChangeWatchedFiles` registration
-(id `okfit-profile-files`, `features/profileWatchers.ts`) whose patterns are relative to each
-file's own directory and name the engine's resolved real paths, never text from a manifest; it
-is made after `initialized`, moved when the set of files moves, and capped at 256 profile files (`MAX_WATCHED_PROFILE_FILES`). The user's grants file and the user and system config files are
-watched besides, outside the cap, and so are the directories of the set's mounts, at most 256 of them by a bound of their own
-(`MAX_WATCHED_MOUNTS`, below). A path whose
-name holds a glob character is not watched. A client that refuses it is asked once. The server reads
-and watches no profile file the engine did not confine. A watched change reaches the engine as a
-`ConfigChanged` for the file, which reloads the profile through the gate the first load went through
-(no module is imported when `allow_code` is now not true, the repository is not granted or the checkout is untrusted, and no restart
-is needed). The user's grants file (`profileGrantsPath`) is watched in the same registration, so `okfit trust` or `okfit untrust` in a terminal
-re-resolves every folder and revalidates the live bundles at once. The user and system config files (`machineConfigPaths`) are watched and answered the same way, so an `allow_code = false` written in one of them holds the code without a restart. An event is known by the path the file was named with and by the real path of its directory (`session/userFiles.ts`). The `profile-code-skipped` and `markdown-rules-skipped` diagnostics carry `data.held { reason, remedy }`, which an editor may
-offer as a quick fix; the server reads `OKFIT_TRUSTED_ROOTS` from the editor's environment like the CLI does. The change events for a profile's files are gathered until 200 ms pass with none (`session/coalesce.ts`, `makeCoalescer`), or two seconds after the first when they never stop, and read as one (a burst still gathering when the client asks the server to shut down is dropped, not read), and a client that
-sends `initializationOptions.workspaceTrusted` that is anything but `true` (VS Code's restricted mode sends `false`; an absent key is trusted) has all path and package profile code held, with a finding naming restricted mode. A profile that no longer loads keeps its last good checks and findings when the refusal
-is about content and puts `profile-unloadable` on the config file; see
-[how a profile resolves](../decisions/profile-resolution.md). Without client support a profile is
-read again only when its config file changes.
+The module of a plugin, and one of the project's own markdown rules, is a config source: the engine records its real path per folder. When the client declares `workspace.didChangeWatchedFiles.dynamicRegistration` and `relativePatternSupport`, the server registers one `workspace/didChangeWatchedFiles` registration (id `okfit-module-files`, `features/moduleWatchers.ts`). Its patterns are relative to each file's own directory and name the engine's resolved real paths, never text from a plugin. It is made after `initialized`, moved when the set of files moves, and capped at 256 modules (`MAX_WATCHED_MODULES`). A path whose name holds a glob character is not watched. A client that refuses the registration is asked once. The server reads and watches no module the engine did not confine.
+
+The user and system config files (`machineConfigPaths`) are watched besides, outside the cap, so a `load_plugins = false` written in one of them counts without a restart. So are the directories of the set's mounts, at most 256 of them by a bound of their own (`MAX_WATCHED_MOUNTS`, below). An event is known by the path the file was named with and by the real path of its directory (`session/userFiles.ts`).
+
+A watched change reaches the engine as a `ConfigChanged` for the file, which loads the plugin through the gate the first load went through, with no restart. The change events for these files are gathered until 200 ms pass with none (`session/coalesce.ts`, `makeCoalescer`), or two seconds after the first when they never stop, and read as one. A burst still gathering when the client asks the server to shut down is dropped.
+
+A plugin that no longer loads keeps its last good checks and definitions when the refusal is about its text, and puts `plugin-unloadable` on the config file. A module that does not exist is watched at its path, so it is seen when it is made, and when it is deleted and made again. The same holds for a module of markdown rules.
+
+For a package that is not installed, or that is installed at another version than the declared one, the server watches a `package.json`. Two limits follow. A package that is not installed is watched at `<project>/node_modules/<name>/package.json` only, so one that arrives in a directory above is not seen. A wrong version is watched at the real path of the installed `package.json`, so the right one is seen only when the package manager rewrites that file in place.
+
+A file that the module imports is not watched ([plugin loading limits](../limitations/plugin-loading-limits.md)). Without client support no module is watched, and a plugin is read again when the config file changes.
+
+A client that sends `initializationOptions.workspaceTrusted` that is anything but `true` (VS Code's restricted mode sends `false`; an absent key is trusted) runs no declared plugin and no rule module, and a finding says so.
 
 ## Code actions, commands, and inlay hints
 
@@ -325,54 +319,9 @@ afresh and warms nothing up. Rows are in declaration order, and a root two
 folders declare is one row with the narrowest access. Names and prose come from other repositories,
 so each is one plain line; a client shows them as text, never as markdown.
 
-`okfit/bundleChanged` has three reasons. `revalidated` and `dropped` name a bundle
-root. `set` names the workspace folder: its resolved set gained or lost a bundle,
-or a bundle mounted into it became present, not mounted or invalid. It is sent
-once per change, since the registry (`session/folders.ts`, `onSetChanged`)
-compares each resolution with the folder's last one and stores it in one step. A
-folder's first resolution is not a change, and the project's own bundle is served
-whatever its state, so its coming and going shows as `revalidated` and `dropped`. The server
-resolves a folder again when a watched path is at, under or above a declared
-checkout or bundle whose presence on disk no longer matches the last resolution
-(`registry.moved`). An editor reports a directory removed as a whole as one event
-that no `**/*.md` pattern matches, so the server also asks a client that supports
-dynamic registration to watch each of those directories, and every directory above
-one inside its project (`registry.mountPaths`), in the registration that holds the
-profile files. The in-flight record of each checkout okfit submits from is watched too, there or not, and a change to it resolves the folder again. At most 256 are watched. What a project's own config names comes
-first, for every workspace folder; what the checkouts hold follows, one directory of
-each checkout in turn, because another repository can decide how many bundles a
-checkout has and must not crowd out the rest. A directory past the bound is still
-right in every answer, only later: when one goes as a whole, the next full
-revalidate, save, or `okfit/bundles` request resolves the folder and sends the `set`.
+`okfit/bundleChanged` has three reasons. `revalidated` and `dropped` name a bundle root. `set` names the workspace folder: its resolved set gained or lost a bundle, or a bundle mounted into it became present, not mounted or invalid. It is sent once per change, since the registry (`session/folders.ts`, `onSetChanged`) compares each resolution with the folder's last one and stores it in one step. A folder's first resolution is not a change, and the project's own bundle is served whatever its state, so its coming and going shows as `revalidated` and `dropped`. The server resolves a folder again when a watched path is at, under or above a declared checkout or bundle whose presence on disk no longer matches the last resolution (`registry.moved`). An editor reports a directory removed as a whole as one event that no `**/*.md` pattern matches, so the server also asks a client that supports dynamic registration to watch each of those directories, and every directory above one inside its project (`registry.mountPaths`), in the registration that holds the plugin files. The in-flight record of each checkout okfit submits from is watched too, there or not, and a change to it resolves the folder again. At most 256 are watched. What a project's own config names comes first, for every workspace folder; what the checkouts hold follows, one directory of each checkout in turn, because another repository can decide how many bundles a checkout has and must not crowd out the rest. A directory past the bound is still right in every answer, only later: when one goes as a whole, the next full revalidate, save, or `okfit/bundles` request resolves the folder and sends the `set`.
 
-A bundle root that two workspace folders serve (a project that mounts a repository,
-beside that repository's checkout as a folder of its own) has one session. One
-folder decides what it is, by a fixed rule (`session/serving.ts` over the engine's
-`decidingView`): the first, in workspace folder order, that holds the code of the
-bundle's profile (the profile has code and that folder's view does not run it) or could not
-load a profile named by `path` or `package`, else the
-first for which the bundle is its own `[bundle]`, else the first that serves it. So a
-project that says `allow_code = false`, does not trust the checkout or has no grant keeps
-that code from running when the checkout is open as a folder that allows it, and a grant
-given or withdrawn while the editor is open moves the decision
-([Decision](../decisions/profile-code-trust.md)); a profile with no code is held by
-nobody. The handle takes that folder's entry whole (name, config, profile, code
-state, project root), never a part of another's, and never by who resolved first or
-last. Three answers are for all the folders: `access` is `read` when any of them sees
-`read`; `own` is true only when it is the own bundle of each, since where one mounts it
-its text is another repository's; and the reason it is read-only is that of the deciding
-folder when it is the one that sees `read`, else of the first that does, whole. The
-registry installs a new handle and revalidates when another folder decides (whatever it
-sees, since references resolve against the rest of its set), when the deciding folder's
-view changes, where its references lead included, or when the access changes: a folder
-added, removed, starting or stopping to serve the root, or its config edited. A folder
-serves a live root from the resolution that reaches it, as in the engine. A change in any
-other folder does nothing, so asking again changes nothing. The engine
-validates the root by the same rule, given each folder's place in the workspace
-(`FolderInput.order`). An `okfit/bundles` row follows it too, among the folders that hold
-the bundle when any does; its `own` is false when any folder mounts it, so a client that
-hides a project's own missing bundle still shows one that is a missing mount. Only
-folders the server has resolved count; `okfit/concepts` and `okfit/bundles` resolve every one.
+A bundle root that two workspace folders serve (a project that mounts a repository, beside that repository's checkout as a folder of its own) has one session. One folder decides what it is, by a fixed rule (`session/serving.ts` over the engine's `decidingView`): the first, in workspace folder order, in which a plugin the bundle declares did not load, whatever kept it out, else the first for which the bundle is its own `[bundle]`, else the first that serves it. So a project that says `load_plugins = false` or does not trust the checkout keeps the bundle's plugins from running when the checkout is open as a folder that runs them. The handle takes that folder's entry whole (name, config, profile, plugins, project root), never a part of another's, and never by who resolved first or last. Three answers are for all the folders: `access` is `read` when any of them sees `read`; `own` is true only when it is the own bundle of each, since where one mounts it its text is another repository's; and the reason it is read-only is that of the deciding folder when it is the one that sees `read`, else of the first that does, whole. The registry installs a new handle and revalidates when another folder decides (whatever it sees, since references resolve against the rest of its set), when the deciding folder's view changes, where its references lead included, or when the access changes: a folder added, removed, starting or stopping to serve the root, or its config edited. A folder serves a live root from the resolution that reaches it, as in the engine. A change in any other folder does nothing, so asking again changes nothing. The engine validates the root by the same rule, given each folder's place in the workspace (`FolderInput.order`). An `okfit/bundles` row follows it too, among the folders that hold the bundle when any does; its `own` is false when any folder mounts it, so a client that hides a project's own missing bundle still shows one that is a missing mount. Only folders the server has resolved count; `okfit/concepts` and `okfit/bundles` resolve every one.
 
 Two of those answers count every folder that declares the root, not only those that serve it. A project that mounts a bundle with `access = "read"` keeps it read-only when the bundle's own config breaks and the mount is `invalid`. A bundle whose own config cannot be read is read-only too, whatever the project says, because that config may say `access = "read"`. The reason then says that the config could not be read. The server refuses every edit command in that bundle until its config loads, also when another folder has it as its own.
 

@@ -6,7 +6,7 @@ import type { CodeSource } from "./CoreCode.js";
 import { MarkdownCode, coreNamespaceOf } from "./CoreCode.js";
 import { DiagnosticFix } from "./DiagnosticFix.js";
 import { findFrontmatterKeySpan, frontmatterPathSpan } from "./internal/yamlPathSpan.js";
-import { ProfileCode } from "./ProfileCode.js";
+import { NamespacedCode } from "./Namespace.js";
 
 /** @public */
 export const DiagnosticSeverity = Schema.Literals(["error", "warning", "info"]);
@@ -80,9 +80,10 @@ export const LintCode = Schema.Literals([
 	"private-concept-named",
 	"checkout-unsettled",
 	"bundle-config-invalid",
-	"profile-unloadable",
-	"profile-contract-unsupported",
-	"profile-code-skipped",
+	"plugin-unloadable",
+	"plugin-contract-unsupported",
+	"plugin-not-loaded",
+	"plugin-definition-clash",
 	"shape-section-missing",
 	"shape-section-order",
 	"shape-section-content",
@@ -117,12 +118,12 @@ export const isLintCode = (value: unknown): value is LintCode => typeof value ==
 
 /**
  * Every code a diagnostic may carry: a conformance code, a lint code, a code of a family core owns
- * (`markdown/<alias>`), or a profile code (`<namespace>/<name>`). Core's bare codes stay a closed list; a family's and a
- * profile's are open.
+ * (`markdown/<alias>`), or a plugin's code (`<namespace>/<name>`). Core's bare codes stay a closed list; a family's and a
+ * plugin's are open.
  *
  * @public
  */
-export const DiagnosticCode = Schema.Union([ConformanceCode, LintCode, MarkdownCode, ProfileCode]);
+export const DiagnosticCode = Schema.Union([ConformanceCode, LintCode, MarkdownCode, NamespacedCode]);
 /** @public */
 export type DiagnosticCode = typeof DiagnosticCode.Type;
 
@@ -134,9 +135,9 @@ const BARE_CODE_SOURCES: ReadonlyMap<string, CodeSource> = new Map<string, CodeS
 
 /**
  * The report source of `code`, read from where the code is defined and not from its shape: a bare core code's own
- * entry, else its core-owned family's source, else `profile`. Reach it as `Profile.reportSource`.
+ * entry, else its core-owned family's source, else `profile` for a code a plugin owns.
  *
- * @internal
+ * @public
  */
 export const codeSourceOf = (code: DiagnosticCode): CodeSource =>
 	BARE_CODE_SOURCES.get(code) ?? coreNamespaceOf(code)?.source ?? "profile";

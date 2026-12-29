@@ -114,7 +114,7 @@ describe("OkfitConfig", () => {
 		assert.deepStrictEqual([d.actors, d.types, d.tags, d.extensions], [{ humans: [] }, {}, {}, {}]);
 		assert.deepStrictEqual(
 			[d.lint!.broken_links, d.lint!.unknown_type, d.lint!.legacy_timestamp, Object.keys(d.lint!).length],
-			["warn", "error", "info", 74],
+			["warn", "error", "info", 75],
 		);
 		assert.strictEqual(d.lint!.computation_missing, "warn");
 		assert.strictEqual(d.lint!.generated_at_future, "warn");
@@ -704,9 +704,10 @@ missing_index = "error"
 			"private-concept-named": "warning",
 			"checkout-unsettled": "warning",
 			"bundle-config-invalid": "error",
-			"profile-unloadable": "error",
-			"profile-contract-unsupported": "error",
-			"profile-code-skipped": "info",
+			"plugin-unloadable": "error",
+			"plugin-contract-unsupported": "error",
+			"plugin-not-loaded": "info",
+			"plugin-definition-clash": "warning",
 		} as const;
 		for (const [code, severity] of Object.entries(expected)) {
 			assert.strictEqual(OkfitConfig.severityFor(OkfitConfig.DEFAULTS, code as LintCode), severity, code);

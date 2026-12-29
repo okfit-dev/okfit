@@ -56,6 +56,8 @@ export type TypeRule = Pick<NonNullable<OkfitConfig["types"]>[string], (typeof T
 export interface TypeRules {
 	readonly types: Readonly<Record<string, TypeRule>> | undefined;
 	readonly concepts: OkfitConfig["concepts"];
+	/** `true` when a plugin the bundle declares did not load, so a type that is not here may be one of that plugin's. */
+	readonly incomplete?: true;
 }
 
 /**
@@ -67,6 +69,8 @@ export interface TypeRules {
 export interface TagRules {
 	readonly tags: OkfitConfig["tags"];
 	readonly required: ReadonlyArray<string> | undefined;
+	/** `true` when a plugin the bundle declares did not load, so a tag that is not here may be one of that plugin's. */
+	readonly incomplete?: true;
 }
 
 /**
@@ -88,7 +92,7 @@ export type ResolvedShapes = ReadonlyMap<string, ResolvedShape>;
 
 /**
  * What a check says about the config file itself: the top-level keys it did not recognise (in the order the file gave
- * them), the dotted paths of the keys it ignored under a known table (sorted, one record across every layer), the
+ * them), the dotted paths of the keys it ignored under a known table (sorted, one record across every layer), what it says in a form no longer read, the
  * `okf_version` it states and the path it was read from.
  *
  * @public
@@ -98,6 +102,8 @@ export interface ConfigFileFacts {
 	readonly extensionKeys: ReadonlyArray<string>;
 	/** `OkfitConfig.unknownPaths`: the dotted paths of keys under a known table that okfit ignored (`lint.brokn_links`). */
 	readonly unknownPaths: ReadonlyArray<string>;
+	/** What to write instead of each thing the config says in a form okfit no longer reads (`replacedKeyMessages`). */
+	readonly replaced: ReadonlyArray<string>;
 	readonly okfVersion: string | undefined;
 	/** The config file's path, printed in messages that name it; `undefined` when no file is known. */
 	readonly path: string | undefined;
@@ -263,7 +269,7 @@ export const Facts = {
 	/** The config file's own state: its unknown keys, its `okf_version` and its path. */
 	ConfigFile: key<ConfigFileFacts>("ConfigFile", "bundle"),
 	/**
-	 * The keys of `[lint]` and of each override's `lint` that set nothing under the bundle's profile (`unknownFamilyKeys`).
+	 * The keys of `[lint]` and of each override's `lint` that set nothing under the bundle's plugins (`unknownFamilyKeys`).
 	 * Two values are equal when they name the same keys in the same words, so an edit of a level leaves it.
 	 */
 	UnknownLintKeys: key<ReadonlyArray<UnknownLintKey>>("UnknownLintKeys", "bundle"),
@@ -295,7 +301,7 @@ export const Facts = {
 } as const;
 
 /**
- * The facts a profile's code may read: the profile contract's own list, handed to `register(api)` as `api.Facts`. Each is
+ * The facts a plugin's code may read: the plugin contract's own list, handed to `checks(okfit)` as `okfit.Facts`. Each is
  * the same handle as in {@link Facts}. A new key of {@link Facts} is left out on purpose, so core can add a fact without
  * promising it to profiles; adding a key here widens the profile contract.
  *

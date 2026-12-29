@@ -1,6 +1,5 @@
-import { existsSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
-import { basename, dirname, join } from "node:path";
+import { dirname, join } from "node:path";
 import { Git } from "@effected/git";
 import { GitFixture } from "@effected/git/testing";
 import { Effect, Layer, Option } from "effect";
@@ -14,19 +13,12 @@ import { testEnv } from "./configEnv.js";
 import { TestPlatform } from "./platform.js";
 import { recordingPlatform } from "./references.js";
 
-/** What marks a directory's `.js` files as modules: a loader such as tsx (this workspace's `nodeOptions`) reads one without it as CommonJS. */
-const MODULE_MARKER = `{ "type": "module" }\n`;
-
 /** Writes `files` (relative path to text) under `dir`, creating parents. Reads as a typed Effect. */
 export const writeTree = (dir: string, files: Readonly<Record<string, string>>): Effect.Effect<void> =>
 	Effect.promise(async () => {
 		for (const [rel, text] of Object.entries(files)) {
 			await mkdir(dirname(join(dir, rel)), { recursive: true });
 			await writeFile(join(dir, rel), text, "utf8");
-			// A profile's code module is imported by Node itself, not by Vitest, so its directory says what its `.js` is.
-			if (basename(rel) !== "okfit-profile.toml") continue;
-			const marker = join(dirname(rel), "package.json");
-			if (!(marker in files) && !existsSync(join(dir, marker))) await writeFile(join(dir, marker), MODULE_MARKER);
 		}
 	});
 
@@ -62,6 +54,13 @@ export const setAt = (projectRoot: string, git: Layer.Layer<Git> = gitAnswering(
 	Effect.gen(function* () {
 		return yield* resolveBundleSet(yield* resolvedAt(projectRoot));
 	}).pipe(Effect.provide(Layer.merge(TestPlatform, git)));
+
+/** The resolved config of the project at `projectRoot` together with its bundle set. */
+export const resolvedSetAt = (projectRoot: string) =>
+	Effect.gen(function* () {
+		const resolved = yield* resolvedAt(projectRoot);
+		return { resolved, set: yield* resolveBundleSet(resolved) };
+	}).pipe(Effect.provide(Layer.merge(TestPlatform, gitAnswering(undefined))));
 
 /** The bundle entry named `name`, failing the test when absent. */
 export const entryNamed = (set: BundleSet, name: string) => {

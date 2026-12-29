@@ -65,7 +65,7 @@
 
 import type { Git } from "@effected/git";
 import { LspUri } from "@effected/lsp";
-import { ConceptId, OkfVersion, Profile, Status, Suppressions, coreNamespaceOf, isLintCode } from "@okfit/core";
+import { ConceptId, OkfVersion, Plugin, Status, Suppressions, coreNamespaceOf, isLintCode } from "@okfit/core";
 import type { FileSystem, Path } from "effect";
 import { DateTime, Effect, Option, Result } from "effect";
 import type { Digest } from "effect/crypto";
@@ -113,8 +113,7 @@ const diagnosticsWith = (diagnostics: ContextDiagnostics, code: string): Context
 
 /** Whether a comment in a document may suppress `code`: a lint code of core, of a family core owns or of a profile. */
 const isSuppressible = (code: string): boolean =>
-	Suppressions.canCover(code) &&
-	(isLintCode(code) || coreNamespaceOf(code) !== undefined || Profile.isProfileCode(code));
+	Suppressions.canCover(code) && (isLintCode(code) || coreNamespaceOf(code) !== undefined || Plugin.isCode(code));
 
 /** Whether a diagnostic's `data` leaves it one a comment can cover: not a migration's, nor one about the whole bundle. */
 const isAboutFile = (data: { readonly source?: unknown; readonly bundle?: unknown } | undefined): boolean =>

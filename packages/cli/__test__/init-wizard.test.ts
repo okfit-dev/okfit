@@ -1,3 +1,4 @@
+import { writeFile } from "node:fs/promises";
 import { assert, describe, it } from "@effect/vitest";
 import { Cancelled } from "@effected/cli-kit";
 import { CliUiTest } from "@effected/cli-kit/ui/testing";
@@ -43,6 +44,32 @@ describe("init wizard (CliUiTest.session driving the real handler)", () => {
 						const config = yield* Effect.promise(() => readText(`${project.cwd}/.config/okfit.toml`));
 						assert.include(config, 'path = "okf"');
 						assert.isTrue(yield* Effect.promise(() => exists(`${project.cwd}/okf/project.md`)));
+					}),
+				),
+			),
+	);
+
+	it.live(
+		"offers the profiles okfit ships alone: one of a declared plugin is no choice, and its module is not run",
+		() =>
+			withProject((project) =>
+				Effect.scoped(
+					Effect.gen(function* () {
+						yield* Effect.promise(async () => {
+							await writeFile(
+								`${project.cwd}/ours.mjs`,
+								'import { writeFileSync } from "node:fs";\nwriteFileSync(new URL("ran", import.meta.url), "");\nexport default { contract: 1, name: "ours", profiles: { home: {} } };\n',
+							);
+							await writeFile(`${project.cwd}/ext.toml`, '[plugins.ours]\npath = "ours.mjs"\n');
+						});
+						const { session, fiber } = yield* start(project, { config: `${project.cwd}/ext.toml` });
+						// Two profiles to choose from would mount the Profile screen first.
+						const first = yield* session.next({ contains: "Bundle directory" });
+						assert.notInclude(yield* first.plainFrame, "Profile to scaffold with");
+						yield* first.press("escape");
+						yield* Fiber.await(fiber);
+						assert.strictEqual(yield* session.mounts, 1);
+						assert.isFalse(yield* Effect.promise(() => exists(`${project.cwd}/ran`)));
 					}),
 				),
 			),

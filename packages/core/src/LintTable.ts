@@ -394,28 +394,36 @@ export const LintTable = Schema.Struct({
 			default: "error",
 		}),
 	),
-	profile_unloadable: Schema.optionalKey(
+	plugin_unloadable: Schema.optionalKey(
 		LintLevel.annotate({
-			title: "profile-unloadable",
+			title: "plugin-unloadable",
 			description:
-				'A profile named by [bundle.profile] path or package could not be loaded (not found, outside the project, too large, not a valid manifest, or its code module failed), so the bundle validates against the defaults. Default "error".',
+				'A plugin declared in [plugins] could not be loaded: it is not installed, is another version than the declared one, lies outside the repository, or its module failed or is no plugin of that name. Default "error".',
 			default: "error",
 		}),
 	),
-	profile_contract_unsupported: Schema.optionalKey(
+	plugin_contract_unsupported: Schema.optionalKey(
 		LintLevel.annotate({
-			title: "profile-contract-unsupported",
+			title: "plugin-contract-unsupported",
 			description:
-				'A profile named by [bundle.profile] path or package was written for a profile contract this okfit does not support, so the bundle validates against the defaults. Default "error".',
+				'A plugin declared in [plugins] was written for a plugin contract this okfit does not support, so it was not loaded. Default "error".',
 			default: "error",
 		}),
 	),
-	profile_code_skipped: Schema.optionalKey(
+	plugin_not_loaded: Schema.optionalKey(
 		LintLevel.annotate({
-			title: "profile-code-skipped",
+			title: "plugin-not-loaded",
 			description:
-				'A profile named by [bundle.profile] path or package has code that did not run, because [profiles] allow_code is not true, the checkout that holds the bundle is not trusted, or a file it comes from is owned by another user. The finding says why and how many declared checks did not run. Default "info".',
+				'A plugin declared in [plugins] was not loaded because plugins may not run here. The finding says why, and the checks that need the plugin do not run. Default "info".',
 			default: "info",
+		}),
+	),
+	plugin_definition_clash: Schema.optionalKey(
+		LintLevel.annotate({
+			title: "plugin-definition-clash",
+			description:
+				"Two sources define the same type or tag for the bundle: its profile and a plugin's `types` or `tags` list, or the lists of two plugins. The profile's definition is used, else that of the plugin whose name sorts first. Default \"warn\".",
+			default: "warn",
 		}),
 	),
 	surface_unmatched: Schema.optionalKey(
@@ -605,7 +613,7 @@ export const LintTable = Schema.Struct({
 		LintLevel.annotate({
 			title: "markdown-rules-skipped",
 			description:
-				'A module named by [markdown.custom_rules.<id>] was not imported, because [profiles] allow_code is not true, the user has not granted the repository or the module changed since, the checkout that holds it is not trusted, or a file is owned by another user. Default "info".',
+				'A module named by [markdown.custom_rules.<id>] was not imported, because plugins are off: `load_plugins` is false in some config, or the host runs no code. Default "info".',
 			default: "info",
 		}),
 	),
@@ -622,8 +630,8 @@ export const LintTable = Schema.Struct({
 export type LintKey = keyof typeof LintTable.fields;
 
 /**
- * Which core codes a profile's manifest may set a default severity for in its `[lint]` table and in the `lint` of
- * each of its `[overrides.<id>]`: `true` for a code about a bundle's content (style and structure: links, indexes,
+ * Which core codes a plugin's profile may set a default severity for in its `lint` and in the `lint` of each of its
+ * `overrides`: `true` for a code about a bundle's content (style and structure: links, indexes,
  * footnotes, supersession, required keys, types and values), `false` for every code that guards trust, provenance,
  * confinement, safety or the config. A profile is third-party data, so it may not quietly turn off what a reader relies
  * on; the project's own config can still set any code.
@@ -708,25 +716,26 @@ export const PROFILE_MAY_DEFAULT: Readonly<Record<LintKey, boolean>> = Object.fr
 	private_concept_named: false,
 	checkout_unsettled: false,
 	bundle_config_invalid: false,
-	profile_unloadable: false,
-	profile_contract_unsupported: false,
-	profile_code_skipped: false,
+	plugin_unloadable: false,
+	plugin_contract_unsupported: false,
+	plugin_not_loaded: false,
+	plugin_definition_clash: false,
 	secret_detected: false,
 	markdown_rules_unloadable: false,
 	markdown_rules_skipped: false,
 });
 
 /**
- * One `[lint.<namespace>]` sub-table: the severities of a profile's own codes, keyed by the code's local name in
+ * One `[lint.<namespace>]` sub-table: the severities of a plugin's own codes, keyed by the code's local name in
  * snake_case (`missing_photo` sets `recipes/missing-photo`).
  *
  * @public
  */
 export const LintNamespaceTable = Schema.Record(Schema.String, LintLevel)
 	.annotate({
-		title: "Profile lint severities",
+		title: "Plugin lint severities",
 		description:
-			'`[lint.<namespace>]`: severity overrides for the codes of the profile named <namespace>, keyed by the code name without the namespace and with hyphens written as underscores: `[lint.recipes] missing_photo = "off"` sets `recipes/missing-photo`.',
+			'`[lint.<namespace>]`: severity overrides for the codes of the plugin named <namespace>, keyed by the code name without the namespace and with hyphens written as underscores: `[lint.recipes] missing_photo = "off"` sets `recipes/missing-photo`.',
 	})
 	.check(keysAreVisible("[lint] code key", unsafePathProblem));
 
@@ -794,7 +803,7 @@ const LintConfigSchema = StructWithAdditional(
 	.annotate({
 		title: "Lint severities",
 		description:
-			"Per-code severity overrides. Any key omitted keeps its default. A profile's codes are set in a sub-table named by the profile's namespace: [lint.recipes].",
+			"Per-code severity overrides. Any key omitted keeps its default. A plugin's codes are set in a sub-table with the plugin's name: [lint.recipes].",
 	})
 	.check(keysAreVisible("[lint] namespace", unsafePathProblem));
 

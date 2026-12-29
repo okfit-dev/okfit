@@ -7,27 +7,28 @@ tags:
   - config
   - security
 sources:
-  - resource: ../../packages/engine/src/grants/store.ts
+  - resource: https://github.com/okfit-dev/okfit/blob/861ec6b2d02c52dbd2e8cefea04ae4d12feb49dd/packages/engine/src/grants/store.ts
     title: The grants file, its bounds, its ownership and mode checks and its single write path.
-  - resource: ../../packages/engine/src/grants/reference.ts
+  - resource: https://github.com/okfit-dev/okfit/blob/861ec6b2d02c52dbd2e8cefea04ae4d12feb49dd/packages/engine/src/grants/reference.ts
     title: ProfileGrants, GrantOverride and parseTrustedRoots; the engine reads no environment.
-  - resource: ../../packages/engine/src/grants/judge.ts
+  - resource: https://github.com/okfit-dev/okfit/blob/861ec6b2d02c52dbd2e8cefea04ae4d12feb49dd/packages/engine/src/grants/judge.ts
     title: A pinned grant covers a profile only at the digest it recorded.
-  - resource: ../../packages/engine/src/grants/trust.ts
+  - resource: https://github.com/okfit-dev/okfit/blob/861ec6b2d02c52dbd2e8cefea04ae4d12feb49dd/packages/engine/src/grants/trust.ts
     title: planTrust and applyTrust, what okfit trust shows and records.
-  - resource: ../../packages/cli/src/commands/trust.ts
+  - resource: https://github.com/okfit-dev/okfit/blob/861ec6b2d02c52dbd2e8cefea04ae4d12feb49dd/packages/cli/src/commands/trust.ts
     title: okfit trust and okfit untrust.
-  - resource: ../../plugin/src/guard/trust.ts
+  - resource: https://github.com/okfit-dev/okfit/blob/861ec6b2d02c52dbd2e8cefea04ae4d12feb49dd/plugin/src/guard/trust.ts
     title: The PreToolUse check that denies okfit trust and OKFIT_TRUSTED_ROOTS assignments to an agent.
-  - resource: ../../vscode/src/grant-action.ts
+  - resource: https://github.com/okfit-dev/okfit/blob/861ec6b2d02c52dbd2e8cefea04ae4d12feb49dd/vscode/src/grant-action.ts
     title: The allow-list behind the editor's quick fix that opens a terminal with okfit trust typed.
 generated:
   by: okfit/claude-code
-  at: 2026-12-25T04:04:17Z
-status: stable
+  at: 2026-12-29T00:50:22Z
+status: deprecated
+superseded_by: /decisions/declared-plugins.md
 x-okfit-integrity:
   generated:
-    body: 498d25aacf9fcbae
+    body: 101c26a70c956e16
   verified:
     by: human:spencer
     at: 2026-12-26T22:57:57Z
@@ -172,8 +173,7 @@ limits, not bugs:
   are with the same flag or variable. What stays open is what the guard's own limits leave open, and a session with no plugin.
 - **The agent guard is advice with a hole, not a control.** It fails open on an error of its own and on an unreadable input, and
   it reads no script in a file, alias, `package.json` script, variable holding the command, `set -a`, `read` or `printf -v` into the
-  variable, or a `Write` or `Edit` that puts the variable in an rc file or `.env`, and that list is illustrative, not complete
-  ([what it does not read](../limitations/guard-grant-unread-spellings.md)). A word over 8,192 characters in an assignment is
+  variable, or a `Write` or `Edit` that puts the variable in an rc file or `.env`, and that list is illustrative, not complete. A word over 8,192 characters in an assignment is
   denied unread, and a search or a listing, and `okfit trust --help`, pass. The prompt on a terminal, with a human audience, is the real gate, and `--yes` is a
   deliberate bypass.
 - **Stripped declarations are no lock.** The built JavaScript still exports the writers, because the CLI imports them from the same package. Code that ignores its types can call them, and code that runs as the user can write the file anyway.

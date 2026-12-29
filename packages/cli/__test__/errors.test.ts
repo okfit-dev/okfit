@@ -23,7 +23,6 @@ import {
 	SyncPlanStaleError,
 	SyncPublicationConflictError,
 	TargetResolutionError,
-	TrustError,
 	UnknownBundleError,
 	UnknownCheckoutError,
 	VerifyConceptNotFoundError,
@@ -614,7 +613,6 @@ describe("renderFailure: no refusal starts a line from a break inside a value (#
 		"NewError (symlinked)": (v) => new NewError({ reason: "symlinked", type: v("a"), file: v("b") }),
 		"NewError (symlink-escape)": (v) => new NewError({ reason: "symlink-escape", type: v("a"), file: v("b") }),
 		RepositoryConfigRefusedError: (v) => new RepositoryConfigRefusedError({ directory: v("a"), keys: [v("b")] }),
-		TrustError: (v) => new TrustError({ reason: "owner", message: `a ${v("a")} b ${v("b")}` }),
 	};
 
 	/** The class names `instanceof`-tested in `errors.ts`, which a row must cover. */

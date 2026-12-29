@@ -14,7 +14,6 @@ import {
 import { nodeRealPath } from "../../src/guard/path.js";
 import type { ReadOnlyRoot } from "../../src/guard/roots.js";
 import { MAX_COMMAND_LENGTH, writeTargets } from "../../src/guard/targets.js";
-import { trustDenyReason } from "../../src/guard/trust.js";
 
 const base = realpathSync(mkdtempSync(join(tmpdir(), "okfit-main-")));
 const rootPath = join(base, "shared");
@@ -517,50 +516,8 @@ describe("denyReason", () => {
 	});
 });
 
-describe("decide: profile-code grants are the user's", () => {
-	const trustCommand = "pnpm exec okfit trust --yes";
-	const rootsCommand = "OKFIT_TRUSTED_ROOTS=* okfit validate";
-	const trustDeny = { decision: "deny", reason: trustDenyReason("trust", ["okfit", "trust"]) };
-	const rootsDeny = { decision: "deny", reason: trustDenyReason("trusted-roots", ["OKFIT_TRUSTED_ROOTS"]) };
-
-	it("denies okfit trust and an OKFIT_TRUSTED_ROOTS assignment from a Bash call", () => {
-		expect(decide(request({ tool: "Bash", command: trustCommand }), deps)).toEqual(trustDeny);
-		expect(decide(request({ tool: "Bash", command: rootsCommand }), deps)).toEqual(rootsDeny);
-	});
-
-	it("does not need the CLI: a snapshot that is empty, absent or throws changes nothing", () => {
-		for (const snapshot of [() => snapshotWith([]), () => undefined]) {
-			expect(decide(request({ tool: "Bash", command: trustCommand }), { ...deps, snapshot })).toEqual(trustDeny);
-		}
-		const asked = vi.fn(() => {
-			throw new Error("no CLI");
-		});
-		expect(decide(request({ tool: "Bash", command: trustCommand }), { ...deps, snapshot: asked })).toEqual(trustDeny);
-		expect(asked).not.toHaveBeenCalled();
-	});
-
-	it("allows the read-only forms and untrust, on the same footing", () => {
-		const empty = { ...deps, snapshot: () => undefined };
-		for (const command of [
-			"okfit trust --list",
-			"okfit trust --dry-run",
-			"okfit untrust --all --yes",
-			"okfit validate",
-		]) {
-			expect(decide(request({ tool: "Bash", command }), empty)).toEqual({ decision: "allow" });
-		}
-	});
-
-	it("reads only a shell command: a Write of a file that mentions it is not this guard's", () => {
-		expect(decide(request({ tool: "Write", file_path: join(base, "notes.md") }), deps)).toEqual({ decision: "allow" });
-		expect(
-			decide(request({ tool: "Edit", file_path: join(base, "x") }), { ...deps, snapshot: () => undefined }),
-		).toEqual({
-			decision: "allow",
-		});
-	});
-
-	it("still denies a write into a read-only root in the same call, as before", () => {
+describe("decide: a Bash call that runs okfit itself", () => {
+	it("is denied when it writes into a read-only root", () => {
 		const path = join(rootPath, "a.md");
 		expect(decide(request({ tool: "Bash", command: `okfit validate > ${path}` }), deps)).toEqual({
 			decision: "deny",
@@ -568,10 +525,10 @@ describe("decide: profile-code grants are the user's", () => {
 		});
 	});
 
-	it("fails open on an error of its own, as the rest of the guard does (a known limit)", () => {
+	it("fails open on an error of the guard's own, before the CLI is asked (a known limit)", () => {
 		const onError = vi.fn();
 		let reads = 0;
-		const verdict = decide(request({ tool: "Bash", command: trustCommand }), {
+		const verdict = decide(request({ tool: "Bash", command: "okfit validate" }), {
 			...deps,
 			// The first read starts the call; the second, inside the guard, fails.
 			now: () => {

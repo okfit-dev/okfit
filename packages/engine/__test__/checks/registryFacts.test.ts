@@ -6,10 +6,11 @@ import { describeChecksOver } from "../../src/checks/status.js";
 import type { EngineShape } from "../../src/engine/Engine.js";
 import { makeGivenEngine } from "../../src/engine/Engine.js";
 import type { EventOutcome } from "../../src/engine/events.js";
-import type { LoadedProfile } from "../../src/profiles/load.js";
+import type { LoadedProfile } from "../../src/plugins/compose.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
 import { finding, probe } from "../utils/checks.js";
 import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, givenBundle, inputsAt } from "../utils/engine.js";
+import { givenProfile } from "../utils/profiles.js";
 
 // The registry's projections of the config: `TypeRules` holds only what today's checks read, and a tag, a scaffold and one
 // namespace's severities each move only what read them. Proved with the engine's own run log (`checkRuns`) over probe
@@ -318,17 +319,8 @@ describe("a profile code's severity is a fact per code, so one namespace's edit 
 });
 
 describe("the lint keys that set nothing are a fact over the config and the profile", () => {
-	const profileNamed = (name: string, code: string): LoadedProfile => ({
-		name,
-		origin: "builtin",
-		manifest: {
-			profile: { name, contract: 1 },
-			codes: { [code]: { description: "A finding.", default: "warn" } },
-		},
-		config: { extensions: {} },
-		checks: [],
-		code: "none",
-	});
+	const profileNamed = (name: string, code: string) =>
+		givenProfile(name, { codes: { [code]: { description: "A finding.", default: "warn" } } });
 
 	it.effect("a change of profile alone reruns config-unknown-key, and an edit of a core level does not", () =>
 		Effect.gen(function* () {

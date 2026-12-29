@@ -1,0 +1,96 @@
+{
+	"schema": 1,
+	"engine_version": "0.0.0",
+	"okf_version": null,
+	"root": "<root>",
+	"profile": null,
+	"bundles": [
+		{
+			"name": "okf",
+			"path": "okf",
+			"access": "read-write",
+			"state": "present",
+			"declared_in": "project",
+			"concepts": 1,
+			"okf_version": "0.3",
+			"profile": null,
+			"secrets": {
+				"checked": false,
+				"reason": "the Betterleaks SDK is not installed",
+				"config_path": null
+			}
+		},
+		{
+			"name": "mounted",
+			"path": "ss/mounted",
+			"access": "read",
+			"state": "present",
+			"declared_in": "project",
+			"concepts": 0,
+			"okf_version": "0.3",
+			"profile": null,
+			"secrets": {
+				"checked": false,
+				"reason": "the Betterleaks SDK is not installed",
+				"config_path": null
+			}
+		}
+	],
+	"config_sources": [
+		{
+			"path": "<root>/okfit.toml",
+			"tier": "project"
+		}
+	],
+	"exit_code": 1,
+	"summary": {
+		"conformance_errors": 0,
+		"lint_errors": 3,
+		"lint_warnings": 1,
+		"lint_info": 1,
+		"profile_errors": 0,
+		"migration_findings": 0,
+		"concepts": 1
+	},
+	"diagnostics": [
+		{
+			"source": "core.lint",
+			"file": "<root>/okfit.toml",
+			"code": "markdown-rules-unloadable",
+			"severity": "error",
+			"message": "markdown rules \"gone\" (rules/gone.js): the rule module does not exist; none of its rules run"
+		},
+		{
+			"source": "core.lint",
+			"file": "<root>/ss/mounted/okfit.toml",
+			"code": "plugin-not-loaded",
+			"severity": "info",
+			"message": "[plugins.aa] path \"../aa.js\": it was not loaded, because the checkout \"ss\" is not trusted: set trusted = true on [checkouts.ss] in the project's config to run it",
+			"bundle": "mounted"
+		},
+		{
+			"source": "core.lint",
+			"file": "<root>/okfit.toml",
+			"code": "plugin-contract-unsupported",
+			"severity": "error",
+			"message": "[plugins.later] path \"tools/later.js\": contract: the plugin was written for contract 99; this okfit supports 1",
+			"bundle": "okf"
+		},
+		{
+			"source": "core.lint",
+			"file": "<root>/okfit.toml",
+			"code": "plugin-definition-clash",
+			"severity": "warning",
+			"message": "the type \"Note\" is defined by the plugin \"aa\" and the plugin \"bb\": that of the plugin \"aa\" is used, the first by name; leave it out of the `types` list of all but one",
+			"bundle": "okf"
+		},
+		{
+			"source": "core.lint",
+			"file": "<root>/okfit.toml",
+			"code": "plugin-unloadable",
+			"severity": "error",
+			"message": "[plugins.broken] path \"tools/broken.js\": the default export is no plugin definition: export what `definePlugin` returns",
+			"bundle": "okf"
+		}
+	]
+}

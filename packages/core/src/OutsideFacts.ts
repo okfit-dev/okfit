@@ -9,7 +9,7 @@ import type { DiagnosticRange } from "./Diagnostic.js";
 /**
  * The state outside the fact graph a memoized check may declare it reads: `git` (the repository the bundle sits in),
  * `disk` (the files under the project) and `secrets` (the secret scanner of the project). A check names the ones it uses
- * in `requires`. A profile's manifest may name `git` and `disk` only.
+ * in `requires`. A plugin's check may name `git` and `disk` only.
  *
  * @public
  */

@@ -12,7 +12,7 @@ import {
 	givenBundle,
 	inputsAt,
 } from "../utils/engine.js";
-import { softwareProject } from "../utils/profiles.js";
+import { softwareProject, withChecks } from "../utils/profiles.js";
 
 // A profile whose module is edited gives the runner a new list of checks each time. What the runner keeps for the codes of a
 // list that has gone is not kept: a server that lives for days holds what its current profile needs.
@@ -34,7 +34,7 @@ describe("the check runner over a profile that is reloaded", () => {
 						givenBundle(
 							inputsAt(ROOT, {
 								config: sessionConfig({ reload: { [`code_${n}`]: "warn" } }),
-								profile: Option.some({ ...base, checks: [versionOf(n)] }),
+								profile: Option.some(withChecks(base, [versionOf(n)])),
 							}),
 						),
 					]);

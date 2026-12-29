@@ -6,7 +6,7 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T04:14:14Z
+  at: 2026-12-29T02:16:46Z
 status: stable
 verified:
   - by: human:spencer
@@ -25,7 +25,7 @@ verified:
     at: 2026-12-23T07:54:14Z
 x-okfit-integrity:
   generated:
-    body: 4e60892d2fd66a55
+    body: 446214078cd36b14
   verified:
     by: human:spencer
     at: 2026-12-23T07:54:14Z
@@ -64,23 +64,14 @@ pair, so the earlier objection no longer holds.
 `AppConfig.layer(OkfitConfigFile, ...)` call in both branches; only the
 chain options vary:
 
-- `--config <file>` given: `resolvers: [ConfigResolver.explicitPath(path)]`,
-  `xdg: false` -- exactly one resolver, no `systemEtc` tier either. The layer reads the one file;
-  the only thing asked of the machine's own tiers is what each says of `[profiles] allow_code`: a
-  `false` holds profile code back, a `true` is only reported
-  (`machineConfigLayer`, read by `readProjectConfigFile`; [profile code is
-  trusted narrowly](profile-code-trust.md)).
+- `--config <file>` given: `resolvers: [ConfigResolver.explicitPath(path)]`, `xdg: false` -- exactly one resolver, no `systemEtc` tier either. The layer reads the one file; the only thing asked of the machine's own tiers is whether one says `load_plugins = false` (or the old `[profiles] allow_code = false`), which keeps every plugin off (`machineConfigLayer`, read by `readProjectConfigFile`; [what keeps a plugin from running](declared-plugins.md#what-still-keeps-a-plugin-from-running)).
 - No `--config`: `resolvers: [ConfigResolver.upwardWalk({ filenames:
   [".okfit.toml", "okfit.toml", ".config/okfit.toml"], cwd, stopAtMarker:
   [".git"], name: "project" })]`, `systemEtc: true`; `xdg` and `native` stay on `AppConfig.layer`'s own
   defaults, which is what puts personal defaults at
   `$XDG_CONFIG_HOME/okfit/config.toml` and the native probe behind it.
 
-**The system tier is `/etc`, and only a test moves it.** `systemConfigDir` is an option of the engine's
-functions (`buildConfigLayer`, `provideConfig`, `resolveProjectConfig`) and of nothing a user can reach:
-no flag, environment variable or config key sets it, and
-`packages/engine/__test__/config/systemTierSeam.test.ts` fails when a front end's source names it. Whoever
-could move the tier could lift an administrator's `allow_code = false`.
+**The system tier is `/etc`, and only a test moves it.** `systemConfigDir` is an option of the engine's functions (`buildConfigLayer`, `provideConfig`, `resolveProjectConfig`) and of nothing a user can reach: no flag, environment variable or config key sets it, and `packages/engine/__test__/config/systemTierSeam.test.ts` fails when a front end's source names it. Whoever could move the tier could lift an administrator's `load_plugins = false`.
 
 **The walk stops at the repository root**, inclusive: the nearest directory
 that holds a `.git` entry of any kind (a directory, or the file a worktree and
@@ -88,10 +79,8 @@ a submodule have). The entry is looked for on the file system and git is never
 run. A config above the repository belongs to something else, and one planted in
 a shared parent directory is not picked up. Three edges are deliberate:
 
-- **Outside a repository** the walk goes on to the filesystem root, as it always did.
-- **A `.git` another user owns** stops the walk like any other.
-  [Profile code is trusted narrowly](profile-code-trust.md) judges its owner and
-  holds profile code; skipping it would widen the search to directories above it.
+- **Outside a repository** the walk goes on to the filesystem root, as it always did. A config found that way, above the directory the walk began in, is read, but [its plugins do not run](declared-plugins.md#what-still-keeps-a-plugin-from-running).
+- **A `.git` another user owns** stops the walk like any other. Skipping it would widen the search to directories above it, whose config declares plugins that would then run.
 - **A mounted checkout is a repository of its own**, so a command run inside one
   never takes the consumer's config. `enclosingCheckout` still looks above on
   purpose, only to say which project declares the checkout.

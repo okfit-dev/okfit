@@ -19,9 +19,7 @@ for what moved from a hand-rolled equivalent to the kit.
 src/
   bin.ts                       -- the shebang entry point: imports and awaits main()
   main.ts                      -- McpGuard.run crash guards (@effected/mcp-kit/guard, policy
-                                   exitBeforeConnect), configServicesLayer (@okfit/engine) under the profile-code
-                                   gate (`profileCodeTrust`: the owner, the user's grants, `OKFIT_TRUSTED_ROOTS`;
-                                   read per call, so `okfit trust` takes effect on the next tool call),
+                                   exitBeforeConnect), configServicesLayer (@okfit/engine),
                                    McpStdio.launch/.teardown run by the guard.
                                    onRejection is exitBeforeConnect, not the skill's
                                    canonical "log": a rejection before the server is
@@ -50,7 +48,7 @@ src/
                                   bundle's config and profile) and `config_states` (`describeConfigStates` over the set's sources); each description and guidance is cleaned
                                   when the bundle is not the project's own or the string is a profile's (`entry.profileProse`, the engine's `isProfileProse`), and raw only
                                   where the project's own config wrote it; a docs preset's name and description are always cleaned (a profile's data); the
-                                  profile's `profile_source` text (version, description), each `codes[].description` and a scaffold option's description
+                                  `plugins` rows and `profile_description` come clean from the engine; each `codes[].description` and a scaffold option's description
                                   are cleaned through `untrustedLine` too (the engine's `describeProfile` has cleaned the profile-written ones already)
     applyMigrationFixes.ts     -- plans and writes the two safe migration fixes
     applyLintFixes.ts          -- plans and writes the safe lint fixes of one bundle (`applyFixes`), or with `outside` of the `[markdown] files` (`fixRepository`); a read-only bundle is the refusal `BundleReadOnly`, as data

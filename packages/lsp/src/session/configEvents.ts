@@ -28,11 +28,11 @@ export const makeConfigChanged = (
 		const pathService = yield* Path.Path;
 		const { window } = folders;
 
-		/** Every config file the window has on record: the rejected ones, the files of its loaded profiles, and those the folders' sets and failures name. */
+		/** Every config file the window has on record: the rejected ones, the modules it loaded, and those the folders' sets and failures name. */
 		const configFilesOnRecord: Effect.Effect<ReadonlySet<string>> = Effect.gen(function* () {
 			const known = new Set<string>();
 			for (const rejection of yield* window.rejections()) known.add(rejection.file);
-			for (const file of yield* window.profileFiles()) known.add(file);
+			for (const file of yield* window.moduleFiles()) known.add(file);
 			for (const resolution of (yield* folders.resolutions).values()) {
 				for (const file of configFilesOf(resolution)) known.add(file);
 			}

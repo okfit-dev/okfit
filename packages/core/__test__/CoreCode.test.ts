@@ -2,7 +2,8 @@ import { assert, describe, it } from "@effect/vitest";
 import { Schema } from "effect";
 import { CORE_CODE_NAMESPACES, MarkdownCode, coreNamespaceOf } from "../src/CoreCode.js";
 import { Diagnostic, DiagnosticCode } from "../src/Diagnostic.js";
-import { Profile } from "../src/Profile.js";
+import { reservedNamespaceReason } from "../src/Namespace.js";
+import { Plugin } from "../src/Plugin.js";
 
 const MALFORMED = [
 	"markdown/",
@@ -19,8 +20,8 @@ describe("the core-owned code namespaces", () => {
 		assert.isTrue(Object.isFrozen(CORE_CODE_NAMESPACES));
 	});
 
-	it("are all reserved, so no profile can take one", () => {
-		for (const { name } of CORE_CODE_NAMESPACES) assert.isTrue(Profile.isReservedNamespace(name), name);
+	it("are all reserved, so no plugin can take one", () => {
+		for (const { name } of CORE_CODE_NAMESPACES) assert.isString(reservedNamespaceReason(name), name);
 	});
 
 	it("find the family of a well-formed code only", () => {
@@ -32,10 +33,10 @@ describe("the core-owned code namespaces", () => {
 });
 
 describe("MarkdownCode", () => {
-	it("is a diagnostic code and never a profile code", () => {
+	it("is a diagnostic code and never a plugin's code", () => {
 		assert.isTrue(Schema.is(MarkdownCode)("markdown/line-length"));
 		assert.isTrue(Schema.is(DiagnosticCode)("markdown/line-length"));
-		assert.isFalse(Profile.isProfileCode("markdown/line-length"));
+		assert.isFalse(Plugin.isCode("markdown/line-length"));
 		const made = Diagnostic.make({ file: "a.md", code: "markdown/line-length", severity: "warning", message: "m" });
 		assert.isFalse(Diagnostic.isConformance(made));
 	});

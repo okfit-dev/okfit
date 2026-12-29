@@ -18,14 +18,15 @@ import { assert, describe, it } from "@effect/vitest";
 import { CONFIG_SCHEMA_VERSION, OkfitConfig } from "@okfit/core";
 import type { SecurityStatus } from "@okfit/engine";
 import {
-	ProfileResolver,
+	PluginResolver,
 	betterleaksLayer,
+	builtinProfile,
 	contextEnvelope,
 	describeChecks,
 	describeProfile,
 	describeSecrets,
 } from "@okfit/engine";
-import { BUILTIN_PROFILES } from "@okfit/profiles/builtin";
+import { BUILTIN_PLUGINS } from "@okfit/profiles/builtin";
 import { Effect, Option } from "effect";
 import { humanContext } from "../../src/render/context.js";
 import { copyFixtureInto, makeSandbox } from "./utils/fixtures.js";
@@ -50,8 +51,9 @@ const writeFileDeep = async (path: string, contents: string): Promise<void> => {
  */
 const SOFTWARE_PROJECT = Effect.runSync(
 	Effect.gen(function* () {
-		return Option.getOrThrow(yield* (yield* ProfileResolver).resolve("software-project"));
-	}).pipe(Effect.provide(ProfileResolver.layer({ builtins: BUILTIN_PROFILES }))),
+		const builtins = yield* (yield* PluginResolver).builtins;
+		return Option.getOrThrow(Option.fromUndefinedOr(builtinProfile(builtins, "software-project")));
+	}).pipe(Effect.provide(PluginResolver.layer({ builtins: BUILTIN_PLUGINS }))),
 );
 const EXPECTED_CONFIG = OkfitConfig.merge(OkfitConfig.DEFAULTS, SOFTWARE_PROJECT.config);
 const EXPECTED_VOCABULARY = contextEnvelope({
@@ -74,18 +76,13 @@ const EXPECTED_VOCABULARY = contextEnvelope({
 });
 /** The checks the engine registers for the default profile, as `describeChecks` lists them: what the command's `checks` must equal. */
 const softwareProjectChecks = Effect.gen(function* () {
-	const software = yield* (yield* ProfileResolver).resolve("software-project");
 	const config = OkfitConfig.merge(OkfitConfig.DEFAULTS, SOFTWARE_PROJECT.config);
 	// Whether the scanner loads depends on the platform, so the expectation asks it as the command does.
 	const secrets = Option.getOrUndefined(yield* describeSecrets({ projectRoot: "/nowhere", config }));
-	return describeChecks({ config, profile: software, secrets });
-}).pipe(
-	Effect.provide([betterleaksLayer, NodeServices.layer]),
-	Effect.provide(ProfileResolver.layer({ builtins: BUILTIN_PROFILES })),
-);
+	return describeChecks({ config, profile: Option.some(SOFTWARE_PROJECT), secrets });
+}).pipe(Effect.provide([betterleaksLayer, NodeServices.layer]));
 const SOFTWARE_PROJECT_TYPES = EXPECTED_VOCABULARY.types;
 const SOFTWARE_PROJECT_TAGS = EXPECTED_VOCABULARY.tags;
-const SOFTWARE_PROJECT_SOURCE = EXPECTED_VOCABULARY.profile_source;
 const SOFTWARE_PROJECT_CODES = EXPECTED_VOCABULARY.codes;
 /** The human renderer's type block (bullets plus constraint lines), between the `types:` and `tags:` headers. */
 const HUMAN_LINES = humanContext(EXPECTED_VOCABULARY);
@@ -99,7 +96,7 @@ const securityOf = (
 	return {
 		schema: 1,
 		secrets: { state: reason === null ? "running" : "unavailable", reason, config: null },
-		profile_code: { may_run: false, decided_by: "config-unset", covers: "project" },
+		plugins: { declared: 0, loaded: 0, off: null },
 		hooks: { turned_off_by_okfit_hooks: false },
 		local_config: { exists: false, tracked: null },
 		bundles: [
@@ -132,15 +129,15 @@ describe("okfit context: human format", () => {
 				`project root: ${sandbox.cwd}`,
 				`bundle root: ${bundleRoot}`,
 				"config: (none)",
-				"profile: software-project",
-				...HUMAN_LINES.filter(
-					(line) => line.startsWith("profile source: ") || line.startsWith("profile description: "),
-				),
+				"profile: software-project (plugin okfit)",
+				...HUMAN_LINES.filter((line) => line.startsWith("profile description: ")),
+				"plugins:",
+				"  okfit  loaded  built in",
 				`index.md: ${join(bundleRoot, "index.md")} (exists)`,
 				"agent: (unset)",
 				"security:",
 				`  secrets: ${reason === null ? "checked (" : `not checked (${reason}; `}built-in rules)`,
-				"  profile code: held (config-unset)",
+				"  plugins: none declared",
 				"  plugin hooks: not turned off by OKFIT_HOOKS (a hook's own switch is not read)",
 				"  local config: none",
 				`  okf  present  read-write  own; secrets: ${reason === null ? "checked" : `not checked (${reason})`}; own Betterleaks config: project; text given as written: concepts, index, vocabulary, messages`,
@@ -192,7 +189,11 @@ describe("okfit context --format json", () => {
 					config_path: null,
 					profile: "software-project",
 					profile_requested: null,
-					profile_source: SOFTWARE_PROJECT_SOURCE,
+					profile_plugin: "okfit",
+					profile_description: EXPECTED_VOCABULARY.profile_description,
+					plugins: [
+						{ name: "okfit", origin: "builtin", declared_as: null, version: null, state: "loaded", reason: null },
+					],
 					index_path: join(bundleRoot, "index.md"),
 					index_exists: true,
 					actors: { agent: null },
@@ -245,24 +246,6 @@ describe("okfit context --format json", () => {
 			// The human block names it.
 			const human = yield* runOkfit(["context"], sandbox);
 			assert.include(human.stdout, "check broken-links: disabled-by-config\n");
-		}).pipe(Effect.provide(NodeServices.layer)),
-	);
-
-	it.effect("says when the owner of the working directory stood in for a user the platform reports no id for", () =>
-		Effect.gen(function* () {
-			const sandbox = yield* Effect.promise(() => makeSandbox());
-			yield* Effect.promise(() => copyFixtureInto(CLEAN_FIXTURE, sandbox.cwd));
-			const noteUnder = (nodeArgs: ReadonlyArray<string>) =>
-				Effect.map(
-					runOkfit(["context", "--format", "json"], { ...sandbox, nodeArgs }),
-					({ stdout }) =>
-						(JSON.parse(stdout) as { profile_source: { code_owner_note: string | null } }).profile_source
-							.code_owner_note,
-				);
-			// A platform with no user id (Windows) is one whose `process` has no `getuid`.
-			const noUid = "--import=data:text/javascript,process.getuid=undefined";
-			assert.include(yield* noteUnder([noUid]), "owner of the working directory");
-			if (process.getuid !== undefined) assert.isNull(yield* noteUnder([]));
 		}).pipe(Effect.provide(NodeServices.layer)),
 	);
 

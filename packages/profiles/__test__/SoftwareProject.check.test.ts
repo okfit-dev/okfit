@@ -31,20 +31,20 @@ const BAD_CASES: ReadonlyArray<BadCase> = [
 	{
 		name: "two-projects",
 		check: [
-			["software-project/project-multiple", "platform.md"],
-			["software-project/project-multiple", "project.md"],
+			["okfit/project-multiple", "platform.md"],
+			["okfit/project-multiple", "project.md"],
 		],
 	},
-	{ name: "project-in-subdir", check: [["software-project/project-not-at-root", "modules/project.md"]] },
+	{ name: "project-in-subdir", check: [["okfit/project-not-at-root", "modules/project.md"]] },
 	// Positive control for the breaking rename: the pre-x-okfit spellings are unknown extras, which the lints report.
 	{ name: "publication-legacy-keys", check: [] },
-	{ name: "no-project", check: [["software-project/project-missing", ""]] },
+	{ name: "no-project", check: [["okfit/project-missing", ""]] },
 	{
 		name: "project-multiple-nested",
 		check: [
-			["software-project/project-multiple", "modules/project.md"],
-			["software-project/project-not-at-root", "modules/project.md"],
-			["software-project/project-multiple", "project.md"],
+			["okfit/project-multiple", "modules/project.md"],
+			["okfit/project-not-at-root", "modules/project.md"],
+			["okfit/project-multiple", "project.md"],
 		],
 	},
 ];
@@ -114,7 +114,7 @@ describe("software-project bad fixtures", () => {
 					assert.strictEqual(d.severity, "error");
 					// decision 2: project-multiple and project-not-at-root range at the misplaced
 					// concept's `type` value; project-missing is bundle-level and stays range-less.
-					if (d.code === "software-project/project-missing") {
+					if (d.code === "okfit/project-missing") {
 						assert.isFalse("range" in d);
 					} else {
 						assert.isDefined(d.range);
@@ -145,7 +145,7 @@ describe("software-project bad fixtures", () => {
 				assert.strictEqual(d.range!.length, "Project".length);
 			}
 			const nested = yield* profile.check(yield* load("bad/project-in-subdir"));
-			const notAtRoot = nested.find((d) => d.code === "software-project/project-not-at-root");
+			const notAtRoot = nested.find((d) => d.code === "okfit/project-not-at-root");
 			assert.isDefined(notAtRoot?.range);
 			assert.strictEqual(notAtRoot!.range!.length, "Project".length);
 		}),

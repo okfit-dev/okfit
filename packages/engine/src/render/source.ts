@@ -13,7 +13,7 @@ export type DiagnosticSource = CodeSource | "migrate";
 export const KNOWN_SOURCES: Readonly<Record<DiagnosticSource, string>> = {
 	"core.conformance": "A break of the OKF format's own rules, always an error.",
 	"core.lint": "A finding of okfit's own lint checks, whose severity the `[lint]` table sets.",
-	profile: "A finding of a check the bundle's profile provides.",
+	profile: "A finding of a check a plugin provides.",
 	migrate: "A finding of the check against a target OKF version.",
 	markdown: "A finding about the Markdown of a document, from okfit's own checks: its code is `markdown/<alias>`.",
 };

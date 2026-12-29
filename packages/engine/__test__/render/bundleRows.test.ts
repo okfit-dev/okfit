@@ -25,7 +25,14 @@ const mountedSet = Effect.gen(function* () {
 	return yield* resolveBundleSet(resolved);
 }).pipe(Effect.provide(testEnv), Effect.orDie);
 
-const base = { declared_in: "project", purpose: null, description: null, okf_version: null, profile: null };
+const base = {
+	declared_in: "project",
+	purpose: null,
+	description: null,
+	okf_version: null,
+	profile: null,
+	plugins: [],
+};
 
 /** What `list_bundles` answered over the fixture before the rows moved here, each with whether it is the project's own. */
 const EXPECTED = [

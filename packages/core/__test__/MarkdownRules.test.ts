@@ -24,7 +24,7 @@ describe("MARKDOWN_RULES", () => {
 
 describe("a rule written by its MD number", () => {
 	it("is told the name to write in [lint.markdown], in any letter case", () => {
-		const [upper] = unknownLintKeys({ markdown: { MD013: "warn" } }, undefined);
+		const [upper] = unknownLintKeys({ markdown: { MD013: "warn" } });
 		assert.strictEqual(upper?.message, 'Unknown config key "lint.markdown.MD013": MD013 is written "line_length"');
 		const found = unknownMarkdownRules(config({ lint: { markdown: { md013: "warn" } } }));
 		assert.deepStrictEqual(
@@ -55,7 +55,7 @@ describe("a name that is no rule", () => {
 	const wrong = { lint: { markdown: { default: "warn", line_lenght: "off", line_length: "off" } } } as const;
 
 	it("is an unknown key", () => {
-		assert.deepStrictEqual(unknownConfigKeys(config(wrong), undefined), [
+		assert.deepStrictEqual(unknownConfigKeys(config(wrong)), [
 			'Unknown config key "lint.markdown.line_lenght": no markdown rule has this name',
 		]);
 	});

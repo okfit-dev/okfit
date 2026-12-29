@@ -4,7 +4,7 @@ import { McpResourceSet } from "@effected/mcp-kit";
 import type { AppDirs, Xdg } from "@effected/xdg";
 import type { ConceptId, LoadedBundle } from "@okfit/core";
 import { Derive } from "@okfit/core";
-import type { ProfileResolver } from "@okfit/engine";
+import type { PluginResolver } from "@okfit/engine";
 import type { FileSystem } from "effect";
 import { Cause, Context, Effect, Layer, Option, Path } from "effect";
 import type { McpServer } from "effect/ai";
@@ -55,12 +55,12 @@ export const conceptRegistryLayer = (
 ): Layer.Layer<
 	ConceptRegistry,
 	never,
-	FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git | ProfileResolver | Digest.Digest | McpServer.McpServer
+	FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git | PluginResolver | Digest.Digest | McpServer.McpServer
 > =>
 	Layer.effect(ConceptRegistry)(
 		Effect.gen(function* () {
 			const services = yield* Effect.context<
-				FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git | ProfileResolver | Digest.Digest
+				FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git | PluginResolver | Digest.Digest
 			>();
 			// The kit's set keeps what is listed and serializes reconciles. It holds the `McpServer` it was made under, so the
 			// server's layer must outlive every reconcile: `ServerLayer` builds both in one scope.

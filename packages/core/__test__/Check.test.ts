@@ -35,7 +35,7 @@ describe("Check.make", () => {
 		assert.deepStrictEqual(made.codes, ["broken-links", "frontmatter-unclosed"]);
 	});
 
-	it("accepts a namespaced profile code", () => {
+	it("accepts a plugin's code", () => {
 		const made = Check.make({
 			...base,
 			id: "recipes/photos",
@@ -44,8 +44,8 @@ describe("Check.make", () => {
 			kind: "memoized",
 		});
 		assert.deepStrictEqual(made.codes, ["recipes/missing-photo"]);
-		const mixed = Check.make({ ...base, codes: ["broken-links", "software-project/example"], kind: "opaque" });
-		assert.deepStrictEqual(mixed.codes, ["broken-links", "software-project/example"]);
+		const mixed = Check.make({ ...base, codes: ["broken-links", "okfit/example"], kind: "opaque" });
+		assert.deepStrictEqual(mixed.codes, ["broken-links", "okfit/example"]);
 	});
 
 	it("refuses the five spellings that were once bare profile codes", () => {
@@ -70,9 +70,13 @@ describe("Check.make", () => {
 	});
 
 	it("refuses a code in a reserved namespace no core family uses", () => {
-		for (const code of ["markdown/default", "style/avoid", "security/leak", "core/x", "okfit/x", "none/x", "stale/x"]) {
+		for (const code of ["markdown/default", "style/avoid", "security/leak", "core/x", "none/x", "stale/x"]) {
 			assert.throws(() => Check.make({ ...base, codes: [code], kind: "memoized" }), new RegExp(code));
 		}
+	});
+
+	it("accepts a code of the plugin okfit ships, which no declared plugin can have the name of", () => {
+		assert.deepStrictEqual(Check.make({ ...base, codes: ["okfit/x"], kind: "memoized" }).codes, ["okfit/x"]);
 	});
 
 	it("accepts a core-owned family's code under the family's source", () => {
@@ -473,7 +477,7 @@ describe("isLintCode", () => {
 	it("is true for a lint code and false for a conformance code, a namespaced one and a non-string", () => {
 		assert.isTrue(isLintCode("broken-links"));
 		assert.isFalse(isLintCode("frontmatter-unclosed"));
-		assert.isFalse(isLintCode("software-project/example"));
+		assert.isFalse(isLintCode("okfit/example"));
 		assert.isFalse(isLintCode(undefined));
 		assert.isFalse(isLintCode(3));
 	});

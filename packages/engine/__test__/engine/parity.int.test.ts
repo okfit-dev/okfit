@@ -36,6 +36,7 @@ import {
 	STYLE_TREE,
 	UNCOVERED_CODES,
 } from "../fixtures/engine/codes.js";
+import { PLUGINS_TREE } from "../fixtures/engine/plugins.js";
 import { PARITY_SET_FILES, PARITY_SET_LOCAL_FILE } from "../fixtures/engine/set.js";
 import { CLEAN_TREE, SINGLE_TREE } from "../fixtures/engine/single.js";
 import { BROKEN, COLLIDING, COLLIDING_TREE } from "../fixtures/folders.js";
@@ -68,6 +69,7 @@ const STORED_INTERLEAVED = join(STORED_DIR, "engine-parity-interleaved.json");
 const STORED_SHAPES = join(STORED_DIR, "engine-parity-shapes.json");
 const STORED_STYLE = join(STORED_DIR, "engine-parity-style.json");
 const STORED_OVERRIDES = join(STORED_DIR, "engine-parity-overrides.json");
+const STORED_PLUGINS = join(STORED_DIR, "engine-parity-plugins.json");
 
 /** The stored report at `path`, or `undefined` while the stored files are being written. */
 const storedAt = (path: string): unknown => (WRITE ? undefined : JSON.parse(readFileSync(path, "utf8")));
@@ -530,6 +532,28 @@ describe("severities by path over a project that declares overrides", () => {
 						assert.deepStrictEqual(report, kept.report);
 						assert.deepStrictEqual(withinFiles(stored), withinFiles(kept.order));
 					}
+				}),
+			).pipe(Effect.provide(realGitPlatform)),
+		FIXTURE_TIMEOUT,
+	);
+});
+
+describe("a project that declares plugins", () => {
+	it.effect(
+		"plugins: equal, equal to the stored report, and one finding for each thing that is wrong",
+		() =>
+			withDir("okfit-parity-plugins-", (dir) =>
+				Effect.gen(function* () {
+					yield* seedProject(dir, PLUGINS_TREE);
+					const report = withoutRoot(yield* bothFor(dir, { now: NOW }), dir);
+					assert.deepStrictEqual(
+						codesIn(report)
+							.filter((code) => code.startsWith("plugin-"))
+							.sort(),
+						["plugin-contract-unsupported", "plugin-definition-clash", "plugin-not-loaded", "plugin-unloadable"],
+					);
+					rewrite(STORED_PLUGINS, report);
+					if (!WRITE) assert.deepStrictEqual(report, storedAt(STORED_PLUGINS));
 				}),
 			).pipe(Effect.provide(realGitPlatform)),
 		FIXTURE_TIMEOUT,

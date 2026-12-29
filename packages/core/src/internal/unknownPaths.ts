@@ -1,4 +1,5 @@
 import { LintTable, isTable } from "../LintTable.js";
+import { PluginDeclaration } from "../PluginTable.js";
 import { ShapeSection, ShapeTable } from "../Shape.js";
 import { StyleDeclaration, StyleRules } from "../Style.js";
 
@@ -108,29 +109,17 @@ const overrideStrays: Walker = (raw) =>
 			})
 		: [];
 
-/** The keys of a `[bundle.profile]` table that are neither `path` nor `package`: ignored, and named. */
-const PROFILE_TABLE_KEYS: ReadonlySet<string> = new Set(["path", "package"]);
-
-const profileStrays: Walker = (raw) => {
-	const bundle = raw.bundle;
-	if (!isTable(bundle)) return [];
-	const profile = (bundle as RawTable).profile;
-	return isTable(profile)
-		? Object.keys(profile as RawTable)
-				.filter((key) => !PROFILE_TABLE_KEYS.has(key))
-				.map((key) => `bundle.profile.${pathKey(key)}`)
-		: [];
+/**
+ * What a `[profiles]` table, a form no longer read, holds beside `allow_code`, or the table itself when it holds nothing:
+ * named, so a misspelt switch is not silent. `replacedOf` answers for `allow_code`.
+ */
+const profilesStrays: Walker = (raw) => {
+	if (!Object.hasOwn(raw, "profiles")) return [];
+	const keys = isTable(raw.profiles) ? Object.keys(raw.profiles as RawTable) : [];
+	return keys.length === 0
+		? ["profiles"]
+		: keys.filter((key) => key !== "allow_code").map((key) => `profiles.${pathKey(key)}`);
 };
-
-/** The keys of a `[profiles]` table that okfit reads: anything else is ignored, and named, so a misspelt switch is not silent. */
-const PROFILES_TABLE_KEYS: ReadonlySet<string> = new Set(["allow_code"]);
-
-const profilesStrays: Walker = (raw) =>
-	isTable(raw.profiles)
-		? Object.keys(raw.profiles as RawTable)
-				.filter((key) => !PROFILES_TABLE_KEYS.has(key))
-				.map((key) => `profiles.${pathKey(key)}`)
-		: [];
 
 /**
  * The keys a `[checkouts.<name>]` table reads. A test holds this list to the keys the published schema declares, so a key
@@ -220,6 +209,14 @@ const styleStrays: Walker = (raw) =>
 			})
 		: [];
 
+/** The keys of each `[plugins.<name>]` table that the schema does not declare. */
+const pluginStrays: Walker = (raw) =>
+	isTable(raw.plugins)
+		? Object.entries(raw.plugins as RawTable).flatMap(([name, plugin]) =>
+				strayKeys(plugin, PluginDeclaration.fields, `plugins.${pathKey(name)}`),
+			)
+		: [];
+
 /**
  * The walkers, one per known table that ignores a key it does not know. A table that gains one adds it here: the wire,
  * the local overlay and every other reader of a raw document then agree on what was ignored.
@@ -228,8 +225,8 @@ const WALKERS: ReadonlyArray<Walker> = [
 	lintStrays,
 	markdownStrays,
 	overrideStrays,
-	profileStrays,
 	profilesStrays,
+	pluginStrays,
 	checkoutStrays,
 	shapeStrays,
 	styleStrays,
@@ -250,4 +247,33 @@ export const unknownPathsOf = (raw: unknown): Record<string, true> => {
 		for (const path of walker(raw as RawTable)) found[path] = true;
 	}
 	return found;
+};
+
+/** What a config still says in a form okfit no longer reads (`OkfitConfig.replaced`). */
+export interface ReplacedKeys {
+	/** What a `[bundle.profile]` table named. */
+	readonly profile?: { readonly path?: string; readonly package?: string };
+	/** `[profiles] allow_code`; any value but `true` reads as `false`, so a mistyped refusal still refuses. */
+	readonly allow_code?: boolean;
+}
+
+/** The {@link ReplacedKeys} of the raw config document; `undefined` when it has none. Total: no value in an old table is an error. */
+export const replacedOf = (raw: unknown): ReplacedKeys | undefined => {
+	if (!isTable(raw)) return undefined;
+	const { bundle, profiles } = raw as RawTable;
+	const profile = isTable(bundle) ? (bundle as RawTable).profile : undefined;
+	const named = isTable(profile) ? (profile as RawTable) : undefined;
+	const switched = isTable(profiles) && Object.hasOwn(profiles as RawTable, "allow_code");
+	if (named === undefined && !switched) return undefined;
+	return {
+		...(named === undefined
+			? {}
+			: {
+					profile: {
+						...(typeof named.path === "string" ? { path: named.path } : {}),
+						...(typeof named.package === "string" ? { package: named.package } : {}),
+					},
+				}),
+		...(switched ? { allow_code: (profiles as RawTable).allow_code === true } : {}),
+	};
 };

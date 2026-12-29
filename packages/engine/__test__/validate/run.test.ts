@@ -9,7 +9,7 @@ import { GitFixture } from "@effected/git/testing";
 import { ActorPattern, BundleRootNotFoundError, OkfitConfig } from "@okfit/core";
 import { GitHistory, PathHistoryEntry } from "@okfit/profiles";
 import { DateTime, Effect, FileSystem, Layer, Option, Schema } from "effect";
-import type { LoadedProfile } from "../../src/profiles/load.js";
+import type { LoadedProfile } from "../../src/plugins/compose.js";
 import { Now, run } from "../../src/validate/run.js";
 import { V03_PROJECT } from "../fixtures/bundles.js";
 import { DIGEST, bindFixtures } from "../utils/binding.js";
@@ -23,7 +23,7 @@ import {
 	sessionPlatform,
 } from "../utils/bundle.js";
 import { TestPlatform } from "../utils/platform.js";
-import { softwareProject, softwareProjectConfig } from "../utils/profiles.js";
+import { givenProfile, softwareProject, softwareProjectConfig } from "../utils/profiles.js";
 import { ConsumerTrust } from "../utils/trust.js";
 
 // K-44: no CLI-owned fixtures. Profiles' clean bundle is read IN PLACE, by
@@ -390,7 +390,7 @@ describe("run — publication-drift lint", () => {
 					lint: {
 						...ONLY_DRIFT_LINT,
 						generated_at_drift: "off",
-						"software-project": { publication_drift: "warn", publication_orphan: "off" },
+						okfit: { publication_drift: "warn", publication_orphan: "off" },
 						surface_unmatched: "off",
 					},
 				};
@@ -404,10 +404,10 @@ describe("run — publication-drift lint", () => {
 				// A profile's finding is the run's `profileDiagnostics` and not core's `lint` (report source `profile`).
 				assert.deepStrictEqual(result.report.lint, []);
 				// (The bundle has no Project either, which the profile's other check reports; this test is about the drift.)
-				const drift = result.profileDiagnostics.filter(({ code }) => code.startsWith("software-project/publication-"));
+				const drift = result.profileDiagnostics.filter(({ code }) => code.startsWith("okfit/publication-"));
 				assert.deepStrictEqual(
 					drift.map(({ code, file }) => [code, file]),
-					[["software-project/publication-drift", "pub.md"]],
+					[["okfit/publication-drift", "pub.md"]],
 				);
 			} finally {
 				yield* Effect.promise(() => rm(root, { recursive: true, force: true }));
@@ -434,7 +434,7 @@ describe("run — publication-drift lint", () => {
 					lint: {
 						...ONLY_DRIFT_LINT,
 						generated_at_drift: "off",
-						"software-project": { publication_drift: "error", publication_orphan: "error" },
+						okfit: { publication_drift: "error", publication_orphan: "error" },
 						surface_unmatched: "off",
 					},
 				};
@@ -654,17 +654,9 @@ describe("run configPath (#506)", () => {
 
 describe("run, a misspelt [lint] key in the config file", () => {
 	/** A profile that owns `recipes/missing-photo`. */
-	const RECIPES: LoadedProfile = {
-		name: "recipes",
-		origin: "builtin",
-		manifest: {
-			profile: { name: "recipes", contract: 1 },
-			codes: { "missing-photo": { description: "A recipe has no photo.", default: "warn" } },
-		},
-		config: { extensions: {} },
-		checks: [],
-		code: "none",
-	};
+	const RECIPES = givenProfile("recipes", {
+		codes: { "missing-photo": { description: "A recipe has no photo.", default: "warn" } },
+	});
 
 	/** The `config-unknown-key` messages of a run over the config a file with the raw table `raw` decodes to. */
 	const unknownKeys = (raw: Record<string, unknown>, profile: Option.Option<LoadedProfile> = Option.none()) =>
@@ -705,7 +697,7 @@ describe("run, a misspelt [lint] key in the config file", () => {
 				const raw = { lint: { broken_links: "off", stale: "info", recipes: { missing_photo: "off" } } };
 				assert.deepStrictEqual(yield* unknownKeys(raw, Option.some(RECIPES)), []);
 				assert.deepStrictEqual(yield* unknownKeys(raw), [
-					'Unknown config key "lint.recipes": no profile is loaded for the bundle',
+					'Unknown config key "lint.recipes": no plugin is loaded for the bundle',
 				]);
 			}),
 	);

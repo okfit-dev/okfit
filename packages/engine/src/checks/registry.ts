@@ -1,8 +1,6 @@
 import type { AnyCheck } from "@okfit/core";
 import { CORE_CODE_NAMESPACES, CoreChecks, LINT_CODE_ORDER, coreNamespaceOf } from "@okfit/core";
 import { Provenance, Trust } from "@okfit/profiles";
-import { Option } from "effect";
-import type { LoadedProfile } from "../profiles/load.js";
 import { ENGINE_CHECKS } from "./engineChecks.js";
 
 /**
@@ -15,8 +13,8 @@ import { ENGINE_CHECKS } from "./engineChecks.js";
  * `verified-drift` (`Trust.check`, one per document, under every profile), then the engine's own lints: `resources`,
  * `untracked`, `surfaces`, `references`, `cited-code` and `secrets`, and last core's `markdown` (markdownlint's rules, a family of its own, whose
  * findings a report ranks after every other). Every code a core rule reports, and every code of the engine's six lints,
- * is a code of a check here, so no rule runs outside the registry. The conformance tier is not a check. A profile adds
- * its own checks for the roots it governs (`LoadedProfile.checks`, such as the `software-project` profile's two); they are not listed here.
+ * is a code of a check here, so no rule runs outside the registry. The conformance tier is not a check. A plugin adds
+ * its own checks for the bundles it is in force for (`Composition.checks`, such as the two of the plugin okfit ships); they are not listed here.
  *
  * @internal
  */
@@ -62,17 +60,6 @@ export const BUILTIN_CHECKS: ReadonlyArray<AnyCheck> = [
 	...ENGINE_CHECKS,
 	CoreChecks.markdown,
 ];
-
-const NONE: ReadonlyArray<AnyCheck> = [];
-
-/**
- * The checks a profile adds to the built-in ones for the bundles it governs: its own list, which is a constant, so one
- * profile is one list; none for a bundle with no profile or a profile that lists none.
- *
- * @internal
- */
-export const profileChecksOf = (profile: Option.Option<LoadedProfile>): ReadonlyArray<AnyCheck> =>
-	Option.getOrUndefined(profile)?.checks ?? NONE;
 
 /** Whether the check is that of a module of the project's own markdown rules, which goes with the `markdown` check. */
 const isRuleCheck = ({ id }: AnyCheck): boolean => id.startsWith("markdown/");

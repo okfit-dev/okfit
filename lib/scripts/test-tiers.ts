@@ -91,6 +91,7 @@ export const PROJECTS: ReadonlyArray<TestProject> = [
 	{ name: "@okfit/plugin", dir: "packages/plugin" },
 	// The setup file keeps every git spawn in this project away from the host's git config.
 	{ name: "@okfit/profiles", dir: "packages/profiles", setupFiles: ["packages/profiles/vitest.setup.ts"] },
+	{ name: "@okfit/sdk", dir: "packages/sdk" },
 	{ name: "@okfit/ai-plugins", dir: "plugin" },
 	{ name: "@okfit/vscode-extension", dir: "vscode" },
 	// Scratchpad is a local-only probe venue: a normal project on dev machines, invisible to ci:test.

@@ -9,7 +9,8 @@ OKF is a directory of markdown files with YAML frontmatter that captures what a 
 | Package | Purpose |
 | --- | --- |
 | `@okfit/core` | Spec-level schemas, bundle loading, link graph, validation |
-| `@okfit/profiles` | Named configuration profiles, starting with `software-project` |
+| `@okfit/profiles` | The plugin okfit ships, with the `software-project` profile |
+| `@okfit/sdk` | What a plugin is written with: `definePlugin` and its types |
 | `@okfit/cli` | The `okfit` command line |
 | `@okfit/mcp` | The `okfit-mcp` Model Context Protocol server |
 | `@okfit/lsp` | The okfit-lsp language server |
@@ -18,6 +19,20 @@ OKF is a directory of markdown files with YAML frontmatter that captures what a 
 The agent plugin lives in `plugin/`: one [pluginfinity](https://github.com/spencerbeggs/pluginfinity)
 source built into a Claude Code plugin (`plugin/builds/claude/`) and a GitHub
 Copilot plugin (`plugin/builds/copilot/`).
+
+## Using a plugin
+
+A plugin adds concept types, tags, writing styles, checks and profiles to okfit. It is one module, a file of your project or an npm package you installed. Declare it in `okfit.toml`, and choose one of its profiles if you want one:
+
+```toml
+[plugins.recipes]
+path = "tools/recipes.ts"
+
+[bundle]
+profile = "recipes/cookbook"
+```
+
+Declaring a plugin is trusting it: okfit then runs its code with your permissions, and so does everyone else who runs okfit in the repository. Read `[plugins]` before you run okfit in a repository you do not know, or set `load_plugins = false` in your user-level config. To write one, start with [`@okfit/sdk`](packages/sdk/README.md).
 
 ## Working with Claude Code
 

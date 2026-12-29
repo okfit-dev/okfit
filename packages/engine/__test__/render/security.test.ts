@@ -5,19 +5,17 @@ import { assert, describe, it } from "@effect/vitest";
 import { Git, GitCommandError } from "@effected/git";
 
 import { Effect, Layer, Option, Schema } from "effect";
+import { HostRestriction } from "../../src/config/hostRestriction.js";
 import type { SecurityStatus as Status } from "../../src/render/security.js";
 import { PluginHooks, SecurityStatus, pluginHooksOf, securityStatus } from "../../src/render/security.js";
 import { openSecrets } from "../../src/secrets/describe.js";
 import { SecretEngine, SecretEngineError } from "../../src/secrets/engine.js";
 import { recordingPlatform } from "../utils/folderValidate.js";
 import { withDir } from "../utils/git.js";
-import type { Seams } from "../utils/grantRun.js";
-import { resolveUnder } from "../utils/grantRun.js";
-import { grantAllValue, grantNoneValue } from "../utils/grants.js";
 import { TestPlatform } from "../utils/platform.js";
-import { manifestText, moduleText, uniqueKey } from "../utils/profileReload.js";
+import { pluginProject, uniqueKey } from "../utils/plugins.js";
 import { fakeScanner, ruleOf } from "../utils/secrets.js";
-import { touching, writeTree } from "../utils/set.js";
+import { resolvedSetAt, touching, writeTree } from "../utils/set.js";
 
 // One object says what okfit checks in a project and what it does not. It is read at every session start, so it loads no
 // bundle, scans nothing and opens nothing of a bundle the project does not trust.
@@ -44,7 +42,8 @@ const TREE = {
 
 interface Case {
 	readonly files?: Readonly<Record<string, string>>;
-	readonly seams?: Seams;
+	/** Why the host holds code. */
+	readonly held?: string;
 	readonly engine?: Layer.Layer<never>;
 	readonly git?: Layer.Layer<Git>;
 	readonly hooks?: boolean;
@@ -60,7 +59,9 @@ const statusOf = (input: Case = {}) =>
 		return Effect.gen(function* () {
 			yield* writeTree(dir, { ...TREE, ...input.files });
 			input.change?.(dir);
-			const { resolved, set } = yield* resolveUnder(dir, input.seams ?? { grants: grantAllValue });
+			const { resolved, set } = yield* resolvedSetAt(dir).pipe(
+				Effect.provideService(HostRestriction, { reason: () => input.held }),
+			);
 			const status = yield* Effect.flatMap(openSecrets, (secrets) => securityStatus({ set, resolved, secrets })).pipe(
 				Effect.scoped,
 				Effect.provideService(PluginHooks, input.hooks ?? true),
@@ -94,7 +95,7 @@ describe("the security status", { timeout: 60_000 }, () => {
 			assert.deepStrictEqual<unknown>(status, {
 				schema: 1,
 				secrets: { state: "running", reason: null, config: null },
-				profile_code: { may_run: false, decided_by: "config-unset", covers: "project" },
+				plugins: { declared: 0, loaded: 0, off: null },
 				hooks: { turned_off_by_okfit_hooks: false },
 				local_config: { exists: false, tracked: null },
 				bundles: [
@@ -214,26 +215,23 @@ describe("the security status", { timeout: 60_000 }, () => {
 		}),
 	);
 
-	it.effect("says who decided that profile code may or may not run", () =>
+	it.effect("says how many plugins the project declares and how many run, or why they are off", () =>
 		Effect.gen(function* () {
-			const files = {
-				"okfit.toml": '[bundle]\npath = "okf"\n[bundle.profile]\npath = "prof"\n[profiles]\nallow_code = true\n',
-				"prof/okfit-profile.toml": manifestText(),
-				"prof/checks.js": moduleText(uniqueKey()),
-			};
-			const code = (seams?: Seams) =>
-				Effect.map(statusOf({ files, ...(seams === undefined ? {} : { seams }) }), ({ status }) => status.profile_code);
-			assert.deepStrictEqual(yield* code(), { may_run: true, decided_by: "track", covers: null });
-			assert.deepStrictEqual(yield* code({ grants: grantNoneValue }), {
-				may_run: false,
-				decided_by: "ungranted",
-				covers: "project",
+			const plugins = (input: Case = {}) => Effect.map(statusOf(input), ({ status }) => status.plugins);
+			const files = pluginProject(uniqueKey());
+			assert.deepStrictEqual(yield* plugins({ files }), { declared: 1, loaded: 1, off: null });
+			assert.deepStrictEqual(yield* plugins({ files, held: "the window is restricted" }), {
+				declared: 1,
+				loaded: 0,
+				off: "the window is restricted, which holds all plugins (trust the workspace to run them)",
 			});
-			assert.deepStrictEqual(yield* code({ grants: grantAllValue, host: "restricted" }), {
-				may_run: false,
-				decided_by: "host",
-				covers: "project",
+			assert.deepStrictEqual(yield* plugins({ files: pluginProject(uniqueKey(), "load_plugins = false\n") }), {
+				declared: 1,
+				loaded: 0,
+				off: "load_plugins is false in okfit.toml",
 			});
+			const broken = { ...files, "tools/recipes.js": "export default {};\n" };
+			assert.deepStrictEqual(yield* plugins({ files: broken }), { declared: 1, loaded: 0, off: null });
 		}),
 	);
 
@@ -269,7 +267,7 @@ describe("the security status", { timeout: 60_000 }, () => {
 		withDir("okfit-security-", (dir) =>
 			Effect.gen(function* () {
 				yield* writeTree(dir, TREE);
-				const { resolved, set } = yield* resolveUnder(dir, { grants: grantAllValue });
+				const { resolved, set } = yield* resolvedSetAt(dir);
 				const bundles = set.bundles.map(({ secretsPolicy: _policy, ...entry }) => ({
 					...entry,
 					name: `${entry.name}\u202e\n`,

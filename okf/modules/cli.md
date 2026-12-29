@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T17:55:11Z
+  at: 2026-12-29T02:04:37Z
 x-okfit-integrity:
   generated:
-    body: 27adbfeaadf7c526
+    body: 48012bfaf781c4a7
   verified:
     by: human:spencer
     at: 2026-12-27T18:21:11Z
@@ -48,33 +48,7 @@ verified:
 
 ## Purpose
 
-`@okfit/cli` is the `okfit` bin: `okfit validate`, `okfit init`,
-`okfit context`, `okfit verify`, `okfit query`, `okfit sync`, `okfit lint`,
-`okfit graph`, `okfit stale`, `okfit mv`, `okfit new`, `okfit trust`, `okfit untrust`, `okfit markdown import` and `okfit bundles` (with `add`, `mount`, `update`, `settle` and `submit`); built on
-`effect/cli` for the command tree, flags, and help, and
-`@effected/cli-kit`'s `CliRuntime.main`/`CliTheme`/`CliExit` for assembly,
-failure rendering, colour, and exit codes. It
-is a presentation shell over [Engine](engine.md): config discovery and the
-validate/verify/sync/init/context programs live in `@okfit/engine`, not
-here (`packages/cli/CLAUDE.md:1-8`). The distribution comes from
-`@effected/kit`'s `CurrentDistribution` reference; `Distribution`
-itself is re-exported from `@effected/kit` too -- see [okfit's front
-ends build on @effected/{engine,cli,mcp} rather than hand-rolled
-equivalents](../decisions/effected-kit-adoption.md). `okfit context` prints the same
-orientation data (project root, bundle root, config path, profile,
-vocabulary, and the `checks` it would run with each one's status) without loading the bundle (`--trust` is the one opt-in load, adding drift,
-stale and unverified counts) -- cheap enough for a Claude Code
-hook to call on every session and every in-bundle write. It also prints [what is checked in the project and what is not](../interfaces/cli-commands.md#what-is-checked-and-what-is-not). `validate` also
-takes `--target 0.3`, `--fix`, `--only` and `--dry-run` (engine's
-`applyMigrationFixes`; only `0.3` is accepted, and a refused combination is a
-`ValidateUsageError`, exit `64`; under `--format json` a usage error the argument parser raises also prints one error envelope on stdout), documented in
-`okf/interfaces/cli-commands.md`. A human `validate` run counts a finding that `--fix` would refuse apart in the `OKF 0.3:` summary (`commands/validate.ts` plans the fixes over the final bundle for that) and prints one `hint:` line when `RunResult.legacyKeys` is not empty (#493, #498); `validate`, `lint` and the MCP `validate_bundle` pass the discovered config path through. `verify` also
-takes `--all` and `--type <Type>` (repeatable) to attest a whole selection
-at once instead of one id at a time (and `--stable`/`--draft` to set `status` in the same write as the attestation), `query list|get|neighbors` renders the engine's `ConceptQuery` results as a human table or a `Query*Envelope`, filtered by `--verified`, `--unverified`, `--drifted`, `--stale` and `--current` (draft and stable only), with `--status unknown` selecting concepts whose `status` is outside the vocabulary (printed `unknown(<raw>)`; `query get` also prints a deprecated concept's `replacement`), and `sync` also takes `--since
-<YYYY-MM-DD>` (widens the log floor) and `--staged` (the pre-commit
-shape: stamps only the git index with `now` and re-adds what it writes)
--- see [Engine](engine.md) for what each does; this package only threads
-the flags through.
+`@okfit/cli` is the `okfit` bin: `okfit validate`, `okfit init`, `okfit context`, `okfit verify`, `okfit query`, `okfit sync`, `okfit lint`, `okfit graph`, `okfit stale`, `okfit mv`, `okfit new`, `okfit markdown import` and `okfit bundles` (with `add`, `mount`, `update`, `settle` and `submit`); built on `effect/cli` for the command tree, flags, and help, and `@effected/cli-kit`'s `CliRuntime.main`/`CliTheme`/`CliExit` for assembly, failure rendering, colour, and exit codes. It is a presentation shell over [Engine](engine.md): config discovery and the validate/verify/sync/init/context programs live in `@okfit/engine`, not here (`packages/cli/CLAUDE.md:1-8`). The distribution comes from `@effected/kit`'s `CurrentDistribution` reference; `Distribution` itself is re-exported from `@effected/kit` too -- see [okfit's front ends build on @effected/{engine,cli,mcp} rather than hand-rolled equivalents](../decisions/effected-kit-adoption.md). `okfit context` prints the same orientation data (project root, bundle root, config path, profile, vocabulary, and the `checks` it would run with each one's status) without loading the bundle (`--trust` is the one opt-in load, adding drift, stale and unverified counts) -- cheap enough for a Claude Code hook to call on every session and every in-bundle write. It also prints [what is checked in the project and what is not](../interfaces/cli-commands.md#what-is-checked-and-what-is-not). `validate` also takes `--target 0.3`, `--fix`, `--only` and `--dry-run` (engine's `applyMigrationFixes`; only `0.3` is accepted, and a refused combination is a `ValidateUsageError`, exit `64`; under `--format json` a usage error the argument parser raises also prints one error envelope on stdout), documented in `okf/interfaces/cli-commands.md`. A human `validate` run counts a finding that `--fix` would refuse apart in the `OKF 0.3:` summary (`commands/validate.ts` plans the fixes over the final bundle for that) and prints one `hint:` line when `RunResult.legacyKeys` is not empty (#493, #498); `validate`, `lint` and the MCP `validate_bundle` pass the discovered config path through. `verify` also takes `--all` and `--type <Type>` (repeatable) to attest a whole selection at once instead of one id at a time (and `--stable`/`--draft` to set `status` in the same write as the attestation), `query list|get|neighbors` renders the engine's `ConceptQuery` results as a human table or a `Query*Envelope`, filtered by `--verified`, `--unverified`, `--drifted`, `--stale` and `--current` (draft and stable only), with `--status unknown` selecting concepts whose `status` is outside the vocabulary (printed `unknown(<raw>)`; `query get` also prints a deprecated concept's `replacement`), and `sync` also takes `--since <YYYY-MM-DD>` (widens the log floor) and `--staged` (the pre-commit shape: stamps only the git index with `now` and re-adds what it writes) -- see [Engine](engine.md) for what each does; this package only threads the flags through.
 
 Every command that reads config also takes `--bundle <name>`, `--no-local` and
 (all but `query`) `--verbose`, and acts on every present bundle of the project's
@@ -100,15 +74,6 @@ valid UTF-8 (exit 3). `init` also makes `.gitignore` ignore the local config fil
 Behaviour per command, the exit-64 cases and the JSON additions are in
 `okf/interfaces/cli-commands.md`; the CLI never writes into a bundle the engine's
 guard refuses, and every helper that leads to a write takes a required bundle entry.
-
-## Profile-code grants
-
-`commands/trust.ts` holds `trustCommand` and `untrustCommand` ([the grant](../decisions/profile-code-grants.md); flags, envelope and exit
-codes in `okf/interfaces/cli-commands.md`). Both resolve the repository under no grants (`underNoGrants`: `ProfileGrants` answers none and
-`GrantOverride` is empty), so no profile code is imported while the command reads what it would grant; the engine's `planTrust`
-builds the plan, `commands/sync-confirm.ts#planPrompt` asks (a non-interactive run without `--yes` exits 64 and never asks), and
-`applyTrust` writes. `main.ts` provides the user's grants and the `OKFIT_TRUSTED_ROOTS` override (the engine's `profileCodeTrust`) to every other command, which
-therefore judge a grant the same way. `render/trust.ts` is the human half of the envelope; every path goes through `oneLine`.
 
 ## Bundles
 
@@ -166,45 +131,9 @@ covered](../decisions/verification-binds-content.md).
 
 ## Audience and interactive prompts
 
-Every subcommand takes the global audience flags `--audience
-<human|agent|ci>` and the shorthands `--human`, `--agent`, `--ci`;
-`OKFIT_AUDIENCE` is the environment fallback (flag, then env var, then
-detection), and giving more than one flag is exit `64`.
-`CliRuntime.main`'s `env: { audienceEnvVar: "OKFIT_AUDIENCE" }` wires the
-audience, `CliTheme` and the interactive-terminal gate, and `main.ts` runs
-the root command through `CliAudience.run`. The audience shapes presentation
-and decides whether prompting is allowed; it never refuses a command, except `okfit trust`, which refuses an agent audience when it would record a grant (exit `64`).
-Interactivity is the audience being human with a terminal on stdin and
-stdout, and not `--format json`.
+Every subcommand takes the global audience flags `--audience <human|agent|ci>` and the shorthands `--human`, `--agent`, `--ci`; `OKFIT_AUDIENCE` is the environment fallback (flag, then env var, then detection), and giving more than one flag is exit `64`. `CliRuntime.main`'s `env: { audienceEnvVar: "OKFIT_AUDIENCE" }` wires the audience, `CliTheme` and the interactive-terminal gate, and `main.ts` runs the root command through `CliAudience.run`. The audience shapes presentation and decides whether prompting is allowed; it never refuses a command. Interactivity is the audience being human with a terminal on stdin and stdout, and not `--format json`.
 
-Four commands prompt, only when interactive: bare `okfit verify` opens a
-picker (`commands/verify-picker.ts`: a MultiSelect by type, then a Confirm
-with a promote-drafts toggle, then one `runVerifyIds` (all-or-nothing writes; an unknown status, a not-current concept or one that changed since the picker showed it is skipped with its reason) in
-[Engine](engine.md); when any row is drifted the list is
-`commands/verify-preview.tsx`: the same selection keys beside a two-pane
-preview of the highlighted row's diff since its verification was bound);
-`okfit query browse` (and bare `okfit query` on a terminal) opens a
-read-only browser: `commands/query.ts` checks `CliInteractive` first (else a
-`QuerySelectionError` `browse-needs-terminal`, exit 64), loads every row, body
-and neighbour set through `ConceptQuery` before mounting, and mounts
-`commands/query-browser.tsx` through `CliUi.lazy`; the pure state, filters and
-`browserStep` reducer live in `commands/query-browser-state.ts`. The screen
-resolves on Esc or `q` (exit 0), unlike the pickers; `okfit stale --verify` reuses that picker
-(`commands/stale-verify.ts`) over the stale concepts and writes through
-`runVerifyIds` with `refreshStaleAfter`; `okfit sync` shows its plan on the screen that
-confirms `Write N file(s)?` (`commands/sync-confirm.ts`, `sync-confirm-screen.tsx`), then applies that
-exact plan. A human sync run also prints one stderr warning (`humanClockWarning`) when `SyncResult.clockBehind` is set; the confirm screen shows it below the plan instead, so a cancel still shows it and it is not printed again after the writes. `okfit init` runs a wizard (`internal/initWizard.ts`) for
-whichever of profile, `--bundle <dir>` and `--config-location` was not given
-as a flag. Cancelling (Esc, `q`, Ctrl-C,
-answering no) is the kit's `Cancelled`, exit `130`, nothing written;
-`renderFailure` prints the kit's own `defaultLines` for a cancelled or
-non-interactive run (`details.isCancelled`, `details.isNotInteractive`), with
-no `error:` prefix; it reads the kit's `details.isDefect`
-to give a defect the `error:` report plus a `Please report at` issue link and
-a typed failure one line: every value a refusal quotes (an argument, a config value, a file name) prints on one line, a break inside it a space, so only a list the refusal means to print (the `mv` file lists, built with `MoveError.list`) has more than one. The wizard skips the profile screen while only one
-profile is registered. `ink` and `react` are `@okfit/cli`
-dependencies loaded lazily, so a non-interactive run never imports them.
-Contract details: [CLI commands](../interfaces/cli-commands.md).
+Four commands prompt, only when interactive: bare `okfit verify` opens a picker (`commands/verify-picker.ts`: a MultiSelect by type, then a Confirm with a promote-drafts toggle, then one `runVerifyIds` (all-or-nothing writes; an unknown status, a not-current concept or one that changed since the picker showed it is skipped with its reason) in [Engine](engine.md); when any row is drifted the list is `commands/verify-preview.tsx`: the same selection keys beside a two-pane preview of the highlighted row's diff since its verification was bound); `okfit query browse` (and bare `okfit query` on a terminal) opens a read-only browser: `commands/query.ts` checks `CliInteractive` first (else a `QuerySelectionError` `browse-needs-terminal`, exit 64), loads every row, body and neighbour set through `ConceptQuery` before mounting, and mounts `commands/query-browser.tsx` through `CliUi.lazy`; the pure state, filters and `browserStep` reducer live in `commands/query-browser-state.ts`. The screen resolves on Esc or `q` (exit 0), unlike the pickers; `okfit stale --verify` reuses that picker (`commands/stale-verify.ts`) over the stale concepts and writes through `runVerifyIds` with `refreshStaleAfter`; `okfit sync` shows its plan on the screen that confirms `Write N file(s)?` (`commands/sync-confirm.ts`, `sync-confirm-screen.tsx`), then applies that exact plan. A human sync run also prints one stderr warning (`humanClockWarning`) when `SyncResult.clockBehind` is set; the confirm screen shows it below the plan instead, so a cancel still shows it and it is not printed again after the writes. `okfit init` runs a wizard (`internal/initWizard.ts`) for whichever of profile, `--bundle <dir>` and `--config-location` was not given as a flag. Cancelling (Esc, `q`, Ctrl-C, answering no) is the kit's `Cancelled`, exit `130`, nothing written; `renderFailure` prints the kit's own `defaultLines` for a cancelled or non-interactive run (`details.isCancelled`, `details.isNotInteractive`), with no `error:` prefix; it reads the kit's `details.isDefect` to give a defect the `error:` report plus a `Please report at` issue link and a typed failure one line: every value a refusal quotes (an argument, a config value, a file name) prints on one line, a break inside it a space, so only a list the refusal means to print (the `mv` file lists, built with `MoveError.list`) has more than one. The wizard offers only the profiles okfit ships, so it skips the profile screen while there is one, and it runs no plugin the config declares. `ink` and `react` are `@okfit/cli` dependencies loaded lazily, so a non-interactive run never imports them. Contract details: [CLI commands](../interfaces/cli-commands.md).
 
 ## Report rendering
 
@@ -232,25 +161,11 @@ A target is matched as the disk would find it (`./`, another case, another Unico
 
 ## Config discovery and exit codes
 
-Config loading has two branches, chosen once per invocation, never one
-chain with a conditional resolver list (K-10/K-57), assembled in
-[Engine](engine.md)'s `config/layer.ts#buildConfigLayer` as ONE
-`AppConfig.layer(OkfitConfigFile, ...)` call varying only the chain
-options: `--config <file>` given -- the path is statted first, then the
-layer carries only `resolvers: [ConfigResolver.explicitPath(path)]` and
-`xdg: false`, no upward walk, no XDG probe (the user, native and system tiers are still read for
-`[profiles] allow_code`: a `false` holds profile code whatever the flag says, a `true` is reported as `config-misplaced-key`). No `--config` -- the layer
-carries `resolvers: [ConfigResolver.upwardWalk({ filenames: [".okfit.toml",
-"okfit.toml", ".config/okfit.toml"], stopAtMarker: [".git"], name: "project" })]` and
-`systemEtc: true`, landing personal defaults at
-`$XDG_CONFIG_HOME/okfit/config.toml` (`xdg`/`native` stay on their
-defaults) and system defaults at `/etc/okfit/config.toml`. A
-`ConfigCodecError`/`ConfigValidationError` from either branch is wrapped
-into `ConfigMalformedError` naming the failing path. Exit codes: `0`
-clean, `1` lint/profile errors, `2` conformance errors, `3` infrastructure
-failure, `64` usage error, `130` interrupt (`packages/cli/CLAUDE.md`).
+Config loading has two branches, chosen once per invocation, never one chain with a conditional resolver list (K-10/K-57), assembled in [Engine](engine.md)'s `config/layer.ts#buildConfigLayer` as ONE `AppConfig.layer(OkfitConfigFile, ...)` call varying only the chain options: `--config <file>` given -- the path is statted first, then the layer carries only `resolvers: [ConfigResolver.explicitPath(path)]` and `xdg: false`, no upward walk, no XDG probe (the user, native and system tiers are still read for `load_plugins`: a `false` there keeps every plugin off whatever the flag says). No `--config` -- the layer carries `resolvers: [ConfigResolver.upwardWalk({ filenames: [".okfit.toml", "okfit.toml", ".config/okfit.toml"], stopAtMarker: [".git"], name: "project" })]` and `systemEtc: true`, landing personal defaults at `$XDG_CONFIG_HOME/okfit/config.toml` (`xdg`/`native` stay on their defaults) and system defaults at `/etc/okfit/config.toml`. A `ConfigCodecError`/`ConfigValidationError` from either branch is wrapped into `ConfigMalformedError` naming the failing path. Exit codes: `0` clean, `1` lint/profile errors, `2` conformance errors, `3` infrastructure failure, `64` usage error, `130` interrupt (`packages/cli/CLAUDE.md`).
 
 The exit code is handed on only when stdout and stderr have drained (`internal/drained-teardown.ts`, the `runMain` teardown): a write to a pipe is asynchronous on macOS and Windows, and `process.exit` before it is through cuts a report over 64 KB. A reader that closes the pipe early ends the wait, with the same code.
+
+A promise that a plugin leaves rejected does not end the run. `main` runs the program under the kit's `ProcessGuard`, for rejections only (`internal/strayRejections.ts`). The engine says through `onPluginCode` that the code of a plugin or a rule module may run now. From then on a stray rejection is one clean line on stderr, and the report and its exit code are what they would have been. Before that it is a bug of okfit: it is reported with its stack and exits `1`. An exception nobody caught, such as one from a plugin's timer, still ends the process ([plugin loading limits](../limitations/plugin-loading-limits.md)). The servers have [a rule of their own](../decisions/server-crash-survival.md).
 
 ## Process and dependency boundaries
 

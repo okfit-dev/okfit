@@ -11,6 +11,7 @@ import { Diagnostic } from "../src/Diagnostic.js";
 import type { FactKey } from "../src/Facts.js";
 import { Facts } from "../src/Facts.js";
 import { unknownFamilyKeys } from "../src/FamilyConfig.js";
+import { replacedKeyMessages } from "../src/internal/checks/config.js";
 import { OkfitConfig } from "../src/OkfitConfig.js";
 import { OkfVersion } from "../src/OkfVersion.js";
 import { loadTimeLint } from "../src/Validate.js";
@@ -88,10 +89,11 @@ const factValue = (
 		return {
 			extensionKeys: Object.keys(config.extensions),
 			unknownPaths: Object.keys(config.unknownPaths ?? {}).sort(),
+			replaced: replacedKeyMessages(config),
 			okfVersion: config.okf_version,
 			path: CONFIG_PATH,
 		};
-	if (key === Facts.UnknownLintKeys) return unknownFamilyKeys(config, undefined);
+	if (key === Facts.UnknownLintKeys) return unknownFamilyKeys(config);
 	if (key === Facts.DeclaredVersion) return OkfVersion.declared(bundle);
 	if (key === Facts.Actors) return config.actors;
 	if (key === Facts.Layout) return Derive.layout(bundle);
@@ -144,7 +146,7 @@ describe("the bundle-level core checks", () => {
 				CoreChecks.configOkfVersionStale.run({
 					root: ROOT,
 					file: undefined,
-					values: { configFile: { extensionKeys: [], unknownPaths: [], okfVersion, path }, declared },
+					values: { configFile: { extensionKeys: [], unknownPaths: [], replaced: [], okfVersion, path }, declared },
 					now: NOW,
 				});
 			assert.deepStrictEqual(yield* run(undefined, Option.some("0.3"), undefined), []);

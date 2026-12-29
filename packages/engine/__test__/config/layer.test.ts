@@ -404,7 +404,7 @@ describe("machineConfigPaths", () => {
 			]);
 			for (const file of named) {
 				yield* Effect.promise(() => mkdir(dirname(file), { recursive: true }));
-				yield* Effect.promise(() => writeFile(file, "[profiles]\nallow_code = false\n", "utf8"));
+				yield* Effect.promise(() => writeFile(file, "load_plugins = false\n", "utf8"));
 			}
 			const sources = yield* OkfitConfigFile.use((machine) => machine.discover).pipe(
 				Effect.provide(machineConfigLayer(options)),

@@ -1,17 +1,17 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { OkfitConfig, ProfileManifest } from "@okfit/core";
+import type { OkfitConfig, PluginDefinition } from "@okfit/core";
 import { OkfitConfig as Config, LintCode } from "@okfit/core";
 import { Effect, Option, Schema } from "effect";
 import { profileProseOf } from "../../src/config/prose.js";
-import type { LoadedProfile } from "../../src/profiles/load.js";
-import { ProfileResolver } from "../../src/profiles/resolver.js";
+import type { LoadedProfile } from "../../src/plugins/compose.js";
 import type { ContextCode } from "../../src/render/context.js";
 import { ContextEnvelope, contextEnvelope, describeProfile } from "../../src/render/context.js";
-import { HOSTILE_PROSE, fixtureBuiltin, resolverOver } from "../utils/profiles.js";
+import { HOSTILE_PROSE, fixtureBuiltin, resolvedProfile, resolverOver } from "../utils/profiles.js";
 
-/** A profile with a described scaffold, a tag and one code of its own. */
-const recipesManifest: Partial<ProfileManifest> = {
-	profile: { name: "recipes", contract: 1, version: "0.3.0", description: "A recipe collection." },
+type Definition = Pick<PluginDefinition, "types" | "tags" | "codes">;
+
+/** A plugin with a described scaffold, a tag and one code of its own. */
+const recipesPlugin: Definition = {
 	types: {
 		Recipe: {
 			description: "One dish.",
@@ -31,11 +31,11 @@ const recipesManifest: Partial<ProfileManifest> = {
 	codes: { "missing-photo": { description: "A Recipe has no photo.", default: "warn" } },
 };
 
-const load = (overrides: Partial<ProfileManifest> = recipesManifest) =>
-	Effect.gen(function* () {
-		const resolver = yield* ProfileResolver;
-		return Option.getOrThrow(yield* resolver.resolve("recipes"));
-	}).pipe(Effect.provide(resolverOver([fixtureBuiltin("recipes", overrides)])));
+const load = (definition: Definition = recipesPlugin, description = "A recipe collection.") =>
+	resolvedProfile("recipes").pipe(
+		Effect.map(Option.getOrThrow),
+		Effect.provide(resolverOver([fixtureBuiltin("recipes", { tags: {}, ...definition }, { description })])),
+	);
 
 /** The config `okfit context` describes: `DEFAULTS < profile < file`. */
 const merged = (profile: LoadedProfile, file: OkfitConfig = { extensions: {} }): OkfitConfig =>
@@ -78,36 +78,25 @@ const assertCoreCodes = (codes: ReadonlyArray<ContextCode>) => {
 };
 
 describe("describeProfile", () => {
-	it.effect(
-		"names the profile source, version and description, and lists the profile's codes with their severity",
-		() =>
-			Effect.gen(function* () {
-				const loaded = yield* load();
-				const described = describe_(loaded);
-				assert.deepStrictEqual(described.source, {
-					origin: "builtin",
-					name: "recipes",
-					version: "0.3.0",
-					description: "A recipe collection.",
-					contract: 1,
-					path: null,
-					code_state: "none",
-					code_owner_note: null,
-					state: "committed",
-					held: null,
-					grant: null,
-				});
-				assert.deepStrictEqual(profileOwned(described.codes), [
-					{
-						code: "recipes/missing-photo",
-						owner: "recipes",
-						source: "profile",
-						default: "warn",
-						severity: "warning",
-						description: "A Recipe has no photo.",
-					},
-				]);
-			}),
+	it.effect("names the profile's plugin and description, and lists the plugin's codes with their severity", () =>
+		Effect.gen(function* () {
+			const loaded = yield* load();
+			const described = describe_(loaded);
+			assert.deepStrictEqual([described.plugin, described.description], ["recipes", "A recipe collection."]);
+			assert.deepStrictEqual(described.plugins, [
+				{ name: "recipes", origin: "builtin", declared_as: null, version: null, state: "loaded", reason: null },
+			]);
+			assert.deepStrictEqual(profileOwned(described.codes), [
+				{
+					code: "recipes/missing-photo",
+					owner: "recipes",
+					source: "profile",
+					default: "warn",
+					severity: "warning",
+					description: "A Recipe has no photo.",
+				},
+			]);
+		}),
 	);
 
 	it.effect("resolves a code's severity under the project's [lint.<namespace>] table, not its default", () =>
@@ -122,60 +111,14 @@ describe("describeProfile", () => {
 		}),
 	);
 
-	it.effect("reports the hold and the grant the bundle stands in, as words a program can match", () =>
-		Effect.gen(function* () {
-			const loaded = yield* load();
-			const described = describeProfile({
-				config: merged(loaded),
-				profile: Option.some(loaded),
-				profileProse: profileProseOf(loaded.config, { extensions: {} }),
-				standing: {
-					held: { reason: "ungranted", because: "never shown in the envelope", remedy: "okfit trust" },
-					grant: { state: "absent", at: null, digestMatches: null },
-				},
-			});
-			assert.deepStrictEqual(described.source?.held, { reason: "ungranted", remedy: "okfit trust" });
-			assert.deepStrictEqual(described.source?.grant, { state: "absent", at: null, digest_matches: null });
-			const tracked = describeProfile({
-				config: merged(loaded),
-				profile: Option.some(loaded),
-				profileProse: profileProseOf(loaded.config, { extensions: {} }),
-				standing: {
-					held: undefined,
-					grant: { state: "track", at: "2026-12-20T22:00:00Z", digestMatches: false },
-				},
-			});
-			assert.isNull(tracked.source?.held);
-			assert.deepStrictEqual(tracked.source?.grant, {
-				state: "track",
-				at: "2026-12-20T22:00:00Z",
-				digest_matches: false,
-			});
-		}),
-	);
-
-	it.effect("carries the note that the working directory's owner stood in for the user, as the resolver words it", () =>
-		Effect.gen(function* () {
-			const loaded = yield* load();
-			const note = "the user was taken to be the owner of the working directory";
-			const described = describeProfile({
-				config: merged(loaded),
-				profile: Option.some(loaded),
-				profileProse: profileProseOf(loaded.config, { extensions: {} }),
-				codeOwnerNote: note,
-			});
-			assert.strictEqual(described.source?.code_owner_note, note);
-		}),
-	);
-
-	it.effect("has no source and core's codes alone for a bundle with no profile", () =>
+	it.effect("has no plugin and core's codes alone for a bundle with no profile", () =>
 		Effect.sync(() => {
 			const described = describeProfile({
 				config: { extensions: {} },
 				profile: Option.none(),
 				profileProse: new Set(),
 			});
-			assert.isNull(described.source);
+			assert.deepStrictEqual([described.plugin, described.description, described.plugins], [null, null, []]);
 			assert.deepStrictEqual(profileOwned(described.codes), []);
 			assertCoreCodes(described.codes);
 		}),
@@ -188,14 +131,14 @@ describe("the context envelope for a profile", () => {
 			const loaded = yield* load();
 			const config = merged(loaded);
 			const built = contextEnvelope({ ...base, config, profileDescription: describe_(loaded) });
-			assert.strictEqual(built.profile_source?.name, "recipes");
+			assert.strictEqual(built.profile_plugin, "recipes");
 			assert.deepStrictEqual(
 				profileOwned(built.codes).map((code) => code.code),
 				["recipes/missing-photo"],
 			);
 			assertCoreCodes(built.codes);
 			const recipe = built.types.find((type) => type.name === "Recipe");
-			assert.strictEqual(recipe?.origin, "profile");
+			assert.deepStrictEqual([recipe?.origin, recipe?.plugin], ["plugin", "recipes"]);
 			assert.isNull(recipe?.scaffold_error);
 			// `serves` is optional, so `okfit new` leaves the key it fills to the author unless it is given.
 			assert.deepStrictEqual(recipe?.pending, ["x-okfit-serves"]);
@@ -216,8 +159,8 @@ describe("the context envelope for a profile", () => {
 				],
 			});
 			assert.deepStrictEqual(
-				built.tags.map((tag) => [tag.name, tag.origin]),
-				[["vegan", "profile"]],
+				built.tags.map((tag) => [tag.name, tag.origin, tag.plugin]),
+				[["vegan", "plugin", "recipes"]],
 			);
 			// What it says survives the wire.
 			assert.deepStrictEqual(
@@ -241,17 +184,17 @@ describe("the context envelope for a profile", () => {
 				profileDescription: describe_(loaded, file),
 			});
 			assert.deepStrictEqual(
-				built.types.map((type) => [type.name, type.origin]),
+				built.types.map((type) => [type.name, type.origin, type.plugin]),
 				[
-					["Menu", "project"],
-					["Recipe", "both"],
+					["Menu", "project", null],
+					["Recipe", "both", "recipes"],
 				],
 			);
 			assert.deepStrictEqual(
-				built.tags.map((tag) => [tag.name, tag.origin]),
+				built.tags.map((tag) => [tag.name, tag.origin, tag.plugin]),
 				[
-					["local", "project"],
-					["vegan", "profile"],
+					["local", "project", null],
+					["vegan", "plugin", "recipes"],
 				],
 			);
 		}),
@@ -260,7 +203,7 @@ describe("the context envelope for a profile", () => {
 	it.effect("reports a scaffold that does not fit as a plain line and no scaffold, not as a failure", () =>
 		Effect.gen(function* () {
 			const loaded = yield* load({
-				...recipesManifest,
+				...recipesPlugin,
 				types: { Recipe: { scaffold: { options: { title: { description: "t" } } }, required: ["x-okfit-serves"] } },
 			});
 			const built = contextEnvelope({ ...base, config: merged(loaded), profileDescription: describe_(loaded) });
@@ -272,11 +215,12 @@ describe("the context envelope for a profile", () => {
 		}),
 	);
 
-	it.effect("describes a bundle with no profile with a null source, core's codes and every type its own", () =>
+	it.effect("describes a bundle with no profile with no plugin, core's codes and every type its own", () =>
 		Effect.sync(() => {
 			const config: OkfitConfig = { extensions: {}, types: { Note: { description: "A note." } } };
 			const built = contextEnvelope({ ...base, profile: null, profileRequested: "none", config });
-			assert.isNull(built.profile_source);
+			assert.isNull(built.profile_plugin);
+			assert.deepStrictEqual(built.plugins, []);
 			assert.deepStrictEqual(profileOwned(built.codes), []);
 			assertCoreCodes(built.codes);
 			assert.strictEqual(built.types[0]?.origin, "project");
@@ -288,7 +232,7 @@ describe("the context envelope for a profile", () => {
 	);
 });
 
-// A profile is another author's data: what it says in its version, its description, a code's description or a scaffold
+// A profile is another author's data: what it says in its description, a code's description or a scaffold
 // option is untrusted text, even in the project's own bundle, and comes back as one plain line. What the project writes
 // itself stays as it is written. The text is built from code points, never typed escapes.
 const UNSAFE = new RegExp(
@@ -298,8 +242,7 @@ const UNSAFE = new RegExp(
 
 describe("the context envelope cleans what a profile says", () => {
 	const hostile = (label: string) => `${label} ${HOSTILE_PROSE}`;
-	const profileManifest: Partial<ProfileManifest> = {
-		profile: { name: "recipes", contract: 1, version: hostile("v"), description: hostile("d") },
+	const hostilePlugin: Definition = {
 		types: {
 			Recipe: {
 				required: ["owner"],
@@ -318,13 +261,15 @@ describe("the context envelope cleans what a profile says", () => {
 		codes: { "missing-photo": { description: hostile("code"), default: "warn" } },
 	};
 
-	it.effect("cleans the profile's version, description and each code's description", () =>
+	it.effect("cleans the profile's description, its plugin's version and each code's description", () =>
 		Effect.gen(function* () {
-			const loaded = yield* load(profileManifest);
+			const given = yield* load(hostilePlugin, hostile("d"));
+			// The version is what a plugin's package says: a built-in has none.
+			const loaded = { ...given, plugin: { ...given.plugin, version: hostile("v") } };
 			const built = contextEnvelope({ ...base, config: merged(loaded), profileDescription: describe_(loaded) });
 			const texts = [
-				built.profile_source?.version,
-				built.profile_source?.description,
+				built.plugins[0]?.version,
+				built.profile_description,
 				built.codes.find((code) => code.owner === "recipes")?.description,
 			];
 			for (const [index, label] of ["v", "d", "code"].entries()) {
@@ -337,7 +282,7 @@ describe("the context envelope cleans what a profile says", () => {
 
 	it.effect("cleans a scaffold option the profile declares, and one derived from a field the profile described", () =>
 		Effect.gen(function* () {
-			const loaded = yield* load(profileManifest);
+			const loaded = yield* load(hostilePlugin);
 			const built = contextEnvelope({ ...base, config: merged(loaded), profileDescription: describe_(loaded) });
 			const options = (type: string) => built.types.find((entry) => entry.name === type)?.scaffold?.options ?? [];
 			const owner = options("Recipe").find((option) => option.name === "owner");
@@ -362,7 +307,7 @@ describe("the context envelope cleans what a profile says", () => {
 	it.effect("leaves what the project wrote itself as written, and cleans what it did not override", () =>
 		Effect.gen(function* () {
 			const raw = String.fromCodePoint(0x1b);
-			const loaded = yield* load(profileManifest);
+			const loaded = yield* load(hostilePlugin);
 			const file: OkfitConfig = {
 				extensions: {},
 				types: { Menu: { scaffold: { options: { title: { description: `mine ${raw}[1m` } } } } },
@@ -381,7 +326,7 @@ describe("the context envelope cleans what a profile says", () => {
 	it.effect("carries a scaffold failure as one plain line", () =>
 		Effect.gen(function* () {
 			const loaded = yield* load({
-				...profileManifest,
+				...hostilePlugin,
 				types: { Recipe: { scaffold: { options: { title: { description: "t" } } } } },
 			});
 			const built = contextEnvelope({ ...base, config: merged(loaded), profileDescription: describe_(loaded) });
@@ -396,7 +341,7 @@ describe("the context envelope cleans what a profile says", () => {
 		Effect.gen(function* () {
 			const name = `Bad${String.fromCodePoint(0x1b)}[31m${String.fromCodePoint(0x202e)}x\ny`;
 			const loaded = yield* load({
-				...recipesManifest,
+				...recipesPlugin,
 				types: { [name]: { scaffold: { options: { title: { description: "t" } } }, required: ["x-okfit-serves"] } },
 			});
 			const built = contextEnvelope({ ...base, config: merged(loaded), profileDescription: describe_(loaded) });
@@ -413,7 +358,7 @@ describe("the context envelope cleans what a profile says", () => {
 			Effect.gen(function* () {
 				// A decode refuses a control in a heading, so what is left to clean is its length. The merge is handed the raw text
 				// all the same: the envelope does not rely on the decode.
-				const loaded = yield* load({ ...recipesManifest, types: { Recipe: {} } });
+				const loaded = yield* load({ ...recipesPlugin, types: { Recipe: {} } });
 				const profile: LoadedProfile = {
 					...loaded,
 					config: {

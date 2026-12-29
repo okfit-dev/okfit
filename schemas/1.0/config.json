@@ -53,54 +53,26 @@
 					]
 				},
 				"profile": {
-					"anyOf": [
-						{
-							"type": "string",
-							"title": "Profile name",
-							"description": "The named profile merged under `DEFAULTS < profile < file`, or \"none\" to disable profile merging.",
-							"examples": [
-								"software-project",
-								"none"
-							]
-						},
-						{
-							"type": "object",
-							"properties": {
-								"path": {
-									"type": "string",
-									"title": "Profile path",
-									"description": "A directory holding okfit-profile.toml, or a file with exactly that name, relative to the project root. It must resolve, through any link, inside the project.",
-									"examples": [
-										"profiles/recipes"
-									]
-								},
-								"package": {
-									"type": "string",
-									"title": "Profile package",
-									"description": "An npm package among the project's own dependencies whose package.json names the manifest in `okfit.profile`.",
-									"examples": [
-										"@acme/okfit-profile"
-									]
-								}
-							},
-							"additionalProperties": false,
-							"title": "Profile from a path or a package",
-							"description": "A profile that is not built in: set exactly one of `path` and `package`. Only a project's config (its file, its local overlay or --config) can name one. Its code module can run only when `[profiles] allow_code = true` is set in the project's config: for the project's own bundle and for a bundle inside the project's repository that no declared checkout holds; for a bundle in a declared checkout it can run only when that checkout is also `trusted`. Setting those keys does not run it by itself: the user must also grant the repository with `okfit trust` (or `OKFIT_TRUSTED_ROOTS` in CI).  Profile code is fully trusted code: it can hang okfit (the 5 second limit covers only the import promise, not a synchronous loop, a timer or an open handle) and it runs with your permissions."
-						}
-					],
+					"type": "string",
 					"title": "Profile",
-					"description": "The profile merged under `DEFAULTS < profile < file`: a built-in profile's name, \"none\" to disable profile merging, or a table naming a `path` or a `package`.",
-					"default": "software-project"
+					"description": "The profile merged under `DEFAULTS < profile < file`: a built-in profile's name, \"<plugin>/<profile>\" for a profile of a plugin `[plugins]` declares, or \"none\" to disable profile merging.",
+					"default": "software-project",
+					"examples": [
+						"software-project",
+						"recipes/home",
+						"none"
+					]
 				},
 				"style": {
 					"type": "string",
 					"title": "Writing style",
-					"description": "The `[styles.<name>]` this bundle's concepts are written in, or \"none\". A selected style turns its rules on at the levels it gives them, above the profile's `[lint]` and below the project's. It is this bundle's alone: a bundle mounted from elsewhere follows its own config.",
+					"description": "The `[styles.<name>]` this bundle's concepts are written in, `<plugin>/<style>` for a style of a plugin in `[plugins]`, or \"none\". A selected style turns its rules on at the levels it gives them, above the profile's `[lint]` and below the project's. It is this bundle's alone: a bundle mounted from elsewhere follows its own config.",
 					"default": "none",
 					"examples": [
-						"plain"
+						"plain",
+						"house-rules/plain"
 					],
-					"pattern": "^[a-z][a-z0-9-]{0,63}$"
+					"pattern": "^(?:[a-z][a-z0-9-]{1,31}\\/)?[a-z][a-z0-9-]{0,63}$"
 				},
 				"non_concepts": {
 					"type": "array",
@@ -289,7 +261,7 @@
 					"trusted": {
 						"type": "boolean",
 						"title": "Trusted checkout",
-						"description": "Whether okfit may run the code of a profile that a bundle in this checkout names. Absent means false: the profile's manifest still loads, its code module is never imported, and its checks are listed as `checkout-untrusted`. Setting it to true lets that code run on this machine with your permissions once the user has also granted the repository with `okfit trust` (or `OKFIT_TRUSTED_ROOTS` in CI); the key alone runs nothing. It never covers the checkout's git configuration, which stays in untrusted mode. Only this config file (the project's config, or its local overlay while git does not track it) can grant it; a bundle's own config cannot.",
+						"description": "Whether okfit may run the plugins that a bundle in this checkout declares, from the checkout itself, with your permissions. Absent means false: such a plugin runs only when this project declares the same one ([plugins.<name>] with the same package and version), and then from this project's copy; any other is a `plugin-not-loaded` finding. It never covers the checkout's git configuration, which stays in untrusted mode. Only this config file (the project's config, or its local overlay while git does not track it) can say it; a bundle's own config cannot.",
 						"examples": [
 							true
 						]
@@ -468,21 +440,96 @@
 			"title": "Settle",
 			"description": "How okfit bundles settle behaves for this project."
 		},
-		"profiles": {
+		"plugins": {
 			"type": "object",
-			"properties": {
-				"allow_code": {
-					"type": "boolean",
-					"title": "Allow profile code",
-					"description": "Whether okfit may import and run the code module of a profile named by [bundle.profile] path or package. Absent means false: the code of such a profile is not imported, its manifest still loads, each declared check is listed as `profile-code-disallowed` and a `profile-code-skipped` finding says how to turn it on. Set true in the project's config (okfit.toml, or okfit.local.toml while git does not track it) to run the code of the project's own profile and of one a bundle in this repository names (outside a declared checkout); it then runs on this machine with your permissions whenever okfit validates the project, but only once the user has also granted the repository with `okfit trust` (or `OKFIT_TRUSTED_ROOTS` in CI): the key alone runs nothing, and until then a `profile-code-skipped` finding names the command to run. False wins: it counts if the project's config, its local overlay (okfit.local.toml) or a user-level or system config sets it, so a tracked true never undoes an untracked false and a user-level false holds profile code on this machine. Only false has effect from a user-level or system config: a true there grants nothing (config-misplaced-key), and a bundle's own config cannot set the key at all (config-misplaced-key). Profiles that ship with okfit and a profile with no code module are unaffected. The 5 second limit on an import covers only its promise: a module that blocks the thread or keeps the event loop alive (a timer, an open handle) can hang okfit when code is allowed.",
-					"examples": [
-						true
-					]
-				}
+			"additionalProperties": {
+				"type": "object",
+				"properties": {
+					"package": {
+						"type": "string",
+						"title": "Plugin package",
+						"description": "The npm package that holds the plugin. Set this or `path`.",
+						"examples": [
+							"@okfit/recipes"
+						],
+						"pattern": "^(?:@[a-z0-9~-][a-z0-9._~-]*\\/)?[a-z0-9~-][a-z0-9._~-]*$"
+					},
+					"version": {
+						"type": "string",
+						"title": "Plugin version",
+						"description": "The exact version of the package, such as 1.2.0. Version ranges are not supported yet. It may be left out when the package is in node_modules, where the project's own lockfile fixes it.",
+						"examples": [
+							"1.2.0"
+						]
+					},
+					"registry": {
+						"type": "string",
+						"title": "Plugin registry",
+						"description": "The registry to download the package from, when it is not the one npm's own settings give. It holds no credentials: they come from the user's own npm settings.",
+						"examples": [
+							"https://npm.example.com/"
+						]
+					},
+					"path": {
+						"type": "string",
+						"title": "Plugin path",
+						"description": "The plugin's module, a .ts, .mts, .js or .mjs file, relative to the project root and inside the repository. Set this or `package`.",
+						"examples": [
+							"tools/house-rules.ts"
+						],
+						"pattern": "\\.(?:ts|mts|js|mjs)$"
+					},
+					"types": {
+						"type": "array",
+						"title": "The plugin's types",
+						"description": "The types to take from this plugin beside the ones the bundle's profile brings. Absent: none of them, unless the profile is this plugin's.",
+						"examples": [
+							[
+								"Recipe"
+							]
+						],
+						"items": {
+							"type": "string"
+						}
+					},
+					"tags": {
+						"type": "array",
+						"title": "The plugin's tags",
+						"description": "The tags to take from this plugin beside the ones the bundle's profile brings. Absent: none of them, unless the profile is this plugin's.",
+						"examples": [
+							[
+								"vegan"
+							]
+						],
+						"items": {
+							"type": "string"
+						}
+					}
+				},
+				"additionalProperties": false,
+				"title": "Plugin",
+				"description": "One `[plugins.<name>]` table: set exactly one of `package` and `path`."
 			},
-			"additionalProperties": false,
-			"title": "Profiles",
-			"description": "How okfit treats the code of profiles that are not built in. The project's config and its local overlay can switch it on or off; a user-level or system config can only switch it off."
+			"propertyNames": {
+				"type": "string",
+				"title": "Plugin name",
+				"description": "The plugin's own name, which is also the namespace of its codes, checks, styles and profiles: a lower-case letter, then lower-case letters, digits or hyphens, two to 32 characters in all.",
+				"examples": [
+					"recipes",
+					"house-rules"
+				],
+				"pattern": "^[a-z][a-z0-9-]{1,31}$"
+			},
+			"title": "Plugins",
+			"description": "The plugins this bundle loads, keyed by each plugin's own name. A plugin is a module: declaring one says that you trust it, and okfit then runs its code with your permissions. A later config layer that declares a plugin replaces the whole table of an earlier one."
+		},
+		"load_plugins": {
+			"type": "boolean",
+			"title": "Load plugins",
+			"description": "Whether okfit loads the plugins `[plugins]` declares. Absent means true. false in any config, a user-level one included, keeps every plugin that is not built in off; true never undoes a false.",
+			"examples": [
+				false
+			]
 		},
 		"concepts": {
 			"type": "object",
@@ -1617,7 +1664,7 @@
 						}
 					}
 				},
-				"profile_unloadable": {
+				"plugin_unloadable": {
 					"type": "string",
 					"enum": [
 						"off",
@@ -1625,8 +1672,8 @@
 						"warn",
 						"error"
 					],
-					"title": "profile-unloadable",
-					"description": "A profile named by [bundle.profile] path or package could not be loaded (not found, outside the project, too large, not a valid manifest, or its code module failed), so the bundle validates against the defaults. Default \"error\".",
+					"title": "plugin-unloadable",
+					"description": "A plugin declared in [plugins] could not be loaded: it is not installed, is another version than the declared one, lies outside the repository, or its module failed or is no plugin of that name. Default \"error\".",
 					"default": "error",
 					"x-taplo": {
 						"docs": {
@@ -1639,7 +1686,7 @@
 						}
 					}
 				},
-				"profile_contract_unsupported": {
+				"plugin_contract_unsupported": {
 					"type": "string",
 					"enum": [
 						"off",
@@ -1647,8 +1694,8 @@
 						"warn",
 						"error"
 					],
-					"title": "profile-contract-unsupported",
-					"description": "A profile named by [bundle.profile] path or package was written for a profile contract this okfit does not support, so the bundle validates against the defaults. Default \"error\".",
+					"title": "plugin-contract-unsupported",
+					"description": "A plugin declared in [plugins] was written for a plugin contract this okfit does not support, so it was not loaded. Default \"error\".",
 					"default": "error",
 					"x-taplo": {
 						"docs": {
@@ -1661,7 +1708,7 @@
 						}
 					}
 				},
-				"profile_code_skipped": {
+				"plugin_not_loaded": {
 					"type": "string",
 					"enum": [
 						"off",
@@ -1669,9 +1716,31 @@
 						"warn",
 						"error"
 					],
-					"title": "profile-code-skipped",
-					"description": "A profile named by [bundle.profile] path or package has code that did not run, because [profiles] allow_code is not true, the checkout that holds the bundle is not trusted, or a file it comes from is owned by another user. The finding says why and how many declared checks did not run. Default \"info\".",
+					"title": "plugin-not-loaded",
+					"description": "A plugin declared in [plugins] was not loaded because plugins may not run here. The finding says why, and the checks that need the plugin do not run. Default \"info\".",
 					"default": "info",
+					"x-taplo": {
+						"docs": {
+							"enumValues": [
+								"Never reported.",
+								"Reported as information.",
+								"Reported as a warning.",
+								"Reported as an error."
+							]
+						}
+					}
+				},
+				"plugin_definition_clash": {
+					"type": "string",
+					"enum": [
+						"off",
+						"info",
+						"warn",
+						"error"
+					],
+					"title": "plugin-definition-clash",
+					"description": "Two sources define the same type or tag for the bundle: its profile and a plugin's `types` or `tags` list, or the lists of two plugins. The profile's definition is used, else that of the plugin whose name sorts first. Default \"warn\".",
+					"default": "warn",
 					"x-taplo": {
 						"docs": {
 							"enumValues": [
@@ -2198,7 +2267,7 @@
 						"error"
 					],
 					"title": "markdown-rules-skipped",
-					"description": "A module named by [markdown.custom_rules.<id>] was not imported, because [profiles] allow_code is not true, the user has not granted the repository or the module changed since, the checkout that holds it is not trusted, or a file is owned by another user. Default \"info\".",
+					"description": "A module named by [markdown.custom_rules.<id>] was not imported, because plugins are off: `load_plugins` is false in some config, or the host runs no code. Default \"info\".",
 					"default": "info",
 					"x-taplo": {
 						"docs": {
@@ -2284,11 +2353,11 @@
 						}
 					}
 				},
-				"title": "Profile lint severities",
-				"description": "`[lint.<namespace>]`: severity overrides for the codes of the profile named <namespace>, keyed by the code name without the namespace and with hyphens written as underscores: `[lint.recipes] missing_photo = \"off\"` sets `recipes/missing-photo`."
+				"title": "Plugin lint severities",
+				"description": "`[lint.<namespace>]`: severity overrides for the codes of the plugin named <namespace>, keyed by the code name without the namespace and with hyphens written as underscores: `[lint.recipes] missing_photo = \"off\"` sets `recipes/missing-photo`."
 			},
 			"title": "Lint severities",
-			"description": "Per-code severity overrides. Any key omitted keeps its default. A profile's codes are set in a sub-table named by the profile's namespace: [lint.recipes]."
+			"description": "Per-code severity overrides. Any key omitted keeps its default. A plugin's codes are set in a sub-table with the plugin's name: [lint.recipes]."
 		},
 		"markdown": {
 			"type": "object",
@@ -2389,7 +2458,7 @@
 						"pattern": "^[a-z][a-z0-9-]{0,63}$"
 					},
 					"title": "The project's own markdown rules",
-					"description": "Modules of markdown rules the project supplies, one table each: [markdown.custom_rules.changesets]. A rule reports as `markdown/<name>` and is off until [lint.markdown] sets its level; it may not take a built-in rule's name. A module is code: it is imported only when `[profiles] allow_code = true` is set and the user has granted the repository with `okfit trust` (or `OKFIT_TRUSTED_ROOTS` in CI), and one in a declared checkout only when that checkout is `trusted` too. Only the project's own config sets it: the key is ignored in the config of a mounted bundle."
+					"description": "Modules of markdown rules the project supplies, one table each: [markdown.custom_rules.changesets]. A rule reports as `markdown/<name>` and is off until [lint.markdown] sets its level; it may not take a built-in rule's name. A module is code: naming it here runs it, as declaring a plugin does, unless `load_plugins` is false. Only the project's own config sets it: the key is ignored in the config of a mounted bundle."
 				}
 			},
 			"additionalProperties": false,
@@ -3477,7 +3546,7 @@
 									}
 								}
 							},
-							"profile_unloadable": {
+							"plugin_unloadable": {
 								"type": "string",
 								"enum": [
 									"off",
@@ -3485,8 +3554,8 @@
 									"warn",
 									"error"
 								],
-								"title": "profile-unloadable",
-								"description": "A profile named by [bundle.profile] path or package could not be loaded (not found, outside the project, too large, not a valid manifest, or its code module failed), so the bundle validates against the defaults. Default \"error\".",
+								"title": "plugin-unloadable",
+								"description": "A plugin declared in [plugins] could not be loaded: it is not installed, is another version than the declared one, lies outside the repository, or its module failed or is no plugin of that name. Default \"error\".",
 								"default": "error",
 								"x-taplo": {
 									"docs": {
@@ -3499,7 +3568,7 @@
 									}
 								}
 							},
-							"profile_contract_unsupported": {
+							"plugin_contract_unsupported": {
 								"type": "string",
 								"enum": [
 									"off",
@@ -3507,8 +3576,8 @@
 									"warn",
 									"error"
 								],
-								"title": "profile-contract-unsupported",
-								"description": "A profile named by [bundle.profile] path or package was written for a profile contract this okfit does not support, so the bundle validates against the defaults. Default \"error\".",
+								"title": "plugin-contract-unsupported",
+								"description": "A plugin declared in [plugins] was written for a plugin contract this okfit does not support, so it was not loaded. Default \"error\".",
 								"default": "error",
 								"x-taplo": {
 									"docs": {
@@ -3521,7 +3590,7 @@
 									}
 								}
 							},
-							"profile_code_skipped": {
+							"plugin_not_loaded": {
 								"type": "string",
 								"enum": [
 									"off",
@@ -3529,9 +3598,31 @@
 									"warn",
 									"error"
 								],
-								"title": "profile-code-skipped",
-								"description": "A profile named by [bundle.profile] path or package has code that did not run, because [profiles] allow_code is not true, the checkout that holds the bundle is not trusted, or a file it comes from is owned by another user. The finding says why and how many declared checks did not run. Default \"info\".",
+								"title": "plugin-not-loaded",
+								"description": "A plugin declared in [plugins] was not loaded because plugins may not run here. The finding says why, and the checks that need the plugin do not run. Default \"info\".",
 								"default": "info",
+								"x-taplo": {
+									"docs": {
+										"enumValues": [
+											"Never reported.",
+											"Reported as information.",
+											"Reported as a warning.",
+											"Reported as an error."
+										]
+									}
+								}
+							},
+							"plugin_definition_clash": {
+								"type": "string",
+								"enum": [
+									"off",
+									"info",
+									"warn",
+									"error"
+								],
+								"title": "plugin-definition-clash",
+								"description": "Two sources define the same type or tag for the bundle: its profile and a plugin's `types` or `tags` list, or the lists of two plugins. The profile's definition is used, else that of the plugin whose name sorts first. Default \"warn\".",
+								"default": "warn",
 								"x-taplo": {
 									"docs": {
 										"enumValues": [
@@ -4058,7 +4149,7 @@
 									"error"
 								],
 								"title": "markdown-rules-skipped",
-								"description": "A module named by [markdown.custom_rules.<id>] was not imported, because [profiles] allow_code is not true, the user has not granted the repository or the module changed since, the checkout that holds it is not trusted, or a file is owned by another user. Default \"info\".",
+								"description": "A module named by [markdown.custom_rules.<id>] was not imported, because plugins are off: `load_plugins` is false in some config, or the host runs no code. Default \"info\".",
 								"default": "info",
 								"x-taplo": {
 									"docs": {
@@ -4144,11 +4235,11 @@
 									}
 								}
 							},
-							"title": "Profile lint severities",
-							"description": "`[lint.<namespace>]`: severity overrides for the codes of the profile named <namespace>, keyed by the code name without the namespace and with hyphens written as underscores: `[lint.recipes] missing_photo = \"off\"` sets `recipes/missing-photo`."
+							"title": "Plugin lint severities",
+							"description": "`[lint.<namespace>]`: severity overrides for the codes of the plugin named <namespace>, keyed by the code name without the namespace and with hyphens written as underscores: `[lint.recipes] missing_photo = \"off\"` sets `recipes/missing-photo`."
 						},
 						"title": "Lint severities",
-						"description": "Per-code severity overrides. Any key omitted keeps its default. A profile's codes are set in a sub-table named by the profile's namespace: [lint.recipes]."
+						"description": "Per-code severity overrides. Any key omitted keeps its default. A plugin's codes are set in a sub-table with the plugin's name: [lint.recipes]."
 					},
 					"markdown": {
 						"type": "object",

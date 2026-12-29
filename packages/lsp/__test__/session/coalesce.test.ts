@@ -15,15 +15,15 @@ describe("makeCoalescer", () => {
 	it.effect("a burst of offers inside the quiet period is delivered once, as its distinct paths, after the burst", () =>
 		Effect.gen(function* () {
 			const { deliveries, coalescer } = yield* recorded;
-			yield* coalescer.offer(["/p/checks.js"]);
+			yield* coalescer.offer(["/p/one.js"]);
 			yield* TestClock.adjust("150 millis");
-			yield* coalescer.offer(["/p/checks.js", "/p/okfit-profile.toml"]);
+			yield* coalescer.offer(["/p/one.js", "/p/two.js"]);
 			yield* TestClock.adjust("150 millis");
-			yield* coalescer.offer(["/p/checks.js"]);
+			yield* coalescer.offer(["/p/one.js"]);
 			// 300 ms passed, but no 200 ms of quiet: nothing was delivered
 			assert.deepStrictEqual(yield* Ref.get(deliveries), []);
 			yield* TestClock.adjust("200 millis");
-			assert.deepStrictEqual(yield* Ref.get(deliveries), [["/p/checks.js", "/p/okfit-profile.toml"]]);
+			assert.deepStrictEqual(yield* Ref.get(deliveries), [["/p/one.js", "/p/two.js"]]);
 		}).pipe(Effect.scoped),
 	);
 

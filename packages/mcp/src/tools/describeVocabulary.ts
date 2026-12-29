@@ -31,7 +31,7 @@ import type { DescribeVocabularyParams } from "../schema/tools.js";
 import { DescribeVocabularySuccess, DescribeVocabularyParams as Params } from "../schema/tools.js";
 
 const DESCRIPTION =
-	"Returns one bundle's resolved okfit configuration: roots, profile and where it came from, agent actor, every concept type (its origin, how a new concept is scaffolded, its pending keys, its body sections) and tag, codes, markdown rules, docs_presets, checks (severity and status, never when last run) and config_states. Optional bundle name. Call this first, before filtering or writing any concept.";
+	"Returns one bundle's resolved okfit configuration: roots, profile, plugins and which of them loaded, agent actor, every concept type (its origin, how a new concept is scaffolded, its pending keys, its body sections) and tag, codes, markdown rules, docs_presets, checks (severity and status, never when last run) and config_states. Call this first, before filtering or writing any concept.";
 
 /**
  * No `dependencies`: since Effect 4.1 a declared dependency becomes a
@@ -155,6 +155,7 @@ const cleanVocabulary = (
 			required: nullable(type.required, (names) => names.map(UntrustedText.verbatim)),
 			require_verified: type.require_verified,
 			origin: type.origin,
+			plugin: type.plugin,
 			scaffold: cleanScaffold(type.scaffold, own),
 			// One plain line already; a mounted bundle's is cut like its other prose.
 			scaffold_error: nullable(type.scaffold_error, (text) => (own ? text : untrustedLine(text))),
@@ -176,6 +177,7 @@ const cleanVocabulary = (
 			name: UntrustedText.verbatim(tag.name),
 			description: nullable(tag.description, (text) => description(text, "tags", tag.name, "description")),
 			origin: tag.origin,
+			plugin: tag.plugin,
 		})),
 	};
 };
@@ -184,29 +186,29 @@ const cleanVocabulary = (
 export const handleDescribeVocabulary = (projectRoot: string, params: DescribeVocabularyParams) =>
 	Effect.gen(function* () {
 		// The config and the set are enough: describing a bundle never loads it.
-		const { resolved, set } = yield* resolveProject(projectRoot);
+		const { set } = yield* resolveProject(projectRoot);
 		const entry = yield* selectEntry(set, params.bundle, { allowAbsentOwn: true });
 		if (isBundleRefusal(entry)) return entry;
 		// Nothing is run, so no check carries a `last_run`; the secret scanner is made and closed, to say whether it can be.
 		const checks = describeChecks({
 			config: entry.config,
 			profile: entry.profile,
+			composition: entry.composition,
 			secretsPolicy: entry.secretsPolicy,
 			ruleModules: entry.ruleModules,
 			secrets: Option.getOrUndefined(yield* describeSecrets(entry)),
 		});
-		// Every config file this call read is committed (a rejected one fails the call); a profile whose current text was refused is listed rejected.
+		// Every config file this call read is committed (a rejected one fails the call); a plugin whose current text was refused is listed rejected.
 		const configStates = describeConfigStates(
 			set.sources,
 			[],
-			set.bundles.flatMap((bundle) => bundle.profileSources),
+			set.bundles.flatMap((bundle) => bundle.moduleSources),
 		);
 		const profileDescription = describeProfile({
 			config: entry.config,
 			profile: entry.profile,
+			composition: entry.composition,
 			profileProse: entry.profileProse,
-			standing: { held: entry.held, grant: entry.grant },
-			codeOwnerNote: resolved.codeOwnerNote,
 		});
 		const envelope = contextEnvelope({
 			projectRoot: entry.projectRoot,
@@ -222,7 +224,10 @@ export const handleDescribeVocabulary = (projectRoot: string, params: DescribeVo
 			profileDescription,
 		});
 		const vocabulary = cleanVocabulary(envelope.types, envelope.tags, isOwnName(set, entry.name), entry.profileProse);
-		const docsPresets = Option.match(entry.profile, { onNone: () => [], onSome: (p) => p.manifest.docs_presets ?? [] });
+		const docsPresets = Option.match(entry.profile, {
+			onNone: () => [],
+			onSome: (p) => p.definition.docs_presets ?? [],
+		});
 		return {
 			ok: true as const,
 			bundle: entry.name,
@@ -231,16 +236,10 @@ export const handleDescribeVocabulary = (projectRoot: string, params: DescribeVo
 			config_path: envelope.config_path === null ? null : UntrustedText.verbatim(envelope.config_path),
 			profile: nullable(envelope.profile, UntrustedText.verbatim),
 			profile_requested: nullable(envelope.profile_requested, UntrustedText.verbatim),
-			profile_source: nullable(envelope.profile_source, (source) => ({
-				...source,
-				name: UntrustedText.verbatim(source.name),
-				// A profile's own words, already one plain line.
-				version: nullable(source.version, untrustedLine),
-				description: nullable(source.description, untrustedLine),
-				path: nullable(source.path, UntrustedText.verbatim),
-				// The grant's time is the engine's own ISO stamp; it is cleaned like any text read from a file.
-				grant: nullable(source.grant, (grant) => ({ ...grant, at: nullable(grant.at, untrustedLine) })),
-			})),
+			profile_plugin: envelope.profile_plugin,
+			// The profile's own words and the plugins' rows are one plain line each already.
+			profile_description: envelope.profile_description,
+			plugins: envelope.plugins,
 			agent: nullable(envelope.actors.agent, UntrustedText.verbatim),
 			types: vocabulary.types,
 			tags: vocabulary.tags,

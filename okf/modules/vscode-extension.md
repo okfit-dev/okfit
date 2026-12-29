@@ -10,10 +10,10 @@ tags:
   - release
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T10:46:59Z
+  at: 2026-12-29T00:50:50Z
 x-okfit-integrity:
   generated:
-    body: 6fac52bb876f318e
+    body: b84c069398f0909c
 ---
 
 # VS Code Extension
@@ -93,10 +93,6 @@ methods).
 - `src/node-on-path.ts` -- `findNodeOnPath`: finds, with the kit's `ExecutableLookup`, the `node` the
   bundled server runs on when the host Node is too old (Server resolution below). `client.ts` imports it on
   demand, so it is its own chunk (`dist/node-on-path.js`) and the Effect runtime it brings loads only on such a host.
-- `src/grant-action.ts` and `src/grant-terminal.ts` -- the quick fix on a
-  `profile-code-skipped` diagnostic (Views and commands below): `grantActionFor` is the pure
-  decision over the diagnostic's `data.held.remedy`, `registerGrantAction` registers the code
-  action provider and its command.
 - `src/status.ts` (`vscode/src/status.ts:19-30`) -- `statusFor`: pure
   function from the active document's URI, the last `okfit/concepts`
   result and the workspace's current diagnostics to a `StatusView` (text,
@@ -303,18 +299,6 @@ free it.
   does not run it: mounting clones a repository. The text is pasted in a shell, so
   `mountCommandFrom` accepts only a name that matches the config's own name pattern and
   copies nothing otherwise. The command is hidden from the palette, which has no node.
-- **Allow profile code** (a quick fix, not a contributed command; its command id `okfit.openGrantTerminal` is not in
-  `package.json`). A `profile-code-skipped` diagnostic whose `data.held.remedy` is exactly `okfit trust` or `okfit trust
-  --foreign-owner` gets the action "Review and allow this repository's okfit code in a terminal...". Running it
-  opens an integrated terminal in the workspace folder and types the command without pressing Enter, so the user reads
-  what `okfit trust` shows and answers it themselves ([the grant](../decisions/profile-code-grants.md)). Where the folder
-  installs okfit (`node_modules/.bin/okfit` exists) the typed text is the project's own invocation, picked from a fixed table by
-  its lockfile (`pnpm exec okfit trust`, `npx --no okfit trust`, `yarn okfit trust`, `bunx okfit trust`); otherwise it is the bare
-  `okfit trust`. The diagnostic's remedy must equal one of two fixed strings, the typed text is one cell of a fixed table, and
-  neither is built from diagnostic text or a workspace file's content; the action is offered, and the command acts, only in a
-  trusted workspace and only for a folder that is a workspace folder, and the command re-checks its arguments because any
-  extension can run a command id. The extension writes no grant of its own. Where the project does not install okfit, it relies on
-  `okfit` being on the terminal's `PATH`.
 - **Language Status item** (`okfit.status`) -- one item for the whole
   activation, routed at `NO_BUNDLE_SELECTOR` (a pattern nothing on disk
   matches) when no live bundle owns the active document rather than being

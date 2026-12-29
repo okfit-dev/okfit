@@ -1,12 +1,12 @@
 # @okfit/profiles
 
-Profiles for [okfit](https://github.com/okfit-dev/okfit), and the derivation rules for `generated.at` and `generated.by`. A profile is a manifest (`okfit-profile.toml`, decoded by `Profile.decodeManifest` from `@okfit/core`) plus, when it has checks, a code module whose `register(api)` returns them. The one profile okfit ships, `software-project`, describes a software repository's knowledge bundle; it is written on that contract like any other profile and handed to the engine by the front ends from `@okfit/profiles/builtin`.
+Profiles for [okfit](https://github.com/okfit-dev/okfit), and the derivation rules for `generated.at` and `generated.by`. A profile belongs to a plugin. okfit ships one plugin, `okfit`, written with `definePlugin` of [`@okfit/sdk`](../sdk/README.md) like any other. It has one profile, `software-project`, which describes a software repository's knowledge bundle. The front ends hand the plugin to the engine from `@okfit/profiles/builtin`.
 
 > **Pre-release.** Part of the `@okfit/*` kit, in early development.
 
 ## The `software-project` profile
 
-`@okfit/profiles/software-project` exports its `manifest` (a typed literal of `Profile.Manifest`) and, as its default export, the `register` of its code module; `@okfit/profiles/builtin` exports `BUILTIN_PROFILES`, the list a front end gives the engine's `ProfileResolver`. The manifest's definition tables are a hand-authored `OkfitConfig` fragment (P-25) that sets only `bundle.non_concepts` (the four names OKF 0.3 §3.2 lists), `concepts`, `types`, `tags`, `extensions: {}`, and seven `lint` keys (`status_missing = "warn"`, so a concept with neither `status` nor `verified` is reported instead of silently reading as stable, and the six `shape_*` codes at `off`, see [Document shapes](#document-shapes)); `okf_version`, `bundle.path` and `bundle.profile`, `lifecycle`, `actors`, and every other `lint` severity are inherited from `OkfitConfig.DEFAULTS` by whoever merges it (the CLI applies `DEFAULTS < profile < file` with `OkfitConfig.merge`). The engine's `ProfileResolver` resolves a profile by its exact name and answers `Option.none` for `"none"` and unknown names. The TOML below decodes to the exact same value and is checked against the literal by `__test__/SoftwareProject.test.ts`:
+Choose it with `profile = "software-project"` in `[bundle]`, or in full as `okfit/software-project`. `@okfit/profiles/builtin` exports the plugin, `okfitPlugin`, and `BUILTIN_PLUGINS`, the list a front end gives the engine's `PluginResolver`. What the profile gives a config sets only `bundle.non_concepts` (the four names OKF 0.3 §3.2 lists), `concepts`, `types`, `tags`, `extensions: {}`, and seven `lint` keys (`status_missing = "warn"`, so a concept with neither `status` nor `verified` is reported instead of silently reading as stable, and the six `shape_*` codes at `off`, see [Document shapes](#document-shapes)); `okf_version`, `bundle.path` and `bundle.profile`, `lifecycle`, `actors`, and every other `lint` severity are inherited from `OkfitConfig.DEFAULTS` by whoever merges it (the CLI applies `DEFAULTS < profile < file` with `OkfitConfig.merge`). The TOML below decodes to the exact same value and is checked against the plugin by `__test__/SoftwareProject.test.ts`:
 
 ```toml
 [bundle]
@@ -443,15 +443,15 @@ description = "Concerns the project's own user-facing configuration: file format
 
 Only `concepts`, `types`, and `tags` carry real vocabulary; the literal's `extensions: {}` is `OkfitConfig`'s one required key and never appears on disk, since the codec folds unknown top-level keys into it (P-24: `fields.<k>.kind = "path"` and the `tags` table are vocabulary only — core enforces none of it yet). `Reference.required = ["sources"]` checks presence only: `sources = []` passes, and each entry's shape is core's `family-invalid` (P-23).
 
-The profile's two checks run through the engine like core's: `software-project/project` enforces, outside `OkfitConfig` entirely, that exactly one `Project` concept exists and lives at the bundle root (P-21), and `software-project/publications` compares a Publication with what it renders. Their codes are namespaced under the profile's name, and a project configures them in `[lint.software-project]`, with the key the code's hyphens turned to underscores:
+The profile's two checks run through the engine like core's: `okfit/project` enforces, outside `OkfitConfig` entirely, that exactly one `Project` concept exists and lives at the bundle root (P-21), and `okfit/publications` compares a Publication with what it renders. Their codes have the name of the plugin, and a project configures them in `[lint.okfit]`, with the key the code's hyphens turned to underscores:
 
-| Code | `[lint.software-project]` key | Default | Reports |
+| Code | `[lint.okfit]` key | Default | Reports |
 | :-- | :-- | :-- | :-- |
-| `software-project/project-missing` | `project_missing` | `error` | no `Project` in the bundle |
-| `software-project/project-multiple` | `project_multiple` | `error` | more than one `Project`, one diagnostic per extra concept |
-| `software-project/project-not-at-root` | `project_not_at_root` | `error` | a `Project` whose path contains `/` |
-| `software-project/publication-drift` | `publication_drift` | `warn` | a source changed since the Publication was rendered |
-| `software-project/publication-orphan` | `publication_orphan` | `error` | a Publication names a surface or source that is no concept of the right type; a source written `name:path` is left to core's `reference-*` codes |
+| `okfit/project-missing` | `project_missing` | `error` | no `Project` in the bundle |
+| `okfit/project-multiple` | `project_multiple` | `error` | more than one `Project`, one diagnostic per extra concept |
+| `okfit/project-not-at-root` | `project_not_at_root` | `error` | a `Project` whose path contains `/` |
+| `okfit/publication-drift` | `publication_drift` | `warn` | a source changed since the Publication was rendered |
+| `okfit/publication-orphan` | `publication_orphan` | `error` | a Publication names a surface or source that is no concept of the right type; a source written `name:path` is left to core's `reference-*` codes |
 
 `publication_drift` and `publication_orphan` were once keys of core's `[lint]` table; they are not any more, and a config that still sets one there gets a `config-unknown-key` warning that names the new home.
 
@@ -489,7 +489,7 @@ The tables merge key by key, as above, so a project changes the limit, adds a ph
 
 ## Layout
 
-The manifest's `[layout]` is scaffolding data for `okfit init`, never part of `OkfitConfig` (P-26); the bundle root's `index.md` and `log.md` are `okfit init`'s own, and the project file is the `Project` type's scaffold `file`:
+The profile's `layout` is scaffolding data for `okfit init`, never part of `OkfitConfig` (P-26); the bundle root's `index.md` and `log.md` are `okfit init`'s own, and the project file is the `Project` type's scaffold `file`:
 
 ```text
 directories:
@@ -518,7 +518,7 @@ Each directory carries its own `index.md`. What `okfit init` writes into these f
 
 ## What a front end shows of a profile
 
-`okfit context` and the MCP server's `describe_vocabulary` say where a profile's vocabulary came from, so a reader sees what a profile adds to the project and what the project changed. Both answer `profile_source` (the manifest's `name`, `version`, `description` and `contract`, and whether its code ran), `codes` (each `[codes.<name>]` entry namespaced as `<profile>/<name>`, with its default level, the level the config resolves it to and its `description`), and, per type, `origin` (`profile`, `project` or `both`) and `scaffold` (the file pattern and options `okfit new` takes, with the ones a required key derives from `fields` listed too), `pending` (the required keys the scaffold leaves for the author to add) and `shape` (the sections a body of the type holds, with every default filled in). The profile's own strings (`version`, `description`, a code's `description`, a scaffold option's `description` and `values`, a section's `heading` and `aliases`) are written by whoever wrote the manifest, so a front end prints each as one plain line: no control character, bidi override or line break reaches a terminal or an agent. Keep that in mind when you write one; a manifest needs no escaping of its own.
+`okfit context` and the MCP server's `describe_vocabulary` say where a profile's vocabulary came from, so a reader sees what a profile adds to the project and what the project changed. Both answer `profile_plugin` and `profile_description`, `plugins` (each plugin's `name`, `origin`, `version` and `state`, and the `reason` when it did not load), `codes` (each code a plugin declares, namespaced as `<plugin>/<name>`, with its default level, the level the config resolves it to and its `description`), and, per type, `origin` (`plugin`, `project` or `both`) with the `plugin` it is from and `scaffold` (the file pattern and options `okfit new` takes, with the ones a required key derives from `fields` listed too), `pending` (the required keys the scaffold leaves for the author to add) and `shape` (the sections a body of the type holds, with every default filled in). The plugin's own strings (its version, a profile's `description`, a code's `description`, a scaffold option's `description` and `values`, a section's `heading` and `aliases`) are written by whoever wrote the plugin, so a front end prints each as one plain line: no control character, bidi override or line break reaches a terminal or an agent. Keep that in mind when you write one; a plugin needs no escaping of its own.
 
 ## Derivation
 

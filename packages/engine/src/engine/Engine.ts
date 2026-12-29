@@ -2,7 +2,7 @@ import type { Change, Recomputed, SnapshotNode, Source } from "@effected/facts";
 import { FactGraph } from "@effected/facts";
 import type { Git } from "@effected/git";
 import type { AnyCheck, BundleLoadError, ConceptId, Diagnostic, LinkGraph, LoadedBundle } from "@okfit/core";
-import { Bundle, Graph, OkfVersion, OkfitConfig, Profile } from "@okfit/core";
+import { Bundle, Graph, OkfVersion, OkfitConfig, codeSourceOf } from "@okfit/core";
 import type { ConceptSignal, GitHistory } from "@okfit/profiles";
 import type { Duration, Graph as EffectGraph, PlatformError, Scope } from "effect";
 import {
@@ -36,7 +36,7 @@ import { readsOlderThan } from "../migrate/findings.js";
 import type { MigrationFixPlan } from "../migrate/fix.js";
 import { planMigrationFixes } from "../migrate/fix.js";
 import { OverlayDocuments, makeOverlayFileSystem } from "../overlay/layer.js";
-import { ProfileResolver } from "../profiles/resolver.js";
+import { PluginResolver } from "../plugins/resolver.js";
 import type { RenderedDiagnostic } from "../render/sort.js";
 import { SecretEngine } from "../secrets/engine.js";
 import type { SecretsStatus } from "../secrets/scanner.js";
@@ -374,14 +374,14 @@ const build = (
 		// reports them.
 		const checks = withoutDisabled(allChecks, options.disabledChecks);
 		// An id no check has leaves every check running: say so once, naming the ids (front-end constants, never user text).
-		// The built-in profiles' check ids come from the resolver when the caller provides one (an engine that discovers
+		// The built-in plugins' check ids come from the resolver when the caller provides one (an engine that discovers
 		// config always does; one of given folders, which resolves no profile, only when asked): without one, only the registry's ids are known.
-		const resolver = yield* Effect.serviceOption(ProfileResolver);
-		const profileChecks =
+		const resolver = yield* Effect.serviceOption(PluginResolver);
+		const pluginChecks =
 			options.disabledChecks === undefined || options.disabledChecks.size === 0 || Option.isNone(resolver)
 				? new Set<string>()
-				: yield* resolver.value.checkIds;
-		const unknown = unknownDisabled(allChecks, options.disabledChecks, profileChecks);
+				: new Set((yield* resolver.value.builtins).flatMap(({ checks }) => checks.map(({ id }) => id)));
+		const unknown = unknownDisabled(allChecks, options.disabledChecks, pluginChecks);
 		if (unknown.length > 0) yield* Effect.logWarning(`disabledChecks names no check: ${unknown.join(", ")}`);
 		const path = yield* Path.Path;
 		const underlying = yield* FileSystem.FileSystem;
@@ -700,7 +700,7 @@ const build = (
 				const { run } = step.step;
 				// A finding whose code is a profile's reports under source `profile`: it is the run's `profileDiagnostics`, and
 				// every other finding is core's `lint`.
-				const ownedByProfile = (diagnostic: Diagnostic): boolean => Profile.reportSource(diagnostic.code) === "profile";
+				const ownedByProfile = (diagnostic: Diagnostic): boolean => codeSourceOf(diagnostic.code) === "profile";
 				return {
 					_tag: "Stepped",
 					step: {
@@ -893,6 +893,7 @@ const build = (
 					const entries = describeChecksOver(allChecks, {
 						config: Option.match(inputs, { onNone: () => OkfitConfig.DEFAULTS, onSome: (found) => found.config }),
 						profile: Option.flatMap(inputs, (found) => found.profile),
+						composition: Option.getOrUndefined(inputs)?.composition,
 						disabledChecks: options.disabledChecks,
 						secretsPolicy: Option.getOrUndefined(inputs)?.secretsPolicy,
 						ruleModules: Option.getOrUndefined(inputs)?.ruleModules,
@@ -1002,7 +1003,7 @@ const build = (
 
 /**
  * Builds an engine that takes only folders given with their set (`FolderInput.given`), so it finds no config and has no
- * `AppDirs`, `Xdg` or `ProfileResolver` to provide: what `run` and `runSet` validate on, with the set their caller has
+ * `AppDirs`, `Xdg` or `PluginResolver` to provide: what `run` and `runSet` validate on, with the set their caller has
  * resolved. A folder it would have to resolve is a defect: build the engine with {@link makeEngine}.
  *
  * @internal

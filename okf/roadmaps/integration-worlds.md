@@ -16,10 +16,10 @@ sources:
     last_modified: "2026-12-13"
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T21:16:19Z
+  at: 2026-12-29T00:50:50Z
 x-okfit-integrity:
   generated:
-    body: 33c02a84190529ca
+    body: 2098a6002b03bf2a
 ---
 
 # Integration worlds, from okfit's own repository to a city-guide organization
@@ -67,10 +67,7 @@ format plugin declares the types and facets:
 
 It exercises:
 
-- Plugin loading. Decided since: a format plugin is a profile, a manifest with an
-  optional code module ([A profile is a manifest plus an optional module that gets
-  okfit's runtime as an argument](../decisions/profile-contract.md)), and its code runs
-  only with the user's grant.
+- Plugin loading. Decided since: a plugin is one module that the project declares, and declaring it is trusting it ([the Decision](../decisions/declared-plugins.md)).
 - Shared facets across bundles of one set.
 - Config-filled slots, where the plugin declares a facet and each bundle's
   config supplies its allowed values.
@@ -80,9 +77,7 @@ It exercises:
 
 ## Next steps
 
-1. **The representation pass.** Stub facts and checks, reporting not
-   implemented, for what is still ahead: markdownlint-style rules (issue 738) and STE
-   (issue 743). Multi-bundle mounts and profile code are built.
+1. **The representation pass.** Stub facts and checks, reporting not implemented, for what is still ahead: markdownlint-style rules (issue 738) and STE (issue 743). Multi-bundle mounts and plugins are built.
 2. **The expected-report format.** What a world stores as the report okfit
    should produce, and how a run compares to it.
 3. **World one.** Build the branch from okfit's own repository and pin today's

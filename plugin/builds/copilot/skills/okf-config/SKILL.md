@@ -45,10 +45,8 @@ validation on the file without any further setup.
   declares a different version, the lint `config-okf-version-stale` reports
   the config value as stale; okfit never edits the config file.
 - `[bundle]` -- `path` (default `"okf"`), `profile` (default
-  `"software-project"`; or a table, `[bundle.profile]` with exactly one of
-  `path = "tools/profile"` (a directory holding `okfit-profile.toml`, inside
-  the project) or `package = "@acme/okfit-profile"` (a dependency of the
-  project), which only a project's config can name; its code runs only when the project's config says `[profiles] allow_code = true` (for the project's own bundle and for a bundle in the project's repository that no declared checkout holds and that lies in no repository of its own), and for a bundle in a declared checkout only when that checkout is also `trusted`. Profile code is fully trusted code: it can hang okfit, since the 5 second limit covers only the import promise), and `non_concepts`, an array of globs naming the
+  `"software-project"`: the name of a built-in profile, `"none"` for none, or
+  `"<plugin>/<profile>"` for a profile of a declared plugin), and `non_concepts`, an array of globs naming the
   typeless or frontmatter-less `.md` files the bundle allows (OKF 0.3 §3.2
   lets such files exist; this is okfit's opinion). Core has no default; the
   software-project profile sets `**/README.md`, `**/AGENTS.md`,
@@ -56,33 +54,32 @@ validation on the file without any further setup.
   that list; `[]` allows none; an invalid glob, or one with a `[` or `{` that never closes (to match the character write '\[' in single quotes or "\\[" in double quotes), fails config load. With no
   key at all the lint `non_concept_unlisted` is silent.
 - `[bundle] access` -- `"read"`, the only value, in a bundle's own `okfit.toml`: every other project that mounts the bundle gets it read-only and cannot raise that, nor by declaring a directory inside or around it; the repository that holds it is not affected. Anywhere else (a user-level or local config, or a config whose `[bundle] path` is another directory) it does nothing and is `config-misplaced-key`.
-- `[profiles]` -- `allow_code` (boolean, default `false`): whether okfit may import
-  the code of a profile named by `[bundle.profile]` `path` or `package`. It runs
-  only when the project file or `okfit.local.toml` says `true`; `false` in either
-  wins over a `true` in the other. A local file that git tracks grants nothing (a
-  clone would bring it), `config-local-tracked` says so. A user-level or system config can only withhold:
-  `false` there holds the code in every project, `true` there grants nothing and is
-  `config-misplaced-key`, and so is a `[profiles]` in a mounted bundle's own config.
-  Profiles that ship with okfit are unaffected. `[checkouts.<name>] trusted`
-  (default `false`) lets the code of a profile a bundle in that checkout names
-  run; only the project's config or its (untracked) local file can set it. A profile whose
-  code did not run still loads its manifest, `okfit context` lists its checks as
-  `profile-code-disallowed` or `checkout-untrusted`, and one
-  `profile_code_skipped` finding (`info`) says why. Turn the code on with
-  `allow_code = true` in the project's `okfit.toml` (or `okfit.local.toml`) once you
-  trust the repository; `--no-local` does not read a local `true` as a grant. `true`
-  alone is not enough: the user must also grant the repository on their machine with
-  `okfit trust` (it shows the profiles and digests, then asks; the code stays held as
-  `ungranted` until then, and again as `grant-stale` when the profile's manifest or entry
-  module changes; files the entry module imports are not checked). Only the
-  user grants: never run `okfit trust` yourself, never set `OKFIT_TRUSTED_ROOTS` (the
-  variable CI sets to grant its checkout), and when a profile is held for a grant, give the
-  user the command in a `bash` code block; the plugin's guard denies both, and the CLI itself
-  refuses `okfit trust` (exit 64) when its audience is an agent. `okfit trust
-  --list`, `--dry-run` and `okfit untrust` are fine to run. A config
-  found in a directory above the one you stand in, a file another user owns, a bundle
-  in a nested repository no trusted checkout holds, and an editor workspace in
-  restricted mode all hold the code too.
+- `[plugins.<name>]` -- a plugin: a module that adds concept types, tags, checks,
+  writing styles and profiles. Exactly one of `path = "tools/okf.js"` (a module
+  file in this repository, a path from the project root) or `package =
+  "@acme/okfit-plugin"` (an installed dependency, with an optional `version` it
+  must have), and optional `types` and `tags`: lists of what to take from the
+  plugin without choosing a profile of it. Declaring a plugin is trusting it, as
+  with a dependency: okfit runs its module with the user's permissions, so do not
+  add one the user did not ask for. Only a project's config can declare one; a
+  user-level or system config that does gets `config-misplaced-key`.
+- `load_plugins` (top level, default `true`) -- `false` in the project's config, the
+  local file, or a user-level or system config keeps every declared plugin and
+  every module of markdown rules off; `true` never undoes a `false`, and
+  `--no-local` still obeys a local one. An editor workspace in restricted mode
+  keeps them off too, and so does a config found in a directory above the one
+  okfit runs in when neither is in a git repository.
+- A bundle in a declared checkout runs its plugins only when the project's config
+  says `[checkouts.<name>] trusted = true` (default `false`; the project file or
+  the untracked local file alone can say it), or when the project declares a
+  plugin with the same name, `package` and `version`: the project's own copy is
+  then used. A plugin that did not run is one finding, `plugin-not-loaded`
+  (`info`), which says why; `plugin-unloadable` and `plugin-contract-unsupported`
+  (`error`) say its module could not be used.
+- Old forms are not read: `[bundle.profile]` as a table, `[profiles]` and an
+  `okfit-profile.toml`. `config-unknown-key` says what to write for each. An old
+  `[profiles] allow_code = false` still keeps plugins off; write
+  `load_plugins = false`.
 - `private` (default `false`) on `[bundles.<name>]` or `[checkouts.<name>]` --
   `private = true` says no public file of the project may name the bundle's
   concepts; a private checkout covers every bundle in it, and any `true` wins.
@@ -155,9 +152,9 @@ validation on the file without any further setup.
   | `type_missing` | `warn` |
   | `symlink_escape` | `warn` |
   | `non_concept_unlisted` | `warn` |
-  | `profile_unloadable` | `error` |
-  | `profile_contract_unsupported` | `error` |
-  | `profile_code_skipped` | `info` |
+  | `plugin_unloadable` | `error` |
+  | `plugin_contract_unsupported` | `error` |
+  | `plugin_not_loaded` | `info` |
   | `shape_section_missing` | `warn` |
   | `shape_section_order` | `info` |
   | `shape_section_content` | `warn` |
@@ -238,7 +235,7 @@ validation on the file without any further setup.
   holds the severities. okfit reads no markdownlint config file. One rule is
   okfit's own and starts at `warn`: `markdown/no-invisible-characters`. Delete
   a stray one it reports; in a script that needs the character, use an override.
-- `[markdown.custom_rules.<id>]` -- a module of the project's own markdown rules: `module` (a path from the project root) and `files` (the globs its rules judge), both required. A finding is `markdown/<alias>`, and each rule is `off` until `[lint.markdown]` names it. The module is code, so it runs only as profile code does: `[profiles] allow_code = true` and the user's own grant. `markdown-rules-skipped` says it did not run and why; the grant is the user's to make, never yours.
+- `[markdown.custom_rules.<id>]` -- a module of the project's own markdown rules: `module` (a path from the project root) and `files` (the globs its rules judge), both required. A finding is `markdown/<alias>`, and each rule is `off` until `[lint.markdown]` names it. The module is code, and it runs by the same rule as a plugin of the project: naming it in the config is enough, and `load_plugins = false` keeps it off. `markdown-rules-skipped` says it did not run and why.
 - Secrets: `secret_detected` (`error`) reports what Betterleaks finds. Its rules
   are not in okfit's config: they are `.config/betterleaks.toml`, else
   `betterleaks.toml`, at the project root, else built in. When it reports one,

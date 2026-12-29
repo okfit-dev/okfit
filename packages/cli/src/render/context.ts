@@ -2,6 +2,7 @@ import type {
 	ContextEnvelope,
 	ContextMarkdownRule,
 	ContextMarkdownRuleOverride,
+	ContextPlugin,
 	ContextScaffoldOption,
 	ContextShapeSection,
 	ContextType,
@@ -31,44 +32,74 @@ const constraintLines = (type: ContextType): ReadonlyArray<string> => [
 	...(type.fields.length > 0 ? [`    fields: ${type.fields.map(renderField).join(", ")}`] : []),
 ];
 
-/** The origin note of a type or tag the project's own files declare or change, in a bundle that has a profile; nothing otherwise. */
-const originNote = (envelope: ContextEnvelope, origin: ContextType["origin"]): string =>
-	envelope.profile_source === null || origin === "profile"
-		? ""
-		: origin === "both"
-			? " (changed here)"
-			: " (this project's)";
-
-/** The `profile source:` and `profile description:` lines under `profile:`; nothing for a bundle with no profile. */
-const profileSourceLines = (envelope: ContextEnvelope): ReadonlyArray<string> => {
-	const source = envelope.profile_source;
-	if (source === null) return [];
-	return [
-		`profile source: ${source.origin}${source.path === null ? "" : ` ${oneLine(source.path)}`}, contract ${source.contract}${source.version === null ? "" : `, version ${oneLine(source.version)}`}, code ${source.code_state}${source.state === "rejected" ? ", rejected" : ""}`,
-		...(source.description === null ? [] : [`profile description: ${oneLine(source.description)}`]),
-		...(source.held === null
-			? []
-			: [
-					`profile code held: ${source.held.reason}${source.held.remedy === null ? "" : `; to lift it: ${oneLine(source.held.remedy)}`}`,
-				]),
-		...(source.grant === null
-			? []
-			: [
-					`profile grant: ${source.grant.state}${source.grant.digest_matches === false ? " (the profile changed since it was granted)" : ""}${source.grant.at === null ? "" : `, granted ${oneLine(source.grant.at)}`}`,
-				]),
+/**
+ * The origin note of a type, a tag or the style: the plugin it is from when that is not the profile's, and whether the
+ * project's own files declare or change it. Nothing in a bundle with no plugin, where everything is the project's.
+ */
+const originNote = (envelope: ContextEnvelope, { origin, plugin }: Pick<ContextType, "origin" | "plugin">): string => {
+	const notes = [
+		...(plugin === null || plugin === envelope.profile_plugin ? [] : [`from the plugin ${oneLine(plugin)}`]),
+		...(origin === "both" ? ["changed here"] : []),
+		...(origin === "project" && envelope.plugins.length > 0 ? ["this project's"] : []),
 	];
+	return notes.length === 0 ? "" : ` (${notes.join(", ")})`;
 };
 
 /**
- * The `codes:` block: the profile's codes, each with the severity it resolves to and what a finding means. Nothing when it
+ * The `profile:` line, which names the plugin the profile is of, then what the profile says it is. A profile that was asked
+ * for and is not there says why: its plugin did not load, no plugin has one of that name (a finding on the config), or okfit has none.
+ */
+const profileLines = (envelope: ContextEnvelope): ReadonlyArray<string> => {
+	const { profile, profile_plugin: plugin, profile_requested: requested, profile_description: description } = envelope;
+	if (profile === null) {
+		if (requested === null || requested === "none") return ["profile: (none)"];
+		const why = envelope.plugins.some(({ name, state }) => state === "refused" && requested.startsWith(`${name}/`))
+			? "whose plugin did not load"
+			: requested.includes("/")
+				? "not loaded; see the config finding"
+				: "unknown";
+		return [`profile: (none) (requested ${oneLine(requested)}, ${why})`];
+	}
+	return [
+		`profile: ${oneLine(profile)}${plugin === null ? "" : ` (plugin ${oneLine(plugin)})`}`,
+		...(description === null ? [] : [`profile description: ${oneLine(description)}`]),
+	];
+};
+
+const PLUGIN_STATE: Readonly<Record<ContextPlugin["state"], string>> = {
+	loaded: "loaded",
+	retained: "an earlier version runs",
+	refused: "NOT LOADED",
+};
+
+const PLUGIN_ORIGIN: Readonly<Record<ContextPlugin["origin"], string>> = {
+	builtin: "built in",
+	path: "file",
+	package: "package",
+};
+
+/** The `plugins:` block: one line per plugin with what became of it and where it is from, then why when it did not load. */
+const pluginLines = ({ plugins }: ContextEnvelope): ReadonlyArray<string> =>
+	plugins.length === 0
+		? []
+		: [
+				"plugins:",
+				...plugins.flatMap(({ name, state, origin, declared_as: declared, version, reason }) => [
+					`  ${oneLine(name)}  ${PLUGIN_STATE[state]}  ${PLUGIN_ORIGIN[origin]}${declared === null ? "" : ` ${oneLine(declared)}`}${version === null ? "" : `, version ${oneLine(version)}`}`,
+					...(reason === null ? [] : [`    why: ${oneLine(reason)}`]),
+				]),
+			];
+
+/**
+ * The `codes:` block: the plugins' codes, each with the severity it resolves to and what a finding means. Nothing when it
  * declares none. Core's codes are in the envelope's `codes` (`owner: "core"`) for a program that reads it; the text leaves
- * them to the lint table, which a person reads, so the block stays what the profile adds.
+ * them to the lint table, which a person reads, so the block stays what the plugins add.
  */
 const codeLines = (envelope: ContextEnvelope): ReadonlyArray<string> => {
-	const profile = envelope.codes.filter((code) => code.owner !== "core");
-	return profile.length === 0
+	const added = envelope.codes.filter((code) => code.owner !== "core");
+	return added.length === 0
 		? []
-		: ["codes:", ...profile.map((code) => `  ${oneLine(code.code)}  ${code.severity}  ${oneLine(code.description)}`)];
+		: ["codes:", ...added.map((code) => `  ${oneLine(code.code)}  ${code.severity}  ${oneLine(code.description)}`)];
 };
 
 /** `title*, description, owner*`: a scaffold's options in declaration order, a required one marked with `*`. */
@@ -117,14 +148,16 @@ const shapeLines = (type: ContextType): ReadonlyArray<string> => {
 };
 
 /** The `style:` block of a bundle that selects a writing style: its name, whom it is for, then what it asks for. */
-const styleLines = ({ style }: ContextEnvelope): ReadonlyArray<string> =>
-	style === undefined
+const styleLines = (envelope: ContextEnvelope): ReadonlyArray<string> => {
+	const { style } = envelope;
+	return style === undefined
 		? []
 		: [
 				"",
-				`style: ${oneLine(style.name)}${style.description === null ? "" : `  ${oneLine(style.description)}`}`,
+				`style: ${oneLine(style.name)}${style.description === null ? "" : `  ${oneLine(style.description)}`}${originNote(envelope, style)}`,
 				...style.guidance.map((line) => `  ${oneLine(line)}`),
 			];
+};
 
 /** The files an override of a markdown rule is for: its globs, then its kinds. */
 const overrideFiles = ({ files, kinds }: ContextMarkdownRuleOverride): string =>
@@ -282,6 +315,11 @@ const bundleSecretsText = ({ state, reason }: SecurityStatus["bundles"][number][
 const trackedText = (tracked: boolean | null): string =>
 	tracked === null ? "git could not say whether it is tracked" : tracked ? "tracked by git" : "not tracked by git";
 
+const pluginsText = ({ declared, loaded, off }: SecurityStatus["plugins"]): string => {
+	const count = declared === 0 ? "none declared" : `${loaded} of ${declared} declared ${loaded === 1 ? "runs" : "run"}`;
+	return off === null ? count : `off, because ${oneLine(off)} (${count})`;
+};
+
 /**
  * The `security:` block: what is checked in the project and what is not, then one line per bundle with its access, its trust,
  * whether it is checked for secrets, whether a Betterleaks config of its own runs, and which of its text an agent gets as written. Nothing for an envelope
@@ -290,7 +328,7 @@ const trackedText = (tracked: boolean | null): string =>
 const securityLines = (envelope: ContextEnvelope): ReadonlyArray<string> => {
 	const status = envelope.security;
 	if (status === undefined) return [];
-	const { secrets, profile_code: code, local_config: local } = status;
+	const { secrets, plugins, local_config: local } = status;
 	const rules =
 		secrets.state === "off" || secrets.state === "none"
 			? ""
@@ -301,7 +339,7 @@ const securityLines = (envelope: ContextEnvelope): ReadonlyArray<string> => {
 	return [
 		"security:",
 		`  secrets: ${SECRETS_STATE[secrets.state]}${about.length === 0 ? "" : ` (${about.join("; ")})`}`,
-		`  profile code: ${code.may_run ? "may run" : "held"} (${code.decided_by}${code.covers === "profile" ? ", this project's profile only" : ""})`,
+		`  plugins: ${pluginsText(plugins)}`,
 		`  plugin hooks: ${status.hooks.turned_off_by_okfit_hooks ? "all turned off by OKFIT_HOOKS" : "not turned off by OKFIT_HOOKS (a hook's own switch is not read)"}`,
 		`  local config: ${local.exists ? trackedText(local.tracked) : "none"}`,
 		...status.bundles.map(
@@ -322,7 +360,7 @@ const rejectedConfigLines = (envelope: ContextEnvelope): ReadonlyArray<string> =
  * its constraint lines, when it has any) and one per tag. Pure; the caller
  * pipes each line through `Console.log`.
  *
- * The `profile:` line reads `profile: (none) (requested NAME, unknown)`
+ * The `profile:` line reads `profile: (none) (requested NAME, unknown)` (or `whose plugin did not load`)
  * when `profile` and `profile_requested` disagree over an actually-unknown
  * profile — never for the `"none"` or no-config cases, where a `null`
  * `profile` is expected, not an error.
@@ -346,7 +384,7 @@ export const humanContext = (
 
 /**
  * A config that declares a bundle set and no bundle of its own: the project root, one line saying so, the config, the
- * agent actor, then the declared bundles. There is no profile, index or vocabulary to describe.
+ * agent actor, the plugins it declares, then the declared bundles. There is no profile, index or vocabulary to describe.
  */
 const humanBundleSet = (envelope: ContextEnvelope, unloadable?: string, noBundles?: string): ReadonlyArray<string> => [
 	`project root: ${envelope.project_root}`,
@@ -355,6 +393,7 @@ const humanBundleSet = (envelope: ContextEnvelope, unloadable?: string, noBundle
 	...(noBundles === undefined ? [] : [noBundles]),
 	`config: ${envelope.config_path ?? "(none)"}`,
 	`agent: ${oneLine(envelope.actors.agent ?? "(unset)")}`,
+	...pluginLines(envelope),
 	// An empty list is the `no bundles` line above; a heading over nothing says the same twice.
 	...((envelope.bundles ?? []).length === 0 ? [] : bundleListLines(envelope)),
 	...checkoutLines(envelope),
@@ -367,12 +406,8 @@ const humanBundle = (envelope: ContextEnvelope, bundleRoot: string, notMounted?:
 	...(notMounted === undefined ? [] : [notMounted]),
 	`bundle root: ${bundleRoot}`,
 	`config: ${envelope.config_path ?? "(none)"}`,
-	envelope.profile === null && envelope.profile_requested !== null && envelope.profile_requested !== "none"
-		? `profile: (none) (requested ${oneLine(envelope.profile_requested)}, ${
-				/^(?:path|package):/u.test(envelope.profile_requested) ? "not loaded; see the config finding" : "unknown"
-			})`
-		: `profile: ${envelope.profile ?? "(none)"}`,
-	...profileSourceLines(envelope),
+	...profileLines(envelope),
+	...pluginLines(envelope),
 	`index.md: ${envelope.index_path ?? "(none)"} (${envelope.index_exists ? "exists" : "missing"})`,
 	`agent: ${oneLine(envelope.actors.agent ?? "(unset)")}`,
 	...trustLines(envelope),
@@ -385,14 +420,14 @@ const humanBundle = (envelope: ContextEnvelope, bundleRoot: string, notMounted?:
 	"",
 	"types:",
 	...envelope.types.flatMap((t) => [
-		`  ${oneLine(t.name)}  ${oneLine(t.description ?? "")}${originNote(envelope, t.origin)}`,
+		`  ${oneLine(t.name)}  ${oneLine(t.description ?? "")}${originNote(envelope, t)}`,
 		...constraintLines(t),
 		...scaffoldLines(t),
 		...shapeLines(t),
 	]),
 	"",
 	"tags:",
-	...envelope.tags.map((t) => `  ${oneLine(t.name)}  ${oneLine(t.description ?? "")}${originNote(envelope, t.origin)}`),
+	...envelope.tags.map((t) => `  ${oneLine(t.name)}  ${oneLine(t.description ?? "")}${originNote(envelope, t)}`),
 	...styleLines(envelope),
 	...markdownRuleLines(envelope),
 ];

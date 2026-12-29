@@ -88,8 +88,8 @@ const lintOf = (layers: ReadonlyArray<SeverityLayer>, plain: OkfitConfig, file: 
 };
 
 /**
- * The one merge of a config: `DEFAULTS < profile < layers < file`, each part optional. `profile` is the config the profile's
- * manifest defines, and `file` the project's file with its local overlay over it. Pure. With no layer, or none that is
+ * The one merge of a config: `DEFAULTS < profile < layers < file`, each part optional. `profile` is the config the bundle's
+ * profile defines, and `file` the project's file with its local overlay over it. Pure. With no layer, or none that is
  * selected, it is `DEFAULTS < profile < file` and nothing else.
  *
  * @internal

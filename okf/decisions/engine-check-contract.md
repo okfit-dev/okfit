@@ -1,7 +1,7 @@
 ---
 type: Decision
 title: A check is declared in core as data with an Effect run, and the engine reruns it by what it read
-description: "@okfit/core declares a check as data (id, codes, scope, facts read, outside state required, kind) with a run that is an Effect. Every lint is a check. The engine keeps each check's result in memory, reruns a memoized check only when a fact it read changed (the clock and git or disk state are facts too), and runs an opaque check on full events under its refresh policy. A failed run is one diagnostic and trust in profile code is assumed."
+description: "@okfit/core declares a check as data (id, codes, scope, facts read, outside state required, kind) with a run that is an Effect. Every lint is a check. The engine keeps each check's result in memory, reruns a memoized check only when a fact it read changed (the clock and git or disk state are facts too), and runs an opaque check on full events under its refresh policy. A failed run is one diagnostic and trust in a plugin's code is assumed."
 tags:
   - architecture
   - performance
@@ -18,8 +18,8 @@ sources:
     title: bodyCheck and gitCheck (both memoized), the two checks of generated-at-drift.
   - resource: ../../packages/profiles/src/Trust.ts
     title: Trust.check, verified-drift as a built-in memoized check.
-  - resource: ../../packages/profiles/src/software-project/publications.ts
-    title: The software-project profile's publications check (publication-drift and publication-orphan), registered through the profile's code module.
+  - resource: ../../packages/profiles/src/okfit/publications.ts
+    title: The publications check of okfit's own plugin (publication-drift and publication-orphan), returned by the plugin's checks.
   - resource: ../../packages/engine/src/checks/runner.ts
     title: What is due, how a run is stored, how a failure and a throwing refresh policy become diagnostics.
   - resource: ../../packages/engine/src/checks/registry.ts
@@ -44,11 +44,11 @@ sources:
     title: The engine foundation epic.
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T16:58:24Z
+  at: 2026-12-29T00:50:22Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: d81e3afdf1f1e22f
+    body: ea6757e801669d07
   verified:
     by: human:spencer
     at: 2026-12-27T17:34:59Z
@@ -122,32 +122,8 @@ each document, the bundle's link targets and the assembled bundle, which the
 engine's `engine/documents.ts` holds as sources (one per file's text, one for
 the walk) and facts over them.
 
-- **A check is data and an Effect (Spencer).** It declares its `id`, the
-  `codes` it may emit (at least one, each a core code, a code of a family core
-  owns or a profile's code), its report `source`,
-  `scope` (`document`, `bundle` or `set`), `status` (`implemented`, `planned` or
-  `{ unavailable: "<reason>" }`), the facts it `reads` and a `kind`. `run` is an Effect, so its
-  failure is typed and it has a span. A planned check never runs. A check may
-  emit several codes; `[lint]` stays keyed by code and a check is skipped only
-  when every one of its codes is `off`, in `[lint]` and in every override. A diagnostic whose code the check did not
-  declare is dropped and replaced by one failure naming the check.
-- **The kind is declared, and a memoized check's requirements are typed
-  (Spencer).** A `memoized` check runs again only when the revision of a fact it
-  read moved, or what decides the severities of its codes (below). A fact's revision moves
-  only when its value changes under its equality, so a reparse that gives an equal
-  link graph does not rerun `broken-links`. Every revision comes from one counter
-  for the whole graph, so a number is never repeated across the lifetimes of a
-  member that was released and built afresh, and a stored result is never served
-  for different content. A check that needs raw I/O the engine cannot see
-  (`FileSystem`, `Git`, `HttpClient`) is `opaque`. `Check.make` types a memoized
-  check's requirements down to `Digest`, `Path` and the outside-state services the
-  check declares (below), so a memoized check that requires `FileSystem` or `Git`
-  directly does not compile (`Path` is pure and fixed for the engine's life, so a
-  check takes its path operations from the service and imports no `node:path`).
-  It throws on a check with no code, a code that is neither core's, a core-owned
-  family's nor a profile's, the status `disabled-by-front-end`, an `unavailable`
-  reason with no visible text, a memoized check that declares `refresh`, and a
-  bundle- or set-scope check that reads a document-scope fact. No built-in check is opaque any more.
+- **A check is data and an Effect (Spencer).** It declares its `id`, the `codes` it may emit (at least one, each a core code, a code of a family core owns or a plugin's code), its report `source`, `scope` (`document`, `bundle` or `set`), `status` (`implemented`, `planned` or `{ unavailable: "<reason>" }`), the facts it `reads` and a `kind`. `run` is an Effect, so its failure is typed and it has a span. A planned check never runs. A check may emit several codes; `[lint]` stays keyed by code and a check is skipped only when every one of its codes is `off`, in `[lint]` and in every override. A diagnostic whose code the check did not declare is dropped and replaced by one failure naming the check.
+- **The kind is declared, and a memoized check's requirements are typed (Spencer).** A `memoized` check runs again only when the revision of a fact it read moved, or what decides the severities of its codes (below). A fact's revision moves only when its value changes under its equality, so a reparse that gives an equal link graph does not rerun `broken-links`. Every revision comes from one counter for the whole graph, so a number is never repeated across the lifetimes of a member that was released and built afresh, and a stored result is never served for different content. A check that needs raw I/O the engine cannot see (`FileSystem`, `Git`, `HttpClient`) is `opaque`. `Check.make` types a memoized check's requirements down to `Digest`, `Path` and the outside-state services the check declares (below), so a memoized check that requires `FileSystem` or `Git` directly does not compile (`Path` is pure and fixed for the engine's life, so a check takes its path operations from the service and imports no `node:path`). It throws on a check with no code, a code that is neither core's, a core-owned family's nor a plugin's, the status `disabled-by-front-end`, an `unavailable` reason with no visible text, a memoized check that declares `refresh`, and a bundle- or set-scope check that reads a document-scope fact. No built-in check is opaque any more.
 - **The clock is a fact (Spencer).** `Facts.Now` (set scope) is a source the
   engine commits on every `full` event and on the first event that validates
   something, whatever its tier, so a lone `edit` run (`--skip-provenance`) has a
@@ -183,10 +159,7 @@ the walk) and facts over them.
   kept per disk revision, so an open buffer is what a check sees. A bundle
   outside git answers nothing from the git tier and reports no failure.
 - **A check reads another bundle only through a published fact, never by loading it (Spencer, on issue 720).** A check cannot read a file, so the engine resolves the references and hashes what they name. `Facts.ReferencedConcepts` holds the result: for each named reference that is a concept of a loaded bundle, the bundle's name, the id and the digest of the body. Resolving reads the disk and a digest is an Effect, so no fact can compute it. It is a source the engine commits before it asks which checks are owed, and only when a check that runs reads it. Its equality is by content, so an edit elsewhere in the other bundle reruns no check.
-- **Trust is assumed (Spencer).** Profile code runs in the okfit process with
-  the user's permissions. Limiting what a check may require is for knowing when
-  to rerun it, not for containing it; the protection is the checkout trust and
-  the switch that disallows profile code, a later piece of work.
+- **Trust is assumed (Spencer).** A plugin's code runs in the okfit process with the user's permissions. Limiting what a check may require is for knowing when to rerun it, not for containing it. Declaring a plugin is trusting it; what still keeps one from running is [the plugin Decision's](declared-plugins.md#what-still-keeps-a-plugin-from-running).
 - **An opaque check follows its refresh policy (Spencer).** It never runs on an
   `edit` event (a keystroke) and keeps its last result through it. On a `full`
   event (open, save, watched files, every CLI and MCP call) it runs when a
@@ -254,34 +227,7 @@ the walk) and facts over them.
   result. There is no CLI `--refresh` flag until results persist, since a CLI run
   has none to ignore. A newer language-server event does not interrupt a check
   that is running.
-- **A failed run is one diagnostic (Spencer).** A check whose run fails, by a
-  typed failure or a defect, is stored as one diagnostic that names the check,
-  under the first of its codes that is not `off` and at that code's configured
-  severity, and the other checks still report. A bundle check whose codes are off in
-  `[lint]` and on only through an override reports its failure as an `error`: the
-  failure is about no file, where the codes are off, and hiding a check that failed is worse. The cause is not lost: it is
-  logged as a warning, and the `Check.run` span ends as a failure or a defect.
-  The runner is total over a check: a `run` that throws or returns something that is
-  no Effect, a success that is no list of well-formed diagnostics (an entry whose `code`
-  is not a string), and a failure or defect with no text form (`Object.create(null)`)
-  each become that one diagnostic, never a defect of the whole run. The text of a check
-  that is not built in (a profile's) is cleaned where the runner admits it, the message
-  of each finding and the text of its failure, as one plain line (`untrustedLine`), so
-  no front end meets an escape, a bidi control or a line break from a profile's code,
-  whichever bundle it ran over; a built-in check's text is left as written.
-  A typed git failure in the git provenance check is such a diagnostic, so
-  `okfit validate`, `okfit lint`, the language server and the MCP server report it
-  as a finding under `generated-at-drift`; Spencer confirmed the diagnostic
-  direction on 2026-12-11. A refusal of the repository's git config
-  (`RepositoryConfigRefusedError`) is a trust refusal, not a finding, and fails
-  the call. A failed result is stored like any other: a memoized check keeps it
-  until its reads move, a check that requires git or disk runs again on the next
-  full event, and an opaque one runs again on the next full event. A check that
-  fails the same way for several documents leaves one such diagnostic for each:
-  the engine reports them all, so a run narrowed to some documents still tells
-  each of them its check failed. Folding them is the report front end's step, after
-  it has applied its scope (`foldCheckFailures`: the first document in the list keeps
-  the finding, whose message gains `(and N more documents)`).
+- **A failed run is one diagnostic (Spencer).** A check whose run fails, by a typed failure or a defect, is stored as one diagnostic that names the check, under the first of its codes that is not `off` and at that code's configured severity, and the other checks still report. A bundle check whose codes are off in `[lint]` and on only through an override reports its failure as an `error`: the failure is about no file, where the codes are off, and hiding a check that failed is worse. The cause is not lost: it is logged as a warning, and the `Check.run` span ends as a failure or a defect. The runner is total over a check: a `run` that throws or returns something that is no Effect, a success that is no list of well-formed diagnostics (an entry whose `code` is not a string), and a failure or defect with no text form (`Object.create(null)`) each become that one diagnostic, never a defect of the whole run. The text of a check that is not built in (a plugin's) is cleaned where the runner admits it, the message of each finding and the text of its failure, as one plain line (`untrustedLine`), so no front end meets an escape, a bidi control or a line break from a plugin's code, whichever bundle it ran over; a built-in check's text is left as written. A typed git failure in the git provenance check is such a diagnostic, so `okfit validate`, `okfit lint`, the language server and the MCP server report it as a finding under `generated-at-drift`; Spencer confirmed the diagnostic direction on 2026-12-11. A refusal of the repository's git config (`RepositoryConfigRefusedError`) is a trust refusal, not a finding, and fails the call. A failed result is stored like any other: a memoized check keeps it until its reads move, a check that requires git or disk runs again on the next full event, and an opaque one runs again on the next full event. A check that fails the same way for several documents leaves one such diagnostic for each: the engine reports them all, so a run narrowed to some documents still tells each of them its check failed. Folding them is the report front end's step, after it has applied its scope (`foldCheckFailures`: the first document in the list keeps the finding, whose message gains `(and N more documents)`).
 - **A check reads the narrowest fact that decides it.** `superseded-by-unresolved` reads
   `Facts.SupersededByTarget`, how one deprecated document's own `superseded_by` resolves in the link targets
   (`Graph.supersededBy`, which asks for the targets only when there is a value to resolve), so a heading edit or an
@@ -298,9 +244,7 @@ the walk) and facts over them.
 - **Outside git, tier-1 provenance findings are reported (Spencer).** This is
   the one named exception to "no lint changes what it reports", and it reaches
   `okfit lint` as well, because `okfit lint` runs the same engine.
-- **A check can apply outside a bundle.** `documents: "all"` on a document check says it is true of any Markdown file, and the
-  engine then runs it over the files of [the repository scope](repository-scope.md) too, with no graph. Only core's `markdown` check
-  says it; a profile's check cannot.
+- **A check can apply outside a bundle.** `documents: "all"` on a document check says it is true of any Markdown file, and the engine then runs it over the files of [the repository scope](repository-scope.md) too, with no graph. Only core's `markdown` check says it; a plugin's check cannot.
 - **The report keeps its order.** The runner sorts check results by rank
   (`rankOf`): every load-time code leads, in the load's order, then core's codes
   and `generated-at-drift` in `PRODUCER_ORDER`, then the trailing checks
@@ -311,30 +255,8 @@ the walk) and facts over them.
   where today's report put it; the stored parity reports, one for every lint
   code, pin it per file, which is the order the envelope, the human report and
   the language server publish in.
-- **Every lint is a check (Spencer).** Core's per-document, bundle-level and
-  load-time lints (`load-walk`, `load-document`, `config-unknown-key`,
-  `config-okf-version-stale`, `override-unmatched`, `scaffold-invalid`, `actor-email` in two halves, `missing-index`, `path-hidden-character`, the
-  rest per document, each reading only the narrow facts it needs: `TypeRules`,
-  `Actors`, `ConfigFile`, `NonConcepts`, `Layout`, `DeclaredVersion`, `Walk`);
-  profiles' provenance pair and `Trust.check` (`verified-drift`); and the
-  engine's `resources`, `surfaces`, `references` and `untracked`. Each lint's
-  body is one shared function that the check calls, so a lint and its check
-  cannot drift apart, and a check never reads the whole `OkfitConfig`. The
-  conformance tier is not a check: `Validate.conformance` runs over the bundle
-  fact, and only lint-coded load diagnostics are checks. A profile's own
-  diagnostics were a fact over the bundle rather than a check while `Check.make`
-  admitted only core codes; since the profile contract (#598) they are the
-  findings of the profile's own checks (`software-project/project`,
-  `software-project/publications`), split out of the runner's diagnostics by the
-  code's report source into `RunResult.profileDiagnostics`.
-- **A profile registers checks through a private field (Spencer).** (Since #598 a
-  profile declares them in its manifest's `[checks]` and returns them from
-  `register(api)`; the loader refuses a profile whose two disagree.) A root's checks are the built-in ones plus its profile's, so switching the
-  profile away from software-project drops the publication findings and their
-  stored results. Provenance and trust stay built in, as they ran under every
-  profile before. `shape` is core's check too: it judges a body against the shape its
-  type declares, in the config or in a profile's manifest, and runs when the profile's
-  code is withheld.
+- **Every lint is a check (Spencer).** Core's per-document, bundle-level and load-time lints (`load-walk`, `load-document`, `config-unknown-key`, `config-okf-version-stale`, `override-unmatched`, `scaffold-invalid`, `actor-email` in two halves, `missing-index`, `path-hidden-character`, the rest per document, each reading only the narrow facts it needs: `TypeRules`, `Actors`, `ConfigFile`, `NonConcepts`, `Layout`, `DeclaredVersion`, `Walk`); profiles' provenance pair and `Trust.check` (`verified-drift`); and the engine's `resources`, `surfaces`, `references` and `untracked`. Each lint's body is one shared function that the check calls, so a lint and its check cannot drift apart, and a check never reads the whole `OkfitConfig`. The conformance tier is not a check: `Validate.conformance` runs over the bundle fact, and only lint-coded load diagnostics are checks. A profile's own diagnostics were a fact over the bundle rather than a check while `Check.make` admitted only core codes; since the profile contract (#598) they are the findings of checks okfit's own plugin gives (`okfit/project`, `okfit/publications`), split out of the runner's diagnostics by the code's report source into `RunResult.profileDiagnostics`.
+- **A plugin gives its checks by returning them (Spencer).** (They were first a private field of a profile, then a manifest's `[checks]` beside `register(api)`; a plugin's `checks` function now returns them and nothing declares them twice.) A root's checks are the built-in ones plus those of its plugins. okfit's own plugin counts only while the profile is one of its own, so switching the profile away from software-project drops the publication findings and their stored results. Provenance and trust stay built in, as they ran under every profile before. `shape` is core's check too: it judges a body against the shape its type declares, in the config or in a plugin.
 - **The coarse step is gone, and the flags became a tier and a set (Spencer).**
   `RunOptions` and `SetRunOptions` take `tier` (`full` by default; `edit` is
   `--skip-provenance`) in place of the skip flags, and `EngineOptions.disabledChecks`
@@ -375,34 +297,8 @@ the walk) and facts over them.
   and for no other. The rule adds a finding where none was reported, so a bundle
   that cites an untracked file by name now gets `resource-untracked`; no stored
   parity report cites one.
-- **A check says what state it is in (Spencer).** A planned, disabled or
-  unavailable check shows that status: `describeChecks` lists the registry with
-  each check's id, source, scope, codes, kind, severity, `requires` and status.
-  The statuses are one list (`CheckStatusName`): `implemented`, `planned`,
-  `unavailable`, `disabled-by-config` when every code is `off` in every file,
-  `disabled-by-front-end`, and `profile-code-disallowed` and `checkout-untrusted`
-  for a check whose profile code was withheld, and `rule-code-disallowed` and
-  `rule-code-untrusted` for a module of the project's own markdown rules. An `unavailable` check cannot run
-  and must say why: `Check.make` refuses a reason with no visible text, and the
-  entry carries it as `reason`, one plain line, which no other status has. A
-  check a front end switched off has a marker of its own, which a check cannot
-  declare; one that is already `planned` or `unavailable` keeps its status and
-  reason. `describeConfigStates` lists each
-  config file as `committed` or `rejected`. `okfit context` and
-  `describe_vocabulary` carry both as `checks` and `config_states`, computed from
-  the registry and the resolved config with no live engine. `Engine.checkStatus`
-  adds the last run's age and reason for a root; no front end shows it, because
-  only the language server keeps results and it has no context command. The
-  validate envelope does not change.
-- **The report's `source` is an open string, and belongs to the code's
-  definition (Spencer, 2026-12-21).** In published JSON a consumer must accept a
-  `source` it does not know; the known values are documented (`KNOWN_SOURCES`).
-  Inside okfit it stays a typed set, so a source that a count or a fold does not
-  handle is a compile error. `Profile.reportSource` looks the source up where the
-  code is defined: a bare core code's own entry, else its core-owned family's
-  (`CORE_CODE_NAMESPACES`, today `markdown/<alias>` with the source `markdown`),
-  else `profile`. A core-owned family's finding is a lint finding: it is counted
-  and folded as one.
+- **A check says what state it is in (Spencer).** A planned, disabled or unavailable check shows that status: `describeChecks` lists the registry with each check's id, source, scope, codes, kind, severity, `requires` and status. The statuses are one list (`CheckStatusName`): `implemented`, `planned`, `unavailable`, `disabled-by-config` when every code is `off` in every file, `disabled-by-front-end`, and `rule-code-disallowed` for a module of the project's own markdown rules that was not imported. A plugin that did not load has no checks to list: it is in the list of plugins with its state and the reason. An `unavailable` check cannot run and must say why: `Check.make` refuses a reason with no visible text, and the entry carries it as `reason`, one plain line, which no other status has. A check a front end switched off has a marker of its own, which a check cannot declare; one that is already `planned` or `unavailable` keeps its status and reason. `describeConfigStates` lists each config file as `committed` or `rejected`. `okfit context` and `describe_vocabulary` carry both as `checks` and `config_states`, computed from the registry and the resolved config with no live engine. `Engine.checkStatus` adds the last run's age and reason for a root; no front end shows it, because only the language server keeps results and it has no context command. The validate envelope does not change.
+- **The report's `source` is an open string, and belongs to the code's definition (Spencer, 2026-12-21).** In published JSON a consumer must accept a `source` it does not know; the known values are documented (`KNOWN_SOURCES`). Inside okfit it stays a typed set, so a source that a count or a fold does not handle is a compile error. `codeSourceOf` looks the source up where the code is defined: a bare core code's own entry, else its core-owned family's (`CORE_CODE_NAMESPACES`, today `markdown/<alias>` with the source `markdown`), else `profile`. A core-owned family's finding is a lint finding: it is counted and folded as one.
 - **The markdown family is one check, not one per rule (issue 738).** `CoreChecks.markdown` declares every
   `markdown/<alias>` code and reads `Facts.Markdown` and `Facts.MarkdownSettings`. The rules share one reading of the
   file, so 53 checks would each pay for it, and `off` already tells the run which rules to leave out. It asks no git
@@ -433,8 +329,7 @@ the walk) and facts over them.
   interrupted, cannot reach git or the disk and cannot fail with a type.
   Outside state would be computed by each front end first and passed in, which
   is what the flags did.
-- **Containing profile code.** No sandbox is claimed. A contract that limited
-  what a check may require would give a false sense of containment.
+- **Containing a plugin's code.** No sandbox is claimed. A contract that limited what a check may require would give a false sense of containment.
 - **One branch and one release for the contract and every port (approach A),
   or the document split last (approach C).** Spencer chose two releases along
   the ticket lines: the first slice shipped the contract with a few checks, and

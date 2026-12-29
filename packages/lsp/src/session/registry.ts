@@ -307,6 +307,6 @@ export const makeSessionRegistry = (
 			warm,
 			referenceContext,
 			failed: book.failed,
-			profileFiles: window.profileFiles(),
+			moduleFiles: window.moduleFiles(),
 		};
 	});

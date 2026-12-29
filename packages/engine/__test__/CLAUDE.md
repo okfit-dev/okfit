@@ -34,8 +34,8 @@ __test__/
                         # checks/profileText.test.ts: a profile check's message and failure text come out one plain line, a built-in's is untouched
                         # (utils/profiles.ts's `hostileBuiltin`)
                         # checks/coreFamily.test.ts: a fixture check of the `markdown/<alias>` family through the whole report path (its source, count and
-                        # exit code, `[lint.markdown]`, a profile's code of the same local name, a failure on every document folded to one)
-                        # checks/shape.test.ts: the `shape` check (each code at its range and message, severity, `shape = false`, profile code withheld,
+                        # exit code, `[lint.markdown]`, a plugin's code of the same local name, a failure on every document folded to one)
+                        # checks/shape.test.ts: the `shape` check (each code at its range and message, severity, `shape = false`, a plugin kept off,
                         # a mounted bundle's own shapes, a typo in a shape table, what a change reruns it for; fixtures/shapes.ts)
                         # checks/suppressions.test.ts and engine/paritySuppressions.int.test.ts: the `okfit-disable` comments, on both tiers and over a bundle
                         # checks/markdown.test.ts: the registered `markdown` check: the files it runs for, what an edit reruns, its status; engine/parityMarkdown.int.test.ts holds its
@@ -46,19 +46,22 @@ __test__/
                         # release of the `levels` facts (after interrupted and refused runs too);
                         # checks/overrides.test.ts: `[overrides.<id>]` through the runner (`files`, `kinds`, both, id order, a finding about no file, a mounted bundle's own),
                         # what an edit of an override or of a file's kind reruns, and `override-unmatched`
-  profiles/            # profiles/resolver.test.ts (also: a module that returns the wrong shape is `code-failed`, status/source/set mismatches,
-                        # the unknown-profile warning's name cleaned), profiles/severities.test.ts (a manifest-`off` code neither runs nor reports until the config sets a level);
+  plugins/             # plugins/load.test.ts: `loadPlugin` over definitions made in the test (what a check may be, a hostile `checks`); plugins/resolver.test.ts: `PluginResolver` over
+                        # files and installed packages in a temporary directory (where a module may be, a package's entry and version, the import, what is kept); plugins/loadCache.test.ts;
+                        # plugins/compose.test.ts and plugins/gate.test.ts: the two pure rules (what a profile and plugins give together, and where a plugin may run);
+                        # plugins/configured.test.ts: what a project that declares plugins resolves to and reports, over real files, and what a config for an older okfit is told (utils/plugins.ts: `pluginModule`, `installedPlugin`, `conceptText`, `pluginProject`, `mountedPluginProject`);
+                        # plugins/ruleModule.test.ts: a `[markdown.custom_rules.<id>]` module under the same gate (utils/ruleModules.ts)
+                        # plugins/builtins.test.ts: the built-in side of PluginResolver over test built-ins, the unknown-profile warning's name cleaned, and `okfitPlugin` through the one loader (utils/profiles.ts: `fixtureBuiltin`, `resolverOver`, `testPlugins`,
+                        # `resolvedProfile`, `givenProfile` for a LoadedProfile written by hand; `softwareProject`, which resolves the loaded profile once per test: two calls are two loaded profiles; `softwareProjectConfig` and
+                        # `softwareProjectLayout`, what it contributes to a config and to `okfit init`); plugins/builtinBroken.test.ts: `okfitPlugin` with one field broken is refused;
+                        # plugins/severities.test.ts: a plugin's default severity through the runner and `describeChecks` (an `off` code neither runs nor reports until the config sets a level);
                         # config/profileProse.test.ts: which strings a profile wrote and the file did not override (utils/profiles.ts's `hostileProseBuiltin`);
-                        # profiles/resolver.test.ts: ProfileResolver over test built-ins (utils/profiles.ts: `fixtureBuiltin`, `resolverOver`, `testProfiles`,
-                        # `softwareProject`, which resolves the loaded profile once per test: two calls are two loaded profiles; `softwareProjectConfig` and
-                        # `softwareProjectLayout`, what it contributes to a config and to `okfit init`), loadProfile's refusals,
-                        # a manifest's default severity through the runner and `describeChecks`, and the `software-project` built-in loading through the one loader;
                         # checks/referencedConcepts.test.ts: `Facts.ReferencedConcepts` and `publication-drift` for a source in another bundle, over a folder engine
-                        # profiles/profileApi.test.ts: `register` gets the frozen `ProfileFacts`, and a module that reaches for another fact is refused
   config/              # config/anchor.ts, config/layer.ts, config/resolve.ts; config/shapeLayers.test.ts: a type's `shape` across a profile,
                         # the project file and the local file (`false`, then a table, starts from nothing)
   context/             # context/run.ts
-  engine/              # engine/{configFiles,given,bundleLayer,bundleStep,folders,folderStaging,folderValidate,render,run}.test.ts
+  engine/              # engine/plugins.test.ts: a local TypeScript plugin and an installed one through the engine, and an edit of the module while it lives; engine/pluginReloads.test.ts: which folders an edited module resolves again;
+                        # engine/{configFiles,given,bundleLayer,bundleStep,folders,folderStaging,folderValidate,render,run}.test.ts
                         # (bundleStep.test.ts: a bundle driven as a document session, through `dispatch`: buffers, disk changes,
                         # supersession, interruption, `configPath`, and the `migrationTarget` report and `planMigration`)
                         # (engine/reportFacts.test.ts: the facts a `RunResult` is assembled from, `legacyKeys`, `profileDiagnostics` and
@@ -85,9 +88,9 @@ __test__/
                         # engine/style.test.ts: what a writing style costs: no prose is built with none selected, nor for a file outside the bundles;
                         # engine/shapes.test.ts: `Facts.Shapes`: a shape edit moves it and no `TypeRules` reader, so its readers rerun for every
                         # document, and an unrelated or equal config edit reruns none; it moves `Facts.Scaffolds` only when a derived body changes;
-                        # engine/parity.int.test.ts pins the engine's validate report to runSet's, with stored reports that raise every lint code (`SHAPES_TREE` has its own, `fixtures/json/engine-parity-shapes.json`, and so do the overrides, `engine-parity-overrides.json`, and a bundle that selects `plain`, `engine-parity-style.json`)
+                        # engine/parity.int.test.ts pins the engine's validate report to runSet's, with stored reports that raise every lint code (`SHAPES_TREE` has its own, `fixtures/json/engine-parity-shapes.json`, and so do the overrides, `engine-parity-overrides.json`, a project with plugins, `engine-parity-plugins.json`, and a bundle that selects `plain`, `engine-parity-style.json`)
                         # engine/parityRepository.int.test.ts smoke-tests this repository's own bundle (no conformance error, at least one concept); it is in `OKF_TESTS`, so only the `okf` tier runs it
-                        # (fixtures/engine/codes.ts: the trees, and UNCOVERED_CODES for the two a fixture cannot raise; the coverage test
+                        # (fixtures/engine/codes.ts: the trees, and UNCOVERED_CODES for those a fixture cannot raise; the coverage test
                         # fails when a code is in no stored report; `OKFIT_WRITE_SNAPSHOT=1` rewrites them, only ever once per slice);
                         # engine/run.test.ts
                         # pins the folder run recipe (resolveFolderSet, runEntries) to runSet, in value and in failure,

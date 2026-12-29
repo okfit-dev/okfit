@@ -32,16 +32,13 @@ const ZERO_RANGE: LspDiagnostic["range"] = { start: { line: 0, character: 0 }, e
  * range-less diagnostic gets the zero range. A caller converting every
  * diagnostic of one file passes the file's line index ({@link sourceIndexOf}),
  * so the file is scanned once, not once per diagnostic: a string is rescanned on
- * every call. For a `profile-code-skipped` finding, `held` is why the profile's code did not run (`reason`, a word a
- * program can match) and the command or edit that lifts it (`remedy`); both ride in `data.held`, so an editor can offer the
- * step without reading the message.
+ * every call.
  *
  * @internal
  */
 export const toLspDiagnostic = (
 	diagnostic: RenderedDiagnostic,
 	text: string | SourceIndex | undefined,
-	held?: { readonly reason: string; readonly remedy: string | null },
 ): LspDiagnostic => {
 	const { range } = diagnostic;
 	let lspRange = ZERO_RANGE;
@@ -65,7 +62,6 @@ export const toLspDiagnostic = (
 			// A finding about the bundle is shown on the root index and is not about that file.
 			...(diagnostic.file === "" ? { bundle: true } : {}),
 			...(diagnostic.fix === undefined ? {} : { fix: diagnostic.fix }),
-			...(held === undefined ? {} : { held: { reason: held.reason, remedy: held.remedy } }),
 		},
 	};
 };

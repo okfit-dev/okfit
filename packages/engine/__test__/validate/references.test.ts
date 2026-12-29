@@ -725,7 +725,7 @@ describe("run and runSet with references", () => {
 		const findingsOf = ({ report, profileDiagnostics }: RunResult) => [...report.lint, ...profileDiagnostics];
 		const about = (result: RunResult) =>
 			findingsOf(result)
-				.filter((d) => d.code.startsWith("reference-") || d.code.startsWith("software-project/publication-"))
+				.filter((d) => d.code.startsWith("reference-") || d.code.startsWith("okfit/publication-"))
 				.map((d) => [d.file, d.code, d.severity]);
 		const ofPublication = (result: RunResult) => about(result).filter(([file]) => file === "publications/p.md");
 		const UNDECLARED = [["publications/p.md", "reference-undeclared", "warning"]];
@@ -820,7 +820,7 @@ describe("run and runSet with references", () => {
 						[],
 					);
 					// the control: the source resolved in the bundle, so it is judged for drift as any other
-					assert.include(codes, "software-project/publication-drift");
+					assert.include(codes, "okfit/publication-drift");
 				}).pipe(Effect.provide(platform)),
 			),
 		);

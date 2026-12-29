@@ -12,12 +12,20 @@ import type {
 	TypeRules,
 	UnknownLintKey,
 } from "@okfit/core";
-import { OkfitConfig, Shape, Style, TYPE_RULE_KEYS, unknownFamilyKeys, unknownMarkdownRules } from "@okfit/core";
+import {
+	OkfitConfig,
+	Shape,
+	Style,
+	TYPE_RULE_KEYS,
+	replacedKeyMessages,
+	unknownFamilyKeys,
+	unknownMarkdownRules,
+} from "@okfit/core";
 import { Equal, Option } from "effect";
 import { scaffoldsOf } from "../config/scaffolds.js";
 import type { CitedScope } from "../config/set.js";
 import type { BundleInputs } from "../engine/events.js";
-import { lintProfileOf } from "../profiles/load.js";
+import { compositionOf, isIncomplete, knownPluginsOf } from "../plugins/compose.js";
 
 /**
  * The settings of the markdown rules over a bundle, and what turns a bundle-relative path into the config's.
@@ -50,7 +58,7 @@ export interface ConfigFacts {
 	readonly actors: (root: string) => Fact<OkfitConfig["actors"]>;
 	/** `Facts.ConfigFile`: the unknown top-level keys and ignored nested ones, the stated `okf_version` and the config file's path. */
 	readonly configFile: (root: string) => Fact<ConfigFileFacts>;
-	/** `Facts.UnknownLintKeys`: the lint keys that set nothing under the bundle's profile, and a `[bundle] style` no style has. */
+	/** `Facts.UnknownLintKeys`: the lint keys that set nothing under the bundle's profile and plugins, and a `[bundle] style` no style has. */
 	readonly unknownLintKeys: (root: string) => Fact<ReadonlyArray<UnknownLintKey>>;
 	/** `Facts.OverrideSelectors`: what each override selects, but for one whose `files` are the profile's. */
 	readonly overrideSelectors: (root: string) => Fact<OverrideSelectors>;
@@ -74,6 +82,10 @@ const ruleOf = (declaration: NonNullable<OkfitConfig["types"]>[string]): TypeRul
 		TYPE_RULE_KEYS.flatMap((key) => (declaration[key] === undefined ? [] : [[key, declaration[key]]])),
 	) as TypeRule;
 
+/** The mark of rules that lack the definitions of a plugin that did not load. */
+const incompleteOf = (inputs: BundleInputs): { readonly incomplete?: true } =>
+	isIncomplete(compositionOf(inputs)) ? { incomplete: true } : {};
+
 const NO_SHAPES: ResolvedShapes = new Map();
 
 /**
@@ -91,7 +103,13 @@ const resolvedShapesOf = (types: OkfitConfig["types"]): ResolvedShapes =>
 		),
 	);
 
-const NO_CONFIG_FILE: ConfigFileFacts = { extensionKeys: [], unknownPaths: [], okfVersion: undefined, path: undefined };
+const NO_CONFIG_FILE: ConfigFileFacts = {
+	extensionKeys: [],
+	unknownPaths: [],
+	replaced: [],
+	okfVersion: undefined,
+	path: undefined,
+};
 
 const NO_MARKDOWN: MarkdownScope = { rules: new Map(), overrides: [], prefix: "" };
 
@@ -131,18 +149,22 @@ export const makeConfigFacts = (
 			return (read) => Option.match(read(inputs), { onNone: () => none, onSome: project });
 		});
 
-	const typeRules = projection<TypeRules>("typeRules", { types: undefined, concepts: undefined }, ({ config }) => ({
+	const typeRules = projection<TypeRules>("typeRules", { types: undefined, concepts: undefined }, (inputs) => ({
 		types:
-			config.types === undefined
+			inputs.config.types === undefined
 				? undefined
-				: Object.fromEntries(Object.entries(config.types).map(([name, declaration]) => [name, ruleOf(declaration)])),
-		concepts: config.concepts,
+				: Object.fromEntries(
+						Object.entries(inputs.config.types).map(([name, declaration]) => [name, ruleOf(declaration)]),
+					),
+		concepts: inputs.config.concepts,
+		...incompleteOf(inputs),
 	}));
 	const shapes = projection<ResolvedShapes>("shapes", NO_SHAPES, ({ config }) => resolvedShapesOf(config.types));
 	const style = projection<ResolvedStyle | undefined>("style", undefined, ({ config }) => Style.resolve(config));
-	const tags = projection<TagRules>("tags", { tags: undefined, required: undefined }, ({ config }) => ({
-		tags: config.tags,
-		required: config.concepts?.tags?.required,
+	const tags = projection<TagRules>("tags", { tags: undefined, required: undefined }, (inputs) => ({
+		tags: inputs.config.tags,
+		required: inputs.config.concepts?.tags?.required,
+		...incompleteOf(inputs),
 	}));
 	// Each declared type's scaffold over the derived one. A `Result` and the error in it compare by what they hold, so a
 	// scaffold rebuilt from the same declarations (or the same failure) moves nothing.
@@ -151,14 +173,15 @@ export const makeConfigFacts = (
 	const configFile = projection<ConfigFileFacts>("configFile", NO_CONFIG_FILE, ({ config, configPath }) => ({
 		extensionKeys: Object.keys(config.extensions),
 		unknownPaths: Object.keys(config.unknownPaths ?? {}).sort(),
+		replaced: replacedKeyMessages(config),
 		okfVersion: config.okf_version,
 		path: configPath,
 	}));
-	const unknownLintKeys = projection<ReadonlyArray<UnknownLintKey>>("unknownLintKeys", [], ({ config, profile }) => [
-		...unknownFamilyKeys(config, lintProfileOf(profile)),
-		...unknownMarkdownRules(config),
-		...Style.unknown(config),
-	]);
+	const unknownLintKeys = projection<ReadonlyArray<UnknownLintKey>>("unknownLintKeys", [], (inputs) => {
+		const { config } = inputs;
+		const plugins = knownPluginsOf(compositionOf(inputs));
+		return [...unknownFamilyKeys(config, plugins), ...unknownMarkdownRules(config), ...Style.unknown(config, plugins)];
+	});
 	const overrideSelectors = projection<OverrideSelectors>("overrideSelectors", NO_OVERRIDES, (inputs) => {
 		const entries = selectorsOf(inputs);
 		if (entries.length === 0) return NO_OVERRIDES;

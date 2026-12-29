@@ -7,10 +7,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-11-29T06:13:47Z
+  at: 2026-12-29T00:50:50Z
 x-okfit-integrity:
   generated:
-    body: 68991f450b1b6dfb
+    body: 46803ab3af7163af
 ---
 
 # okfit
@@ -36,8 +36,8 @@ single owned concern (`README.md:9-15`, `CLAUDE.md:18-27`):
 - `@okfit/core` -- spec-level schemas, bundle loading, the link graph, and
   validation. Core has no opinions of its own; opinions belong in
   `@okfit/profiles` or config, never in core (`CLAUDE.md:37-38`).
-- `@okfit/profiles` -- named configuration profiles, starting with
-  `software-project`.
+- `@okfit/sdk` -- what a [plugin](glossary/plugin.md) is written with: `definePlugin` and its types.
+- `@okfit/profiles` -- the plugin okfit ships, whose [profile](glossary/profile.md) is `software-project`.
 - `@okfit/cli` -- the `okfit` command line.
 - `@okfit/mcp` -- the `okfit-mcp` Model Context Protocol server.
 - `@okfit/plugin` -- the one meta-package a consuming repository installs.

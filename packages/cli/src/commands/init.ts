@@ -1,13 +1,16 @@
 import { CliExit, CliTheme } from "@effected/cli-kit";
 import { Git } from "@effected/git";
 import { GlobPattern } from "@effected/glob";
+import type { ProfileLayout } from "@okfit/core";
 import { OKF_SPEC_VERSION, OkfitConfig, OkfitConfigFile, SCHEMA_DIRECTIVE } from "@okfit/core";
-import type { LoadedProfile, RenderedDiagnostic, ScaffoldLayout, ScaffoldOptions } from "@okfit/engine";
+import type { LoadedProfile, RenderedDiagnostic, ScaffoldOptions } from "@okfit/engine";
 import {
 	CONFIG_RELATIVE_PATH,
 	InitOverwriteError,
 	Now,
-	ProfileResolver,
+	PluginResolver,
+	builtinProfile,
+	builtinProfileNames,
 	collect,
 	configValue,
 	describesOwnBundle,
@@ -50,9 +53,8 @@ import { oneLine } from "../render/text.js";
 
 /**
  * K-3: `Flag.String`, deliberately not `Flag.Literals` against
- * the resolver's built-in names — an unrecognised name is a
- * CLI-rendered warning (K-4), matching `ProfileResolver.resolve`'s own `Option.none`
- * contract (P-38), not a parser-level `CliError.InvalidValue`.
+ * the names of the built-in profiles — an unrecognised name is a
+ * CLI-rendered warning (K-4), not a parser-level `CliError.InvalidValue`.
  */
 const profileFlag = Flag.String("profile").pipe(
 	Flag.optional,
@@ -125,17 +127,14 @@ export const checkFlags = (input: InitInput): Effect.Effect<void, InitUsageError
  * both at runtime — the same `??` fallback `commands/validate.ts`'s own
  * `DEFAULT_PROFILE_NAME` uses.
  */
-const DEFAULT_PROFILE_NAME: string = (() => {
-	const profile = OkfitConfig.DEFAULTS.bundle?.profile;
-	return typeof profile === "string" ? profile : "software-project";
-})();
+const DEFAULT_PROFILE_NAME: string = OkfitConfig.DEFAULTS.bundle?.profile ?? "software-project";
 
 /** See {@link DEFAULT_PROFILE_NAME}. */
 const DEFAULT_BUNDLE_PATH: string = OkfitConfig.DEFAULTS.bundle?.path ?? "okf";
 
-/** The `[layout]` a loaded profile's manifest declares, when it declares one. */
-const layoutOf = (profile: Option.Option<LoadedProfile>): Option.Option<ScaffoldLayout> =>
-	Option.flatMapNullishOr(profile, (resolved) => resolved.manifest.layout);
+/** The `layout` a loaded profile declares, when it declares one. */
+const layoutOf = (profile: Option.Option<LoadedProfile>): Option.Option<ProfileLayout> =>
+	Option.flatMapNullishOr(profile, (resolved) => resolved.definition.layout);
 
 const countsOf = (diagnostics: ReadonlyArray<RenderedDiagnostic>, concepts: number): Counts => ({
 	errors: diagnostics.filter((diagnostic) => diagnostic.severity === "error").length,
@@ -270,7 +269,7 @@ export const initProgram = (input: InitInput, cwd: string) =>
 					? yield* requireKnowledgeRepository({ input, name: addBundleName, winner, cwd })
 					: undefined;
 				const defaultBundle = fileConfig.bundle?.path ?? DEFAULT_BUNDLE_PATH;
-				const resolver = yield* ProfileResolver;
+				const builtins = yield* (yield* PluginResolver).builtins;
 				const answers = yield* initWizard(
 					{
 						profile: input.profile,
@@ -279,16 +278,14 @@ export const initProgram = (input: InitInput, cwd: string) =>
 						location: Option.isSome(input.addBundle) ? Option.some("okfit.toml" as const) : input.configLocation,
 					},
 					{
-						// A profile named by a table (a path or a package) is no name the built-in list offers: init scaffolds with the default.
-						profile: typeof fileConfig.bundle?.profile === "string" ? fileConfig.bundle.profile : DEFAULT_PROFILE_NAME,
+						profile: fileConfig.bundle?.profile ?? DEFAULT_PROFILE_NAME,
 						bundle: defaultBundle,
 						location: CONFIG_RELATIVE_PATH,
 					},
-					resolver.names,
+					builtinProfileNames(builtins),
 				);
 				const profileName = answers.profile;
-				// The engine's resolver is the one place a profile name becomes a loaded profile: its config and its layout.
-				const loaded = profileName === "none" ? Option.none() : yield* resolver.resolve(profileName);
+				const loaded = Option.fromUndefinedOr(builtinProfile(builtins, profileName));
 				if (Option.isNone(loaded) && profileName !== "none") {
 					yield* Console.error(`warning: unknown profile "${profileName}"; continuing with defaults`);
 				}
@@ -305,15 +302,12 @@ export const initProgram = (input: InitInput, cwd: string) =>
 				const bundleRoot = resolveBundleRoot(projectRoot, merged, path);
 				const now = yield* Now;
 
-				// A profile that resolved gives its own layout; with none (or an unknown name, or a manifest with no `[layout]`) the
+				// A profile that resolved gives its own layout; with none (or an unknown name, or one with no `layout`) the
 				// bundle starts with the default profile's, and with nothing at all it starts with no directory.
-				const layout: ScaffoldLayout = yield* Option.match(layoutOf(loaded), {
-					onSome: Effect.succeed,
-					onNone: () =>
-						Effect.map(resolver.resolve(DEFAULT_PROFILE_NAME), (fallback) =>
-							Option.getOrElse(layoutOf(fallback), (): ScaffoldLayout => ({ directories: [] })),
-						),
-				});
+				const layout = layoutOf(loaded).pipe(
+					Option.orElse(() => layoutOf(Option.fromUndefinedOr(builtinProfile(builtins, DEFAULT_PROFILE_NAME)))),
+					Option.getOrElse((): ProfileLayout => ({ directories: [] })),
+				);
 
 				// `project.md` goes through the `Project` scaffold of the resolved config when it declares one (the default
 				// profile does, and its text is the built-in template's, byte for byte). A scaffold that cannot make the file is

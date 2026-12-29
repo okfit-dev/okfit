@@ -2,7 +2,7 @@ import { appendFile } from "node:fs/promises";
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { LspUri } from "@effected/lsp";
-import { ProfileResolver } from "@okfit/engine";
+import { PluginResolver } from "@okfit/engine";
 import { Effect, Layer, Option } from "effect";
 import { URI_OPTIONS } from "../../src/convert/platform.js";
 import type { Published } from "../utils/harness.js";
@@ -18,7 +18,7 @@ const OPEN = "okf/modules/alpha.md";
 /** The fixture served under a profile `hx` whose check reports on `files`, initialized, with `OPEN` open. */
 const serving = (files: ReadonlyArray<string>) =>
 	Effect.gen(function* () {
-		const platform = Layer.mergeAll(testPlatform(), ProfileResolver.layer({ builtins: [fileNaming(files)] }));
+		const platform = Layer.mergeAll(testPlatform(), PluginResolver.layer({ builtins: [fileNaming(files)] }));
 		const h = yield* makeServeHarness({ platform });
 		yield* Effect.promise(() => appendFile(join(h.root, ".okfit.toml"), '\n[bundle]\nprofile = "hx"\n'));
 		yield* h.initialize;

@@ -1,7 +1,7 @@
 import type { FrontmatterWriteError, MarkdownParseError } from "@effected/markdown";
 import { MarkdownDocument, MarkdownFrontmatter, MarkdownParseOptions } from "@effected/markdown";
 import { YamlFrontmatter } from "@effected/markdown/yaml";
-import type { OkfitConfig, ProfileManifest, ScaffoldError } from "@okfit/core";
+import type { OkfitConfig, ProfileLayout, ScaffoldError } from "@okfit/core";
 import { Bundle, Concept, ConceptId, Derive, LoadedConcept, OkfVersion, SCHEMA_DIRECTIVE, Scaffold } from "@okfit/core";
 import type { DateTime } from "effect";
 import { Effect, Option, Result, Schema } from "effect";
@@ -22,14 +22,6 @@ export const CONFIG_RELATIVE_PATH = ".config/okfit.toml";
  */
 export const PROJECT_CONFIG_NAMES = [".okfit.toml", "okfit.toml", ".config/okfit.toml"] as const;
 
-/**
- * What `init` scaffolds from a profile: the manifest's `[layout]`, the concept directories the bundle starts with, each
- * with its own `index.md`.
- *
- * @public
- */
-export type ScaffoldLayout = NonNullable<ProfileManifest["layout"]>;
-
 /** The three files at a bundle's root that `init` writes: the same for every profile (OKF 0.3 reserves `index.md` and `log.md`). */
 const ROOT_FILES = { index: "index.md", log: "log.md", project: "project.md" } as const;
 
@@ -39,8 +31,8 @@ export interface ScaffoldOptions {
 	readonly projectRoot: string;
 	/** Absolute; `<projectRoot>/<bundle.path>`. */
 	readonly bundleRoot: string;
-	/** The resolved profile's `[layout]`. */
-	readonly layout: ScaffoldLayout;
+	/** The resolved profile's `layout`: the concept directories the bundle starts with, each with its own `index.md`. */
+	readonly layout: ProfileLayout;
 	/** The name written into the config and the log entry. */
 	readonly profileName: string;
 	/** `basename(projectRoot)` — `project.md`'s `title` (K-26). */

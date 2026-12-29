@@ -230,6 +230,7 @@ export const CoreChecks = {
 				configFile.extensionKeys,
 				configFile.unknownPaths,
 				lintKeys.map(({ message }) => message),
+				configFile.replaced,
 			),
 	),
 	/**

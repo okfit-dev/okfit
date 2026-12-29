@@ -5,8 +5,8 @@ import type { DateTime, Option, PlatformError } from "effect";
 import type { ResolveProjectConfigInput, ResolvedProjectConfig } from "../config/resolve.js";
 import type { BundleEntry, BundleSet, BundleSetConfigError, CitedScope } from "../config/set.js";
 import type { ConfigMalformedError, ConfigPathNotFoundError } from "../errors.js";
-import type { LoadedProfile } from "../profiles/load.js";
-import type { RuleModule } from "../profiles/ruleModule.js";
+import type { Composition, LoadedProfile } from "../plugins/compose.js";
+import type { RuleModule } from "../plugins/ruleModule.js";
 import type { RenderedDiagnostic } from "../render/sort.js";
 import type { SecretsPolicy } from "../secrets/policy.js";
 import type { DiagnosticsByFile } from "../session/diff.js";
@@ -29,6 +29,8 @@ export interface BundleInputs {
 	readonly projectRoot: string;
 	readonly config: OkfitConfig;
 	readonly profile: Option.Option<LoadedProfile>;
+	/** What the profile and the plugins give together (`BundleEntry.composition`). Omit for a bundle resolved with no plugins. */
+	readonly composition?: Composition | undefined;
 	/** The config file the project resolved, named in messages about it; omit when none was found. */
 	readonly configPath?: string | undefined;
 	/**

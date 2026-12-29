@@ -11,7 +11,7 @@ __test__/
     git.ts                        # fixture repository builder; runCollected now delegates to @effected/commands' Run.collect (P-34, P-36)
     derivation.ts                 # identityGit, world, windowsPath doubles and the HistoryCommit decoders
     shapes.ts                     # `shapeOf(type)`, `bodyOf(line)` (a body from a `REAL_HEADINGS` line) and `departures(type, body)`
-    softwareProject.ts            # the `ProfileApi` built from core's values, the registered checks by id, `configOf(manifest)` and `runCheck(id, bundle, off?)`
+    softwareProject.ts            # the `PluginApi` built from core's values, the plugin's checks by id, `configOf(plugin, profile)` and `runCheck(id, bundle, off?)`
   fixtures/
     history.ts                    # F4 (c1..c5, topic, c6) and conflict-merge (m1..m4) replay steps, encoded entries, blob texts
     pathLogOutput.ts              # shas/dates/paths for the GitHistory.makeTest/layerTest doubles (the parser fixtures it used to feed are gone)
@@ -21,7 +21,7 @@ __test__/
                                   # interface-no-kind, two-projects, project-in-subdir, no-project,
                                   # reference-empty-sources, project-multiple-nested
   index.test.ts                   # barrel inventory
-  SoftwareProject.contract.test.ts # the manifest decodes through `Profile.decodeManifest`, code defaults, the registered checks match the declarations, the two subpaths
+  SoftwareProject.contract.test.ts # `okfitPlugin` decodes through `Plugin.decode`, code defaults, its checks report every code it declares, the `builtin` subpath
   SoftwareProject.test.ts         # round-trip, README TOML fence, type table, layout/types, guidance style guards
   SoftwareProject.shapes.test.ts  # the ten shapes: what each requires, no notes, the profile's own scaffold and presets, the five departures of the real headings
   SoftwareProject.check.test.ts   # the project check and the conformance tier over the fixture bundles (the lints those bundles raise are asserted in @okfit/engine)

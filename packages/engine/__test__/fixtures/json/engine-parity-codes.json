@@ -1524,7 +1524,7 @@
 			{
 				"source": "profile",
 				"file": "publications/drift.md",
-				"code": "software-project/publication-drift",
+				"code": "okfit/publication-drift",
 				"severity": "info",
 				"message": "Rendered page ../../README.md is stale against: conventions/a (changed), conventions/b (never stamped); re-render it, then run okfit sync --publication publications/drift",
 				"range": {
@@ -1538,7 +1538,7 @@
 			{
 				"source": "profile",
 				"file": "publications/orphan-a.md",
-				"code": "software-project/publication-orphan",
+				"code": "okfit/publication-orphan",
 				"severity": "error",
 				"message": "x-okfit-surface \"../surfaces/gone.md\" does not resolve to a concept in the bundle",
 				"range": {
@@ -1552,7 +1552,7 @@
 			{
 				"source": "profile",
 				"file": "publications/orphan-a.md",
-				"code": "software-project/publication-orphan",
+				"code": "okfit/publication-orphan",
 				"severity": "error",
 				"message": "x-okfit-renders[0].path \"../conventions/nowhere.md\" does not resolve to a concept in the bundle",
 				"range": {
@@ -1566,7 +1566,7 @@
 			{
 				"source": "profile",
 				"file": "publications/orphan-b.md",
-				"code": "software-project/publication-orphan",
+				"code": "okfit/publication-orphan",
 				"severity": "error",
 				"message": "x-okfit-surface \"../conventions/a.md\" resolves to a concept of type \"Convention\", not Surface",
 				"range": {
@@ -1580,7 +1580,7 @@
 			{
 				"source": "profile",
 				"file": "publications/orphan-b.md",
-				"code": "software-project/publication-orphan",
+				"code": "okfit/publication-orphan",
 				"severity": "error",
 				"message": "x-okfit-renders must be a list of { path, body } entries",
 				"range": {
@@ -1811,7 +1811,7 @@
 				"declared_in": "local",
 				"concepts": 1,
 				"okf_version": null,
-				"profile": "held",
+				"profile": null,
 				"secrets": {
 					"checked": false,
 					"reason": "the Betterleaks SDK is not installed",
@@ -1883,7 +1883,7 @@
 		"exit_code": 1,
 		"summary": {
 			"conformance_errors": 0,
-			"lint_errors": 4,
+			"lint_errors": 1,
 			"lint_warnings": 4,
 			"lint_info": 2,
 			"profile_errors": 0,
@@ -1896,22 +1896,7 @@
 				"file": "<root>/okfit.toml",
 				"code": "markdown-rules-skipped",
 				"severity": "info",
-				"message": "the markdown rules \"held\" (rules/held.js) did not run: [profiles] allow_code is false in okfit.toml"
-			},
-			{
-				"source": "core.lint",
-				"file": "<root>/okfit.toml",
-				"code": "markdown-rules-unloadable",
-				"severity": "error",
-				"message": "markdown rules \"gone\" (rules/gone.js): the rule module does not exist; none of its rules run"
-			},
-			{
-				"source": "core.lint",
-				"file": "<root>/cc/aa/okfit.toml",
-				"code": "profile-contract-unsupported",
-				"severity": "error",
-				"message": "[bundle.profile] path \"prof\": the profile was written for contract 2; this okfit supports 1",
-				"bundle": "aa"
+				"message": "the markdown rules \"held\" (rules/held.js) did not run, because load_plugins is false in okfit.toml"
 			},
 			{
 				"source": "core.lint",
@@ -1945,14 +1930,6 @@
 			},
 			{
 				"source": "core.lint",
-				"file": "<root>/cc/bb/okfit.toml",
-				"code": "profile-unloadable",
-				"severity": "error",
-				"message": "[bundle.profile] path \"nowhere\": no such path",
-				"bundle": "bb"
-			},
-			{
-				"source": "core.lint",
 				"file": "ideas/index.md",
 				"code": "missing-index",
 				"severity": "warning",
@@ -1962,9 +1939,9 @@
 			{
 				"source": "core.lint",
 				"file": "<root>/extra/okfit.toml",
-				"code": "profile-code-skipped",
+				"code": "plugin-not-loaded",
 				"severity": "info",
-				"message": "the code of profile \"held\" did not run: [profiles] allow_code is false in okfit.toml; 1 declared check does not run (okfit context lists it)",
+				"message": "[plugins.held] path \"held.js\": it was not loaded, because load_plugins is false in okfit.toml",
 				"bundle": "extra"
 			},
 			{
@@ -2134,7 +2111,7 @@
 			"bundle": "okf",
 			"tier": "profile",
 			"file": "publications/drift.md",
-			"code": "software-project/publication-drift",
+			"code": "okfit/publication-drift",
 			"severity": "info",
 			"offset": 168,
 			"message": "Rendered page ../../README.md is stale against: conventions/a (changed), conventions/b (never stamped); re-render it, then run okfit sync --publication publications/drift"
@@ -2143,7 +2120,7 @@
 			"bundle": "okf",
 			"tier": "profile",
 			"file": "publications/orphan-a.md",
-			"code": "software-project/publication-orphan",
+			"code": "okfit/publication-orphan",
 			"severity": "error",
 			"offset": 127,
 			"message": "x-okfit-surface \"../surfaces/gone.md\" does not resolve to a concept in the bundle"
@@ -2152,7 +2129,7 @@
 			"bundle": "okf",
 			"tier": "profile",
 			"file": "publications/orphan-a.md",
-			"code": "software-project/publication-orphan",
+			"code": "okfit/publication-orphan",
 			"severity": "error",
 			"offset": 174,
 			"message": "x-okfit-renders[0].path \"../conventions/nowhere.md\" does not resolve to a concept in the bundle"
@@ -2161,7 +2138,7 @@
 			"bundle": "okf",
 			"tier": "profile",
 			"file": "publications/orphan-b.md",
-			"code": "software-project/publication-orphan",
+			"code": "okfit/publication-orphan",
 			"severity": "error",
 			"offset": 127,
 			"message": "x-okfit-surface \"../conventions/a.md\" resolves to a concept of type \"Convention\", not Surface"
@@ -2170,7 +2147,7 @@
 			"bundle": "okf",
 			"tier": "profile",
 			"file": "publications/orphan-b.md",
-			"code": "software-project/publication-orphan",
+			"code": "okfit/publication-orphan",
 			"severity": "error",
 			"offset": 164,
 			"message": "x-okfit-renders must be a list of { path, body } entries"
@@ -2255,15 +2232,8 @@
 			"bundle": null,
 			"tier": "set",
 			"file": "<root>/okfit.toml",
-			"code": "markdown-rules-unloadable",
-			"message": "markdown rules \"gone\" (rules/gone.js): the rule module does not exist; none of its rules run"
-		},
-		{
-			"bundle": null,
-			"tier": "set",
-			"file": "<root>/okfit.toml",
 			"code": "markdown-rules-skipped",
-			"message": "the markdown rules \"held\" (rules/held.js) did not run: [profiles] allow_code is false in okfit.toml"
+			"message": "the markdown rules \"held\" (rules/held.js) did not run, because load_plugins is false in okfit.toml"
 		},
 		{
 			"bundle": "okf",
@@ -2278,10 +2248,10 @@
 			"bundle": "extra",
 			"tier": "lint",
 			"file": "<root>/extra/okfit.toml",
-			"code": "profile-code-skipped",
+			"code": "plugin-not-loaded",
 			"severity": "info",
 			"offset": null,
-			"message": "the code of profile \"held\" did not run: [profiles] allow_code is false in okfit.toml; 1 declared check does not run (okfit context lists it)"
+			"message": "[plugins.held] path \"held.js\": it was not loaded, because load_plugins is false in okfit.toml"
 		},
 		{
 			"bundle": "aa",
@@ -2291,15 +2261,6 @@
 			"severity": "warning",
 			"offset": 111,
 			"message": "Reference \"bb:ideas/gone.md\" does not exist under \"bb\" (github.com/o/n, bb)"
-		},
-		{
-			"bundle": "aa",
-			"tier": "lint",
-			"file": "<root>/cc/aa/okfit.toml",
-			"code": "profile-contract-unsupported",
-			"severity": "error",
-			"offset": null,
-			"message": "[bundle.profile] path \"prof\": the profile was written for contract 2; this okfit supports 1"
 		},
 		{
 			"bundle": "bb",
@@ -2318,15 +2279,6 @@
 			"severity": "warning",
 			"offset": null,
 			"message": "\"repo\" in <root>/cc/bb/okfit.toml is ignored; it belongs in the consumer's config (the project's okfit.toml)"
-		},
-		{
-			"bundle": "bb",
-			"tier": "lint",
-			"file": "<root>/cc/bb/okfit.toml",
-			"code": "profile-unloadable",
-			"severity": "error",
-			"offset": null,
-			"message": "[bundle.profile] path \"nowhere\": no such path"
 		}
 	],
 	"bundle-order": [

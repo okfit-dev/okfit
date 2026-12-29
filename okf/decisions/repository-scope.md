@@ -25,10 +25,10 @@ sources:
     title: The ticket for the text.
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T18:46:28Z
+  at: 2026-12-29T00:50:22Z
 x-okfit-integrity:
   generated:
-    body: 6baa94f252d364f7
+    body: 3e1900a033496709
   verified:
     by: human:spencer
     at: 2026-12-26T22:57:57Z
@@ -99,7 +99,7 @@ text has a size limit, as has the number of findings. The answer says how many r
 no news. A message can quote the text, so when the text holds a secret the messages come from a run over the text with the secret
 crossed out, and none is quoted when the scanner still finds one in that text. The path has a length limit, and may not hold a `..` between slashes or backslashes. The path need not be in the scope: asking for a text is asking for it to be judged.
 
-**A project's own rules judge the same files.** `[markdown.custom_rules.<id>]` names a module of [rules the project wrote](../interfaces/okfit-config-schema.md#markdowncustom_rulesid) and the files they judge, by globs relative to the project root. They run on the project's own bundle and on the files of this scope, never on a mounted bundle, whose files another repository's rules must not judge. The module is code, so it passes [the gate of profile code](profile-code-trust.md) first. Every rule stays `off` until a level names it.
+**A project's own rules judge the same files.** `[markdown.custom_rules.<id>]` names a module of [rules the project wrote](../interfaces/okfit-config-schema.md#markdowncustom_rulesid) and the files they judge, by globs relative to the project root. They run on the project's own bundle and on the files of this scope, never on a mounted bundle, whose files another repository's rules must not judge. The module is code, so it runs where [a plugin of the same config would](declared-plugins.md#what-still-keeps-a-plugin-from-running), and `load_plugins = false` keeps it off too. Every rule stays `off` until a level names it.
 
 The kit runs a rule as a plain function and does not catch what it throws, so okfit runs each custom rule on its own: one that throws is one finding on that file. Nothing can stop a rule that never returns.
 

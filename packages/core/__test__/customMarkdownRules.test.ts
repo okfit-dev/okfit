@@ -6,7 +6,7 @@ import { Bundle } from "../src/Bundle.js";
 import type { CustomMarkdownRules } from "../src/CustomMarkdownRules.js";
 import { customMarkdownCheck, readCustomMarkdownRules } from "../src/CustomMarkdownRules.js";
 import { OkfitConfig } from "../src/OkfitConfig.js";
-import { Profile } from "../src/Profile.js";
+import { Plugin } from "../src/Plugin.js";
 import type { SuppressionRules } from "../src/Suppressions.js";
 import { Suppressions } from "../src/Suppressions.js";
 import { CHECK_NOW } from "./utils/checkRun.js";
@@ -58,11 +58,12 @@ describe("[markdown.custom_rules.<id>]", () => {
 
 	it("is refused in a profile and no key of an override: only a project's config supplies rules", () => {
 		const custom_rules = { own: { module: "a.mjs", files: ["*.md"] } };
-		const manifest = Profile.decodeManifest({
-			profile: { name: "recipes", version: "1.0.0", contract: 1 },
-			markdown: { custom_rules },
+		const plugin = Plugin.decode({
+			contract: 1,
+			name: "recipes",
+			profiles: { cookbook: { markdown: { custom_rules } } },
 		});
-		assert.isTrue(Result.isFailure(manifest));
+		assert.isTrue(Result.isFailure(plugin));
 		assert.deepStrictEqual(decode({ overrides: { a: { markdown: { custom_rules } } } }).unknownPaths, {
 			"overrides.a.markdown.custom_rules": true,
 		});

@@ -403,16 +403,16 @@ describe("serve", () => {
 			const rootUri = h.uriOf("okf/index.md");
 			yield* h.open("okf/project.md", PROJECT_AS_MODULE);
 			const first = yield* h.drainUntil((p) => p.uri === rootUri);
-			assert.include(codesOfPublish(first), "software-project/project-missing");
+			assert.include(codesOfPublish(first), "okfit/project-missing");
 
 			yield* h.open("okf/index.md", STRAY_PARAGRAPH(index));
 			const both = yield* h.drainUntil((p) => p.uri === rootUri);
-			assert.include(codesOfPublish(both), "software-project/project-missing");
+			assert.include(codesOfPublish(both), "okfit/project-missing");
 			assert.include(codesOfPublish(both), "index-malformed");
 
 			yield* h.change("okf/index.md", index, 2);
 			const bundleOnly = yield* h.drainUntil((p) => p.uri === rootUri);
-			assert.deepStrictEqual(codesOfPublish(bundleOnly), ["software-project/project-missing"]);
+			assert.deepStrictEqual(codesOfPublish(bundleOnly), ["okfit/project-missing"]);
 
 			yield* h.change("okf/project.md", project, 2);
 			const cleared = yield* h.drainUntil((p) => p.uri === rootUri);
@@ -429,7 +429,7 @@ describe("serve", () => {
 			yield* h.open("okf/project.md", PROJECT_AS_MODULE);
 			yield* h.open("okf/index.md", STRAY_PARAGRAPH(index));
 			const published = yield* h.drainUntil((p) => p.uri === rootUri);
-			assert.include(codesOfPublish(published), "software-project/project-missing");
+			assert.include(codesOfPublish(published), "okfit/project-missing");
 			assert.include(codesOfPublish(published), "index-malformed");
 			yield* h.nextNotification((n) => n.method === "okfit/bundleChanged");
 			const rest = yield* h.drainPublished;

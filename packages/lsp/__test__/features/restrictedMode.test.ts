@@ -1,31 +1,31 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
 import { makeServeHarness } from "../utils/harness.js";
-import { addPathProfile, loadsOf, uniqueKey } from "../utils/pathProfile.js";
+import { addPathPlugin, loadsOf, uniqueKey } from "../utils/pathPlugin.js";
 
 // An editor whose workspace the user has not trusted tells the server so at `initialize`; the server then holds the code of
-// every path or package profile, whatever the project's config says, and says why. Only an absent `workspaceTrusted` or a
+// every plugin, whatever the project's config says, and says why. Only an absent `workspaceTrusted` or a
 // boolean `true` is trusted: a server that cannot read what the editor said holds the code, it does not run it.
 
 const OPEN = "okf/modules/alpha.md";
 
 describe("a workspace in restricted mode", () => {
 	it.live(
-		"holds the code of a profile the project allows, with a finding that names restricted mode",
+		"holds the code of a plugin the project declares, with a finding that names restricted mode",
 		() =>
 			Effect.gen(function* () {
 				const key = uniqueKey();
 				const h = yield* makeServeHarness({ initializationOptions: { workspaceTrusted: false } });
-				yield* addPathProfile(h.root, key);
+				yield* addPathPlugin(h.root, key);
 				yield* h.initialize;
 				yield* h.open(OPEN);
 				const config = yield* h.drainUntil(
 					(publish) =>
 						publish.uri === h.uriOf(".okfit.toml") &&
-						publish.diagnostics.some((diagnostic) => diagnostic.code === "profile-code-skipped"),
+						publish.diagnostics.some((diagnostic) => diagnostic.code === "plugin-not-loaded"),
 					"20 seconds",
 				);
-				const skipped = config.diagnostics.filter((diagnostic) => diagnostic.code === "profile-code-skipped");
+				const skipped = config.diagnostics.filter((diagnostic) => diagnostic.code === "plugin-not-loaded");
 				assert.lengthOf(skipped, 1);
 				assert.include(String(skipped[0]?.message), "restricted mode");
 				assert.strictEqual(loadsOf(key), 0);
@@ -40,17 +40,17 @@ describe("a workspace in restricted mode", () => {
 				for (const workspaceTrusted of [false, "false", "true", 0, 1, {}, null]) {
 					const key = uniqueKey();
 					const h = yield* makeServeHarness({ initializationOptions: { workspaceTrusted } });
-					yield* addPathProfile(h.root, key);
+					yield* addPathPlugin(h.root, key);
 					yield* h.initialize;
 					yield* h.open(OPEN);
 					const config = yield* h.drainUntil(
 						(publish) =>
 							publish.uri === h.uriOf(".okfit.toml") &&
-							publish.diagnostics.some((diagnostic) => diagnostic.code === "profile-code-skipped"),
+							publish.diagnostics.some((diagnostic) => diagnostic.code === "plugin-not-loaded"),
 						"20 seconds",
 					);
 					assert.include(
-						String(config.diagnostics.find((diagnostic) => diagnostic.code === "profile-code-skipped")?.message),
+						String(config.diagnostics.find((diagnostic) => diagnostic.code === "plugin-not-loaded")?.message),
 						"restricted mode",
 						JSON.stringify(workspaceTrusted),
 					);
@@ -67,7 +67,7 @@ describe("a workspace in restricted mode", () => {
 				for (const initializationOptions of [{}, { workspaceTrusted: true }]) {
 					const key = uniqueKey();
 					const h = yield* makeServeHarness({ initializationOptions });
-					yield* addPathProfile(h.root, key);
+					yield* addPathPlugin(h.root, key);
 					yield* h.initialize;
 					yield* h.open(OPEN);
 					yield* h.drainUntil(

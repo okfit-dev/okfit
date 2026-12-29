@@ -5,7 +5,7 @@ import type {
 	BundleEntry,
 	BundlePathChoice,
 	BundleSet,
-	ProfileResolver,
+	PluginResolver,
 	ReferenceContext,
 	RenderedDiagnostic,
 	RevalidateTier,
@@ -34,7 +34,7 @@ import type { RootSession, makeWindowEngine } from "./window.js";
 export interface SessionHandle {
 	/**
 	 * Absolute workspace folder whose view of the root this handle has, whole. Several folders can resolve to one bundle
-	 * root and share its session: the first, in workspace order, that holds the code of its profile decides, else the first
+	 * root and share its session: the first, in workspace order, that keeps one of its plugins out decides, else the first
 	 * whose own bundle it is, else the first that serves it (`decidingView`). The registry keys by `bundleRoot` and installs a new handle when another folder decides.
 	 */
 	readonly folder: string;
@@ -203,10 +203,10 @@ export interface SessionRegistryShape {
 	/** The workspace folders whose last bundle set resolution failed (a config that will not load, a set that will not resolve). */
 	readonly failed: Effect.Effect<ReadonlyArray<string>>;
 	/**
-	 * The files the loaded profiles were read from, by real path (manifests and code modules): what a client is asked to
-	 * watch, so a profile edited in place is read again. Every path was confined by the engine before it was read.
+	 * The modules the loaded plugins and markdown rules were read from, by real path: what a client is asked to
+	 * watch, so one edited in place is read again. Every path was confined by the engine before it was read.
 	 */
-	readonly profileFiles: Effect.Effect<ReadonlyArray<string>>;
+	readonly moduleFiles: Effect.Effect<ReadonlyArray<string>>;
 	/**
 	 * The directories whose coming or going changes a set: every declared checkout and every bundle that is not a project's
 	 * own, there or not, of each folder's last resolution, and the directories above each inside its project. What a client is
@@ -319,4 +319,4 @@ export interface SessionRegistryOptions {
  * @public
  */
 export type SessionRegistryServices =
-	FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git | GitHistory | Digest.Digest | ProfileResolver;
+	FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git | GitHistory | Digest.Digest | PluginResolver;

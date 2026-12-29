@@ -7,12 +7,12 @@ import type { ConfigRead } from "../config/set.js";
 import { isNotFound, readConfigFile } from "../config/set.js";
 
 /**
- * Which config file of a project a path is: the project's own, its local override, a bundle's governing file, or a file an
- * external profile was loaded from (its manifest and code module: a source of the profile, never a config the user writes).
+ * Which config file of a project a path is: the project's own, its local override, a bundle's governing file, or a module
+ * one of them names (a plugin's, or one of the project's own markdown rules).
  *
  * @public
  */
-export type ConfigRole = "project" | "local" | "bundle" | "profile" | "markdown-rules";
+export type ConfigRole = "project" | "local" | "bundle" | "plugin" | "markdown-rules";
 
 /**
  * Why a config file's text was not accepted. An ordinary value, never an error.
@@ -121,8 +121,8 @@ export interface SourceState {
 	readonly revision: number;
 	readonly rejection: Option.Option<Rejection>;
 	/**
-	 * For a `profile` source, the revision the files were last read at: the sha256 of the manifest and module text. Absent
-	 * for every other source, whose revision is its count alone.
+	 * For a module, the sha256 of the text it was last read at. Absent for every other source, whose revision is its count
+	 * alone.
 	 */
 	readonly digest?: string;
 }

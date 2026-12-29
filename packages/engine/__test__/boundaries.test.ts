@@ -17,10 +17,10 @@ const FACTS_EXPORT_RULE = { forbidImports: ["@effected/facts"] };
 const APP_RULE = { forbidImportedNames: { from: "@effected/app", names: ["App", "AppStore", "AppCache"] } };
 
 /**
- * The engine names no profile: a built-in profile reaches it only as a value the front end hands to the resolver, so
- * `src/` imports neither of the built-in subpaths of `@okfit/profiles`.
+ * The engine names no plugin and no profile: a built-in plugin reaches it only as a value the front end hands to the resolver, so
+ * `src/` does not import the built-in subpath of `@okfit/profiles`.
  */
-const BUILTIN_PROFILE_RULE = { forbidImports: ["@okfit/profiles/software-project", "@okfit/profiles/builtin"] };
+const BUILTIN_PLUGIN_RULE = { forbidImports: ["@okfit/profiles/builtin"] };
 
 describe("@okfit/engine boundaries", () => {
 	// `@effected/workspaces/testing`'s `SourceBoundary` replaces this
@@ -49,9 +49,9 @@ describe("@okfit/engine boundaries", () => {
 			}).pipe(Effect.provide(NodeServices.layer)),
 	);
 
-	it.effect("no file under src/ imports a built-in profile, and none names `software-project` in a string", () =>
+	it.effect("no file under src/ imports a built-in plugin, and none names `software-project` in a string", () =>
 		Effect.gen(function* () {
-			const scan = yield* SourceBoundary.scan({ root: SRC_ROOT, rules: [BUILTIN_PROFILE_RULE] });
+			const scan = yield* SourceBoundary.scan({ root: SRC_ROOT, rules: [BUILTIN_PLUGIN_RULE] });
 			assert.isAbove(scan.files.length, 0);
 			assert.deepStrictEqual(scan.violations, []);
 			// A token rule never reads inside a string, so a profile named in a literal is looked for as text.
@@ -62,10 +62,10 @@ describe("@okfit/engine boundaries", () => {
 		}).pipe(Effect.provide(NodeServices.layer)),
 	);
 
-	it("the built-in profile rule flags both subpaths and lets the package root through", () => {
-		const flagged = (source: string) => SourceBoundary.check("x.ts", source, [BUILTIN_PROFILE_RULE]).length;
-		assert.isAbove(flagged('import { manifest } from "@okfit/profiles/software-project";'), 0);
-		assert.isAbove(flagged('import { BUILTIN_PROFILES } from "@okfit/profiles/builtin";'), 0);
+	it("the built-in profile rule flags the subpath and lets the package root through", () => {
+		const flagged = (source: string) => SourceBoundary.check("x.ts", source, [BUILTIN_PLUGIN_RULE]).length;
+		assert.isAbove(flagged('import { okfitPlugin } from "@okfit/profiles/builtin";'), 0);
+		assert.isAbove(flagged('import { BUILTIN_PLUGINS } from "@okfit/profiles/builtin";'), 0);
 		assert.isAbove(flagged('export * from "@okfit/profiles/builtin";'), 0);
 		assert.strictEqual(flagged('import { Trust } from "@okfit/profiles";'), 0);
 	});

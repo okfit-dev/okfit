@@ -25,8 +25,6 @@ const positions: ReadonlyArray<readonly [string, (name: string) => unknown]> = [
 	["an override's excluded files", (name) => ({ overrides: { a: { files: ["x/**", `!${name}`] } } })],
 	["a markdown rule's setting", (name) => ({ markdown: { rules: { "line-length": { [name]: 1 } } } })],
 	["bundle.profile", (name) => ({ bundle: { profile: name } })],
-	["bundle.profile.path", (name) => ({ bundle: { profile: { path: name } } })],
-	["bundle.profile.package", (name) => ({ bundle: { profile: { package: name } } })],
 ];
 
 // A type name, a tag name, a field key and an allowed value are not here: the MCP tests of #581 declare hostile ones on

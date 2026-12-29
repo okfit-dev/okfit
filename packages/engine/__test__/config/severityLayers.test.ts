@@ -246,22 +246,18 @@ describe("the style layer", () => {
 });
 
 const platform = Layer.mergeAll(Git.layer, GitFixture.layer, GitHistory.layer).pipe(Layer.provideMerge(TestPlatform));
-const PROFILE = `[profile]
-name = "prof"
-contract = 1
-
-[types.Note]
-description = "A note."
-
-[tags.strict]
-description = "Selects the posture."
-
-[lint]
-broken_links = "info"
+const PLUGIN = `export default {
+	contract: 1,
+	name: "prof",
+	types: { Note: { description: "A note." } },
+	tags: { strict: { description: "Selects the posture." } },
+	profiles: { home: { description: "The profile.", lint: { broken_links: "info" } } },
+};
 `;
-const PROJECT = '[bundle]\npath = "okf"\n\n[bundle.profile]\npath = "prof"\n';
+const PROJECT = '[bundle]\npath = "okf"\nprofile = "prof/home"\n\n[plugins.prof]\npath = "tools/prof.js"\n';
 const tree = (project = "", local?: string) => ({
-	"prof/okfit-profile.toml": PROFILE,
+	"package.json": '{ "type": "module" }\n',
+	"tools/prof.js": PLUGIN,
 	"okfit.toml": `${PROJECT}${project}`,
 	...(local === undefined ? {} : { "okfit.local.toml": local }),
 	"okf/index.md": "# Index\n",
@@ -332,13 +328,14 @@ describe("a layer in a resolved project", { timeout: 60_000 }, () => {
 				assert.deepStrictEqual(layered.own.profileProse, plain.own.profileProse);
 				assert.deepStrictEqual(layered.context.types, plain.context.types);
 				assert.deepStrictEqual(layered.context.tags, plain.context.tags);
-				assert.strictEqual(layered.context.tags.get("strict"), "profile");
+				assert.strictEqual(layered.context.tags.get("strict")?.origin, "plugin");
 				const unknown = (from: typeof plain) => from.run.filter((each) => each.code === "config-unknown-key");
 				assert.isAbove(unknown(plain).length, 0);
 				assert.deepStrictEqual(unknown(layered), unknown(plain));
+				const known = [{ name: "prof", codes: [], styles: [], profiles: ["prof"] }];
 				assert.deepStrictEqual(
-					unknownConfigKeys(layered.own.config, { namespace: "prof", codes: [] }),
-					unknownConfigKeys(plain.own.config, { namespace: "prof", codes: [] }),
+					unknownConfigKeys(layered.own.config, known),
+					unknownConfigKeys(plain.own.config, known),
 				);
 				// The file and the overlay are kept as they were written.
 				const resolved = yield* resolvedAt(dir).pipe(Effect.provideService(SeverityLayers, layers));

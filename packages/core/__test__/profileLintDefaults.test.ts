@@ -2,16 +2,20 @@ import { assert, describe, it } from "@effect/vitest";
 import { Effect, Result, Schema } from "effect";
 import { LintTable, PROFILE_MAY_DEFAULT } from "../src/LintTable.js";
 import { OkfitConfig } from "../src/OkfitConfig.js";
-import { Profile } from "../src/Profile.js";
+import { Plugin } from "../src/Plugin.js";
 
 // A profile is third-party data: it may default the severity of its own codes and of the core codes about a bundle's
 // content, never of a core code that guards trust, provenance, confinement or the config. The project's own config
 // can still set any code. Core declares which codes a profile may default, beside the table of the codes themselves.
 
-const manifestWith = (lint: Record<string, string>) => ({ profile: { name: "recipes", contract: 1 }, lint });
+const pluginWith = (profile: Record<string, unknown>) => ({
+	contract: 1,
+	name: "recipes",
+	profiles: { cookbook: profile },
+});
 
 const problemsOf = (input: unknown): ReadonlyArray<string> => {
-	const result = Profile.decodeManifest(input);
+	const result = Plugin.decode(input);
 	return Result.isFailure(result) ? result.failure.map(({ path, message }) => `${path.join(".")}: ${message}`) : [];
 };
 
@@ -49,9 +53,10 @@ describe("which core codes a profile may default", () => {
 			"config_okf_version_stale",
 			"config_misplaced_key",
 			"bundle_config_invalid",
-			"profile_unloadable",
-			"profile_contract_unsupported",
-			"profile_code_skipped",
+			"plugin_unloadable",
+			"plugin_contract_unsupported",
+			"plugin_not_loaded",
+			"plugin_definition_clash",
 			"non_concept_unlisted",
 			"actor_email",
 			"scaffold_invalid",
@@ -67,7 +72,7 @@ describe("which core codes a profile may default", () => {
 		}
 	});
 
-	it("refuses a manifest that defaults a denied core code, naming the code", () => {
+	it("refuses a plugin that defaults a denied core code, naming the code", () => {
 		for (const [key, code] of [
 			["verified_drift", "verified-drift"],
 			["symlink_escape", "symlink-escape"],
@@ -76,22 +81,22 @@ describe("which core codes a profile may default", () => {
 			["checkout_unsettled", "checkout-unsettled"],
 			["scaffold_invalid", "scaffold-invalid"],
 		] as const) {
-			const problems = problemsOf(manifestWith({ [key]: "off" }));
+			const problems = problemsOf(pluginWith({ lint: { [key]: "off" } }));
 			assert.lengthOf(problems, 1, key);
-			assert.include(problems[0], `lint.${key}`);
+			assert.include(problems[0], `profiles.cookbook.lint.${key}`);
 			assert.include(problems[0], code);
 		}
 	});
 
-	it("loads a manifest that defaults a code about a bundle's content", () => {
-		assert.deepStrictEqual(problemsOf(manifestWith({ broken_links: "off", status_missing: "warn" })), []);
+	it("loads a plugin that defaults a code about a bundle's content", () => {
+		assert.deepStrictEqual(problemsOf(pluginWith({ lint: { broken_links: "off", status_missing: "warn" } })), []);
 	});
 
 	it("lets a profile default every shape code: they are about a body's structure", () => {
 		const keys = Object.keys(LintTable.fields).filter((key) => key.startsWith("shape_"));
 		assert.lengthOf(keys, 7);
 		for (const key of keys) assert.isTrue(PROFILE_MAY_DEFAULT[key as keyof typeof PROFILE_MAY_DEFAULT], key);
-		assert.deepStrictEqual(problemsOf(manifestWith(Object.fromEntries(keys.map((key) => [key, "off"])))), []);
+		assert.deepStrictEqual(problemsOf(pluginWith({ lint: Object.fromEntries(keys.map((key) => [key, "off"])) })), []);
 	});
 
 	it.effect("leaves the project's own config free to set any code, a denied one included", () =>
@@ -103,10 +108,8 @@ describe("which core codes a profile may default", () => {
 });
 
 describe("a profile's overrides", () => {
-	const overriding = (override: Record<string, unknown>) => ({
-		profile: { name: "recipes", contract: 1 },
-		overrides: { all: { files: ["**"], ...override } },
-	});
+	const overriding = (override: Record<string, unknown>) =>
+		pluginWith({ overrides: { all: { files: ["**"], ...override } } });
 
 	it("are held to the same list as its [lint]: every denied key is refused, naming the code", () => {
 		for (const [key, allowed] of Object.entries(PROFILE_MAY_DEFAULT)) {
@@ -114,9 +117,9 @@ describe("a profile's overrides", () => {
 			if (allowed) assert.deepStrictEqual(problems, [], key);
 			else {
 				assert.lengthOf(problems, 1, key);
-				assert.include(problems[0], `overrides.all.lint.${key}`);
+				assert.include(problems[0], `profiles.cookbook.overrides.all.lint.${key}`);
 				assert.include(problems[0], `"${key.replaceAll("_", "-")}"`);
-				assert.include(problems[0], `[overrides.all.lint] ${key}`);
+				assert.include(problems[0], `overrides.all.lint] ${key}`);
 			}
 		}
 	});
@@ -126,19 +129,13 @@ describe("a profile's overrides", () => {
 	});
 
 	it("may select by kind alone", () => {
-		const input = {
-			profile: { name: "recipes", contract: 1 },
-			overrides: { logs: { kinds: ["log"], lint: { broken_links: "off" } } },
-		};
+		const input = pluginWith({ overrides: { logs: { kinds: ["log"], lint: { broken_links: "off" } } } });
 		assert.deepStrictEqual(problemsOf(input), []);
 	});
 
 	it("must select something, since no other layer of the profile completes them", () => {
-		const problems = problemsOf({
-			profile: { name: "recipes", contract: 1 },
-			overrides: { all: { lint: { broken_links: "off" } } },
-		});
+		const problems = problemsOf(pluginWith({ overrides: { all: { lint: { broken_links: "off" } } } }));
 		assert.lengthOf(problems, 1);
-		assert.include(problems[0], "overrides.all: ");
+		assert.include(problems[0], "profiles.cookbook.overrides.all: ");
 	});
 });

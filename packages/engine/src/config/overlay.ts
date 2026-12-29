@@ -14,16 +14,21 @@ import { Effect, Option } from "effect";
 import { ConfigMalformedError } from "../errors.js";
 
 /**
- * The raw path a decoded path was read from, for the three places the config wire moves keys: an unknown top-level key
+ * The raw path a decoded path was read from, for the places the config wire moves keys: an unknown top-level key
  * lives in `extensions` in the decoded value and at the top level in the file (`extensions.<k>` is `<k>`); the record of
  * ignored paths is computed from the keys the decode dropped, so each of its keys is attributed to the raw path it names
- * (`lint.brokn_links` is `["lint", "brokn_links"]`). Every other path is the same in both. The tables themselves
- * (`extensions`, `unknownPaths`) were written by no file.
+ * (`lint.brokn_links` is `["lint", "brokn_links"]`). What a form no longer read said (`replaced`)
+ * was read where that form is written. Every other path is the same in both. The tables themselves (`extensions`,
+ * `replaced`, `unknownPaths`) were written by no file.
  */
 const sourcePath = (path: ReadonlyArray<string>): ReadonlyArray<string> | undefined => {
 	const [head, key] = path;
 	if (head === "extensions") return key === undefined ? undefined : path.slice(1);
 	if (head === "unknownPaths") return key === undefined ? undefined : unknownPathSource(key);
+	if (head === "replaced") {
+		if (key === "profile") return ["bundle", ...path.slice(1)];
+		return key === undefined ? undefined : ["profiles", ...path.slice(1)];
+	}
 	return path;
 };
 

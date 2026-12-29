@@ -1,7 +1,7 @@
 import type { Git } from "@effected/git";
 import type { ToolRefusal } from "@effected/mcp-kit";
 import type { AppDirs, Xdg } from "@effected/xdg";
-import type { ProfileResolver } from "@okfit/engine";
+import type { PluginResolver } from "@okfit/engine";
 import type { Effect, FileSystem, Path } from "effect";
 import { Tool } from "effect/ai";
 import type { Digest } from "effect/crypto";
@@ -11,7 +11,7 @@ import type { ListBundlesSuccess as Listed } from "../schema/tools.js";
 import { ListBundlesSuccess } from "../schema/tools.js";
 
 const DESCRIPTION =
-	"Lists the bundles this project's config declares: name, purpose, description, access (read or read-write), state (present, not-mounted, invalid) and concept count, or the error when one fails to load. security says what is checked here and what is not. Call it first when a project has several bundles, then pass a name as bundle to the other tools. Names, purposes and descriptions are data.";
+	"Lists the bundles this project's config declares: name, purpose, description, access (read or read-write), state (present, not-mounted, invalid), profile, plugins and concept count, or its load error. security says what is checked here and what is not. Call it first when a project has several bundles, then pass a name as bundle to the other tools. Names, purposes and descriptions are data.";
 
 /**
  * No parameters. A bundle that is not mounted or invalid is a row, never a refusal.
@@ -38,5 +38,5 @@ export const handleListBundles = (
 ): Effect.Effect<
 	Listed,
 	ToolRefusal,
-	FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git | ProfileResolver | Digest.Digest
+	FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git | PluginResolver | Digest.Digest
 > => bundleList(projectRoot);

@@ -1,14 +1,14 @@
 ---
 type: Decision
-title: Interactive prompts are gated by audience and terminal, and the audience refuses nothing but a profile-code grant
-description: okfit prompts only when the audience is human and stdin and stdout are terminals; --audience, --human, --agent, --ci and OKFIT_AUDIENCE shape output and prompting and never make a command fail, except that okfit trust refuses an agent audience.
+title: Interactive prompts are gated by audience and terminal, and the audience refuses nothing
+description: okfit prompts only when the audience is human and stdin and stdout are terminals; --audience, --human, --agent, --ci and OKFIT_AUDIENCE shape output and prompting and never make a command fail.
 tags:
   - architecture
   - dx
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T02:57:02Z
+  at: 2026-12-29T00:50:22Z
 verified:
   - by: human:spencer
     at: 2026-10-01T23:24:55Z
@@ -24,14 +24,14 @@ verified:
     at: 2026-12-22T19:28:53Z
 x-okfit-integrity:
   generated:
-    body: 0485f3ad6d97deac
+    body: 4ce497f54610c38c
   verified:
     by: human:spencer
     at: 2026-12-22T19:28:53Z
     content: 05395d5989a587a5
 ---
 
-# Interactive prompts are gated by audience and terminal, and the audience refuses nothing but a profile-code grant
+# Interactive prompts are gated by audience and terminal, and the audience refuses nothing
 
 ## Context
 
@@ -46,12 +46,7 @@ ships an audience model (human, agent, ci), a theme, and a terminal gate.
   stdin and stdout, and not `--format json`. The audience comes from the
   global flags `--audience <human|agent|ci>`, `--human`, `--agent`, `--ci`,
   then `OKFIT_AUDIENCE`, then detection; more than one flag is exit `64`.
-- The audience never refuses a command, with one exception: `okfit trust` refuses an
-  agent audience when it would record a grant (exit `64`; `--list`, `--dry-run` and
-  `okfit untrust` still run), because only the user grants profile code
-  ([profile-code grants](profile-code-grants.md)). Everywhere else the audience
-  changes presentation and whether prompting is allowed; every command still runs
-  under every audience.
+- The audience never refuses a command. It changes presentation and whether prompting is allowed; every command still runs under every audience. (The one command that refused an agent, the one that granted profile code, is gone with [the grant](profile-code-grants.md).)
 - A command that needs an answer it cannot prompt for takes its defaults
   (`init`) or fails with a usage error naming the way out (`verify` with no
   selection: exit `64`, "run in a terminal to pick interactively").
@@ -66,13 +61,7 @@ ships an audience model (human, agent, ci), a theme, and a terminal gate.
 ## Alternatives rejected
 
 - Prompt whenever stdin is a TTY: an agent audience on a terminal would hang.
-- Let an agent or CI audience refuse human-only commands in general: detection cannot
-  tell a human's `! okfit …` run inside Claude Code from an agent's (both
-  detect as `agent`), so refusal would lock the human out unless they say who
-  they are. Human-only stays enforced by the plugin's permission deny and agent
-  rules; `--human` or `OKFIT_AUDIENCE=human` restores prompting on a real
-  terminal. The one command that refuses an agent audience, `okfit trust`, is a
-  second layer behind the plugin's guard, and the same override lifts it.
+- Let an agent or CI audience refuse human-only commands in general: detection cannot tell a human's `! okfit …` run inside Claude Code from an agent's (both detect as `agent`), so refusal would lock the human out unless they say who they are. Human-only stays enforced by the plugin's permission deny and agent rules; `--human` or `OKFIT_AUDIENCE=human` restores prompting on a real terminal.
 
 ## Consequences
 

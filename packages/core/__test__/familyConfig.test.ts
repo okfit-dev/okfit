@@ -11,7 +11,7 @@ const RAW = {
 		generated: {
 			files: ["okf/generated/**", "!okf/generated/keep.md"],
 			kinds: ["concept"],
-			lint: { broken_links: "off", markdown: { default: "off" }, "software-project": { publication_drift: "off" } },
+			lint: { broken_links: "off", markdown: { default: "off" }, okfit: { publication_drift: "off" } },
 			markdown: { rules: { "line-length": { max: 400 } } },
 		},
 	},

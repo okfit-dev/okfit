@@ -9,7 +9,7 @@ import type { BundleView } from "../config/deciding.js";
 import { decidingView } from "../config/deciding.js";
 import type { ProjectConfigFile } from "../config/resolve.js";
 import type { BundleEntry } from "../config/set.js";
-import type { ProfileSourceNote } from "../profiles/external.js";
+import type { ModuleSourceNote } from "../plugins/moduleFile.js";
 import type { RenderedDiagnostic } from "../render/sort.js";
 import type { BoundedReads } from "./boundedReads.js";
 import type { StepResult } from "./bundleStep.js";
@@ -245,14 +245,14 @@ const unreadInTime = (folder: string): SettledFolder => ({
 		}),
 		site: { phase: "project-config", path: Option.none(), projectConfig: Option.none(), range: Option.none() },
 	},
-	record: { project: Option.none(), local: Option.none(), reads: new Set(), profiles: [] },
+	record: { project: Option.none(), local: Option.none(), reads: new Set(), modules: [] },
 	lastProject: Option.none(),
 });
 
 /** What a folder given with its set comes to: that set, read from no file, so no config change concerns it. */
 const settledGiven = ({ set }: GivenFolder): SettledFolder => ({
 	state: { _tag: "Given", set },
-	record: { project: Option.none(), local: Option.none(), reads: new Set(), profiles: [] },
+	record: { project: Option.none(), local: Option.none(), reads: new Set(), modules: [] },
 	lastProject: Option.none(),
 });
 
@@ -303,10 +303,10 @@ export const makeFolders = (env: FoldersEnv): FoldersShape => {
 	/** The config record as the last commit left it: what `configStates` answers, whatever a resolution has read since. */
 	let committedStates: ReadonlyArray<SourceState> = [];
 	/**
-	 * The revision of each profile manifest the folders hold: the digest it was last accepted at and how many accepted changes
-	 * that is. One entry per manifest in use, dropped when no folder reads it, so edits never grow it.
+	 * The revision of each module the folders hold: the digest it was last accepted at and how many accepted changes
+	 * that is. One entry per module in use, dropped when no folder reads it, so edits never grow it.
 	 */
-	const profileRevisions = new Map<string, { readonly digest: string; readonly revision: number }>();
+	const moduleRevisions = new Map<string, { readonly digest: string; readonly revision: number }>();
 
 	const folderSources = new Map<string, Source<Option.Option<HeldFolder>>>();
 	const configSources = new Map<string, Source<Option.Option<OkfitConfig>>>();
@@ -390,6 +390,7 @@ export const makeFolders = (env: FoldersEnv): FoldersShape => {
 		projectRoot: entry.projectRoot,
 		config: entry.config,
 		profile: entry.profile,
+		composition: entry.composition,
 		configPath: entry.configPath,
 		// The name a given set has for the bundle is the one its run is recorded under.
 		name: given === undefined || entry.name === "" ? undefined : entry.name,
@@ -621,41 +622,34 @@ export const makeFolders = (env: FoldersEnv): FoldersShape => {
 	};
 
 	/**
-	 * The profile files the folders hold, as config sources: the manifest and the module of each profile, at the revision of
-	 * the text accepted last. A text that is refused leaves the revision where it was and shows as the manifest's rejection
-	 * (one cleaned line; the text is not kept). Called in the apply turn, after the records are written.
+	 * The modules the folders hold, as config sources: each at the revision of the text accepted last. A text that is refused
+	 * leaves the revision where it was and shows as the module's rejection (one cleaned line; the text is not kept). Called in
+	 * the apply turn, after the records are written.
 	 */
-	const profileStates = (): ReadonlyArray<SourceState> => {
-		const notes = new Map<string, ProfileSourceNote>();
+	const moduleStates = (): ReadonlyArray<SourceState> => {
+		const notes = new Map<string, ModuleSourceNote>();
 		for (const record of records.values()) {
-			for (const note of record.profiles) if (!notes.has(note.manifest)) notes.set(note.manifest, note);
+			for (const note of record.modules) if (!notes.has(note.module)) notes.set(note.module, note);
 		}
-		for (const manifest of [...profileRevisions.keys()]) if (!notes.has(manifest)) profileRevisions.delete(manifest);
-		const states: Array<SourceState> = [];
-		for (const [manifest, note] of notes) {
-			const held = profileRevisions.get(manifest);
-			if (note.refusal === undefined && held?.digest !== note.digest) {
-				profileRevisions.set(manifest, { digest: note.digest, revision: (held?.revision ?? 0) + 1 });
+		for (const module of [...moduleRevisions.keys()]) if (!notes.has(module)) moduleRevisions.delete(module);
+		return [...notes].map(([module, { refusal, digest, role }]): SourceState => {
+			const held = moduleRevisions.get(module);
+			if (refusal === undefined && held?.digest !== digest) {
+				moduleRevisions.set(module, { digest, revision: (held?.revision ?? 0) + 1 });
 			} else if (held === undefined) {
-				profileRevisions.set(manifest, { digest: "", revision: 0 });
+				moduleRevisions.set(module, { digest: "", revision: 0 });
 			}
-			const revision = profileRevisions.get(manifest)?.revision ?? 0;
-			const rejection =
-				note.refusal === undefined
-					? Option.none<Rejection>()
-					: Option.some<Rejection>({
-							path: manifest,
-							role: note.role ?? "profile",
-							text: "",
-							message: note.refusal,
-							location: Option.none(),
-						});
-			states.push({ kind: "config", path: manifest, revision, rejection, digest: note.digest });
-			if (note.module !== undefined) {
-				states.push({ kind: "config", path: note.module, revision, rejection: Option.none(), digest: note.digest });
-			}
-		}
-		return states;
+			return {
+				kind: "config",
+				path: module,
+				revision: moduleRevisions.get(module)?.revision ?? 0,
+				rejection:
+					refusal === undefined
+						? Option.none()
+						: Option.some({ path: module, role, text: "", message: refusal, location: Option.none() }),
+				digest,
+			};
+		});
 	};
 
 	const commit: FoldersShape["commit"] = (plan) => {
@@ -743,9 +737,9 @@ export const makeFolders = (env: FoldersEnv): FoldersShape => {
 			retired.push(root);
 		}
 
-		// What every query answers from until the next commit: the config record as it stands now, then the profile files the
-		// folders loaded (role `profile`).
-		committedStates = [...configFiles.states(), ...profileStates()];
+		// What every query answers from until the next commit: the config record as it stands now, then the modules the
+		// folders loaded.
+		committedStates = [...configFiles.states(), ...moduleStates()];
 
 		return {
 			changes,

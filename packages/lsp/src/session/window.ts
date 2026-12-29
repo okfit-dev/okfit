@@ -208,17 +208,17 @@ export interface WindowEngine {
 	 */
 	readonly rejections: () => Effect.Effect<ReadonlyArray<RenderedDiagnostic>>;
 	/**
-	 * The files the engine's loaded profiles were read from, by real path: each manifest and code module (config sources of
-	 * role `profile`). The engine confined every one to the repository of the config that names the profile before it read
-	 * it, so a front end that watches exactly these watches nothing a profile merely asked for.
+	 * The modules the engine's plugins and markdown rules were read from, by real path. The engine confined every one to the
+	 * repository of the config that names it before it read it, so a front end that watches exactly these watches nothing a
+	 * config merely asked for.
 	 */
-	readonly profileFiles: () => Effect.Effect<ReadonlyArray<string>>;
+	readonly moduleFiles: () => Effect.Effect<ReadonlyArray<string>>;
 }
 
 /**
  * How long one folder operation waits, in all, for its folders' config files (and what else their resolution reads) before
  * the window goes on without those that did not answer. A local project resolves in milliseconds, and a disk that has to
- * spin up or a large profile module in a few seconds. A cold network mount can take longer: its folders are resolved again
+ * spin up or a large plugin module in a few seconds. A cold network mount can take longer: its folders are resolved again
  * once the read has ended, a few times in a row at most. An operation that comes after waits its turn behind the stalled one for this long at most, and
  * then waits for nothing that is still under way, but a folder that stalls on a file nothing has read yet costs its own
  * operation the limit again, until as many reads are late as the engine allows.
@@ -390,14 +390,14 @@ export const makeWindowEngine = (
 				return found;
 			});
 
-		const profileFiles: WindowEngine["profileFiles"] = () =>
+		const moduleFiles: WindowEngine["moduleFiles"] = () =>
 			Effect.map(engine.sources(), (sources) =>
 				sources.flatMap((source) => (source.kind === "config" && source.digest !== undefined ? [source.path] : [])),
 			);
 
 		return {
 			resolve,
-			profileFiles,
+			moduleFiles,
 			remove: (folder, unless = Effect.succeed(false)) =>
 				exclusive(
 					Effect.gen(function* () {

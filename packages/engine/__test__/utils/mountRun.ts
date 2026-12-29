@@ -4,7 +4,7 @@ import type { MountAction, MountOutcome, MountSpec, MountState } from "@okfit/en
 import { MountGitError, MountPlumbing } from "@okfit/engine";
 import { Effect, Layer, Option } from "effect";
 import { GitFixtureRewrite } from "./network.js";
-import { testProfiles } from "./profiles.js";
+import { testPlugins } from "./profiles.js";
 
 /** One call the recording `MountPlumbing` received. */
 export interface MountCall {
@@ -83,5 +83,5 @@ export const gitFailure = (checkout: string, message = "boom"): MountGitError =>
 export const GitAndPlatform = Layer.mergeAll(Git.layer, GitFixtureRewrite).pipe(
 	Layer.provideMerge(NodeServices.layer),
 	Layer.provideMerge(NodeCrypto.layerDigest),
-	Layer.provideMerge(testProfiles),
+	Layer.provideMerge(testPlugins),
 );

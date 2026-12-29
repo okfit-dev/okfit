@@ -3,7 +3,7 @@ import { UntrustedText } from "@effected/kit";
 import type { ToolRefusal } from "@effected/mcp-kit";
 import type { AppDirs, Xdg } from "@effected/xdg";
 
-import type { ProfileResolver } from "@okfit/engine";
+import type { PluginResolver } from "@okfit/engine";
 import { bundleRows, openSecrets, securityStatus } from "@okfit/engine";
 
 import type { FileSystem, Path } from "effect";
@@ -26,7 +26,7 @@ export const bundleList = (
 ): Effect.Effect<
 	ListBundlesSuccess,
 	ToolRefusal,
-	FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git | ProfileResolver | Digest.Digest
+	FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git | PluginResolver | Digest.Digest
 > =>
 	Effect.gen(function* () {
 		const { resolved, set } = yield* resolveProject(projectRoot);

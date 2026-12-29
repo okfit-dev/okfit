@@ -18,20 +18,20 @@ describe("makeUserFiles", () => {
 			mkdirSync(join(above, "real", "data"), { recursive: true });
 			symlinkSync(join(above, "real"), join(above, "home"));
 			const files = yield* makeUserFiles([
-				join(above, "home", "data", "grants.json"),
+				join(above, "home", "data", "user.toml"),
 				// a directory that is not made yet: the link above it still counts
 				join(above, "home", "config", "okfit", "config.toml"),
 			]);
 			assert.deepStrictEqual(files.paths, [
-				join(above, "home", "data", "grants.json"),
+				join(above, "home", "data", "user.toml"),
 				join(above, "home", "config", "okfit", "config.toml"),
 			]);
-			assert.isTrue(files.has(join(above, "home", "data", "grants.json")));
-			assert.isTrue(files.has(join(above, "real", "data", "grants.json")));
-			assert.isTrue(files.has(`${above}/real/data/../data/grants.json`));
+			assert.isTrue(files.has(join(above, "home", "data", "user.toml")));
+			assert.isTrue(files.has(join(above, "real", "data", "user.toml")));
+			assert.isTrue(files.has(`${above}/real/data/../data/user.toml`));
 			assert.isTrue(files.has(join(above, "real", "config", "okfit", "config.toml")));
 			assert.isFalse(files.has(join(above, "real", "data", "other.json")));
-			assert.isFalse(files.has(join(above, "grants.json")));
+			assert.isFalse(files.has(join(above, "user.toml")));
 		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 	);
 });

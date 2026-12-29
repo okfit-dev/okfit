@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
-import type { BundleEntry, BundleSet, ProfileHeld } from "@okfit/engine";
+import type { BundleEntry, BundleSet } from "@okfit/engine";
 import { Effect, Logger, Option } from "effect";
 import { readOnlyReason } from "../../src/features/refusals.js";
 import type { SessionHandle, SessionRegistryShape } from "../../src/session/registry.js";
@@ -292,10 +292,26 @@ describe("SessionRegistry over a bundle set", () => {
 		}
 	}
 
-	/** That the folder does not let the profile's code run, and why. */
-	const holding = (reason: ProfileHeld["reason"]): Partial<BundleEntry> => ({
-		held: { reason, because: `because of ${reason}`, remedy: null },
+	/** That a plugin the bundle declares did not load as the folder sees it, and why. */
+	const holding = (because: string): Partial<BundleEntry> => ({
+		composition: {
+			config: undefined,
+			checks: [],
+			owners: { types: new Map(), tags: new Map(), styles: new Map() },
+			codes: new Map(),
+			loaded: [],
+			plugins: [
+				{
+					name: "wp",
+					origin: "path",
+					display: "plug/wp.js",
+					state: "refused",
+					refusal: { code: "plugin-not-loaded", reason: because, message: because },
+				},
+			],
+		},
 	});
+	const heldFor = (entry: BundleEntry) => entry.composition?.plugins[0]?.refusal?.message;
 
 	for (const workspace of [
 		["/a", "/b", "/k"],
@@ -304,21 +320,21 @@ describe("SessionRegistry over a bundle set", () => {
 	]) {
 		for (const warming of [workspace, workspace.toReversed()]) {
 			it.effect(
-				`the first folder that holds the profile's code decides, before the one whose own bundle it is (${workspace.join(" ")}, resolved ${warming.join(" ")})`,
+				`the first folder that keeps a plugin out decides, before the one whose own bundle it is (${workspace.join(" ")}, resolved ${warming.join(" ")})`,
 				() =>
 					Effect.gen(function* () {
 						const answers = new Map([
-							["/a", mounts(mountedBy("/a", holding("config-false")))],
+							["/a", mounts(mountedBy("/a", holding("load_plugins")))],
 							["/b", mounts(mountedBy("/b"))],
 							["/k", owns(ownOf("/k"))],
 						]);
 						const { registry, disposed, entryChanged } = yield* makeRegistry(answers);
 						yield* registry.setFolders(workspace);
 						for (const folder of warming) yield* registry.warm(folder);
-						const decides = Effect.map(only(registry), ({ entry, folder, name }) => [folder, name, entry.held?.reason]);
-						assert.deepStrictEqual(yield* decides, ["/a", "from /a", "config-false"]);
+						const decides = Effect.map(only(registry), ({ entry, folder, name }) => [folder, name, heldFor(entry)]);
+						assert.deepStrictEqual(yield* decides, ["/a", "from /a", "load_plugins"]);
 						let count = entryChanged.length;
-						/** Every folder is asked again, as a grants-file event does: `expected` changes, then none. */
+						/** Every folder is asked again, as an event of a user-level config does: `expected` changes, then none. */
 						const refresh = (expected: number) =>
 							Effect.gen(function* () {
 								for (const folder of workspace) yield* registry.refreshFolder(folder);
@@ -337,7 +353,7 @@ describe("SessionRegistry over a bundle set", () => {
 						yield* refresh(first === "/b" ? 1 : 0);
 						assert.deepStrictEqual(
 							yield* decides,
-							first === "/b" ? ["/b", "from /b", "checkout"] : ["/a", "from /a", "config-false"],
+							first === "/b" ? ["/b", "from /b", "checkout"] : ["/a", "from /a", "load_plugins"],
 						);
 
 						// Another reason of the folder that decides is a change of its view.
@@ -345,23 +361,23 @@ describe("SessionRegistry over a bundle set", () => {
 						yield* refresh(1);
 						assert.deepStrictEqual(yield* decides, [first, `from ${first}`, "host"]);
 
-						// The holds are lifted: the folder whose own bundle it is decides, until its own grant goes.
+						// The holds are lifted: the folder whose own bundle it is decides, until it keeps the plugin out itself.
 						answers.set("/a", mounts(mountedBy("/a")));
 						answers.set("/b", mounts(mountedBy("/b")));
 						for (const folder of workspace) yield* registry.refreshFolder(folder);
 						count = entryChanged.length;
 						yield* refresh(0);
 						assert.deepStrictEqual(yield* decides, ["/k", "own of /k", undefined]);
-						answers.set("/k", owns(ownOf("/k", holding("ungranted"))));
+						answers.set("/k", owns(ownOf("/k", holding("unloadable"))));
 						yield* refresh(1);
-						assert.deepStrictEqual(yield* decides, ["/k", "own of /k", "ungranted"]);
+						assert.deepStrictEqual(yield* decides, ["/k", "own of /k", "unloadable"]);
 						answers.set("/k", owns(ownOf("/k")));
 						yield* refresh(1);
 
 						// One hold comes back, and goes with its folder.
-						answers.set("/a", mounts(mountedBy("/a", holding("config-false"))));
+						answers.set("/a", mounts(mountedBy("/a", holding("load_plugins"))));
 						yield* refresh(1);
-						assert.deepStrictEqual(yield* decides, ["/a", "from /a", "config-false"]);
+						assert.deepStrictEqual(yield* decides, ["/a", "from /a", "load_plugins"]);
 						yield* registry.removeFolders(["/a"]);
 						assert.lengthOf(entryChanged, count + 1);
 						assert.deepStrictEqual(yield* decides, ["/k", "own of /k", undefined]);

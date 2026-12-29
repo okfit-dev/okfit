@@ -14,11 +14,11 @@ sources:
     title: The design questions this Decision answers.
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T15:08:00Z
+  at: 2026-12-29T00:50:22Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 44c60c4f4137fc0a
+    body: 976166d964b325b5
   verified:
     by: human:spencer
     at: 2026-12-27T15:41:36Z
@@ -63,17 +63,7 @@ the split has to be one rule.
   `purpose` an agent is told. It cannot change a validation key of a mounted
   bundle, and its `[overrides]` do not reach into one, whatever path their globs name. One code is the exception: `secret-detected` is judged in a bundle from another repository [by the project's rules](secrets-through-betterleaks.md), which the bundle can add to and not take from. The project's own `[bundle]` bundle is governed by the consumer's config, as before.
 - **One key of a bundle's own config binds the consumer.** `[bundle] access = "read"` makes the bundle read-only wherever it is mounted, and the consumer's `access` can only narrow further ([access](bundle-access.md)).
-- **A key in the wrong file is ignored with a warning.** In a mounted bundle's
-  own config, `bundles`, `checkouts`, `repo` and `profiles` belong in the consumer's config,
-  and `bundle_set` and `contribute` in the knowledge repository's root config. `[profiles]`
-  and `[checkouts.<name>] trusted` decide whether code runs, so only the consumer's config
-  says them ([who may run profile code](profile-code-trust.md)).
-  `[markdown] files` and `exclude` name files outside every bundle, so only the project's own config and its local file say them,
-  and a user-level config does not ([the repository scope](repository-scope.md)).
-  Each is dropped before the merge and reported as `config-misplaced-key`
-  (`warn`, at the severity of that bundle's own lint table) naming the file and
-  the right place, as an unknown key is reported today. The check lives in the
-  engine, above the codec, since core does not know which file a key came from.
+- **A key in the wrong file is ignored with a warning.** In a mounted bundle's own config, `bundles`, `checkouts`, `repo`, `submit` and `settle` belong in the consumer's config, and `bundle_set` and `contribute` in the knowledge repository's root config. `[checkouts.<name>] trusted` decides whether the plugins of a mounted bundle run, so only the consumer's config says it ([what keeps a plugin from running](declared-plugins.md#what-still-keeps-a-plugin-from-running)). `[plugins]` is no misplaced key there: a bundle declares the plugins it needs, and `load_plugins = false` there keeps its own off. `[markdown] files` and `exclude` name files outside every bundle, so only the project's own config and its local file say them, and a user-level config does not ([the repository scope](repository-scope.md)). Each is dropped before the merge and reported as `config-misplaced-key` (`warn`, at the severity of that bundle's own lint table) naming the file and the right place, as an unknown key is reported today. The check lives in the engine, above the codec, since core does not know which file a key came from.
 - **Such a bundle is its repository's to fix.** The project that mounts it can neither [write it](bundle-access.md) nor change how it validates, so a run over every bundle counts its findings on one line and leaves them out of the exit code. Asking for the bundle, with `--bundle` or by a file in it, lists and counts them. A broken link from the project's own bundle into it is still the project's error, and so is a config of that repository that is broken or that leads out of it.
 - **A mounted bundle with a malformed config is one finding.** Its `okfit.toml`
   fails to decode (or is a link that leaves the checkout): the bundle's state is

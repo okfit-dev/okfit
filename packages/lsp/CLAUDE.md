@@ -11,8 +11,7 @@ ever, to a bundle.
 ```text
 src/
   bin.ts         -- the shebang entry point: imports and awaits main()
-  main.ts        -- ProcessGuard.run crash guards, the engine's configServicesLayer + GitHistory.layer, the profile-code gate
-                     (`profileCodeTrust`: the owner, the grants, `OKFIT_TRUSTED_ROOTS`; `serve` adds `HostRestriction`),
+  main.ts        -- ProcessGuard.run crash guards, the engine's configServicesLayer + GitHistory.layer; `serve` adds `HostRestriction`,
                      LspStdio.launch/teardown under runMain; the process boundary -- owns process.stdin/stdout
                      and the exit code
   version.ts     -- LSP_VERSION, read from process.env.__PACKAGE_VERSION__, a
@@ -144,8 +143,8 @@ src/
                        `config()`, `planMigration`, `fixesIn`, `revalidate`)
     serving.ts      -- servingOf: what a root is for every folder that serves it.
                        One folder decides, and its entry is taken whole: the
-                       first in workspace order that holds the profile's code
-                       (`entry.held`), else the first whose own bundle it is,
+                       first in workspace order that keeps a plugin of it out
+                       (its composition holds one that did not load), else the first whose own bundle it is,
                        else the first (the engine's `decidingView`). `access` is the narrowest of all, `own` is all of
                        them, `limit` is the entry a refusal's reason is
                        from, and the folder it is of when that one's config stopped loading. `declaredOf` (registryState.ts)
@@ -235,18 +234,17 @@ src/
                        again. Closing the server interrupts a resolution that
                        waits for its files; one that is applying finishes
   features/
-    profileWatchers.ts -- makeProfileWatchers(transport, registry, supported, extraFiles?): { sync }; the user's grants file
-                       (`profileGrantsPath`) and the user and system config files (`machineConfigPaths`) are watched with the profile files
+    moduleWatchers.ts -- makeModuleWatchers(transport, registry, supported, extraFiles?): { sync }; the user and system config
+                       files (`machineConfigPaths`) are watched with the modules
                        (`session/userFiles.ts` tells their events, by name or by real path), and an event for one re-resolves every folder and
-                       revalidates every live bundle (`feature.onUserFilesChanged`); the `profile-code-skipped` and `markdown-rules-skipped` diagnostics carry
-                       `data.held { reason, remedy }`; one dynamic
-                       `workspace/didChangeWatchedFiles` registration (id `okfit-profile-files`) of relative patterns over the real
-                       manifest and module paths the engine loaded (`registry.profileFiles`, a source with a `digest`), never text from
-                       a manifest; only when the client declares dynamic registration and relative patterns, after `initialized`;
-                       at most 256 profile files (the user's files are watched besides, never cut by the cap, and the mount directories under a cap of their own), none whose name holds a glob character; one request at a time, each answered within ten
+                       revalidates every live bundle (`feature.onUserFilesChanged`); one dynamic
+                       `workspace/didChangeWatchedFiles` registration (id `okfit-module-files`) of relative patterns over the real
+                       paths of the modules the engine loaded (`registry.moduleFiles`, a source with a `digest`), never text from
+                       a config; only when the client declares dynamic registration and relative patterns, after `initialized`;
+                       at most 256 modules (the user's files are watched besides, never cut by the cap, and the mount directories under a cap of their own), none whose name holds a glob character; one request at a time, each answered within ten
                        seconds; a client that refuses it is not asked again. `registry.configChanged` also forwards these files'
-                       events, so a profile reloads through the engine's gate. `setReport.ts` places each entry's own issues
-                       (a profile that did not load), not only an invalid entry's
+                       events, so a plugin reloads through the engine's gate. `setReport.ts` places each entry's own issues
+                       (a plugin that did not load), not only an invalid entry's
     documentSync.ts -- DocumentEvent, registerDocumentSync: the four
                        textDocument/did* notifications as events on
                        absolute paths; non-file URIs dropped;
@@ -397,7 +395,7 @@ Tests live in `__test__/`, never in `src/`; see `__test__/CLAUDE.md`.
   list sent is the URI's whole current set, read from the `Validated`
   outcome's `current`.
 - A bundle-level diagnostic (engine file `""`, for example
-  software-project's `software-project/project-missing`) publishes against the bundle
+  software-project's `okfit/project-missing`) publishes against the bundle
   root's `index.md`, together with that file's own diagnostics in one
   notification: either key changing resends both, and a revalidate that
   changes both sends the URI once. Dropping the session clears that URI once.

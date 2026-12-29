@@ -6,10 +6,11 @@ import {
 	LintCode,
 	LintLevel,
 	OkfitConfig,
-	Profile,
+	Plugin,
 	Scaffold,
 	Shape,
 	Style,
+	codeSourceOf,
 } from "@okfit/core";
 import { Equal, Option, Result, Schema } from "effect";
 import { CheckStatusEntry, ConfigSourceState } from "../checks/status.js";
@@ -20,13 +21,12 @@ import { NO_PROFILE_PROSE, isProfileProse } from "../config/prose.js";
 import { scaffoldsOf } from "../config/scaffolds.js";
 import type { BundleState } from "../config/set.js";
 import { mergeConfig } from "../config/severityLayers.js";
-import type { ProfileStanding } from "../grants/held.js";
-import { HeldReason, NO_STANDING, ProfileGrantState } from "../grants/held.js";
-import type { LoadedProfile } from "../profiles/load.js";
-import { ProfileCodeState } from "../profiles/load.js";
+import type { Composition, LoadedProfile } from "../plugins/compose.js";
+import { compositionOf } from "../plugins/compose.js";
 import { JsonConfigSource, SetDiagnosticsField, copyConfigSources } from "./json.js";
 import { ContextMarkdownRule, describeMarkdownRules } from "./markdownRules.js";
 import { untrustedLine } from "./plainLine.js";
+import { ContextPlugin, describePlugins } from "./plugins.js";
 import { SecurityStatus } from "./security.js";
 import { ReportSource } from "./source.js";
 
@@ -56,15 +56,28 @@ export const ContextField = Schema.Struct({
 export type ContextField = typeof ContextField.Type;
 
 /**
- * Where a type or a tag of the config was declared: `profile` (the bundle's profile declares it and the project's files
- * change nothing of it), `project` (only the project's own files declare it, or the bundle has no profile) or `both` (the
- * profile declares it and the project's files change what it says).
+ * Where a type, a tag or a style of the config was declared: `plugin` (a plugin defines it and the project's files change
+ * nothing of it), `project` (only the project's own files declare it) or `both` (a plugin defines it and the project's files
+ * change what it says).
  *
  * @public
  */
-export const ContextOrigin = Schema.Literals(["profile", "project", "both"]);
+export const ContextOrigin = Schema.Literals(["plugin", "project", "both"]);
 /** @public */
 export type ContextOrigin = typeof ContextOrigin.Type;
+
+/** Where a definition was declared, and the plugin whose definition is used: `null` for one of the project alone. */
+const OriginFields = { origin: ContextOrigin, plugin: Schema.NullOr(Schema.String) };
+
+/**
+ * Where a definition was declared, and the plugin it is from (`null` when `origin` is `project`).
+ *
+ * @public
+ */
+export interface DefinitionOrigin {
+	readonly origin: ContextOrigin;
+	readonly plugin: string | null;
+}
 
 /**
  * One option of a concept scaffold: what `okfit new --set <name>=<value>` may set. `values` keeps the declaration's own
@@ -150,8 +163,8 @@ export const ContextType = Schema.Struct({
 	required: Schema.NullOr(Schema.Array(Schema.String)),
 	require_verified: Schema.NullOr(Schema.Boolean),
 	fields: Schema.Array(ContextField),
-	/** Where the type was declared. */
-	origin: ContextOrigin,
+	/** Where the type was declared, and the plugin it is from. */
+	...OriginFields,
 	/**
 	 * How `okfit new` makes a concept of the type, or `null` when the type's scaffold does not fit (then `scaffold_error`
 	 * says why, as one plain line; it is `null` otherwise).
@@ -181,6 +194,8 @@ export const ContextStyle = Schema.Struct({
 	name: Schema.String,
 	description: Schema.NullOr(Schema.String),
 	guidance: Schema.Array(Schema.String),
+	/** Where the style was declared, and the plugin it is from. */
+	...OriginFields,
 });
 /** @public */
 export type ContextStyle = typeof ContextStyle.Type;
@@ -189,80 +204,16 @@ export type ContextStyle = typeof ContextStyle.Type;
 export const ContextTag = Schema.Struct({
 	name: Schema.String,
 	description: Schema.NullOr(Schema.String),
-	/** Where the tag was declared. */
-	origin: ContextOrigin,
+	/** Where the tag was declared, and the plugin it is from. */
+	...OriginFields,
 });
 /** @public */
 export type ContextTag = typeof ContextTag.Type;
 
 /**
- * Why a profile's code did not run, as a word (`reason`) and the exact command or config edit that lifts the hold (`remedy`,
- * `null` when the user has none to run: the editor holds all code). `null` in `ContextProfileSource` when the code ran, or
- * there is no code to hold. The remedy is the engine's own text; the words that say why stay in the finding.
- *
- * @public
- */
-export const ContextProfileHeld = Schema.Struct({
-	reason: HeldReason,
-	remedy: Schema.NullOr(Schema.String),
-});
-/** @public */
-export type ContextProfileHeld = typeof ContextProfileHeld.Type;
-
-/**
- * The profile-code grant that covers, or fails to cover, the bundle's profile: its `state`, when it was made (`at`, an ISO
- * time, `null` when none was) and, for a `track` grant, whether the profile's digest is still the one recorded
- * (`digest_matches`; `null` when none was compared). `null` in `ContextProfileSource` for a built-in profile and one with no
- * code module, which no grant is about.
- *
- * @public
- */
-export const ContextProfileGrant = Schema.Struct({
-	state: ProfileGrantState,
-	at: Schema.NullOr(Schema.String),
-	digest_matches: Schema.NullOr(Schema.Boolean),
-});
-/** @public */
-export type ContextProfileGrant = typeof ContextProfileGrant.Type;
-
-/**
- * The profile a bundle's config came from: where it was found (`builtin`, `path` or `package`), its name (also the
- * namespace of its codes and check ids), its own `version` and `description` (`null` when it states none; both are the
- * profile's own prose, cleaned to one plain line), the contract major it was written for, where it was read from
- * (`null` for a built-in; for a profile of a `[bundle.profile]` table, the `path` as the config wrote it, relative to the
- * project and never an absolute path, or the package's name; the text is the config's own, so a front end cleans it),
- * whether its code module `ran`, the profile has `none`, or the code was `disallowed` by the project's config
- * (`[profiles] allow_code = false`) or its checkout is `untrusted` (not `trusted` in the project's config), and whether its
- * manifest is `committed` or `rejected`. `builtin`, `path` and `package`, `ran`, `none`, `disallowed` and `untrusted`, and
- * `committed` are produced today (in the last two the manifest is read and the code never runs); `rejected` is reserved: a profile that does not load is
- * reported as a `profile-unloadable` or `profile-contract-unsupported` finding on the config file and the bundle has no
- * `profile_source`. `code_state` is the loader's `ProfileCodeState` and `origin` its `ProfileOrigin`. `code_owner_note` is
- * okfit's own sentence saying that the owner of the working directory was taken to be the user (the platform reports no user
- * id), which is the weaker check of who may have profile code run; `null` when the user is known. It is about the project, so
- * it is the same for every bundle and every profile, one with no code included.
- *
- * @public
- */
-export const ContextProfileSource = Schema.Struct({
-	origin: Schema.Literals(["builtin", "path", "package"]),
-	name: Schema.String,
-	version: Schema.NullOr(Schema.String),
-	description: Schema.NullOr(Schema.String),
-	contract: Schema.Int,
-	path: Schema.NullOr(Schema.String),
-	code_state: ProfileCodeState,
-	code_owner_note: Schema.NullOr(Schema.String),
-	state: Schema.Literals(["committed", "rejected"]),
-	held: Schema.NullOr(ContextProfileHeld),
-	grant: Schema.NullOr(ContextProfileGrant),
-});
-/** @public */
-export type ContextProfileSource = typeof ContextProfileSource.Type;
-
-/**
- * One code a finding can carry: a core lint code (`owner` is `core`) or a code a profile declares (the qualified code
- * `<profile>/<name>`, `owner` the profile): the severity its owner gives it (`default`), the severity it resolves to under
- * the config (`severity`, `off` when the project turned it off), what a finding with it means (a profile's own prose,
+ * One code a finding can carry: a core lint code (`owner` is `core`) or a code a plugin declares (the qualified code
+ * `<plugin>/<name>`, `owner` the plugin): the severity its owner gives it (`default`), the severity it resolves to under
+ * the config (`severity`, `off` when the project turned it off), what a finding with it means (a plugin's own prose,
  * cleaned to one plain line) and where a finding with it reports (`source`).
  *
  * @public
@@ -421,7 +372,7 @@ export type ContextEnclosingCheckout = typeof ContextEnclosingCheckout.Type;
  *
  * `bundle_root` and `index_path` are `null`, and `index_exists` is `false`, when the config describes a bundle set with
  * no bundle of its own (no `[bundle]` table beside `[bundles.*]`, `[checkouts.*]` or `[bundle_set]`): the fields
- * describe the project's own bundle, and there is none. Then `profile`, `profile_requested` and `trust` are `null` and
+ * describe the project's own bundle, and there is none. Then the `profile` fields and `trust` are `null` and
  * `types` and `tags` are empty too; `bundles` lists the declared bundles. Every config with a bundle of its own has
  * strings in both fields, as always.
  *
@@ -444,8 +395,15 @@ export const ContextEnvelope = Schema.Struct({
 	config_path: Schema.NullOr(Schema.String),
 	profile: Schema.NullOr(Schema.String),
 	profile_requested: Schema.NullOr(Schema.String),
-	/** Where the resolved profile came from; `null` when `profile` is. */
-	profile_source: Schema.NullOr(ContextProfileSource),
+	/** The plugin the resolved profile is of, one of `plugins`; `null` when `profile` is. */
+	profile_plugin: Schema.NullOr(Schema.String),
+	/** What the resolved profile says it is, one plain line; `null` when it says nothing, and when `profile` is. */
+	profile_description: Schema.NullOr(Schema.String),
+	/**
+	 * The plugins of the described bundle: the built-in one its profile is of, then every one its config declares, whether or
+	 * not it loaded. For a set with no bundle of its own, the ones the project's config declares.
+	 */
+	plugins: Schema.Array(ContextPlugin),
 	index_path: Schema.NullOr(Schema.String),
 	index_exists: Schema.Boolean,
 	/**
@@ -464,7 +422,7 @@ export const ContextEnvelope = Schema.Struct({
 	style: Schema.optionalKey(ContextStyle),
 	/** The markdown rules that report somewhere in the bundle, with their settings; one that is off everywhere is left out. */
 	markdown_rules: Schema.Array(ContextMarkdownRule),
-	/** Core's lint codes (`owner` is `core`) and the profile's own, sorted by code. */
+	/** Core's lint codes (`owner` is `core`) and those of the plugins, sorted by code. */
 	codes: Schema.Array(ContextCode),
 	trust: Schema.NullOr(ContextTrust),
 	/** Every declared bundle, in declaration order. Present only when the caller read a bundle set. */
@@ -489,38 +447,36 @@ export const ContextEnvelope = Schema.Struct({
 export type ContextEnvelope = typeof ContextEnvelope.Type;
 
 /**
- * What a bundle's profile adds to its context: where the profile came from, the codes it declares, and for each type
- * and tag where it was declared (and for each type how a concept of it is made and what its body holds). Built by {@link describeProfile}.
+ * What a bundle's profile and plugins add to its context: which plugins there are, the codes they declare, and for each type,
+ * each tag and the selected style where it was declared (and for each type how a concept of it is made and what its body
+ * holds). Built by {@link describeProfile}.
  *
  * @public
  */
 export interface ProfileDescription {
-	/** `null` for a bundle with no profile. */
-	readonly source: ContextProfileSource | null;
-	/** The profile's codes, sorted by code. */
+	/** The plugin the profile is of; `null` for a bundle with no profile. */
+	readonly plugin: string | null;
+	/** What the profile says it is, one plain line; `null` for none. */
+	readonly description: string | null;
+	readonly plugins: ReadonlyArray<ContextPlugin>;
+	/** Core's codes and those of the plugins, sorted by code. */
 	readonly codes: ReadonlyArray<ContextCode>;
 	readonly types: ReadonlyMap<
 		string,
-		{
-			readonly origin: ContextOrigin;
+		DefinitionOrigin & {
 			readonly scaffold: ContextScaffold | null;
 			readonly scaffoldError: string | null;
 			readonly pending: ReadonlyArray<string>;
 			readonly shape: ContextShape | null;
 		}
 	>;
-	readonly tags: ReadonlyMap<string, ContextOrigin>;
+	readonly tags: ReadonlyMap<string, DefinitionOrigin>;
+	/** Of the style the bundle selects. */
+	readonly style: DefinitionOrigin;
 }
 
-/** Where `name` of one of the config's tables was declared: by `profile`'s own definitions, the project's files, or both. */
-const originOf = (
-	base: Readonly<Record<string, unknown>> | undefined,
-	merged: Readonly<Record<string, unknown>> | undefined,
-	name: string,
-): ContextOrigin => {
-	if (base === undefined || !Object.hasOwn(base, name)) return "project";
-	return Equal.equals(base[name], merged?.[name]) ? "profile" : "both";
-};
+/** A definition no plugin has a part in. */
+const OF_THE_PROJECT: DefinitionOrigin = { origin: "project", plugin: null };
 
 const byName = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -614,7 +570,7 @@ const shapeEntry = (type: string, config: OkfitConfig, prose: ProfileProse): Con
 };
 
 /** The selected writing style as the envelope lists it, `undefined` for none. */
-const styleEntry = (config: OkfitConfig): ContextStyle | undefined => {
+const styleEntry = (config: OkfitConfig, origin: DefinitionOrigin): ContextStyle | undefined => {
 	const style = Style.resolve(config);
 	return style === undefined
 		? undefined
@@ -622,6 +578,7 @@ const styleEntry = (config: OkfitConfig): ContextStyle | undefined => {
 				name: style.name,
 				description: style.description === undefined ? null : untrustedLine(style.description),
 				guidance: Style.guidance(style).map(untrustedLine),
+				...origin,
 			};
 };
 
@@ -632,7 +589,7 @@ const coreCodesOf = (config: OkfitConfig): ReadonlyArray<ContextCode> =>
 		return {
 			code,
 			owner: "core",
-			source: Profile.reportSource(code),
+			source: codeSourceOf(code),
 			default: info.default,
 			severity: OkfitConfig.severityFor(config, code),
 			description: info.description,
@@ -640,27 +597,47 @@ const coreCodesOf = (config: OkfitConfig): ReadonlyArray<ContextCode> =>
 	});
 
 /**
- * Describes the profile of one bundle for `okfit context` and `describe_vocabulary`: its source, its codes, and the origin,
- * scaffold and shape of each type of `config` (the merged config of the bundle) and the origin of each tag. Pure over the config
- * and the profile, as {@link describeChecks} is. `profileProse` (the bundle's `profileProse`) says which strings a profile
- * wrote and the project's files did not override: those, and the profile's own `version`, `description` and code
- * descriptions, are another author's text and come back as one plain line; the project's own strings stay as written.
+ * Describes the profile and the plugins of one bundle for `okfit context` and `describe_vocabulary`: the plugins and their
+ * codes, the origin, scaffold and shape of each type of `config` (the merged config of the bundle), and the origin of each tag
+ * and of the selected style. Pure over the config and the profile, as {@link describeChecks} is. `profileProse` (the bundle's `profileProse`) says which strings a profile
+ * wrote and the project's files did not override: those, the profile's `description` and what a plugin says of itself and
+ * its codes are another author's text and come back as one plain line; the project's own strings stay as written.
  *
  * @public
  */
 export const describeProfile = (input: {
 	readonly config: OkfitConfig;
 	readonly profile: Option.Option<LoadedProfile>;
+	/** The bundle's `composition` (its entry's): what its plugins add. Omit for a bundle that was resolved with none. */
+	readonly composition?: Composition | undefined;
 	readonly profileProse: ProfileProse;
-	/** The bundle's `held` and `grant` (its entry's); absent, the profile is described as needing no grant. */
-	readonly standing?: ProfileStanding;
-	/** The project's `ResolvedProjectConfig.codeOwnerNote`; absent becomes `null` on the wire. */
-	readonly codeOwnerNote?: string | undefined;
 }): ProfileDescription => {
 	const { config, profile, profileProse } = input;
-	const standing = input.standing ?? NO_STANDING;
-	// What the types and tags were before the project's files: no layer declares one, so none takes part.
-	const base = mergeConfig({ profile: Option.getOrUndefined(profile)?.config });
+	const composition = compositionOf(input);
+	const codes = [
+		...coreCodesOf(config),
+		...[...composition.codes].flatMap(([owner, declared]) =>
+			Object.entries(declared).map(([local, declaration]) => {
+				const code = Plugin.qualify(owner, local);
+				return {
+					code,
+					owner,
+					source: codeSourceOf(code),
+					default: declaration.default,
+					severity: OkfitConfig.severityFor(config, code, declared),
+					description: untrustedLine(declaration.description),
+				};
+			}),
+		),
+	].toSorted((a, b) => byName(a.code, b.code));
+	// What the definitions were before the project's files: no severity layer declares one, so none takes part.
+	const base = mergeConfig({ profile: composition.config });
+	const originOf = (kind: "types" | "tags" | "styles", name: string): DefinitionOrigin => {
+		const plugin = composition.owners[kind].get(name);
+		return plugin === undefined
+			? OF_THE_PROJECT
+			: { origin: Equal.equals(base[kind]?.[name], config[kind]?.[name]) ? "plugin" : "both", plugin };
+	};
 	const scaffolds = scaffoldsOf(config, profile);
 	const actor = config.actors?.agent;
 	const types = new Map(
@@ -684,66 +661,26 @@ export const describeProfile = (input: {
 			return [
 				name,
 				{
-					origin: originOf(base.types, config.types, name),
+					...originOf("types", name),
 					...entry,
 					shape: shapeEntry(name, config, profileProse),
 				},
 			] as const;
 		}),
 	);
-	const tags = new Map(
-		Object.keys(config.tags ?? {}).map((name) => [name, originOf(base.tags, config.tags, name)] as const),
-	);
-	return Option.match(profile, {
-		onNone: () => ({
-			source: null,
-			codes: coreCodesOf(config).toSorted((a, b) => byName(a.code, b.code)),
-			types,
-			tags,
-		}),
-		onSome: (loaded): ProfileDescription => {
-			const { name, version, description, contract } = loaded.manifest.profile;
-			const declared = loaded.manifest.codes;
-			return {
-				source: {
-					origin: loaded.origin,
-					name: loaded.name,
-					version: version === undefined ? null : untrustedLine(version),
-					description: description === undefined ? null : untrustedLine(description),
-					contract,
-					path: loaded.path ?? null,
-					code_state: loaded.code,
-					code_owner_note: input.codeOwnerNote ?? null,
-					state: "committed",
-					held: standing.held === undefined ? null : { reason: standing.held.reason, remedy: standing.held.remedy },
-					grant:
-						standing.grant === null
-							? null
-							: {
-									state: standing.grant.state,
-									at: standing.grant.at,
-									digest_matches: standing.grant.digestMatches,
-								},
-				},
-				codes: [
-					...coreCodesOf(config),
-					...Object.entries(declared ?? {}).map(([local, declaration]) => {
-						const code = Profile.qualify(name, local);
-						return {
-							code,
-							owner: name,
-							source: Profile.reportSource(code),
-							default: declaration.default,
-							severity: OkfitConfig.severityFor(config, code, declared),
-							description: untrustedLine(declaration.description),
-						};
-					}),
-				].toSorted((a, b) => byName(a.code, b.code)),
-				types,
-				tags,
-			};
-		},
-	});
+	const tags = new Map(Object.keys(config.tags ?? {}).map((name) => [name, originOf("tags", name)] as const));
+	const style = Style.resolve(config)?.name;
+	const chosen = Option.getOrUndefined(profile);
+	const description = chosen?.definition.description;
+	return {
+		plugin: chosen?.plugin.name ?? null,
+		description: description === undefined ? null : untrustedLine(description),
+		plugins: describePlugins(input),
+		codes,
+		types,
+		tags,
+		style: style === undefined ? OF_THE_PROJECT : originOf("styles", style),
+	};
 };
 
 /**
@@ -787,7 +724,7 @@ export const contextEnvelope = (input: {
 	/** `describeConfigStates` for the sources read; `[]` when the caller read none. */
 	readonly configStates: ReadonlyArray<ConfigSourceState>;
 	/**
-	 * `describeProfile` for the bundle described. Absent, the bundle is described as having no profile: no source, no codes,
+	 * `describeProfile` for the bundle described. Absent, the bundle is described as having no profile and no plugin: core's codes alone,
 	 * and every type and tag the project's own.
 	 */
 	readonly profileDescription?: ProfileDescription;
@@ -797,7 +734,7 @@ export const contextEnvelope = (input: {
 	const described =
 		input.profileDescription ??
 		describeProfile({ config: input.config, profile: Option.none(), profileProse: NO_PROFILE_PROSE });
-	const style = styleEntry(input.config);
+	const style = styleEntry(input.config, described.style);
 	return {
 		schema: 1,
 		config_schema_version: CONFIG_SCHEMA_VERSION,
@@ -807,7 +744,9 @@ export const contextEnvelope = (input: {
 		config_path: input.configPath,
 		profile: input.profile,
 		profile_requested: input.profileRequested,
-		profile_source: described.source,
+		profile_plugin: described.plugin,
+		profile_description: described.description,
+		plugins: described.plugins.map((plugin) => ({ ...plugin })),
 		index_path: input.indexPath,
 		index_exists: input.indexExists,
 		...(input.indexText === undefined ? {} : { index_text: input.indexText }),
@@ -835,6 +774,7 @@ export const contextEnvelope = (input: {
 						}))
 						.toSorted((a, b) => byName(a.name, b.name)),
 					origin: typeInfo?.origin ?? "project",
+					plugin: typeInfo?.plugin ?? null,
 					scaffold: typeInfo?.scaffold ?? null,
 					scaffold_error: typeInfo?.scaffoldError ?? null,
 					pending: typeInfo?.pending ?? [],
@@ -846,7 +786,7 @@ export const contextEnvelope = (input: {
 			.map(([name, decl]) => ({
 				name,
 				description: decl.description ?? null,
-				origin: described.tags.get(name) ?? "project",
+				...(described.tags.get(name) ?? OF_THE_PROJECT),
 			}))
 			.toSorted((a, b) => byName(a.name, b.name)),
 		...(style === undefined ? {} : { style }),
@@ -914,10 +854,10 @@ export const contextEnvelope = (input: {
 			requires: [...check.requires],
 			...(check.last_run === undefined ? {} : { last_run: { ...check.last_run } }),
 		})),
-		// A profile source is named by the path of a profile's own directory, another party's words: it is cleaned as the MCP
+		// A plugin source is named by a path of its own directory, another party's words: it is cleaned as the MCP
 		// cleans every path it prints (`UntrustedText.verbatim`). The other tiers' paths are the project's own and stay as read.
 		config_states: input.configStates.map((state) =>
-			state.tier === "profile" ? { ...state, path: UntrustedText.verbatim(state.path) } : { ...state },
+			state.tier === "plugin" ? { ...state, path: UntrustedText.verbatim(state.path) } : { ...state },
 		),
 		...(input.security === undefined ? {} : { security: input.security }),
 	};

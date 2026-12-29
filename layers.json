@@ -4,6 +4,7 @@
 		["@okfit/cli", "@okfit/mcp", "@okfit/lsp"],
 		["@okfit/engine"],
 		["@okfit/profiles"],
+		["@okfit/sdk"],
 		["@okfit/core"]
 	],
 	"tooling": ["@okfit/ai-plugins", "@okfit/pnpm-plugin-okfit"],
@@ -17,6 +18,8 @@
 		"@okfit/lsp -> @okfit/engine",
 		"@okfit/engine -> @okfit/core",
 		"@okfit/engine -> @okfit/profiles",
-		"@okfit/profiles -> @okfit/core"
+		"@okfit/profiles -> @okfit/core",
+		"@okfit/profiles -> @okfit/sdk",
+		"@okfit/sdk -> @okfit/core"
 	]
 }

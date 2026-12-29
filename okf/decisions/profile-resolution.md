@@ -7,20 +7,21 @@ tags:
   - config
   - security
 sources:
-  - resource: ../../packages/engine/src/profiles/external.ts
+  - resource: https://github.com/okfit-dev/okfit/blob/861ec6b2d02c52dbd2e8cefea04ae4d12feb49dd/packages/engine/src/profiles/external.ts
     title: Locating, reading, importing and refusing an external profile.
-  - resource: ../../packages/engine/src/profiles/resolver.ts
+  - resource: https://github.com/okfit-dev/okfit/blob/861ec6b2d02c52dbd2e8cefea04ae4d12feb49dd/packages/engine/src/profiles/resolver.ts
     title: The resolver keeps one load per manifest and code state, at the current revision, and the last good one beside it.
-  - resource: ../../packages/lsp/src/features/profileWatchers.ts
+  - resource: https://github.com/okfit-dev/okfit/blob/861ec6b2d02c52dbd2e8cefea04ae4d12feb49dd/packages/lsp/src/features/profileWatchers.ts
     title: The one dynamic registration that watches a loaded profile's real files.
   - resource: ../../packages/engine/src/config/resolve.ts
     title: mergeWithProfile reads the string form and the table form of [bundle] profile.
-  - resource: ../interfaces/profile-contract.md
+  - resource: ../interfaces/plugin-contract.md
     title: The manifest, the module and the contract this resolution loads.
 generated:
   by: okfit/claude-code
   at: 2026-12-25T04:15:02Z
-status: stable
+status: deprecated
+superseded_by: /decisions/declared-plugins.md
 x-okfit-integrity:
   generated:
     body: c1d9340220703e43

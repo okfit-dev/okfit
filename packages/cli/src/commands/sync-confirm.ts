@@ -32,21 +32,13 @@ export const writeCount = (result: SyncResult): number =>
 
 /**
  * The real prompt: the plan's lines above a yes/no, mounted lazily so Ink and React load only here. The answer starts on
- * Yes unless `options.initial` is `false` (a prompt that grants something starts on No).
+ * Yes.
  */
-export const planPrompt = (
-	lines: ReadonlyArray<string>,
-	message: string,
-	options: { readonly initial?: boolean } = {},
-) =>
+export const planPrompt = (lines: ReadonlyArray<string>, message: string) =>
 	CliUi.prompt(
 		CliUi.lazy(() =>
 			import("./sync-confirm-screen.js").then((module) => ({
-				default: module.planConfirmScreen({
-					lines,
-					message,
-					...(options.initial === undefined ? {} : { initial: options.initial }),
-				}),
+				default: module.planConfirmScreen({ lines, message }),
 			})),
 		),
 	);

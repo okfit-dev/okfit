@@ -7,7 +7,7 @@ resource: ../../packages/core/src/OkfitConfig.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T17:11:54Z
+  at: 2026-12-29T02:16:46Z
 tags:
   - architecture
 verified:
@@ -69,7 +69,7 @@ verified:
     at: 2026-12-27T17:34:59Z
 x-okfit-integrity:
   generated:
-    body: 579c77ed601db1af
+    body: 671a48c7ff4abd98
   verified:
     by: human:spencer
     at: 2026-12-27T17:34:59Z
@@ -158,8 +158,9 @@ resolves against that config's project root.
 | `[bundle] access` | `"read"`, the only value: the bundle whose root holds this `okfit.toml` is read-only wherever another project mounts it, whatever that project says, and so is any directory inside it that such a project declares as a bundle. Absent means no ceiling. It does not hold the repository the bundle lives in ([the rule](../decisions/bundle-access.md#a-bundles-own-ceiling)). It is read from the mounted copy's working tree. In a user-level config, a local file or a config whose bundle is at another path it does nothing and is `config-misplaced-key`. |
 | `[bundle_set] discover` | Globs, relative to the project root (for a config at `.config/okfit.toml`, the directory that holds `.config`, not `.config` itself), naming the `okfit.toml` of each bundle the repository holds. |
 | `[bundles.<name>]` | A bundle declared directly: `path`, optional `access`, optional `private` (default `false`; see [below](#private-bundles)). Every bundle other than `[bundle]` carries its own `okfit.toml`. |
-| `[checkouts.<name>]` | A repository present here: `repo`, `path`, optional `kind` (`submodule`, `clone` or `path`; default `path`), `url` (where to fetch from), `bundles` (which of its bundles to take; default every one its root config discovers, and a code repository's own), `access` (default `read`), `trusted` (default `false`: whether the code of a profile a bundle in it names may run), `private` (default `false`: `true` makes every bundle in it [private](#private-bundles)), `purpose`, `layout`, `start_here`. |
-| `[profiles]` | `allow_code` (boolean, default `false`): whether okfit may import the code module of a profile named by `[bundle.profile]` `path` or `package`; it does so only when the project file or the local overlay says `true` (a local overlay that git tracks grants nothing), and `false` in either wins over a `true` in the other. `false` in a user-level or system config also holds the code on this machine (the finding names the file); `true` there grants nothing and is `config-misplaced-key` on that file, whether or not a project config overrides it; other `[profiles]` content there is reported when that file is the config that governs. A value there that is not a boolean fails the load. Another key under `[profiles]` is `config-unknown-key` naming `profiles.<key>`. A built-in profile is exempt. `true` is not enough: the user must also have granted the repository on this machine (`okfit trust`; CI sets the environment variable `OKFIT_TRUSTED_ROOTS`, which no config key can set). See [who may run profile code](../decisions/profile-code-trust.md) and [the grant](../decisions/profile-code-grants.md). |
+| `[checkouts.<name>]` | A repository present here: `repo`, `path`, optional `kind` (`submodule`, `clone` or `path`; default `path`), `url` (where to fetch from), `bundles` (which of its bundles to take; default every one its root config discovers, and a code repository's own), `access` (default `read`), `trusted` (default `false`: whether the plugins that a bundle in it declares may run), `private` (default `false`: `true` makes every bundle in it [private](#private-bundles)), `purpose`, `layout`, `start_here`. |
+| `[plugins.<name>]` | A plugin the bundle takes types, tags, styles, codes, checks or its profile from; see [below](#pluginsname). |
+| `load_plugins` | `false` keeps every declared plugin off. Absent means they load. See [below](#load_plugins). |
 | `[references.<name>]` | What `<name>:` means in this bundle: `repo`, and an optional `path`, a relative directory inside that repository (no leading `/`, drive letter, backslash, `.` or `..` segment). |
 | `[contribute]` | How to contribute to a knowledge repository: `flow` (`pull-request` or `push`), `branch`, `merge` (`auto-squash`, `squash` or `none`), `signed`, `needs_approval`. `okfit bundles submit` reads it from a checkout's root config (`CheckoutEntry.contribute`). |
 | `[submit]` | How `okfit bundles submit` behaves for this project: `sign` (boolean), sign submitted commits even when the knowledge repository does not require it. |
@@ -177,22 +178,12 @@ Which file each belongs in:
 
 | File | Keys |
 | --- | --- |
-| The consumer's config (committed) | `repo`, `[bundle]`, `[bundles]`, `[checkouts]` (`trusted` included), `[bundle_set]` (a knowledge repository also keeps it in its root config), `[submit]`, `[settle]`, `[profiles]` |
+| The consumer's config (committed) | `repo`, `[bundle]`, `[bundles]`, `[checkouts]` (`trusted` included), `[bundle_set]` (a knowledge repository also keeps it in its root config), `[submit]`, `[settle]`, `[plugins]`, `load_plugins` |
 | The local file (ignored) | any key, `[submit]` and `[settle]` included; typically a checkout or bundle private to one machine |
-| A mounted bundle's own `okfit.toml` | `[bundle]` (`path = "."`, `profile`, `non_concepts`, `access`, `style`), `[lint]`, `[markdown]`, `[styles]`, `[overrides]`, `[types]`, `[tags]`, `[actors]`, `[lifecycle]`, `[concepts]`, `[references]` |
+| A mounted bundle's own `okfit.toml` | `[bundle]` (`path = "."`, `profile`, `non_concepts`, `access`, `style`), `[lint]`, `[markdown]`, `[styles]`, `[overrides]`, `[types]`, `[tags]`, `[actors]`, `[lifecycle]`, `[concepts]`, `[references]`, `[plugins]`, `load_plugins = false` |
 | A knowledge repository's root `okfit.toml` | `[bundle_set]`, `[contribute]` |
 
-`bundles`, `checkouts`, `repo`, `submit`, `settle` and `profiles` in a mounted bundle's own config, and
-`bundle_set` and `contribute` outside a knowledge repository's root config, are
-ignored, as are `[markdown] files`, `exclude` and `custom_rules` in any config but the project's own and its local file, with `config-misplaced-key` ([which config
-governs](../decisions/config-authority.md)). The default `bundle.path` of `okf`
-applies only when the config declares no `[bundles]`, no `[checkouts]` and no
-`[bundle_set]`, so a knowledge repository's root config has no bundle of its own.
-A bundle's access is the narrowest of its `[bundles.<name>]` `access` (default
-`read-write`) and the `access` of every `[checkouts.<name>]` (default `read`)
-whose real directory contains the bundle, however its path is spelled, and `read` when the bundle's own config says so under `[bundle]`; the own
-`[bundle]` is read-write only when no checkout contains it ([Access is read or
-read-write](../decisions/bundle-access.md)).
+`bundles`, `checkouts`, `repo`, `submit` and `settle` in a mounted bundle's own config, and `bundle_set` and `contribute` outside a knowledge repository's root config, are ignored, as are `[markdown] files`, `exclude` and `custom_rules` in any config but the project's own and its local file, with `config-misplaced-key` ([which config governs](../decisions/config-authority.md)). The default `bundle.path` of `okf` applies only when the config declares no `[bundles]`, no `[checkouts]` and no `[bundle_set]`, so a knowledge repository's root config has no bundle of its own. A bundle's access is the narrowest of its `[bundles.<name>]` `access` (default `read-write`) and the `access` of every `[checkouts.<name>]` (default `read`) whose real directory contains the bundle, however its path is spelled, and `read` when the bundle's own config says so under `[bundle]`; the own `[bundle]` is read-write only when no checkout contains it ([Access is read or read-write](../decisions/bundle-access.md)).
 
 ### Private bundles
 
@@ -203,6 +194,55 @@ config does not undo it, and the local file may add it. `[bundle]` has no such k
 nothing from an agent; `private-concept-named` is what reads it.
 
 A checkout's `[bundle_set]` and `[contribute]` are read only from `okfit.toml` at the checkout's top level, and a mounted bundle's governing config is `<bundle>/okfit.toml`. A checkout of a code repository also gives [the bundle that repository has at home](../decisions/config-authority.md). Its project config, the first of `.okfit.toml`, `okfit.toml` and `.config/okfit.toml`, names and governs that bundle. The bundle is always read-only here, so `access = "read-write"` on such a checkout does not reach it and is `config-misplaced-key`. A checkout is another repository's content, held by one rule: a symbolic link that physically lives inside a declared checkout may not lead outside that checkout, and a symbolic link that lives anywhere else belongs to the consumer and is followed. A bundle directory, an `okfit.toml` or a nested `[checkouts.<name>] path` that goes through such a link is not read, and the bundle (or the nested checkout) is `invalid` ([a bundle's project root is its own](../decisions/per-bundle-project-root.md)).
+
+## `[plugins.<name>]`
+
+A plugin is a module that defines types, tags, styles, codes, checks and profiles ([the plugin contract](plugin-contract.md)). Declaring one is trusting it: okfit then runs its code with your permissions ([why](../decisions/declared-plugins.md)).
+
+```toml
+[plugins.recipes]
+package = "@acme/okfit-recipes"
+version = "1.2.0"
+
+[plugins.house-rules]
+path = "tools/house-rules.ts"
+types = ["Memo"]
+
+[bundle]
+path = "okf"
+profile = "recipes/cookbook"
+style = "house-rules/plain"
+```
+
+`<name>` is the plugin's own name; a plugin declared under another name is refused. It is lower case, two to 32 characters, and not a [name okfit keeps](plugin-contract.md#names-ids-and-codes).
+
+| Key | Meaning |
+| --- | --- |
+| `path` | The module, a `.ts`, `.mts`, `.js` or `.mjs` file, relative to the project root and inside the repository. It may not be absolute. Set this or `package`, never both |
+| `package` | An npm package. okfit looks for it in `node_modules`, from the project root up to the repository root, and installs nothing: add it with the project's package manager |
+| `version` | With `package`: the exact version, such as `1.2.0`. The installed package must have it. Left out, the project's own lock file decides. Ranges and tags are refused |
+| `registry` | With `package`: read and checked, and used by nothing yet |
+| `types`, `tags` | Names the plugin defines, to use beside the profile of another plugin. The profile of the plugin itself brings its own |
+
+Every declared plugin that loads gives its checks, its codes and its styles, whichever profile the bundle has. Its types and tags count only when they are listed here or when the bundle's profile brings them. The order in which definitions merge, each over the one before: okfit's defaults, the types and tags listed from other plugins, the profile, the project's config, its local file.
+
+A later config layer that declares a plugin replaces the whole table of the earlier one. So a local file can point a plugin at a file of your own while you work on it. `[plugins]` counts in a project's config, its local file and the config of a mounted bundle. In a user-level or system config it is ignored and is `config-misplaced-key`.
+
+### `[bundle] profile`
+
+A string, by default `"software-project"`:
+
+- a bare name is a profile okfit ships, today `"software-project"` alone;
+- `"<plugin>/<profile>"` is a profile of a declared plugin;
+- `"none"` is no profile.
+
+A bare name okfit does not ship is a warning on stderr. When a declared plugin has a profile of that name, a `config-unknown-key` finding says what to write. So does a `"<plugin>/<profile>"` whose plugin is not declared or has no such profile. In each case the bundle validates against the defaults.
+
+### `load_plugins`
+
+`false` in the project's config or its local file keeps every declared plugin off, and every module of [`[markdown.custom_rules]`](#markdowncustom_rulesid). In a user-level or system config it does so in every project on the machine, under `--config` and `--no-local` too. In a mounted bundle's own config it keeps off the plugins that bundle declares. `true` changes nothing: it never undoes a `false`. The plugin okfit ships always loads.
+
+Outside any git repository, a config found in a directory above the one okfit looks in runs no plugin either. Run okfit in the directory that holds the config, or name it with `--root` or `--config`.
 
 ## `[types.<Name>.shape]`
 
@@ -250,15 +290,11 @@ keep the rest; a list (`order`, `aliases`, `contains`) replaces the whole list.
 above a `false` starts from nothing: it stands alone and none of the sections
 below the `false` comes back, whatever order the files are merged in.
 
-A misspelt key of a shape table or of a section is ignored and reported as
-`config-unknown-key` with its dotted path (`types.Decision.shape.sections.context.requred`),
-from whichever config file holds it; a misspelt table is named once, without what
-is under it. A profile manifest may carry a `shape` too, and there an unknown key
-refuses the manifest.
+A misspelt key of a shape table or of a section is ignored and reported as `config-unknown-key` with its dotted path (`types.Decision.shape.sections.context.requred`), from whichever config file holds it; a misspelt table is named once, without what is under it. A type of a plugin may carry a `shape` too, and there an unknown key refuses the plugin.
 
 ## `[styles.<name>]` and `[bundle] style`
 
-A writing style is how a bundle's prose is to be written, as data. A config or a profile's manifest declares it as `[styles.<name>]`, and it does nothing until a bundle's config selects it with `[bundle] style = "<name>"`. Core ships no style. The software-project profile declares one, `plain`, and selects none; its manifest cannot, since a profile sets nothing in `[bundle]` but `non_concepts`.
+A writing style is how a bundle's prose is to be written, as data. A config declares it as `[styles.<name>]` and a plugin in its `styles`, and it does nothing until a bundle's config selects it with `[bundle] style = "<name>"`. A style of a plugin the config declares is named `"<plugin>/<style>"`, whichever plugin the profile is of. A style of the profile's own plugin may be named without the plugin. Core ships no style. okfit's own plugin declares one, `plain`, and selects none; a profile cannot, since it sets nothing in `[bundle]` but `non_concepts`.
 
 ```toml
 [bundle]
@@ -395,9 +431,9 @@ no_todo = "warn"
 - `module` is a path relative to the project root, inside it, to an ES module (`.js`, `.mjs`, `.ts` or `.mts`). It exports one or more rules, each an export or in an exported array: a `LintRule` of `@effected/markdown-lint`, or a plain object with its `names`, `description`, `tags` and `check`.
 - `files` is a list of globs, relative to the project root, of the files its rules judge. Both keys are required. An id is lower case letters, digits and hyphens.
 - A finding has the code `markdown/<alias>`, where the alias is the rule's first name that a code can spell. Levels, `[markdown.rules.<alias>]`, overrides and suppression comments work on it as on a built-in rule. A rule is `off` until `[lint.markdown]` names it or sets `default`, and while no level can switch on a rule that is not built in, no module is read.
-- The rules judge the project's own bundle and the files of [`[markdown] files`](#markdown-files-and-exclude), not a mounted bundle. Only the project's own config and its local file may name a module; a profile may not.
+- The rules judge the project's own bundle and the files of [`[markdown] files`](#markdown-files-and-exclude), not a mounted bundle. Only the project's own config and its local file may name a module; a plugin may not.
 - A name that a built-in rule has, or a rule of another module, refuses the whole module. The modules are read in the order of their ids, so the first one keeps the name.
-- The module is repository code. It runs only when [profile code may](../decisions/profile-code-trust.md): `[profiles] allow_code = true`, [a grant of the user](../decisions/profile-code-grants.md) that covers its path and digest, and `trusted = true` on a declared checkout that holds it. Otherwise it is never imported.
+- The module is code, and naming it here runs it, as [declaring a plugin](../decisions/declared-plugins.md) does. What keeps every plugin of the project off keeps it off too: `load_plugins = false`, or an editor workspace that is not trusted. It is then never imported.
 - A rule that throws gives one `markdown/<alias>` finding on that file, and every other rule goes on. A rule that never returns cannot be stopped, because a rule is a plain function.
 - A fix a rule offers is a suggestion. `okfit lint --fix` does not write it.
 
@@ -433,7 +469,7 @@ A config that fails decode is reported as `malformed config <path>: <key>:
 
 ## Lint severities
 
-The seventy-three default lint codes (the twenty-eight below, the ten that OKF v0.3 support added, listed after them, `non_concept_unlisted`, the three described after it, `scaffold_invalid`, `override_unmatched`, `path_hidden_character`, the three about a profile, the two about a module of markdown rules, the seven `shape_*` codes, the two `style_*` codes, `hard_wrapped_paragraph`, `cited_concept_missing`, `resource_changed`, the two about suppression comments, `secret_detected` and the eight bundle-set codes, all in this section): `broken_links`, `missing_index`,
+The seventy-five lint codes (the twenty-eight below, the ten that OKF v0.3 support added, listed after them, `non_concept_unlisted`, the three described after it, `scaffold_invalid`, `override_unmatched`, `path_hidden_character`, the four about a plugin, the two about a module of markdown rules, the seven `shape_*` codes, the two `style_*` codes, `hard_wrapped_paragraph`, `cited_concept_missing`, `resource_changed`, the two about suppression comments, `secret_detected` and the nine bundle-set codes, all in this section): `broken_links`, `missing_index`,
 `footnote_source_unknown`, `footnote_undefined`, `log_frontmatter`, `config_unknown_key`,
 `walk_unreadable` (a directory could not be read while walking, or a `.md` path is not a regular file: a FIFO, a socket or a device, itself or through a link that stays inside the bundle, which okfit never opens), `read_changed` (a file was replaced while it was being read, so it is left out of that load: try again; output derived from the changed file is held back), `generated_at_drift`, `source_resource_missing`, `generated_missing`,
 `surface_unmatched`, `verified_before_change` and `verified_drift` default `warn`;
@@ -445,19 +481,16 @@ see below); `unknown_type`, `required_key_missing` (a key written as null, `""` 
 The ten codes added for OKF v0.3 default `warn`, except `resource_outside_project`, which is `info`: `index_metadata_invalid` (the root `index.md` carries an `okf_version` that is not a quoted `<major>.<minor>` string, or a non-string `title`, `description` or `license`), `entry_ignored` (a `sources`, `verified`, `generated` or `parameters` entry lacks a required key or has one okfit cannot read, so the entry is ignored), `value_malformed` (a defined value cannot be read in its shape and is read as absent; a malformed `stale_after` reads as `malformed`), `value_unknown` (a `status` outside `draft`, `stable` and `deprecated` is kept and the concept is not read as current knowledge), `frontmatter_missing` and `type_missing` (the `.md` file is not a concept and is skipped; they were conformance errors in OKF v0.2), and `symlink_escape` (a bundle file or directory is a symbolic link out of the bundle root, or one that cannot be resolved (dangling, a loop, an unreadable target), and is not read or walked). The other three are `resource_outside_project` (default `info`, described below), `superseded_by_orphan` (a concept carries `superseded_by` but its status is not `deprecated`) and `superseded_by_unresolved` (a deprecated concept's `superseded_by` resolves to an asset, an external value or the concept itself; a missing target stays `broken_links`). `actor_prefix_unknown` accepts `team:` and also checks `sources[].author`. The config schema label stays `1.0`; the keys are additive and the document has not been catalogued.
 `non_concept_unlisted` (default `warn`) is an okfit opinion, not OKF conformance (§3.2 allows such files): it reports a `.md` file that `frontmatter_missing` or `type_missing` skipped and that no glob of `[bundle] non_concepts` matches. It is silent while `non_concepts` is absent.
 `computation_missing` (default `warn`) reports an Attested Computation concept with no computation: no `computation` value (an empty or null `computation:` counts as absent) and no computation in the body under the bundle's declared reading (under 0.3 a fenced block in the `Computation` section at any heading level; under 0.2 a non-empty depth-one `Computation` section). `config_okf_version_stale` (default `warn`, bundle-level) fires when the config sets `okf_version` and the root index declares a different one, compared as versions when both parse and as strings otherwise; its message names the config file that sets `okf_version`, or says "the config" when no file is known, and when the root index's version does not parse it asks to correct `index.md` instead of offering that value (#499), and `--fix` never edits the config. `generated_at_future` (default `warn`) fires on a concept whose `generated.at` is more than five minutes later than now, because no verification can count against it (OKF 0.3 §5.3) and a single `okfit verify <id>` refuses it (a selection skips it); the message says `okfit sync` re-stamps it, or, when a verification dated between now and the stamp would then count, that sync will not and a human must correct `generated.at` or that verification.
-`scaffold_invalid` (default `warn`, bundle-level) reports a type whose scaffold cannot be built, so `okfit new` cannot make that type: a template or a derived piece (a required key, `title`, `description`) names an option the scaffold declares none for. It reads the same scaffolds `okfit context` lists, one finding per type, its message the failure `okfit new` would give (one plain line, hidden characters written as markers), no file and no range. A profile's manifest may not set its default (it is a code about the config, not about a bundle's content); the project's `[lint]` can.
+`scaffold_invalid` (default `warn`, bundle-level) reports a type whose scaffold cannot be built, so `okfit new` cannot make that type: a template or a derived piece (a required key, `title`, `description`) names an option the scaffold declares none for. It reads the same scaffolds `okfit context` lists, one finding per type, its message the failure `okfit new` would give (one plain line, hidden characters written as markers), no file and no range. A profile may not set its default (it is a code about the config, not about a bundle's content); the project's `[lint]` can.
 `override_unmatched` (default `warn`, bundle-level, never a profile's to default) reports each glob of an [override's](#overridesid) `files` that matches no file of the bundle, and an override with neither `files` nor `kinds`; the finding is about no file. Each glob is judged alone, a `!` entry is not judged, and an `index.md` that a directory owes counts as a file, since `missing_index` reports at its path. An override whose `files` are the profile's is not judged, since the project did not write those globs: it stays so when the project adds `kinds` or `lint` to that id, or repeats the profile's `files` exactly.
 `resource_changed` (default `info`, never a profile's to default) reports a cited file whose content changed since a human verified the concept. The finding is at the value that cites the file, and it never quotes the file. The concept stays `current`: see [changed code is its own signal](../decisions/cited-code-changed-signal.md). Nothing is reported for a file that could not be read or that has no recorded digest. The check does not run on a keystroke in the editor.
 `path_hidden_character` (default `warn`, bundle-level, never a profile's to default) reports a file or a directory of the bundle whose name holds a character a reader cannot see, so it can look the same as another name. What counts is the rule `okfit new` holds a file name to: control characters, zero-width characters, direction marks and overrides, joiners, variation selectors, tag characters and private-use characters. It is stricter than `markdown/no-invisible-characters`, so an emoji joined from several is reported in a name and not in a text. An accent is no hidden character, composed or decomposed, and neither is any other script. A directory is reported once, not again for each file in it. The message shows the character as a marker (`<U+200B>`), and the finding is about no file, because a finding's `file` would carry the character raw; so an override by `files` does not reach it. A run over named files reports it when the path of one of them holds the name. The names are those of the files okfit walks: a directory with no file in it is not reported.
-`profile_code_skipped` (default `info`, never a profile's to default) is the finding on the config file that names a profile whose manifest loaded and whose code did not run, because `[profiles] allow_code` is not `true` in the project's config, the user has not granted the repository (or the profile changed since they did), the bundle's checkout is not `trusted` (or the bundle lies in a repository of its own that no trusted checkout holds), a file the code comes from is owned by another user, or the host is in restricted mode: it says why and how many declared checks do not run, and `okfit context` lists each of them as `profile-code-disallowed` or `checkout-untrusted`. See [who may run profile code](../decisions/profile-code-trust.md) and [the grant](../decisions/profile-code-grants.md).
-`markdown_rules_skipped` (default `info`, never a profile's to default) is the finding on the config file that names a [module of markdown rules](#markdowncustom_rulesid) whose code was held, with the same reasons as `profile_code_skipped`: the module was not imported. `markdown_rules_unloadable` (default `error`, never a profile's to default) says that one did not load, was refused for what it exports, or changed while it was loading. When rules of the module had loaded before in the same process, as in an editor, those stay in force and the finding says so.
-`profile_unloadable` and `profile_contract_unsupported` (both default `error`, never a profile's to default) are findings on the config file that names a profile by table: `[bundle.profile]` with exactly one of `path` (a directory holding `okfit-profile.toml`, or the manifest itself, relative to the project root, resolving inside the project) or `package` (an npm package among the project's own dependencies whose `package.json` names the manifest in `okfit.profile`). Only a project's config (the project file, its local overlay, or `--config`) can name a profile this way; the same table in a user-level config is `profile_unloadable`. `path` names a directory that holds `okfit-profile.toml`, or a file with exactly that name, and a manifest or `package.json` that does not parse is reported by position, never by content. A profile that is not found, resolves or links outside the repository, is over its size bound, does not decode, or whose code module fails to load or returns something unreadable is `profile_unloadable`, and so is one whose code module changed while it was loading (its manifest stays in force, code from the module has already run, and none of its checks does); one written for a contract this okfit does not support is `profile_contract_unsupported`, naming both. Either way the bundle validates against the defaults. The string form (`profile = "software-project"`, `"none"`) is unchanged, and an unknown name still only warns on stderr. A key of `[bundle.profile]` other than `path` and `package` is `config-unknown-key` naming `bundle.profile.<key>`. The schema label stays `1.0`; the published schema changed under the contract rule (`bundle.profile` became a union of a name and a table), allowed with `--allow=contract`. See [A profile resolves from a path or a package](../decisions/profile-resolution.md).
+`plugin_not_loaded` (default `info`, never a profile's to default) is the finding on the config that declares a plugin when plugins may not run there. It names the plugin and says what keeps it off, and what to change when that is a checkout. See [what keeps a plugin from running](../decisions/declared-plugins.md#what-still-keeps-a-plugin-from-running).
+`markdown_rules_skipped` (default `info`, never a profile's to default) is the finding on the config file that names a [module of markdown rules](#markdowncustom_rulesid) that was not imported, because plugins are off for the project; it says what turned them off. `markdown_rules_unloadable` (default `error`, never a profile's to default) says that one did not load, was refused for what it exports, or changed while it was loading. When rules of the module had loaded before in the same process, as in an editor, those stay in force and the finding says so.
+`plugin_unloadable` (default `error`, never a profile's to default) says why a declared plugin did not load: the module or the package is not there, is another version than the declared one, lies outside the repository, is over its size bound, failed to import, or is no valid plugin of that name. `plugin_contract_unsupported` (default `error`, never a profile's to default) is a plugin written for a contract this okfit does not support. The finding is on the config that declares the plugin. A bundle whose profile is of a refused plugin validates against the defaults.
+`plugin_definition_clash` (default `warn`, never a profile's to default) reports a type or a tag that two sources define: the profile and a plugin's `types` or `tags` list, or the lists of two plugins. The profile's definition is used, else that of the plugin whose name sorts first.
 
-A code of the `markdown` family (`markdown/<alias>`) is set in `[lint.markdown]`, by its name with each hyphen written as
-an underscore. `default` in that table sets every code of the family that has no key of its own there; a code that nothing
-sets is `off`, except okfit's own `markdown/no-invisible-characters`, which is `warn`. Within one `[lint]` or one override the code's own key wins over `default`, and an override that sets only
-`default` beats a key in the base `[lint.markdown]`. `default` works for the families core owns and sets nothing in a
-profile's table.
+A code of the `markdown` family (`markdown/<alias>`) is set in `[lint.markdown]`, by its name with each hyphen written as an underscore. `default` in that table sets every code of the family that has no key of its own there; a code that nothing sets is `off`, except okfit's own `markdown/no-invisible-characters`, which is `warn`. Within one `[lint]` or one override the code's own key wins over `default`, and an override that sets only `default` beats a key in the base `[lint.markdown]`. `default` works for the families core owns and sets nothing in a plugin's table.
 
 There is one code for each of markdownlint's 53 rules, and [one rule of okfit's own](#markdownno-invisible-characters). A
 markdownlint code is named by the rule's first name in words: MD013 is
@@ -498,7 +531,7 @@ okfit's own rule (code `cited-concept-missing`, default `off`, a profile may set
 
 A span counts only when all of it is an id: two or more names with `/` between them, with or without `.md`, whose first name is a top-level directory of the bundle that holds concepts. A name on its own is never judged, and neither is a glob, a placeholder, a relative path, a name with another dot in it, a path with a `#heading`, or an `index` or a `log`. A file that is no concept counts as a file, and so does a directory of that path. The text of a link is left to `broken_links`. Only concepts are judged, so a log may name a concept that is gone.
 
-It is a lint of core and not a check of a profile, because what an id is and which file it names comes from OKF and holds under every profile. Put a [suppression comment](../decisions/suppressions.md) before an example id that is meant to have no file.
+It is a lint of core and not a check of a plugin, because what an id is and which file it names comes from OKF and holds under every profile. Put a [suppression comment](../decisions/suppressions.md) before an example id that is meant to have no file.
 
 ### markdownlint's defaults and an OKF bundle
 
@@ -569,7 +602,7 @@ for an unwritten key or an untagged plain null. A `generated` it skips (`""`, `[
 tagged or anchored null, `{}`, or no readable `by`) and a legacy `timestamp` alone
 draw a message that says to set `generated.by` by hand.
 The nine bundle-set codes ([named references](../decisions/named-references.md), [which config governs](../decisions/config-authority.md), [the local file](../decisions/local-config-file.md)) are `reference_not_mounted` (the repository a name stands for is not present here, so the target is not checked; default `info`), `reference_missing` (the root is present and the target is not, or the root's own `path` names no directory in a repository that is present; `warn`), `reference_undeclared` (a `name:path` whose name no `[references]` table declares, in a bundle that declares at least one reference, or as a Publication's render source in any bundle; `warn`), `reference_local_only` (a committed bundle references a bundle only the local file declares; `info`), `config_misplaced_key` (a key in the wrong file, ignored; `warn`), `config_local_tracked` (git tracks the local file; `warn`), `private_concept_named` (a `CLAUDE.md`, `AGENTS.md` or `README.md` outside every bundle and checkout names a concept of a [private bundle](#private-bundles); `warn`), `checkout_unsettled` (a checkout okfit submits from has [work left over](cli-commands.md#work-a-checkout-has-left-over); `warn`) and `bundle_config_invalid` (a mounted bundle's own `okfit.toml` or a checkout's root config does not decode, or a checkout's bundle or config is a link that leaves the checkout; `error`).
-`surface_unmatched` is the one docs-surface lint core names; it runs in `@okfit/engine`. The two publication lints are the `software-project` profile's own codes, `software-project/publication-drift` (default `warn`) and `software-project/publication-orphan` (default `error`), set with `publication_drift` and `publication_orphan` in `[lint.software-project]` (so are `project_missing`, `project_multiple` and `project_not_at_root`, default `error`); under any other profile those checks do not run. A render source written `<name>:<path>` is the reference lints' to report, never `publication-orphan`. When it is a concept of a loaded bundle, `publication-drift` judges it as it does a source of the bundle's own. So in a bundle that declares no references such a source is a `reference-undeclared` warning set by `reference_undeclared`, where it was a `publication-orphan` error, and `okfit validate` can exit `0` where it failed before; set `reference_undeclared = "error"` in `[lint]` to keep the failure. The old top-level `[lint] publication_drift` and `publication_orphan` keys are gone with no alias: a config that still sets one draws `config-unknown-key` with the hint `it is now publication_drift in [lint.software-project]`. The schema label stays `1.0`.
+`surface_unmatched` is the one docs-surface lint core names; it runs in `@okfit/engine`. The two publication lints are codes of okfit's own plugin, `okfit/publication-drift` (default `warn`) and `okfit/publication-orphan` (default `error`), set with `publication_drift` and `publication_orphan` in `[lint.okfit]` (so are `project_missing`, `project_multiple` and `project_not_at_root`, default `error`); with a profile of another plugin, or none, those checks do not run. A render source written `<name>:<path>` is the reference lints' to report, never `publication-orphan`. When it is a concept of a loaded bundle, `publication-drift` judges it as it does a source of the bundle's own. So in a bundle that declares no references such a source is a `reference-undeclared` warning set by `reference_undeclared`, where it was a `publication-orphan` error, and `okfit validate` can exit `0` where it failed before; set `reference_undeclared = "error"` in `[lint]` to keep the failure. The old top-level `[lint] publication_drift` and `publication_orphan` keys are gone with no alias: a config that still sets one draws `config-unknown-key` with the hint `it is now publication_drift in [lint.okfit]`. The schema label stays `1.0`.
 
 ### `secret-detected` and the Betterleaks config
 
@@ -610,10 +643,19 @@ written back to a file or published in the JSON Schema. A key that is no plain
 word is quoted in its path (`lint."a.b"`). A misspelt key of a
 [shape table](#typesnameshape), of `[markdown]` or of an override is reported the same way.
 
-`config-unknown-key` also reports, in `[lint]` and in each override's `lint`, what is well formed and sets nothing: a
-`[lint.<namespace>]` table that is neither `[lint.markdown]` nor the bundle's profile's (any such table, when no profile is
-loaded), a key of the profile's table that none of its codes spells (`default` among them), and a key of `[lint.markdown]`
-that no rule's name could be spelt as. A well-formed key there that names no rule is not reported: a module of the project's own rules may have it.
+`config-unknown-key` also reports, in `[lint]` and in each override's `lint`, what is well formed and sets nothing: a `[lint.<plugin>]` table that is neither `[lint.markdown]` nor one of a plugin the bundle has, a key of a plugin's table that none of its codes spells (`default` among them), and a key of `[lint.markdown]` that no rule's name could be spelt as. A well-formed key there that names no rule is not reported: a module of the project's own rules may have it.
+
+`config-unknown-key` also names the new form of a key okfit no longer reads, and the config keeps loading:
+
+| Old form | What to write |
+| --- | --- |
+| `[bundle.profile]` with `path` or `package` | Export the plugin from a module, declare it in `[plugins.<name>]`, and write `[bundle] profile = "<name>/<profile>"`. The table is not read, and neither is an `okfit-profile.toml` |
+| `[profiles] allow_code = true` | Nothing: a plugin runs because the config declares it |
+| `[profiles] allow_code = false` | `load_plugins = false` at the top of the config. The old key still keeps every plugin off |
+| `[lint.software-project]` | `[lint.okfit]` |
+| `[lint] publication_drift`, `publication_orphan` | The same keys in `[lint.okfit]` |
+
+While a plugin of the bundle is not loaded, okfit does not report a type, a tag, a style or a `[lint.<plugin>]` table that the plugin may define.
 
 A config with no bundle of its own (one that only mounts bundles) is checked too: its unknown keys are findings of the
 bundle set, on the file that holds each, the project file or the local one.
@@ -623,56 +665,6 @@ the config is malformed; it is not an unknown key.
 
 ## Published JSON Schema
 
-okfit hosts a SchemaStore-compatible Draft-07 document at
-`schemas/1.0/config.json`, generated from `okfitConfigDocumentFields`
-(`@okfit/core`) by `packages/core/lib/configs/schemastore.config.ts` via
-`@effected/schemastore` and `effected schema` (`pnpm schema:build` /
-`pnpm schema:check`, the latter the CI drift gate). Its `$id` is
-`https://raw.githubusercontent.com/spencerbeggs/okfit/main/schemas/1.0/config.json`
-— the same identity `okfitConfigSchemaHost` (`@okfit/core`, beside the
-struct) derives, so the `#:schema` directive `okfit init` writes
-(`SCHEMA_DIRECTIVE`, also core's) and the document this build generates can
-never disagree. The version label itself is `CONFIG_SCHEMA_VERSION` in
-`@okfit/core`; `okfitConfigSchemaHost` derives its `versions` from it, `okfit context
---format json` reports it as `config_schema_version`, and `okfit --version`
-prints it as `config-schema <label>` ([The engine version, not the
-producer version, is what a report is compared
-on](../decisions/comparable-version.md)). Versions
-are `major.minor` — an additive optional key is a minor bump, a removed or
-retyped key a major one. The build's drift rules are
-`drift: { annotations: { removed: "refuse" } }` (`schemastore.config.ts`):
-an added or changed annotation (title, description) is written in place, a
-lost one is refused, and a change to the contract (a keyword, `examples`
-included) is refused until `CONFIG_SCHEMA_VERSION` moves to a new label
-(`1.1`), which then appends beside `1.0` instead of editing it. A refused
-change writes nothing and `effected schema build` exits 1 with a `DRIFT` line
-naming each keyword that changed (`removed description (annotation) at
-/properties/…`); the report lines end `[rules …]`. `pnpm build` runs
-`schema:build` as a dependency of core's build with its logs always shown
-(`outputLogs: "full"` in the root and in `packages/core/turbo.json`, whose own entry overrides the root's), so a refusal fails the build and a write
-is never silent.
-SchemaStore would catalogue it under the name `config`, matching
-`okfit.toml`, `.okfit.toml` and `**/.config/okfit.toml`; user- and
-system-level files are not catalogued and should carry a `#:schema`
-directive instead. Unknown top-level keys are permitted by the document,
-matching the runtime's D-31 tolerance; every declared table is closed —
-`@effected/schemastore` closes generated objects by default, so no
-`jsonSchema.onExcessProperty` override is needed. `[lint]` is closed by a
-different route, because it also takes one `[lint.<namespace>]` sub-table per
-profile: it is a `StructWithAdditional`, so core's keys are `properties` and
-every other key is a table, written as `additionalProperties` holding the
-namespace table's schema. An editor flags a misspelt core key
-(`brokn_links = "off"`, a string where a table is wanted) and accepts
-`[lint.recipes]`. Both `lint` tables, the root's and an override's, are published in full.
+okfit hosts a SchemaStore-compatible Draft-07 document at `schemas/1.0/config.json`, generated from `okfitConfigDocumentFields` (`@okfit/core`) by `packages/core/lib/configs/schemastore.config.ts` via `@effected/schemastore` and `effected schema` (`pnpm schema:build` / `pnpm schema:check`, the latter the CI drift gate). Its `$id` is `https://raw.githubusercontent.com/spencerbeggs/okfit/main/schemas/1.0/config.json` — the same identity `okfitConfigSchemaHost` (`@okfit/core`, beside the struct) derives, so the `#:schema` directive `okfit init` writes (`SCHEMA_DIRECTIVE`, also core's) and the document this build generates can never disagree. The version label itself is `CONFIG_SCHEMA_VERSION` in `@okfit/core`; `okfitConfigSchemaHost` derives its `versions` from it, `okfit context --format json` reports it as `config_schema_version`, and `okfit --version` prints it as `config-schema <label>` ([The engine version, not the producer version, is what a report is compared on](../decisions/comparable-version.md)). Versions are `major.minor` — an additive optional key is a minor bump, a removed or retyped key a major one. The build's drift rules are `drift: { annotations: { removed: "refuse" } }` (`schemastore.config.ts`): an added or changed annotation (title, description) is written in place, a lost one is refused, and a change to the contract (a keyword, `examples` included) is refused until `CONFIG_SCHEMA_VERSION` moves to a new label (`1.1`), which then appends beside `1.0` instead of editing it. A refused change writes nothing and `effected schema build` exits 1 with a `DRIFT` line naming each keyword that changed (`removed description (annotation) at /properties/…`); the report lines end `[rules …]`. `pnpm build` runs `schema:build` as a dependency of core's build with its logs always shown (`outputLogs: "full"` in the root and in `packages/core/turbo.json`, whose own entry overrides the root's), so a refusal fails the build and a write is never silent. SchemaStore would catalogue it under the name `config`, matching `okfit.toml`, `.okfit.toml` and `**/.config/okfit.toml`; user- and system-level files are not catalogued and should carry a `#:schema` directive instead. Unknown top-level keys are permitted by the document, matching the runtime's D-31 tolerance; every declared table is closed — `@effected/schemastore` closes generated objects by default, so no `jsonSchema.onExcessProperty` override is needed. `[lint]` is closed by a different route, because it also takes one `[lint.<plugin>]` sub-table per plugin: it is a `StructWithAdditional`, so core's keys are `properties` and every other key is a table, written as `additionalProperties` holding the namespace table's schema. An editor flags a misspelt core key (`brokn_links = "off"`, a string where a table is wanted) and accepts `[lint.recipes]`. Both `lint` tables, the root's and an override's, are published in full.
 
-A profile manifest (`okfit-profile.toml`) holds the same `[lint]` table, with one
-limit the project's own config does not have: it may set a default only for the codes
-about a bundle's content (links, indexes, footnotes, supersession, required keys,
-types and values, status, surfaces, document shapes) and for its own `[lint.<namespace>]` codes. A
-core code that guards trust, provenance, confinement or the config (`verified-drift`,
-`stale`, `symlink-escape`, `config-local-tracked` and the rest) is not the profile's to
-default, and a manifest that sets one is refused at decode with the code named. Core
-classifies every `[lint]` key in `PROFILE_MAY_DEFAULT` (`LintTable.ts`); a new core
-code fails a test until it is classified. A required key (`concepts.required`, a type's `required`), a required tag, a `[lint]` namespace or key and
-`bundle.profile` may not hold a control, bidi, zero-width or other invisible character. A type name, a tag name, a field key
-and an allowed value may (a mounted bundle's config can declare one), and every front end cleans a name it shows.
+A profile of a plugin holds the same `lint` table, with one limit the project's own config does not have: it may set a default only for the codes about a bundle's content (links, indexes, footnotes, supersession, required keys, types and values, status, surfaces, document shapes) and for the codes of its own plugin. A core code that guards trust, provenance, confinement or the config (`verified-drift`, `stale`, `symlink-escape`, `config-local-tracked` and the rest) is not the profile's to default, and a plugin with a profile that sets one is refused with the code named. Core classifies every `[lint]` key in `PROFILE_MAY_DEFAULT` (`LintTable.ts`); a new core code fails a test until it is classified. A required key (`concepts.required`, a type's `required`), a required tag, a `[lint]` namespace or key and `bundle.profile` may not hold a control, bidi, zero-width or other invisible character. A type name, a tag name, a field key and an allowed value may (a mounted bundle's config can declare one), and every front end cleans a name it shows.

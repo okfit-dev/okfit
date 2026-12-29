@@ -80,7 +80,9 @@ describe("contextEnvelope", () => {
 				config_path: "/repo/okfit.toml",
 				profile: "software-project",
 				profile_requested: "software-project",
-				profile_source: null,
+				profile_plugin: null,
+				profile_description: null,
+				plugins: [],
 				index_path: "/repo/okf/index.md",
 				index_exists: true,
 				actors: { agent: "okfit/claude-code" },
@@ -94,6 +96,7 @@ describe("contextEnvelope", () => {
 						require_verified: true,
 						fields: [],
 						origin: "project",
+						plugin: null,
 						scaffold: { file: "{slug}.md", options: DERIVED_OPTIONS },
 						scaffold_error: null,
 						pending: [],
@@ -120,6 +123,7 @@ describe("contextEnvelope", () => {
 							{ name: "resource", description: "Where the code lives.", kind: "path", values: null },
 						],
 						origin: "project",
+						plugin: null,
 						scaffold: {
 							file: "{slug}.md",
 							options: [
@@ -148,8 +152,9 @@ describe("contextEnvelope", () => {
 						name: "architecture",
 						description: "Concerns the shape of the system rather than one module.",
 						origin: "project",
+						plugin: null,
 					},
-					{ name: "testing", description: "Concerns how the system is verified.", origin: "project" },
+					{ name: "testing", description: "Concerns how the system is verified.", origin: "project", plugin: null },
 				],
 				// No profile was handed in: core's codes are the whole list.
 				markdown_rules: describeMarkdownRules(fullConfig),
@@ -185,12 +190,12 @@ describe("contextEnvelope", () => {
 		}),
 	);
 
-	it("cleans the path of a profile source as the MCP does, and leaves every other tier's path as it was", () => {
-		// a profile directory is another party's name: it may carry an escape sequence or a line break
-		const hostile = "/repo/prof\u001b[31m\nowned/okfit-profile.toml";
+	it("cleans the path of a plugin source as the MCP does, and leaves every other tier's path as it was", () => {
+		// a plugin's file is another party's name: it may carry an escape sequence or a line break
+		const hostile = "/repo/prof\u001b[31m\nowned/plugin.js";
 		const configStates = [
 			{ path: hostile, tier: "project", state: "committed", reason: null },
-			{ path: hostile, tier: "profile", state: "rejected", reason: "the manifest is not valid TOML" },
+			{ path: hostile, tier: "plugin", state: "rejected", reason: "it does not exist" },
 		] as const;
 		const built = contextEnvelope({ ...baseInput, config: fullConfig, configStates });
 		assert.strictEqual(built.config_states[0]?.path, hostile);
@@ -201,9 +206,9 @@ describe("contextEnvelope", () => {
 		const plain = contextEnvelope({
 			...baseInput,
 			config: fullConfig,
-			configStates: [{ path: "/repo/prof/okfit-profile.toml", tier: "profile", state: "committed", reason: null }],
+			configStates: [{ path: "/repo/prof/plugin.js", tier: "plugin", state: "committed", reason: null }],
 		});
-		assert.strictEqual(plain.config_states[0]?.path, "/repo/prof/okfit-profile.toml");
+		assert.strictEqual(plain.config_states[0]?.path, "/repo/prof/plugin.js");
 	});
 
 	it("requires checks and configStates: a call without either does not compile", () => {
@@ -384,6 +389,7 @@ describe("contextEnvelope", () => {
 					require_verified: null,
 					fields: [],
 					origin: "project",
+					plugin: null,
 					scaffold: { file: "{slug}.md", options: DERIVED_OPTIONS },
 					scaffold_error: null,
 					pending: [],
@@ -500,6 +506,8 @@ describe("the style object", () => {
 			name: "own",
 			description: "Short words.",
 			guidance: ["Keep a sentence to at most 40 words.", 'Avoid "simply": leave it out.'],
+			origin: "project",
+			plugin: null,
 		});
 		assert.deepStrictEqual(Schema.encodeSync(ContextEnvelope)(built).style, built.style);
 		assert.isNull(styleOf(styled("own")).style?.description);

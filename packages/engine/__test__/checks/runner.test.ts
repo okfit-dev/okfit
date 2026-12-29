@@ -2,7 +2,15 @@ import { assert, describe, it } from "@effect/vitest";
 import { FactGraph } from "@effected/facts";
 import { SpanCapture } from "@effected/plugin/testing";
 import type { Actor, AnyCheck, Diagnostic, FactKey, LintCode, OkfitConfig } from "@okfit/core";
-import { Bundle, Check, CoreChecks, Facts, OkfitConfig as OkfitConfigNS, loadTimeLint } from "@okfit/core";
+import {
+	Bundle,
+	Check,
+	CoreChecks,
+	Facts,
+	OkfitConfig as OkfitConfigNS,
+	loadTimeLint,
+	replacedKeyMessages,
+} from "@okfit/core";
 import type { RepositoryTrustValue } from "@okfit/profiles";
 import { RepositoryConfigRefusedError, RepositoryTrust, asDeclaredCheckout } from "@okfit/profiles";
 import { Context, DateTime, Effect, Logger, Option } from "effect";
@@ -782,7 +790,13 @@ describe("the check runner", () => {
 				key: Facts.ConfigFile,
 				base: fileBase,
 				inputs: { configPath: "/repo/okfit.toml" },
-				expected: { extensionKeys: ["alpha", "beta"], unknownPaths: [], okfVersion: "0.3", path: "/repo/okfit.toml" },
+				expected: {
+					extensionKeys: ["alpha", "beta"],
+					unknownPaths: [],
+					replaced: [],
+					okfVersion: "0.3",
+					path: "/repo/okfit.toml",
+				},
 				unrelated: [
 					{ config: withLint(fileBase, { stale: "error" }), inputs: { configPath: "/repo/okfit.toml" } },
 					{
@@ -804,6 +818,7 @@ describe("the check runner", () => {
 						expected: {
 							extensionKeys: ["alpha", "beta", "gamma"],
 							unknownPaths: [],
+							replaced: [],
 							okfVersion: "0.3",
 							path: "/repo/okfit.toml",
 						},
@@ -814,6 +829,18 @@ describe("the check runner", () => {
 						expected: {
 							extensionKeys: ["alpha", "beta"],
 							unknownPaths: ["lint.brokn_links"],
+							replaced: [],
+							okfVersion: "0.3",
+							path: "/repo/okfit.toml",
+						},
+					},
+					{
+						config: { ...fileBase, replaced: { allow_code: true } },
+						inputs: { configPath: "/repo/okfit.toml" },
+						expected: {
+							extensionKeys: ["alpha", "beta"],
+							unknownPaths: [],
+							replaced: replacedKeyMessages({ ...OkfitConfigNS.DEFAULTS, replaced: { allow_code: true } }),
 							okfVersion: "0.3",
 							path: "/repo/okfit.toml",
 						},
@@ -824,6 +851,7 @@ describe("the check runner", () => {
 						expected: {
 							extensionKeys: ["alpha", "beta"],
 							unknownPaths: [],
+							replaced: [],
 							okfVersion: "0.2",
 							path: "/repo/okfit.toml",
 						},
@@ -834,6 +862,7 @@ describe("the check runner", () => {
 						expected: {
 							extensionKeys: ["alpha", "beta"],
 							unknownPaths: [],
+							replaced: [],
 							okfVersion: "0.3",
 							path: "/repo/.config/okfit.toml",
 						},
@@ -937,7 +966,7 @@ describe("the check runner", () => {
 					{
 						typeRules: { types: undefined, concepts: undefined },
 						actors: undefined,
-						configFile: { extensionKeys: [], unknownPaths: [], okfVersion: undefined, path: undefined },
+						configFile: { extensionKeys: [], unknownPaths: [], replaced: [], okfVersion: undefined, path: undefined },
 						nonConcepts: undefined,
 					},
 				]);

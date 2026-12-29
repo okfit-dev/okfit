@@ -1,88 +1,56 @@
 import { assert, describe, it } from "@effect/vitest";
-import { Profile } from "@okfit/core";
-import { Effect, Result } from "effect";
-import { BUILTIN_PROFILES } from "../src/builtin.js";
-import * as SoftwareProjectModule from "../src/software-project/index.js";
-import { manifest } from "../src/software-project/manifest.js";
-import register from "../src/software-project/register.js";
-import { api, checks } from "./utils/softwareProject.js";
+import { Plugin, codeSourceOf } from "@okfit/core";
+import { Result } from "effect";
+import * as Builtin from "../src/builtin.js";
+import { okfitPlugin } from "../src/okfit/plugin.js";
+import { checks } from "./utils/softwareProject.js";
 
-describe("the software-project profile on the public contract", () => {
-	it.effect("its manifest decodes through the contract's one strict decoder, unchanged", () =>
-		Effect.sync(() => {
-			const decoded = Profile.decodeManifest(manifest);
-			if (Result.isFailure(decoded)) assert.fail(`manifest refused: ${JSON.stringify(decoded.failure)}`);
-			assert.deepStrictEqual(decoded.success, manifest);
-		}),
-	);
+describe("the plugin okfit on the public contract", () => {
+	it("decodes through the contract's one strict decoder as a built-in, unchanged, and as no other plugin", () => {
+		const decoded = Plugin.decode(okfitPlugin, { builtin: true });
+		if (Result.isFailure(decoded)) assert.fail(`refused: ${JSON.stringify(decoded.failure)}`);
+		assert.deepStrictEqual(decoded.success, okfitPlugin);
+		// Its name is okfit's own: the same definition is refused where a config declares it.
+		assert.isTrue(Result.isFailure(Plugin.decode(okfitPlugin)));
+	});
 
-	it.effect("is written for the contract this okfit writes, and is named software-project", () =>
-		Effect.sync(() => {
-			assert.strictEqual(manifest.profile.name, "software-project");
-			assert.strictEqual(manifest.profile.contract, Profile.CONTRACT.current);
-			assert.isTrue(Profile.supports(manifest.profile.contract));
-		}),
-	);
+	it("is named okfit, is written for the contract this okfit writes, and holds the one profile software-project", () => {
+		assert.strictEqual(okfitPlugin.name, "okfit");
+		assert.strictEqual(okfitPlugin.contract, Plugin.CONTRACT.current);
+		assert.deepStrictEqual(Object.keys(okfitPlugin.profiles ?? {}), ["software-project"]);
+	});
 
-	it.effect("declares the three project codes at error and the two publication codes at warn and error", () =>
-		Effect.sync(() => {
+	it("declares the three project codes at error and the two publication codes at warn and error", () => {
+		assert.deepStrictEqual(
+			Object.entries(okfitPlugin.codes ?? {}).map(([name, { default: level }]) => [name, level]),
+			[
+				["project-missing", "error"],
+				["project-multiple", "error"],
+				["project-not-at-root", "error"],
+				["publication-drift", "warn"],
+				["publication-orphan", "error"],
+			],
+		);
+	});
+
+	it("gives two checks in its own namespace that report every code it declares, once, under source profile", () => {
+		assert.deepStrictEqual(Object.keys(checks), ["okfit/project", "okfit/publications"]);
+		const codes = Object.keys(okfitPlugin.codes ?? {}).map((name) => Plugin.qualify("okfit", name));
+		assert.deepStrictEqual(
+			Object.values(checks).flatMap((check) => check.codes),
+			codes,
+		);
+		for (const check of Object.values(checks)) {
 			assert.deepStrictEqual(
-				Object.entries(manifest.codes ?? {}).map(([name, { default: level }]) => [name, level]),
-				[
-					["project-missing", "error"],
-					["project-multiple", "error"],
-					["project-not-at-root", "error"],
-					["publication-drift", "warn"],
-					["publication-orphan", "error"],
-				],
+				[check.source, check.scope, check.kind, check.status],
+				["profile", "bundle", "memoized", "implemented"],
 			);
-		}),
-	);
+		}
+		for (const code of codes) assert.strictEqual(codeSourceOf(code), "profile");
+	});
 
-	it.effect("declares no legacy spelling: no code is lent bare", () =>
-		Effect.sync(() => {
-			for (const declaration of Object.values(manifest.codes ?? {})) {
-				assert.deepStrictEqual(Object.keys(declaration).sort(), ["default", "description"]);
-			}
-			for (const name of Object.keys(manifest.codes ?? {})) {
-				assert.isTrue(Profile.isNamespacedName(Profile.qualify("software-project", name)), name);
-			}
-		}),
-	);
-
-	it.effect("registers exactly the checks it declares, under their qualified ids, codes, scope and kind", () =>
-		Effect.sync(() => {
-			const registered = register(api).checks;
-			assert.deepStrictEqual(
-				registered.map((check) => check.id),
-				["software-project/project", "software-project/publications"],
-			);
-			for (const [local, declaration] of Object.entries(manifest.checks ?? {})) {
-				const check = checks[Profile.qualify("software-project", local)];
-				assert.isDefined(check, local);
-				assert.deepStrictEqual(check?.codes, Profile.resolveCodes(manifest, declaration.codes));
-				assert.strictEqual(check?.scope, declaration.scope);
-				assert.strictEqual(check?.kind, declaration.kind);
-				assert.strictEqual(check?.source, "profile");
-				assert.strictEqual(check?.status, "implemented");
-			}
-		}),
-	);
-
-	it.effect("is reachable at the subpath as { manifest, default register }, and the builtin list holds it once", () =>
-		Effect.sync(() => {
-			assert.deepStrictEqual(Object.keys(SoftwareProjectModule).sort(), ["default", "manifest"]);
-			assert.strictEqual(SoftwareProjectModule.manifest, manifest);
-			assert.strictEqual(SoftwareProjectModule.default, register);
-			assert.deepStrictEqual(BUILTIN_PROFILES, [{ manifest, register }]);
-		}),
-	);
-
-	it.effect("is a built-in whose every code reports under source profile", () =>
-		Effect.sync(() => {
-			for (const name of Object.keys(manifest.codes ?? {})) {
-				assert.strictEqual(Profile.reportSource(Profile.qualify("software-project", name)), "profile");
-			}
-		}),
-	);
+	it("is what the subpath the front ends import lists, and the whole of it", () => {
+		assert.deepStrictEqual(Object.keys(Builtin).sort(), ["BUILTIN_PLUGINS", "okfitPlugin"]);
+		assert.deepStrictEqual(Builtin.BUILTIN_PLUGINS, [okfitPlugin]);
+	});
 });

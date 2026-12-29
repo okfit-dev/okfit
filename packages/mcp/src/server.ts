@@ -2,9 +2,9 @@ import { Git } from "@effected/git";
 import { McpStdio, McpToolkit } from "@effected/mcp-kit";
 import type { AppDirs, Xdg } from "@effected/xdg";
 import type { Distribution } from "@okfit/engine";
-import { ProfileResolver } from "@okfit/engine";
+import { PluginResolver } from "@okfit/engine";
 import { GitHistory } from "@okfit/profiles";
-import { BUILTIN_PROFILES } from "@okfit/profiles/builtin";
+import { BUILTIN_PLUGINS } from "@okfit/profiles/builtin";
 import type { FileSystem, Path, Scope, Stdio } from "effect";
 import { Layer } from "effect";
 import type { McpServer } from "effect/ai";
@@ -104,8 +104,8 @@ export const SERVER_INSTRUCTIONS: string = [
 	"Resources cover the own bundle only: okf://index is its root index.md and okf://concept/<id> is one resource per concept (the list follows the bundle after a tool call that loads it); okf://bundles is the list_bundles payload.",
 ].join(" ");
 
-/** The profiles the server resolves a bundle's `[bundle] profile` against, bound once: a layer memoizes by reference. */
-const profiles = ProfileResolver.layer({ builtins: BUILTIN_PROFILES });
+/** What the server resolves a bundle's `[bundle] profile` and `[plugins]` with, bound once: a layer memoizes by reference. */
+const plugins = PluginResolver.layer({ builtins: BUILTIN_PLUGINS });
 
 /**
  * The whole server as one layer: the toolkit, one literal resource per
@@ -153,7 +153,7 @@ export const ServerLayer = (
 ): Layer.Layer<McpServer.McpServer | McpServer.McpRequest<"Requires", Scope.Scope>, never, PlatformServices> => {
 	// One registry for the boot registrations and the toolkit's reconcile hook: the same instance, bound once.
 	const conceptRegistry = conceptRegistryLayer(projectRoot).pipe(
-		Layer.provide(Layer.mergeAll(Git.layer, profiles, secretScannersLayer)),
+		Layer.provide(Layer.mergeAll(Git.layer, plugins, secretScannersLayer)),
 	);
 	return McpStdio.layer({
 		name: "okfit",
@@ -173,7 +173,7 @@ export const ServerLayer = (
 			// `generated-at-drift` check, so `ToolsLayer` captures `Git | GitHistory`.
 			// `Layer.provide`, not `Layer.provideMerge` — nothing downstream needs
 			// `Git`/`GitHistory` themselves, only the discharge.
-			Layer.provide(Layer.mergeAll(Git.layer, GitHistory.layer, conceptRegistry, profiles)),
+			Layer.provide(Layer.mergeAll(Git.layer, GitHistory.layer, conceptRegistry, plugins)),
 			Layer.provide(secretScannersLayer),
 		),
 	});

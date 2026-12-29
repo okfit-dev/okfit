@@ -2,7 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { Result, Schema } from "effect";
 import { Bundle } from "../src/Bundle.js";
 import { OkfitConfig } from "../src/OkfitConfig.js";
-import { Profile } from "../src/Profile.js";
+import { Plugin } from "../src/Plugin.js";
 import { Prose } from "../src/Prose.js";
 import { Style } from "../src/Style.js";
 
@@ -62,15 +62,16 @@ describe("[styles] and [bundle] style in a config", () => {
 		]);
 	});
 
-	it("a profile's manifest declares styles, and cannot select one", () => {
-		const manifest = (bundle: Record<string, unknown>) =>
-			Profile.decodeManifest({
-				profile: { name: "prof", contract: 1 },
-				bundle,
+	it("a plugin declares styles, and its profile cannot select one", () => {
+		const plugin = (bundle: Record<string, unknown>) =>
+			Plugin.decode({
+				contract: 1,
+				name: "prof",
+				profiles: { base: { bundle } },
 				styles: { own: phrases({ simply: { use: "" } }) },
 			});
-		assert.isTrue(Result.isSuccess(manifest({})));
-		assert.isTrue(Result.isFailure(manifest({ style: "own" })));
+		assert.isTrue(Result.isSuccess(plugin({})));
+		assert.isTrue(Result.isFailure(plugin({ style: "own" })));
 	});
 });
 

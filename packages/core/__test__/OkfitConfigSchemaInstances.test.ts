@@ -102,7 +102,7 @@ layer(AjvInstanceValidator.layer)("the published config schema, over documents a
 						lint: {
 							broken_links: "off",
 							markdown: { default: "off" },
-							"software-project": { publication_drift: "off" },
+							okfit: { publication_drift: "off" },
 						},
 						markdown: { rules: { "line-length": { max: 400 } } },
 					},

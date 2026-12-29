@@ -67,8 +67,8 @@ const closureOf = (names: ReadonlyArray<string>): ReadonlySet<string> => {
  * recognised, and its package has to be kept in the lists by hand; the closure test below covers the e2e ones.
  */
 describe("what each tier builds", () => {
-	it("builds the engine for fast, the three bins and their closure for e2e, the cli, the mcp server and their closure for okf and the whole workspace for release and for no tier", () => {
-		assert.deepStrictEqual(buildPackages("fast"), ["@okfit/engine"]);
+	it("builds the engine and the SDK for fast, the three bins and their closure for e2e, the cli, the mcp server and their closure for okf and the whole workspace for release and for no tier", () => {
+		assert.deepStrictEqual(buildPackages("fast"), ["@okfit/engine", "@okfit/sdk"]);
 		assert.deepStrictEqual(buildPackages("e2e"), [...E2E_BUILDS]);
 		assert.deepStrictEqual(buildPackages("okf"), [...OKF_BUILDS]);
 		assert.isUndefined(buildPackages("release"));
@@ -76,7 +76,7 @@ describe("what each tier builds", () => {
 	});
 
 	it("filters turbo to those packages, or to nothing for the whole workspace", () => {
-		assert.deepStrictEqual(buildFilters("fast"), ["--filter=@okfit/engine"]);
+		assert.deepStrictEqual(buildFilters("fast"), ["--filter=@okfit/engine", "--filter=@okfit/sdk"]);
 		assert.deepStrictEqual(
 			buildFilters("e2e"),
 			E2E_BUILDS.map((name) => `--filter=${name}`),
@@ -91,6 +91,7 @@ describe("what each tier builds", () => {
 			"run",
 			"build",
 			"--filter=@okfit/engine",
+			"--filter=@okfit/sdk",
 			"--log-order=grouped",
 			"--output-logs=errors-only",
 			"--log-prefix=none",

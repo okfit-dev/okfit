@@ -115,7 +115,7 @@ export const lintOf = (
 						path: options.configPath,
 					};
 				}
-				if (key === Facts.UnknownLintKeys) return unknownFamilyKeys(config, undefined);
+				if (key === Facts.UnknownLintKeys) return unknownFamilyKeys(config);
 				if (key === Facts.OverrideSelectors) {
 					const entries = Object.entries(config.overrides ?? {})
 						.sort(([a], [b]) => (a < b ? -1 : 1))

@@ -2,8 +2,7 @@ import { Effect, FileSystem, Path } from "effect";
 import { CONFIG_READ_LIMIT } from "./window.js";
 
 /**
- * The files outside every project that decide how each project is judged: the user's profile-code grants file and the user
- * and system config files.
+ * The files outside every project that decide how each project is judged: the user and system config files.
  *
  * @internal
  */
@@ -38,7 +37,7 @@ export const realSpelling = (file: string): Effect.Effect<string, never, FileSys
 
 /**
  * {@link UserFiles} over `files`. The real path of each file's directory is asked once, here, so the answer to an event
- * reads nothing: a client may report a file below a symbolic link (a linked data directory) by its real path.
+ * reads nothing: a client may report a file below a symbolic link (a linked config directory) by its real path.
  *
  * @internal
  */

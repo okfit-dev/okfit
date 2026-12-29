@@ -1,0 +1,46 @@
+---
+"@okfit/cli": minor
+---
+
+## Breaking Changes
+
+### A profile from outside okfit is now part of a plugin
+
+A project declares plugins in its config, and a bundle chooses a profile of one of them. okfit no longer reads an `okfit-profile.toml`, a `[bundle.profile]` table or `[profiles]`. `okfit validate` reports each old form as `config-unknown-key` and says what to write.
+
+**Migration:** export the plugin from a module with `definePlugin` of `@okfit/sdk`, and change the config from
+
+```toml
+[bundle.profile]
+path = "tools/recipes"
+```
+
+to
+
+```toml
+[plugins.recipes]
+path = "tools/recipes.js"
+
+[bundle]
+profile = "recipes/cookbook"
+```
+
+* Delete `[profiles] allow_code = true`. Write `load_plugins = false` at the top of the config in place of `[profiles] allow_code = false`. The old `false` still keeps every plugin off.
+* Rename `[lint.software-project]` to `[lint.okfit]`. The codes `software-project/<name>` are now `okfit/<name>`.
+
+### Declaring a plugin runs its code
+
+`okfit trust`, `okfit untrust` and `OKFIT_TRUSTED_ROOTS` are gone. okfit runs the plugins a config declares, with your permissions, in a repository you just cloned too.
+
+**Migration:** remove these commands and the variable from your scripts. Read `[plugins]` before you run okfit in a repository you do not know, or set `load_plugins = false` in your user-level config. A mounted repository's plugins still run only when its `[checkouts.<name>]` says `trusted = true` or your project declares the same package at the same version. Outside any git repository, a config found in a directory above runs none, unless you name it with `--root` or `--config`.
+
+### `okfit context --format json` has a new shape
+
+`profile_source` is gone. `profile_plugin`, `profile_description` and `plugins` say which plugin the profile is from and what became of each plugin. The `origin` of a type or a tag is `plugin` where it was `profile`.
+
+## Features
+
+* A plugin can be a file of the project (`path`, a `.ts` file included) or an installed npm package (`package`, with an optional exact `version`), and a bundle can use several.
+* `types` and `tags` in `[plugins.<name>]` bring definitions from a plugin whose profile the bundle did not choose, and `style = "<plugin>/<style>"` takes its writing style.
+* A promise that a plugin leaves rejected does not cost you the report. It is one line on stderr, and the exit code stays the report's.
+* New codes: `plugin-unloadable`, `plugin-contract-unsupported`, `plugin-not-loaded` and `plugin-definition-clash`. The `profile-*` codes about loading are gone.

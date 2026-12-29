@@ -12,7 +12,7 @@ import type {
 	BundleSet,
 	Engine,
 	LoadedSet,
-	ProfileResolver,
+	PluginResolver,
 	ReferenceContext,
 	ResolvedProjectConfig,
 	RevalidateTier,
@@ -92,7 +92,7 @@ export const resolveProject = (
 ): Effect.Effect<
 	{ readonly resolved: ResolvedProjectConfig; readonly set: BundleSet },
 	ToolRefusal,
-	FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git | ProfileResolver | Digest.Digest
+	FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git | PluginResolver | Digest.Digest
 > =>
 	Effect.gen(function* () {
 		const resolved = yield* resolveProjectConfig({
@@ -251,7 +251,7 @@ export const loadContext = (
 ): Effect.Effect<
 	ToolContext | BundleRefusalEnvelope,
 	ToolRefusal,
-	FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git | ProfileResolver | Digest.Digest
+	FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git | PluginResolver | Digest.Digest
 > =>
 	Effect.gen(function* () {
 		const picked = yield* chooseFrom(projectRoot, bundle);
@@ -276,7 +276,7 @@ export const loadContextWithReferences = (
 	| (ToolContext & { readonly set: BundleSet; readonly loaded: LoadedSet; readonly references: ReferenceContext })
 	| BundleRefusalEnvelope,
 	ToolRefusal,
-	FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git | ProfileResolver | Digest.Digest
+	FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git | PluginResolver | Digest.Digest
 > =>
 	Effect.gen(function* () {
 		const picked = yield* chooseFrom(projectRoot, bundle);
@@ -336,7 +336,7 @@ export const loadOwnContext = (
 ): Effect.Effect<
 	Option.Option<ToolContext>,
 	ToolRefusal,
-	FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git | ProfileResolver | Digest.Digest
+	FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git | PluginResolver | Digest.Digest
 > =>
 	Effect.gen(function* () {
 		const set = yield* resolveSet(projectRoot);

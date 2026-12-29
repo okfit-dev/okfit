@@ -16,6 +16,7 @@ import {
 	enclosingCheckout,
 	jsonError,
 	openSecrets,
+	pluginsAlone,
 	provideConfig,
 	runContext,
 	runContextSet,
@@ -117,6 +118,8 @@ export const contextCommand = Command.make(
 				const merged = primary?.state === "invalid" ? { extensions: {} } : (primary?.config ?? resolved.config);
 				const profile =
 					primary === undefined ? resolved.profile : primary.state === "invalid" ? Option.none() : primary.profile;
+				const composition =
+					primary === undefined ? resolved.composition : primary.state === "invalid" ? undefined : primary.composition;
 
 				const ownless = !project.named && !describesOwnBundle(resolved);
 				// An `invalid` bundle (its path leaves a checkout, or its config does not parse) is reported as no loadable
@@ -196,9 +199,9 @@ export const contextCommand = Command.make(
 				const profileDescription = describeProfile({
 					config: ownless ? { extensions: {} } : merged,
 					profile: ownless || requestedNone ? Option.none() : profile,
+					// A project with no bundle of its own still declares plugins, for the bundles it mounts: they are listed, and give it nothing.
+					composition: ownless ? pluginsAlone(resolved.composition) : composition,
 					profileProse: primary === undefined ? resolved.profileProse : primary.profileProse,
-					...(primary === undefined ? {} : { standing: { held: primary.held, grant: primary.grant } }),
-					codeOwnerNote: resolved.codeOwnerNote,
 				});
 				// One place makes the scanners, so what the checks and the security status share is made once.
 				const secrets = yield* openSecrets;
@@ -230,6 +233,7 @@ export const contextCommand = Command.make(
 						: describeChecks({
 								config: merged,
 								profile,
+								composition,
 								secretsPolicy: primary?.secretsPolicy,
 								ruleModules: primary?.ruleModules,
 								secrets: Option.getOrUndefined(
@@ -244,7 +248,7 @@ export const contextCommand = Command.make(
 					configStates: describeConfigStates(
 						set.sources,
 						[],
-						[...resolved.profileSources, ...set.bundles.flatMap((entry) => entry.profileSources)],
+						[...resolved.moduleSources, ...set.bundles.flatMap((entry) => entry.moduleSources)],
 					),
 					profileDescription,
 					security: yield* securityStatus({ set, resolved, secrets }),

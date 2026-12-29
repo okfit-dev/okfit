@@ -43,10 +43,11 @@ import { parseTier } from "./test-tiers.js";
  * The non-e2e test files that read built output, each with the package it reads. Repo-relative.
  *
  * @remarks
- * `boundaries.test.ts` reads the engine's own built `index.d.ts`.
+ * `boundaries.test.ts` reads the engine's own built `index.d.ts`, and the SDK's `built.test.ts` its own built package.
  */
 export const FAST_BUILD_READS: ReadonlyMap<string, string> = new Map([
 	["packages/engine/__test__/boundaries.test.ts", "@okfit/engine"],
+	["packages/sdk/__test__/built.test.ts", "@okfit/sdk"],
 ]);
 
 /**
@@ -70,6 +71,7 @@ export const E2E_BUILDS: ReadonlyArray<string> = [
 	"@okfit/core",
 	"@okfit/engine",
 	"@okfit/profiles",
+	"@okfit/sdk",
 ];
 
 /** The `okfit` and `okfit-mcp` bin packages and their `@okfit/*` closure, which the okf tier builds. */
@@ -79,6 +81,7 @@ export const OKF_BUILDS: ReadonlyArray<string> = [
 	"@okfit/core",
 	"@okfit/engine",
 	"@okfit/profiles",
+	"@okfit/sdk",
 ];
 
 /** The package names whose build `tier` needs, or `undefined` for the whole workspace. */

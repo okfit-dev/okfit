@@ -3,7 +3,7 @@ import { UntrustedText } from "@effected/kit";
 import { ToolOutcome, ToolRefusal } from "@effected/mcp-kit";
 import type { AppDirs, Xdg } from "@effected/xdg";
 import type { ConceptId } from "@okfit/core";
-import type { ProfileResolver } from "@okfit/engine";
+import type { PluginResolver } from "@okfit/engine";
 import { ConceptQuery, stampConcepts, syncSkipText } from "@okfit/engine";
 import type { GitHistory } from "@okfit/profiles";
 import type { FileSystem, Path, Semaphore } from "effect";
@@ -59,7 +59,7 @@ export const handleApplyGeneratedStamps = (
 ): Effect.Effect<
 	Success,
 	ToolRefusal,
-	FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git | GitHistory | ProfileResolver | Digest.Digest
+	FileSystem.FileSystem | Path.Path | AppDirs | Xdg | Git | GitHistory | PluginResolver | Digest.Digest
 > =>
 	lock.withPermit(
 		Effect.gen(function* () {

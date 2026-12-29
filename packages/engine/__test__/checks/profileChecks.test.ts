@@ -15,15 +15,15 @@ import { added, changed, folderAt } from "../utils/folders.js";
 import { heldNodes, platformOver } from "../utils/folderValidate.js";
 import { withDir } from "../utils/git.js";
 import { occurrences } from "../utils/occurrences.js";
-import { softwareProject } from "../utils/profiles.js";
+import { softwareProject, withChecks } from "../utils/profiles.js";
 import { contextOf, rootOf } from "../utils/references.js";
 import { writeTree } from "../utils/set.js";
 
 // The profiles' lints as registered checks: `verified-drift` is built in under every profile, and `publications` is
 // software-project's own, so it runs for a root only while that root's profile is software-project (R6, Review Focus 5).
 
-const PUBLICATIONS = "software-project/publications";
-const PUBLICATION_CODES = ["software-project/publication-drift", "software-project/publication-orphan"];
+const PUBLICATIONS = "okfit/publications";
+const PUBLICATION_CODES = ["okfit/publication-drift", "okfit/publication-orphan"];
 /** What `ran` calls the one run of the profile's `publications` check: its id, then no file (it is a bundle check). */
 const PUBLICATIONS_RUN = `${PUBLICATIONS}:`;
 
@@ -68,10 +68,10 @@ describe("the profiles' lints as checks", () => {
 			assert.isTrue(BUILTIN_CHECKS.includes(Trust.check));
 			assert.isFalse(BUILTIN_CHECKS.some((check) => check.id === PUBLICATIONS));
 			assert.deepStrictEqual(
-				software.checks.map((check) => check.id),
-				["software-project/project", PUBLICATIONS],
+				software.plugin.checks.map((check) => check.id),
+				["okfit/project", PUBLICATIONS],
 			);
-			assert.isFalse(software.checks.some((check) => check.id === Trust.check.id));
+			assert.isFalse(software.plugin.checks.some((check) => check.id === Trust.check.id));
 		}),
 	);
 
@@ -183,7 +183,7 @@ describe("the profiles' lints as checks", () => {
 				const { engine } = yield* started({ profile: PUBLISHING });
 				const driftOff = yield* regive(engine, {
 					profile: PUBLISHING,
-					config: sessionConfig({ "software-project": { publication_drift: "off" } }),
+					config: sessionConfig({ okfit: { publication_drift: "off" } }),
 				});
 				assert.deepStrictEqual(ranBeyondDisk(driftOff), [PUBLICATIONS_RUN]);
 				assert.deepStrictEqual(
@@ -192,7 +192,7 @@ describe("the profiles' lints as checks", () => {
 				);
 				yield* regive(engine, {
 					profile: PUBLISHING,
-					config: sessionConfig({ "software-project": { publication_drift: "off", publication_orphan: "off" } }),
+					config: sessionConfig({ okfit: { publication_drift: "off", publication_orphan: "off" } }),
 				});
 				assert.deepStrictEqual(yield* resultsOf(engine, PUBLICATIONS), []);
 			}).pipe(Effect.provide(enginePlatform(PUBLISHED_TREE))),
@@ -200,10 +200,7 @@ describe("the profiles' lints as checks", () => {
 
 		it.effect("an id both lists hold is a defect at registration", () =>
 			Effect.gen(function* () {
-				const clash = {
-					...(yield* softwareProject),
-					checks: [CoreChecks.stale],
-				};
+				const clash = withChecks(yield* softwareProject, [CoreChecks.stale]);
 				const engine = yield* makeGivenEngine({ disabledChecks: NO_GIT_CHECKS });
 				yield* committing(engine, [
 					givenBundle(inputsAt(ROOT, { config: sessionConfig(), profile: Option.some(clash) })),
@@ -276,7 +273,7 @@ describe("the profiles' lints as checks", () => {
 				const PUBLISHING = Option.some(yield* softwareProject);
 				const { engine } = yield* started({ profile: PUBLISHING });
 				const drift = ((yield* engine.bundleDiagnostics(ROOT)).get(PUBLICATION_FILE) ?? []).find(
-					({ code }) => code === "software-project/publication-drift",
+					({ code }) => code === "okfit/publication-drift",
 				);
 				assert.isDefined(drift);
 				const message = drift?.message ?? "";
@@ -325,9 +322,7 @@ describe("the profiles' lints as checks", () => {
 					assert.deepStrictEqual(
 						(yield* codesOf(engine, PUBLICATION_FILE)).filter(
 							(code) =>
-								code.startsWith("source-resource-") ||
-								code.startsWith("software-project/") ||
-								code.startsWith("reference-"),
+								code.startsWith("source-resource-") || code.startsWith("okfit/") || code.startsWith("reference-"),
 						),
 						["source-resource-missing", ...PUBLICATION_CODES, "reference-undeclared"],
 					);

@@ -18,11 +18,11 @@ sources:
     title: The --no-local and --verbose flags.
 generated:
   by: okfit/claude-code
-  at: 2026-12-20T23:40:19Z
+  at: 2026-12-29T00:50:22Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 75d2109c1a45946e
+    body: 40b84fb5f02a4474
   verified:
     by: human:spencer
     at: 2026-12-23T07:54:14Z
@@ -65,22 +65,12 @@ and it must not change how config discovery works for everyone else.
   lists every loaded file in `config_sources` with its tier (`project`, `local`,
   `user`, `system`), and `--verbose` prints them on stderr, so a result that
   differs from CI can be explained.
-- **`--no-local`** skips the file's content for one run, so the result is what CI sees. It still reads
-  the file for what it withholds: a local `[profiles] allow_code = false` or `trusted = false` keeps profile code held
-  ([profile code trust](profile-code-trust.md)).
+- **`--no-local`** skips the file's content for one run, so the result is what CI sees. It still reads the file for what it withholds: a local `load_plugins = false` keeps every plugin off, and a local `trusted = false` keeps those of a checkout off. A local file that cannot be read keeps every plugin off as well, since nothing is known about what it forbids ([what keeps a plugin from running](declared-plugins.md#what-still-keeps-a-plugin-from-running)).
 - **Unreadable fails; malformed is a config error.** A local file that exists but
   cannot be read (a directory, no permission) fails the run as a read error
   naming the path (exit 3); only "the file is not there" is silent. One that does
   not parse, or whose merge with the project file fails the schema, raises a `ConfigMalformedError` naming the file the failing value came from.
-- **Kept out of git.** `okfit init` appends the three root-anchored names to the
-  project's `.gitignore` (creating it when absent, appending only what is
-  missing, never through a link or a directory; a `!` negation line does not
-  count as ignoring); a step it cannot complete warns on stderr and `init` goes
-  on. `config-local-tracked` (`warn`) is a finding of the set, raised by the
-  engine's `runSet`, when git lists the local file in its index; it is skipped
-  under `--skip-provenance` because it asks git. A tracked local file also loses
-  its grants of profile code and checkout trust, whatever the severity
-  ([who may run profile code](profile-code-trust.md)).
+- **Kept out of git.** `okfit init` appends the three root-anchored names to the project's `.gitignore` (creating it when absent, appending only what is missing, never through a link or a directory; a `!` negation line does not count as ignoring); a step it cannot complete warns on stderr and `init` goes on. `config-local-tracked` (`warn`) is a finding of the set, raised by the engine's `runSet`, when git lists the local file in its index; it is skipped under `--skip-provenance` because it asks git. A `trusted = true` in a tracked local file does not count, whatever the severity: a file that comes with every clone is not this machine's own. The rest of the file applies, the plugins it declares included.
 - **The language server and the VS Code client reload** when the local file
   changes, as for a project config change.
 

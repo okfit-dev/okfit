@@ -18,7 +18,7 @@ import type { ConfigRead, ConfigReader } from "../config/set.js";
 import { BundleSetConfigError, resolveBundleSetWith } from "../config/set.js";
 import type { ConfigPathNotFoundError } from "../errors.js";
 import { ConfigMalformedError } from "../errors.js";
-import type { ProfileSourceNote } from "../profiles/external.js";
+import type { ModuleSourceNote } from "../plugins/moduleFile.js";
 import { unsettledOf } from "../settle/unsettled.js";
 import type { ConfigAction, ConfigReads, Fate, Staged } from "./configFiles.js";
 import { decodeWhileSettled, locationOf, stagedActions } from "./configFiles.js";
@@ -38,11 +38,10 @@ export interface FolderRecord {
 	/** The files of the set (checkout roots, bundles' own) that the set resolver read, after it placed them. */
 	readonly reads: ReadonlySet<string>;
 	/**
-	 * What the resolution read of each external profile it loaded: the manifest and module real paths (config sources of role
-	 * `profile`), their revision, and why the current text is not in force when it is not. A change to one of these files
+	 * What the resolution read of each module the configs name: its real path (a config source of its role), its digest, and why the current text is not in force when it is not. A change to one of these files
 	 * resolves the folders that hold it again, through the same gate as the first load.
 	 */
-	readonly profiles: ReadonlyArray<ProfileSourceNote>;
+	readonly modules: ReadonlyArray<ModuleSourceNote>;
 }
 
 /**
@@ -55,7 +54,7 @@ export const pathsOf = (record: FolderRecord): ReadonlySet<string> =>
 		...Option.toArray(record.project),
 		...Option.toArray(record.local),
 		...record.reads,
-		...record.profiles.flatMap((note) => [note.manifest, ...(note.module === undefined ? [] : [note.module])]),
+		...record.modules.map((note) => note.module),
 	]);
 
 /**
@@ -107,7 +106,7 @@ interface Made {
 	readonly resolved: Extract<FolderState, { readonly _tag: "Resolved" }>["resolved"];
 	readonly set: Extract<FolderState, { readonly _tag: "Resolved" }>["set"];
 	readonly reads: ReadonlySet<string>;
-	readonly profiles: ReadonlyArray<ProfileSourceNote>;
+	readonly modules: ReadonlyArray<ModuleSourceNote>;
 }
 
 const NO_READS: ReadonlySet<string> = new Set();
@@ -254,12 +253,12 @@ export const resolveFolder = (
 		/** The record of the files read now: the bundle files are those of the one attempt whose set is in force, if any. */
 		const recordNow = (
 			reads: ReadonlySet<string> = NO_READS,
-			profiles: ReadonlyArray<ProfileSourceNote> = [],
+			modules: ReadonlyArray<ModuleSourceNote> = [],
 		): FolderRecord => ({
 			project: Option.fromNullishOr(projectVerdict?.path),
 			local: Option.fromNullishOr(localVerdict?.path),
 			reads,
-			profiles,
+			modules,
 		});
 
 		/**
@@ -454,7 +453,7 @@ export const resolveFolder = (
 				return {
 					state:
 						same && Option.isSome(held) ? held.value : { _tag: "Resolved", resolved: made.resolved, set: made.set },
-					record: recordNow(made.reads, made.profiles),
+					record: recordNow(made.reads, made.modules),
 					lastProject: project,
 				};
 			};
@@ -495,17 +494,17 @@ export const resolveFolder = (
 					const config = yield* resolveProjectConfigFrom(resolveInput, project, local);
 					const described = yield* resolveBundleSetWith(config, reader);
 					const set = { ...described, unsettled: yield* unsettledOf(described) };
-					// One note per manifest, whichever bundles name it; the project's own profile first, its rule modules last.
-					const noted = new Map<string, ProfileSourceNote>();
+					// One note per module, whichever bundles name it; the project's own plugins first, its rule modules last.
+					const noted = new Map<string, ModuleSourceNote>();
 					const rules = (set.ruleModules ?? []).flatMap(({ source }) => (source === undefined ? [] : [source]));
 					for (const note of [
-						...config.profileSources,
-						...set.bundles.flatMap((entry) => entry.profileSources),
+						...config.moduleSources,
+						...set.bundles.flatMap((entry) => entry.moduleSources),
 						...rules,
 					]) {
-						if (!noted.has(note.manifest)) noted.set(note.manifest, note);
+						if (!noted.has(note.module)) noted.set(note.module, note);
 					}
-					return { resolved: config, set, reads, profiles: [...noted.values()] } satisfies Made;
+					return { resolved: config, set, reads, modules: [...noted.values()] } satisfies Made;
 				});
 
 			// The same for a local override that does not decode, in a folder that has no set to fall back to.

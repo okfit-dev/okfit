@@ -1,5 +1,47 @@
 # Log
 
+## 2026-12-29
+
+* Updated A bundle's own config governs validation and the consumer's governs presence, location, access and context
+* Updated A check is declared in core as data with an Effect run, and the engine reruns it by what it read
+* Updated A fix travels on its diagnostic, and one planner and one writer apply it
+* Added A plugin is a module the project declares, and declaring it is trusting it
+* Updated A profile is a manifest plus an optional module that gets okfit's runtime as an argument
+* Updated A profile resolves from a path or a package, inside the repository that names it
+* Updated Agent plugin hooks contract
+* Updated Config discovery is assembled through AppConfig.layer, not a hand-rolled resolver chain
+* Updated Each bundle picks its own profile, and one Project at the bundle root is a per-bundle rule
+* Updated Exactly one Project concept, at the bundle root
+* Updated Exit codes are a fixed six-value total order
+* Updated Git inside a mounted checkout runs untrusted and acts only on a config it can vouch for
+* Updated Interactive prompts are gated by audience and terminal, and the audience refuses nothing
+* Updated Markdown outside the bundles is linted only where the project's config asks
+* Updated Profile code also needs a grant the user made on this machine, and an agent cannot make one
+* Updated Profile code runs only where the consumer's own config lets it, and false wins
+* Updated The local config file is a project-tier overlay, never part of discovery
+* Added The plugin contract
+* Updated The software-project profile ships ten document shapes with their lints off
+* Updated Work is planned as slices toward end-state worlds, and every feature is represented in the fact graph before its logic
+* Updated okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale
+* Updated okfit config file schema
+* Updated okfit-mcp — MCP tool and resource contract
+* Added An editor may need a restart to see that a plugin can load now
+* Updated CLI
+* Updated Core
+* Updated Document shape
+* Updated Engine
+* Updated Integration worlds, from okfit's own repository to a city-guide organization
+* Updated LSP
+* Added Plugin
+* Added Profile
+* Updated Profiles
+* Added SDK
+* Updated VS Code Extension
+* Updated Workspace
+* Updated okfit
+* Updated scratchpad
+* Updated An edit to a file that a plugin's module imports is not seen until a restart
+
 ## 2026-12-28
 
 * Updated Agent plugin hooks contract

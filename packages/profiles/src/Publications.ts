@@ -83,8 +83,8 @@ const rendersOf = (concept: LoadedConcept): ReadonlyArray<RendersEntry> | undefi
 
 /**
  * The helpers a Publication's reader shares: how a `renders` reference resolves and what its entries are. The
- * `software-project` profile's `publications` check (`software-project/publication-orphan` and
- * `software-project/publication-drift`) is built on them, and `okfit sync --publication` stamps with them.
+ * plugin `okfit`'s `publications` check (`okfit/publication-orphan` and
+ * `okfit/publication-drift`) is built on them, and `okfit sync --publication` stamps with them.
  *
  * @public
  */

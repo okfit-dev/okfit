@@ -1,7 +1,7 @@
 import type { OkfitConfig } from "@okfit/core";
 import { Option } from "effect";
 import type { BundleEntry, BundleSet } from "../config/set.js";
-import type { LoadedProfile } from "../profiles/load.js";
+import type { LoadedProfile } from "../plugins/compose.js";
 import type { SecretsPolicy } from "../secrets/policy.js";
 import type { ReferenceContext } from "../validate/references.js";
 import type { FolderInput, GivenFolder } from "./events.js";
@@ -54,9 +54,7 @@ export const singleBundleFolder = (bundle: GivenBundle): FolderInput => {
 		profile: bundle.profile,
 		profileName: "",
 		profileProse: new Set<string>(),
-		profileSources: [],
-		held: undefined,
-		grant: null,
+		moduleSources: [],
 		configPath: bundle.configPath,
 		access: "read-write",
 		state: "present",

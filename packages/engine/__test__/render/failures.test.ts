@@ -98,7 +98,7 @@ describe("foldCheckFailures", () => {
 		() =>
 			Effect.sync(() => {
 				const failed = ["a.md", "b.md", "c.md"].map((file) =>
-					lint(file, down, { source: "profile", code: "software-project/publication-drift", severity: "warning" }),
+					lint(file, down, { source: "profile", code: "okfit/publication-drift", severity: "warning" }),
 				);
 				const folded = foldCheckFailures(failed);
 				assert.deepStrictEqual(
