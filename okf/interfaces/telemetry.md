@@ -76,8 +76,29 @@ x-okfit-integrity:
     body: 3fce2f359de40247
   verified:
     by: human:spencer
-    at: 2026-12-27T04:03:24Z
-    content: ce4984e8acd9d062
+    at: 2026-12-30T01:29:40Z
+    content: d534c614768a2e8a
+    resources:
+      '../../packages/engine/src/telemetry.ts': b8214a79c8895ca5
+      '../../packages/engine/src/telemetryOff.ts': 340bd6103e02173a
+      '../../packages/engine/__test__/telemetry.test.ts': aa90757ef4a9f9ba
+      '../../packages/engine/__test__/telemetryOff.test.ts': 4ab27d1982cf1d3d
+      '../../packages/engine/__test__/mounts/telemetry.test.ts': a6b007c3e33be511
+      '../../packages/lsp/__test__/telemetryLogger.test.ts': d04a923e6d836206
+      '../../packages/mcp/__test__/telemetryRedaction.test.ts': d98d6fb745be126d
+      '../../packages/plugin/__test__/spanNames.test.ts': d70ce564b90dec9f
+      '../../packages/cli/__test__/e2e/telemetry.e2e.test.ts': 3111ea88682c65b0
+      '../../packages/mcp/__test__/e2e/telemetry.e2e.test.ts': abde176a89024319
+      '../../packages/lsp/__test__/e2e/telemetry.e2e.test.ts': 338d7a37407397e9
+      '../../packages/lsp/__test__/protocol/messageSpans.test.ts': a6ab16cf90911d54
+      '../../packages/lsp/__test__/serverSpans.test.ts': 8f69467fe75018d0
+      '../../packages/lsp/src/server.ts': fbdc821207450ddb
+      '../../packages/engine/src/engine/Engine.ts': 099a2d1358ad6cc9
+      '../../packages/engine/__test__/engine/bundleLayer.test.ts': b0e590ee04dea9c1
+      '../../packages/engine/__test__/validate/spans.test.ts': 2f244ca3b398af0b
+      '../../packages/engine/__test__/engine/validateSpan.test.ts': 9136f7515ac348df
+      '../../packages/engine/__test__/engine/configFiles.test.ts': b5601abf6f63aca1
+      '../../packages/engine/__test__/checks/refresh.test.ts': 949a56820e6ba839
 verified:
   - by: human:spencer
     at: 2026-12-07T19:19:28Z
@@ -91,6 +112,8 @@ verified:
     at: 2026-12-26T22:57:57Z
   - by: human:spencer
     at: 2026-12-27T04:03:24Z
+  - by: human:spencer
+    at: 2026-12-30T01:29:40Z
 ---
 
 # Telemetry export at the three entry points

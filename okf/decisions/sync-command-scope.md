@@ -13,13 +13,15 @@ verified:
     at: 2026-09-08T13:12:40Z
   - by: human:spencer
     at: 2026-10-11T14:21:44Z
+  - by: human:spencer
+    at: 2026-12-30T01:29:40Z
 x-okfit-integrity:
   generated:
     body: cfa43df927f00671
   verified:
     by: human:spencer
-    at: 2026-10-11T14:21:44Z
-    content: 0cf5420706f6bfa0
+    at: 2026-12-30T01:29:40Z
+    content: 6967176ff2bfc263
 ---
 
 # okfit sync is the one command that regenerates every derived-content family

@@ -27,15 +27,15 @@ x-okfit-integrity:
     body: 3a293af351e4f18f
   verified:
     by: human:spencer
-    at: 2026-12-29T14:03:46Z
-    content: 95990a1c60e16eb5
+    at: 2026-12-30T01:29:40Z
+    content: 66ab6c5aaa693c27
     resources:
-      '../../packages/engine/src/mounts/plumbing.ts': 66a2b36d4292f590
+      '../../packages/engine/src/mounts/plumbing.ts': a89a3554a81c83e5
       '../../packages/engine/src/submit/signing.ts': 98100bf41494be93
-      '../../packages/engine/src/submit/edits.ts': bedda813ebe5fce8
+      '../../packages/engine/src/submit/edits.ts': 04fdbed647425787
       '../../packages/engine/src/mounts/run.ts': 4c2f0eaf0be0a704
-      '../../packages/engine/src/provenance/RepositoryGit.ts': 39a01bbc6f1205dd
-      '../../packages/engine/src/config/repositoryTrust.ts': a4bec69606ca20bd
+      '../../packages/engine/src/provenance/RepositoryGit.ts': 5df40460f26ed4e7
+      '../../packages/engine/src/config/repositoryTrust.ts': cecb055b61e49445
 verified:
   - by: human:spencer
     at: 2026-11-30T20:02:35Z
@@ -51,6 +51,8 @@ verified:
     at: 2026-12-27T12:59:52Z
   - by: human:spencer
     at: 2026-12-29T14:03:46Z
+  - by: human:spencer
+    at: 2026-12-30T01:29:40Z
 ---
 
 # Git inside a mounted checkout runs untrusted and acts only on a config it can vouch for

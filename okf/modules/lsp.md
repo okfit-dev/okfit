@@ -16,11 +16,13 @@ x-okfit-integrity:
     body: 7591fd6b8af9c51d
   verified:
     by: human:spencer
-    at: 2026-12-29T14:03:46Z
-    content: a88e767d56165166
+    at: 2026-12-30T01:29:40Z
+    content: 1a892fd424e124fb
 verified:
   - by: human:spencer
     at: 2026-12-29T14:03:46Z
+  - by: human:spencer
+    at: 2026-12-30T01:29:40Z
 ---
 
 # LSP

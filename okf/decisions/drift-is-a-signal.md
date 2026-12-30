@@ -17,13 +17,17 @@ x-okfit-integrity:
     body: 4c6962ad47680337
   verified:
     by: human:spencer
-    at: 2026-11-24T06:53:02Z
-    content: fad8a23f9b27441e
+    at: 2026-12-30T01:29:40Z
+    content: f03da442819433d5
+    resources:
+      '../../packages/engine/src/provenance/Trust.ts': fb8ffef0ff20fc8d
 verified:
   - by: human:spencer
     at: 2026-10-25T18:29:21Z
   - by: human:spencer
     at: 2026-11-24T06:53:02Z
+  - by: human:spencer
+    at: 2026-12-30T01:29:40Z
 ---
 
 # Verification drift is a signal to weigh, never a gate

@@ -17,8 +17,10 @@ x-okfit-integrity:
     body: 06a2d62e668a3d4f
   verified:
     by: human:spencer
-    at: 2026-12-24T02:21:58Z
-    content: e775e83267415b1b
+    at: 2026-12-30T01:29:40Z
+    content: e80a9123a39bdef7
+    resources:
+      '../../packages/engine/src/provenance/Canonical.ts': 5a570c62df340615
 verified:
   - by: human:spencer
     at: 2026-10-25T18:29:21Z
@@ -34,6 +36,8 @@ verified:
     at: 2026-11-28T01:57:32Z
   - by: human:spencer
     at: 2026-12-24T02:21:58Z
+  - by: human:spencer
+    at: 2026-12-30T01:29:40Z
 ---
 
 # A verification is bound to the content it covered
