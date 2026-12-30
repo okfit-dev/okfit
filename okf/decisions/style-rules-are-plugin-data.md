@@ -12,13 +12,24 @@ sources:
     title: The graph of the rules of all plugins.
   - resource: ../../packages/profiles/src/okfit/styles/index.ts
     title: The style okfit ships.
-status: draft
+status: stable
 generated:
   by: okfit/claude-code
   at: 2026-12-30T10:03:18Z
 x-okfit-integrity:
   generated:
     body: d5a7a94f9e4a7e6e
+  verified:
+    by: human:spencer
+    at: 2026-12-30T16:15:32Z
+    content: cf7da41260285649
+    resources:
+      '../../packages/core/src/StyleRule.ts': 433ad9e6ab87b0f0
+      '../../packages/core/src/StyleBook.ts': 96313b366aca5c36
+      '../../packages/profiles/src/okfit/styles/index.ts': ef2c1351af51303b
+verified:
+  - by: human:spencer
+    at: 2026-12-30T16:15:32Z
 ---
 
 # Style rules are plugin data

@@ -95,15 +95,17 @@ verified:
     at: 2026-12-27T18:21:11Z
   - by: human:spencer
     at: 2026-12-29T14:03:46Z
+  - by: human:spencer
+    at: 2026-12-30T16:15:30Z
 x-okfit-integrity:
   generated:
     body: 4ed03d867c6c4f50
   verified:
     by: human:spencer
-    at: 2026-12-29T14:03:46Z
-    content: fe8ccf4096096f77
+    at: 2026-12-30T16:15:30Z
+    content: 6709e8c8a72aabd6
     resources:
-      '../../packages/cli/README.md': 37e7aeb72f268f2f
+      '../../packages/cli/README.md': b7baf6d145f6b74a
 ---
 
 # okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale, mv, bundles, new, markdown, plugins, style

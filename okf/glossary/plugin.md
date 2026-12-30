@@ -17,13 +17,15 @@ x-okfit-integrity:
     body: e8e54a81b8b6c43e
   verified:
     by: human:spencer
-    at: 2026-12-29T14:03:38Z
-    content: c1506c6210ce2934
+    at: 2026-12-30T16:15:30Z
+    content: 5e0bc01f26117fc5
     resources:
-      '../../packages/core/src/Plugin.ts': aaa2177d35c83d4c
+      '../../packages/core/src/Plugin.ts': 006d9e533da42e1a
 verified:
   - by: human:spencer
     at: 2026-12-29T14:03:38Z
+  - by: human:spencer
+    at: 2026-12-30T16:15:30Z
 ---
 
 # Plugin

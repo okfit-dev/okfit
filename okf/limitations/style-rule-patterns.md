@@ -10,13 +10,23 @@ sources:
     title: What is asked of a pattern when the plugin loads.
   - resource: ../../packages/core/src/Style.ts
     title: Where the patterns run.
-status: draft
+status: stable
 generated:
   by: okfit/claude-code
   at: 2026-12-30T10:03:18Z
 x-okfit-integrity:
   generated:
     body: 3e0c209a73c1bcb1
+  verified:
+    by: human:spencer
+    at: 2026-12-30T16:15:34Z
+    content: a1471ab712d7b305
+    resources:
+      '../../packages/core/src/StyleRule.ts': 433ad9e6ab87b0f0
+      '../../packages/core/src/Style.ts': 0ce5391ac96e8ce6
+verified:
+  - by: human:spencer
+    at: 2026-12-30T16:15:34Z
 ---
 
 # A pattern in a style rule can hang okfit

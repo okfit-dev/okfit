@@ -23,16 +23,18 @@ x-okfit-integrity:
     body: f70b9b3d8fd41db7
   verified:
     by: human:spencer
-    at: 2026-12-29T14:03:41Z
-    content: 2e7f12d8431f2121
+    at: 2026-12-30T16:15:30Z
+    content: 914470e89651ead5
     resources:
-      '../../packages/core/src/Plugin.ts': aaa2177d35c83d4c
-      '../../packages/sdk/src/index.ts': 4cfd8e01b014b01f
+      '../../packages/core/src/Plugin.ts': 006d9e533da42e1a
+      '../../packages/sdk/src/index.ts': 8b93b349b32e8cfc
       '../../packages/engine/src/plugins/load.ts': 4aa0aa99ee2f9d49
       '../../packages/engine/src/plugins/resolver.ts': 59fce19cf7a7b9be
 verified:
   - by: human:spencer
     at: 2026-12-29T14:03:41Z
+  - by: human:spencer
+    at: 2026-12-30T16:15:30Z
 ---
 
 # The plugin contract

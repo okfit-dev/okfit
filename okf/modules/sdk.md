@@ -20,14 +20,16 @@ x-okfit-integrity:
     body: 2675ed4cb51f4912
   verified:
     by: human:spencer
-    at: 2026-12-29T14:03:45Z
-    content: d374d536d55a044e
+    at: 2026-12-30T16:15:30Z
+    content: 51725726887d977a
     resources:
-      '../../packages/sdk/src/index.ts': 4cfd8e01b014b01f
-      '../../packages/sdk/__test__/built.test.ts': 05f26dec0debfe7c
+      '../../packages/sdk/src/index.ts': 8b93b349b32e8cfc
+      '../../packages/sdk/__test__/built.test.ts': 7073dfdc97293ac5
 verified:
   - by: human:spencer
     at: 2026-12-29T14:03:45Z
+  - by: human:spencer
+    at: 2026-12-30T16:15:30Z
 ---
 
 # SDK

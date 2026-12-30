@@ -8,13 +8,22 @@ tags:
 sources:
   - resource: ../../packages/core/src/StyleRule.ts
     title: What a style rule holds.
-status: draft
+status: stable
 generated:
   by: okfit/claude-code
   at: 2026-12-30T10:03:18Z
 x-okfit-integrity:
   generated:
     body: c804321648e8b415
+  verified:
+    by: human:spencer
+    at: 2026-12-30T16:15:35Z
+    content: e442fdaa2e1c0f28
+    resources:
+      '../../packages/core/src/StyleRule.ts': 433ad9e6ab87b0f0
+verified:
+  - by: human:spencer
+    at: 2026-12-30T16:15:35Z
 ---
 
 # Style rule
