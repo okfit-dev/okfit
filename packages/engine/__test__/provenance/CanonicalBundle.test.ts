@@ -18,7 +18,7 @@ describe("Canonical.contentInput", () => {
 		"a page nobody has changed since it was verified still hashes to its recorded verified.content",
 		() =>
 			Effect.gen(function* () {
-				const root = join(import.meta.dirname, "..", "..", "..", "..", "bundles", "shared", "bundles", "tooling");
+				const root = join(import.meta.dirname, "..", "..", "..", "..", "okf", "tooling");
 				const bundle = yield* Bundle.load({ root }).pipe(Effect.provide(platform));
 				// Which pages have changed since is theirs to say, so this asks for one that has not.
 				let matching = 0;

@@ -9,7 +9,7 @@ import { JsoncFingerprint } from "@effected/jsonc";
 import { Effect } from "effect";
 import { Derivation } from "../../src/provenance/Derivation.js";
 
-const okfRoot = join(import.meta.dirname, "..", "..", "..", "..", "bundles", "shared", "bundles", "tooling");
+const okfRoot = join(import.meta.dirname, "..", "..", "..", "..", "okf", "tooling");
 const markdownUnder = (dir: string): Array<string> =>
 	readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
 		entry.isDirectory()
