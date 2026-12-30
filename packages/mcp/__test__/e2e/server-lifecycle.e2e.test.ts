@@ -2,7 +2,7 @@
  * @module-tag e2e
  */
 
-// The cases that read the repository's own okf/ bundle are in server-lifecycleBundle.e2e.test.ts.
+// The cases that read the repository's own mounted bundle are in server-lifecycleBundle.e2e.test.ts.
 
 import { resolve } from "node:path";
 import { NodeServices } from "@effect/platform-node";

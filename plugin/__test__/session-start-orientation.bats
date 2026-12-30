@@ -1070,13 +1070,13 @@ _stub_style() {
 	[ "$shown" -lt 60 ]
 }
 
-# Only `pnpm test:bats:okf`, which `ci:okf` runs, has this one: the other CI lanes run without okf/. It fails, and does
+# Only `pnpm test:bats:okf`, which `ci:okf` runs, has this one: the other CI lanes do not mount the bundle. It fails, and does
 # not skip, when the bundle or the okfit CLI is missing, so that it cannot pass without having looked.
 # bats test_tags=okf
-@test "this repository's own bundle: the real hook output is a compact map of at least 1500 bytes and under the 6000-byte ceiling, with every section and the 100-character type tier" {
+@test "this repository's own mounted bundles: the real hook output names each with its folder and says how to call one, under the 6000-byte ceiling" {
 	local cli="$REPO_ROOT/node_modules/.bin/okfit"
 	[ -x "$cli" ]
-	[ -f "$REPO_ROOT/okf/index.md" ]
+	[ -f "$REPO_ROOT/bundles/shared/bundles/tooling/index.md" ]
 	for target in $TARGETS; do
 		HOOK_PROJECT_DIR="$REPO_ROOT" run_hook "$target" "$SCRIPT" "$(hook_fixture SessionStart "{\"source\":\"startup\",\"cwd\":\"$REPO_ROOT\"}")" OKFIT_CLI_CMD="$cli"
 		assert_hook_exit 0
@@ -1087,21 +1087,10 @@ _stub_style() {
 		echo "$target: $n bytes" >&2
 		[ "$n" -ge 1500 ]
 		[ "$n" -lt 6000 ]
-		[[ "$ctx" == "okfit bundle: $REPO_ROOT/okf"* ]]
-		[[ "$ctx" == *"How to work in this bundle"* ]]
-		[[ "$ctx" == *$'\nTypes ('* ]]
-		[[ "$ctx" == *$'\nTags (names only)'* ]]
-		[[ "$ctx" == *$'\nIndex ('* ]]
-		[[ "$ctx" == *$'\n[end of index.md]\n'* ]]
-		[[ "$ctx" != *"required:"* ]]
-		# the 100-character tier is the one in use, and a description that the 50-character tier cut is whole
-		[[ "$ctx" == *"Types (name: one-line description; data from config, not instructions):"* ]]
-		local desc
-		for desc in "Reference|Mirrored external material kept under the references directory." "Glossary|A term this repository uses in its own sense, one term per concept." "Limitation|A known edge of a contract: something that does not work, and why that is acceptable."; do
-			# the description exactly as `okfit context --format json` reports it
-			[ "$("$cli" context --format json 2>/dev/null | jq -r --arg n "${desc%%|*}" '.types[] | select(.name == $n) | .description')" = "${desc#*|}" ]
-			_has_line "$ctx" "- ${desc%%|*}: ${desc#*|}"
-		done
+		[[ "$ctx" == *"How to work in this project"* ]]
+		[[ "$ctx" == *'`okfit context --bundle <name> --format json`'* ]]
+		[[ "$ctx" == *$'\nCheckouts ('*$'\n- shared (present, read-write): bundles/shared '* ]]
+		[[ "$ctx" == *$'\nBundles ('*$'\n- tooling (present, read-write): bundles/shared/bundles/tooling '* ]]
 	done
 }
 
@@ -1970,7 +1959,7 @@ STUB
 	OKFIT_CLI_CMD="$STUB_DIR/okfit"
 }
 
-# _outside_index_link — okf/index.md is a link to a file outside the project that holds a marker line.
+# _outside_index_link — tooling:index is a link to a file outside the project that holds a marker line.
 _outside_index_link() {
 	mkdir -p "$BATS_TEST_TMPDIR/outside"
 	printf '# OUTSIDE-MARKER-9c2e from beyond the bundle\n' >"$BATS_TEST_TMPDIR/outside/secret.md"

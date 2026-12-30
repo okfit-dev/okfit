@@ -4,7 +4,7 @@
  * — the same `HostedSchema` `@okfit/engine`'s `init` reads to stamp the
  * `#:schema` directive, so the URL a fresh config points at and the one this
  * build writes can never disagree. Run via `pnpm schema:build` /
- * `pnpm schema:check` (`okf/interfaces/okfit-config-schema.md`).
+ * `pnpm schema:check` (`tooling:interfaces/okfit-config-schema`).
  *
  * `@effected/plugin` bundles its own `@effected/schemastore`, whose
  * `HostedSchema` is nominally distinct from the one core builds with, so the

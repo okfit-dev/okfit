@@ -460,7 +460,7 @@ EOF" "$proj")" "$proj"
 # frontmatter from the awk helpers. _crlf_proj writes the bytes with printf.
 
 # _crlf_proj frontmatter_printf_format [bom] — a fake project whose
-# okf/modules/core.md holds the CRLF frontmatter; echoes the project dir.
+# tooling:modules/core holds the CRLF frontmatter; echoes the project dir.
 _crlf_proj() {
 	local fm="$1" bom="${2:-}" proj="$BATS_TEST_TMPDIR/proj"
 	mkdir -p "$proj/okf/modules"

@@ -9,6 +9,6 @@
  * than this version, in the same change; never as a routine release step.
  * `packages/plugin/__test__/minCliVersion.test.ts` asserts it never exceeds
  * the workspace `@okfit/cli` version. See
- * `okf/decisions/plugin-declares-minimum-cli.md`.
+ * `tooling:decisions/plugin-declares-minimum-cli`.
  */
 export const MIN_CLI_VERSION = "0.29.0";

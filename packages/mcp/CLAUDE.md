@@ -10,7 +10,7 @@ bundle, `apply_lint_fixes` the safe lint fixes, in a bundle or in the `[markdown
 resource only reads — `validate_bundle` spawns read-only `git log`/`git show` for
 one lint, but a read is not a write (S-16). See [okfit's front ends build on
 @effected/{engine,cli,mcp} rather than hand-rolled
-equivalents](../../okf/decisions/effected-kit-adoption.md)
+equivalents](tooling:decisions/effected-kit-adoption)
 for what moved from a hand-rolled equivalent to the kit.
 
 ## Layout
@@ -33,7 +33,7 @@ src/
                                    for anything that moved there. It is what `initialize`
                                    reports; validate_bundle's envelope names the engine as
                                    engine_version and the launching meta-package as
-                                   distribution (okf/decisions/comparable-version.md)
+                                   distribution (tooling:decisions/comparable-version)
   server.ts                    -- ServerLayer: McpToolkit.layer + resource layers passed as
                                    McpStdio.layer's `registrations` (both @effected/mcp-kit)
   toolkit.ts                   -- OkfitToolkit = Toolkit.make(...twelve tools); ToolsLayer captures
@@ -132,7 +132,7 @@ and the config.
 
 ## The program is bundled
 
-`effected.toml` bundles `./main`, which the bin runs, and leaves the library entry `.` with its imports (`okf/decisions/programs-are-bundled.md`). Its `bundle` list repeats `dependencies`: add a new one to both.
+`effected.toml` bundles `./main`, which the bin runs, and leaves the library entry `.` with its imports (`tooling:decisions/programs-are-bundled`). Its `bundle` list repeats `dependencies`: add a new one to both.
 
 ## Resources follow the own bundle
 
@@ -243,7 +243,7 @@ the server keeps serving, and JSON that is not a JSON-RPC message (`null`,
 a bare scalar, an object with neither `method` nor `id`) gets `-32600` and
 the server keeps serving too. See [okfit's front ends build on
 @effected/{engine,cli,mcp} rather than hand-rolled
-equivalents](../../okf/decisions/effected-kit-adoption.md).
+equivalents](tooling:decisions/effected-kit-adoption).
 
 ## Three protocol adapters, stateless first
 
@@ -256,7 +256,7 @@ opens with `initialize` by default and with `server/discover` under
 `MCP_PROTOCOL_NEGOTIATION=auto`. `cacheHints` sets a one-hour private TTL on
 `tools/list` only (the stateless adapter is the only one that carries it);
 keep resources and discover unhinted. See
-`okf/decisions/mcp-protocol-versions.md` for the rationale and
+`tooling:decisions/mcp-protocol-versions` for the rationale and
 `__test__/protocol.test.ts` for the
 revision × outcome matrix (invalid params is a JSON-RPC `-32602` on
 `2025-06-18` and an `isError` result on the other two — the runtime's own
@@ -295,4 +295,4 @@ launch path that leaves `CLAUDE_PROJECT_DIR` unexpanded.
 
 Tests live in `__test__/`, never in `src/`.
 
-Telemetry: `okf/interfaces/telemetry.md` is the contract for OTLP export at the three entry points.
+Telemetry: `tooling:interfaces/telemetry` is the contract for OTLP export at the three entry points.

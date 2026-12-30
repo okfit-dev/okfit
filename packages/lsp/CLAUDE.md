@@ -3,7 +3,7 @@
 The `okfit-lsp` bin: an LSP server over stdio that publishes engine
 diagnostics for every present bundle of the project's bundle set in any LSP
 client, Claude Code included; a document is answered by the bundle its path is
-in (`okf/decisions/lsp-one-bundle-per-document.md`). The server writes nothing,
+in (`tooling:decisions/lsp-one-bundle-per-document`). The server writes nothing,
 ever, to a bundle.
 
 ## Layout
@@ -157,7 +157,7 @@ src/
                        directory above it, never by folding case. `folders.ts` asks for every root before it records an answer
                        (`State.places`), and `declaredOf` and `fileLimitOf` compare roots by it
     repository.ts   -- makeRepositoryDocuments: the open documents outside every bundle that `[markdown] files` names
-                       (`okf/decisions/repository-scope.md`): which are in the scope (git asked on open, save, a watched change and a
+                       (`tooling:decisions/repository-scope`): which are in the scope (git asked on open, save, a watched change and a
                        folder resolution, never on a keystroke), their findings over the buffer, and what the code actions read
     registryTypes.ts -- what the registry answers (SessionRegistryShape), takes (SessionRegistryOptions) and hands out
                        (SessionHandle, SetResolution, SessionLookup). `makeWindow` is the seam the tests share with
@@ -1076,13 +1076,13 @@ Classified by filename suffix, as the root `vitest.config.ts` already does:
 - Effect v4 only, at the version in `catalog:effected`. Consult
   `.repos/effect/packages/effect/src` for what v4 exports; `node_modules`
   wins on disagreement.
-- `effected.toml` bundles `./main`, which the bin runs, and leaves the library entry `.` with its imports (`okf/decisions/programs-are-bundled.md`). Its `bundle` list repeats `dependencies`: add a new one to both.
+- `effected.toml` bundles `./main`, which the bin runs, and leaves the library entry `.` with its imports (`tooling:decisions/programs-are-bundled`). Its `bundle` list repeats `dependencies`: add a new one to both.
 - Relative imports use `.js` extensions; built-ins use `node:`. Type
   imports are separate `import type` statements. TSDoc `@public` on every
   barrel export; an implementation helper shared across files but kept out
   of the barrel is `@internal`. Tab indentation.
 - Commits are conventional, DCO signed, and never on `main`.
-- Telemetry: `okf/interfaces/telemetry.md` is the contract for OTLP export at the three entry points.
+- Telemetry: `tooling:interfaces/telemetry` is the contract for OTLP export at the three entry points.
 - One kit span per LSP message, at two wrap points only: `withMessageSpans`
   for requests and `initialized`, and `enqueueNotification` in `serve` around
   a queued notification's unit. `textDocument/didChange` is excluded by

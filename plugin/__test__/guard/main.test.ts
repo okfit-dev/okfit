@@ -367,7 +367,7 @@ describe("decide with okf/ro read-only and okf/rw read-write", () => {
 		]) {
 			expect(verdictOf(command), command).toBe("deny");
 		}
-		// a word that starts with an expansion stays unread (okf/limitations/guard-unread-expansions.md)
+		// a word that starts with an expansion stays unread (tooling:limitations/guard-unread-expansions)
 		for (const command of ["rm $f/a.md", 'rm "$d/a.md"', "rm okf/rw/$f", "echo x > out$i.txt", "rm x$f"]) {
 			expect(verdictOf(command), command).toBe("allow");
 		}

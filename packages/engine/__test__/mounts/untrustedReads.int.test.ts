@@ -143,7 +143,7 @@ layer(SyncLayer)("untrusted mode on the engine's read-only git calls", (it) => {
 			const fs = yield* FileSystem.FileSystem;
 			const path = yield* Path.Path;
 			const { repo } = yield* bundleRepo(true);
-			// `okf/index.md` is rewritten by the index mode and restaged; its clean filter upper-cases what is staged.
+			// `tooling:index` is rewritten by the index mode and restaged; its clean filter upper-cases what is staged.
 			yield* fs.writeFileString(path.join(repo, ".gitattributes"), "okf/index.md filter=up\n");
 			yield* GitFixture.git(repo, ["config", "filter.up.clean", "tr a-z A-Z"]);
 			const { spawns } = yield* traced(

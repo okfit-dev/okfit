@@ -73,7 +73,7 @@ export interface Resolution {
  * `@okfit/lsp`'s own `engines.node` floor. The bundled source is launched
  * in-process (`{ module }`) only when the extension host's own Node
  * satisfies this; VS Code 1.100+ was probed only on Node 24.18.1
- * (`okf/modules/vscode-extension.md`'s Server resolution section), and
+ * (`tooling:modules/vscode-extension`'s Server resolution section), and
  * `engines.vscode: ^1.100.0` admits older-Node hosts (older VS Code
  * releases, and forks such as VSCodium or Cursor that lag upstream) without
  * verifying them.

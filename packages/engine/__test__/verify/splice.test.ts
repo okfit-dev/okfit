@@ -52,7 +52,7 @@ const WRITABLE = [
 	"comments.md",
 	"crlf.md",
 	"bom.md",
-	// A STATIC copy of okf/decisions/cli-exit-codes.md's frontmatter, taken
+	// A STATIC copy of tooling:decisions/cli-exit-codes's frontmatter, taken
 	// 2026-09-07. Deliberately not asserted equal to the live file: running
 	// `okfit verify decisions/cli-exit-codes` (f5-followup.md §1) appends a
 	// `verified:` block to the real file's frontmatter, and this fixture

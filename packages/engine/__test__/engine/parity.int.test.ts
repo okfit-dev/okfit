@@ -7,7 +7,7 @@
 // the selected bundles, then `setRun`) must equal the one built from `runSet`. A difference is an engine defect, never a
 // reason to loosen the comparison.
 //
-// The smoke tests over this checkout's own `okf/` are in parityRepository.int.test.ts, which only the okf tier runs.
+// The smoke tests over this repository's own mounted bundle are in parityRepository.int.test.ts, which only the okf tier runs.
 //
 // Git runs isolated from the machine's configuration (`GitFixture.layerIsolated`), so the untracked and tracked-local findings of the
 // stored reports do not depend on a global ignore file.

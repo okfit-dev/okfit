@@ -11,8 +11,7 @@ __test__/
   fixtures/           # Static test data and fixture files for unit tests
   *.test.ts           # Unit tests (testTiers.test.ts and testBuilds.test.ts pin the root
                       # lib/scripts/test-tiers.ts and test-builds.ts; lintMarkdown.test.ts runs lib/lint-md.mjs over small projects of its own;
-                      # houseStyle.test.ts holds the rules of tools/okf/style.ts to their examples; builtSiblings.test.ts
-                      # pins lib/test/built-siblings.mjs against a fake repository;
+                      # builtSiblings.test.ts pins lib/test/built-siblings.mjs against a fake repository;
                       # builtSiblings.e2e.test.ts, also at this level, runs the same hook
                       # against the real @okfit/core and @okfit/profiles builds)
 
@@ -70,7 +69,7 @@ __test__/
   The packed-install files are release-only: `RELEASE_ONLY_TESTS` in
   `lib/scripts/test-tiers.ts` names them, so `ci:test` (the `fast` tier) skips
   them and `ci:test:release` runs them after a whole-workspace build (see
-  `okf/decisions/test-tiers.md`). The env sets an
+  `tooling:decisions/test-tiers`). The env sets an
   empty `NODE_OPTIONS`: a pnpm script inherits the workspace's
   `--import=tsx`, which a scratch consumer cannot resolve.
   Its timeout comes from `PackedInstall.closure` + `timeoutBudget`, planned
@@ -82,4 +81,4 @@ __test__/
   (itself or through a module it imports) is named, and that an e2e module that does has
   its package in the e2e list. A new e2e file, a
   release-only, depth-aware or okf file, or a bin package changes one of the lists
-  those tests read; the rules are in `okf/decisions/test-tiers.md`.
+  those tests read; the rules are in `tooling:decisions/test-tiers`.

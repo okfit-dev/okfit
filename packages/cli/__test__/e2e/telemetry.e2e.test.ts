@@ -121,7 +121,7 @@ describe("okfit telemetry export", () => {
 				const runs = spans.filter((span) => span.name === "Validate.run");
 				assert.isAbove(steps.length, 0);
 				assert.isAbove(runs.length, 0);
-				// The dispatch sits under the command's own span, as `okf/interfaces/telemetry.md` says, and is no root.
+				// The dispatch sits under the command's own span, as `tooling:interfaces/telemetry` says, and is no root.
 				const dispatches = spans.filter((span) => span.name === "Engine.dispatch");
 				assert.isAbove(dispatches.length, 0);
 				for (const dispatch of dispatches) assert.strictEqual(parentName(dispatch), "Okfit.run");

@@ -1,34 +1,17 @@
 #:schema https://raw.githubusercontent.com/spencerbeggs/okfit/main/schemas/1.0/config.json
 
-[bundle]
-path = "okf"
-profile = "software-project"
-# This repository's own words over okfit's `plain` style: `pnpm exec okfit style` lists them.
-style = "house/docs"
-
-# The rules are code: tools/okf/style.ts. Declaring a plugin is what makes okfit run it.
-[plugins.house]
-path = "tools/okf/style.ts"
+# The pages about this repository are in the bundle `tooling` of okfit-dev/okf, beside those of okfit's other
+# repositories. `pnpm exec okfit bundles mount` clones them all into bundles/shared, which git ignores. Each bundle has a
+# config of its own there: its style, its lint and its authors.
+[checkouts.shared]
+repo = "okfit-dev/okf"
+path = "bundles/shared"
+kind = "clone"
+access = "read-write"
+purpose = "The knowledge bundles of every okfit repository"
 
 [actors]
 agent = "okfit/claude-code"
-humans = ["human:spencer"]
-
-[lint]
-# A new concept-holding directory with no index.md must fail CI, not warn.
-missing_index = "error"
-# The profile declares document shapes with their checks off, so an upgrade adds no findings to a bundle that did not
-# ask for them. This bundle opts in: the shapes were drawn from its own concepts, so it is where a section that goes
-# missing, or a shape that no longer fits, should show first. `warn` reports without failing CI.
-shape_section_missing = "warn"
-shape_section_order = "warn"
-shape_section_content = "warn"
-shape_section_unexpected = "warn"
-shape_section_duplicate = "warn"
-shape_lead_missing = "warn"
-# Only the checks of words run for now. The two limits come on folder by folder, as each one is shortened.
-style_sentence_length = "off"
-style_paragraph_length = "off"
 
 [lint.markdown]
 # markdownlint's rules, all of them: a finding fails `pnpm lint:md` and the commit that brings it.
@@ -40,11 +23,11 @@ line_length = "off"
 required_headings = "off"
 proper_names = "off"
 
-# The Markdown outside the bundle. `**` enters no directory that starts with a dot, so `.changeset/` is not in it:
+# This repository's Markdown. `**` enters no directory that starts with a dot, so `.changeset/` is not in it:
 # its rules come from the changeset package, and markdownlint-cli2 runs them (lib/configs/.markdownlint-cli2.jsonc).
 [markdown]
 files = ["**/*.md", "**/*.mdx", ".github/**/*.md"]
-exclude = ["**/CHANGELOG.md", "**/__test__/**/fixtures/**", "plugin/builds/**"]
+exclude = ["bundles/**", "**/CHANGELOG.md", "**/__test__/**/fixtures/**", "plugin/builds/**"]
 
 [markdown.rules.no-duplicate-heading]
 siblings_only = true
@@ -54,20 +37,6 @@ allowed_elements = ["br", "details", "summary", "img", "sup", "sub"]
 
 [markdown.rules.table-column-style]
 style = "compact"
-
-# A concept has a `title` in its frontmatter and a depth-one heading, so the title does not count as one.
-[overrides.concepts]
-files = ["okf/**", "!okf/**/index.md"]
-
-[overrides.concepts.markdown.rules.single-title]
-front_matter_title = ""
-
-# An index has one depth-one heading for each of its sections.
-[overrides.indexes]
-kinds = ["index"]
-
-[overrides.indexes.lint.markdown]
-single_title = "off"
 
 # Copilot's instruction files open with frontmatter and any heading.
 [overrides.instructions]

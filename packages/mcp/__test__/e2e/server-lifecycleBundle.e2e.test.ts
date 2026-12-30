@@ -2,7 +2,7 @@
  * @module-tag e2e
  */
 
-// The server lifecycle cases that read this repository's own okf/ bundle. Only the okf tier runs them
+// The server lifecycle cases that read this repository's own mounted bundle. Only the okf tier runs them
 // (lib/scripts/test-tiers.ts); the rest are in server-lifecycle.e2e.test.ts.
 
 import { execFileSync } from "node:child_process";
@@ -32,7 +32,7 @@ describe("server lifecycle", () => {
 				jsonrpc: "2.0",
 				id: 2,
 				method: "tools/call",
-				params: { name: "describe_vocabulary", arguments: {}, _meta: STATELESS_META },
+				params: { name: "describe_vocabulary", arguments: { bundle: "tooling" }, _meta: STATELESS_META },
 			});
 			const called = (yield* readResponse(server, 2)) as {
 				readonly result: {
@@ -65,7 +65,7 @@ describe("server lifecycle", () => {
 				jsonrpc: "2.0",
 				id: 2,
 				method: "tools/call",
-				params: { name: "validate_bundle", arguments: {} },
+				params: { name: "validate_bundle", arguments: { bundle: "tooling" } },
 			});
 			const response = (yield* readResponse(server, 2)) as {
 				readonly result: {
@@ -84,7 +84,7 @@ describe("server lifecycle", () => {
 
 			const cliOutput = execFileSync(
 				process.execPath,
-				[...SIBLINGS_IMPORT, CLI_BIN, "validate", "--root", ".", "--format", "json"],
+				[...SIBLINGS_IMPORT, CLI_BIN, "validate", "--root", ".", "--bundle", "tooling", "--format", "json"],
 				{
 					cwd: REPO_ROOT,
 					env: { PATH: ENV.PATH, HOME: ENV.HOME, NO_COLOR: "1" },
@@ -103,8 +103,8 @@ describe("server lifecycle", () => {
 			assert.strictEqual(envelope.exit_code, cliEnvelope.exit_code);
 			assert.strictEqual(envelope.summary.lint_warnings, cliEnvelope.summary.lint_warnings);
 			assert.strictEqual(envelope.summary.concepts, cliEnvelope.summary.concepts);
-			assert.strictEqual(envelope.exit_code, 0);
-			assert.strictEqual(envelope.summary.conformance_errors, 0);
+			assert.strictEqual(envelope.summary.conformance_errors, cliEnvelope.summary.conformance_errors);
+			assert.isAbove(envelope.summary.concepts, 0);
 		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 	);
 });

@@ -164,7 +164,7 @@ End-to-end coverage of the assembled program lives in `@okfit/cli`'s and
 - **A depth-aware test is named in `lib/scripts/test-tiers.ts`.** It reads its
   depth through `utils/testDepth.ts`, runs at sample depth on every pull request and at
   full depth in the `release` tier and locally. Add the file to `DEPTH_AWARE_TESTS`
-  (see `okf/decisions/test-tiers.md`). Today that is the runner's three fuzzes,
+  (see `tooling:decisions/test-tiers`). Today that is the runner's three fuzzes,
   `checks/runnerOracle.test.ts`, `checks/runnerOracleSet.test.ts` and `checks/runnerFresh.test.ts`; the fact graph's own
   loop fuzz moved to `@effected/facts` with the graph.
 - **`boundaries.test.ts` reads built output, so it is named in
