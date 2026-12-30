@@ -485,10 +485,12 @@ describe("a writing style over a set of bundles", () => {
 						.map(({ bundle, file, code, severity, message }) => [bundle, file, code, severity, message].join(" | "))
 						.sort();
 					assert.deepStrictEqual(found, [
-						'bb | a.md | style-avoid | info | "ends": write "stops"',
+						'bb | a.md | style-avoid | info | "ends": write "stops" (house/ends)',
+						'bb | a.md | style-avoid | warning | "in order to": write "to" (house/order)',
+						"bb | a.md | style-paragraph-length | info | Paragraph has 3 sentences; the limit is 1 (house/short)",
 						'okf | a.md | shape-section-words | warning | Section "Why" holds 2 words; its shape asks for at least 5',
-						'okf | a.md | style-avoid | warning | "in order to": write "to"',
-						"okf | a.md | style-sentence-length | info | Sentence has 50 words; the limit is 40",
+						'okf | a.md | style-avoid | warning | "in order to": write "to" (okfit/in-order-to)',
+						"okf | a.md | style-sentence-length | info | Sentence has 50 words; the limit is 40 (okfit/sentence-length)",
 					]);
 					rewrite(STORED_STYLE, report);
 					if (!WRITE) assert.deepStrictEqual(report, storedAt(STORED_STYLE));

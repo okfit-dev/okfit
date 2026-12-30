@@ -5,9 +5,10 @@ import type {
 	MarkdownCode,
 	NamespacedCode,
 	ResolvedSeverity,
+	ResolvedStyle,
 	ScopedSeverity,
 } from "@okfit/core";
-import { OkfitConfig, Plugin, coreNamespaceOf, isLintCode, severitiesOf } from "@okfit/core";
+import { OkfitConfig, Plugin, Style, coreNamespaceOf, isLintCode, lintKeyFor, severitiesOf } from "@okfit/core";
 import type { SecretsPolicy } from "../secrets/policy.js";
 
 /**
@@ -75,6 +76,27 @@ export const mountedSecretScope = (policy: SecretsPolicy, prefix: string | undef
 	const { severity, overrides } = OkfitConfig.scopedSeverityFor(policy.config, "secret-detected");
 	const scope: CodeScope = { severity, overrides: prefix === undefined ? [] : overrides, prefix: prefix ?? "" };
 	return policy.standing === "trusted" ? { ...scope, also: own } : scope;
+};
+
+/**
+ * The severity of a finding of `code` that its check gave at `given`, where the config gives the code `resolved`. That is
+ * `resolved`, but for one finding: an `info` one of a writing style's rule stays `info` while the code has the level
+ * `style` itself gives it, which is the highest of its rules' levels. A level that differs, from `[lint]` or an override,
+ * holds for every rule. `style` is asked for only when it decides.
+ *
+ * @internal
+ */
+export const findingSeverity = (
+	code: string,
+	given: ResolvedSeverity,
+	resolved: ResolvedSeverity,
+	style: () => ResolvedStyle | undefined,
+): ResolvedSeverity => {
+	// A style gives `info` or `warn`, so the two can differ only where the code is at `warning`.
+	if (given !== "info" || resolved !== "warning") return resolved;
+	// The levels of a style name its own codes alone, so no other check's finding is kept at what it says.
+	const levels: Readonly<Record<string, unknown>> = Style.levels(style());
+	return levels[lintKeyFor(code)] === "warn" ? given : resolved;
 };
 
 /**

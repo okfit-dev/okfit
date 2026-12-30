@@ -114,7 +114,7 @@ describe("OkfitConfig", () => {
 		assert.deepStrictEqual([d.actors, d.types, d.tags, d.extensions], [{ humans: [] }, {}, {}, {}]);
 		assert.deepStrictEqual(
 			[d.lint!.broken_links, d.lint!.unknown_type, d.lint!.legacy_timestamp, Object.keys(d.lint!).length],
-			["warn", "error", "info", 76],
+			["warn", "error", "info", 77],
 		);
 		assert.strictEqual(d.lint!.computation_missing, "warn");
 		assert.strictEqual(d.lint!.generated_at_future, "warn");
@@ -124,6 +124,7 @@ describe("OkfitConfig", () => {
 		assert.strictEqual(d.lint!.path_hidden_character, "warn");
 		assert.strictEqual(d.lint!.style_avoid, "off");
 		assert.strictEqual(d.lint!.style_sentence_length, "off");
+		assert.strictEqual(d.lint!.style_paragraph_length, "off");
 		assert.strictEqual(d.lint!.hard_wrapped_paragraph, "off");
 		assert.strictEqual(d.lint!.cited_concept_missing, "off");
 		assert.deepStrictEqual([d.lint!.suppression_unused, d.lint!.suppression_invalid], ["warn", "warn"]);

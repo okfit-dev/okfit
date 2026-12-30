@@ -28,7 +28,7 @@ export interface SeverityLayer {
  */
 const styleLayer: SeverityLayer = {
 	id: "style",
-	codes: ["style-avoid", "style-sentence-length"],
+	codes: ["style-avoid", "style-sentence-length", "style-paragraph-length"],
 	levels: (config, styles) => Style.levels(Style.resolve(styles, config.bundle)),
 };
 

@@ -172,6 +172,7 @@ describe("Diagnostic", () => {
 				"shape-section-words",
 				"style-avoid",
 				"style-sentence-length",
+				"style-paragraph-length",
 				"hard-wrapped-paragraph",
 				"cited-concept-missing",
 				"override-unmatched",

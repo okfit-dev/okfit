@@ -66,6 +66,7 @@
  "shape-section-words": "warning",
  "style-avoid": "off",
  "style-sentence-length": "off",
+ "style-paragraph-length": "off",
  "hard-wrapped-paragraph": "off",
  "cited-concept-missing": "off",
  "override-unmatched": "warning",

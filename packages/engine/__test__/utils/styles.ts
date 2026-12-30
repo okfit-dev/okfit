@@ -37,3 +37,19 @@ export const ownStyle = (rules: Readonly<Record<string, StyleRule>>, description
 
 /** What a bundle is composed of whose plugins give `styles` and nothing else. */
 export const withStyles = (styles: StyleBook): Composition => ({ ...NOTHING_COMPOSED, styles });
+
+/** A rule that allows a paragraph `max_sentences` sentences. */
+export const paragraphRule = (max_sentences: number, level: "info" | "warn" = "info"): StyleRule => ({
+	title: "Paragraph length",
+	guidance: `At most ${max_sentences} sentences.`,
+	level,
+	check: { kind: "paragraph-length", max_sentences },
+});
+
+/** A rule that reports what `find` matches. */
+export const patternRule = (find: RegExp, say: string, level: "info" | "warn" = "warn"): StyleRule => ({
+	title: "Pattern",
+	guidance: `Not ${say}.`,
+	level,
+	check: { kind: "pattern", patterns: [{ find, say }] },
+});

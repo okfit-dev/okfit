@@ -133,7 +133,7 @@ describe("the design's own example, through the built bin", () => {
 			assert.deepStrictEqual(yield* findings(sandbox), [
 				"recipes/unused-ingredient: No step uses the salt",
 				'required-key-missing: Required key "serves" is missing',
-				'style-avoid: "utilize": write "use"',
+				'style-avoid: "utilize": write "use" (house-rules/use)',
 			]);
 			const { stdout } = yield* runOkfit(["context"], sandbox);
 			for (const text of [
@@ -158,7 +158,7 @@ describe("the design's own example, through the built bin", () => {
 			// Not one word about the type `Recipe`, which nobody can know now.
 			assert.deepStrictEqual(yield* findings(sandbox), [
 				'plugin-unloadable: [plugins.recipes] package "@okfit/recipes": the config declares version 1.2.0 but the installed package is version 1.3.0: install the declared one, or change `version`. `okfit plugins install` downloads a copy for okfit alone',
-				'style-avoid: "utilize": write "use"',
+				'style-avoid: "utilize": write "use" (house-rules/use)',
 			]);
 			const { stdout } = yield* runOkfit(["context"], sandbox);
 			assert.include(

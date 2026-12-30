@@ -30,3 +30,14 @@ export const styledPlugin = (name: string, style_rules: Record<string, StyleRule
 /** The book of one built-in plugin, `okfit`, whose style `own` has every one of `style_rules`. */
 export const ownStyle = (style_rules: Record<string, StyleRule>): StyleBook =>
 	StyleBook.of([{ ...styledPlugin("okfit", style_rules), builtin: true }]);
+
+/** A rule that allows a paragraph `max_sentences` sentences. */
+export const paragraphRule = (max_sentences: number, more: Partial<StyleRule> = {}): StyleRule =>
+	styleRule("Paragraph length", { check: { kind: "paragraph-length", max_sentences }, ...more });
+
+/** A rule that searches with one pattern and says `say` where it matches. */
+export const patternRule = (
+	[find, say]: readonly [RegExp, string],
+	more: Partial<StyleRule> = {},
+	except: ReadonlyArray<string> = [],
+): StyleRule => styleRule("Pattern", { check: { kind: "pattern", patterns: [{ find, say }], except }, ...more });

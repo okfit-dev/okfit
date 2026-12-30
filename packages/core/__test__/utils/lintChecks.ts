@@ -54,6 +54,7 @@ export const CORE_LINT_CHECKS: ReadonlyArray<AnyCheck> = [
 	CoreChecks.shapeWords,
 	CoreChecks.styleAvoid,
 	CoreChecks.styleSentenceLength,
+	CoreChecks.styleParagraphLength,
 	CoreChecks.hardWrappedParagraph,
 	CoreChecks.citedConceptMissing,
 	CoreChecks.suppressions,

@@ -504,21 +504,23 @@ const FIFTY_WORDS = `It ${"runs and ".repeat(24)}ends.`;
 /** One concept that departs from `plain` twice, and holds the same phrase in code, where it is nobody's prose. */
 const STYLE_BODY = `${FIFTY_WORDS} Run it in order\nto see. Never \`in order to\`.`;
 
-/** A plugin whose style `docs` avoids one phrase of its own. */
+/** A plugin whose style `docs` avoids two phrases and limits a paragraph. */
 const HOUSE = `export default {
 	contract: 1,
 	name: "house",
 	style_rules: {
 		ends: { title: "ends", guidance: "Write stops.", level: "info", check: { kind: "word", word: "stops", replaces: { ends: "report" } } },
+		order: { title: "to", guidance: "Write to.", check: { kind: "word", word: "to", replaces: { "in order to": "report" } } },
+		short: { title: "Short", guidance: "One sentence.", check: { kind: "paragraph-length", max_sentences: 1 } },
 	},
-	styles: { docs: { rules: { ends: true } } },
+	styles: { docs: { rules: { ends: true, order: true, short: true } } },
 };
 `;
 
 /**
  * A bundle that selects the default profile's style `plain`, whose type `Entry` wants a section of five words. `aa` holds the
  * same concept, is mounted and selects nothing, so nothing is reported for it; `bb` selects a style of its own plugin, with
- * one phrase of its own; and a README outside the bundles is no concept, so no style judges it.
+ * two phrases of its own, each at its own level, and a limit for a paragraph; and a README outside the bundles is no concept, so no style judges it.
  */
 export const STYLE_TREE: CodesProject = {
 	committed: {

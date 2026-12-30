@@ -17,7 +17,7 @@ import { runSet } from "../../src/validate/runSet.js";
 import { withDir } from "../utils/git.js";
 import { TestPlatform } from "../utils/platform.js";
 import { entryNamed, resolvedAt, resultOf, setAt, writeTree } from "../utils/set.js";
-import { lengthRule, ownStyle, wordRule } from "../utils/styles.js";
+import { lengthRule, ownStyle, paragraphRule, wordRule } from "../utils/styles.js";
 
 const config = (raw: Record<string, unknown>): OkfitConfig => Schema.decodeUnknownSync(OkfitConfig)(raw);
 const NOTHING = config({});
@@ -186,7 +186,7 @@ describe("mergeResolvedConfig", () => {
 			Effect.gen(function* () {
 				assert.deepStrictEqual(
 					(yield* SeverityLayers).map(({ id, codes }) => [id, codes]),
-					[["style", ["style-avoid", "style-sentence-length"]]],
+					[["style", ["style-avoid", "style-sentence-length", "style-paragraph-length"]]],
 				);
 				const exit = yield* mergeResolvedConfig(undefined, config(STRICT), StyleBook.empty).pipe(
 					Effect.provideService(SeverityLayers, [posture({ missing_index: "off" })]),
@@ -217,6 +217,9 @@ describe("the style layer", () => {
 			// The level is the highest of the rules that report the code.
 			const louder = ownStyle({ length: lengthRule(5), longer: lengthRule(9, "warn") });
 			assert.deepStrictEqual(yield* levels(profile, SELECTED, louder), ["info", "warning"]);
+			const paragraph = ownStyle({ short: paragraphRule(8) });
+			const merged = yield* mergeResolvedConfig(undefined, config(SELECTED), paragraph);
+			assert.strictEqual(OkfitConfig.severityFor(merged, "style-paragraph-length"), "info");
 		}),
 	);
 
@@ -399,9 +402,9 @@ describe("a layer in a resolved project", { timeout: 60_000 }, () => {
 						.map(({ message }) => message),
 				]);
 				assert.deepStrictEqual(Object.fromEntries(found), {
-					okf: ["Sentence has 6 words; the limit is 5"],
+					okf: ["Sentence has 6 words; the limit is 5 (house/length)"],
 					plain: [],
-					short: ["Sentence has 6 words; the limit is 3"],
+					short: ["Sentence has 6 words; the limit is 3 (house/length)"],
 				});
 			}).pipe(Effect.provide(platform)),
 		),

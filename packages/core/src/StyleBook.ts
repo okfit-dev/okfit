@@ -223,7 +223,8 @@ const keyOf = (kind: NodeKind, id: string): string => `${kind} ${id}`;
 const startOf = ({ from, edge }: Link): string => keyOf(ENDS[edge.kind][0], from);
 const endOf = ({ to, edge }: Link): string => keyOf(ENDS[edge.kind][1], to);
 
-const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+/** The order of two texts by code unit, the same in every locale. @internal */
+export const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 const sorted = (ids: Iterable<string>): ReadonlyArray<string> => [...new Set(ids)].sort(byCodeUnit);
 
 /** Adds `value` to the list `map` has under `key`. */

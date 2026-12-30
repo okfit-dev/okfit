@@ -541,7 +541,7 @@ export const LintTable = Schema.Struct({
 		LintLevel.annotate({
 			title: "style-avoid",
 			description:
-				'A concept uses a phrase the bundle\'s writing style avoids, as whole words outside code. The phrases are those that the rules of the style `[bundle] style` selects report, which also set the level; with none selected nothing is reported whatever this key says. Default "off".',
+				'A concept uses a word, a phrase or a pattern that the bundle\'s writing style avoids, outside code. The rules of the style that `[bundle] style` selects say which. The style sets this key to the highest level of those rules, and each finding then has the level of its own rule. Any other level set here holds for every finding. With no style selected nothing is reported whatever this key says. Default "off".',
 			default: "off",
 		}),
 	),
@@ -549,7 +549,15 @@ export const LintTable = Schema.Struct({
 		LintLevel.annotate({
 			title: "style-sentence-length",
 			description:
-				'A sentence of a concept holds more words than the `max_words` of the bundle\'s writing style. Headings, tables, code blocks and blockquotes are not measured. The level comes from the selected style as for style-avoid. Default "off".',
+				'A sentence of a concept holds more words than the `max_words` of the bundle\'s writing style. Text in parentheses is one word of its sentence and is measured on its own. Headings, tables, code blocks and blockquotes are not measured. The level comes from the selected style as for style-avoid. Default "off".',
+			default: "off",
+		}),
+	),
+	style_paragraph_length: Schema.optionalKey(
+		LintLevel.annotate({
+			title: "style-paragraph-length",
+			description:
+				'A paragraph of a concept holds more sentences than the `max_sentences` of the bundle\'s writing style. Only a paragraph of its own is measured, not a list item, a heading, a table or a blockquote. The level comes from the selected style as for style-avoid. Default "off".',
 			default: "off",
 		}),
 	),
@@ -674,6 +682,7 @@ export const PROFILE_MAY_DEFAULT: Readonly<Record<LintKey, boolean>> = Object.fr
 	shape_section_words: true,
 	style_avoid: true,
 	style_sentence_length: true,
+	style_paragraph_length: true,
 	hard_wrapped_paragraph: true,
 	cited_concept_missing: true,
 	// Trust and provenance: who verified what, and what the stamps say.

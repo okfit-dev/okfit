@@ -59,7 +59,14 @@ import { isWithoutGit, makeOutside } from "./outside.js";
 import { makeReferencedConcepts } from "./referencedConcepts.js";
 import { rankOf, withoutDisabled } from "./registry.js";
 import type { CodeScope } from "./severity.js";
-import { configuredScope, isConfigurableCode, mountedSecretScope, offEverywhere, scopesOf } from "./severity.js";
+import {
+	configuredScope,
+	findingSeverity,
+	isConfigurableCode,
+	mountedSecretScope,
+	offEverywhere,
+	scopesOf,
+} from "./severity.js";
 
 /**
  * One run the engine owes: a check for a scope key. `file` is the bundle-relative path of the document of a
@@ -1260,11 +1267,16 @@ export const makeRunner = (env: RunnerEnv): Runner => {
 		return owed;
 	};
 
-	/** The diagnostics a run gave, each at the severity its code has in the file it names, an `off` one dropped. */
+	/**
+	 * The diagnostics a run gave, each at the severity its code has in the file it names, an `off` one dropped. A finding of
+	 * a writing style may keep its rule's own ({@link findingSeverity}): its check reads the style, so it runs again when
+	 * that moves.
+	 */
 	const atConfiguredSeverity = (root: string, given: ReadonlyArray<Diagnostic>): ReadonlyArray<Diagnostic> =>
 		given.flatMap((entry) => {
-			const resolved = severityIn(root, entry.code, entry.file);
-			if (resolved === undefined) return [entry];
+			const configured = severityIn(root, entry.code, entry.file);
+			if (configured === undefined) return [entry];
+			const resolved = findingSeverity(entry.code, entry.severity, configured, () => valueIn(configFacts.style(root)));
 			if (resolved === "off") return [];
 			return [resolved === entry.severity ? entry : Diagnostic.make({ ...entry, severity: resolved })];
 		});

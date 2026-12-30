@@ -61,6 +61,7 @@ describe("the registry", () => {
 			CoreChecks.shapeWords,
 			CoreChecks.styleAvoid,
 			CoreChecks.styleSentenceLength,
+			CoreChecks.styleParagraphLength,
 			CoreChecks.hardWrappedParagraph,
 			CoreChecks.citedConceptMissing,
 			CoreChecks.suppressions,
@@ -116,10 +117,11 @@ describe("the registry", () => {
 		// The shape codes follow every older one.
 		assert.strictEqual(rankOf("shape-section-missing"), rankOf("stale") + 1);
 		// What is said about the comments follows what they were judged by.
-		assert.deepStrictEqual(LINT_CODE_ORDER.slice(-7), [
+		assert.deepStrictEqual(LINT_CODE_ORDER.slice(-8), [
 			"shape-section-words",
 			"style-avoid",
 			"style-sentence-length",
+			"style-paragraph-length",
 			"hard-wrapped-paragraph",
 			"cited-concept-missing",
 			"suppression-unused",

@@ -2,6 +2,7 @@ import { assert, describe, it, vi } from "@effect/vitest";
 import { MarkdownProse } from "@effected/markdown";
 import { OkfitConfig } from "@okfit/core";
 import { Effect, Option, Result, Schema } from "effect";
+import { findingSeverity } from "../../src/checks/severity.js";
 import { mergeResolvedConfig } from "../../src/config/severityLayers.js";
 import type { EngineShape } from "../../src/engine/Engine.js";
 import { makeGivenEngine } from "../../src/engine/Engine.js";
@@ -9,7 +10,7 @@ import type { EventOutcome } from "../../src/engine/events.js";
 import { repositoryLinter } from "../../src/repository/lint.js";
 import { ROOT } from "../utils/bundle.js";
 import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, givenBundle, inputsAt, opened } from "../utils/engine.js";
-import { lengthRule, ownStyle, withStyles, wordRule } from "../utils/styles.js";
+import { lengthRule, ownStyle, paragraphRule, patternRule, withStyles, wordRule } from "../utils/styles.js";
 
 // What a writing style costs: nothing while none is selected or every code of it is off, and one document's prose per edit
 // of that document when one is. A build of the prose view is counted at the kit's own entry.
@@ -49,7 +50,10 @@ const found = (engine: EngineShape) =>
 			.sort(),
 	);
 const styleRuns = (outcome: EventOutcome) =>
-	outcome.checkRuns.filter(({ id }) => id.startsWith("style-")).map(({ id, file }) => `${id} ${file}`);
+	outcome.checkRuns
+		.filter(({ id }) => id.startsWith("style-"))
+		.map(({ id, file }) => `${id} ${file}`)
+		.sort();
 
 /** Runs `body` with a count of the prose views built so far. */
 const counting = <A, E, R>(body: (builds: () => number) => Effect.Effect<A, E, R>) =>
@@ -63,10 +67,21 @@ describe("the cost of a writing style", () => {
 	for (const [name, raw, styles] of [
 		["no style is selected", {}],
 		["the selection is none", { bundle: { style: "none" } }],
-		["none is selected and both codes are on", { lint: { style_avoid: "warn", style_sentence_length: "warn" } }],
+		[
+			"none is selected and every code is on",
+			{ lint: { style_avoid: "warn", style_sentence_length: "warn", style_paragraph_length: "warn" } },
+		],
 		[
 			"one is selected and every code of it is off",
 			{ bundle: { style: "own" }, lint: { style_avoid: "off", style_sentence_length: "off" } },
+		],
+		[
+			"the one rule with an open code gives advice only",
+			{ bundle: { style: "own" }, lint: { style_paragraph_length: "off" } },
+			ownStyle({
+				short: paragraphRule(1),
+				use: { title: "use", guidance: "x", check: { kind: "word", word: "use", replaces: { utilize: "advise" } } },
+			}),
 		],
 		["the selected style has nothing to check", { bundle: { style: "own" } }, ownStyle({})],
 	] as const) {
@@ -148,4 +163,80 @@ describe("a style in the engine", () => {
 			);
 		}).pipe(Effect.provide(enginePlatform(SEED))),
 	);
+});
+
+describe("the levels of one code's findings", () => {
+	const TWO = ownStyle({
+		since: patternRule(/, since\b/i, "write because", "info"),
+		"in-order-to": wordRule("in order to", "to"),
+		length: lengthRule(4),
+	});
+	const BODY = "It ran in order to win, since it can.";
+	const SEEDED = { ...SEED, [A]: doc("A", BODY), [`${ROOT}/b.md`]: doc("B", BODY) };
+	/** The levels of the pattern, then of the word, then of the sentence, in each of the two concepts. */
+	const levelsIn = (engine: EngineShape) =>
+		Effect.map(engine.bundleDiagnostics(ROOT), (byFile) =>
+			Object.fromEntries(
+				["a.md", "b.md"].map((file) => [
+					file,
+					["local/since", "local/in-order-to", "local/length"].map(
+						(rule) => (byFile.get(file) ?? []).find(({ message }) => message.endsWith(`(${rule})`))?.severity,
+					),
+				]),
+			),
+		);
+	const own = ["info", "warning", "info"];
+	const both = (levels: ReadonlyArray<string | undefined>) => ({ "a.md": levels, "b.md": levels });
+
+	for (const [name, more, expected] of [
+		["nothing is set", {}, both(own)],
+		["[lint] has the style's own level", { lint: { style_avoid: "warn" } }, both(own)],
+		["[lint] is higher", { lint: { style_avoid: "error" } }, both(["error", "error", "info"])],
+		["[lint] is lower", { lint: { style_avoid: "info" } }, both(["info", "info", "info"])],
+		["[lint] is off", { lint: { style_avoid: "off" } }, both([undefined, undefined, "info"])],
+		[
+			"[lint] raises a code whose rules are all info",
+			{ lint: { style_sentence_length: "warn" } },
+			both(["info", "warning", "warning"]),
+		],
+		[
+			"an override is higher in one file",
+			{ overrides: { a: { files: ["**/a.md"], lint: { style_avoid: "error" } } } },
+			{ "a.md": ["error", "error", "info"], "b.md": own },
+		],
+		[
+			"an override brings one file back to the style's own level",
+			{ lint: { style_avoid: "error" }, overrides: { a: { files: ["**/a.md"], lint: { style_avoid: "warn" } } } },
+			{ "a.md": own, "b.md": ["error", "error", "info"] },
+		],
+	] as const) {
+		it.effect(`are right when ${name}, from the start, after an edit and after the config changed to it`, () =>
+			Effect.gen(function* () {
+				const raw = { bundle: { style: "own" }, ...more };
+				const engine = yield* started(raw, TWO);
+				assert.deepStrictEqual<unknown>(yield* levelsIn(engine), expected);
+				yield* edit(engine, doc("A", `Now. ${BODY}`));
+				assert.deepStrictEqual<unknown>(yield* levelsIn(engine), expected);
+
+				const later = yield* started({ bundle: { style: "own" } }, TWO);
+				assert.deepStrictEqual<unknown>(yield* levelsIn(later), both(own));
+				const given = yield* givenOf(raw, TWO);
+				yield* later.dispatch(eventOf([givenBundle(inputsAt(ROOT, given))], { validate: [ROOT], tier: "edit" }));
+				assert.deepStrictEqual<unknown>(yield* levelsIn(later), expected);
+			}).pipe(Effect.provide(enginePlatform(SEEDED))),
+		);
+	}
+
+	it("no other code's finding is kept at the level its check gave it", () => {
+		const style = () => TWO.resolve("local/own");
+		assert.strictEqual(findingSeverity("style-avoid", "info", "warning", style), "info");
+		assert.strictEqual(
+			findingSeverity("style-avoid", "info", "warning", () => undefined),
+			"warning",
+		);
+		assert.strictEqual(findingSeverity("style-avoid", "error", "warning", style), "warning");
+		for (const code of ["broken-links", "local/style-avoid", "markdown/style-avoid", "constructor"]) {
+			assert.strictEqual(findingSeverity(code, "info", "warning", style), "warning", code);
+		}
+	});
 });
