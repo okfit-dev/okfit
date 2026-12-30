@@ -14,12 +14,13 @@ The design spec lives locally (gitignored) at
 
 ## Where things live
 
-The pages about this repository are the bundle `tooling` of `okfit-dev/okf`, which every okfit repository mounts. Get it with `pnpm exec okfit bundles mount`: git ignores the clone in `bundles/shared/`.
+The pages about this repository are the bundle `tooling` of `okfit-dev/okf`, which every okfit repository mounts, with a bundle for each of the others (`website`, `marketplace`). After `pnpm install`, get them with `pnpm exec okfit bundles mount`, and bring them up to date with `pnpm exec okfit bundles update`. Git ignores the clone in `bundles/shared/`.
 
-- `tooling:<id>` here and in code comments is the page `bundles/shared/bundles/tooling/<id>.md`. Read one with `pnpm exec okfit query get <id> --bundle tooling`; every okfit command and MCP tool needs the bundle's name.
-- Change a page in the clone, then send it with `pnpm exec okfit bundles submit shared --topic <topic> --title "<title>"`, after the code it describes has merged. Never commit in the clone by hand. Its `CLAUDE.md` says which bundle a page goes in.
+- `tooling:<id>` here and in code comments is the page `bundles/shared/bundles/tooling/<id>.md`. Open the file to read it. `pnpm exec okfit query get <id> --bundle tooling` gives its metadata and links.
+- What another repository's work would make wrong goes in that repository's bundle, and the rest in `tooling`. `bundles/shared/CLAUDE.md` has the full rule. `pnpm exec okfit context --bundle tooling` lists the types a page can have; the type decides the folder.
+- Edit a page in the clone and send it with `pnpm exec okfit bundles submit shared --topic <topic> --title "<title>"`, which sends every edit there. When the page describes a code change, wait until that change has merged. Never commit in the clone by hand.
 
-Start at `tooling:index` for the full map; by area:
+Start at `bundles/shared/bundles/tooling/index.md` for the full map; by area:
 
 - **The workspace root and every package** --
   `tooling:modules/*` (`workspace`, `core`, `sdk`, `profiles`, `engine`, `cli`,
