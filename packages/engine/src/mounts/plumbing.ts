@@ -739,18 +739,15 @@ const make = Effect.gen(function* () {
 		});
 
 	/**
-	 * Where git keeps (or would keep) the git directory of the submodule named `name`: `<git dir>/modules/<name>` AND
-	 * `<common git dir>/modules/<name>`. They are one directory in a main work tree; in a LINKED worktree git keeps the
-	 * module under that worktree's own git directory (`<common>/worktrees/<wt>/modules/<name>`), so the common one alone
-	 * misses it. The name can differ from the path and may hold slashes. Superproject reads, so not under the mode.
+	 * Where git keeps (or would keep) the git directory of the submodule named `name`: `modules/<name>` under the git
+	 * directory of this very work tree. In a LINKED worktree that is `<common>/worktrees/<wt>/modules/<name>`, and the one
+	 * under the common git directory belongs to the main work tree: git never uses it here, so it is no leftover. The name
+	 * can differ from the path and may hold slashes. A superproject read, so not under the mode.
 	 */
-	const moduleDirs = (spec: MountSpec, name: string): Effect.Effect<ReadonlyArray<string>> =>
-		Effect.gen(function* () {
-			const own = yield* git.gitDir(spec.superproject).pipe(Effect.option);
-			const common = yield* git.commonDir(spec.superproject).pipe(Effect.option);
-			const roots = [...Option.toArray(own), ...Option.toArray(common)];
-			return [...new Set(roots)].map((root) => path.join(root, "modules", ...name.split("/")));
-		});
+	const moduleDir = (spec: MountSpec, name: string): Effect.Effect<Option.Option<string>> =>
+		git
+			.gitDir(spec.superproject)
+			.pipe(Effect.option, Effect.map(Option.map((root) => path.join(root, "modules", ...name.split("/")))));
 
 	/** A module directory as a caller may read it: relative to the superproject, else to the common git dir, never absolute. */
 	const describeModule = (spec: MountSpec, dir: string): Effect.Effect<string> =>
@@ -767,7 +764,7 @@ const make = Effect.gen(function* () {
 
 	/**
 	 * The git directory of a registered submodule whose path is empty, when one is already there: `git submodule deinit`
-	 * keeps it with its config and hooks, and `submodule update --init` would reuse it. See {@link moduleDirs} for where.
+	 * keeps it with its config and hooks, and `submodule update --init` would reuse it. See {@link moduleDir} for where.
 	 */
 	const leftoverOf = (spec: MountSpec): Effect.Effect<Option.Option<string>, MountGitError> =>
 		spec.kind !== "submodule"
@@ -775,10 +772,10 @@ const make = Effect.gen(function* () {
 			: Effect.gen(function* () {
 					const registered = yield* submoduleOf(spec);
 					if (Option.isNone(registered)) return Option.none<string>();
-					for (const dir of yield* moduleDirs(spec, registered.value.entry.name)) {
-						if (yield* exists(spec, dir)) return Option.some(yield* describeModule(spec, dir));
-					}
-					return Option.none<string>();
+					const dir = yield* moduleDir(spec, registered.value.entry.name);
+					return Option.isSome(dir) && (yield* exists(spec, dir.value))
+						? Option.some(yield* describeModule(spec, dir.value))
+						: Option.none<string>();
 				});
 
 	const readState = (spec: MountSpec, following?: string): Effect.Effect<MountState, MountGitError> =>
@@ -1191,7 +1188,7 @@ const make = Effect.gen(function* () {
 		Effect.gen(function* () {
 			const left: Array<string> = [];
 			if (!pathExisted && (yield* fs.exists(spec.path).pipe(Effect.orElseSucceed(() => false)))) left.push(relative);
-			for (const dir of yield* moduleDirs(spec, spec.name)) {
+			for (const dir of Option.toArray(yield* moduleDir(spec, spec.name))) {
 				if (!modulesBefore.has(dir) && (yield* fs.exists(dir).pipe(Effect.orElseSucceed(() => false))))
 					left.push(yield* describeModule(spec, dir));
 			}
@@ -1305,7 +1302,8 @@ const make = Effect.gen(function* () {
 			if (isLocalAddress(spec.url)) return yield* localOriginSkip(spec);
 			const pathExisted = yield* exists(spec, spec.path);
 			const modulesBefore = new Set<string>();
-			for (const dir of yield* moduleDirs(spec, spec.name)) if (yield* exists(spec, dir)) modulesBefore.add(dir);
+			for (const dir of Option.toArray(yield* moduleDir(spec, spec.name)))
+				if (yield* exists(spec, dir)) modulesBefore.add(dir);
 			const added = yield* refusable(
 				spec,
 				git.submoduleAdd(spec.superproject, {
@@ -1417,8 +1415,8 @@ const make = Effect.gen(function* () {
  * names the ones that now differ and every outcome that did not skip says so in `detail`.
  *
  * **A leftover module directory is never reused.** `git submodule deinit` keeps the module's git directory
- * (`<git dir>/modules/<name>`; a LINKED worktree superproject keeps it under its own git directory, so both that and the
- * common one are checked) with its config and hooks, and `submodule update --init` would run them: a registered submodule whose path is empty but whose
+ * (`<git dir>/modules/<name>`; a LINKED worktree superproject keeps it under its own git directory, and never uses the
+ * main work tree's) with its config and hooks, and `submodule update --init` would run them: a registered submodule whose path is empty but whose
  * module directory exists is `skipped` as `leftover-module` by `mount` and `update` (nothing is run, nothing deleted) and
  * `inspect` reports the directory as `leftoverModule` (relative to the superproject, else to the common git directory). `submodule add` of an unregistered one is refused by git itself over
  * an existing module directory.
