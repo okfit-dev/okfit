@@ -162,7 +162,7 @@ export default definePlugin({
 
 A style starts from the one it `extends`. In `rules`, `true` adds a rule, `false` removes one, and an object changes one for this style only. A rule of your own plugin needs no prefix, and a rule of okfit's is `okfit/<name>`.
 
-Declare the plugin and select the style:
+Declare the plugin and select the style. These lines join the config above: the table `[plugins.house]` is new, and `[bundle]` gets one more key.
 
 ```toml
 [plugins.house]
@@ -170,16 +170,17 @@ path = "tools/house.ts"
 
 [bundle]
 path = "okf"
+profile = "recipes/cookbook"
 style = "house/docs"
 ```
 
-`okfit validate` now reports the spellings marked `"report"`. This is what it says of a page `okf/dashboard.md` with the sentence `Log in to the dashboard in order to see the report.`:
+`okfit validate` now reports the spellings marked `"report"`. In `okf/soup.md`, write `Log in to the dashboard in order to see the report.` in place of `Boil the water.`:
 
 ```console
 $ okfit validate
-dashboard.md:10:1 warning style-avoid "log in": write "sign in" (house/sign-in)
-dashboard.md:10:25 warning style-avoid "in order to": write "to" (okfit/to)
-0 errors, 2 warnings, 0 info in 2 concepts (okf)
+soup.md:12:1 warning style-avoid "log in": write "sign in" (house/sign-in)
+soup.md:12:25 warning style-avoid "in order to": write "to" (okfit/to)
+0 errors, 2 warnings, 0 info in 1 concepts (okf)
 ```
 
 A spelling marked `"advise"` gives no finding. Use it for a word that is wrong only in one of its senses. A lookup still finds it:
@@ -247,7 +248,7 @@ styles: house/docs
 the bundle's style includes it
 ```
 
-The function can add, change and remove what belongs to its own plugin, and nothing else. Effect marks `Graph` as unstable, so a new version of okfit can change what the function gets. If your `tsconfig.json` turns on `declaration`, TypeScript asks for a type here: write `const plugin: PluginDefinition = definePlugin({ ... })` and export that.
+The function can add, change and remove what belongs to its own plugin, and nothing else. Effect marks `Graph` as unstable, so a new version of okfit can change what the function gets.
 
 ## Publish it
 

@@ -20,8 +20,9 @@ Writing rules come from plugins, and `[bundle] style` selects a style of one. A 
 
 * `Composition.styles` is a `StyleBook`, and `owners` has no `styles`.
 * `mergeResolvedConfig` takes that book as its third argument.
+* `ProfileDescription.style` is `ContextStyle | undefined`. It is `undefined` when the bundle selects no style or one that cannot be used.
 
-**Migration:** pass `composition.styles` of the bundle to `mergeResolvedConfig`, or `shippedComposition(builtins, profile).styles` where no bundle was resolved.
+**Migration:** pass `composition.styles` of the bundle to `mergeResolvedConfig`, or `shippedComposition(builtins, profile).styles` where no bundle was resolved. Read the origin of a style from `style.origin` and its plugin from `style.plugin`.
 
 ## Features
 

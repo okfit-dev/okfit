@@ -50,11 +50,13 @@ A style is a list of rules by name, with `description`, `extends` and `rules`. T
 
 * `StyleDeclaration`, `StylePhrase`, `StyleConfig`, `Style.guidance`, `OkfitConfig.styles` and `KnownPlugin.styles` are gone.
 * `Style.resolve` takes a `StyleBook` and the `[bundle]` table, and `ResolvedStyle` is a list of rules.
+* `Style.avoid` and `Style.sentenceLength` take the whole `ResolvedStyle` in place of one rule of it.
+* `Style.unknown` takes the `StyleBook` first, then the `[bundle]` table and the plugins.
 * `StyleFinding` has `rule`, `message`, `level` and `range`, and the message ends with the id of the rule.
 * `unknownConfigKeys` takes the styles as its third argument.
 * `ProseSentence` has `asides`, and `words` counts each text in parentheses as one word.
 
-**Migration:** make a book with `StyleBook.of(plugins)`, and pass it to `Style.resolve(book, config.bundle)`. Read what a style asks for from the `guidance` of its rules.
+**Migration:** make a book with `StyleBook.of(plugins)`, and pass it to `Style.resolve(book, config.bundle)` and `Style.unknown(book, config.bundle, plugins)`. Pass the style that `Style.resolve` returns to `Style.avoid` and `Style.sentenceLength`. Read what a style asks for from the `guidance` of its rules.
 
 ## Features
 

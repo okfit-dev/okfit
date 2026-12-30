@@ -912,7 +912,7 @@ one above:
 }
 ```
 
-Every top-level field is present, even when unset (`config_path`, `profile`, `profile_requested` and `actors.agent` are `null`, never an omitted key), except `style`: it is omitted when the bundle selects no writing style.
+Every top-level field is present, even when unset (`config_path`, `profile`, `profile_requested` and `actors.agent` are `null`, never an omitted key), except `style`: it is omitted when the bundle selects no writing style or one that cannot be used.
 
 `profile_requested` is the profile name the config asked for after the
 default rule, and is `null` only when no config file was found at all.
@@ -940,7 +940,7 @@ Each entry of `types` also has `pending`: the required keys `okfit new` leaves o
 
 `markdown_rules` lists each Markdown rule that reports somewhere in the bundle, with its `code`, its `key` in `[lint.markdown]`, markdownlint's `name` for it (`MD013`, or `null`), its `description` and its `severity`. `settings` and `overrides` are there when the config sets some. A rule that is off everywhere is left out. The human format prints them as a `markdown rules:` block, and nothing when only okfit's own rule is on.
 
-`style` (`{ name, description, limits, groups, rules, lookup, origin, plugin }`) is there only when the bundle selects a writing style with `[bundle] style`. `limits` has the rules about length as text, `groups` the groups with the number of rules in each, and `rules` the number in all. `lookup` says how to read a rule: `okfit style <rule> or okfit style --word <text>`. The human format prints them as a `style:` block at the end.
+`style` (`{ name, description, limits, groups, rules, lookup, origin, plugin }`) is there only when the bundle selects a writing style with `[bundle] style` and that style can be used. `limits` has one line for the smallest limit of each kind, sentences and paragraphs, `groups` the groups with the number of rules in each, and `rules` the number in all. `lookup` says how to read a rule: `okfit style <rule> or okfit style --word <text>`. The human format prints them as a `style:` block at the end.
 
 ## Message conventions
 

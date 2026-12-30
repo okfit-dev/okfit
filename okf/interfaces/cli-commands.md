@@ -7,7 +7,7 @@ resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-30T10:03:18Z
+  at: 2026-12-30T10:54:55Z
 tags:
   - architecture
 verified:
@@ -97,7 +97,7 @@ verified:
     at: 2026-12-29T14:03:46Z
 x-okfit-integrity:
   generated:
-    body: ce8847c956044cf4
+    body: 4ed03d867c6c4f50
   verified:
     by: human:spencer
     at: 2026-12-29T14:03:46Z
@@ -354,11 +354,11 @@ Each `types[]` entry gains:
 
 The human output adds a `profile description:` line under `profile:`, and a `codes:` block after the checks. Under each type it adds a `scaffold: <file> (<option>*, ...)` line (`*` marks a required option, and every string is one plain line). The line ends with `; add by hand: <key>, ...` when the type has pending keys. For a type with a shape it then adds a `shape: <heading>*, <heading> (<what it must hold>)` line (`*` marks a required section) and a `shape note:` line for each note. A type, a tag or the style has a note after it when there is one to give: `from the plugin recipes` for a plugin other than the profile's, `changed here` when the project's files change it, and `this project's` when only they declare it. The language server's `untracked`, `config-local-tracked` and `private-concept-named` checks are not shown here: `context` lists what the CLI runs.
 
-When the bundle selects a [writing style](okfit-config-schema.md#bundle-style) the envelope also has `style`, and the key is omitted otherwise. It is a summary, because a style can have many rules: [`okfit style`](#okfit-style) prints them. It holds:
+When the bundle selects a [writing style](okfit-config-schema.md#bundle-style) the envelope also has `style`. The key is omitted when no style is selected and when the selected one cannot be used. It is a summary, because a style can have many rules: [`okfit style`](#okfit-style) prints them. It holds:
 
 - `name`: the full name of the style, such as `okfit/plain`.
 - `description`: `null` when the style has none.
-- `limits`: a list with the guidance of each rule about length, one line per rule with its id at the end.
+- `limits`: one line that okfit writes for the smallest limit of each kind, sentences and paragraphs, with the id of the rule at the end.
 - `groups`: a list of `{ id, title, rules }`, where `rules` is the number of the style's rules in that group.
 - `rules`: the number of rules in all.
 - `lookup`: the command that looks up a rule or a word.
