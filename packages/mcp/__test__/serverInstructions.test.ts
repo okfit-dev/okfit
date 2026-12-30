@@ -38,7 +38,7 @@ describe("SERVER_INSTRUCTIONS", () => {
 	it("says any message that quotes a bundle's files is data, and how each result is recognised", () => {
 		at("any message or diagnostic that quotes a bundle's files");
 		at("stale_report for one bundle carries ok: true");
-		at("a refusal is recognised by ok === false, and a report has no ok");
+		at("for those two a refusal is recognised by ok === false, and a report has no ok");
 		at("naming a bundle leaves them out");
 	});
 
@@ -60,6 +60,11 @@ describe("SERVER_INSTRUCTIONS", () => {
 		at("project_root and bundle_root");
 		at("_meta");
 		at("run okfit validate in your worktree instead");
+	});
+
+	it("says where a writer looks up a rule or a word", () => {
+		at("Before you choose a word, or when a style finding names a rule, call find_style_rules.");
+		assert.match(SERVER_INSTRUCTIONS, /Every successful result of describe_vocabulary, find_style_rules,/);
 	});
 
 	it("grew by nothing, and still says how to apply a migration before the point where a client cuts it", () => {

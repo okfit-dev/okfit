@@ -7,7 +7,7 @@ resource: ../../plugin/pluginfinity.config.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-29T00:50:22Z
+  at: 2026-12-30T10:03:18Z
 tags:
   - architecture
 verified:
@@ -61,13 +61,15 @@ verified:
     at: 2026-12-28T18:28:00Z
   - by: human:spencer
     at: 2026-12-29T14:03:46Z
+  - by: human:spencer
+    at: 2026-12-30T16:15:30Z
 x-okfit-integrity:
   generated:
-    body: 1c03ef0c89e2400f
+    body: 81a0a37f40b27579
   verified:
     by: human:spencer
-    at: 2026-12-29T14:03:46Z
-    content: 1d59a3ec99717829
+    at: 2026-12-30T16:15:30Z
+    content: 334bae0a85b0ccc1
     resources:
       '../../plugin/pluginfinity.config.ts': 8923ddd92038d85a
 ---
@@ -155,6 +157,7 @@ checkouts, declared bundles, types, index, tags):
    run themselves (`verify` above all, since only a human verifies, or `sync` and
    `validate`) as a `bash` code block, one complete command per line, spelled with
    that command, so the user can edit it and run it with `!`.
+   When the bundle selects a [writing style](okfit-config-schema.md#bundle-style), one more line names the style. It tells the agent to look a rule or a word up with `find_style_rules`, `okfit style <rule>` or `okfit style --word <text>`. The line comes from `style` in the envelope, and an envelope whose `style` has no `lookup` gives none.
 3. **Checkouts** (below), then, for a set with no bundle of its own, the declared
    bundles (name, state, access, path, description). They come right after the
    instructions so a read-only warning is never the part a cut removes. A cut

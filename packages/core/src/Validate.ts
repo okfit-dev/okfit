@@ -50,6 +50,7 @@ export const LINT_CODE_ORDER: ReadonlyArray<LintCode> = [
 	"shape-section-words",
 	"style-avoid",
 	"style-sentence-length",
+	"style-paragraph-length",
 	"hard-wrapped-paragraph",
 	"cited-concept-missing",
 	"suppression-unused",

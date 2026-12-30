@@ -50,8 +50,10 @@ import {
 	verifiedBeforeChangeFindings,
 } from "./internal/checks/verification.js";
 import { OkfVersion } from "./OkfVersion.js";
+import type { DocumentProse } from "./Prose.js";
 import type { StyleFinding } from "./Style.js";
 import { Style } from "./Style.js";
+import type { ResolvedStyle } from "./StyleBook.js";
 
 const WALK_CODES: ReadonlySet<string> = new Set(LOAD_WALK_CODES);
 const DOCUMENT_CODES: ReadonlySet<string> = new Set(LOAD_DOCUMENT_CODES);
@@ -59,7 +61,7 @@ const DOCUMENT_CODES: ReadonlySet<string> = new Set(LOAD_DOCUMENT_CODES);
 /** The codes that are `off` when the caller names none. */
 const NONE_OFF: ReadonlySet<string> = new Set();
 
-/** A finding as a check gives it: an `error`, which the runner re-severities by code. */
+/** A finding as a check gives it: an `error`, to which the runner gives its code's severity. */
 const found = (
 	file: string,
 	code: LintCode | MarkdownCode,
@@ -107,12 +109,38 @@ const conceptCheck = <T extends CheckReads>(
 			}),
 	});
 
-/** The findings of a style's rule over `concept`, each at its span of the document. */
-const placed = (concept: LoadedConcept, findings: ReadonlyArray<StyleFinding>): ReadonlyArray<Located> =>
-	findings.map(({ message, range }) => ({
-		message,
-		range: DiagnosticRange.fromDocument(concept.document, range.offset, range.length),
-	}));
+/**
+ * The check of one code of a writing style over one concept, by the checker `findings`. Reads `Facts.Style` and
+ * `Facts.Prose`, and the prose is built only when a checker looks at it, which it does only for a style that has a rule for
+ * it. Unlike any other check it gives each finding its rule's level, which the runner may keep.
+ */
+const styleCheck = (
+	code: "style-avoid" | "style-sentence-length" | "style-paragraph-length",
+	findings: (prose: DocumentProse, style: ResolvedStyle) => ReadonlyArray<StyleFinding>,
+) =>
+	Check.make({
+		id: code,
+		codes: [code],
+		source: "core.lint",
+		scope: "document",
+		status: "implemented",
+		kind: "memoized",
+		reads: { style: Facts.Style, prose: Facts.Prose, document: Facts.Document },
+		run: ({ values: { style, prose, document } }) =>
+			Effect.sync(() => {
+				const { concept } = document;
+				if (concept === undefined || style === undefined || prose === undefined) return [];
+				return findings(prose, style).map(({ message, level, range }) =>
+					Diagnostic.make({
+						file: concept.path,
+						code,
+						severity: level === "warn" ? "warning" : "info",
+						message,
+						range: DiagnosticRange.fromDocument(concept.document, range.offset, range.length),
+					}),
+				);
+			}),
+	});
 
 /**
  * A memoized, bundle-scope check of one lint code that reads facts of the bundle and not a document: `body` is the
@@ -396,22 +424,12 @@ export const CoreChecks = {
 		},
 		"shape-words",
 	),
-	/**
-	 * `style-avoid` for one concept: each phrase the bundle's writing style avoids. Reads `Facts.Style` and `Facts.Prose`, and
-	 * looks at the prose only when the style lists a phrase.
-	 */
-	styleAvoid: conceptCheck("style-avoid", { style: Facts.Style, prose: Facts.Prose }, (concept, { style, prose }) =>
-		style?.avoid === undefined || prose === undefined ? [] : placed(concept, Style.avoid(prose, style.avoid)),
-	),
-	/** `style-sentence-length` for one concept: each sentence over the style's limit. Reads what `style-avoid` reads, as lazily. */
-	styleSentenceLength: conceptCheck(
-		"style-sentence-length",
-		{ style: Facts.Style, prose: Facts.Prose },
-		(concept, { style, prose }) =>
-			style?.sentenceLength === undefined || prose === undefined
-				? []
-				: placed(concept, Style.sentenceLength(prose, style.sentenceLength)),
-	),
+	/** `style-avoid` for one concept: each spelling and each pattern the bundle's writing style reports. */
+	styleAvoid: styleCheck("style-avoid", Style.avoid),
+	/** `style-sentence-length` for one concept: each sentence, and each aside in one, over the style's limit. */
+	styleSentenceLength: styleCheck("style-sentence-length", Style.sentenceLength),
+	/** `style-paragraph-length` for one concept: each paragraph over the style's limit. */
+	styleParagraphLength: styleCheck("style-paragraph-length", Style.paragraphLength),
 	/**
 	 * `hard-wrapped-paragraph` for one Markdown file, concept or not, in a bundle or outside every one: each paragraph
 	 * written over several source lines that its reader sees as one, with the fix that joins them. Off by default.

@@ -60,7 +60,7 @@ validation on the file without any further setup.
   key at all the lint `non_concept_unlisted` is silent.
 - `[bundle] access` -- `"read"`, the only value, in a bundle's own `okfit.toml`: every other project that mounts the bundle gets it read-only and cannot raise that, nor by declaring a directory inside or around it; the repository that holds it is not affected. Anywhere else (a user-level or local config, or a config whose `[bundle] path` is another directory) it does nothing and is `config-misplaced-key`.
 - `[plugins.<name>]` -- a plugin: a module that adds concept types, tags, checks,
-  writing styles and profiles. Exactly one of `path = "tools/okf.js"` (a module
+  writing rules and styles, and profiles. Exactly one of `path = "tools/okf.js"` (a module
   file in this repository, a path from the project root) or `package =
   "@acme/okfit-plugin"` (an npm package, with an optional exact `version` it
   must have and an optional `registry` URL with no credentials, query or fragment), and optional `types` and `tags`: lists of what to take from the
@@ -165,6 +165,8 @@ validation on the file without any further setup.
   | `plugin_unloadable` | `error` |
   | `plugin_contract_unsupported` | `error` |
   | `plugin_not_loaded` | `info` |
+  | `plugin_definition_clash` | `warn` |
+  | `plugin_style_invalid` | `warn` |
   | `shape_section_missing` | `warn` |
   | `shape_section_order` | `info` |
   | `shape_section_content` | `warn` |
@@ -174,6 +176,7 @@ validation on the file without any further setup.
   | `shape_section_words` | `warn` |
   | `style_avoid` | `off` |
   | `style_sentence_length` | `off` |
+  | `style_paragraph_length` | `off` |
   | `hard_wrapped_paragraph` | `off` |
   | `cited_concept_missing` | `off` |
   | `resource_changed` | `info` |
@@ -182,15 +185,9 @@ validation on the file without any further setup.
   | `suppression_unused` | `warn` |
   | `suppression_invalid` | `warn` |
 
-  The `shape_*` keys compare a concept's body with the `shape` its type declares;
-  `shape_section_words` reports a section with fewer words than its `min_words`,
-  which no shape of the software-project profile sets. That profile sets the
-  other six to `off`. `override_unmatched` reports a glob
-  in an override's `files` that matches no file of the bundle, and an override
-  with neither `files` nor `kinds`. `path_hidden_character` reports a file or
-  directory name that holds a character a reader cannot see: rename it.
+  The `shape_*` keys compare a concept's body with the `shape` its type declares; `shape_section_words` reports a section with fewer words than its `min_words`, which no shape of the software-project profile sets. That profile sets the other six to `off`. `override_unmatched` reports a glob in an override's `files` that matches no file of the bundle, and an override with neither `files` nor `kinds`. `path_hidden_character` reports a file or directory name that holds a character a reader cannot see: rename it.
 
-  The `style_*` keys judge a concept's prose by the writing style the bundle selects with `[bundle] style`, and report nothing with none selected. The style itself turns them on, at the levels its `[styles.<name>.rules]` give; a key in `[lint]` changes that. The software-project profile declares the style `plain` and selects none. `okfit context` prints what the selected style asks for.
+  The `style_*` keys judge a concept's prose by the style that `[bundle] style` selects, and report nothing with none selected. The style comes from a plugin: `plain` is okfit's, and `"<plugin>/<style>"` is one a declared plugin has. No profile selects one, and a `[styles]` table is not read (`config_unknown_key`). The style turns the keys on, and each finding has its rule's level; another level set in `[lint]` holds for every finding of that key. To change one rule or add a word, the user needs a plugin whose style extends the one in use, so do not answer a finding you disagree with by turning the key off. `<okfit> style <rule>` prints a rule. `plugin_style_invalid` reports rules or styles that do not fit together, such as a rule name that does not exist; the style it reaches then checks nothing.
 
   `hard_wrapped_paragraph` reports a paragraph broken over several source lines, in a bundle and in the files of `[markdown] files`; `okfit lint --fix` joins the lines where nothing is known to read them otherwise, and leaves the rest reported with no fix. A joined verified concept reads as changed.
 

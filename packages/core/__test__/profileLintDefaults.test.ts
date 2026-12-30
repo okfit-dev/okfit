@@ -57,6 +57,7 @@ describe("which core codes a profile may default", () => {
 			"plugin_contract_unsupported",
 			"plugin_not_loaded",
 			"plugin_definition_clash",
+			"plugin_style_invalid",
 			"non_concept_unlisted",
 			"actor_email",
 			"scaffold_invalid",

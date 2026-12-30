@@ -9,14 +9,14 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-29T00:50:50Z
+  at: 2026-12-30T10:03:18Z
 x-okfit-integrity:
   generated:
-    body: a365a37ee3ad0815
+    body: efa9c613b29b6f2c
   verified:
     by: human:spencer
-    at: 2026-12-29T14:03:46Z
-    content: b52a140c834fd78d
+    at: 2026-12-30T16:15:30Z
+    content: e8435b0e0fd88311
 verified:
   - by: human:spencer
     at: 2026-12-03T07:39:15Z
@@ -34,6 +34,8 @@ verified:
     at: 2026-12-24T16:11:06Z
   - by: human:spencer
     at: 2026-12-29T14:03:46Z
+  - by: human:spencer
+    at: 2026-12-30T16:15:30Z
 ---
 
 # Workspace
@@ -61,6 +63,7 @@ okfit's monorepo root holds the eight `@okfit` packages under `packages/*` (`cor
   `test-sequencer.ts`) and the e2e children's resolve hook
   (`built-siblings.mjs`, `e2e-siblings.mjs`); see [Tests run in
   tiers](../decisions/test-tiers.md).
+- `tools/okf/style.ts` -- this repository's own [style rules](../glossary/style-rule.md), as a plugin named `house` that `.config/okfit.toml` declares. Its style `docs` extends okfit's `plain`, and `okf/` is held to it. The root `package.json` has `@okfit/sdk` as a dev dependency for this file. Its test is `packages/plugin/__test__/houseStyle.test.ts`.
 - `layers.json` -- the intended package-dependency layering (`plugin` → `cli`/`mcp`/`lsp` → `engine` → `profiles` → `sdk` → `core`), checked against the real package manifest graph by `packages/plugin/__test__/e2e/workspaceLayering.e2e.test.ts` through `@effected/workspaces/testing`'s `WorkspaceLayering`/ `LayerPolicy` -- see [okfit's front ends build on @effected/{engine,cli,mcp} rather than hand-rolled equivalents](../decisions/effected-kit-adoption.md).
 
 ## Rules

@@ -1,7 +1,6 @@
 import { LintTable, isTable } from "../LintTable.js";
 import { PluginDeclaration } from "../PluginTable.js";
 import { ShapeSection, ShapeTable } from "../Shape.js";
-import { StyleDeclaration, StyleRules } from "../Style.js";
 
 /** A raw TOML table: what a parser hands the config wire before any schema has judged it. */
 interface RawTable {
@@ -184,31 +183,6 @@ const strayKeys = (value: unknown, known: object, at: string): ReadonlyArray<str
 				.map((key) => `${at}.${pathKey(key)}`)
 		: [];
 
-/** The keys of each `[styles.<name>]` table, of its `rules` and of each rule and phrase that the schema does not declare. */
-const styleStrays: Walker = (raw) =>
-	isTable(raw.styles)
-		? Object.entries(raw.styles as RawTable).flatMap(([name, style]) => {
-				const at = `styles.${pathKey(name)}`;
-				const rules = isTable(style) ? (style as RawTable).rules : undefined;
-				return [
-					...strayKeys(style, StyleDeclaration.fields, at),
-					...strayKeys(rules, StyleRules.fields, `${at}.rules`),
-					...Object.entries(StyleRules.fields).flatMap(([id, { schema }]) => {
-						const rule = isTable(rules) ? (rules as RawTable)[id] : undefined;
-						const phrases = isTable(rule) ? (rule as RawTable).phrases : undefined;
-						return [
-							...strayKeys(rule, schema.fields, `${at}.rules.${id}`),
-							...(id === "avoid" && isTable(phrases)
-								? Object.entries(phrases as RawTable).flatMap(([phrase, entry]) =>
-										strayKeys(entry, { use: true }, `${at}.rules.avoid.phrases.${pathKey(phrase)}`),
-									)
-								: []),
-						];
-					}),
-				];
-			})
-		: [];
-
 /** The keys of each `[plugins.<name>]` table that the schema does not declare. */
 const pluginStrays: Walker = (raw) =>
 	isTable(raw.plugins)
@@ -229,7 +203,6 @@ const WALKERS: ReadonlyArray<Walker> = [
 	pluginStrays,
 	checkoutStrays,
 	shapeStrays,
-	styleStrays,
 ];
 
 /**
@@ -255,6 +228,8 @@ export interface ReplacedKeys {
 	readonly profile?: { readonly path?: string; readonly package?: string };
 	/** `[profiles] allow_code`; any value but `true` reads as `false`, so a mistyped refusal still refuses. */
 	readonly allow_code?: boolean;
+	/** A `[styles]` table, whatever it holds. */
+	readonly styles?: true;
 }
 
 /** The {@link ReplacedKeys} of the raw config document; `undefined` when it has none. Total: no value in an old table is an error. */
@@ -264,7 +239,8 @@ export const replacedOf = (raw: unknown): ReplacedKeys | undefined => {
 	const profile = isTable(bundle) ? (bundle as RawTable).profile : undefined;
 	const named = isTable(profile) ? (profile as RawTable) : undefined;
 	const switched = isTable(profiles) && Object.hasOwn(profiles as RawTable, "allow_code");
-	if (named === undefined && !switched) return undefined;
+	const styled = Object.hasOwn(raw, "styles");
+	if (named === undefined && !switched && !styled) return undefined;
 	return {
 		...(named === undefined
 			? {}
@@ -275,5 +251,6 @@ export const replacedOf = (raw: unknown): ReplacedKeys | undefined => {
 					},
 				}),
 		...(switched ? { allow_code: (profiles as RawTable).allow_code === true } : {}),
+		...(styled ? { styles: true as const } : {}),
 	};
 };

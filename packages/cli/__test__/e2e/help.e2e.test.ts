@@ -39,6 +39,21 @@ describe("okfit --help", () => {
 	);
 });
 
+describe("okfit style --help and okfit context --help", () => {
+	it.effect("say that the command answers for one bundle, the project's own by default", () =>
+		Effect.gen(function* () {
+			for (const command of ["style", "context"]) {
+				yield* withSandbox([command, "--help"], (stdout) => {
+					const line = stdout.split("\n").find((one) => one.includes("--bundle ")) ?? "";
+					assert.include(line, "answer for this bundle (default: the project's own bundle)", command);
+				});
+			}
+			// control: a command that runs over several says so
+			yield* withSandbox(["validate", "--help"], (stdout) => assert.include(stdout, "default: every present bundle"));
+		}),
+	);
+});
+
 describe("okfit bundles --help", () => {
 	it.effect("says the list changes nothing and runs no network command without --fetch", () =>
 		withSandbox(["bundles", "--help"], (stdout) => {

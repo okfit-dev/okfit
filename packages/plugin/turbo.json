@@ -3,7 +3,7 @@
 	"extends": ["//"],
 	"tasks": {
 		"types:check": {
-			"inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/lib/scripts/**"]
+			"inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/lib/scripts/**", "$TURBO_ROOT$/tools/**"]
 		}
 	}
 }

@@ -23,6 +23,34 @@ const recipes = {
 	checks: (): ReadonlyArray<AnyCheck> => [],
 };
 
+/** Every field a style may have, as a plugin writes them. */
+const styles = {
+	style_groups: { tone: { title: "Tone", description: "How it sounds." } },
+	style_rules: {
+		short: { title: "Short", guidance: "Be brief.", check: { kind: "sentence-length", max_words: 30 } },
+		asides: {
+			title: "Asides",
+			guidance: "Leave asides out.",
+			group: "tone",
+			level: "info",
+			why: "An aside breaks the line of thought.",
+			examples: [{ bad: "It is (see below) so.", good: "It is so." }],
+			related: ["short"],
+			contrasts: ["okfit/simply"],
+			check: { kind: "pattern", patterns: [{ find: /\(see below\)/giu, say: "an aside" }] },
+		},
+		use: {
+			title: "use",
+			guidance: "Write use.",
+			check: { kind: "word", word: "use", replaces: { utilize: "report", leverage: "advise" } },
+		},
+	},
+	styles: {
+		friendly: { description: "Friendly.", extends: "okfit/plain", rules: { short: { level: "warn" }, asides: true } },
+	},
+	style_graph: (_api: unknown, graph: unknown) => graph,
+};
+
 const failuresOf = (input: unknown, options?: { readonly builtin?: boolean }): ReadonlyArray<PluginProblem> => {
 	const result = Plugin.decode(input, options);
 	return Result.isFailure(result) ? result.failure : [];
@@ -61,7 +89,7 @@ describe("Plugin.decode", () => {
 		const input = {
 			...recipes,
 			tags: { vegan: { description: "No animal products." } },
-			styles: { plain: { rules: { "sentence-length": { max_words: 30 } } } },
+			...styles,
 			profiles: {
 				cookbook: {
 					types: ["Recipe"],
@@ -104,13 +132,44 @@ describe("Plugin.decode", () => {
 		);
 	});
 
+	it("refuses a profile that selects a style: a bundle does", () => {
+		onlyProblem(
+			{ ...recipes, profiles: { cookbook: { bundle: { style: "friendly" } } } },
+			"profiles.cookbook.bundle.style",
+		);
+	});
+
 	it("lists the keys allowed where an unknown one is", () => {
-		const styles = { friendly: { avoid: { utilise: "use" } } };
-		onlyProblem({ ...recipes, styles }, "styles.friendly.avoid", "Unknown key", '"description"', '"rules"');
+		const friendly = { friendly: { avoid: { utilise: "use" } } };
+		onlyProblem({ ...recipes, styles: friendly }, "styles.friendly.avoid", "Unknown key", '"extends"', '"rules"');
 		const codes = { a: { description: "x", default: "warn", legacey: true } };
 		onlyProblem({ ...recipes, codes }, "codes.a.legacey", '"description"', '"default"');
 		onlyProblem({ ...recipes, types: { Recipe: { require: [] } } }, "types.Recipe.require", '"required"', '"fields"');
 		onlyProblem({ ...recipes, profiles: { cookbook: { concept: {} } } }, "profiles.cookbook.concept", '"concepts"');
+	});
+
+	it("keeps a pattern and style_graph as they are, and calls neither", () => {
+		const plugin = decoded({ ...recipes, ...styles, style_graph: () => assert.fail("called") });
+		const check = plugin.style_rules?.asides?.check;
+		assert.strictEqual(
+			check?.kind === "pattern" ? check.patterns[0]?.find : undefined,
+			styles.style_rules.asides.check.patterns[0]?.find,
+		);
+	});
+
+	it("names each mistake in a style, a rule and a group by its path", () => {
+		const { short } = styles.style_rules;
+		const rules = (rule: object) => ({ ...recipes, style_rules: { short: { ...short, ...rule } } });
+		onlyProblem(rules({ guidence: "x" }), "style_rules.short.guidence", "Unknown key", '"guidance"');
+		onlyProblem(rules({ title: " " }), "style_rules.short.title");
+		onlyProblem(rules({ level: "error" }), "style_rules.short.level");
+		onlyProblem({ ...recipes, style_groups: { tone: { title: "Tone", name: "x" } } }, "style_groups.tone.name");
+		onlyProblem({ ...recipes, style_rules: { "Not A Name": short } }, "style_rules.Not A Name");
+		onlyProblem({ ...recipes, styles: { none: {} } }, "styles.none");
+		assert.deepStrictEqual(problemsOf({ ...recipes, style_rules: { constructor: short } }), []);
+		for (const style_graph of [{}, "./graph.js", null]) {
+			onlyProblem({ ...recipes, style_graph }, "style_graph", "function");
+		}
 	});
 
 	it("says that lint, and every other key of a profile, belongs in one", () => {
@@ -196,6 +255,31 @@ describe("Plugin.decode", () => {
 			assert.include(paths, path, problems.join("\n"));
 		}
 		assert.strictEqual(new Set(paths).size, paths.length, "one problem for each path");
+	});
+});
+
+describe("Plugin.decode, several mistakes in one table", () => {
+	it("reports each spelling and each phrase, once", () => {
+		const rule = {
+			title: "sign in",
+			guidance: "Write it so.",
+			check: {
+				kind: "word",
+				word: "sign in",
+				replaces: { "->": "report", " log in": "report", "log on ": "report", login: "report", " - ": "advise" },
+				except: ["--", "log in page", "=="],
+			},
+		};
+		const at = "style_rules.sign-in.check";
+		assert.deepStrictEqual(problemsOf({ contract: 1, name: "house", style_rules: { "sign-in": rule } }), [
+			`${at}.replaces: the spelling "->" holds no letter or digit`,
+			`${at}.replaces: the spelling " log in" starts or ends with white space`,
+			`${at}.replaces: the spelling "log on " starts or ends with white space`,
+			`${at}.replaces: the spelling " - " holds no letter or digit`,
+			`${at}.replaces: the spelling " - " starts or ends with white space`,
+			`${at}.except: the phrase "--" holds no letter or digit`,
+			`${at}.except: the phrase "==" holds no letter or digit`,
+		]);
 	});
 });
 

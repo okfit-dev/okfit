@@ -17,6 +17,7 @@ const TOOL_NAMES = [
 	"apply_migration_fixes",
 	"concept_neighbors",
 	"describe_vocabulary",
+	"find_style_rules",
 	"get_concept",
 	"lint_text",
 	"list_bundles",
@@ -63,7 +64,7 @@ const walkClosed = (node: unknown, path: string, seen: Set<unknown>): void => {
 };
 
 describe("served schema", () => {
-	it.effect("serves exactly the eleven okfit tools", () =>
+	it.effect("serves exactly the twelve okfit tools", () =>
 		Effect.gen(function* () {
 			const tools = yield* (yield* open()).listTools;
 			assert.deepStrictEqual(tools.map((tool) => tool.name).toSorted(), [...TOOL_NAMES]);

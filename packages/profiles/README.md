@@ -25,22 +25,6 @@ shape_section_unexpected = "off"
 shape_section_duplicate = "off"
 shape_lead_missing = "off"
 
-[styles.plain]
-description = "Plain technical English for a developer who was not there when the text was written and may not have English as a first language."
-
-[styles.plain.rules.sentence-length]
-level = "info"
-max_words = 40
-
-[styles.plain.rules.avoid]
-level = "warn"
-
-[styles.plain.rules.avoid.phrases]
-"in order to" = { use = "to" }
-"due to the fact that" = { use = "because" }
-"at this point in time" = { use = "now" }
-simply = { use = "" }
-
 [types.Project]
 description = "The repository's root concept: its purpose, boundaries, and non-goals."
 guidance = "Exactly one Project exists and it lives at the bundle root as the project file. State the purpose in one paragraph and list what is deliberately out of scope so a reader never infers boundaries from silence."
@@ -471,21 +455,22 @@ A shape you declare yourself needs the same under this profile. A project can ch
 
 ## Writing style
 
-The profile declares one writing style, `plain`: a sentence of at most 40 words, reported at `info`, and four phrases to avoid, reported at `warn`. It is okfit's own advice and claims to follow no published standard. It does nothing until a bundle selects it:
+The plugin has one writing style, `plain`: 44 rules for plain technical English. It is okfit's own advice and follows no published standard. It does nothing until a bundle selects it:
 
 ```toml
 [bundle]
 style = "plain"
-
-[styles.plain.rules.sentence-length]
-max_words = 30
-
-[styles.plain.rules.avoid.phrases]
-simply = false
-utilise = { use = "use" }
 ```
 
-The tables merge key by key, as above, so a project changes the limit, adds a phrase or switches one off. `okfit context` prints what the selected style asks for.
+`okfit validate` then reports three kinds of thing:
+
+- `warn`: a word or a phrase with a plainer one, such as "to" for `in order to`, "use" for `utilize`, "for example" for `e.g.`;
+- `info`: a sentence of more than 40 words, or a paragraph of more than eight sentences;
+- `info`: "since" after a comma, which can mean a time or a reason.
+
+The other rules only advise on which word to use for one thing, for example "delete" or "remove". `okfit style` lists all the rules, and `okfit style --word <text>` answers for one word.
+
+To change a rule, remove one or add your own, write a style in a plugin of yours that extends `okfit/plain`. [`@okfit/sdk`](../sdk/README.md#write-style-rules) has an example. To change the level of all findings of one kind, set `style_avoid`, `style_sentence_length` or `style_paragraph_length` in `[lint]`.
 
 ## Layout
 

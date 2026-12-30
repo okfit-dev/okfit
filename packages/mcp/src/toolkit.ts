@@ -13,6 +13,7 @@ import { applyLintFixesTool, handleApplyLintFixes } from "./tools/applyLintFixes
 import { applyMigrationFixesTool, handleApplyMigrationFixes } from "./tools/applyMigrationFixes.js";
 import { conceptNeighbors, handleConceptNeighbors } from "./tools/conceptNeighbors.js";
 import { describeVocabulary, handleDescribeVocabulary } from "./tools/describeVocabulary.js";
+import { findStyleRules, handleFindStyleRules } from "./tools/findStyleRules.js";
 import { getConcept, handleGetConcept } from "./tools/getConcept.js";
 import { handleLintText, lintText } from "./tools/lintText.js";
 import { handleListBundles, listBundles } from "./tools/listBundles.js";
@@ -21,7 +22,7 @@ import { handleStaleReport, staleReport } from "./tools/staleReport.js";
 import { handleValidateBundle, validateBundle } from "./tools/validateBundle.js";
 
 /**
- * The eleven tools: eight read-only (N-10), `apply_migration_fixes`, which
+ * The twelve tools: nine read-only (N-10), `apply_migration_fixes`, which
  * writes the two safe OKF migration fixes, `apply_lint_fixes`, which writes the safe lint fixes, and
  * `apply_generated_stamps`, which refreshes `generated` stamps. The order here is the tool set's
  * own order; `agents/okf-docs.md`'s `tools:` allowlist mirrors the read
@@ -32,6 +33,7 @@ import { handleValidateBundle, validateBundle } from "./tools/validateBundle.js"
 export const OkfitToolkit = Toolkit.make(
 	listBundles,
 	describeVocabulary,
+	findStyleRules,
 	listConcepts,
 	getConcept,
 	conceptNeighbors,
@@ -92,6 +94,7 @@ export const ToolsLayer = (projectRoot: string, distribution?: Distribution) =>
 			return {
 				list_bundles: () => provide(handleListBundles(projectRoot)),
 				describe_vocabulary: (params) => provide(handleDescribeVocabulary(projectRoot, params)),
+				find_style_rules: (params) => provide(handleFindStyleRules(projectRoot, params)),
 				list_concepts: (params) => provide(handleListConcepts(projectRoot, params)),
 				get_concept: (params) => provide(handleGetConcept(projectRoot, params)),
 				concept_neighbors: (params) => provide(handleConceptNeighbors(projectRoot, params)),

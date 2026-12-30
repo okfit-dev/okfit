@@ -10,8 +10,9 @@ Model Context Protocol server for [okfit](https://github.com/okfit-dev/okfit). G
 bundle and any bundle its config mounts from another repository, one bundle per
 call. In a project with several bundles an agent calls `list_bundles` first, then
 passes `bundle` to the other tools; with no `bundle` a tool acts on the project's own
-bundle, or on the only present one when there is no bundle of its own. Eight tools and
-every resource are read-only (`lint_text` judges a text by the project's markdown rules and reads no file); three write: `apply_migration_fixes` the two safe
+bundle, or on the only present one when there is no bundle of its own.
+
+Nine tools and every resource are read-only. `lint_text` judges a text by the project's Markdown rules and reads no file. Three tools write: `apply_migration_fixes` the two safe
 OKF 0.3 migration fixes inside one bundle, `apply_lint_fixes` the safe lint fixes in one bundle or in the files `[markdown] files` names, and `apply_generated_stamps` the `generated` stamps of the committed concepts you name. None writes a read-only bundle,
 `verified` or the config, and only `apply_generated_stamps` writes `generated.at`. Each file is checked just before its atomic
 write; a link swapped in between the check and the rename can still race.
@@ -43,7 +44,8 @@ or `.config/okfit.toml`.
 | Tool | Returns |
 | --- | --- |
 | `list_bundles` | The bundles of the project's set: name, path, access (`read` or `read-write`), state (`present`, `not-mounted`, `invalid`), what made it read-only (checkouts by name, `[bundles.<name>]` for the project's table, `okfit.toml` for the bundle's own config), where declared, purpose, description, concept count (`null` when the bundle is not present or failed to load), OKF version, profile, and `plugins` (each one's name and `state`: `loaded`, `retained` or `refused`; `describe_vocabulary` says why). `security` says what is checked in the project and what is not, as `okfit context --format json` does. Never a selection refusal (an unmounted or unloadable bundle is a row), but an `isError` refusal when the config cannot be loaded; call it first in a project with several bundles. |
-| `describe_vocabulary` | (`bundle`) The resolved project and bundle roots, active profile with the plugin it is of (`profile_plugin`, `profile_description`), `plugins` (every one the config declares, and why one did not load), `codes`, agent actor, and the config's declared type and tag vocabulary, each type with its `origin` and `plugin`, `scaffold`, `pending` (the required keys `okfit new` leaves to add by hand) and `shape` (the sections a body of it holds). Call first, before filtering or writing anything. |
+| `describe_vocabulary` | (`bundle`) The resolved project and bundle roots, active profile with the plugin it is of (`profile_plugin`, `profile_description`), `plugins` (every one the config declares, and why one did not load), `codes`, agent actor, and the config's declared type and tag vocabulary, each type with its `origin` and `plugin`, `scaffold`, `pending` (the required keys `okfit new` leaves to add by hand) and `shape` (the sections a body of it holds). `style` sums up the writing style the bundle selects. Call first, before filtering or writing anything. |
+| `find_style_rules` | (`bundle`) What the bundle's writing rules say, as `okfit style --format json` prints it: the whole style with no other argument, one rule, group or style with `name`, or the rules that know a word or a phrase with `word` (not both). Call it before you choose a word, or when a style finding names a rule. An unknown `name` answers `ok: false` with `StyleNameError` and the names near it. |
 | `list_concepts` | (`bundle`) Concept summaries (each with `tier`, `integrity`, `cited` and `stale`), optionally filtered by an exact type, by tags that must all be present, by status, by `verified` (`true`: a human's verification is current; `false`: no current verification, OKF 0.3 §5.3), `drifted`, `code_changed` (a file it cites changed since a human verified it) and `stale` (with an optional `now` instant); pages with `limit`/`offset` and reports the total match count. |
 | `get_concept` | (`bundle`) One concept by id: its whole decoded frontmatter, the file's raw markdown text, its bundle-relative path, every outgoing link, and the trust signal: `tier`, `integrity`, `stale` and `drift` (reason and who edited it, or null). With `@betterleaks/sdk` installed, a secret in the file is replaced by `<secret masked by okfit>`; `secrets` says how many were, and why when the text was not checked. |
 | `concept_neighbors` | (`bundle`) A concept's graph neighbours — everything it links to and everything that links to it — each with its node kind and, for a concept target, its full summary, plus `cross_bundle`: each named reference it writes into another bundle (`written`, `bundle`, `id`, `state`), not followed. |
@@ -85,7 +87,7 @@ An id that names no concept is not a failed call. `get_concept`,
 `concept_neighbors` and `apply_generated_stamps` answer it with `structuredContent` `{ ok: false, error:
 { _tag: "QueryConceptNotFoundError", id, reason, message, remediation } }`
 (`reason` is `empty-id` or `not-a-concept`), and a found result carries
-`ok: true`. `describe_vocabulary`, `list_concepts`, `apply_migration_fixes`, `apply_lint_fixes`, `apply_generated_stamps` and a one-bundle
+`ok: true`. `describe_vocabulary`, `find_style_rules`, `list_concepts`, `apply_migration_fixes`, `apply_lint_fixes`, `apply_generated_stamps` and a one-bundle
 `stale_report` carry `ok: true` as well; `validate_bundle` and `stale_report` with `all: true`
 return the CLI's report, which has no `ok`, so a refusal of those two is `ok === false` and a report has none.
 `validate_bundle` with no `bundle` (or with `all`) also reports the findings of the set itself, such as a

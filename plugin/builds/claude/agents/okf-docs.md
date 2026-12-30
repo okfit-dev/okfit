@@ -23,6 +23,7 @@ tools:
   - TaskGet
   - mcp__plugin_okfit_mcp__list_bundles
   - mcp__plugin_okfit_mcp__describe_vocabulary
+  - mcp__plugin_okfit_mcp__find_style_rules
   - mcp__plugin_okfit_mcp__list_concepts
   - mcp__plugin_okfit_mcp__get_concept
   - mcp__plugin_okfit_mcp__concept_neighbors

@@ -186,13 +186,11 @@ describe("the plugin okfit", { timeout: 60_000 }, () => {
 					"okfit/publication-orphan",
 				],
 			);
-			const { types, tags, styles } = plugin?.definition ?? {};
-			const plain = styles?.plain ?? {};
+			const { types, tags } = plugin?.definition ?? {};
 			const { concepts, bundle, lint } = profile.definition;
 			assert.deepStrictEqual<unknown>(profile.config, {
 				types,
 				tags,
-				styles: { plain, "okfit/plain": plain },
 				concepts,
 				bundle,
 				lint,

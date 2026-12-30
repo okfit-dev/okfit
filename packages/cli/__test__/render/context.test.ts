@@ -448,31 +448,26 @@ describe("humanContext check block", () => {
 });
 
 describe("the style: block", () => {
-	const linesFor = (bundle: NonNullable<OkfitConfig["bundle"]>) =>
-		humanContext(
-			contextEnvelope({
-				...baseInput,
-				config: {
-					...fullConfig,
-					bundle,
-					styles: {
-						own: {
-							description: "Short\nwords.",
-							rules: { "sentence-length": { max_words: 40 }, avoid: { phrases: { "in order to": { use: "to" } } } },
-						},
-					},
-				},
-			}),
-		);
-
 	it("prints the selected style last, and nothing for a bundle that selects none", () => {
-		const plain = linesFor({});
-		assert.deepStrictEqual(linesFor({ style: "own" }), [
+		const envelope = contextEnvelope({ ...baseInput, config: fullConfig });
+		const plain = humanContext(envelope);
+		const style = {
+			name: "local/own",
+			description: "Short\nwords.",
+			limits: ["Keep a sentence to at most 40 words (local/length)."],
+			groups: [{ id: "local/words", title: "Words\nto use", rules: 1 }],
+			rules: 2,
+			lookup: "okfit style <rule>",
+			origin: "plugin",
+			plugin: "local",
+		} as const;
+		assert.deepStrictEqual(humanContext({ ...envelope, style }), [
 			...plain,
 			"",
-			"style: own  Short words.",
-			"  Keep a sentence to at most 40 words.",
-			'  Avoid "in order to": write "to".',
+			"style: local/own  Short words. (from the plugin local)",
+			"  Keep a sentence to at most 40 words (local/length).",
+			"  local/words  Words to use (1 rule)",
+			"  2 rules in all; look one up: okfit style <rule>",
 		]);
 		assert.isFalse(plain.some((line) => line.startsWith("style")));
 	});

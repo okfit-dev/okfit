@@ -1,5 +1,6 @@
 import type { MarkdownDocument, MarkdownRange, ProseParagraph } from "@effected/markdown";
 import { MarkdownProse } from "@effected/markdown";
+import { firstIndex, withoutCode } from "./internal/proseSearch.js";
 
 /**
  * What a sentence is in its document, read from the block it stands in:
@@ -16,6 +17,22 @@ import { MarkdownProse } from "@effected/markdown";
 export type SentenceName = "heading" | "procedure-step" | "list-item" | "explanation";
 
 /**
+ * An aside: the text between a pair of parentheses in one sentence, when the opening one starts the sentence or follows a
+ * space, so `file(s)` holds none. An aside inside another belongs to the outer one. Parentheses in code are not looked at, and
+ * neither is one whose partner is not in the same sentence: an aside that a sentence ends in is none.
+ *
+ * @public
+ */
+export interface ProseAside {
+	/** The plain text between the two parentheses. */
+	readonly text: string;
+	/** How many words it holds: all of them, those of an aside inside it too, and at least one. */
+	readonly words: number;
+	/** Its place in the document's source, the parentheses left out. */
+	readonly range: MarkdownRange;
+}
+
+/**
  * One sentence of a document.
  *
  * @public
@@ -24,8 +41,13 @@ export interface ProseSentence {
 	readonly name: SentenceName;
 	/** The plain text: no markup, and a line ending in the source is a space. */
 	readonly text: string;
-	/** How many words it holds, a code span counted as one: a hyphenated compound, a path or a version is one too. */
+	/**
+	 * How many words it holds, each of its `asides` counted as one, and a code span too: a hyphenated compound, a path or a
+	 * version is also one.
+	 */
 	readonly words: number;
+	/** The text it holds in parentheses, in order: each is one of its words, and has its own count. */
+	readonly asides: ReadonlyArray<ProseAside>;
 	/** Its place in the document's source, from its first character to its last, with the markup between them. */
 	readonly range: MarkdownRange;
 	/** The block it stands in. */
@@ -60,16 +82,50 @@ const nameOf = ({ kind }: ProseParagraph): SentenceName => {
 	}
 };
 
+/**
+ * The outermost asides in `hidden` from `start` to `end`, each by the offsets of its two marks, in order. A pair that is no
+ * aside, as in `file(s)`, hides none inside it.
+ */
+const asidesIn = (hidden: string, start: number, end: number): ReadonlyArray<{ open: number; close: number }> => {
+	const opened: Array<number> = [];
+	const pairs: Array<{ open: number; close: number }> = [];
+	for (let at = start; at < end; at++) {
+		if (hidden[at] === "(") opened.push(at);
+		if (hidden[at] !== ")") continue;
+		const open = opened.pop();
+		if (open === undefined || (open > start && !/\s/u.test(hidden[open - 1] ?? ""))) continue;
+		// A pair ends after every pair inside it.
+		while ((pairs.at(-1)?.open ?? -1) > open) pairs.pop();
+		pairs.push({ open, close: at });
+	}
+	return pairs;
+};
+
 const sentencesOf = (paragraph: ProseParagraph): ReadonlyArray<ProseSentence> => {
 	const name = nameOf(paragraph);
 	const words = paragraph.words();
-	return paragraph.sentences.map(({ text, start, range }) => ({
-		name,
-		text,
-		words: words.filter(({ offset }) => offset >= start && offset < start + text.length).length,
-		range,
-		paragraph,
-	}));
+	const hidden = withoutCode(paragraph);
+	/** How many words start from `start` up to `end`. */
+	const wordsFrom = (start: number, end: number): number =>
+		firstIndex(words, ({ offset }) => offset >= end) - firstIndex(words, ({ offset }) => offset >= start);
+	return paragraph.sentences.map(({ text, start, range }) => {
+		const end = start + text.length;
+		const asides = asidesIn(hidden, start, end).flatMap(({ open, close }) => {
+			const inside = wordsFrom(open, close);
+			if (inside === 0) return [];
+			const span = { offset: open + 1, length: close - open - 1 };
+			return [{ text: paragraph.text.slice(open + 1, close), words: inside, range: paragraph.sourceRange(span) }];
+		});
+		const all = wordsFrom(start, end);
+		return {
+			name,
+			text,
+			words: asides.reduce((sum, aside) => sum - aside.words + 1, all),
+			asides,
+			range,
+			paragraph,
+		};
+	});
 };
 
 class LazyProse implements DocumentProse {
@@ -106,6 +162,9 @@ class LazyProse implements DocumentProse {
  * initial, a dotted acronym and a number that opens it. A version, a decimal and a file name split nothing, since no space
  * follows the dot. A word in lower case opens a sentence only when it is code or holds a hyphen, a slash, a `#` or a digit.
  *
+ * A sentence that ends inside a pair of parentheses splits the pair, so neither half is an aside and each word of both
+ * counts: `Run it (build first. Then test) today.` is two sentences.
+ *
  * @public
  */
 export const Prose: {
@@ -113,7 +172,7 @@ export const Prose: {
 	readonly of: (document: MarkdownDocument) => DocumentProse;
 	/**
 	 * How many words the running text inside `range` holds, headings left out: what a section says, its subsections
-	 * included, for the section's `bodyRange`.
+	 * included, for the section's `bodyRange`. Each word of an aside counts.
 	 */
 	readonly wordsIn: (prose: DocumentProse, range: MarkdownRange) => number;
 } = {

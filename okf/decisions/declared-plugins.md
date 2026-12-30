@@ -36,19 +36,19 @@ sources:
     title: What the contract is, from a plugin author's side.
 generated:
   by: okfit/claude-code
-  at: 2026-12-29T06:04:54Z
+  at: 2026-12-30T10:03:18Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: c6c585294d15cbbc
+    body: a90b3cc8db84068c
   verified:
     by: human:spencer
-    at: 2026-12-29T14:03:36Z
-    content: 04b2ad13aed491b0
+    at: 2026-12-30T16:15:30Z
+    content: 6c6c01dd788ef70f
     resources:
-      '../../packages/core/src/Plugin.ts': aaa2177d35c83d4c
+      '../../packages/core/src/Plugin.ts': 006d9e533da42e1a
       '../../packages/core/src/PluginTable.ts': 374a239a03cadaff
-      '../../packages/sdk/src/index.ts': 4cfd8e01b014b01f
+      '../../packages/sdk/src/index.ts': 8b93b349b32e8cfc
       '../../packages/engine/src/plugins/gate.ts': 2e21d04ab7659d4f
       '../../packages/engine/src/plugins/resolver.ts': 59fce19cf7a7b9be
       '../../packages/engine/src/plugins/pluginCache.ts': d59c4257ff068c6d
@@ -57,10 +57,12 @@ x-okfit-integrity:
       '../../packages/engine/src/plugins/boundedDownload.ts': 009d8650fb04596c
       '../../packages/engine/src/plugins/tar.ts': 04ebbf976ff78ccd
       '../../packages/engine/src/plugins/load.ts': 4aa0aa99ee2f9d49
-      '../../packages/engine/src/plugins/compose.ts': 409e729093cc4e7d
+      '../../packages/engine/src/plugins/compose.ts': 405346439db9b888
 verified:
   - by: human:spencer
     at: 2026-12-29T14:03:36Z
+  - by: human:spencer
+    at: 2026-12-30T16:15:30Z
 ---
 
 # A plugin is a module the project declares, and declaring it is trusting it
@@ -73,7 +75,7 @@ That cost more than it gave. An author wrote every check twice, once as a declar
 
 ## Decision
 
-- **A plugin is one ES module.** Its default export is what `definePlugin` of `@okfit/sdk` returns. It has the plugin's name and what it defines: types, tags, styles, codes, checks and profiles. There is no manifest file.
+- **A plugin is one ES module.** Its default export is what `definePlugin` of `@okfit/sdk` returns. It has the plugin's name and what it defines: types, tags, [style rules and styles](style-rules-are-plugin-data.md), codes, checks and profiles. There is no manifest file.
 - **A profile is a named collection in a plugin that a bundle chooses.** The plugin is what a project declares; the profile is what `[bundle] profile` names, as `"<plugin>/<profile>"` ([plugin](../glossary/plugin.md), [profile](../glossary/profile.md)).
 - **A project declares a plugin in `[plugins.<name>]`, and okfit then runs it.** The entry has a `path` or a `package`. There is no switch to turn on and no command to run first. Running okfit in a repository you cloned runs the plugins that repository declares, with your permissions.
 - **This reverses the earlier choice on purpose.** okfit used to hold such code until the user allowed it on that machine. Declaring a dependency is already trusting it: whoever adds the entry chooses the code, and a review of the config shows it. okfit now makes the same promise as the other tools of the project, not a stronger one that the project's own scripts would break.

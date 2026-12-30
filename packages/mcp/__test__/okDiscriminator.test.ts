@@ -16,6 +16,7 @@ describe("the ok discriminator on the encoded success", () => {
 			yield* harness.initialize;
 			const calls: ReadonlyArray<readonly [string, Record<string, unknown>]> = [
 				["describe_vocabulary", {}],
+				["find_style_rules", {}],
 				["list_concepts", {}],
 				["lint_text", { text: "# T\n" }],
 				["stale_report", { now: NOW }],

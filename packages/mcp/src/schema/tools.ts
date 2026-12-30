@@ -8,6 +8,7 @@ import {
 	ContextMarkdownRule,
 	ContextPlugin,
 	ContextPluginState,
+	ContextStyle,
 	ContextTag,
 	ContextType,
 	DriftReason,
@@ -17,6 +18,7 @@ import {
 	SecurityStatus,
 	SkipReason,
 	StaleEnvelope,
+	StyleEnvelope,
 	TrustDrift,
 } from "@okfit/engine";
 import { Schema } from "effect";
@@ -88,6 +90,8 @@ export const DescribeVocabularyFound = Schema.Struct({
 	agent: Schema.NullOr(Schema.String),
 	types: Schema.Array(ContextType),
 	tags: Schema.Array(ContextTag),
+	/** The writing style the bundle selects; omitted when it selects none, or one that cannot be used. */
+	style: Schema.optionalKey(ContextStyle),
 	/** The markdown rules that report somewhere in the bundle, with their settings. */
 	markdown_rules: Schema.Array(ContextMarkdownRule),
 	/** The codes of core and of the plugins, each with its default and its severity under the config. */
@@ -107,6 +111,50 @@ export const DescribeVocabularySuccess = ToolOutcome.envelope(DescribeVocabulary
 });
 /** @public */
 export type DescribeVocabularySuccess = typeof DescribeVocabularySuccess.Type;
+
+/** `find_style_rules`' arguments: a rule, a group or a style by `name`, or a `word`; neither for the whole style. @public */
+export const FindStyleRulesParams = Schema.Struct({
+	bundle: BundleParam,
+	name: Schema.optionalKey(
+		Schema.String.annotate({ description: "A rule, a group or a style: its id, <plugin>/<name>, or its bare name" }),
+	),
+	word: Schema.optionalKey(
+		Schema.String.annotate({
+			description: "A word or a whole phrase of at most 200 characters, in any letter case; not together with name",
+		}),
+	),
+});
+/** @public */
+export type FindStyleRulesParams = typeof FindStyleRulesParams.Type;
+
+/** `find_style_rules`' found result, the `ok: true` member: the envelope `okfit style --format json` prints. @public */
+export const FindStyleRulesFound = Schema.Struct({
+	...ToolOutcome.ok,
+	bundle: Schema.String,
+	...RootFields,
+	...StyleEnvelope.fields,
+});
+/** @public */
+export type FindStyleRulesFound = typeof FindStyleRulesFound.Type;
+
+/** No rule, group or style has the `name` (`candidates` are near it), or several do (`candidates` are they). @public */
+export const StyleNameNotFound = ToolOutcome.error("StyleNameError", {
+	name: Schema.String,
+	reason: Schema.Literals(["unknown", "ambiguous"]),
+	candidates: Schema.Array(Schema.String),
+	...RootFields,
+});
+/** @public */
+export type StyleNameNotFound = typeof StyleNameNotFound.Type;
+
+/** `find_style_rules`' result: what the rules say, `StyleNameNotFound`, or the refusal when no one bundle can be chosen. @public */
+export const FindStyleRulesSuccess = ToolOutcome.envelope(
+	FindStyleRulesFound,
+	[StyleNameNotFound, ...BundleRefusalMembers],
+	{ identifier: "FindStyleRulesError" },
+);
+/** @public */
+export type FindStyleRulesSuccess = typeof FindStyleRulesSuccess.Type;
 
 /** The `now` argument shared by the tools that read the clock: one instant or date, decoded in the handler (J-5). */
 const NowParam = Schema.optionalKey(

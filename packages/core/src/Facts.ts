@@ -11,7 +11,7 @@ import type { OkfitConfig } from "./OkfitConfig.js";
 import type { DocumentProse } from "./Prose.js";
 import type { ScaffoldDefinition, ScaffoldOptionUnknown } from "./Scaffold.js";
 import type { ResolvedShape } from "./Shape.js";
-import type { ResolvedStyle } from "./Style.js";
+import type { ResolvedStyle } from "./StyleBook.js";
 import type { Suppression } from "./Suppressions.js";
 
 /**

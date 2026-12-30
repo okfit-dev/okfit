@@ -38,8 +38,8 @@ export const checks: Readonly<Record<string, AnyCheck>> = Object.fromEntries(
 	(okfitPlugin.checks?.(api) ?? []).map((check) => [check.id, check]),
 );
 
-/** The profile's tables with the types, tags and styles of its plugin, as the partial config a merge takes (`DEFAULTS < profile < file`). */
-export const configOf = ({ types, tags, styles }: PluginDefinition, profile: ProfileDefinition): OkfitConfig => ({
+/** The profile's tables with the types and tags of its plugin, as the partial config a merge takes (`DEFAULTS < profile < file`). */
+export const configOf = ({ types, tags }: PluginDefinition, profile: ProfileDefinition): OkfitConfig => ({
 	...(profile.concepts === undefined ? {} : { concepts: profile.concepts }),
 	...(profile.bundle === undefined ? {} : { bundle: profile.bundle }),
 	...(profile.lint === undefined ? {} : { lint: profile.lint }),
@@ -47,7 +47,6 @@ export const configOf = ({ types, tags, styles }: PluginDefinition, profile: Pro
 	...(profile.overrides === undefined ? {} : { overrides: profile.overrides }),
 	...(types === undefined ? {} : { types }),
 	...(tags === undefined ? {} : { tags }),
-	...(styles === undefined ? {} : { styles }),
 	extensions: {},
 });
 

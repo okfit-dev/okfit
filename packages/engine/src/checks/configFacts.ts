@@ -48,7 +48,7 @@ export interface ConfigFacts {
 	readonly typeRules: (root: string) => Fact<TypeRules>;
 	/** `Facts.Shapes`: the resolved shape of every type that declares one. */
 	readonly shapes: (root: string) => Fact<ResolvedShapes>;
-	/** `Facts.Style`: the writing style the config selects, resolved. */
+	/** `Facts.Style`: the writing style the config selects of those of the bundle's plugins, resolved. */
 	readonly style: (root: string) => Fact<ResolvedStyle | undefined>;
 	/** `Facts.Tags`: the tag definitions and the required tags. */
 	readonly tags: (root: string) => Fact<TagRules>;
@@ -160,7 +160,9 @@ export const makeConfigFacts = (
 		...incompleteOf(inputs),
 	}));
 	const shapes = projection<ResolvedShapes>("shapes", NO_SHAPES, ({ config }) => resolvedShapesOf(config.types));
-	const style = projection<ResolvedStyle | undefined>("style", undefined, ({ config }) => Style.resolve(config));
+	const style = projection<ResolvedStyle | undefined>("style", undefined, (inputs) =>
+		Style.resolve(compositionOf(inputs).styles, inputs.config.bundle),
+	);
 	const tags = projection<TagRules>("tags", { tags: undefined, required: undefined }, (inputs) => ({
 		tags: inputs.config.tags,
 		required: inputs.config.concepts?.tags?.required,
@@ -179,8 +181,13 @@ export const makeConfigFacts = (
 	}));
 	const unknownLintKeys = projection<ReadonlyArray<UnknownLintKey>>("unknownLintKeys", [], (inputs) => {
 		const { config } = inputs;
-		const plugins = knownPluginsOf(compositionOf(inputs));
-		return [...unknownFamilyKeys(config, plugins), ...unknownMarkdownRules(config), ...Style.unknown(config, plugins)];
+		const composition = compositionOf(inputs);
+		const plugins = knownPluginsOf(composition);
+		return [
+			...unknownFamilyKeys(config, plugins),
+			...unknownMarkdownRules(config),
+			...Style.unknown(composition.styles, config.bundle, plugins),
+		];
 	});
 	const overrideSelectors = projection<OverrideSelectors>("overrideSelectors", NO_OVERRIDES, (inputs) => {
 		const entries = selectorsOf(inputs);

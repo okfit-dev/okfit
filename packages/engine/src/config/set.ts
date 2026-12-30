@@ -904,10 +904,13 @@ const severityIssue = (
  */
 const unknownKeyIssues = (resolved: ResolvedProjectConfig): ReadonlyArray<Diagnostic> => {
 	const plugins = knownPluginsOf(resolved.composition);
-	// A style is one of the layer's as much as the file's.
-	const { config: layer } = resolved.composition;
+	// A bare style is looked up by the profile, which the other of the two files may name.
 	const unknownIn = (config: OkfitConfig) =>
-		unknownConfigKeys({ ...config, styles: { ...layer?.styles, ...config.styles } }, plugins);
+		unknownConfigKeys(
+			{ ...config, bundle: { ...config.bundle, profile: resolved.profileName } },
+			plugins,
+			resolved.composition.styles,
+		);
 	const inFile = unknownIn(resolved.fileConfig);
 	const inLocal = Option.match(resolved.localConfig, {
 		onNone: () => [],
@@ -1017,7 +1020,9 @@ const pluginIssues = (input: {
 }): ReadonlyArray<Diagnostic> =>
 	input.problems.flatMap(({ code, plugin, message }) =>
 		severityIssue(
-			code === "config-unknown-key" || code === "plugin-definition-clash" ? input.own : input.consumer,
+			code === "config-unknown-key" || code === "plugin-definition-clash" || code === "plugin-style-invalid"
+				? input.own
+				: input.consumer,
 			code,
 			input.fileOf(plugin) ?? "",
 			message,

@@ -234,6 +234,16 @@ const NOT_A_KEY: ReadonlyArray<Allowed> = [
 		reason: "a key of the [checkouts.<n>] config table (CHECKOUT_KEYS), not a frontmatter key",
 	},
 	{
+		file: "packages/core/src/StyleBook.ts",
+		line: /\b(?:StyleNode|OwnNode|OwnEdge)\["kind"\]/,
+		reason: "the type of a node's or an edge's tag in the graph of style rules",
+	},
+	{
+		file: "packages/core/src/StyleRule.ts",
+		line: /^export const STYLE_CHECK_FIELDS: .*StyleCheckData\["kind"\]/,
+		reason: "the type of the tag of a style rule's check",
+	},
+	{
 		file: "packages/engine/src/mounts/run.ts",
 		line: /^const SUBMODULE_FIXED_KEYS = /,
 		reason: "the [checkouts.<n>] config keys a local file may not set on a submodule, not frontmatter keys",

@@ -1,13 +1,13 @@
 import type { CodesProject } from "./codes.js";
 
 /** The text of a plugin's module that defines the type `Note` under `name`, written against the contract `contract`. */
-const plugin = (name: string, contract = 1): string =>
-	`export default { contract: ${contract}, name: "${name}", types: { Note: { description: "A note." } } };\n`;
+const plugin = (name: string, contract = 1, extra = ""): string =>
+	`export default { contract: ${contract}, name: "${name}", types: { Note: { description: "A note." } }${extra} };\n`;
 
 const INDEX = '---\nokf_version: "0.3"\n---\n\n# Index\n';
 
 /**
- * A project that raises every code about a plugin: `aa` and `bb` both give the type `Note`, `broken` is no plugin and
+ * A project that raises every code about a plugin: `aa` and `bb` both give the type `Note`, a style of `aa` names a rule it does not have, `broken` is no plugin and
  * `later` is written against a contract that does not exist yet. The bundle `mounted` lies in a checkout with no
  * `trusted = true`, so the plugin its own config declares does not run. The module of markdown rules `gone` is not there.
  */
@@ -47,7 +47,7 @@ export const PLUGINS_TREE: CodesProject = {
 			'files = ["**/*.md"]',
 			"",
 		].join("\n"),
-		"tools/aa.js": plugin("aa"),
+		"tools/aa.js": plugin("aa", 1, ", styles: { docs: { rules: { gone: true } } }"),
 		"tools/bb.js": plugin("bb"),
 		"tools/broken.js": "export default 1;\n",
 		"tools/later.js": plugin("later", 99),

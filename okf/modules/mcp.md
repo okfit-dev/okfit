@@ -1,20 +1,20 @@
 ---
 type: Module
 title: MCP
-description: The okfit-mcp Model Context Protocol server, exposing eight read-only tools, one that writes the safe OKF migration fixes and one that writes the safe lint fixes over the bundles of the project's set, one bundle per call, with the own bundle's concept resources over stdio.
+description: The okfit-mcp Model Context Protocol server, exposing nine read-only tools and three write tools (the safe OKF migration fixes, the safe lint fixes and the generated stamps) over the bundles of the project's set, one bundle per call, with the own bundle's concept resources over stdio.
 status: stable
 resource: ../../packages/mcp
 x-okfit-kind: package
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T16:58:24Z
+  at: 2026-12-30T10:03:18Z
 x-okfit-integrity:
   generated:
-    body: 8d50f56c776bbbc3
+    body: b61521e398954cba
   verified:
     by: human:spencer
-    at: 2026-12-27T17:34:59Z
-    content: 77c4966a257414ad
+    at: 2026-12-30T16:15:30Z
+    content: afa83b3c704ea600
 verified:
   - by: human:spencer
     at: 2026-12-23T20:32:26Z
@@ -30,6 +30,8 @@ verified:
     at: 2026-12-27T15:41:36Z
   - by: human:spencer
     at: 2026-12-27T17:34:59Z
+  - by: human:spencer
+    at: 2026-12-30T16:15:30Z
 ---
 
 # MCP
@@ -108,7 +110,7 @@ equivalents](../decisions/effected-kit-adoption.md).
 
 The server implements MCP over stdio, on `@effected/mcp-kit`'s
 `McpStdio`/`McpToolkit` (themselves built on `effect/ai/McpServer`):
-eight read-only tools, three write tools and the own bundle's concept resources; the resources read
+nine read-only tools, three write tools and the concept resources of the project's own bundle; the resources read
 confined to the bundle at the moment of reading (core's `readConfinedString`: open, resolve, compare identity); see
 `okf/interfaces/okfit-mcp.md`. `list_concepts`, `get_concept` and
 `concept_neighbors` delegate to [Engine](engine.md)'s `ConceptQuery`; the
@@ -144,7 +146,7 @@ on](../decisions/comparable-version.md)),
 request with their build logs on stderr; its three-adapter `protocols` list and the exported
 `SERVER_INSTRUCTIONS` string -- see [The MCP server is Effect-native and
 lists the stateless 2026-07-28 adapter
-first](../decisions/mcp-protocol-versions.md)), `toolkit.ts` (`OkfitToolkit`, the eleven tools plus
+first](../decisions/mcp-protocol-versions.md)), `toolkit.ts` (`OkfitToolkit`, the twelve tools plus
 handler wiring and the write tools' semaphore; tools declare no `dependencies`, because in Effect 4.1 a
 declared dependency becomes a per-request `McpRequest` requirement --
 `ToolsLayer` instead captures the platform services (the exported

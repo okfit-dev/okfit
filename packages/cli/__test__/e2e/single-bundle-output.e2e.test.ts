@@ -91,8 +91,8 @@ const withoutKeys = (list: unknown, names: ReadonlyArray<string>): unknown =>
 
 /**
  * `context`'s additions since the snapshot, taken out. The check status: the JSON keys `checks` and `config_states` and the
- * text's count line and the lines of seven checks, `secrets` (where the scanner has no build), `shape` (the profile sets its codes `off`),
- * `hard-wrapped-paragraph`, `cited-concept-missing` and `markdown` (off until a config sets them), `style-avoid` and `style-sentence-length` (off until a style is selected); any other check's line still fails. What the plugins are and what they say: `profile_plugin`, `profile_description`,
+ * text's count line and the lines of eight checks, `secrets` (where the scanner has no build), `shape` (the profile sets its codes `off`),
+ * `hard-wrapped-paragraph`, `cited-concept-missing` and `markdown` (off until a config sets them), `style-avoid`, `style-sentence-length` and `style-paragraph-length` (off until a style is selected); any other check's line still fails. What the plugins are and what they say: `profile_plugin`, `profile_description`,
  * `plugins`, `codes`, a type's `origin`, `plugin`, `scaffold`, `scaffold_error`, `pending` and `shape`, a tag's `origin` and `plugin`,
  * and in the text the plugin on the `profile:` line, the `profile description:` line, the `plugins:` and `codes:` blocks and each type's `scaffold:` and `shape:` lines. What is checked here and what
  * is not: the JSON key `security` and the text's `security:` block. The markdown rules: the JSON key `markdown_rules`.
@@ -101,7 +101,7 @@ const withoutCheckStatus = (isJson: boolean, stdout: string): unknown => {
 	if (!isJson) {
 		return stdout
 			.replace(/^check shape: disabled-by-config\n/mu, "")
-			.replace(/^check style-(?:avoid|sentence-length): disabled-by-config\n/gmu, "")
+			.replace(/^check style-(?:avoid|(?:sentence|paragraph)-length): disabled-by-config\n/gmu, "")
 			.replace(/^check (?:hard-wrapped-paragraph|cited-concept-missing): disabled-by-config\n/gmu, "")
 			.replace(/^check markdown: disabled-by-config\n/mu, "")
 			.replace(/^check secrets: unavailable \(Betterleaks has no build for this platform\)\n/mu, "")

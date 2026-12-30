@@ -1,5 +1,5 @@
 /**
- * Model Context Protocol server for okfit: eleven tools (eight read-only, one that
+ * Model Context Protocol server for okfit: twelve tools (nine read-only, one that
  * writes the safe migration fixes, one that writes the safe lint fixes, one that
  * refreshes `generated` stamps) and the
  * bundle index plus one resource per concept, over an OKF bundle, spoken
@@ -28,6 +28,9 @@ export {
 	DescribeVocabularySuccess,
 	DocsPreset,
 	DocsPresetSurface,
+	FindStyleRulesFound,
+	FindStyleRulesParams,
+	FindStyleRulesSuccess,
 	GetConceptFound,
 	GetConceptParams,
 	GetConceptSuccess,
@@ -47,6 +50,7 @@ export {
 	StaleReportFound,
 	StaleReportParams,
 	StaleReportSuccess,
+	StyleNameNotFound,
 	ValidateBundleParams,
 } from "./schema/tools.js";
 export type { PlatformServices, ServerOptions } from "./server.js";

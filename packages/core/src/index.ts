@@ -187,7 +187,7 @@ export type {
 } from "./Plugin.js";
 export { Plugin } from "./Plugin.js";
 export { PluginDeclaration } from "./PluginTable.js";
-export type { DocumentProse, ProseSentence, SentenceName } from "./Prose.js";
+export type { DocumentProse, ProseAside, ProseSentence, SentenceName } from "./Prose.js";
 export { Prose } from "./Prose.js";
 export type { NamedReference } from "./Reference.js";
 export { Reference } from "./Reference.js";
@@ -218,8 +218,36 @@ export type {
 export { Shape } from "./Shape.js";
 export { Source, UsageWindow } from "./Source.js";
 export { DerivedStatus, Status } from "./Status.js";
-export type { ResolvedStyle, StyleConfig, StyleFinding } from "./Style.js";
-export { Style, StyleDeclaration, StylePhrase } from "./Style.js";
+export type { StyleChoice, StyleFinding } from "./Style.js";
+export { Style } from "./Style.js";
+export type {
+	ResolvedStyle,
+	ResolvedStyleRule,
+	StyleEdgeInput,
+	StyleGraph,
+	StyleGraphApi,
+	StyleGraphInput,
+	StyleGroupEntry,
+	StyleNodeInput,
+	StyleProblem,
+	StyleRuleEntry,
+	StyleSource,
+	StyleWordHit,
+} from "./StyleBook.js";
+export { StyleBook, StyleEdge, StyleNode } from "./StyleBook.js";
+export {
+	StyleCheck,
+	StyleCheckData,
+	StyleDefinition,
+	StyleExample,
+	StyleGroup,
+	StyleLevel,
+	StylePattern,
+	StyleRule,
+	StyleRuleChange,
+	StyleRuleChangeData,
+	StyleRuleData,
+} from "./StyleRule.js";
 export type {
 	Suppression,
 	SuppressionIssue,

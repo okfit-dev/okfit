@@ -227,11 +227,11 @@ describe("list_bundles", () => {
 		}).pipe(Effect.scoped),
 	);
 
-	it.effect("is served first of the eleven tools", () =>
+	it.effect("is served first of the twelve tools", () =>
 		Effect.gen(function* () {
 			const root = yield* copyMountedSetProject();
 			const tools = yield* (yield* open(root)).listTools;
-			assert.strictEqual(tools.length, 11);
+			assert.strictEqual(tools.length, 12);
 			assert.strictEqual(tools[0]?.name, "list_bundles");
 		}).pipe(Effect.scoped),
 	);

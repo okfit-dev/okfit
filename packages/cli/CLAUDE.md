@@ -179,6 +179,7 @@ src/
     mv.ts                        -- mvCommand: moves a concept and rewrites every reference, in other writable bundles too (engine's runMove)
     new.ts                       -- newCommand: makes one concept through its type's scaffold (engine's runNew); the bundle comes from creatingBundle
     markdown.ts                  -- markdownCommand with markdownImportCommand beneath it (`markdown import <path>`): prints the engine's importMarkdownlint, writes nothing
+    style.ts                     -- styleCommand (`okfit style [name]`): the engine's styleEnvelope over the bundle `okfit context` describes (describedBundle in internal/bundle-set.ts); --graph prints the book's graph alone, --check exits 1 for a wrong example and for a selected style that cannot be used; loads no bundle and writes nothing
     plugins.ts                   -- pluginsCommand with pluginsInstallCommand beneath it (`plugins install [name...]`) over the engine's installPlugins; the set is resolved under withoutPluginCode, so no plugin runs, and CheckoutLockLayer lets it take a dead install's lock; npmGlobalPrefix finds npm's global directory from `process`; no --bundle
     query.ts                     -- queryCommand (list/get/neighbors subcommands over @okfit/engine's ConceptQuery; browse over every acting bundle)
     bundles.ts                    -- bundlesCommand (the list) with bundlesAddCommand / bundlesMountCommand / bundlesUpdateCommand beneath it, over the
@@ -210,6 +211,7 @@ src/
     stale.ts                       -- humanStale / humanStaleDoc (ids link to their concept file), humanMalformed, staleSummary
     bundles.ts                     -- humanBundles (human half of @okfit/engine's BundlesEnvelope: a block per checkout, outcome
                                       line first after mount/update), REASON_WORDS (one phrase per reason, closed over the union)
+    style.ts                       -- humanStyle, humanExamples: the engine's StyleEnvelope in lines
     plugins.ts                     -- PluginsInstallEnvelope, humanPluginsInstall (one line per package, state first)
     text.ts                        -- oneLine: text on one terminal line (Fmt.sanitize, each run of line breaks as one space, then
                                       UntrustedText.line in whitespace "preserve" mode: padded columns keep their spaces, uncapped);

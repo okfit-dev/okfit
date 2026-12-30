@@ -29,6 +29,7 @@ import { untrustedLine } from "./plainLine.js";
 import { ContextPlugin, describePlugins } from "./plugins.js";
 import { SecurityStatus } from "./security.js";
 import { ReportSource } from "./source.js";
+import { byGroup, limitLines } from "./style.js";
 
 /** One enumerated value of a `fields[]` entry. @public */
 export const ContextFieldValue = Schema.Struct({
@@ -56,7 +57,7 @@ export const ContextField = Schema.Struct({
 export type ContextField = typeof ContextField.Type;
 
 /**
- * Where a type, a tag or a style of the config was declared: `plugin` (a plugin defines it and the project's files change
+ * Where a type or a tag of the config was declared: `plugin` (a plugin defines it and the project's files change
  * nothing of it), `project` (only the project's own files declare it) or `both` (a plugin defines it and the project's files
  * change what it says).
  *
@@ -184,17 +185,20 @@ export const ContextType = Schema.Struct({
 export type ContextType = typeof ContextType.Type;
 
 /**
- * The writing style a bundle's config selects: its name, whom it is for (`null` when it does not say), and `guidance`, what it
- * asks of a writer, one line per rule and per phrase to avoid. Description and guidance are text from a config, each cleaned
- * to one plain line whoever wrote it.
+ * The writing style a bundle's config selects: its name, `<plugin>/<style>`, whom it is for (`null` when it does not say),
+ * `limits`, the lengths to keep to while writing, one line each, how many `rules` it has in all and in each of its `groups`,
+ * and `lookup`, how to read one. A description and a title are a plugin's text, each cleaned to one plain line.
  *
  * @public
  */
 export const ContextStyle = Schema.Struct({
 	name: Schema.String,
 	description: Schema.NullOr(Schema.String),
-	guidance: Schema.Array(Schema.String),
-	/** Where the style was declared, and the plugin it is from. */
+	limits: Schema.Array(Schema.String),
+	groups: Schema.Array(Schema.Struct({ id: Schema.String, title: Schema.String, rules: Schema.Int })),
+	rules: Schema.Int,
+	lookup: Schema.String,
+	/** Always `plugin`, and the plugin it is from. */
 	...OriginFields,
 });
 /** @public */
@@ -448,8 +452,8 @@ export type ContextEnvelope = typeof ContextEnvelope.Type;
 
 /**
  * What a bundle's profile and plugins add to its context: which plugins there are, the codes they declare, and for each type,
- * each tag and the selected style where it was declared (and for each type how a concept of it is made and what its body
- * holds). Built by {@link describeProfile}.
+ * each tag where it was declared (and for each type how a concept of it is made and what its body holds), and the style the
+ * bundle selects. Built by {@link describeProfile}.
  *
  * @public
  */
@@ -471,8 +475,8 @@ export interface ProfileDescription {
 		}
 	>;
 	readonly tags: ReadonlyMap<string, DefinitionOrigin>;
-	/** Of the style the bundle selects. */
-	readonly style: DefinitionOrigin;
+	/** The writing style the bundle selects; `undefined` for none. */
+	readonly style: ContextStyle | undefined;
 }
 
 /** A definition no plugin has a part in. */
@@ -569,17 +573,24 @@ const shapeEntry = (type: string, config: OkfitConfig, prose: ProfileProse): Con
 	});
 };
 
-/** The selected writing style as the envelope lists it, `undefined` for none. */
-const styleEntry = (config: OkfitConfig, origin: DefinitionOrigin): ContextStyle | undefined => {
-	const style = Style.resolve(config);
-	return style === undefined
-		? undefined
-		: {
-				name: style.name,
-				description: style.description === undefined ? null : untrustedLine(style.description),
-				guidance: Style.guidance(style).map(untrustedLine),
-				...origin,
-			};
+/** The selected writing style as the envelope lists it, `undefined` for none. A style is always a plugin's. */
+const styleEntry = (config: OkfitConfig, { styles }: Composition): ContextStyle | undefined => {
+	const style = Style.resolve(styles, config.bundle);
+	if (style === undefined) return undefined;
+	return {
+		name: style.name,
+		description: style.description === undefined ? null : untrustedLine(style.description),
+		limits: limitLines(style),
+		groups: byGroup(styles, style.rules).groups.map(({ id, title, rules }) => ({
+			id,
+			title: untrustedLine(title),
+			rules: rules.length,
+		})),
+		rules: style.rules.length,
+		lookup: "okfit style <rule> or okfit style --word <text>",
+		origin: "plugin",
+		plugin: style.name.slice(0, style.name.indexOf("/")),
+	};
 };
 
 /** The core lint codes, as `codes` lists them: owned by core, at the severity the config gives them. */
@@ -598,8 +609,8 @@ const coreCodesOf = (config: OkfitConfig): ReadonlyArray<ContextCode> =>
 
 /**
  * Describes the profile and the plugins of one bundle for `okfit context` and `describe_vocabulary`: the plugins and their
- * codes, the origin, scaffold and shape of each type of `config` (the merged config of the bundle), and the origin of each tag
- * and of the selected style. Pure over the config and the profile, as {@link describeChecks} is. `profileProse` (the bundle's `profileProse`) says which strings a profile
+ * codes, the origin, scaffold and shape of each type of `config` (the merged config of the bundle), the origin of each tag,
+ * and the selected style. Pure over the config and the profile, as {@link describeChecks} is. `profileProse` (the bundle's `profileProse`) says which strings a profile
  * wrote and the project's files did not override: those, the profile's `description` and what a plugin says of itself and
  * its codes are another author's text and come back as one plain line; the project's own strings stay as written.
  *
@@ -632,7 +643,7 @@ export const describeProfile = (input: {
 	].toSorted((a, b) => byName(a.code, b.code));
 	// What the definitions were before the project's files: no severity layer declares one, so none takes part.
 	const base = mergeConfig({ profile: composition.config });
-	const originOf = (kind: "types" | "tags" | "styles", name: string): DefinitionOrigin => {
+	const originOf = (kind: "types" | "tags", name: string): DefinitionOrigin => {
 		const plugin = composition.owners[kind].get(name);
 		return plugin === undefined
 			? OF_THE_PROJECT
@@ -669,7 +680,6 @@ export const describeProfile = (input: {
 		}),
 	);
 	const tags = new Map(Object.keys(config.tags ?? {}).map((name) => [name, originOf("tags", name)] as const));
-	const style = Style.resolve(config)?.name;
 	const chosen = Option.getOrUndefined(profile);
 	const description = chosen?.definition.description;
 	return {
@@ -679,7 +689,7 @@ export const describeProfile = (input: {
 		codes,
 		types,
 		tags,
-		style: style === undefined ? OF_THE_PROJECT : originOf("styles", style),
+		style: styleEntry(config, composition),
 	};
 };
 
@@ -734,7 +744,7 @@ export const contextEnvelope = (input: {
 	const described =
 		input.profileDescription ??
 		describeProfile({ config: input.config, profile: Option.none(), profileProse: NO_PROFILE_PROSE });
-	const style = styleEntry(input.config, described.style);
+	const { style } = described;
 	return {
 		schema: 1,
 		config_schema_version: CONFIG_SCHEMA_VERSION,

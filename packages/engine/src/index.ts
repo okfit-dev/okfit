@@ -125,6 +125,7 @@ export {
 	QueryConceptNotFoundError,
 	QuerySelectionError,
 	QueryUnknownVocabularyError,
+	StyleNameError,
 	SyncPlanStaleError,
 	SyncPublicationConflictError,
 	TargetResolutionError,
@@ -195,7 +196,7 @@ export type { DocumentInput } from "./overlay/documents.js";
 export { provideDocuments, resolveDocumentPath } from "./overlay/documents.js";
 export { OkfitPlatform } from "./platform.js";
 export type { Composition, DeclaredCodes, DeclaredPlugin, DefinitionOwners, LoadedProfile } from "./plugins/compose.js";
-export { builtinProfile, builtinProfileNames, pluginsAlone } from "./plugins/compose.js";
+export { builtinProfile, builtinProfileNames, pluginsAlone, shippedComposition } from "./plugins/compose.js";
 export type { InstallPluginsOptions, PluginInstallRow, PluginInstallState } from "./plugins/install.js";
 export { UnknownPluginError, installPlugins } from "./plugins/install.js";
 export type { LoadedPlugin, PluginOrigin } from "./plugins/load.js";
@@ -327,6 +328,19 @@ export { collect, sort } from "./render/sort.js";
 export type { DiagnosticSource } from "./render/source.js";
 export { KNOWN_SOURCES, ReportSource } from "./render/source.js";
 export { MalformedStaleItem, StaleEnvelope, StaleItem, staleEnvelope, staleSetReport } from "./render/stale.js";
+export type { StyleQuery } from "./render/style.js";
+export {
+	StyleEnvelope,
+	StyleExamples,
+	StyleGroupInfo,
+	StyleNamed,
+	StyleReference,
+	StyleRuleCheck,
+	StyleRuleInfo,
+	StyleWordInfo,
+	styleEnvelope,
+	styleWordProblem,
+} from "./render/style.js";
 export { PublicationEnvelope, SyncEnvelope, syncEnvelope } from "./render/sync.js";
 export type { VerifyEnvelopeRefusalReason } from "./render/verify.js";
 export {

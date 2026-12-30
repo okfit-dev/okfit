@@ -19,6 +19,7 @@ import {
 	chooseBundle,
 	collect,
 	describeListed,
+	describesOwnBundle,
 	enclosingCheckout,
 	forDiagnostics,
 	loadEach,
@@ -363,6 +364,26 @@ export const writablePresent = (entries: ReadonlyArray<BundleEntry>) => writable
  */
 export const presentOf = (entries: ReadonlyArray<BundleEntry>): ReadonlyArray<BundleEntry> =>
 	entries.filter((entry) => entry.state === "present");
+
+/**
+ * The one bundle a command that describes a bundle is about, and what governs it: the one named, else the project's own
+ * `[bundle]`, else the first present one (an `invalid` or `not-mounted` one may lead out of its checkout, so a fallback is
+ * present). `ownless` says that the project has no bundle of its own and none was named: its config describes no bundle. An
+ * invalid bundle's config was never legitimately read, so it is empty.
+ *
+ * @internal
+ */
+export const describedBundle = (project: ProjectSet) => {
+	const { resolved, selected } = project;
+	const primary = project.named ? selected[0] : (Option.getOrUndefined(project.own) ?? presentOf(selected)[0]);
+	const invalid = primary?.state === "invalid";
+	return {
+		primary,
+		ownless: !project.named && !describesOwnBundle(resolved),
+		config: invalid ? { extensions: {} } : (primary?.config ?? resolved.config),
+		composition: primary === undefined ? resolved.composition : invalid ? undefined : primary.composition,
+	};
+};
 
 const usage = usageError;
 

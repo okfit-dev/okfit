@@ -9,14 +9,14 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-29T06:04:54Z
+  at: 2026-12-30T10:03:18Z
 x-okfit-integrity:
   generated:
-    body: bb0221e457709a15
+    body: 72510ae1f0bba767
   verified:
     by: human:spencer
-    at: 2026-12-29T14:03:46Z
-    content: c4af9776d25706f2
+    at: 2026-12-30T16:15:30Z
+    content: ebe1a7f8c631492c
 verified:
   - by: human:spencer
     at: 2026-12-05T23:43:49Z
@@ -44,13 +44,15 @@ verified:
     at: 2026-12-27T18:21:11Z
   - by: human:spencer
     at: 2026-12-29T14:03:46Z
+  - by: human:spencer
+    at: 2026-12-30T16:15:30Z
 ---
 
 # CLI
 
 ## Purpose
 
-`@okfit/cli` is the `okfit` bin: `okfit validate`, `okfit init`, `okfit context`, `okfit verify`, `okfit query`, `okfit sync`, `okfit lint`, `okfit graph`, `okfit stale`, `okfit mv`, `okfit new`, `okfit markdown import`, `okfit plugins install` and `okfit bundles` (with `add`, `mount`, `update`, `settle` and `submit`); built on `effect/cli` for the command tree, flags, and help, and `@effected/cli-kit`'s `CliRuntime.main`/`CliTheme`/`CliExit` for assembly, failure rendering, colour, and exit codes. It is a presentation shell over [Engine](engine.md): config discovery and the validate/verify/sync/init/context programs live in `@okfit/engine`, not here (`packages/cli/CLAUDE.md:1-8`). The distribution comes from `@effected/kit`'s `CurrentDistribution` reference; `Distribution` itself is re-exported from `@effected/kit` too -- see [okfit's front ends build on @effected/{engine,cli,mcp} rather than hand-rolled equivalents](../decisions/effected-kit-adoption.md). `okfit context` prints the same orientation data (project root, bundle root, config path, profile, vocabulary, and the `checks` it would run with each one's status) without loading the bundle (`--trust` is the one opt-in load, adding drift, stale and unverified counts) -- cheap enough for a Claude Code hook to call on every session and every in-bundle write. It also prints [what is checked in the project and what is not](../interfaces/cli-commands.md#what-is-checked-and-what-is-not). `validate` also takes `--target 0.3`, `--fix`, `--only` and `--dry-run` (engine's `applyMigrationFixes`; only `0.3` is accepted, and a refused combination is a `ValidateUsageError`, exit `64`; under `--format json` a usage error the argument parser raises also prints one error envelope on stdout), documented in `okf/interfaces/cli-commands.md`. A human `validate` run counts a finding that `--fix` would refuse apart in the `OKF 0.3:` summary (`commands/validate.ts` plans the fixes over the final bundle for that) and prints one `hint:` line when `RunResult.legacyKeys` is not empty (#493, #498); `validate`, `lint` and the MCP `validate_bundle` pass the discovered config path through. `verify` also takes `--all` and `--type <Type>` (repeatable) to attest a whole selection at once instead of one id at a time (and `--stable`/`--draft` to set `status` in the same write as the attestation), `query list|get|neighbors` renders the engine's `ConceptQuery` results as a human table or a `Query*Envelope`, filtered by `--verified`, `--unverified`, `--drifted`, `--stale` and `--current` (draft and stable only), with `--status unknown` selecting concepts whose `status` is outside the vocabulary (printed `unknown(<raw>)`; `query get` also prints a deprecated concept's `replacement`), and `sync` also takes `--since <YYYY-MM-DD>` (widens the log floor) and `--staged` (the pre-commit shape: stamps only the git index with `now` and re-adds what it writes) -- see [Engine](engine.md) for what each does; this package only threads the flags through.
+`@okfit/cli` is the `okfit` bin: `okfit validate`, `okfit init`, `okfit context`, `okfit verify`, `okfit query`, `okfit sync`, `okfit lint`, `okfit graph`, `okfit stale`, `okfit mv`, `okfit new`, `okfit markdown import`, `okfit plugins install`, `okfit style` and `okfit bundles` (with `add`, `mount`, `update`, `settle` and `submit`); built on `effect/cli` for the command tree, flags, and help, and `@effected/cli-kit`'s `CliRuntime.main`/`CliTheme`/`CliExit` for assembly, failure rendering, color, and exit codes. It is a presentation shell over [Engine](engine.md): config discovery and the validate/verify/sync/init/context programs live in `@okfit/engine`, not here (`packages/cli/CLAUDE.md:1-8`). The distribution comes from `@effected/kit`'s `CurrentDistribution` reference; `Distribution` itself is re-exported from `@effected/kit` too -- see [okfit's front ends build on @effected/{engine,cli,mcp} rather than hand-rolled equivalents](../decisions/effected-kit-adoption.md). `okfit context` prints the same orientation data (project root, bundle root, config path, profile, vocabulary, and the `checks` it would run with each one's status) without loading the bundle (`--trust` is the one opt-in load, adding drift, stale and unverified counts) -- cheap enough for a Claude Code hook to call on every session and every in-bundle write. It also prints [what is checked in the project and what is not](../interfaces/cli-commands.md#what-is-checked-and-what-is-not). `validate` also takes `--target 0.3`, `--fix`, `--only` and `--dry-run` (engine's `applyMigrationFixes`; only `0.3` is accepted, and a refused combination is a `ValidateUsageError`, exit `64`; under `--format json` a usage error the argument parser raises also prints one error envelope on stdout), documented in `okf/interfaces/cli-commands.md`. A human `validate` run counts a finding that `--fix` would refuse apart in the `OKF 0.3:` summary (`commands/validate.ts` plans the fixes over the final bundle for that) and prints one `hint:` line when `RunResult.legacyKeys` is not empty (#493, #498); `validate`, `lint` and the MCP `validate_bundle` pass the discovered config path through. `verify` also takes `--all` and `--type <Type>` (repeatable) to attest a whole selection at once instead of one id at a time (and `--stable`/`--draft` to set `status` in the same write as the attestation), `query list|get|neighbors` renders the engine's `ConceptQuery` results as a human table or a `Query*Envelope`, filtered by `--verified`, `--unverified`, `--drifted`, `--stale` and `--current` (draft and stable only), with `--status unknown` selecting concepts whose `status` is outside the vocabulary (printed `unknown(<raw>)`; `query get` also prints a deprecated concept's `replacement`), and `sync` also takes `--since <YYYY-MM-DD>` (widens the log floor) and `--staged` (the pre-commit shape: stamps only the git index with `now` and re-adds what it writes) -- see [Engine](engine.md) for what each does; this package only threads the flags through.
 
 Every command that reads config also takes `--bundle <name>`, `--no-local` and
 (all but `query`) `--verbose`, and acts on every present bundle of the project's
@@ -199,5 +201,7 @@ entries (`packages/cli/CLAUDE.md`, K-35). `@okfit/engine` declares no
 behalf.
 
 `commands/plugins.ts` is `okfit plugins install` ([what it does](../interfaces/cli-commands.md#okfit-plugins-install)). The work is the engine's `installPlugins`, over a config resolved under `withoutPluginCode`, so no plugin runs. The command finds npm's global directory from `process`, which the engine does not read, and `render/plugins.ts` has the lines and the JSON document.
+
+`commands/style.ts` is `okfit style` ([what it does](../interfaces/cli-commands.md#okfit-style)). It resolves the config and the plugins of one bundle and loads no bundle. The engine's `styleEnvelope` answers, and `render/style.ts` prints the answer for a person.
 
 Telemetry: the `okfit` bin's OTLP export follows [Telemetry export at the three entry points](../interfaces/telemetry.md).

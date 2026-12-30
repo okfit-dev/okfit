@@ -10,7 +10,7 @@ OKF is a directory of markdown files with YAML frontmatter that captures what a 
 | --- | --- |
 | `@okfit/core` | Spec-level schemas, bundle loading, link graph, validation |
 | `@okfit/profiles` | The plugin okfit ships, with the `software-project` profile |
-| `@okfit/sdk` | What a plugin is written with: `definePlugin` and its types |
+| `@okfit/sdk` | What a plugin is written with: `definePlugin`, the functions for style rules, and the types |
 | `@okfit/cli` | The `okfit` command line |
 | `@okfit/mcp` | The `okfit-mcp` Model Context Protocol server |
 | `@okfit/lsp` | The okfit-lsp language server |
@@ -22,7 +22,7 @@ Copilot plugin (`plugin/builds/copilot/`).
 
 ## Using a plugin
 
-A plugin adds concept types, tags, writing styles, checks and profiles to okfit. It is one module, a file of your project or an npm package. Declare it in `okfit.toml`, and choose one of its profiles if you want one:
+A plugin adds concept types, tags, writing rules and styles, checks and profiles to okfit. It is one module, a file of your project or an npm package. Declare it in `okfit.toml`, and choose one of its profiles if you want one:
 
 ```toml
 [plugins.recipes]

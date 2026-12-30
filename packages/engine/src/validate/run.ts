@@ -5,7 +5,7 @@ import type { EngineServices } from "../engine/Engine.js";
 import { makeGivenEngine } from "../engine/Engine.js";
 import { singleBundleFolder } from "../engine/given.js";
 import type { MigrationFinding } from "../migrate/findings.js";
-import type { LoadedProfile } from "../plugins/compose.js";
+import type { Composition, LoadedProfile } from "../plugins/compose.js";
 import type { ConceptSignal } from "../provenance/Trust.js";
 import type { RevalidateError, RevalidateTier } from "../session/tier.js";
 import type { ReferenceContext } from "./references.js";
@@ -39,6 +39,8 @@ export interface RunOptions {
 	readonly config: OkfitConfig;
 	/** The resolved profile, when the resolver found one. */
 	readonly profile: Option.Option<LoadedProfile>;
+	/** What the profile and the plugins give together (`shippedComposition` for a config that declares none). Omit for the profile alone. */
+	readonly composition?: Composition;
 	/** `OKFIT_NOW` or `DateTime.now`, from `bin.ts` (K-47); enables the `stale` rule (D-34). */
 	readonly now: DateTime.Utc;
 	/** The config file the run read, named in messages about it (`config-okf-version-stale`); omit when none was found (`undefined` is the same as absent). */
@@ -121,6 +123,7 @@ export const run = (options: RunOptions): Effect.Effect<RunResult, RevalidateErr
 				projectRoot: options.projectRoot === "" ? "" : path.resolve(options.projectRoot),
 				config: options.config,
 				profile: options.profile,
+				composition: options.composition,
 				configPath: options.configPath,
 				name: options.bundleName,
 				references: options.references,

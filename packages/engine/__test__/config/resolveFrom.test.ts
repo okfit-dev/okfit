@@ -110,7 +110,10 @@ describe("resolveProjectConfig is a composition", () => {
 				const real = yield* withConfig(dir, resolveProjectConfig(input));
 
 				const offline = yield* resolveProjectConfigFrom(input, file, local).pipe(Effect.provide(contentDying));
-				assert.deepStrictEqual(offline, real);
+				// Each has a resolver of its own, so the styles okfit ships are the same in two books.
+				const { styles } = real.composition;
+				assert.deepStrictEqual(offline.composition.styles.resolve("okfit/plain"), styles.resolve("okfit/plain"));
+				assert.deepStrictEqual({ ...offline, composition: { ...offline.composition, styles } }, real);
 			}),
 		),
 	);

@@ -1,6 +1,6 @@
 # @okfit/sdk
 
-Write a plugin for [okfit](https://github.com/okfit-dev/okfit). A plugin is one module: it defines concept types, tags, writing styles, codes and checks, and the profiles a bundle can choose.
+Write a plugin for [okfit](https://github.com/okfit-dev/okfit). A plugin is one module: it defines concept types, tags, writing rules and styles, codes and checks, and the profiles a bundle can choose.
 
 > **Pre-release.** Part of the `@okfit/*` packages, in early development.
 
@@ -114,6 +114,142 @@ Add `serves: 4` and `photo: soup.jpg` to the frontmatter of `soup.md`, and both 
 
 Declaring a plugin is trusting it: okfit runs its code with your permissions, for everyone who runs okfit in the project.
 
+## Write style rules
+
+A plugin can also hold rules for how your documentation is written. This one is `tools/house.ts`. It has a rule about one word of your product, and a style that adds the rule to `plain`, the style okfit ships:
+
+```ts
+import { definePlugin } from "@okfit/sdk";
+
+export default definePlugin({
+  name: "house",
+  description: "How our team writes.",
+  style_groups: {
+    accounts: { title: "Accounts" },
+  },
+  style_rules: {
+    "sign-in": {
+      title: "sign in",
+      group: "accounts",
+      guidance: 'Write "sign in" for the verb.',
+      why: "The button has that text.",
+      examples: [{ bad: "Log in to the dashboard.", good: "Sign in to the dashboard." }],
+      check: {
+        kind: "word",
+        word: "sign in",
+        part: "verb",
+        meaning: "Open a session with an account.",
+        replaces: { "log in": "report", "log on": "report", authenticate: "advise" },
+      },
+    },
+  },
+  styles: {
+    docs: {
+      description: "Plain English with the words of our product.",
+      extends: "okfit/plain",
+      rules: {
+        "sign-in": true,
+        "okfit/simply": false,
+        "okfit/sentence-length": {
+          guidance: "Keep a sentence to at most 30 words.",
+          check: { max_words: 30 },
+        },
+      },
+    },
+  },
+});
+```
+
+A style starts from the one it `extends`. In `rules`, `true` adds a rule, `false` removes one, and an object changes one for this style only. A rule of your own plugin needs no prefix, and a rule of okfit's is `okfit/<name>`.
+
+Declare the plugin and select the style. These lines join the config above: the table `[plugins.house]` is new, and `[bundle]` gets one more key.
+
+```toml
+[plugins.house]
+path = "tools/house.ts"
+
+[bundle]
+path = "okf"
+profile = "recipes/cookbook"
+style = "house/docs"
+```
+
+`okfit validate` now reports the spellings marked `"report"`. In `okf/soup.md`, write `Log in to the dashboard in order to see the report.` in place of `Boil the water.`:
+
+```console
+$ okfit validate
+soup.md:12:1 warning style-avoid "log in": write "sign in" (house/sign-in)
+soup.md:12:25 warning style-avoid "in order to": write "to" (okfit/to)
+0 errors, 2 warnings, 0 info in 1 concepts (okf)
+```
+
+A spelling marked `"advise"` gives no finding. Use it for a word that is wrong only in one of its senses. A lookup still finds it:
+
+```console
+$ okfit style --word authenticate
+"authenticate": write "sign in", as advice (house/sign-in)
+  verb: Open a session with an account.
+  Write "sign in" for the verb.
+```
+
+`okfit style --check` tests your rules on their own examples. Each `bad` text must give a finding, and each `good` text none:
+
+```console
+$ okfit style --check
+12 rules with examples, 0 failures
+```
+
+A `word` rule lists spellings, and each form is one of them: `log in` does not find `logs in`. For what a list cannot say, a rule can have the check `{ kind: "pattern", patterns: [{ find: /, since\b/i, say: 'write "because" for a reason' }] }`. okfit puts no time limit on a pattern, so keep it short and do not put one repetition inside another. The kinds `sentence-length` and `paragraph-length` set a limit. A rule with no `check` only advises.
+
+`defineStyleRule` and `defineStyle` type a rule or a style that you write in a file of its own.
+
+### Connect rules with code
+
+`related` and `contrasts` on a rule name other rules that a reader should see beside it. When a program can work out such links better than you can write them, add `style_graph`. okfit calls it with Effect's `Graph` and `Option` modules and the graph of all the rules so far, and uses the graph it returns. This plugin links each of three rules to the other two:
+
+```ts
+import { definePlugin } from "@okfit/sdk";
+
+export default definePlugin({
+  name: "house",
+  style_rules: {
+    "sign-in": { title: "sign in", guidance: 'Write "sign in" for the verb.' },
+    "sign-out": { title: "sign out", guidance: 'Write "sign out" for the verb.' },
+    "sign-up": { title: "sign up", guidance: 'Write "sign up" for the verb.' },
+  },
+  styles: {
+    docs: {
+      extends: "okfit/plain",
+      rules: { "sign-in": true, "sign-out": true, "sign-up": true },
+    },
+  },
+  style_graph: ({ Graph, Option }, graph) => {
+    const rules = ["house/sign-in", "house/sign-out", "house/sign-up"].map((id) =>
+      Option.getOrThrow(Graph.findNode(graph, (node) => node.kind === "rule" && node.id === id)),
+    );
+    return Graph.mutate(graph, (mutable) => {
+      for (const from of rules) {
+        for (const to of rules) {
+          if (from < to) Graph.addEdge(mutable, from, to, { kind: "contrasts" });
+        }
+      }
+    });
+  },
+});
+```
+
+```console
+$ okfit style sign-up
+house/sign-up  sign up
+guidance: Write "sign up" for the verb.
+checks: nothing, this rule only advises
+contrasts: house/sign-in  sign in, house/sign-out  sign out
+styles: house/docs
+the bundle's style includes it
+```
+
+The function can add, change and remove what belongs to its own plugin, and nothing else. Effect marks `Graph` as unstable, so a new version of okfit can change what the function gets.
+
 ## Publish it
 
 A plugin can be an npm package too. Its entry must be JavaScript, because Node reads no TypeScript inside `node_modules`. Bundle everything it imports into that entry, `@okfit/sdk` included, and list those packages in `devDependencies`. okfit does not download a package that has `dependencies`, `optionalDependencies` or a peer that is not optional.
@@ -132,7 +268,7 @@ Then it adds the package with its own package manager, or runs `okfit plugins in
 
 ## What it installs
 
-At run time the SDK imports nothing, so bundling it into a plugin adds two small functions. Its types come from `@okfit/core`, which is a dependency for that reason alone.
+At run time the SDK imports nothing, so bundling it into a plugin adds four small functions. Its types come from `@okfit/core`, which is a dependency for that reason alone.
 
 ## License
 

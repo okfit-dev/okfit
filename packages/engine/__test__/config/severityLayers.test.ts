@@ -6,7 +6,7 @@ import { Git } from "@effected/git";
 import { GitFixture } from "@effected/git/testing";
 import { SourceBoundary } from "@effected/workspaces/testing";
 import type { LintConfig } from "@okfit/core";
-import { LintCode, OkfitConfig, unknownConfigKeys } from "@okfit/core";
+import { LintCode, OkfitConfig, StyleBook, unknownConfigKeys } from "@okfit/core";
 import { Cause, DateTime, Effect, Exit, Layer, Option, Schema } from "effect";
 import { selectBundles } from "../../src/config/set.js";
 import type { SeverityLayer } from "../../src/config/severityLayers.js";
@@ -17,6 +17,7 @@ import { runSet } from "../../src/validate/runSet.js";
 import { withDir } from "../utils/git.js";
 import { TestPlatform } from "../utils/platform.js";
 import { entryNamed, resolvedAt, resultOf, setAt, writeTree } from "../utils/set.js";
+import { lengthRule, ownStyle, paragraphRule, wordRule } from "../utils/styles.js";
 
 const config = (raw: Record<string, unknown>): OkfitConfig => Schema.decodeUnknownSync(OkfitConfig)(raw);
 const NOTHING = config({});
@@ -132,9 +133,9 @@ describe("mergeConfig", () => {
 		const seen: Array<unknown> = [];
 		const watching = (layer: SeverityLayer): SeverityLayer => ({
 			...layer,
-			levels: (merged) => {
+			levels: (merged, styles) => {
 				seen.push(merged);
-				return layer.levels(merged);
+				return layer.levels(merged, styles);
 			},
 		});
 		const profile = config(STRICT);
@@ -185,9 +186,9 @@ describe("mergeResolvedConfig", () => {
 			Effect.gen(function* () {
 				assert.deepStrictEqual(
 					(yield* SeverityLayers).map(({ id, codes }) => [id, codes]),
-					[["style", ["style-avoid", "style-sentence-length"]]],
+					[["style", ["style-avoid", "style-sentence-length", "style-paragraph-length"]]],
 				);
-				const exit = yield* mergeResolvedConfig(undefined, config(STRICT)).pipe(
+				const exit = yield* mergeResolvedConfig(undefined, config(STRICT), StyleBook.empty).pipe(
 					Effect.provideService(SeverityLayers, [posture({ missing_index: "off" })]),
 					Effect.exit,
 				);
@@ -197,25 +198,28 @@ describe("mergeResolvedConfig", () => {
 });
 
 describe("the style layer", () => {
-	const PLAIN = {
-		own: { rules: { "sentence-length": { max_words: 5 }, avoid: { phrases: { simply: { use: "" } } } } },
-	};
+	const PLAIN = ownStyle({ length: lengthRule(5), simply: wordRule("simply", ""), calm: wordRule("calm", "", "info") });
 	const SELECTED = { bundle: { style: "own" } };
-	const levels = (profile: Record<string, unknown> | undefined, file: Record<string, unknown>) =>
-		Effect.map(mergeResolvedConfig(profile === undefined ? undefined : config(profile), config(file)), (merged) =>
-			(["style-avoid", "style-sentence-length"] as const).map((code) => OkfitConfig.severityFor(merged, code)),
+	const levels = (profile: Record<string, unknown> | undefined, file: Record<string, unknown>, styles = PLAIN) =>
+		Effect.map(
+			mergeResolvedConfig(profile === undefined ? undefined : config(profile), config(file), styles),
+			(merged) =>
+				(["style-avoid", "style-sentence-length"] as const).map((code) => OkfitConfig.severityFor(merged, code)),
 		);
 
 	it.effect("default < profile < style < project [lint]: each beats the one before it", () =>
 		Effect.gen(function* () {
-			const profile = { styles: PLAIN, lint: { style_avoid: "info", style_sentence_length: "error" } };
-			assert.deepStrictEqual(yield* levels(undefined, { styles: PLAIN }), ["off", "off"]);
+			const profile = { lint: { style_avoid: "info", style_sentence_length: "error" } };
+			assert.deepStrictEqual(yield* levels(undefined, {}), ["off", "off"]);
 			assert.deepStrictEqual(yield* levels(profile, {}), ["info", "error"]);
 			assert.deepStrictEqual(yield* levels(profile, SELECTED), ["warning", "info"]);
 			assert.deepStrictEqual(yield* levels(profile, { ...SELECTED, lint: { style_avoid: "off" } }), ["off", "info"]);
-			// A project's change to the style's own level is the style's level.
-			const louder = { ...SELECTED, styles: { own: { rules: { "sentence-length": { level: "warn" } } } } };
-			assert.deepStrictEqual(yield* levels(profile, louder), ["warning", "warning"]);
+			// The level is the highest of the rules that report the code.
+			const louder = ownStyle({ length: lengthRule(5), longer: lengthRule(9, "warn") });
+			assert.deepStrictEqual(yield* levels(profile, SELECTED, louder), ["info", "warning"]);
+			const paragraph = ownStyle({ short: paragraphRule(8) });
+			const merged = yield* mergeResolvedConfig(undefined, config(SELECTED), paragraph);
+			assert.strictEqual(OkfitConfig.severityFor(merged, "style-paragraph-length"), "info");
 		}),
 	);
 
@@ -225,10 +229,10 @@ describe("the style layer", () => {
 				undefined,
 				config({
 					...SELECTED,
-					styles: PLAIN,
 					lint: { style_avoid: "warn" },
 					overrides: { a: { files: ["x/**"], lint: { style_avoid: "error" } } },
 				}),
+				PLAIN,
 			);
 			const at = (path: string) => OkfitConfig.severityFor(merged, "style-avoid", undefined, { path, kind: "concept" });
 			assert.deepStrictEqual([at("x/a.md"), at("y/a.md")], ["error", "warning"]);
@@ -238,8 +242,8 @@ describe("the style layer", () => {
 	it.effect("no selection, `none` and an unknown name merge as with no layer", () =>
 		Effect.gen(function* () {
 			for (const bundle of [{}, { style: "none" }, { style: "other" }]) {
-				const file = config({ bundle, styles: PLAIN });
-				assert.deepStrictEqual(yield* mergeResolvedConfig(undefined, file), mergeConfig({ file }));
+				const file = config({ bundle });
+				assert.deepStrictEqual(yield* mergeResolvedConfig(undefined, file, PLAIN), mergeConfig({ file }));
 			}
 		}),
 	);
@@ -366,16 +370,20 @@ describe("a layer in a resolved project", { timeout: 60_000 }, () => {
 	it.effect("a mounted bundle's writing style is its own: it takes none from the consumer and gives it none", () =>
 		withDir("okfit-layer-", (dir) =>
 			Effect.gen(function* () {
-				const styled = (limit: number) => `style = "own"\n\n[styles.own.rules.sentence-length]\nmax_words = ${limit}\n`;
+				const styled = 'style = "house/own"\n\n[plugins.house]\npath = "house.mjs"\n';
+				const house = (limit: number) =>
+					`export default { contract: 1, name: "house", style_rules: { length: ${JSON.stringify(lengthRule(limit))} }, styles: { own: { rules: { length: true } } } };\n`;
 				const page = "---\ntype: Note\ntitle: A\n---\n\n# A\n\nOne two three four five six.\n";
 				yield* writeTree(dir, {
-					"okfit.toml": `[bundle]\npath = "okf"\nprofile = "none"\n${styled(5)}\n[bundles.plain]\npath = "plain"\n\n[bundles.short]\npath = "short"\n`,
+					"okfit.toml": `[bundle]\npath = "okf"\nprofile = "none"\n${styled}\n[bundles.plain]\npath = "plain"\n\n[bundles.short]\npath = "short"\n`,
+					"house.mjs": house(5),
 					"okf/index.md": "# Index\n",
 					"okf/a.md": page,
 					"plain/okfit.toml": '[bundle]\npath = "."\nprofile = "none"\n',
 					"plain/index.md": "# Plain\n",
 					"plain/a.md": page,
-					"short/okfit.toml": `[bundle]\npath = "."\nprofile = "none"\n${styled(3)}`,
+					"short/okfit.toml": `[bundle]\npath = "."\nprofile = "none"\n${styled}`,
+					"short/house.mjs": house(3),
 					"short/index.md": "# Short\n",
 					"short/a.md": page,
 				});
@@ -394,9 +402,9 @@ describe("a layer in a resolved project", { timeout: 60_000 }, () => {
 						.map(({ message }) => message),
 				]);
 				assert.deepStrictEqual(Object.fromEntries(found), {
-					okf: ["Sentence has 6 words; the limit is 5"],
+					okf: ["Sentence has 6 words; the limit is 5 (house/length)"],
 					plain: [],
-					short: ["Sentence has 6 words; the limit is 3"],
+					short: ["Sentence has 6 words; the limit is 3 (house/length)"],
 				});
 			}).pipe(Effect.provide(platform)),
 		),

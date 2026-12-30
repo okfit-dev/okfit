@@ -4,7 +4,8 @@ import * as Barrel from "../src/index.js";
 describe("@okfit/mcp barrel", () => {
 	it("exports the server, its version, and the schemas of what its tools take and answer", () => {
 		const names = Object.keys(Barrel).sort();
-		const isSchema = (name: string) => /(?:Params|Success|Found)$/.test(name) && name !== "ConceptNotFound";
+		const isSchema = (name: string) =>
+			/(?:Params|Success|Found)$/.test(name) && name !== "ConceptNotFound" && name !== "StyleNameNotFound";
 		assert.deepStrictEqual(
 			names.filter((name) => !isSchema(name)),
 			[
@@ -22,6 +23,7 @@ describe("@okfit/mcp barrel", () => {
 				"Remediation",
 				"SecretsAnswer",
 				"ServerLayer",
+				"StyleNameNotFound",
 			],
 		);
 		assert.deepStrictEqual(names.filter(isSchema), [
@@ -38,6 +40,9 @@ describe("@okfit/mcp barrel", () => {
 			"DescribeVocabularyFound",
 			"DescribeVocabularyParams",
 			"DescribeVocabularySuccess",
+			"FindStyleRulesFound",
+			"FindStyleRulesParams",
+			"FindStyleRulesSuccess",
 			"GetConceptFound",
 			"GetConceptParams",
 			"GetConceptSuccess",

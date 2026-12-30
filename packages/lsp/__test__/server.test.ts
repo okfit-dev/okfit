@@ -527,7 +527,7 @@ describe("serve", () => {
 				// `registerConcepts`'s `forgetWarmup`. The engine does not read a config file again without an event, so the
 				// entry changes through the bundle root itself: the project's own bundle is served while its directory is
 				// absent (its first revalidate fails and says so), and the entry's state changes when the directory appears.
-				const h = yield* makeServeHarness();
+				const h = yield* makeServeHarness({ delay: 0 });
 				const okf = `${h.root}/okf`;
 				yield* Effect.promise(() => rm(okf, { recursive: true }));
 				yield* h.initialize;
@@ -557,9 +557,10 @@ describe("serve", () => {
 					),
 				);
 				assert.isTrue(Exit.isFailure(command));
-				// The registry's own full revalidate of the fresh handle; it is not the evidence this test needs.
-				yield* h.nextNotification(bundleChanged);
-				assert.strictEqual(yield* Effect.flip(h.nextNotification(bundleChanged, "1 second")), "no notification");
+				// The fresh handle is validated in full by the registry and by the command, which waits for both: one run when the
+				// two requests meet, two when the first has begun, as it has with no delay. Every one of them was announced before
+				// the command answered. They are not the evidence this test needs.
+				assert.isAbove((yield* h.pollNotifications).filter(bundleChanged).length, 0);
 
 				// With `onEntryChanged` wired the root was forgotten, so this request warms it up again. Without it the
 				// root still reads as warmed from the first request and nothing is scheduled.

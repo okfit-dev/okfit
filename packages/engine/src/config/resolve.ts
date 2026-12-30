@@ -201,7 +201,7 @@ export const mergeWithProfile = (
 		}
 		const { config: layer } = composition;
 		return {
-			config: yield* mergeResolvedConfig(layer, file),
+			config: yield* mergeResolvedConfig(layer, file, composition.styles),
 			profile,
 			profileName: requested,
 			// Another author's text all of it, a plugin's as much as a profile's.

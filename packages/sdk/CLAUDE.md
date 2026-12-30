@@ -1,6 +1,6 @@
 # @okfit/sdk
 
-What a plugin author imports: `definePlugin`, `defineProfile` and the types of a plugin. The contract itself is `@okfit/core`'s (`Plugin.ts`); this package only types it and adds `contract: 1`.
+What a plugin author imports: `definePlugin`, `defineProfile`, `defineStyleRule`, `defineStyle` and the types of a plugin. The contract itself is `@okfit/core`'s (`Plugin.ts`); this package only types it and adds `contract: 1`.
 
 ## Rules
 

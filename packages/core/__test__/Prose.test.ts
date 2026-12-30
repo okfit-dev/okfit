@@ -1,5 +1,5 @@
 import { assert, describe, it, vi } from "@effect/vitest";
-import type { MarkdownDocument } from "@effected/markdown";
+import type { MarkdownDocument, MarkdownRange } from "@effected/markdown";
 import { MarkdownProse } from "@effected/markdown";
 import { Result } from "effect";
 import { Bundle } from "../src/Bundle.js";
@@ -139,5 +139,65 @@ describe("Prose.of", () => {
 		const [first, second] = proseOf("Run `a b c` in well-known v1.2.3 now. Then stop.\n").sentences;
 		assert.strictEqual(first?.words, 6);
 		assert.strictEqual(second?.words, 2);
+	});
+
+	/** Each sentence's count and its asides, each with its count and the source under its range. */
+	const counted = (source: string) =>
+		proseOf(source).sentences.map(({ words, asides }) => [
+			words,
+			...asides.map((aside) => {
+				const under = source.slice(aside.range.offset, aside.range.offset + aside.range.length);
+				return `${aside.words}: ${aside.text}${under === aside.text ? "" : ` = ${under}`}`;
+			}),
+		]);
+
+	it("counts an aside as one word of its sentence, and its own words apart", () => {
+		assert.deepStrictEqual(counted("Run it (or ask *Ann* first) now (see `a b`).\n"), [
+			[5, "4: or ask Ann first = or ask *Ann* first", "2: see a b = see `a b"],
+		]);
+	});
+
+	it("takes the outermost pair, whose opening mark starts the sentence or follows a space", () => {
+		assert.deepStrictEqual(counted("One (two (three four) five) six.\n"), [[3, "4: two (three four) five"]]);
+		assert.deepStrictEqual(counted("Open file(s) now.\n"), [[4]]);
+		assert.deepStrictEqual(counted("(One two) three. (Four five.) Six\n(seven eight).\n"), [
+			[2, "2: One two"],
+			[1, "2: Four five."],
+			[2, "2: seven eight"],
+		]);
+	});
+
+	it("finds an aside inside a pair that is none, and none inside an aside", () => {
+		assert.deepStrictEqual(counted("call(a (b c d) e) z.\n"), [[5, "3: b c d"]]);
+		assert.deepStrictEqual(counted("call(a (b (c) d) e (f g)) z.\n"), [[6, "3: b (c) d", "2: f g"]]);
+		assert.deepStrictEqual(counted("See (call(a (b c) d) e) z.\n"), [[3, "6: call(a (b c) d) e"]]);
+	});
+
+	it("looks at no mark without its partner, none in code and no pair without a word", () => {
+		assert.deepStrictEqual(counted("One (two three four.\n"), [[4]]);
+		assert.deepStrictEqual(counted("One) two (three (four five) six.\n"), [[5, "2: four five"]]);
+		assert.deepStrictEqual(counted("One `(` two three `)` four `f (a b)` five.\n"), [[8]]);
+		assert.deepStrictEqual(counted("Say (`)` or x) and () or (!) here.\n"), [[5, "3: ) or x = )` or x"]]);
+		assert.deepStrictEqual(counted("See (https://x.org/a_(b) and c) now.\n"), [[3, "3: https://x.org/a_(b) and c"]]);
+	});
+
+	it("keeps an aside of several sentences when the sentence goes on, and has none where a sentence ends inside it", () => {
+		assert.deepStrictEqual(counted("Run it (build first. then test. then ship) today.\n"), [
+			[4, "6: build first. then test. then ship"],
+		]);
+		assert.deepStrictEqual(texts("Run it (build first. Then test) today.\n"), [
+			"Run it (build first.",
+			"Then test) today.",
+		]);
+		assert.deepStrictEqual(counted("Run it (build first. Then test) today.\n"), [[4], [3]]);
+	});
+});
+
+describe("Prose.wordsIn", () => {
+	it("counts each word of an aside, as a section's least number of words does", () => {
+		const source = "One two (three four five) six.\n";
+		const view = proseOf(source);
+		assert.strictEqual(view.sentences[0]?.words, 4);
+		assert.strictEqual(Prose.wordsIn(view, { offset: 0, length: source.length } as MarkdownRange), 6);
 	});
 });

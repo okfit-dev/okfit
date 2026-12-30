@@ -27,6 +27,7 @@ const sourcePath = (path: ReadonlyArray<string>): ReadonlyArray<string> | undefi
 	if (head === "unknownPaths") return key === undefined ? undefined : unknownPathSource(key);
 	if (head === "replaced") {
 		if (key === "profile") return ["bundle", ...path.slice(1)];
+		if (key === "styles") return path.slice(1);
 		return key === undefined ? undefined : ["profiles", ...path.slice(1)];
 	}
 	return path;

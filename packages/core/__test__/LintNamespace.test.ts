@@ -289,7 +289,7 @@ describe("lintNamespaceTable", () => {
 });
 
 describe("unknownLintKeys", () => {
-	const recipes = [{ name: "recipes", codes: ["missing-photo", "slow-render"], styles: [], profiles: ["cookbook"] }];
+	const recipes = [{ name: "recipes", codes: ["missing-photo", "slow-render"], profiles: ["cookbook"] }];
 
 	it("reports nothing for a plugin's declared keys and for core keys", () => {
 		const lint = withLint({ broken_links: "off", recipes: { missing_photo: "off", slow_render: "warn" } }).lint;
@@ -335,7 +335,7 @@ describe("unknownLintKeys", () => {
 });
 
 describe("unknownFamilyKeys", () => {
-	const recipes = [{ name: "recipes", codes: ["missing-photo"], styles: [], profiles: ["cookbook"] }];
+	const recipes = [{ name: "recipes", codes: ["missing-photo"], profiles: ["cookbook"] }];
 	const reported = (config: Pick<OkfitConfig, "lint" | "overrides">, given: typeof recipes | undefined) =>
 		unknownFamilyKeys(config, given).map(({ path }) => path.join("."));
 	const pathsOf = (config: Pick<OkfitConfig, "lint" | "overrides">) => reported(config, recipes);
@@ -384,7 +384,7 @@ describe("unknownFamilyKeys", () => {
 	});
 
 	it("says what to write for a table with the name of a plugin's profile, at the base and in an override", () => {
-		const okfit = [{ name: "okfit", codes: ["publication-drift"], styles: [], profiles: ["software-project"] }];
+		const okfit = [{ name: "okfit", codes: ["publication-drift"], profiles: ["software-project"] }];
 		const lint = { "software-project": { publication_drift: "off", other: "off" } } as const;
 		const told = unknownFamilyKeys({ lint, overrides: { a: { files: ["x"], lint } } }, okfit);
 		assert.deepStrictEqual(

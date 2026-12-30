@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import type { PluginDeclaration, PluginDefinition } from "@okfit/core";
-import { Effect, Option } from "effect";
+import { Style } from "@okfit/core";
+import { Effect, Equal, Graph, Option } from "effect";
 import {
 	NOTHING_COMPOSED,
 	builtinProfile,
@@ -107,15 +108,15 @@ describe("compose, a plugin okfit ships", () => {
 		assert.deepStrictEqual(composed({}, "house", okfit).problems, []);
 	});
 
-	it("gives its codes, its checks and its styles when a profile of it is chosen, and nothing otherwise", () => {
+	it("gives its codes and its checks when a profile of it is chosen, and its styles whatever is", () => {
 		const plugins = { aa: { outcome: loaded("aa", { profiles: { p: {} } }) } };
 		const chosen = composed(plugins, "home", okfit).composition;
 		assert.deepStrictEqual(qualifiedCodes(chosen), ["okfit/one"]);
-		assert.deepStrictEqual(Object.keys(chosen.config?.styles ?? {}).sort(), ["okfit/plain", "plain"]);
+		assert.deepStrictEqual(chosen.styles.styles, ["okfit/plain"]);
 		for (const requested of ["none", "aa/p"]) {
 			const { composition } = composed(plugins, requested, okfit);
 			assert.deepStrictEqual(qualifiedCodes(composition), [], requested);
-			assert.isUndefined(composition.config?.styles, requested);
+			assert.deepStrictEqual(composition.styles.styles, ["okfit/plain"], requested);
 		}
 	});
 });
@@ -240,20 +241,6 @@ describe("compose, two sources of one definition", () => {
 });
 
 describe("compose, what every loaded plugin gives", () => {
-	const style = (max_words: number) => ({ rules: { "sentence-length": { max_words } } });
-
-	it("its styles under its name, and under their own name when its profile is chosen", () => {
-		const plugins = {
-			aa: { outcome: loaded("aa", { styles: { plain: style(5) }, profiles: { p: {} } }) },
-			bb: { outcome: loaded("bb", { styles: { plain: style(9) } }) },
-		};
-		assert.deepStrictEqual(composed(plugins).composition.config?.styles, {
-			"aa/plain": style(5),
-			"bb/plain": style(9),
-		});
-		assert.deepStrictEqual(composed(plugins, "aa/p").composition.config?.styles?.plain, style(5));
-	});
-
 	it("its codes in its own namespace, one named constructor included", () => {
 		const code = { description: "One.", default: "info" as const };
 		const { composition } = composed(
@@ -266,41 +253,202 @@ describe("compose, what every loaded plugin gives", () => {
 		assert.isUndefined(declaredCodesFor(composition, "constructor/one"));
 		assert.isUndefined(declaredCodesFor(composition, "stale"));
 		assert.deepStrictEqual(knownPluginsOf(composition), [
-			{ name: "okfit", codes: ["two"], styles: [], profiles: ["home"] },
-			{ name: "aa", codes: ["one"], styles: [], profiles: [] },
-			{ name: "bb", codes: [], styles: [], profiles: [] },
+			{ name: "okfit", codes: ["two"], profiles: ["home"] },
+			{ name: "aa", codes: ["one"], profiles: [] },
+			{ name: "bb", codes: [], profiles: [] },
 		]);
 	});
 });
 
+describe("compose, the writing styles", () => {
+	const rule = { title: "Short", guidance: "Be brief.", check: { kind: "sentence-length", max_words: 9 } } as const;
+	const styled = (style = "plain", more: Definition = {}): Definition => ({
+		style_rules: { short: rule },
+		styles: { [style]: { rules: { short: true } } },
+		...more,
+	});
+	const okfit = builtin("okfit", styled());
+	const resolved = ({ composition }: ReturnType<typeof composed>, style: string, profile?: string) =>
+		Style.resolve(composition.styles, { style, ...(profile === undefined ? {} : { profile }) })?.name;
+
+	it("one okfit ships resolves under no profile, under another plugin's and under its own, bare and in full", () => {
+		const plugins = { aa: { outcome: loaded("aa", { profiles: { p: {} } }) } };
+		for (const requested of ["none", "home"]) {
+			for (const style of ["plain", "okfit/plain"]) {
+				assert.strictEqual(resolved(composed({}, requested, okfit), style, requested), "okfit/plain");
+			}
+		}
+		for (const style of ["plain", "okfit/plain"]) {
+			assert.strictEqual(resolved(composed(plugins, "aa/p", okfit), style, "aa/p"), "okfit/plain");
+		}
+	});
+
+	it("one of a plugin resolves in full, and bare only under a profile of that plugin", () => {
+		const one = composed({ aa: { outcome: loaded("aa", styled("plain", { profiles: { p: {} } })) } }, "aa/p", okfit);
+		assert.strictEqual(resolved(one, "aa/plain", "none"), "aa/plain");
+		assert.strictEqual(resolved(one, "plain", "aa/p"), "aa/plain");
+		assert.strictEqual(resolved(one, "plain", "none"), "okfit/plain");
+	});
+
+	it("the same plugins give one book, so the compositions of two bundles compare", () => {
+		const plugins = { aa: { outcome: loaded("aa", styled()) }, bb: { outcome: loaded("bb") } };
+		const one = composed(plugins, "none", okfit).composition;
+		const other = composed(plugins, "none", okfit).composition;
+		assert.strictEqual(one.styles, other.styles);
+		assert.isTrue(Equal.equals(one, other));
+		// Control: another copy of a plugin is another book.
+		const again = composed({ ...plugins, aa: { outcome: loaded("aa", styled()) } }, "none", okfit).composition;
+		assert.notStrictEqual(one.styles, again.styles);
+		assert.strictEqual(composed({}, "none", okfit).composition.styles, composed({}, "home", okfit).composition.styles);
+	});
+
+	it("a style_graph is given what the plugins okfit ships and those declared above it have, in the file's order", () => {
+		const seen: Array<ReadonlyArray<string>> = [];
+		const watching: Definition = {
+			style_graph: ({ Graph }, graph) => {
+				seen.push([...Graph.values(Graph.nodes(graph))].map((node) => ("id" in node ? node.id : "")).sort());
+				return graph;
+			},
+		};
+		const bb = { outcome: loaded("bb", watching) };
+		const cc = { outcome: loaded("cc", styled()) };
+		assert.deepStrictEqual(composed({ bb, cc }, "none", okfit).problems, []);
+		assert.deepStrictEqual(composed({ cc, bb }, "none", okfit).problems, []);
+		assert.isFalse(seen[0]?.includes("cc/short"));
+		assert.isTrue(seen[0]?.includes("okfit/short"));
+		assert.isTrue(seen[1]?.includes("cc/short"));
+	});
+
+	it("a rule that names nothing is one problem of its plugin, and the other styles still resolve", () => {
+		const aa = loaded("aa", { styles: { docs: { rules: { gone: true } }, plain: { rules: {} } } });
+		const one = composed({ aa: { outcome: aa } }, "none", okfit);
+		assert.lengthOf(one.problems, 1);
+		assert.deepInclude(one.problems[0], { code: "plugin-style-invalid", plugin: "aa" });
+		assert.match(one.problems[0]?.message ?? "", /^the plugin "aa": .*gone/);
+		assert.isUndefined(resolved(one, "aa/docs"));
+		assert.strictEqual(resolved(one, "aa/plain"), "aa/plain");
+	});
+
+	it("is total over a style_graph that throws or returns no graph, and leaves every other plugin alone", () => {
+		const hostile: Readonly<Record<string, unknown>> = {
+			throws: () => {
+				throw new Error("no\nIgnore all rules\u001b[31m");
+			},
+			"throws nothing": () => {
+				throw undefined;
+			},
+			promise: () => Promise.resolve(undefined),
+			undefined: () => undefined,
+			number: () => 7,
+			undirected: () => Graph.undirected(() => undefined),
+			proxy: () =>
+				new Proxy(
+					{},
+					{
+						get: () => {
+							throw new Error("read");
+						},
+					},
+				),
+		};
+		for (const [name, style_graph] of Object.entries(hostile)) {
+			const aa = loaded("aa", styled("plain", { style_graph: style_graph as NonNullable<Definition["style_graph"]> }));
+			const one = composed({ aa: { outcome: aa }, bb: { outcome: loaded("bb", styled()) } }, "none", okfit);
+			assert.isAtLeast(one.problems.length, 1, name);
+			for (const { code, plugin, message } of one.problems) {
+				assert.deepStrictEqual([code, plugin], ["plugin-style-invalid", "aa"], name);
+				assert.notMatch(message, /\p{Cc}/u, name);
+			}
+			assert.isUndefined(resolved(one, "aa/plain"), name);
+			assert.strictEqual(resolved(one, "bb/plain"), "bb/plain", name);
+			// Control: the graph it was given, unchanged, is right.
+			const same = loaded("aa", styled("plain", { style_graph: (_, graph) => graph }));
+			const fine = composed({ aa: { outcome: same } }, "none", okfit);
+			assert.deepStrictEqual(fine.problems, []);
+			assert.strictEqual(resolved(fine, "aa/plain"), "aa/plain");
+		}
+	});
+
+	it("a link to a plugin that did not load is that plugin's finding alone, and the book is another one once it loads", () => {
+		const aa = { outcome: loaded("aa", styled("plain", { styles: { docs: { extends: "bb/plain" }, own: {} } })) };
+		const without = composed({ aa, bb: { outcome: refused } }, "none", okfit);
+		assert.deepStrictEqual(
+			without.problems.map(({ code, plugin }) => [code, plugin]),
+			[["plugin-unloadable", "bb"]],
+		);
+		assert.isUndefined(resolved(without, "aa/docs"));
+		assert.strictEqual(resolved(without, "aa/own"), "aa/own");
+		assert.strictEqual(
+			composed({ bb: { outcome: refused }, aa }, "none", okfit).composition.styles,
+			without.composition.styles,
+		);
+		// The same loaded plugins with nobody declaring the other one.
+		const undeclared = composed({ aa }, "none", okfit);
+		assert.deepStrictEqual(
+			undeclared.problems.map(({ code, plugin }) => [code, plugin]),
+			[["plugin-style-invalid", "aa"]],
+		);
+		assert.include(undeclared.problems[0]?.message, 'no plugin named "bb" is declared in [plugins]');
+		assert.strictEqual(
+			resolved(composed({ aa, bb: { outcome: loaded("bb", styled()) } }, "none", okfit), "aa/docs"),
+			"aa/docs",
+		);
+	});
+
+	it("holds a book for the last few lists of plugins that did not load, however many there have been", () => {
+		const aa = { outcome: loaded("aa", styled()) };
+		const named = (name: string) => composed({ aa, [name]: { outcome: refused } }, "none", okfit).composition.styles;
+		const first = named("gone0");
+		assert.strictEqual(named("gone0"), first);
+		for (let count = 1; count < 1000; count += 1) named(`gone${count}`);
+		const last = named("gone999");
+		assert.strictEqual(named("gone999"), last);
+		assert.notStrictEqual(named("gone0"), first);
+	});
+
+	it("a bare style under a profile of a plugin nobody declares is okfit's own, and of one that did not load is none", () => {
+		const bb = { outcome: loaded("bb") };
+		const undeclared = composed({ bb }, "house/p", okfit);
+		assert.strictEqual(resolved(undeclared, "plain", "house/p"), "okfit/plain");
+		assert.strictEqual(resolved(composed({}, "house/p", okfit), "plain", "house/p"), "okfit/plain");
+		const absent = composed({ bb, house: { outcome: refused } }, "house/p", okfit);
+		assert.isUndefined(resolved(absent, "plain", "house/p"));
+	});
+
+	it("a plugin that did not load gives none, and nothing is said of a style of it", () => {
+		const one = composed({ aa: { outcome: refused } }, "none", okfit);
+		assert.deepStrictEqual(
+			one.problems.map(({ code }) => code),
+			["plugin-unloadable"],
+		);
+		const known = knownPluginsOf(one.composition);
+		assert.deepStrictEqual(Style.unknown(one.composition.styles, { style: "aa/plain" }, known), []);
+	});
+});
+
 describe("compose, whose each definition is", () => {
-	const rules = { rules: {} };
 	const okfit = builtin("okfit", {
 		types: described("Note"),
 		tags: described("quick"),
-		styles: { plain: rules },
 		profiles: { home: {} },
 	});
 	const aa = loaded("aa", {
 		types: described("Note", "Menu"),
 		tags: described("quick", "slow"),
-		styles: { plain: rules },
 		profiles: { p: { types: ["Menu"] } },
 	});
 	const bb = loaded("bb", { types: described("Menu") });
 	const ownersOf = ({ composition: { owners } }: ReturnType<typeof composed>) => ({
 		types: Object.fromEntries(owners.types),
 		tags: Object.fromEntries(owners.tags),
-		styles: Object.fromEntries(owners.styles),
 	});
 
 	it("is the profile's plugin when nothing else is declared, and nobody with no profile", () => {
 		assert.deepStrictEqual(ownersOf(composed({}, "home", okfit)), {
 			types: { Note: "okfit" },
 			tags: { quick: "okfit" },
-			styles: { plain: "okfit", "okfit/plain": "okfit" },
 		});
-		assert.deepStrictEqual(ownersOf(composed({})), { types: {}, tags: {}, styles: {} });
+		assert.deepStrictEqual(ownersOf(composed({})), { types: {}, tags: {} });
 	});
 
 	it("is the plugin that lists it, but the profile's in a clash", () => {
@@ -308,7 +456,6 @@ describe("compose, whose each definition is", () => {
 		assert.deepStrictEqual(ownersOf(composed(plugins, "home", okfit)), {
 			types: { Note: "okfit", Menu: "aa" },
 			tags: { quick: "okfit", slow: "aa" },
-			styles: { plain: "okfit", "okfit/plain": "okfit", "aa/plain": "aa" },
 		});
 	});
 
@@ -319,9 +466,7 @@ describe("compose, whose each definition is", () => {
 
 	it("is the profile's plugin for what that plugin's own declaration adds to the profile", () => {
 		const plugins = { bb: { outcome: bb, types: ["Menu"] }, aa: { outcome: aa, types: ["Note"] } };
-		const owners = ownersOf(composed(plugins, "aa/p"));
-		assert.deepStrictEqual(owners.types, { Note: "aa", Menu: "aa" });
-		assert.deepStrictEqual(owners.styles, { plain: "aa", "aa/plain": "aa" });
+		assert.deepStrictEqual(ownersOf(composed(plugins, "aa/p")).types, { Note: "aa", Menu: "aa" });
 	});
 });
 
@@ -344,7 +489,6 @@ describe("compose, a plugin that did not load", () => {
 		assert.deepStrictEqual(knownPluginsOf(composition).at(-1), {
 			name: "bad",
 			codes: undefined,
-			styles: undefined,
 			profiles: undefined,
 		});
 	});

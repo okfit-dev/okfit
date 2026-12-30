@@ -1,6 +1,6 @@
 # @okfit/cli
 
-The `okfit` command line for [Open Knowledge Format (OKF)](https://github.com/open-knowledge-format/open-knowledge-format/blob/main/SPEC.md) v0.3 bundles: `okfit validate`, `okfit init`, `okfit context`, `okfit verify`, `okfit query`, `okfit mv`, `okfit new`, `okfit bundles`, `okfit plugins install`, and `okfit sync`. The full subcommand list is `okf/interfaces/cli-commands.md`'s to keep, not this sentence's to count.
+The `okfit` command line for [Open Knowledge Format (OKF)](https://github.com/open-knowledge-format/open-knowledge-format/blob/main/SPEC.md) v0.3 bundles: `okfit validate`, `okfit init`, `okfit context`, `okfit verify`, `okfit query`, `okfit mv`, `okfit new`, `okfit bundles`, `okfit plugins install`, `okfit style`, and `okfit sync`. The full subcommand list is `okf/interfaces/cli-commands.md`'s to keep, not this sentence's to count.
 
 > **Part of the okfit kit.** Most users want **[@okfit/plugin](https://www.npmjs.com/package/@okfit/plugin)**, which pulls this package in automatically.
 
@@ -23,6 +23,7 @@ okfit bundles [<name>...] [--fetch] [--root <dir>] [--config <file>] [--no-local
 okfit bundles mount [<name>...] [--root <dir>] [--config <file>] [--no-local] [--format human|json]
 okfit bundles update [<name>...] [--root <dir>] [--config <file>] [--no-local] [--format human|json]
 okfit plugins install [<name>...] [--force] [--root <dir>] [--config <file>] [--no-local] [--format human|json]
+okfit style [<name>] [--word <text>] [--check] [--graph mermaid|dot] [--bundle <name>] [--root <dir>] [--config <file>] [--no-local] [--format human|json]
 ```
 
 `okfit --version` prints `okfit <cli> (engine <engine>, okf <okf>,
@@ -583,6 +584,31 @@ next: write the body, then okfit sync and okfit validate
 `--format json` prints one schema-1 envelope (`bundle`, `type`, `file`, `path`, `dry_run`, `pending`,
 `generated_by`, `exit_code`). The full contract is `okf/interfaces/cli-commands.md`'s.
 
+### `okfit style`
+
+Looks up the writing rules of a bundle. The rules come from plugins, and `[bundle] style` selects a style: `plain`, which okfit ships, or one of a plugin you declare.
+
+```toml
+[bundle]
+style = "plain"
+```
+
+A finding of `okfit validate` ends with the name of its rule, as in `"in order to": write "to" (okfit/to)`. Ask for that rule, or for a word before you choose it:
+
+```console
+$ okfit style --word "in order to"
+"in order to": write "to" (okfit/to)
+  particle: Gives the purpose of an action.
+  Write "to" alone before the verb.
+```
+
+- `okfit style` lists the rules of the selected style by group.
+- `okfit style <name>` prints one rule, group or style, such as `okfit/to`.
+- `okfit style --check` runs the rules on their own examples and exits `1` when one is wrong. Run it after you write a rule.
+- `okfit style --graph mermaid` (or `dot`) prints the rules and how they are connected as a diagram.
+
+The command loads no bundle and writes nothing. A word that no rule knows is an answer and exits `0`; an unknown name exits `64`. To write rules of your own, see [`@okfit/sdk`](../sdk/README.md#write-style-rules).
+
 ## Several bundles
 
 A project whose config describes several bundles (a bundle set, with bundles of its own
@@ -730,7 +756,7 @@ how it is read, and `--format json` reports it (`null` when the bundle declares 
 | `64` | Usage error (an unknown flag, subcommand, or flag value) or a refused request: a file `init` or `new` would overwrite, a link okfit will not write through, a concept `verify` will not verify |
 | `3` | Infrastructure failure: bad `--config` path, malformed or unreadable config, unset `HOME`, unreadable bundle root, or a write that failed |
 | `2` | One or more conformance diagnostics of severity error |
-| `1` | One or more lint or profile diagnostics of severity error |
+| `1` | One or more lint or profile diagnostics of severity error; for `okfit style --check`, a wrong example or a style that cannot be used |
 | `0` | Otherwise |
 
 Higher wins when several apply. Warnings and info never change the exit
@@ -886,7 +912,7 @@ one above:
 }
 ```
 
-Every top-level field is present, even when unset (`config_path`, `profile`, `profile_requested` and `actors.agent` are `null`, never an omitted key), except `style`: it is left out when the bundle selects no writing style.
+Every top-level field is present, even when unset (`config_path`, `profile`, `profile_requested` and `actors.agent` are `null`, never an omitted key), except `style`: it is omitted when the bundle selects no writing style or one that cannot be used.
 
 `profile_requested` is the profile name the config asked for after the
 default rule, and is `null` only when no config file was found at all.
@@ -914,7 +940,7 @@ Each entry of `types` also has `pending`: the required keys `okfit new` leaves o
 
 `markdown_rules` lists each Markdown rule that reports somewhere in the bundle, with its `code`, its `key` in `[lint.markdown]`, markdownlint's `name` for it (`MD013`, or `null`), its `description` and its `severity`. `settings` and `overrides` are there when the config sets some. A rule that is off everywhere is left out. The human format prints them as a `markdown rules:` block, and nothing when only okfit's own rule is on.
 
-`style` (`{ name, description, guidance, origin, plugin }`) is there only when the bundle selects a writing style with `[bundle] style`. `guidance` is what the style asks of a writer, one line per rule and per phrase; the human format prints it as a `style:` block at the end.
+`style` (`{ name, description, limits, groups, rules, lookup, origin, plugin }`) is there only when the bundle selects a writing style with `[bundle] style` and that style can be used. `limits` has one line for the smallest limit of each kind, sentences and paragraphs, `groups` the groups with the number of rules in each, and `rules` the number in all. `lookup` says how to read a rule: `okfit style <rule> or okfit style --word <text>`. The human format prints them as a `style:` block at the end.
 
 ## Message conventions
 

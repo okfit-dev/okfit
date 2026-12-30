@@ -11,24 +11,26 @@ sources:
     title: The definition a plugin's module exports.
 generated:
   by: okfit/claude-code
-  at: 2026-12-29T00:50:50Z
+  at: 2026-12-30T10:03:18Z
 x-okfit-integrity:
   generated:
-    body: a28b0fd5b4815971
+    body: e8e54a81b8b6c43e
   verified:
     by: human:spencer
-    at: 2026-12-29T14:03:38Z
-    content: c1506c6210ce2934
+    at: 2026-12-30T16:15:30Z
+    content: 5e0bc01f26117fc5
     resources:
-      '../../packages/core/src/Plugin.ts': aaa2177d35c83d4c
+      '../../packages/core/src/Plugin.ts': 006d9e533da42e1a
 verified:
   - by: human:spencer
     at: 2026-12-29T14:03:38Z
+  - by: human:spencer
+    at: 2026-12-30T16:15:30Z
 ---
 
 # Plugin
 
-A **plugin** is a module that a project declares in its config, as `[plugins.<name>]`, and that okfit then runs. It defines things for a bundle to use: concept types, tags, writing styles, codes, checks and [profiles](profile.md). It is written with `definePlugin` of [`@okfit/sdk`](../modules/sdk.md), as a file of the project or as an npm package, and it has no manifest beside it ([the contract](../interfaces/plugin-contract.md)).
+A **plugin** is a module that a project declares in its config, as `[plugins.<name>]`, and that okfit then runs. It defines things for a bundle to use: concept types, tags, [style rules](style-rule.md) and writing styles, codes, checks and [profiles](profile.md). It is written with `definePlugin` of [`@okfit/sdk`](../modules/sdk.md), as a file of the project or as an npm package, and it has no manifest beside it ([the contract](../interfaces/plugin-contract.md)).
 
 okfit ships one plugin of its own, named `okfit`. It needs no declaration, and its code lives in [`@okfit/profiles`](../modules/profiles.md).
 

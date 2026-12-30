@@ -19,3 +19,6 @@ export const oneLine = (text: string): string =>
 		limit: Number.POSITIVE_INFINITY,
 		whitespace: "preserve",
 	});
+
+/** `1 rule`, `2 rules`. @internal */
+export const countOf = (count: number, noun: string): string => `${count} ${noun}${count === 1 ? "" : "s"}`;

@@ -1,7 +1,7 @@
 import type { OkfitConfig } from "@okfit/core";
 import { Option } from "effect";
 import type { BundleEntry, BundleSet } from "../config/set.js";
-import type { LoadedProfile } from "../plugins/compose.js";
+import type { Composition, LoadedProfile } from "../plugins/compose.js";
 import type { SecretsPolicy } from "../secrets/policy.js";
 import type { ReferenceContext } from "../validate/references.js";
 import type { FolderInput, GivenFolder } from "./events.js";
@@ -29,6 +29,8 @@ export interface GivenBundle {
 	readonly projectRoot: string;
 	readonly config: OkfitConfig;
 	readonly profile: Option.Option<LoadedProfile>;
+	/** What its profile and plugins give together. Absent, the profile is all there is. */
+	readonly composition?: Composition | undefined;
 	readonly configPath?: string | undefined;
 	/** The name the bundle's run is recorded under; absent, the one its config declares. */
 	readonly name?: string | undefined;
@@ -52,6 +54,7 @@ export const singleBundleFolder = (bundle: GivenBundle): FolderInput => {
 		projectRoot: bundle.projectRoot,
 		config: bundle.config,
 		profile: bundle.profile,
+		...(bundle.composition === undefined ? {} : { composition: bundle.composition }),
 		profileName: "",
 		profileProse: new Set<string>(),
 		moduleSources: [],

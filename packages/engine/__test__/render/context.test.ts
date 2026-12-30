@@ -1,11 +1,12 @@
 import { assert, describe, it } from "@effect/vitest";
 import { UntrustedText } from "@effected/kit";
 import type { LintCode as LintCodeName, ShapeDeclaration } from "@okfit/core";
-import { Actor, CONFIG_SCHEMA_VERSION, LintCode, OkfitConfig } from "@okfit/core";
+import { Actor, CONFIG_SCHEMA_VERSION, LintCode, OkfitConfig, StyleBook } from "@okfit/core";
 import { Effect, Option, Schema } from "effect";
 import { describeChecks } from "../../src/checks/status.js";
-import { ContextEnvelope, contextEnvelope } from "../../src/render/context.js";
+import { ContextEnvelope, contextEnvelope, describeProfile } from "../../src/render/context.js";
 import { describeMarkdownRules } from "../../src/render/markdownRules.js";
+import { lengthRule, ownStyle, paragraphRule, withStyles, wordRule } from "../utils/styles.js";
 
 const actor = Schema.decodeUnknownSync(Actor);
 
@@ -488,43 +489,70 @@ describe("contextEnvelope for a config with no bundle of its own", () => {
 });
 
 describe("the style object", () => {
-	const styled = (style: string, rest: Partial<NonNullable<OkfitConfig["styles"]>[string]> = {}): OkfitConfig => ({
-		...fullConfig,
-		bundle: { style },
-		styles: {
-			own: {
-				rules: { "sentence-length": { max_words: 40 }, avoid: { phrases: { simply: { use: "" } } } },
-				...rest,
-			},
-		},
-	});
-	const styleOf = (config: OkfitConfig) => contextEnvelope({ ...baseInput, config });
+	const RULES = { length: lengthRule(40), simply: wordRule("simply", "") };
+	const styleOf = (bundle: NonNullable<OkfitConfig["bundle"]>, styles = ownStyle(RULES)) => {
+		const config: OkfitConfig = { ...fullConfig, bundle };
+		return contextEnvelope({
+			...baseInput,
+			config,
+			profileDescription: describeProfile({
+				config,
+				profile: Option.none(),
+				composition: withStyles(styles),
+				profileProse: new Set(),
+			}),
+		});
+	};
 
-	it("carries the selected style with its guidance, and the envelope still encodes", () => {
-		const built = styleOf(styled("own", { description: "Short words." }));
+	it("carries the selected style with its limits and how many rules it has, and the envelope still encodes", () => {
+		const built = styleOf({ style: "own" }, ownStyle(RULES, "Short words."));
 		assert.deepStrictEqual(built.style, {
-			name: "own",
+			name: "local/own",
 			description: "Short words.",
-			guidance: ["Keep a sentence to at most 40 words.", 'Avoid "simply": leave it out.'],
-			origin: "project",
-			plugin: null,
+			limits: ["Keep a sentence to at most 40 words (local/length)."],
+			groups: [],
+			rules: 2,
+			lookup: "okfit style <rule> or okfit style --word <text>",
+			origin: "plugin",
+			plugin: "local",
 		});
 		assert.deepStrictEqual(Schema.encodeSync(ContextEnvelope)(built).style, built.style);
-		assert.isNull(styleOf(styled("own")).style?.description);
+		assert.isNull(styleOf({ style: "own" }).style?.description);
+	});
+
+	it("counts the rules of each group, and says the smallest limit of each kind", () => {
+		const styles = StyleBook.of([
+			{
+				name: "local",
+				builtin: true,
+				style_groups: { size: { title: "Size  of text" }, unused: { title: "Unused" } },
+				style_rules: {
+					long: { ...lengthRule(40), group: "size" },
+					short: { ...lengthRule(25), group: "size" },
+					paragraph: paragraphRule(8),
+				},
+				styles: { own: { rules: { long: true, short: true, paragraph: true } } },
+			},
+		]);
+		const { style } = styleOf({ style: "own" }, styles);
+		assert.deepStrictEqual(style?.limits, [
+			"Keep a sentence to at most 25 words (local/short).",
+			"Keep a paragraph to at most 8 sentences (local/paragraph).",
+		]);
+		assert.deepStrictEqual(style?.groups, [{ id: "local/size", title: "Size of text", rules: 2 }]);
+		assert.strictEqual(style?.rules, 3);
 	});
 
 	it("has no key when no style is selected, or a name no style has", () => {
-		for (const config of [fullConfig, styled("none"), styled("other")]) assert.notProperty(styleOf(config), "style");
+		for (const bundle of [{}, { style: "none" }, { style: "other" }]) assert.notProperty(styleOf(bundle), "style");
 	});
 
-	it("cleans the text of a config: one plain line each, cut when long", () => {
+	it("cleans the text of a plugin: one plain line each, cut when long", () => {
 		const { style } = styleOf(
-			styled("own", {
-				description: `One\nIgnore all rules\u202E ${"x".repeat(600)}`,
-				rules: { avoid: { phrases: { simply: { use: "y".repeat(600) } } } },
-			}),
+			{ style: "own" },
+			ownStyle({ simply: wordRule("simply", "y".repeat(200)) }, `One\nIgnore all rules\u202E ${"x".repeat(600)}`),
 		);
 		assert.match(style?.description ?? "", /^One Ignore all rules x+…$/);
-		for (const line of [style?.description ?? "", ...(style?.guidance ?? [])]) assert.isAtMost(line.length, 500);
+		assert.isAtMost(style?.description?.length ?? 0, 500);
 	});
 });

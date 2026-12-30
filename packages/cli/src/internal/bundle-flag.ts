@@ -23,6 +23,16 @@ export const bundleFlag = Flag.String("bundle").pipe(
 );
 
 /**
+ * `--bundle <name>` of a command that answers for one bundle, as {@link bundleFlag} refuses a name.
+ *
+ * @internal
+ */
+export const oneBundleFlag = Flag.String("bundle").pipe(
+	Flag.optional,
+	Flag.withDescription("answer for this bundle (default: the project's own bundle)"),
+);
+
+/**
  * `--no-local`: ignore `okfit.local.toml`, the git-ignored file that adds this machine's own bundles and checkouts,
  * so the result is what CI sees.
  *
