@@ -417,7 +417,7 @@ export class QuerySelectionError extends Schema.TaggedError<QuerySelectionError>
 }
 
 /**
- * A name that is no one writing-style rule or group: nothing has it (`unknown`, with the ids near it), or several do
+ * A name that is no one writing-style rule, group or style: nothing has it (`unknown`, with the ids near it), or several do
  * (`ambiguous`, with their ids). Exit 64: a refused request.
  *
  * @public
@@ -432,7 +432,7 @@ export class StyleNameError extends Schema.TaggedError<StyleNameError>()("StyleN
 		const name = `"${untrustedLine(this.name)}"`;
 		const ids = this.candidates.join(" or ");
 		if (this.reason === "ambiguous") return `${name} names more than one: write ${ids}`;
-		return `no style rule or group is named ${name}${ids === "" ? "" : ` (did you mean ${ids}?)`}`;
+		return `no style rule, group or style is named ${name}${ids === "" ? "" : ` (did you mean ${ids}?)`}`;
 	}
 }
 

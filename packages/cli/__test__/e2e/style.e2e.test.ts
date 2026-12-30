@@ -78,7 +78,7 @@ describe("okfit style", () => {
 			assert.include(word.stdout, '"in order to": write "to" (okfit/to)');
 			assert.include(word.stdout, "the bundle's style does not include this rule");
 			const none = yield* runOkfit(["style", "--word", "order"], sandbox);
-			assert.deepStrictEqual([none.exitCode, none.stdout], [0, 'No rule names "order", so it may be used.\n']);
+			assert.deepStrictEqual([none.exitCode, none.stdout], [0, 'No rule names "order".\n']);
 			assert.strictEqual(yield* treeDigest(sandbox.cwd), before);
 		}).pipe(Effect.provide(NodeServices.layer)),
 	);
@@ -115,6 +115,15 @@ describe("okfit style", () => {
 			assert.include(failed.stdout, "house/wrong: example 1, bad: no finding in: It is fine.\n");
 			assert.include(failed.stdout, "house/wrong: example 1, good: a finding in: It is simply fine.");
 			assert.strictEqual((yield* runOkfit(["style", "use", "--check"], bad)).exitCode, 0);
+			const broken = yield* seeded(project('style = "house/gone"'));
+			for (const args of [["--check"], ["house/use", "--check"]]) {
+				const result = yield* runOkfit(["style", ...args], broken);
+				assert.strictEqual(result.exitCode, 1, args.join(" "));
+				assert.include(result.stdout, 'the selected style "house/gone" cannot be used; okfit validate says why');
+			}
+			assert.strictEqual((yield* json(broken, "--check")).exitCode, 1);
+			assert.strictEqual((yield* runOkfit(["style"], broken)).exitCode, 0);
+			assert.strictEqual((yield* runOkfit(["style", "--check"], yield* seeded(project("")))).exitCode, 0);
 			const one = yield* json(bad, "wrong", "--check");
 			assert.deepStrictEqual([one.exitCode, one.envelope.examples?.failures.length], [1, 2]);
 		}).pipe(Effect.provide(NodeServices.layer)),
@@ -143,10 +152,28 @@ describe("okfit style", () => {
 				["--graph", "dot", "--check"],
 				["--graph", "dot", "--format", "json"],
 				["--word", " "],
+				["--word", String.fromCodePoint(0x202e)],
 			]) {
 				const { exitCode, stderr } = yield* runOkfit(["style", ...args], sandbox);
 				assert.strictEqual(exitCode, 64, args.join(" "));
 				assert.match(stderr, /--(?:word|graph|check)/, args.join(" "));
+			}
+		}).pipe(Effect.provide(NodeServices.layer)),
+	);
+
+	it.effect("tells a named bundle that is not mounted as context does", () =>
+		Effect.gen(function* () {
+			const sandbox = yield* seeded({
+				"okfit.toml":
+					'[bundle]\npath = "okf"\nstyle = "plain"\n\n[checkouts.docs]\nrepo = "github.com/example/docs"\npath = "docs"\nkind = "path"\n\n[bundles.notes]\ncheckout = "docs"\npath = "notes"\n',
+				"okf/index.md": "# Own\n",
+			});
+			const context = yield* runOkfit(["context", "--bundle", "notes"], sandbox);
+			const line = context.stdout.split("\n").find((text) => text.includes("not mounted"));
+			assert.isDefined(line);
+			for (const args of [[], ["--check"], ["use"], ["--word", "utilize"]]) {
+				const result = yield* runOkfit(["style", ...args, "--bundle", "notes"], sandbox);
+				assert.deepStrictEqual([result.exitCode, result.stdout], [context.exitCode, `${line}\n`], args.join(" "));
 			}
 		}).pipe(Effect.provide(NodeServices.layer)),
 	);

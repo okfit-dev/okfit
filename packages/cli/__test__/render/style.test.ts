@@ -8,7 +8,9 @@ const BASE: StyleEnvelope = {
 	selected: "house/docs",
 	style: { name: "house/docs", description: "Docs." },
 	styles: ["house/docs", "okfit/plain"],
+	note: null,
 };
+const BROKEN = 'the selected style "house/gone" cannot be used; okfit validate says why';
 
 const RULE: StyleRuleInfo = {
 	id: "house/to",
@@ -45,7 +47,7 @@ describe("a style in words", () => {
 					id: "house/wordiness",
 					title: "Wordiness",
 					description: "Fewer words.",
-					rules: [{ id: "house/to", title: "in order to" }],
+					rules: [{ id: "house/to", title: "in order to", in_style: true }],
 				},
 			],
 			rules: [{ id: "house/calm", title: "Calm" }],
@@ -71,8 +73,8 @@ describe("a style in words", () => {
 			"no writing style is selected",
 			select,
 		]);
-		assert.deepStrictEqual(humanStyle({ ...BASE, selected: "house/gone", style: null }), [
-			'the selected style "house/gone" cannot be used; okfit validate says why',
+		assert.deepStrictEqual(humanStyle({ ...BASE, selected: "house/gone", style: null, note: BROKEN }), [
+			BROKEN,
 			select,
 		]);
 		assert.deepStrictEqual(humanStyle({ ...BASE, selected: null, style: null, styles: [] }), [
@@ -124,38 +126,120 @@ describe("a style in words", () => {
 		);
 	});
 
-	it("says a group", () => {
-		const group = { id: "house/w", title: "W", description: null, rules: [{ id: "house/to", title: "in order to" }] };
-		assert.deepStrictEqual(humanStyle({ ...BASE, group }), ["house/w  W", "  house/to  in order to"]);
+	it("says a group, and marks the rules that the bundle's style does not have", () => {
+		const group = {
+			id: "house/w",
+			title: "W",
+			description: null,
+			rules: [
+				{ id: "house/to", title: "in order to", in_style: true },
+				{ id: "house/use", title: "use", in_style: false },
+			],
+		};
+		assert.deepStrictEqual(humanStyle({ ...BASE, group }), [
+			"house/w  W",
+			"  house/to  in order to",
+			"  house/use  use (not in the bundle's style)",
+		]);
+		assert.strictEqual(humanStyle({ ...BASE, style: null, group }).at(-1), "  house/use  use");
+	});
+
+	it("shows no level for a rule that reports nothing", () => {
+		const lines = humanStyle({ ...BASE, rule: { ...RULE, level: null, check: null } });
+		assert.isFalse(lines.some((line) => line.startsWith("level:")));
+	});
+
+	it("says that a name is a style, with the overview of the bundle's own", () => {
+		const named_style = { name: "house/docs", description: "Docs.", selected: true, usable: true };
+		const overview = { groups: [], rules: [{ id: "house/calm", title: "Calm" }] };
+		assert.deepStrictEqual(humanStyle({ ...BASE, named_style, overview }), [
+			"house/docs is a style, the one this bundle selects",
+			"",
+			"style: house/docs  Docs.",
+			"",
+			"rules:",
+			"  house/calm  Calm",
+		]);
+		const plain = { name: "okfit/plain", description: "Plain.", selected: false, usable: true };
+		assert.deepStrictEqual(humanStyle({ ...BASE, named_style: plain }), [
+			"okfit/plain is a style: Plain.",
+			"this bundle selects house/docs",
+		]);
+		assert.deepStrictEqual(
+			humanStyle({ ...BASE, selected: null, style: null, named_style: { ...plain, usable: false } }),
+			["okfit/plain is a style, but it cannot be used; okfit validate says why", "this bundle selects no style"],
+		);
+		assert.deepStrictEqual(
+			humanStyle({
+				...BASE,
+				selected: "house/gone",
+				style: null,
+				note: BROKEN,
+				named_style: { ...plain, name: "house/gone", selected: true, usable: false },
+			}),
+			[BROKEN, "house/gone is a style, the one this bundle selects"],
+		);
+	});
+
+	it("says first in any answer that the selected style cannot be used", () => {
+		const broken = { ...BASE, selected: "house/gone", style: null, note: BROKEN };
+		assert.strictEqual(humanStyle({ ...broken, rule: RULE })[0], BROKEN);
+		assert.deepStrictEqual(humanStyle({ ...broken, word: { text: "x", hits: [], note: null } }), [BROKEN]);
+		assert.strictEqual(
+			humanExamples({ ...broken, examples: { rules: 1, failures: [], without: [], advice_only: [] } })[0],
+			BROKEN,
+		);
 	});
 
 	it("says each rule that knows a word, whether the bundle's style has it, and how to read more", () => {
 		const word = {
 			text: "in order to",
 			hits: [
-				{ text: "in order to", use: "replaced", mode: "report", rule: RULE },
-				{ text: "in order to", use: "replaced", mode: "advise", rule: { ...RULE, id: "other/to", in_style: false } },
-				{ text: "to", use: "preferred", mode: null, rule: RULE },
+				{ text: "in order to", use: "replaced", mode: "report", finding: null, rule: RULE },
+				{
+					text: "in order to",
+					use: "replaced",
+					mode: "advise",
+					finding: null,
+					rule: { ...RULE, id: "other/to", in_style: false },
+				},
+				{ text: "to", use: "preferred", mode: null, finding: null, rule: RULE },
+				{
+					text: "see in order to",
+					use: "found",
+					mode: "report",
+					finding: '"in order to": write "to" (house/to)',
+					rule: RULE,
+				},
+				{ text: "since", use: "mentioned", mode: null, finding: null, rule: { ...RULE, check: null } },
 			],
 			note: null,
 		} as const;
 		assert.deepStrictEqual(humanStyle({ ...BASE, word }), [
 			'"in order to": write "to" (house/to)',
+			"  preposition: for a purpose",
 			'  Write "to".',
 			'"in order to": write "to", as advice (other/to)',
+			"  preposition: for a purpose",
 			'  Write "to".',
 			"  the bundle's style does not include this rule",
 			'"to": the word to write (house/to)',
+			"  preposition: for a purpose",
+			'  Write "to".',
+			'"in order to": write "to" (house/to)',
+			"  preposition: for a purpose",
+			'  Write "to".',
+			'"since": in what this rule looks for: in order to (house/to)',
 			'  Write "to".',
 		]);
 		const omit = { ...RULE, check: { ...RULE.check, word: "" } } as StyleRuleInfo;
-		const hits = [{ text: "simply", use: "replaced", mode: "report", rule: omit }] as const;
+		const hits = [{ text: "simply", use: "replaced", mode: "report", finding: null, rule: omit }] as const;
 		assert.strictEqual(
 			humanStyle({ ...BASE, word: { text: "simply", hits, note: null } })[0],
 			'"simply": omit it (house/to)',
 		);
-		assert.deepStrictEqual(humanStyle({ ...BASE, word: { text: "x", hits: [], note: "It may be used." } }), [
-			"It may be used.",
+		assert.deepStrictEqual(humanStyle({ ...BASE, word: { text: "x", hits: [], note: 'No rule names "x".' } }), [
+			'No rule names "x".',
 		]);
 	});
 
@@ -171,8 +255,12 @@ describe("a style in words", () => {
 			examples: [{ bad: HOSTILE_PROSE, good: HOSTILE_PROSE, note: HOSTILE_PROSE }],
 			check: { kind: "pattern", except: [HOSTILE_PROSE], patterns: [{ pattern: HOSTILE_PROSE, say: HOSTILE_PROSE }] },
 		};
-		const overview = { groups: [{ ...reference, description: HOSTILE_PROSE, rules: [reference] }], rules: [reference] };
-		const hits = [{ text: HOSTILE_PROSE, use: "replaced", mode: "report", rule }] as const;
+		const overview = {
+			groups: [{ ...reference, description: HOSTILE_PROSE, rules: [{ ...reference, in_style: false }] }],
+			rules: [reference],
+		};
+		const named_style = { name: HOSTILE_PROSE, description: HOSTILE_PROSE, selected: false, usable: true };
+		const hits = [{ text: HOSTILE_PROSE, use: "found", mode: "report", finding: HOSTILE_PROSE, rule }] as const;
 		const failure = {
 			rule: HOSTILE_PROSE,
 			example: 1,
@@ -185,7 +273,12 @@ describe("a style in words", () => {
 			...humanStyle({ ...BASE, overview, style: { name: HOSTILE_PROSE, description: HOSTILE_PROSE } }),
 			...humanStyle({ ...BASE, style: null, selected: HOSTILE_PROSE, styles: [HOSTILE_PROSE] }),
 			...humanStyle({ ...BASE, word: { text: HOSTILE_PROSE, hits, note: HOSTILE_PROSE } }),
-			...humanExamples({ rules: 1, failures: [failure], without: [HOSTILE_PROSE] }),
+			...humanStyle({ ...BASE, named_style, note: HOSTILE_PROSE }),
+			...humanExamples({
+				...BASE,
+				rule,
+				examples: { rules: 1, failures: [failure], without: [HOSTILE_PROSE], advice_only: [HOSTILE_PROSE] },
+			}),
 		]) {
 			for (const code of [0x1b, 0x202e, 0x0a]) assert.notInclude(line, String.fromCodePoint(code));
 		}
@@ -193,15 +286,19 @@ describe("a style in words", () => {
 });
 
 describe("the examples in words", () => {
+	const examplesOf = (examples: NonNullable<StyleEnvelope["examples"]>, named: Partial<StyleEnvelope> = {}) =>
+		humanExamples({ ...BASE, ...named, examples });
+
 	it("says each failure with its rule, each rule with no example, and how many there were", () => {
 		assert.deepStrictEqual(
-			humanExamples({
+			examplesOf({
 				rules: 2,
 				failures: [
 					{ rule: "house/to", example: 1, kind: "bad", text: "To see.", found: [] },
 					{ rule: "house/to", example: 2, kind: "good", text: "In order to.", found: ['"in order to": write "to"'] },
 				],
 				without: ["house/use"],
+				advice_only: ["house/calm"],
 			}),
 			[
 				"house/to: example 1, bad: no finding in: To see.",
@@ -210,8 +307,26 @@ describe("the examples in words", () => {
 				"2 rules with examples, 2 failures",
 			],
 		);
-		assert.deepStrictEqual(humanExamples({ rules: 1, failures: [], without: [] }), [
+		assert.deepStrictEqual(examplesOf({ rules: 1, failures: [], without: [], advice_only: [] }), [
 			"1 rule with examples, 0 failures",
+		]);
+	});
+
+	it("says that the one rule named reports nothing, and that a group has no rule in the style", () => {
+		const none = { rules: 0, failures: [], without: [], advice_only: ["house/to"] };
+		assert.deepStrictEqual(examplesOf(none, { rule: { ...RULE, check: null } }), [
+			"note: house/to reports nothing, so its examples were not run",
+			"0 rules with examples, 0 failures",
+		]);
+		const group = {
+			id: "house/w",
+			title: "W",
+			description: null,
+			rules: [{ id: "house/to", title: "to", in_style: false }],
+		};
+		assert.deepStrictEqual(examplesOf({ ...none, advice_only: [] }, { group }), [
+			"note: the bundle's style has no rule of house/w",
+			"0 rules with examples, 0 failures",
 		]);
 	});
 });

@@ -112,11 +112,11 @@ export const DescribeVocabularySuccess = ToolOutcome.envelope(DescribeVocabulary
 /** @public */
 export type DescribeVocabularySuccess = typeof DescribeVocabularySuccess.Type;
 
-/** `find_style_rules`' arguments: a rule or a group by `name`, or a `word`; neither for the whole style. @public */
+/** `find_style_rules`' arguments: a rule, a group or a style by `name`, or a `word`; neither for the whole style. @public */
 export const FindStyleRulesParams = Schema.Struct({
 	bundle: BundleParam,
 	name: Schema.optionalKey(
-		Schema.String.annotate({ description: "A rule or a group: its id, <plugin>/<name>, or its bare name" }),
+		Schema.String.annotate({ description: "A rule, a group or a style: its id, <plugin>/<name>, or its bare name" }),
 	),
 	word: Schema.optionalKey(
 		Schema.String.annotate({ description: "A word or a whole phrase, in any letter case; not together with name" }),
@@ -135,7 +135,7 @@ export const FindStyleRulesFound = Schema.Struct({
 /** @public */
 export type FindStyleRulesFound = typeof FindStyleRulesFound.Type;
 
-/** No rule or group has the `name` (`candidates` are near it), or several do (`candidates` are they). @public */
+/** No rule, group or style has the `name` (`candidates` are near it), or several do (`candidates` are they). @public */
 export const StyleNameNotFound = ToolOutcome.error("StyleNameError", {
 	name: Schema.String,
 	reason: Schema.Literals(["unknown", "ambiguous"]),

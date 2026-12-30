@@ -192,10 +192,13 @@ const proseOf = (body: string) => {
 describe("Style.sentenceLength", () => {
 	const found = (body: string, limit: number) => {
 		const { prose, source } = proseOf(body);
-		return Style.sentenceLength(prose, styleWith({ length: lengthRule(limit) })).map(({ message, level, range }) => {
-			assert.strictEqual(level, "info");
-			return [message, source.slice(range.offset, range.offset + range.length)];
-		});
+		return Style.sentenceLength(prose, styleWith({ length: lengthRule(limit) })).map(
+			({ message, level, range, rule }) => {
+				assert.include(message, `(${rule})`);
+				assert.strictEqual(level, "info");
+				return [message, source.slice(range.offset, range.offset + range.length)];
+			},
+		);
 	};
 
 	it("counts an aside as one word, and gives a long one a finding of its own at its own range", () => {

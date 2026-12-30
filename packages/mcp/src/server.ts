@@ -75,7 +75,7 @@ export interface ServerOptions {
  */
 export const SERVER_INSTRUCTIONS: string = [
 	"okfit-mcp serves the Open Knowledge Format (OKF) bundles of the project it was launched in: its own bundle (okf/ by default) and any bundle its config mounts from other repositories, one bundle per call.",
-	"With more than one bundle, call list_bundles first: it names each one, what it is for, its access (read or read-write) and whether it is present.",
+	"With more than one bundle, call list_bundles first: it names each one, what it is for, its access and whether it is present.",
 	"Every other tool takes an optional bundle; omitted, every one but lint_text acts on the project's own bundle, or on the only present one when the project has none of its own.",
 	"A bundle that is unknown, not mounted, invalid or not chosen (several are present and none is the project's own) is not a failed call: the tool answers structuredContent { ok: false, error: { _tag, message, remediation } } with the names to choose from.",
 	"The tags are BundleRequired, UnknownBundle, BundleNotMounted, BundleInvalid, NoBundles and ConflictingInputs. The project's own bundle declared but missing on disk is an isError refusal with an okfit init hint.",
@@ -89,9 +89,9 @@ export const SERVER_INSTRUCTIONS: string = [
 	"Each refuses to write a bundle that is read-only (a dry run is allowed; the last two answer ok: false with the tag BundleReadOnly) and never writes verified or the config; drifts names the verified concepts it changed. Each file is",
 	"checked just before its atomic, confined write (refused as data when it is a link, links out or changed since the plan), though a link swapped in after the last check can still redirect the rename.",
 	"A failed write is isError and names the files already written; nothing is rolled back.",
-	"find_style_rules looks up a writing-style rule or a word.",
+	"Before you choose a word, or when a style finding names a rule, call find_style_rules.",
 	"lint_text judges a Markdown text by the project's markdown rules and reads or writes no file: path says which file it is for. With no bundle it takes the rules of the bundle path lies in, or of a file outside every bundle. It checks no front matter, link or secret: use validate_bundle for a concept.",
-	"Start with describe_vocabulary to learn the concept types and tags a bundle declares, then",
+	"Start with describe_vocabulary for the concept types and tags a bundle declares, then",
 	"list_concepts to find ids; get_concept and concept_neighbors take those ids.",
 	"Concept ids are bundle-relative paths without .md (decisions/cli-exit-codes); there are no qualified ids: name the bundle with bundle. concept_neighbors lists a link into another bundle in cross_bundle, not followed; call again with that bundle.",
 	"A successful result carries its payload in structuredContent and as JSON in content[0].text. An id that names no concept is not a failed call: get_concept, concept_neighbors and apply_generated_stamps answer",

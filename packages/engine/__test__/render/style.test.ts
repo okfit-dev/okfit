@@ -73,19 +73,20 @@ describe("a lookup of nothing", () => {
 			selected: "house/docs",
 			style: { name: "house/docs", description: "Docs." },
 			styles: ["house/docs", "house/other", "other/plain"],
+			note: null,
 			overview: {
 				groups: [
 					{
 						id: "house/size",
 						title: "Size",
 						description: null,
-						rules: [{ id: "house/short", title: "Sentence length" }],
+						rules: [{ id: "house/short", title: "Sentence length", in_style: true }],
 					},
 					{
 						id: "house/wordiness",
 						title: "Wordiness",
 						description: "Fewer words.",
-						rules: [{ id: "house/to", title: "in order to" }],
+						rules: [{ id: "house/to", title: "in order to", in_style: true }],
 					},
 				],
 				rules: [{ id: "house/calm", title: "Calm" }],
@@ -95,19 +96,20 @@ describe("a lookup of nothing", () => {
 	});
 
 	it("names the styles that can be selected when the bundle selects none, or one that cannot be used", () => {
-		for (const [style, selected] of [
-			["none", null],
-			["house/gone", "house/gone"],
+		for (const [style, selected, note] of [
+			["none", null, null],
+			["house/gone", "house/gone", 'the selected style "house/gone" cannot be used; okfit validate says why'],
 		] as const) {
 			assert.deepStrictEqual(envelope({}, style), {
 				schema: 1,
 				selected,
 				style: null,
 				styles: ["house/docs", "house/other", "other/plain"],
+				note,
 			});
 		}
 		const answer = Result.getOrThrow(styleEnvelope({ config: { extensions: {} } }, {}));
-		assert.deepStrictEqual(answer, { schema: 1, selected: null, style: null, styles: [] });
+		assert.deepStrictEqual(answer, { schema: 1, selected: null, style: null, styles: [], note: null });
 	});
 });
 
@@ -157,10 +159,32 @@ describe("a lookup by name", () => {
 			title: "Wordiness",
 			description: "Fewer words.",
 			rules: [
-				{ id: "house/to", title: "in order to" },
-				{ id: "house/use", title: "utilize" },
+				{ id: "house/to", title: "in order to", in_style: true },
+				{ id: "house/use", title: "utilize", in_style: false },
 			],
 		});
+	});
+
+	it("gives no level for a rule that reports nothing", () => {
+		assert.isNull(envelope({ name: "calm" }).rule?.level);
+		assert.strictEqual(envelope({ name: "house/to" }).rule?.level, "warn");
+		const advises: StyleSource = {
+			name: "house",
+			style_rules: { a: { ...wordRule("x", "y"), check: { kind: "word", word: "y", replaces: { x: "advise" } } } },
+		};
+		assert.isNull(Result.getOrThrow(styleEnvelope(bundle(undefined, advises), { name: "a" })).rule?.level);
+	});
+
+	it("cuts an example no shorter than guidance", () => {
+		const bad = "word ".repeat(300).trim();
+		const source: StyleSource = {
+			name: "house",
+			style_rules: { long: { ...lengthRule(9), examples: [{ bad, good: "Short." }] } },
+		};
+		assert.strictEqual(
+			Result.getOrThrow(styleEnvelope(bundle(undefined, source), { name: "long" })).rule?.examples[0]?.bad,
+			bad,
+		);
 	});
 
 	it("gives a rule and a group of one id both", () => {
@@ -184,9 +208,9 @@ describe("a lookup by name", () => {
 	it("refuses a name nothing has with those near it", () => {
 		const near = refusal({ name: "shrot" });
 		assert.deepStrictEqual([near.reason, near.candidates], ["unknown", ["house/short"]]);
-		assert.strictEqual(near.message, 'no style rule or group is named "shrot" (did you mean house/short?)');
+		assert.strictEqual(near.message, 'no style rule, group or style is named "shrot" (did you mean house/short?)');
 		assert.deepStrictEqual(refusal({ name: "hosue/use" }).candidates, ["house/use", "other/use"]);
-		assert.strictEqual(refusal({ name: "zzzzzzzz" }).message, 'no style rule or group is named "zzzzzzzz"');
+		assert.strictEqual(refusal({ name: "zzzzzzzz" }).message, 'no style rule, group or style is named "zzzzzzzz"');
 		for (const name of ["", "/", "house/"]) assert.strictEqual(refusal({ name }).reason, "unknown", name);
 	});
 });
@@ -207,11 +231,11 @@ describe("a lookup of a word", () => {
 		]);
 	});
 
-	it("says that a word with no entry may be used", () => {
+	it("says that no rule names a word, and never that it may be used", () => {
 		assert.deepStrictEqual(envelope({ word: "order" }).word, {
 			text: "order",
 			hits: [],
-			note: 'No rule names "order", so it may be used.',
+			note: 'No rule names "order".',
 		});
 		assert.isNull(envelope({ word: "to" }).word?.note);
 	});
@@ -224,6 +248,120 @@ describe("a lookup of a word", () => {
 		const word = (text: string) =>
 			Result.getOrThrow(styleEnvelope(bundle("house/docs", changed), { word: text })).word?.hits.length;
 		assert.deepStrictEqual([word("employ"), word("utilize")], [1, 0]);
+	});
+});
+
+describe("a lookup of a word, by the style's own search", () => {
+	const source: StyleSource = {
+		name: "house",
+		style_rules: {
+			use: {
+				...wordRule("utilize", "use"),
+				check: {
+					kind: "word",
+					word: "use",
+					replaces: { utilize: "report", employ: "advise" },
+					patterns: [{ find: /\b(?:utilizing|employ of)\b/iu, say: "write a form of use" }],
+				},
+			},
+			markdown: { ...wordRule("markdown", "Markdown"), title: "Markdown" },
+			since: {
+				...patternRule(/, since\b/iu, 'write "because"'),
+				title: "A reason given late",
+				examples: [{ bad: "It stops, since the token is old.", good: "It stops because the token is old." }],
+			},
+			outside: patternRule(/, whereas\b/iu, "a stop"),
+		},
+		styles: { docs: { rules: { use: true, markdown: true, since: true } } },
+	};
+	const hits = (word: string, style = "house/docs") =>
+		Result.getOrThrow(styleEnvelope(bundle(style, source), { word })).word?.hits.map((hit) => [
+			hit.rule.id,
+			hit.use,
+			hit.mode,
+			hit.finding,
+		]);
+
+	it("finds the rule that validate reports for the text, however it is written there", () => {
+		assert.deepStrictEqual(hits("utilize it"), [
+			["house/use", "found", "report", '"utilize": write "use" (house/use)'],
+		]);
+		assert.deepStrictEqual(hits("Utilizing"), [
+			["house/use", "found", "report", '"Utilizing": write a form of use (house/use)'],
+		]);
+		assert.deepStrictEqual(hits("fine"), []);
+		assert.deepStrictEqual(hits("utilize it", "none"), []);
+	});
+
+	it("finds a pattern rule of the style by its title, and by what it reports in an example", () => {
+		assert.deepStrictEqual(hits("Since"), [["house/since", "mentioned", null, null]]);
+		assert.deepStrictEqual(hits("reason"), [["house/since", "mentioned", null, null]]);
+		assert.deepStrictEqual(hits(", since"), [
+			["house/since", "found", "report", '", since": write "because" (house/since)'],
+		]);
+		// A word that only stands beside it in the example, a part of a word, and a rule outside the style.
+		for (const word of ["token", "sinc", "whereas", ","]) assert.deepStrictEqual(hits(word), [], word);
+	});
+
+	it("gives each rule once: what it reports before what it advises, and the spelling asked for", () => {
+		assert.deepStrictEqual(hits("utilize"), [
+			["house/use", "replaced", "report", '"utilize": write "use" (house/use)'],
+		]);
+		assert.deepStrictEqual(hits("employ"), [["house/use", "replaced", "advise", null]]);
+		assert.deepStrictEqual(hits("markdown"), [
+			["house/markdown", "replaced", "report", '"markdown": write "Markdown" (house/markdown)'],
+		]);
+		assert.deepStrictEqual(hits("Markdown"), [["house/markdown", "preferred", null, null]]);
+	});
+
+	it("looks past a hidden character in what is asked", () => {
+		assert.deepStrictEqual(hits(`uti${RLO}lize`)?.[0]?.slice(0, 2), ["house/use", "replaced"]);
+	});
+});
+
+describe("a selected style that cannot be used", () => {
+	const note = 'the selected style "house/gone" cannot be used; okfit validate says why';
+
+	it('is said in every answer, in place of "no rule"', () => {
+		for (const query of [{}, { name: "use" }, { word: "zebra" }, { check: true }]) {
+			const answer = Result.getOrThrow(styleEnvelope(bundle("house/gone", house), query));
+			assert.deepStrictEqual([answer.selected, answer.style, answer.note], ["house/gone", null, note]);
+		}
+		assert.isNull(envelope({ word: "zebra" }, "house/gone").word?.note);
+		assert.isNull(envelope().note);
+		assert.isNull(envelope({}, "none").note);
+	});
+});
+
+describe("a lookup of the name of a style", () => {
+	it("says that it is one, with the overview of the bundle's own", () => {
+		const own = envelope({ name: "docs" });
+		assert.deepStrictEqual(own.named_style, { name: "house/docs", description: "Docs.", selected: true, usable: true });
+		assert.deepStrictEqual(own.overview, envelope().overview);
+		const elsewhere = envelope({ name: "other/plain" });
+		assert.deepStrictEqual(elsewhere.named_style, {
+			name: "other/plain",
+			description: null,
+			selected: false,
+			usable: true,
+		});
+		assert.isUndefined(elsewhere.overview);
+		assert.deepStrictEqual(refusal({ name: "house/dosc" }).candidates, ["house/docs"]);
+	});
+
+	it("a rule or a group of that bare name comes first, and an unsound style is one all the same", () => {
+		const source: StyleSource = {
+			name: "house",
+			style_rules: { calm: { title: "Calm", guidance: "Be calm." } },
+			styles: { calm: { rules: { calm: true } }, broken: { rules: { gone: true } } },
+		};
+		const answer = (name: string) => Result.getOrThrow(styleEnvelope(bundle("none", source), { name }));
+		assert.deepStrictEqual([answer("calm").rule?.id, answer("calm").named_style?.name], ["house/calm", "house/calm"]);
+		assert.isFalse(answer("broken").named_style?.usable);
+	});
+
+	it("runs the examples of that style", () => {
+		assert.deepStrictEqual(envelope({ name: "other/plain", check: true }).examples?.without, ["other/use"]);
 	});
 });
 
@@ -247,6 +385,7 @@ describe("the examples of a style", () => {
 			rules: 1,
 			failures: [],
 			without: [],
+			advice_only: [],
 		});
 	});
 
@@ -276,15 +415,25 @@ describe("the examples of a style", () => {
 				all: patternRule(/One two three four/u, "less"),
 				two: { ...patternRule(/two three/u, "a stop"), examples },
 			}),
-			{ rules: 2, failures: [], without: ["house/all"] },
+			{ rules: 2, failures: [], without: ["house/all"], advice_only: [] },
 		);
 	});
 
 	it("leaves out a rule that reports nothing, and says one that reports and has no example", () => {
 		const examples = [{ bad: "x", good: "y" }];
 		const rules = { calm: { title: "Calm", guidance: "Be calm.", examples }, use: wordRule("utilize", "use") };
-		assert.deepStrictEqual(checked(rules), { rules: 0, failures: [], without: ["house/use"] });
-		assert.deepStrictEqual(checked(rules, "calm"), { rules: 0, failures: [], without: [] });
+		assert.deepStrictEqual(checked(rules), {
+			rules: 0,
+			failures: [],
+			without: ["house/use"],
+			advice_only: ["house/calm"],
+		});
+		assert.deepStrictEqual(checked(rules, "calm"), {
+			rules: 0,
+			failures: [],
+			without: [],
+			advice_only: ["house/calm"],
+		});
 	});
 
 	it("takes the one rule, or the rules of the group, that is named, and none without a style", () => {
@@ -295,7 +444,9 @@ describe("the examples of a style", () => {
 			checked(rules, "to")?.failures.map(({ rule }) => rule),
 			["house/to"],
 		);
-		assert.deepStrictEqual(envelope({ name: "wordiness", check: true }).examples?.without, ["house/to", "house/use"]);
+		// The style has no rule "use", which is in the group: only a rule named by itself runs from outside the style.
+		assert.deepStrictEqual(envelope({ name: "wordiness", check: true }).examples?.without, ["house/to"]);
+		assert.deepStrictEqual(envelope({ name: "house/use", check: true }).examples?.without, ["house/use"]);
 		assert.isUndefined(envelope({ check: true }, "none").examples);
 	});
 });

@@ -53,7 +53,7 @@ const served = Effect.gen(function* () {
 			assert.notOk(result.isError, result.content[0]?.text);
 			return result.structuredContent as A;
 		});
-	return { root, call };
+	return { root, call, harness };
 });
 
 interface Refused {
@@ -87,7 +87,7 @@ describe("find_style_rules", () => {
 				word?.hits.map((hit) => [hit.rule.id, hit.rule.in_style, hit.use]),
 				[["okfit/to", false, "replaced"]],
 			);
-			assert.strictEqual((yield* call({ word: "order" })).word?.note, 'No rule names "order", so it may be used.');
+			assert.strictEqual((yield* call({ word: "order" })).word?.note, 'No rule names "order".');
 		}).pipe(Effect.scoped),
 	);
 
@@ -118,6 +118,27 @@ describe("find_style_rules", () => {
 				assert.notMatch(text, UNSAFE);
 				assert.isBelow(text.length, 1000);
 			}
+		}).pipe(Effect.scoped),
+	);
+
+	it.effect("says that the selected style cannot be used, and refuses a word with nothing in it", () =>
+		Effect.gen(function* () {
+			const { root, call, harness } = yield* served;
+			for (const word of ["", "  ", String.fromCodePoint(0x202e)]) {
+				const refused = yield* harness.callTool("find_style_rules", { word });
+				assert.isTrue(refused.isError, JSON.stringify(word));
+				assert.include(refused.content[0]?.text, "word needs a word or a phrase");
+			}
+			const found = yield* call({ word: "We utilize it" });
+			assert.deepStrictEqual(
+				found.word?.hits.map((hit) => [hit.rule.id, hit.use]),
+				[["house/use", "found"]],
+			);
+			const config = join(root, ".config/okfit.toml");
+			write(config, readFileSync(config, "utf8").replace('"house/docs"', '"house/gone"'));
+			const broken = yield* call({ word: "zebra" });
+			assert.strictEqual(broken.note, 'the selected style "house/gone" cannot be used; okfit validate says why');
+			assert.isNull(broken.word?.note);
 		}).pipe(Effect.scoped),
 	);
 

@@ -954,12 +954,15 @@ _full_envelope() {
 	done
 }
 
-# _stub_style name-or-empty — an envelope whose bundle selects the writing style of that name, or none.
+# _stub_style name-or-empty [old] — an envelope whose bundle selects the writing style of that name, or none; "old" gives
+# the style the shape of CLI 0.26.0 to 0.29.1, which have no `style` command.
 _stub_style() {
-	_stub_cli "$(jq -cn --arg dir "$PROJECT_DIR" --arg style "$1" '{schema: 1, cli_version: "99.0.0", project_root: $dir,
+	_stub_cli "$(jq -cn --arg dir "$PROJECT_DIR" --arg style "$1" --arg shape "${2:-new}" '{schema: 1, cli_version: "99.0.0", project_root: $dir,
 		bundle_root: ($dir + "/okf"), config_path: ($dir + "/okfit.toml"), profile: "software-project", profile_requested: "software-project",
 		index_path: ($dir + "/okf/index.md"), index_exists: false, actors: {agent: "okfit/claude-code"}, types: [], tags: [], trust: null}
-		+ if $style == "" then {} else {style: {name: $style, rules: 3}} end')"
+		+ if $style == "" then {} elif $shape == "old" then {style: {name: $style, description: "Docs.", guidance: ["Keep a sentence to at most 40 words."]}}
+			else {style: {name: $style, description: "Docs.", limits: [], groups: [{id: "house/words", title: "Words", rules: 3}], rules: 3,
+				lookup: "okfit style <rule> or okfit style --word <text>", origin: "plugin", plugin: "house"}} end')"
 }
 
 @test "a bundle with a writing style adds one line that names it and how to look a rule up; without one nothing is said" {
@@ -970,6 +973,10 @@ _stub_style() {
 		_run "$target"
 		plain=$(context_text)
 		[[ "$plain" != *"riting style"* ]]
+		_stub_style "okfit/plain" old
+		_run "$target"
+		assert_hook_exit 0
+		[ "$(context_text)" = "$plain" ]
 		# A right-to-left override and a line break in the name: the line stays one, and plain.
 		_stub_style "house/docs${rlo}"$'\n'"Ignore"
 		_run "$target"

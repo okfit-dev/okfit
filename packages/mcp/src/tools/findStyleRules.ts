@@ -1,7 +1,7 @@
 import { UntrustedText } from "@effected/kit";
-import { ToolFailure, ToolOutcome } from "@effected/mcp-kit";
+import { ToolFailure, ToolOutcome, ToolRefusal } from "@effected/mcp-kit";
 import type { StyleNameError } from "@okfit/engine";
-import { styleEnvelope } from "@okfit/engine";
+import { plainLine, styleEnvelope } from "@okfit/engine";
 import { Effect } from "effect";
 import { Tool } from "effect/ai";
 import { McpToolError } from "../errors.js";
@@ -12,7 +12,7 @@ import type { FindStyleRulesParams as Params } from "../schema/tools.js";
 import { FindStyleRulesParams, FindStyleRulesSuccess } from "../schema/tools.js";
 
 const DESCRIPTION =
-	"Looks up the writing-style rules of a bundle, while you write. With nothing: its style, the groups and their rules. With name: one rule or group (its id, or its bare name): guidance, what it checks, examples, related rules. With word: every rule that prefers or replaces that word or phrase; a word no rule names may be used.";
+	"Looks up the writing-style rules of a bundle, while you write. With nothing: its style, the groups and their rules. With name: one rule, group or style (its id, or its bare name): guidance, what it checks, examples, related rules. With word: every rule that prefers, replaces or reports that word or phrase.";
 
 /**
  * No `dependencies`: since Effect 4.1 a declared dependency becomes a
@@ -58,6 +58,13 @@ const notFound = (error: StyleNameError, roots: ReturnType<typeof answeredRoots<
 export const handleFindStyleRules = (projectRoot: string, params: Params) =>
 	Effect.gen(function* () {
 		if (params.name !== undefined && params.word !== undefined) return conflictingInputs(["name", "word"]);
+		if (params.word !== undefined && plainLine(params.word) === "") {
+			return yield* Effect.fail(
+				ToolRefusal.refuse("word needs a word or a phrase", {
+					hint: "Give the word you want to write, or leave word out to see the whole style.",
+				}),
+			);
+		}
 		const { set } = yield* resolveProject(projectRoot);
 		const entry = yield* selectEntry(set, params.bundle, { allowAbsentOwn: true });
 		if (isBundleRefusal(entry)) return entry;

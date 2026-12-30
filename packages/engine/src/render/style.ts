@@ -13,7 +13,7 @@ import { Graph as EffectGraph, Result, Schema } from "effect";
 import { StyleNameError } from "../errors.js";
 import type { Composition } from "../plugins/compose.js";
 import { NOTHING_COMPOSED } from "../plugins/compose.js";
-import { UNTRUSTED_LINE_CAP, untrustedLine } from "./plainLine.js";
+import { UNTRUSTED_LINE_CAP, plainLine, untrustedLine } from "./plainLine.js";
 
 /** A rule or a group by its id, with its title. @public */
 export const StyleReference = Schema.Struct({ id: Schema.String, title: Schema.String });
@@ -51,7 +51,8 @@ export type StyleRuleCheck = typeof StyleRuleCheck.Type;
 
 /**
  * One rule in full. When the bundle's style has it (`in_style`), the values are those the style gives it, else its plugin's
- * own. `check` is `null` for a rule that only advises, and `styles` are the styles that have the rule.
+ * own. `check` is `null` for a rule that only advises, `level` is `null` for one that reports nothing, and `styles` are the
+ * styles that have the rule.
  *
  * @public
  */
@@ -60,7 +61,7 @@ export const StyleRuleInfo = Schema.Struct({
 	guidance: Schema.String,
 	why: Schema.NullOr(Schema.String),
 	group: Schema.NullOr(StyleReference),
-	level: StyleLevel,
+	level: Schema.NullOr(StyleLevel),
 	check: Schema.NullOr(StyleRuleCheck),
 	examples: Schema.Array(
 		Schema.Struct({ bad: Schema.String, good: Schema.String, note: Schema.NullOr(Schema.String) }),
@@ -73,18 +74,21 @@ export const StyleRuleInfo = Schema.Struct({
 /** @public */
 export type StyleRuleInfo = typeof StyleRuleInfo.Type;
 
-/** A group with its rules. @public */
+/** A group with its rules, and whether the bundle's style has each. @public */
 export const StyleGroupInfo = Schema.Struct({
 	...StyleReference.fields,
 	description: Schema.NullOr(Schema.String),
-	rules: Schema.Array(StyleReference),
+	rules: Schema.Array(Schema.Struct({ ...StyleReference.fields, in_style: Schema.Boolean })),
 });
 /** @public */
 export type StyleGroupInfo = typeof StyleGroupInfo.Type;
 
 /**
- * What the rules say of one word or phrase: each that prefers it or replaces it, those of the bundle's style first. `mode` is
- * `null` for a preferred word, and `note` is a sentence when no rule names the text.
+ * What the rules say of one word or phrase, each rule once and those of the bundle's style first. A rule prefers the text or
+ * replaces it; or, of the bundle's style alone, `found` something in it, as `okfit validate` would, or searches with a
+ * pattern and has the text in its title or in what it reports of an example (`mentioned`). `finding` is what `okfit validate`
+ * says of the text by this rule, `null` when that is nothing. `mode` is `null` for a text the rule does not replace or
+ * report, and `note` is a sentence when no rule names the text.
  *
  * @public
  */
@@ -93,8 +97,9 @@ export const StyleWordInfo = Schema.Struct({
 	hits: Schema.Array(
 		Schema.Struct({
 			text: Schema.String,
-			use: Schema.Literals(["preferred", "replaced"]),
+			use: Schema.Literals(["preferred", "replaced", "found", "mentioned"]),
 			mode: Schema.NullOr(Schema.Literals(["report", "advise"])),
+			finding: Schema.NullOr(Schema.String),
 			rule: StyleRuleInfo,
 		}),
 	),
@@ -105,7 +110,8 @@ export type StyleWordInfo = typeof StyleWordInfo.Type;
 
 /**
  * How the examples of the rules came out: how many rules had some, each example that is wrong (a `bad` one its own rule finds
- * nothing in, a `good` one it does), counted from 1, and the rules that report something and have no example.
+ * nothing in, a `good` one it does), counted from 1, the rules that report something and have no example, and those whose
+ * examples were not run, because they report nothing.
  *
  * @public
  */
@@ -121,16 +127,27 @@ export const StyleExamples = Schema.Struct({
 		}),
 	),
 	without: Schema.Array(Schema.String),
+	advice_only: Schema.Array(Schema.String),
 });
 /** @public */
 export type StyleExamples = typeof StyleExamples.Type;
 
+/** A style by its name: whether it is the bundle's own, and whether its rules have no mistake that keeps it from use. @public */
+export const StyleNamed = Schema.Struct({
+	name: Schema.String,
+	description: Schema.NullOr(Schema.String),
+	selected: Schema.Boolean,
+	usable: Schema.Boolean,
+});
+/** @public */
+export type StyleNamed = typeof StyleNamed.Type;
+
 /**
  * What the writing-style rules of a bundle answer: `okfit style --format json`'s envelope, and what the MCP tool
  * `find_style_rules` says. `selected` is the style the config names, `style` that style when it can be used, and `styles`
- * every one that can be selected. Of the other keys only those asked for are there: `overview` when nothing was, `rule` and
- * `group` for a name, `word` for a word, and `examples` for a check of the examples. Every text is a plugin's own, cleaned to
- * one plain line.
+ * every one that can be selected; `note` says that the selected one cannot be. Of the other keys only those asked for are
+ * there: `overview` when nothing was or the bundle's own style, `rule`, `group` and `named_style` for a name, `word` for a
+ * word, and `examples` for a check of the examples. Every text is a plugin's own, cleaned to one plain line.
  *
  * @public
  */
@@ -139,6 +156,7 @@ export const StyleEnvelope = Schema.Struct({
 	selected: Schema.NullOr(Schema.String),
 	style: Schema.NullOr(Schema.Struct({ name: Schema.String, description: Schema.NullOr(Schema.String) })),
 	styles: Schema.Array(Schema.String),
+	note: Schema.NullOr(Schema.String),
 	overview: Schema.optionalKey(
 		Schema.Struct({
 			groups: Schema.Array(StyleGroupInfo),
@@ -148,6 +166,7 @@ export const StyleEnvelope = Schema.Struct({
 	),
 	rule: Schema.optionalKey(StyleRuleInfo),
 	group: Schema.optionalKey(StyleGroupInfo),
+	named_style: Schema.optionalKey(StyleNamed),
 	word: Schema.optionalKey(StyleWordInfo),
 	examples: Schema.optionalKey(StyleExamples),
 });
@@ -166,9 +185,9 @@ export interface StyleQuery {
 	readonly check?: boolean | undefined;
 }
 
-/** A long text of a plugin: guidance is what a writer came for, so it may be longer than {@link untrustedLine} lets one be. */
+/** Guidance, a reason or an example is what a writer came for, so it may be longer than {@link untrustedLine} lets a text be. */
 const GUIDANCE_CAP = 2000;
-const guidanceLine = (text: string): string => UntrustedText.line(text, { limit: GUIDANCE_CAP });
+const longLine = (text: string): string => UntrustedText.line(text, { limit: GUIDANCE_CAP });
 
 /** A word to write or to look for: its own white space kept, no hidden character. */
 const wordLine = (text: string): string =>
@@ -269,21 +288,30 @@ const namesOf = ({ graph }: StyleBook): ReadonlyArray<string> => [
 
 const localName = (id: string): string => id.slice(id.indexOf("/") + 1);
 
-/** The id `name` names: itself, or the one that has it as its bare name, in `style` before anywhere else. */
+/**
+ * The id `name` names: itself, or the one that has it as its bare name, in `style` before anywhere else, and a rule or a group
+ * before a style.
+ */
 const idOf = (
 	book: StyleBook,
 	style: ResolvedStyle | undefined,
 	name: string,
 ): Result.Result<string, StyleNameError> => {
-	const names = namesOf(book);
+	const entries = namesOf(book);
+	const names = [...new Set([...entries, ...book.styles])].sort();
 	const refuse = (reason: StyleNameError["reason"], candidates: ReadonlyArray<string>) =>
 		Result.fail(new StyleNameError({ name, reason, candidates: candidates.map(UntrustedText.verbatim) }));
 	if (names.includes(name)) return Result.succeed(name);
 	const wanted = localName(name);
 	if (wanted === "") return refuse("unknown", []);
 	if (!name.includes("/")) {
-		const own = new Set((style?.rules ?? []).flatMap(({ id, group }) => (group === undefined ? [id] : [id, group])));
-		const all = names.filter((id) => localName(id) === name);
+		const own = new Set([
+			...(style === undefined ? [] : [style.name]),
+			...(style?.rules ?? []).flatMap(({ id, group }) => (group === undefined ? [id] : [id, group])),
+		]);
+		const fits = (ids: ReadonlyArray<string>) => ids.filter((id) => localName(id) === name);
+		const entry = fits(entries);
+		const all = entry.length > 0 ? entry : fits(book.styles);
 		const inStyle = all.filter((id) => own.has(id));
 		const [first, ...more] = inStyle.length > 0 ? inStyle : all;
 		if (first !== undefined) return more.length === 0 ? Result.succeed(first) : refuse("ambiguous", [first, ...more]);
@@ -299,23 +327,39 @@ const idOf = (
 	);
 };
 
-/** What `rule` finds in `text`, by the checkers of every kind of rule, with no other rule there to cover the same text. */
-const foundBy = (rule: ResolvedStyleRule, text: string): ReadonlyArray<string> => {
-	const { concept } = Bundle.parseFile("example.md", `---\ntype: Example\n---\n\n${text}\n`);
-	if (concept === undefined) return [];
-	const prose = Prose.of(concept.document);
-	const alone: ResolvedStyle = { name: rule.id, description: undefined, rules: [rule] };
-	return [Style.sentenceLength, Style.paragraphLength, Style.avoid].flatMap((find) =>
-		find(prose, alone).map(({ message }) => untrustedLine(message)),
-	);
+/** `text` as the body of a concept, which is how `okfit validate` reads it. */
+const asBody = (text: string) => {
+	const source = `---\ntype: Example\n---\n\n${text}\n`;
+	const { concept } = Bundle.parseFile("example.md", source);
+	return concept === undefined ? undefined : { source, prose: Prose.of(concept.document) };
 };
 
-const examplesOf = (rules: ReadonlyArray<ResolvedStyleRule>): StyleExamples => {
-	const reporting = rules.filter(
-		(rule) => Object.keys(Style.levels({ name: rule.id, description: undefined, rules: [rule] })).length > 0,
+/** What `rules` find in `text` by the search `find`, each finding with the stretch of text it is about. */
+const findingsOf = (rules: ReadonlyArray<ResolvedStyleRule>, text: string, find: typeof Style.avoid) => {
+	const body = asBody(text);
+	if (body === undefined) return [];
+	return find(body.prose, { name: "example", description: undefined, rules }).map(({ rule, message, range }) => ({
+		rule,
+		message: untrustedLine(message),
+		stretch: body.source.slice(range.offset, range.offset + range.length),
+	}));
+};
+
+/** What `rule` finds in `text`, by the checkers of every kind of rule, with no other rule there to cover the same text. */
+const foundBy = (rule: ResolvedStyleRule, text: string): ReadonlyArray<string> =>
+	[Style.sentenceLength, Style.paragraphLength, Style.avoid].flatMap((find) =>
+		findingsOf([rule], text, find).map(({ message }) => message),
 	);
+
+/** Whether `rule` ever gives a finding: one that does not only advises whoever looks it up. */
+const reports = (rule: ResolvedStyleRule): boolean =>
+	Object.keys(Style.levels({ name: rule.id, description: undefined, rules: [rule] })).length > 0;
+
+const examplesOf = (rules: ReadonlyArray<ResolvedStyleRule>): StyleExamples => {
+	const reporting = rules.filter(reports);
 	const hasExample = ({ examples = [] }: ResolvedStyleRule): boolean => examples.length > 0;
 	const checked = reporting.filter(hasExample);
+	const ids = (some: ReadonlyArray<ResolvedStyleRule>) => some.map(({ id }) => UntrustedText.verbatim(id));
 	return {
 		rules: checked.length,
 		failures: checked.flatMap((rule) =>
@@ -329,15 +373,65 @@ const examplesOf = (rules: ReadonlyArray<ResolvedStyleRule>): StyleExamples => {
 									rule: UntrustedText.verbatim(rule.id),
 									example: index + 1,
 									kind,
-									text: untrustedLine(example[kind]),
+									text: longLine(example[kind]),
 									found,
 								},
 							];
 				}),
 			),
 		),
-		without: reporting.filter((rule) => !hasExample(rule)).map(({ id }) => UntrustedText.verbatim(id)),
+		without: ids(reporting.filter((rule) => !hasExample(rule))),
+		advice_only: ids(rules.filter((rule) => !reports(rule))),
 	};
+};
+
+/** The words of `text`, each between two spaces, so that one text holds another as whole words when it includes it. */
+const spaced = (text: string): string => ` ${(text.toLowerCase().match(/[\p{L}\p{N}\p{M}]+/gu) ?? []).join(" ")} `;
+
+/**
+ * Whether `rule`, which searches with patterns alone, is about `text`: its title holds it, or what it reports of one of its
+ * `bad` examples does. The words that only stand beside that in the example say nothing of the rule.
+ */
+const mentions = (rule: ResolvedStyleRule, text: string): boolean => {
+	const wanted = spaced(text);
+	if (rule.check?.kind !== "pattern" || wanted.trim() === "") return false;
+	return (
+		spaced(rule.title).includes(wanted) ||
+		(rule.examples ?? []).some(({ bad }) =>
+			findingsOf([rule], bad, Style.avoid).some(({ stretch }) => spaced(stretch).includes(wanted)),
+		)
+	);
+};
+
+/** A rule that knows a word, before the rule itself is looked up. */
+type Known = Omit<StyleWordInfo["hits"][number], "rule"> & { readonly id: string };
+
+/**
+ * What the rules of `style` and the other rules of `book` say of `text`, each rule once: the spelling it has in that very
+ * letter case, or else the first, unless its own search reports the text, which says more than advice does.
+ */
+const knownOf = (book: StyleBook, style: ResolvedStyle | undefined, text: string): ReadonlyArray<Known> => {
+	const rules = style?.rules ?? [];
+	const inStyle = new Set(rules.map(({ id }) => id));
+	const found = new Map(findingsOf(rules, text, Style.avoid).map(({ rule, message }) => [rule, message]));
+	const byRule = new Map<string, Known>();
+	for (const hit of [
+		...(style === undefined ? [] : Style.words(style, text)),
+		...book.words(text).filter(({ rule }) => !inStyle.has(rule)),
+	]) {
+		const mode = hit.use === "replaced" ? hit.mode : null;
+		const finding = found.get(hit.rule) ?? null;
+		if (finding !== null && mode !== "report") continue;
+		if (byRule.has(hit.rule) && hit.text !== text) continue;
+		byRule.set(hit.rule, { id: hit.rule, text: wordLine(hit.text), use: hit.use, mode, finding });
+	}
+	const more = (id: string, rest: Pick<Known, "use" | "mode" | "finding">) => {
+		if (!byRule.has(id)) byRule.set(id, { id, text: untrustedLine(text), ...rest });
+	};
+	for (const [id, finding] of found) more(id, { use: "found", mode: "report", finding });
+	for (const rule of rules) if (mentions(rule, text)) more(rule.id, { use: "mentioned", mode: null, finding: null });
+	const known = [...byRule.values()];
+	return [...known.filter(({ id }) => inStyle.has(id)), ...known.filter(({ id }) => !inStyle.has(id))];
 };
 
 /**
@@ -364,14 +458,14 @@ export const styleEnvelope = (
 		ids.flatMap((id) => ruleOf(id) ?? []).map(referenceTo);
 	const ruleInfo = (rule: StyleRuleEntry): StyleRuleInfo => ({
 		...referenceTo(rule),
-		guidance: guidanceLine(rule.guidance),
-		why: orNull(rule.why, guidanceLine),
+		guidance: longLine(rule.guidance),
+		why: orNull(rule.why, longLine),
 		group: orNull(rule.group === undefined ? undefined : book.group(rule.group), referenceTo),
-		level: rule.level,
+		level: reports(rule) ? rule.level : null,
 		check: orNull(rule.check, checkInfo),
 		examples: (rule.examples ?? []).map(({ bad, good, note }) => ({
-			bad: untrustedLine(bad),
-			good: untrustedLine(good),
+			bad: longLine(bad),
+			good: longLine(good),
 			note: orNull(note, untrustedLine),
 		})),
 		related: references(rule.related),
@@ -382,7 +476,7 @@ export const styleEnvelope = (
 	const groupInfo = (group: Grouped & { readonly description?: string }): StyleGroupInfo => ({
 		...referenceTo(group),
 		description: orNull(group.description, untrustedLine),
-		rules: group.rules.map(referenceTo),
+		rules: group.rules.map((rule) => ({ ...referenceTo(rule), in_style: inStyle.has(rule.id) })),
 	});
 	/** The group `id` with its rules, a rule the style moved in or out where the style has it. */
 	const groupOf = (id: string) => {
@@ -397,29 +491,21 @@ export const styleEnvelope = (
 				.sort(byId),
 		};
 	};
-	const wordInfo = (text: string): StyleWordInfo => {
-		const hits = [
-			...(style === undefined ? [] : Style.words(style, text)),
-			...book.words(text).filter(({ rule }) => !inStyle.has(rule)),
-		].flatMap((hit) => {
-			const rule = ruleOf(hit.rule);
-			return rule === undefined
-				? []
-				: [
-						{
-							text: wordLine(hit.text),
-							use: hit.use,
-							mode: hit.use === "replaced" ? hit.mode : null,
-							rule: ruleInfo(rule),
-						},
-					];
+	const cannotUse = selected !== "none" && style === undefined;
+	const wordInfo = (word: string): StyleWordInfo => {
+		// A hidden character that came with a pasted word is no part of it.
+		const text = plainLine(word);
+		const hits = knownOf(book, style, text).flatMap(({ id, ...hit }) => {
+			const rule = ruleOf(id);
+			return rule === undefined ? [] : [{ ...hit, rule: ruleInfo(rule) }];
 		});
 		const shown = untrustedLine(text);
-		return {
-			text: shown,
-			hits,
-			note: hits.length === 0 ? `No rule names "${shown}", so it may be used.` : null,
-		};
+		return { text: shown, hits, note: hits.length > 0 || cannotUse ? null : `No rule names "${shown}".` };
+	};
+	/** The rules and groups of the bundle's own style. */
+	const overviewOf = ({ rules }: ResolvedStyle): NonNullable<StyleEnvelope["overview"]> => {
+		const { groups, rest } = byGroup(book, rules);
+		return { groups: groups.map(groupInfo), rules: rest.map(referenceTo) };
 	};
 
 	const base = {
@@ -430,22 +516,44 @@ export const styleEnvelope = (
 				? null
 				: { name: UntrustedText.verbatim(style.name), description: orNull(style.description, untrustedLine) },
 		styles: book.styles.filter((id) => book.state(id) === "sound").map(UntrustedText.verbatim),
+		note: cannotUse
+			? `the selected style "${UntrustedText.verbatim(selected)}" cannot be used; okfit validate says why`
+			: null,
 	};
 	if (query.word !== undefined) return Result.succeed({ ...base, word: wordInfo(query.word) });
 	if (query.name === undefined) {
 		if (style === undefined) return Result.succeed(base);
-		if (query.check === true) return Result.succeed({ ...base, examples: examplesOf(style.rules) });
-		const { groups, rest } = byGroup(book, style.rules);
-		return Result.succeed({ ...base, overview: { groups: groups.map(groupInfo), rules: rest.map(referenceTo) } });
+		return Result.succeed(
+			query.check === true ? { ...base, examples: examplesOf(style.rules) } : { ...base, overview: overviewOf(style) },
+		);
 	}
 	return Result.map(idOf(book, style, query.name), (id) => {
 		const rule = ruleOf(id);
 		const group = groupOf(id);
+		const named = book.styles.includes(id) ? { id, resolved: book.resolve(id) } : undefined;
+		const isOwn = named !== undefined && style?.name === id;
+		/** The rules whose examples `check` runs: of a group, only those the bundle's style has. */
+		const checked = (): ReadonlyArray<ResolvedStyleRule> => {
+			if (rule !== undefined) return [rule];
+			if (group !== undefined) return group.rules.filter((one) => inStyle.has(one.id));
+			return named?.resolved?.rules ?? [];
+		};
 		return {
 			...base,
 			...(rule === undefined ? {} : { rule: ruleInfo(rule) }),
 			...(group === undefined ? {} : { group: groupInfo(group) }),
-			...(query.check === true ? { examples: examplesOf(rule === undefined ? (group?.rules ?? []) : [rule]) } : {}),
+			...(named === undefined
+				? {}
+				: {
+						named_style: {
+							name: UntrustedText.verbatim(id),
+							description: orNull(named.resolved?.description, untrustedLine),
+							selected: isOwn || selected === id,
+							usable: named.resolved !== undefined,
+						},
+					}),
+			...(isOwn && query.check !== true ? { overview: overviewOf(style) } : {}),
+			...(query.check === true ? { examples: examplesOf(checked()) } : {}),
 		};
 	});
 };

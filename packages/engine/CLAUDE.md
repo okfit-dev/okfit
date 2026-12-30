@@ -587,7 +587,7 @@ src/
     security.ts                      -- SecurityStatus, securityStatus: what is checked in a project and what is not (`okfit context` and `list_bundles`; no bundle loaded, nothing scanned), secrets asked per present bundle as a run asks (`securityRun.test.ts` compares the two); PluginHooks, what `OKFIT_HOOKS` says, from the front end
     verify.ts                       -- VerifyEnvelope, verifyEnvelope (envelope half)
     query.ts                         -- ConceptSummary, toConceptSummary, Query{List,Get,Neighbors}Envelope + builders
-    style.ts                         -- StyleEnvelope, styleEnvelope (pure): what the writing-style rules of a bundle answer, a rule or a group by name, a word, the whole
+    style.ts                         -- StyleEnvelope, styleEnvelope (pure): what the writing-style rules of a bundle answer, a rule, a group or a style by name, a word (looked up, and searched with the style's own `avoid` search, so it agrees with validate), the whole
                                     style, or how its examples come out; every text cleaned here. `okfit style` and MCP's `find_style_rules` print it, and `context.ts` takes its groups and limits from it
     set.ts                           -- collectSet (a mounted code repository's findings are `uncounted` unless `listed`), describeBundle (the `bundles` entry of one bundle), setEnvelope (the JSON envelope of a run
                                     over a set, shared by the CLI and the MCP server), setLevelFindings (the findings of the set itself)

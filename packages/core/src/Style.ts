@@ -47,6 +47,8 @@ export interface StyleChoice {
  * @public
  */
 export interface StyleFinding {
+	/** The id of the rule that found it, which `message` ends in too. */
+	readonly rule: string;
 	readonly message: string;
 	readonly level: StyleLevel;
 	readonly range: { readonly offset: number; readonly length: number };
@@ -145,7 +147,7 @@ const finding = (
 	{ id, level }: Pick<ResolvedStyleRule, "id" | "level">,
 	message: string,
 	range: StyleFinding["range"],
-): StyleFinding => ({ message: `${message} (${named(id)})`, level, range });
+): StyleFinding => ({ rule: id, message: `${message} (${named(id)})`, level, range });
 
 const sentenceLengthFindings = (prose: DocumentProse, style: ResolvedStyle): ReadonlyArray<StyleFinding> =>
 	rulesOf(style, "sentence-length").flatMap(({ rule, check: { max_words } }) =>

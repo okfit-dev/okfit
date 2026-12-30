@@ -1,11 +1,17 @@
 import { CliExit } from "@effected/cli-kit";
 import { CurrentDistribution } from "@effected/kit";
 import { StyleBook } from "@okfit/core";
-import { StyleEnvelope, jsonError, provideConfig, styleEnvelope } from "@okfit/engine";
+import { StyleEnvelope, jsonError, plainLine, provideConfig, styleEnvelope } from "@okfit/engine";
 import { Console, Effect, Option, Schema } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { bundleFlag, configFlag, noLocalFlag } from "../internal/bundle-flag.js";
-import { describedBundle, exitForNamedInvalid, resolveSet, unavailableLines } from "../internal/bundle-set.js";
+import {
+	describedBundle,
+	exitForNamedInvalid,
+	notMountedLine,
+	resolveSet,
+	unavailableLines,
+} from "../internal/bundle-set.js";
 import { Format, withFormat } from "../internal/format.js";
 import { printJson } from "../internal/printJson.js";
 import { rootFlag } from "../internal/root.js";
@@ -15,7 +21,7 @@ import { CLI_VERSION } from "../version.js";
 
 const nameArg = Argument.String("name").pipe(
 	Argument.optional,
-	Argument.withDescription("a rule or a group: <plugin>/<name>, or its name alone"),
+	Argument.withDescription("a rule, a group or a style: <plugin>/<name>, or its name alone"),
 );
 
 const wordFlag = Flag.String("word").pipe(
@@ -30,7 +36,9 @@ const graphFlag = Flag.Literals("graph", ["mermaid", "dot"] as const).pipe(
 
 const checkFlag = Flag.Boolean("check").pipe(
 	Flag.withDefault(false),
-	Flag.withDescription("run the examples of the style's rules, or of the one named; exit 1 when one is wrong"),
+	Flag.withDescription(
+		"run the examples of the style's rules, or of a named rule, style, or group (the rules of it the style has); exit 1 when one is wrong or the style cannot be used",
+	),
 );
 
 /** Why the options cannot go together; `undefined` when they can. */
@@ -42,7 +50,7 @@ const conflictOf = (input: {
 	readonly format: string;
 }): string | undefined => {
 	const { word } = input;
-	if (Option.isSome(word) && word.value.trim() === "") return "--word needs a word or a phrase";
+	if (Option.isSome(word) && plainLine(word.value) === "") return "--word needs a word or a phrase";
 	const asked = [
 		...(Option.isSome(input.name) ? ["a name"] : []),
 		...(Option.isSome(word) ? ["--word"] : []),
@@ -60,8 +68,8 @@ const conflictOf = (input: {
  * `okfit style [name] [--word <text>] [--graph mermaid|dot] [--check] [--root <dir>] [--config <file>] [--bundle <name>]
  * [--no-local] [--format human|json]`: looks up the writing-style rules of one bundle's plugins, the bundle `okfit context`
  * describes. It reads the config and the plugins, loads no bundle and writes nothing. It exits `0`, also when no style is
- * selected and when no rule knows the word; `1` when `--check` finds a wrong example; `64` for a name that no rule or group
- * has, or that several have.
+ * selected, when no rule knows the word and for a named bundle that is not mounted; `1` when `--check` finds a wrong example
+ * or the style cannot be used; `64` for a name that no rule, group or style has, or that several have.
  *
  * @internal
  */
@@ -98,6 +106,12 @@ export const styleCommand = Command.make(
 				const { set } = project;
 				yield* exitForNamedInvalid(project, { printFindings: true });
 				const { primary, ownless, config, composition } = describedBundle(project);
+				// The bundle is not there, so it has no rules to look up: the one line, on stderr beside a JSON envelope or a graph.
+				if (project.named && primary?.state === "not-mounted") {
+					const text = notMountedLine(set, primary);
+					if (input.format !== "json" && Option.isNone(input.graph)) return yield* Console.log(text);
+					yield* Console.error(text);
+				}
 				if (ownless && set.bundles.length > 0) {
 					const names = set.bundles.map(({ name }) => name).join(", ");
 					yield* Console.error(`this project has no bundle of its own; name one with --bundle: ${names}`);
@@ -118,14 +132,16 @@ export const styleCommand = Command.make(
 						check: input.check,
 					}),
 				);
-				const { examples } = envelope;
 				if (input.format === "json") yield* printJson(Schema.encodeSync(StyleEnvelope)(envelope));
 				else {
-					for (const line of examples === undefined ? humanStyle(envelope) : humanExamples(examples)) {
+					for (const line of input.check ? humanExamples(envelope) : humanStyle(envelope)) {
 						yield* Console.log(line);
 					}
 				}
-				if (examples !== undefined && examples.failures.length > 0) yield* CliExit.set(1);
+				const { examples, note, named_style } = envelope;
+				if (input.check && (note !== null || named_style?.usable === false || (examples?.failures.length ?? 0) > 0)) {
+					yield* CliExit.set(1);
+				}
 			}).pipe(Effect.scoped, provideConfig({ explicitConfigPath: input.config, discoveryCwd }));
 
 			// K-22: under --format json, a failure ALSO gets a stdout envelope.
@@ -140,6 +156,6 @@ export const styleCommand = Command.make(
 ).pipe(
 	Command.withGlobalFlags([Format]),
 	Command.withDescription(
-		"Look up the writing-style rules of a bundle: its style, one rule or group, or the rules that know a word. Reads only; loads no bundle.",
+		"Look up the writing-style rules of a bundle: its style, one rule, group or style, or the rules that know a word. Reads only; loads no bundle.",
 	),
 );

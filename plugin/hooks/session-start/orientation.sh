@@ -547,8 +547,8 @@ else
 - With several bundles, name one with \`--bundle <name>\`. Only a human verifies (\`okfit verify\`)."
 fi
 
-# A bundle that selects a writing style: where a rule is read. Its limits come with describe_vocabulary and `okfit context`.
-style_display=$(jq_ctx '(.style | objects | .name // empty) | clean(130)')
+# A bundle that selects a writing style: where a rule is read. A CLI with no `style` command (before `lookup`) gets no line. Its limits come with describe_vocabulary and `okfit context`.
+style_display=$(jq_ctx '(.style | objects | select((.lookup | type) == "string") | .name // empty) | clean(130)')
 if [ -n "$style_display" ]; then
 	instructions="${instructions}
 - Writing style of this bundle: ${style_display}. Look a rule or a word up with find_style_rules (or \`okfit style <rule>\`, \`okfit style --word <text>\`)."

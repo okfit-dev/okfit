@@ -333,6 +333,7 @@ export {
 	StyleEnvelope,
 	StyleExamples,
 	StyleGroupInfo,
+	StyleNamed,
 	StyleReference,
 	StyleRuleCheck,
 	StyleRuleInfo,
