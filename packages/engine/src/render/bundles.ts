@@ -79,7 +79,6 @@ export const BundlesCheckout = Schema.Struct({
 			"not-a-repository",
 			"not-mounted",
 			"in-progress",
-			"ignored-files",
 			"local-config",
 			"unborn",
 			"no-followed-branch",

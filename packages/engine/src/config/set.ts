@@ -261,6 +261,8 @@ export interface CheckoutEntry {
 	readonly managed: boolean;
 	/** The consumer's `bundles = [...]` as written; `None` when the key is omitted. */
 	readonly bundles: Option.Option<ReadonlyArray<string>>;
+	/** The files and directories to check out (`sparse`), as written; `None` means all of them. */
+	readonly sparse: Option.Option<ReadonlyArray<string>>;
 	/** How the checkout is organised (`layout`), told to an agent at session start. */
 	readonly layout: Option.Option<string>;
 	/** The first path an agent should read in this checkout (`start_here`). */
@@ -1773,6 +1775,7 @@ export const resolveBundleSetWith = (
 				branch: Option.fromNullishOr(checkout.branch),
 				managed: (checkout.kind ?? "path") !== "path",
 				bundles: Option.fromNullishOr(checkout.bundles),
+				sparse: Option.fromNullishOr(checkout.sparse),
 				layout: Option.fromNullishOr(checkout.layout),
 				startHere: Option.fromNullishOr(checkout.start_here),
 			};

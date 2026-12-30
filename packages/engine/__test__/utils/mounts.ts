@@ -132,25 +132,3 @@ export const writeMarkerScript = (script: string, marker: string, after = ""): s
 	chmodSync(script, 0o755);
 	return script;
 };
-
-/** The same plumbing over a `FileSystem` that counts every `readDirectory` call into `counter.reads`. */
-export const countingPlumbing = (counter: { reads: number }) => {
-	const counting = Layer.effect(
-		FileSystem.FileSystem,
-		Effect.gen(function* () {
-			const real = yield* FileSystem.FileSystem;
-			return {
-				...real,
-				readDirectory: (...args: Parameters<typeof real.readDirectory>) =>
-					Effect.suspend(() => {
-						counter.reads += 1;
-						return real.readDirectory(...args);
-					}),
-			};
-		}),
-	);
-	return MountPlumbing.layer.pipe(
-		Layer.provide(Layer.mergeAll(counting, Git.layer)),
-		Layer.provideMerge(Layer.mergeAll(GitFixtureRewrite, NodeServices.layer)),
-	);
-};

@@ -40,6 +40,7 @@ describe("bundles add, when the mount step fails", () => {
 							url: Option.some("file:///nowhere/kit"),
 							branch: Option.none(),
 							bundles: Option.none(),
+							sparse: Option.none(),
 							access: Option.none(),
 							purpose: Option.none(),
 							local: false,

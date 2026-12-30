@@ -158,13 +158,15 @@ export interface CheckoutDeclaration {
 	readonly kind: "submodule" | "clone";
 	readonly branch: Option.Option<string>;
 	readonly bundles: Option.Option<ReadonlyArray<string>>;
+	/** The files and directories to check out; `None` means all of them. */
+	readonly sparse: Option.Option<ReadonlyArray<string>>;
 	readonly access: Option.Option<Access>;
 	readonly purpose: Option.Option<string>;
 }
 
 type Raw = Record<string, unknown>;
 
-/** The declaration's keys in the order they are written: `repo`, `url`, `path`, `kind`, `branch`, `bundles`, `access`, `purpose`. */
+/** The declaration's keys in the order they are written: `repo`, `url`, `path`, `kind`, `branch`, `bundles`, `sparse`, `access`, `purpose`. */
 const rawOf = (declaration: CheckoutDeclaration): Raw => ({
 	repo: declaration.repo,
 	...(Option.isSome(declaration.url) ? { url: declaration.url.value } : {}),
@@ -172,6 +174,7 @@ const rawOf = (declaration: CheckoutDeclaration): Raw => ({
 	kind: declaration.kind,
 	...(Option.isSome(declaration.branch) ? { branch: declaration.branch.value } : {}),
 	...(Option.isSome(declaration.bundles) ? { bundles: [...declaration.bundles.value] } : {}),
+	...(Option.isSome(declaration.sparse) ? { sparse: [...declaration.sparse.value] } : {}),
 	...(Option.isSome(declaration.access) ? { access: declaration.access.value } : {}),
 	...(Option.isSome(declaration.purpose) ? { purpose: declaration.purpose.value } : {}),
 });
@@ -188,7 +191,7 @@ const tablePath = (name: string): ReadonlyArray<string> => ["checkouts", name];
  * what it returns. Pure.
  *
  * @remarks
- * Keys are written in the order `repo`, `url`, `path`, `kind`, `branch`, `bundles`, `access`, `purpose`; absent
+ * Keys are written in the order `repo`, `url`, `path`, `kind`, `branch`, `bundles`, `sparse`, `access`, `purpose`; absent
  * options are not written. The kit's refusals map to ours: a table that exists (`TableRedefined`, `DuplicateKey`) is
  * `name-exists`, a layout that cannot take a header (an inline `checkouts`, an array of tables or a value in the way,
  * a depth guard) is `layout-unsupported`, a value TOML cannot carry (an unpaired surrogate included) is
@@ -417,6 +420,7 @@ const FLAG_OF: Readonly<Record<string, string>> = {
 	kind: "--kind",
 	branch: "--branch",
 	bundles: "--bundles",
+	sparse: "--sparse",
 	access: "--access",
 	purpose: "--purpose",
 };

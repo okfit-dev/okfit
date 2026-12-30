@@ -18,7 +18,6 @@ const EXPECTED_WORDS: Record<BundlesReason, string> = {
 	"not-a-repository": "the directory exists but is not a git repository",
 	"not-mounted": "not mounted",
 	"in-progress": "a git operation is in progress",
-	"ignored-files": "the sparse change would delete ignored files",
 	"local-config": "its own git config sets keys okfit cannot vouch for",
 	unborn: "it has no commits yet",
 	"no-followed-branch": "there is no remote branch to follow",

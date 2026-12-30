@@ -29,6 +29,7 @@ const declaration = (over: Partial<CheckoutDeclaration> = {}): CheckoutDeclarati
 	kind: "submodule",
 	branch: Option.none(),
 	bundles: Option.none(),
+	sparse: Option.none(),
 	access: Option.none(),
 	purpose: Option.none(),
 	...over,
@@ -111,11 +112,12 @@ describe("declareCheckoutText: placement and bytes", () => {
 });
 
 describe("declareCheckoutText: the written keys", () => {
-	it("writes keys in the order repo, url, path, kind, branch, bundles, access, purpose and omits absent ones", () => {
+	it("writes keys in the order repo, url, path, kind, branch, bundles, sparse, access, purpose and omits absent ones", () => {
 		const next = ok("", {
 			url: Option.some("file:///srv/shared.git"),
 			branch: Option.some("main"),
 			bundles: Option.some(["patterns", "kit"]),
+			sparse: Option.some(["bundles", "CLAUDE.md"]),
 			access: Option.some("read"),
 			purpose: Option.some("Shared patterns"),
 		});
@@ -129,6 +131,7 @@ describe("declareCheckoutText: the written keys", () => {
 				'kind = "submodule"',
 				'branch = "main"',
 				'bundles = ["patterns", "kit"]',
+				'sparse = ["bundles", "CLAUDE.md"]',
 				'access = "read"',
 				'purpose = "Shared patterns"',
 				"",
@@ -402,6 +405,7 @@ describe("validateDeclaration: refusals leave a config the engine would accept u
 				for (const [over, flag] of [
 					[{ branch: Option.some("a b") }, "--branch"],
 					[{ bundles: Option.some(["Bad Name"]) }, "--bundles"],
+					[{ sparse: Option.some(["../up"]) }, "--sparse"],
 					[{ url: Option.some("-oProxyCommand=x") }, "--url"],
 					[{ path: "a\nb" }, "--path"],
 				] as const) {
@@ -528,6 +532,7 @@ describe("round trip: declare, write, resolve", () => {
 					file,
 					declaration: declaration({
 						bundles: Option.some(["patterns"]),
+						sparse: Option.some(["patterns"]),
 						access: Option.some("read"),
 						purpose: Option.some('a "quoted" purpose'),
 					}),
@@ -539,6 +544,7 @@ describe("round trip: declare, write, resolve", () => {
 				assert.strictEqual(entry?.access, "read");
 				assert.deepStrictEqual(entry?.purpose, Option.some('a "quoted" purpose'));
 				assert.deepStrictEqual(entry?.bundles, Option.some(["patterns"]));
+				assert.deepStrictEqual(entry?.sparse, Option.some(["patterns"]));
 			}),
 		),
 	);

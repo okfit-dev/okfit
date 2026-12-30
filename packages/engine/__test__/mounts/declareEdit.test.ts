@@ -37,6 +37,7 @@ const declaration = (name: string, over: Partial<CheckoutDeclaration> = {}): Che
 	kind: "clone",
 	branch: Option.none(),
 	bundles: Option.none(),
+	sparse: Option.none(),
 	access: Option.none(),
 	purpose: Option.none(),
 	...over,

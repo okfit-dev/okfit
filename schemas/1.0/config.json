@@ -245,6 +245,21 @@
 							"pattern": "^[a-z][a-z0-9-]{1,31}$"
 						}
 					},
+					"sparse": {
+						"type": "array",
+						"title": "Files to check out",
+						"description": "The files and directories of the repository to check out, relative to its root; everything else in it stays out of the working tree. The repository's okfit config always comes along, because its bundles are found through it. Absent: the whole repository. For a checkout okfit manages (`submodule` or `clone`). Git does not record the selection, so a clone made without okfit holds every file until `okfit bundles mount` runs.",
+						"examples": [
+							[
+								"bundles",
+								"CLAUDE.md"
+							]
+						],
+						"minItems": 1,
+						"items": {
+							"type": "string"
+						}
+					},
 					"access": {
 						"type": "string",
 						"enum": [

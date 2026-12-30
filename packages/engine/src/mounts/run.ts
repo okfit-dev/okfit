@@ -6,6 +6,7 @@ import { Effect, FileSystem, Option, Path, Runtime, Schema } from "effect";
 import type { BundleSet, BundleState, CheckoutEntry } from "../config/set.js";
 import { BundleSetConfigError } from "../config/set.js";
 import { scrubbedFailureText } from "../failureText.js";
+import { PROJECT_CONFIG_NAMES } from "../init/scaffold.js";
 import { withoutTrailingSlashes } from "../trailingSlashes.js";
 import { withinRoot } from "../validate/repository.js";
 import type { MountAction, MountOutcome, MountSkipReason, MountSpec, MountState } from "./plumbing.js";
@@ -445,7 +446,8 @@ const run = (set: BundleSet, names: ReadonlyArray<string>, mode: Mode) =>
 			// An unmanaged checkout is only ever inspected: the clone reads touch the least of the superproject.
 			kind: entry.kind === "submodule" ? "submodule" : "clone",
 			superproject: root.superproject,
-			sparse: entry.managed ? entry.bundles : Option.none(),
+			// Without its config a repository's bundles cannot be found, so that comes along whatever the list says.
+			sparse: entry.managed ? Option.map(entry.sparse, (paths) => [...paths, ...PROJECT_CONFIG_NAMES]) : Option.none(),
 			branch: entry.branch,
 		});
 
