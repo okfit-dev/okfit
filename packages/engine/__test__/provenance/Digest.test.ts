@@ -1,7 +1,7 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
-import { Derivation } from "../src/Derivation.js";
+import { Derivation } from "../../src/provenance/Derivation.js";
 
 describe("Derivation.digestFull", () => {
 	it.effect("pins golden sha256 values", () =>

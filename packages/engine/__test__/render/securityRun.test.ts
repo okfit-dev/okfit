@@ -1,8 +1,8 @@
 import { rmSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
-import { GitHistory } from "@okfit/profiles";
 import { Effect, Layer, Path } from "effect";
+import { GitHistory } from "../../src/provenance/GitHistory.js";
 import type { SecurityStatus } from "../../src/render/security.js";
 import { securityStatus } from "../../src/render/security.js";
 import { collectSet } from "../../src/render/set.js";

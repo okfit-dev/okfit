@@ -1,8 +1,8 @@
 import { assert, describe, it } from "@effect/vitest";
 import type { ConceptId } from "@okfit/core";
-import type { ConceptSignal } from "@okfit/profiles";
 import { Effect, Schema } from "effect";
 import type { ContextBundle } from "../../src/config/contextBundles.js";
+import type { ConceptSignal } from "../../src/provenance/Trust.js";
 import { ContextEnvelope, contextEnvelope } from "../../src/render/context.js";
 import { GraphEnvelope, graphSetEnvelope } from "../../src/render/graph.js";
 import type { JsonBundle } from "../../src/render/json.js";

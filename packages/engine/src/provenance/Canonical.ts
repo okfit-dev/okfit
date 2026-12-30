@@ -1,8 +1,7 @@
 import { JsoncCanonicalizeOptions, JsoncFingerprint } from "@effected/jsonc";
 import { INTEGRITY_KEY } from "@okfit/core";
+import { ProfileKeys, Publications } from "@okfit/profiles";
 import { Result, Schema } from "effect";
-import { body } from "./internal/body.js";
-import { ProfileKeys } from "./ProfileKeys.js";
 
 /** Top-level keys that are bookkeeping, not authored content (spec section 4). */
 const EXCLUDED_KEYS: ReadonlySet<string> = new Set([
@@ -81,7 +80,7 @@ const contentInput = (
 			.map(([key, value]) => [key, key === ProfileKeys.renders ? stripRendersDigests(value) : value]),
 	);
 	return Result.mapError(
-		JsoncFingerprint.canonicalizeResult({ body: body(source), frontmatter }, CANONICALIZE),
+		JsoncFingerprint.canonicalizeResult({ body: Publications.bodyOf(source), frontmatter }, CANONICALIZE),
 		(error) => new ContentUnhashableError({ path: frontmatterPath(error.path), detail: error.detail }),
 	);
 };

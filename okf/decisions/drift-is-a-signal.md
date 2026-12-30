@@ -11,7 +11,7 @@ generated:
 status: stable
 sources:
   - id: trust-ts
-    resource: ../../packages/profiles/src/Trust.ts
+    resource: ../../packages/engine/src/provenance/Trust.ts
 x-okfit-integrity:
   generated:
     body: 4c6962ad47680337

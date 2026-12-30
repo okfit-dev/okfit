@@ -7,7 +7,7 @@ resource: ../../packages/engine/src/telemetry.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T01:17:55Z
+  at: 2026-12-30T01:26:44Z
 tags:
   - observability
 sources:
@@ -73,7 +73,7 @@ sources:
     title: The refresh policy and Check.run span tests
 x-okfit-integrity:
   generated:
-    body: 7b623342cc0c64ad
+    body: 3fce2f359de40247
   verified:
     by: human:spencer
     at: 2026-12-27T04:03:24Z
@@ -180,7 +180,7 @@ The CLI's trace has one root, `effected.cli_kit.CliRuntime.main`, which the kit'
 
 A buffer edit (a document-only event that validates nothing) opens no span, and adds no attribute to the span its caller has open, so a keystroke adds no root.[^engine-spans-test] Each config file the engine reads opens one kit span, `effected.files.AtomicFile.readFileStringOption`, at `Debug` and with no attributes, under the `Engine.dispatch` that resolved the folder. All three entry points record it at the default trace level, and `OKFIT_TRACE_LEVEL=info` or higher leaves it out. The language-server suite pins its parentage, and each of the three suites pins that `info` drops it; the CLI suite runs `okfit validate` over a project that has a config file.[^cli-e2e][^mcp-e2e][^lsp-e2e]
 
-A bundle step opens one `Trust.signals` span to compute the trust signal of every concept (the engine's report facts, which hash only a concept whose parse moved) and nests no span per concept inside it; `Trust.signal` (`@okfit/profiles`) called alone, for one concept, still opens its own span.[^validate-span-outcome-test]
+A bundle step opens one `Trust.signals` span to compute the trust signal of every concept (the engine's report facts, which hash only a concept whose parse moved) and nests no span per concept inside it; `Trust.signal` (`@okfit/engine`) called alone, for one concept, still opens its own span.[^validate-span-outcome-test]
 
 `okfit validate` and the MCP server's `validate_bundle` run on the engine. In the CLI the chain is `Okfit.run` > `Engine.dispatch` > `Engine.bundleStep` > `Validate.run`, with no `Validate.runSet` span on that path.[^cli-e2e] In `validate_bundle`, `Validate.run`'s ancestors are exactly `Engine.bundleStep`, `Engine.dispatch` and `tools/call validate_bundle`.[^mcp-e2e] The tool is written to build one engine per call; no test asserts that. The other CLI commands, the other MCP tools and the two MCP resources do not run on the engine yet (an engine built per call holds nothing between calls), so they emit none of these. At boot the MCP server's roots are `Bundle.load`, `BundleSet.resolve`, `ProjectConfig.resolve` and core's two `list_changed` notices, and none is an engine span.[^mcp-e2e]
 

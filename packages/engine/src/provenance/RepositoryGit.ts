@@ -73,7 +73,7 @@ export interface RepositoryTrustValue {
  * @internal
  */
 export const RepositoryTrust: Context.Reference<RepositoryTrustValue> = Context.Reference<RepositoryTrustValue>(
-	"@okfit/profiles/RepositoryTrust",
+	"@okfit/engine/RepositoryTrust",
 	{ defaultValue: () => ({ consumer: false, sealed: false }) },
 );
 

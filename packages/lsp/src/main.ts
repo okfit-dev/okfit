@@ -67,8 +67,7 @@ export const main = (options: MainOptions = {}): Promise<void> =>
 			const [
 				NodeRuntime,
 				{ LspStdio },
-				{ configServicesLayer, betterleaksLayer, telemetryRequested },
-				{ GitHistory },
+				{ GitHistory, configServicesLayer, betterleaksLayer, telemetryRequested },
 				{ BUILTIN_PLUGINS },
 				{ Effect, Layer },
 				{ serverLogger },
@@ -78,7 +77,6 @@ export const main = (options: MainOptions = {}): Promise<void> =>
 				import("@effect/platform-node/NodeRuntime"),
 				import("@effected/lsp"),
 				import("@okfit/engine"),
-				import("@okfit/profiles"),
 				import("@okfit/profiles/builtin"),
 				import("effect"),
 				import("./internal/serverLogger.js"),

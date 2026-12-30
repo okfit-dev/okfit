@@ -1,10 +1,10 @@
 import type { LoadedBundle, LoadedConcept, OkfitConfig, StaleConcept } from "@okfit/core";
 import { Derive, Timestamp, generatedAtIsFuture, verificationBlockingRestamp } from "@okfit/core";
-import type { ConceptSignal, IntegrityState } from "@okfit/profiles";
 import { DateTime, Effect, Option, Schema } from "effect";
 import type { CitedSignal, CitedState } from "../cited/signal.js";
 import { citedFor } from "../cited/signal.js";
 import { VerifySelectionError } from "../errors.js";
+import type { ConceptSignal, IntegrityState } from "../provenance/Trust.js";
 
 /**
  * Why a candidate concept was skipped by batch selection: `"draft"` and

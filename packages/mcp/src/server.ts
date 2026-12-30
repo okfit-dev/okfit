@@ -2,7 +2,7 @@ import { Git } from "@effected/git";
 import { McpStdio, McpToolkit } from "@effected/mcp-kit";
 import type { AppDirs, Xdg } from "@effected/xdg";
 import type { Distribution, PluginResolver } from "@okfit/engine";
-import { GitHistory } from "@okfit/profiles";
+import { GitHistory } from "@okfit/engine";
 import type { FileSystem, Path, Scope, Stdio } from "effect";
 import { Layer } from "effect";
 import type { McpServer } from "effect/ai";

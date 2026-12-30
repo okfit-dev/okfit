@@ -80,6 +80,9 @@ export default defineConfig({
 		// A test has a tag because its file says so (`@module-tag e2e` or `int` at the top); `int` and
 		// `e2e` carry the longer timeouts.
 		tags: [...AgentPlugin.TAGS],
+		// A CI runner takes three to five times as long as a development machine, and a dozen untagged tests took 3 to 5 s
+		// there: past Vitest's own 5 s on a slow day. A test that hangs still fails, a little later.
+		testTimeout: 15_000,
 		pool: "forks",
 		// `--shard` splits the files by their measured time, not by count (lib/scripts/test-shards.ts).
 		sequence: { sequencer: ShardSequencer },

@@ -2,7 +2,7 @@ import type { Git } from "@effected/git";
 import { UntrustedText } from "@effected/kit";
 import { ToolFailure, ToolRefusal } from "@effected/mcp-kit";
 import type { AppDirs, Xdg } from "@effected/xdg";
-import type { BundleEntry, BundleSet, Engine, PluginResolver } from "@okfit/engine";
+import type { BundleEntry, BundleSet, Engine, GitHistory, PluginResolver } from "@okfit/engine";
 import {
 	Targets,
 	applyFixes,
@@ -14,7 +14,6 @@ import {
 	runEntries,
 	unknownFixCodes,
 } from "@okfit/engine";
-import type { GitHistory } from "@okfit/profiles";
 import type { DateTime, FileSystem, Path, Semaphore } from "effect";
 import { Effect, Option } from "effect";
 import { Tool } from "effect/ai";

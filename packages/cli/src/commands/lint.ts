@@ -3,6 +3,7 @@ import { Git } from "@effected/git";
 import { CurrentDistribution } from "@effected/kit";
 import type { BundleSet, JsonLintFixes, RevalidateTier, SetRunResult } from "@okfit/engine";
 import {
+	GitHistory,
 	JsonEnvelope,
 	Now,
 	jsonError,
@@ -14,7 +15,6 @@ import {
 	runEntries,
 	runSet,
 } from "@okfit/engine";
-import { GitHistory } from "@okfit/profiles";
 import { Console, Effect, Layer, Option, Schema } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { bundleFlag, configFlag, noLocalFlag, verboseFlag } from "../internal/bundle-flag.js";

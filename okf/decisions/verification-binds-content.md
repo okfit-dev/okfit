@@ -7,14 +7,14 @@ tags:
   - docs
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T23:51:30Z
+  at: 2026-12-30T01:26:44Z
 status: stable
 sources:
   - id: canonical-ts
-    resource: ../../packages/profiles/src/Canonical.ts
+    resource: ../../packages/engine/src/provenance/Canonical.ts
 x-okfit-integrity:
   generated:
-    body: e3bbd75a46b2a013
+    body: 06a2d62e668a3d4f
   verified:
     by: human:spencer
     at: 2026-12-24T02:21:58Z
@@ -57,7 +57,7 @@ keys `generated`, `verified`, `x-okfit-integrity`, `stale_after`, `status`, lega
 `timestamp` and each `x-okfit-renders[].body` (see
 [okfit's keys carry the x-okfit- prefix](okfit-keys-carry-x-okfit-prefix.md)). Parsed rather than source
 frontmatter means quoting, key order and newline style never cause drift;
-arrays keep their order. The encoder lives in `@okfit/profiles`, not core,
+arrays keep their order. The encoder lives in `@okfit/engine`, not core,
 because binding content to verification is an okfit opinion the spec does
 not hold.
 
@@ -70,7 +70,7 @@ concept edited after its verification reads as a lower tier. That is the
 spec's rule, applied to every bundle whatever it declares, and okfit's
 integrity signal does not alter it.
 
-Integrity is stricter than the tier. Profiles derives whether a binding is
+Integrity is stricter than the tier. The engine derives whether a binding is
 still current from the bound digest, the current content, and whether the
 bound entry is itself a current event by section 5.3. It reports drift with
 the reasons `content-changed`, `unbound`, `entry-superseded`,

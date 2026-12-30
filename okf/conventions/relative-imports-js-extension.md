@@ -5,11 +5,11 @@ description: 'Relative imports end in .js; built-ins use the node: prefix; type-
 status: stable
 generated:
   by: human:spencer
-  at: 2026-09-06T10:47:04Z
+  at: 2026-12-30T01:26:44Z
 stale_after: "2026-12-05T00:00:00Z"
 x-okfit-integrity:
   generated:
-    body: c58164991f73965f
+    body: 342b4e30405d1073
 ---
 
 # Relative imports use .js extensions
@@ -37,7 +37,7 @@ and built-in specifiers only.
 
 ## Where stated
 
-Root `CLAUDE.md:40`; `packages/profiles/CLAUDE.md:32` (`.js` extensions,
+Root `CLAUDE.md:40`; `packages/profiles/CLAUDE.md:35` (`.js` extensions,
 `node:` built-ins, separate `import type` statements); `packages/cli/CLAUDE.md:110-111`
 (same three parts, plus TSDoc `@public` and tab indentation stated
 alongside it).

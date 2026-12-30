@@ -1,6 +1,6 @@
 import { MarkdownEdit } from "@effected/markdown";
-import { Derivation } from "@okfit/profiles";
 import { Effect } from "effect";
+import { Derivation } from "../provenance/Derivation.js";
 import { locateIntegrity, spliceIntegrityGenerated } from "../verify/integrity.js";
 import { detectNewline } from "../verify/locate.js";
 

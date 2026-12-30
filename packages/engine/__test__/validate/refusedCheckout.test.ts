@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { RepositoryConfigRefusedError } from "@okfit/profiles";
+import { RepositoryConfigRefusedError } from "../../src/provenance/RepositoryGit.js";
 import { refusedCheckoutFinding } from "../../src/validate/refusedCheckout.js";
 
 describe("refusedCheckoutFinding", () => {

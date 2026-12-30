@@ -1,7 +1,7 @@
-import { DriftReason } from "@okfit/profiles";
 import { Schema } from "effect";
 import { CitedReason } from "../cited/files.js";
 import type { NotRecorded } from "../cited/record.js";
+import { DriftReason } from "../provenance/Trust.js";
 import type { VerifyBatchSkipReason } from "../verify/select.js";
 import { ENGINE_VERSION } from "../version.js";
 import type { Distribution } from "./distribution.js";

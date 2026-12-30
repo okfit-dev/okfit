@@ -1,8 +1,6 @@
 import { MarkdownEdit } from "@effected/markdown";
 import type { Actor, LoadedBundle, LoadedConcept, OkfitConfig } from "@okfit/core";
 import { Bundle, ConceptId, Derive, INTEGRITY_KEY, Timestamp, generatedAtIsFuture } from "@okfit/core";
-import type { DriftReason } from "@okfit/profiles";
-import { Derivation, Trust } from "@okfit/profiles";
 import { DateTime, Effect, Option, Path, Result, Schema } from "effect";
 import { changedConceptIds, escapedConceptIds } from "../changedDuringLoad.js";
 import type { NotRecorded } from "../cited/record.js";
@@ -21,6 +19,9 @@ import {
 	VerifyStatusUnknownError,
 	VerifyUnsupportedFrontmatterError,
 } from "../errors.js";
+import { Derivation } from "../provenance/Derivation.js";
+import type { DriftReason } from "../provenance/Trust.js";
+import { Trust } from "../provenance/Trust.js";
 import type { LinkRefusal } from "../sync/write.js";
 import { linkedAt, readConfined, writeConfined } from "../sync/write.js";
 import type { ChangeSince } from "./diff.js";

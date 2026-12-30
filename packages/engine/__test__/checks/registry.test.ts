@@ -12,10 +12,11 @@ import {
 	isLintCode,
 	loadTimeLint,
 } from "@okfit/core";
-import { Provenance, Trust } from "@okfit/profiles";
 import { Effect, Layer, Path } from "effect";
 import { ENGINE_CHECKS, EngineChecks } from "../../src/checks/engineChecks.js";
 import { BUILTIN_CHECKS, PRODUCER_ORDER, rankOf, withoutDisabled } from "../../src/checks/registry.js";
+import { Provenance } from "../../src/provenance/Provenance.js";
+import { Trust } from "../../src/provenance/Trust.js";
 import {
 	BUNDLE_TREE,
 	INTERLEAVED_TREE,

@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { ConceptSignal } from "@okfit/profiles";
 import { Effect, Option } from "effect";
+import type { ConceptSignal } from "../../src/provenance/Trust.js";
 import { ConceptQuery } from "../../src/query/ConceptQuery.js";
 import { withDir } from "../utils/git.js";
 import { writeTree } from "../utils/set.js";

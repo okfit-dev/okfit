@@ -3,7 +3,6 @@ import { FactGraph } from "@effected/facts";
 import type { Git } from "@effected/git";
 import type { AnyCheck, BundleLoadError, ConceptId, Diagnostic, LinkGraph, LoadedBundle } from "@okfit/core";
 import { Bundle, Graph, OkfVersion, OkfitConfig, codeSourceOf } from "@okfit/core";
-import type { ConceptSignal, GitHistory } from "@okfit/profiles";
 import type { Duration, Graph as EffectGraph, PlatformError, Scope } from "effect";
 import {
 	Context,
@@ -37,6 +36,8 @@ import type { MigrationFixPlan } from "../migrate/fix.js";
 import { planMigrationFixes } from "../migrate/fix.js";
 import { OverlayDocuments, makeOverlayFileSystem } from "../overlay/layer.js";
 import { PluginResolver } from "../plugins/resolver.js";
+import type { GitHistory } from "../provenance/GitHistory.js";
+import type { ConceptSignal } from "../provenance/Trust.js";
 import type { RenderedDiagnostic } from "../render/sort.js";
 import { SecretEngine } from "../secrets/engine.js";
 import type { SecretsStatus } from "../secrets/scanner.js";

@@ -17,8 +17,8 @@ import {
 	LogGroup,
 	LogItem,
 } from "@okfit/core";
-import type { BodyProvenance } from "@okfit/profiles";
 import { DateTime, Effect, FileSystem, Layer, Option, Result } from "effect";
+import type { BodyProvenance } from "../../src/provenance/BodyProvenance.js";
 import type { LogAddition } from "../../src/sync/log.js";
 import { logWindow, mergeLog, syncLog, wantsLogEntry } from "../../src/sync/log.js";
 import type { PendingWrite } from "../../src/sync/write.js";

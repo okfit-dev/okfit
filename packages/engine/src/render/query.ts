@@ -1,9 +1,9 @@
 import type { LoadedConcept } from "@okfit/core";
 import { Derive, DerivedStatus, GraphNodeKind, Staleness } from "@okfit/core";
-import type { ConceptSignal } from "@okfit/profiles";
-import { DriftReason } from "@okfit/profiles";
 import { Schema } from "effect";
 import { CitedState } from "../cited/signal.js";
+import type { ConceptSignal } from "../provenance/Trust.js";
+import { DriftReason } from "../provenance/Trust.js";
 import { ENGINE_VERSION } from "../version.js";
 import type { Distribution } from "./distribution.js";
 import { DistributionField } from "./distribution.js";

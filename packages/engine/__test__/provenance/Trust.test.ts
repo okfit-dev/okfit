@@ -15,9 +15,9 @@ import {
 } from "@okfit/core";
 import { DateTime, Effect, Layer, Option, Result, Schema } from "effect";
 import { Digest } from "effect/crypto";
-import { Derivation } from "../src/Derivation.js";
-import { Trust } from "../src/Trust.js";
-import { parsedOf } from "./utils/provenance.js";
+import { Derivation } from "../../src/provenance/Derivation.js";
+import { Trust } from "../../src/provenance/Trust.js";
+import { parsedOf } from "../utils/provenanceChecks.js";
 
 const FRONTMATTER_OPTIONS = MarkdownParseOptions.make({ frontmatter: true });
 const AT = "2026-03-01T00:00:00Z";

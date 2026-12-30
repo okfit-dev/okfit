@@ -1,8 +1,8 @@
 import { platform } from "node:os";
 import { assert, describe, it } from "@effect/vitest";
 import { Bundle, OkfitConfig } from "@okfit/core";
-import { GitHistory } from "@okfit/profiles";
 import { Effect, Option, Path } from "effect";
+import { GitHistory } from "../../src/provenance/GitHistory.js";
 import { collectSet } from "../../src/render/set.js";
 import { betterleaksLayer } from "../../src/secrets/betterleaks.js";
 import { SecretEngine } from "../../src/secrets/engine.js";

@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
-import { GitHistory } from "@okfit/profiles";
 import { Effect, Option } from "effect";
+import { GitHistory } from "../../src/provenance/GitHistory.js";
 import { runSet } from "../../src/validate/runSet.js";
 import { NOW } from "../utils/engine.js";
 import { recordingPlatform } from "../utils/folderValidate.js";

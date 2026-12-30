@@ -6,7 +6,7 @@ import { lstatSync, readlinkSync, symlinkSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
-import { Derivation } from "@okfit/profiles";
+import { Derivation } from "@okfit/engine";
 import { Effect } from "effect";
 import type { Sandbox } from "./utils/fixtures.js";
 import { makeSandbox, removeSandbox } from "./utils/fixtures.js";

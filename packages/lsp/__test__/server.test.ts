@@ -252,7 +252,7 @@ describe("serve", () => {
 				);
 				yield* writeFixture(h.root, ".okfit.toml", config);
 				yield* h.save("okf/modules/alpha.md");
-				const published = yield* h.drainUntil((p) => p.uri === h.uriOf("okf/modules/alpha.md"), "2 seconds");
+				const published = yield* h.drainUntil((p) => p.uri === h.uriOf("okf/modules/alpha.md"));
 				assert.ok(published.diagnostics.some((d) => d.code === "broken-links"));
 			}).pipe(Effect.scoped),
 	);
@@ -275,7 +275,7 @@ describe("serve", () => {
 			yield* notify(h.client, "workspace/didChangeWatchedFiles", {
 				changes: [{ uri: h.uriOf(".okfit.toml"), type: 2 }],
 			});
-			const published = yield* h.drainUntil((p) => p.uri === h.uriOf("okf/modules/alpha.md"), "2 seconds");
+			const published = yield* h.drainUntil((p) => p.uri === h.uriOf("okf/modules/alpha.md"));
 			assert.ok(published.diagnostics.some((d) => d.code === "broken-links"));
 		}).pipe(Effect.scoped),
 	);
@@ -332,7 +332,7 @@ describe("serve", () => {
 			yield* notify(h.client, "workspace/didChangeWatchedFiles", {
 				changes: [{ uri: h.uriOf(".okfit.toml"), type: 2 }],
 			});
-			const changed = yield* h.nextNotification((n) => n.method === "okfit/bundleChanged", "5 seconds");
+			const changed = yield* h.nextNotification((n) => n.method === "okfit/bundleChanged");
 			assert.deepStrictEqual(changed.params, { rootUri: h.uriOf("okf"), reason: "revalidated" });
 			const dropped = yield* Effect.flip(
 				h.nextNotification(
@@ -348,7 +348,6 @@ describe("serve", () => {
 			});
 			const removed = yield* h.nextNotification(
 				(n) => n.method === "okfit/bundleChanged" && (n.params as { reason: string }).reason === "dropped",
-				"5 seconds",
 			);
 			assert.deepStrictEqual(removed.params, { rootUri: h.uriOf("okf"), reason: "dropped" });
 			// The revalidates above ran to the end: none of their chains died.
@@ -507,14 +506,14 @@ describe("serve", () => {
 				yield* notify(h.client, "workspace/didChangeWatchedFiles", {
 					changes: [{ uri: h.uriOf(".okfit.toml"), type: 2 }],
 				});
-				yield* h.nextNotification((n) => n.method === "okfit/bundleChanged", "2 seconds");
+				yield* h.nextNotification((n) => n.method === "okfit/bundleChanged");
 
 				// A second okfit/concepts request. With forgetWarmup wired, the config event above forgot this
 				// root, so this request treats it as unwarmed and schedules its own revalidate attempt -- a
 				// second "revalidated" notification beyond the event's own. Without that wiring the root
 				// would still read as warmed from the very first request, and this would time out.
 				yield* request(h.client, "okfit/concepts", {});
-				const rewarmed = yield* h.nextNotification((n) => n.method === "okfit/bundleChanged", "2 seconds");
+				const rewarmed = yield* h.nextNotification((n) => n.method === "okfit/bundleChanged");
 				assert.deepStrictEqual(rewarmed.params, { rootUri: h.uriOf("okf"), reason: "revalidated" });
 			}).pipe(Effect.scoped),
 	);
@@ -537,7 +536,7 @@ describe("serve", () => {
 				// The first request warms the root up: one revalidate, which fails, and the root is recorded as warmed.
 				const first = yield* request<{ readonly bundles: ReadonlyArray<unknown> }>(h.client, "okfit/concepts", {});
 				assert.strictEqual(first.bundles.length, 0);
-				yield* h.nextNotification(bundleChanged, "5 seconds");
+				yield* h.nextNotification(bundleChanged);
 				// A second request schedules nothing: the root is warmed, whatever became of its bundle. This is the control
 				// the assertion at the end relies on.
 				yield* request(h.client, "okfit/concepts", {});
@@ -559,14 +558,14 @@ describe("serve", () => {
 				);
 				assert.isTrue(Exit.isFailure(command));
 				// The registry's own full revalidate of the fresh handle; it is not the evidence this test needs.
-				yield* h.nextNotification(bundleChanged, "5 seconds");
+				yield* h.nextNotification(bundleChanged);
 				assert.strictEqual(yield* Effect.flip(h.nextNotification(bundleChanged, "1 second")), "no notification");
 
 				// With `onEntryChanged` wired the root was forgotten, so this request warms it up again. Without it the
 				// root still reads as warmed from the first request and nothing is scheduled.
 				const again = yield* request<{ readonly bundles: ReadonlyArray<unknown> }>(h.client, "okfit/concepts", {});
 				assert.strictEqual(again.bundles.length, 0);
-				const rewarmed = yield* h.nextNotification(bundleChanged, "5 seconds");
+				const rewarmed = yield* h.nextNotification(bundleChanged);
 				assert.deepStrictEqual(rewarmed.params, { rootUri: h.uriOf("okf"), reason: "revalidated" });
 			}).pipe(Effect.scoped),
 		30_000,
@@ -585,7 +584,7 @@ describe("serve", () => {
 					// The broken link is the control: it is published with or without a style.
 					const long = `Word ${Array.from({ length: 49 }, () => "word").join(" ")}. Run it in order to see.`;
 					yield* h.change("okf/modules/alpha.md", `${BROKEN(text)}\n${long}\n`, 2);
-					const published = yield* h.nextPublish("5 seconds");
+					const published = yield* h.nextPublish();
 					return published.diagnostics.map(({ code, severity }) => `${code} ${severity}`).sort();
 				}).pipe(Effect.scoped);
 			assert.deepStrictEqual(yield* typed('style = "plain"'), [

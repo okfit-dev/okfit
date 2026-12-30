@@ -4,6 +4,7 @@ import { CurrentDistribution } from "@effected/kit";
 import { OKF_SPEC_VERSION } from "@okfit/core";
 import type { BundleEntry, JsonFixes, MigrationFixKind } from "@okfit/engine";
 import {
+	GitHistory,
 	JsonEnvelope,
 	MigrationWriteError,
 	Now,
@@ -20,7 +21,6 @@ import {
 	resolveFolderSet,
 	runEntries,
 } from "@okfit/engine";
-import { GitHistory } from "@okfit/profiles";
 import { Console, Effect, Layer, Option, Result, Schema } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { bundleFlag, configFlag, noLocalFlag, verboseFlag } from "../internal/bundle-flag.js";

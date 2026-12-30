@@ -24,9 +24,8 @@ import { LspUri } from "@effected/lsp";
 
 import type { DerivedStatus, LoadedBundle, TrustTier } from "@okfit/core";
 import { Derive } from "@okfit/core";
-
+import type { ConceptSignal, IntegrityState } from "@okfit/engine";
 import { rawStatusOf, untrustedLine } from "@okfit/engine";
-import type { ConceptSignal, IntegrityState } from "@okfit/profiles";
 import { DateTime, Effect, Option, Ref } from "effect";
 
 import { URI_OPTIONS } from "../convert/platform.js";

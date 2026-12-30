@@ -1,10 +1,10 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Git } from "@effected/git";
 import { GitFixture } from "@effected/git/testing";
-import { GitHistory } from "@okfit/profiles";
 import { DateTime, Effect, Layer, Option } from "effect";
 import { localTrackedFindings } from "../../src/config/localTracked.js";
 import { selectBundles } from "../../src/config/set.js";
+import { GitHistory } from "../../src/provenance/GitHistory.js";
 import { runSet } from "../../src/validate/runSet.js";
 import { commit, git, initRepo, withDir } from "../utils/git.js";
 import { TestPlatform } from "../utils/platform.js";

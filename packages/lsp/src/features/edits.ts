@@ -41,14 +41,14 @@ import {
 	generatedAtIsFuture,
 	verificationBlockingRestamp,
 } from "@okfit/core";
-import type { CitedRecord } from "@okfit/engine";
+import type { CitedRecord, EvaluateInput } from "@okfit/engine";
 import {
+	Derivation,
 	FrontmatterEdits,
+	Trust,
 	UnsupportedFrontmatterError,
 	describeFailure as describeUnknownFailure,
 } from "@okfit/engine";
-import type { EvaluateInput } from "@okfit/profiles";
-import { Derivation, Trust } from "@okfit/profiles";
 import type { DateTime } from "effect";
 import { Effect, Option, Result, Schema } from "effect";
 import type { Digest } from "effect/crypto";

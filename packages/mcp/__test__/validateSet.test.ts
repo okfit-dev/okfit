@@ -3,7 +3,7 @@ import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import { assert, describe, it } from "@effect/vitest";
 import { Git } from "@effected/git";
 import { GitFixture } from "@effected/git/testing";
-import { GitHistory } from "@okfit/profiles";
+import { GitHistory } from "@okfit/engine";
 import { Effect, FileSystem, Layer } from "effect";
 import type { ValidateBundleParams } from "../src/schema/tools.js";
 import { handleValidateBundle } from "../src/tools/validateBundle.js";

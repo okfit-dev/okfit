@@ -1,11 +1,11 @@
 import type { DiagnosticSeverity, DiskFactsShape, LoadedBundle, LoadedConcept } from "@okfit/core";
 import { Diagnostic, DiagnosticRange, Timestamp } from "@okfit/core";
-import type { ConceptSignal } from "@okfit/profiles";
-import { Trust } from "@okfit/profiles";
 import type { DateTime } from "effect";
 import { Effect, Path, Schema } from "effect";
 import { diskForRun } from "../checks/outside.js";
 import type { BundleEntry } from "../config/set.js";
+import type { ConceptSignal } from "../provenance/Trust.js";
+import { Trust } from "../provenance/Trust.js";
 import type { PathOps } from "../validate/repository.js";
 import { resourceValuesOf } from "../validate/resources.js";
 import type { CitedFile, CitedSite } from "./files.js";

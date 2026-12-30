@@ -1,5 +1,4 @@
 import type { Diagnostic, LoadedBundle, OkfitConfig, ValidationReport } from "@okfit/core";
-import type { ConceptSignal } from "@okfit/profiles";
 import type { DateTime } from "effect";
 import { Context, Effect, Option, Path } from "effect";
 import type { EngineServices } from "../engine/Engine.js";
@@ -7,6 +6,7 @@ import { makeGivenEngine } from "../engine/Engine.js";
 import { singleBundleFolder } from "../engine/given.js";
 import type { MigrationFinding } from "../migrate/findings.js";
 import type { LoadedProfile } from "../plugins/compose.js";
+import type { ConceptSignal } from "../provenance/Trust.js";
 import type { RevalidateError, RevalidateTier } from "../session/tier.js";
 import type { ReferenceContext } from "./references.js";
 

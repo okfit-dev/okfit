@@ -1,8 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
 import { realpath, rm, symlink } from "node:fs/promises";
 import { join } from "node:path";
-import { Effect } from "effect";
+import { Clock, Duration, Effect } from "effect";
 import type { Composition } from "../../src/plugins/compose.js";
+import { SWAP } from "../../src/plugins/moduleFile.js";
 import { writeTree } from "./set.js";
 
 /** A key a counting module counts itself under on `globalThis`, unique to one test. */
@@ -11,6 +12,24 @@ export const uniqueKey = (): string => `__okfit_${randomUUID().replaceAll("-", "
 /** How many times the counting module under `key` was evaluated: the number of times it was imported. */
 export const loadsOf = (key: string): number =>
 	((globalThis as Record<string, unknown>)[key] as number | undefined) ?? 0;
+
+/**
+ * What `effect` answers, and how many times it waited for a copy that is being replaced. The waits are counted, not timed: a
+ * clock says as much about the machine as about the code.
+ */
+export const countingPauses = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+	Effect.gen(function* () {
+		const clock = yield* Clock.Clock;
+		let pauses = 0;
+		const counting = Object.assign(Object.create(clock) as Clock.Clock, {
+			sleep: (duration: Duration.Duration) => {
+				if (Duration.toMillis(duration) === Duration.toMillis(SWAP.pause)) pauses += 1;
+				return clock.sleep(duration);
+			},
+		});
+		const outcome = yield* Effect.provideService(effect, Clock.Clock, counting);
+		return { outcome, pauses };
+	});
 
 /** The real path of `rel` under `dir` (a test's temp directory is itself reached through a link on some systems). */
 export const realIn = (dir: string, rel: string) => Effect.promise(() => realpath(join(dir, rel)));

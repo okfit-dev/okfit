@@ -5,7 +5,6 @@ import type { Git } from "@effected/git";
 import { SpanCapture, assertNotSame, assertSame } from "@effected/plugin/testing";
 import type { AppDirs, Xdg } from "@effected/xdg";
 import { OkfitConfig } from "@okfit/core";
-import type { GitHistory } from "@okfit/profiles";
 import type { FileSystem, Path } from "effect";
 import { Deferred, Effect, Exit, Fiber, Graph, Option } from "effect";
 import type { Digest } from "effect/crypto";
@@ -17,6 +16,7 @@ import { resolveBundleSet } from "../../src/config/set.js";
 import type { EngineFolderServices } from "../../src/engine/Engine.js";
 import { rejectionDiagnostics } from "../../src/engine/render.js";
 import type { PluginResolver } from "../../src/plugins/resolver.js";
+import type { GitHistory } from "../../src/provenance/GitHistory.js";
 import {
 	BROKEN,
 	BROKEN_RANGE,

@@ -15,7 +15,7 @@ sources:
   - id: integrity-ts
     resource: ../../packages/core/src/Integrity.ts
   - id: canonical-ts
-    resource: ../../packages/profiles/src/Canonical.ts
+    resource: ../../packages/engine/src/provenance/Canonical.ts
   - id: issue-722
     resource: https://github.com/okfit-dev/okfit/issues/722
     title: The key for the digests of cited files.

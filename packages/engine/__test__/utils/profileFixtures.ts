@@ -2,8 +2,8 @@ import { resolve } from "node:path";
 import { NodeCrypto, NodeFileSystem, NodePath } from "@effect/platform-node";
 import { Git } from "@effected/git";
 import type { OkfitConfig } from "@okfit/core";
-import { GitHistory } from "@okfit/profiles";
 import { Effect, Layer, Option } from "effect";
+import { GitHistory } from "../../src/provenance/GitHistory.js";
 import { run } from "../../src/validate/run.js";
 import { ENGINE_LINT_CHECKS, NOW } from "./engine.js";
 

@@ -1,7 +1,6 @@
 import { MarkdownEdit } from "@effected/markdown";
 import type { LoadedBundle } from "@okfit/core";
 import { Graph } from "@okfit/core";
-import { Trust } from "@okfit/profiles";
 import type { DateTime, PlatformError } from "effect";
 import { Effect, FileSystem, Option, Path, Result } from "effect";
 import type { Digest } from "effect/crypto";
@@ -11,6 +10,7 @@ import { classifyLink } from "../confinement.js";
 import { MoveError } from "../errors.js";
 import type { SiblingTarget } from "../graph/runSet.js";
 import { siblingTarget } from "../graph/runSet.js";
+import { Trust } from "../provenance/Trust.js";
 import { readConfined } from "../sync/write.js";
 import type { LoadedSet } from "../validate/references.js";
 import { loadEach, referenceContextFor, resolveReference } from "../validate/references.js";

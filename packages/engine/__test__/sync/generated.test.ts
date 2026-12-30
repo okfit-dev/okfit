@@ -19,9 +19,11 @@ import {
 	LoadedConcept,
 	OkfitConfig,
 } from "@okfit/core";
-import type { BodyProvenance } from "@okfit/profiles";
-import { Derivation, ProfileKeys, Publications, Trust } from "@okfit/profiles";
+import { ProfileKeys, Publications } from "@okfit/profiles";
 import { DateTime, Effect, FileSystem, Layer, Option, Path, Result } from "effect";
+import type { BodyProvenance } from "../../src/provenance/BodyProvenance.js";
+import { Derivation } from "../../src/provenance/Derivation.js";
+import { Trust } from "../../src/provenance/Trust.js";
 import type { GeneratedProvenance } from "../../src/sync/generated.js";
 import { syncGenerated } from "../../src/sync/generated.js";
 import { keyRenamesFor } from "../../src/sync/legacyKeys.js";

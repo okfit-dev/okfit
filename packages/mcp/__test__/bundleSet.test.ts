@@ -12,7 +12,7 @@ import { makeHarness } from "./utils/harness.js";
 /** Replaces every occurrence of a temp project root, so two copies of one fixture compare equal. */
 const scrub = (value: unknown, root: string): unknown => JSON.parse(JSON.stringify(value).split(root).join("<root>"));
 
-/** Two harnesses and a dozen tool calls each: past vitest's 5 s default when the suite runs in parallel. */
+/** Two harnesses and a dozen tool calls each: past the default limit when the suite runs in parallel. */
 const TWO_SERVERS_TIMEOUT = 30_000;
 
 const BUNDLE_INPUT_TOOLS = [

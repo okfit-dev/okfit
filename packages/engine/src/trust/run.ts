@@ -1,11 +1,11 @@
 import type { BundleLoadError, OkfitConfig } from "@okfit/core";
 import { Bundle } from "@okfit/core";
-import { Trust } from "@okfit/profiles";
 import type { DateTime, FileSystem, Path, PlatformError } from "effect";
 import { Effect } from "effect";
 import type { Digest } from "effect/crypto";
 import { citedSignals } from "../cited/signal.js";
 import type { BundleEntry } from "../config/set.js";
+import { Trust } from "../provenance/Trust.js";
 import type { ContextTrust } from "../render/context.js";
 
 /** @public */

@@ -1,7 +1,7 @@
 import type { CommitLogEntry } from "@effected/git";
 import { Git, GitCommandError, GitStamp, TreeIdentity } from "@effected/git";
-import { GitHistory } from "@okfit/profiles";
 import { DateTime, Effect, Layer, Option } from "effect";
+import { GitHistory } from "../../src/provenance/GitHistory.js";
 
 /** The instant the scripted history's one commit was made: no concept stamped with another instant matches it. */
 export const COMMITTED_AT = "2026-06-01T08:00:00Z";

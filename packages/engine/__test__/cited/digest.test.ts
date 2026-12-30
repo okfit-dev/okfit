@@ -5,10 +5,10 @@ import { join } from "node:path";
 import { NodeCrypto } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
 import { MemoryFileSystem } from "@effected/memfs";
-import { Derivation } from "@okfit/profiles";
 import { Effect, Layer, Path } from "effect";
 import { MAX_CITED_BYTES, fileDigest } from "../../src/cited/digest.js";
 import { OkfitPlatform } from "../../src/platform.js";
+import { Derivation } from "../../src/provenance/Derivation.js";
 
 const over = (seed: Readonly<Record<string, string>>) =>
 	Layer.mergeAll(MemoryFileSystem.layerWith(seed), Path.layer, NodeCrypto.layerDigest);

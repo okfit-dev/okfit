@@ -5,13 +5,13 @@ description: "Every okfit package uses Effect v4 at the version pinned in catalo
 status: stable
 generated:
   by: human:spencer
-  at: 2026-10-31T20:48:16Z
+  at: 2026-12-30T01:26:44Z
 tags:
   - architecture
 stale_after: "2026-12-05T00:00:00Z"
 x-okfit-integrity:
   generated:
-    body: f9b39a1116e3778e
+    body: 160a07f14855767e
 ---
 
 # Effect v4 pinned to catalog:effected
@@ -38,4 +38,4 @@ what v4 exports, `node_modules` wins — it is what actually builds and runs
 
 `packages/cli/CLAUDE.md:70-72` (v4 only, `.repos/effect/packages/effect/src/cli`
 for `effect/cli`, `node_modules` wins) and
-`packages/profiles/CLAUDE.md:28` (v4 only, at the `catalog:effected` version).
+`packages/profiles/CLAUDE.md:31` (v4 only, at the `catalog:effected` version).

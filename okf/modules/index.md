@@ -7,7 +7,7 @@
 * [LSP](lsp.md) - The okfit-lsp language server, publishing engine diagnostics for a discovered bundle over stdio to Claude Code and any LSP client.
 * [MCP](mcp.md) - The okfit-mcp Model Context Protocol server, exposing eight read-only tools, one that writes the safe OKF migration fixes and one that writes the safe lint fixes over the bundles of the project's set, one bundle per call, with the own bundle's concept resources over stdio.
 * [Plugin](plugin.md) - The meta-package a consuming repository installs to get the okfit CLI, okfit-mcp, and okfit-lsp bins on PATH.
-* [Profiles](profiles.md) - The opinionated layer over core -- the plugin okfit ships, with its software-project profile, plus derivation rules for generated.at and generated.by.
+* [Profiles](profiles.md) - The opinionated layer over core -- the plugin okfit ships, with its software-project profile and the names and Publication helpers it shares with the engine.
 * [SDK](sdk.md) - What a plugin author imports -- definePlugin, defineProfile and the types of a plugin, with nothing imported at run time.
 * [VS Code Extension](vscode-extension.md) - The okfit VS Code extension -- a language client for @okfit/lsp plus a concept explorer, Language Status item and commands, publishable to the Marketplace and Open VSX (first release pending).
 * [Workspace](workspace.md) - The monorepo root -- workspace layout, shared rules, and the build, lint, and release commands every package uses.

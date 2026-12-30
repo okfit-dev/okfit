@@ -10,9 +10,9 @@ import {
 	Derivation,
 	HumanActorNotAllowedError,
 	HumanActorUnresolvedError,
-} from "../src/Derivation.js";
-import { GitHistory } from "../src/GitHistory.js";
-import type { F4CommitName } from "./fixtures/history.js";
+} from "../../src/provenance/Derivation.js";
+import { GitHistory } from "../../src/provenance/GitHistory.js";
+import type { F4CommitName } from "../fixtures/history.js";
 import {
 	F4_ENTRIES,
 	F4_EXPECTED_BODY_COMMIT_AT_HEAD,
@@ -21,8 +21,8 @@ import {
 	F4_TEXTS,
 	FIXTURE_AUTHOR_EMAIL,
 	FIXTURE_AUTHOR_NAME,
-} from "./fixtures/history.js";
-import { FILE, REL, ROOT, blobsOf, entriesOf, identityGit, world } from "./utils/derivation.js";
+} from "../fixtures/history.js";
+import { FILE, REL, ROOT, blobsOf, entriesOf, identityGit, world } from "../utils/derivation.js";
 
 const actor = Schema.decodeUnknownSync(Actor);
 const pattern = Schema.decodeUnknownSync(ActorPattern);

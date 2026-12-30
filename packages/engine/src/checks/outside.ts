@@ -3,11 +3,11 @@ import type { Git } from "@effected/git";
 import type { GlobPattern } from "@effected/glob";
 import { descend, relativeWithin } from "@effected/walker";
 import type { DiskFactsShape, DiskMatchOptions, GitFactsShape } from "@okfit/core";
-import type { RepositoryTrustValue } from "@okfit/profiles";
-import { RepositoryConfigRefusedError, RepositoryTrust, inBundleRepository } from "@okfit/profiles";
 import { Cause, Deferred, Effect, Exit, FileSystem, Option, Path } from "effect";
 import { Digest } from "effect/crypto";
 import { fileDigest } from "../cited/digest.js";
+import type { RepositoryTrustValue } from "../provenance/RepositoryGit.js";
+import { RepositoryConfigRefusedError, RepositoryTrust, inBundleRepository } from "../provenance/RepositoryGit.js";
 import { confinedReal } from "../validate/repository.js";
 
 /** The revision of a root that is in no git work tree: every read of it answers the same. */

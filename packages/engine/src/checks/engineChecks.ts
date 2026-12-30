@@ -1,9 +1,9 @@
 import type { AnyCheck, DiskFactsShape, GitFactsShape } from "@okfit/core";
 import { Check, DiskFacts, Facts, GitFacts, OkfVersion, SecretFacts } from "@okfit/core";
-import { Trust } from "@okfit/profiles";
 import { Effect, Path } from "effect";
 import { readCited } from "../cited/files.js";
 import { changedFinding, hasChanged, recordedDigest, recordsDigests } from "../cited/signal.js";
+import { Trust } from "../provenance/Trust.js";
 import { secretFindings } from "../secrets/findings.js";
 import type { ReferenceContext, ReferenceResolution } from "../validate/references.js";
 import {

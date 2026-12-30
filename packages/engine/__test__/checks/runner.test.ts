@@ -11,8 +11,6 @@ import {
 	loadTimeLint,
 	replacedKeyMessages,
 } from "@okfit/core";
-import type { RepositoryTrustValue } from "@okfit/profiles";
-import { RepositoryConfigRefusedError, RepositoryTrust, asDeclaredCheckout } from "@okfit/profiles";
 import { Context, DateTime, Effect, Logger, Option } from "effect";
 import { makeRunner } from "../../src/checks/runner.js";
 import { makeDocuments } from "../../src/engine/documents.js";
@@ -20,6 +18,12 @@ import type { EngineExtra, EngineShape } from "../../src/engine/Engine.js";
 import { makeGivenEngine } from "../../src/engine/Engine.js";
 import type { BundleInputs, EventOutcome } from "../../src/engine/events.js";
 import { memberKey } from "../../src/facts/keys.js";
+import type { RepositoryTrustValue } from "../../src/provenance/RepositoryGit.js";
+import {
+	RepositoryConfigRefusedError,
+	RepositoryTrust,
+	asDeclaredCheckout,
+} from "../../src/provenance/RepositoryGit.js";
 import { INTERLEAVED_TREE } from "../fixtures/engine/codes.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
 import { finding, hostile, probe } from "../utils/checks.js";

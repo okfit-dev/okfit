@@ -4,6 +4,7 @@ import { CurrentDistribution } from "@effected/kit";
 import { Timestamp } from "@okfit/core";
 import type { BundleEntry, SyncMode, SyncResult } from "@okfit/engine";
 import {
+	GitHistory,
 	Now,
 	SyncEnvelope,
 	SyncPublicationConflictError,
@@ -14,7 +15,7 @@ import {
 	stampPublication,
 	syncEnvelope,
 } from "@okfit/engine";
-import { GitHistory, ProfileKeys } from "@okfit/profiles";
+import { ProfileKeys } from "@okfit/profiles";
 import { Console, DateTime, Effect, Layer, Option, Path, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
 import { bundleFlag, configFlag, noLocalFlag, verboseFlag } from "../internal/bundle-flag.js";

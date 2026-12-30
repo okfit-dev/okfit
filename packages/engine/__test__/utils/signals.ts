@@ -1,7 +1,7 @@
 import { Bundle } from "@okfit/core";
-import { Trust } from "@okfit/profiles";
 import { Effect, Result } from "effect";
 import type { Digest } from "effect/crypto";
+import { Trust } from "../../src/provenance/Trust.js";
 
 /** A human verification of `title`'s concept, bound to `content`; the bytes of the file are `body` under that title. */
 export const boundText = (title: string, body: string, content: string, by = "human:spencer"): string =>

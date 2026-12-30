@@ -1,8 +1,8 @@
 import { Git } from "@effected/git";
 import type { ConceptId, LoadedConcept } from "@okfit/core";
 import { Bundle, LoadedBundle } from "@okfit/core";
-import { inBundleRepository } from "@okfit/profiles";
 import { Effect, FileSystem, Option, Path } from "effect";
+import { inBundleRepository } from "../provenance/RepositoryGit.js";
 import { unstagedPaths } from "./unstaged.js";
 
 /**

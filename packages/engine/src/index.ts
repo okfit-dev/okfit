@@ -211,6 +211,37 @@ export type {
 } from "./plugins/resolver.js";
 export { PluginResolver, withoutPluginCode } from "./plugins/resolver.js";
 export type { RuleModule } from "./plugins/ruleModule.js";
+export type { UncommittedReason } from "./provenance/BodyProvenance.js";
+export { BodyCommitted, BodyProvenance, BodyUncommitted } from "./provenance/BodyProvenance.js";
+export { Canonical, ContentUnhashableError } from "./provenance/Canonical.js";
+export type {
+	GeneratedAtError,
+	GeneratedAtOptions,
+	GeneratedByError,
+	GeneratedByOptions,
+	GitIdentity,
+	VerifierError,
+	Writer,
+} from "./provenance/Derivation.js";
+export {
+	ActorConfigInvalidError,
+	AgentActorUnconfiguredError,
+	ConceptOutsideRepositoryError,
+	Derivation,
+	HumanActorNotAllowedError,
+	HumanActorUnresolvedError,
+} from "./provenance/Derivation.js";
+export type { GitHistoryShape, PathLogOptions } from "./provenance/GitHistory.js";
+export { GitHistory, GitHistoryError, PathHistoryEntry } from "./provenance/GitHistory.js";
+export { RepositoryConfigRefusedError } from "./provenance/RepositoryGit.js";
+export type {
+	ConceptSignal,
+	ContentDigest,
+	EvaluateInput,
+	IntegrityState,
+	SignalParts,
+} from "./provenance/Trust.js";
+export { DriftReason, Trust } from "./provenance/Trust.js";
 export type {
 	BundleConcept,
 	ConceptFilter,

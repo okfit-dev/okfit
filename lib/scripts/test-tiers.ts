@@ -55,9 +55,9 @@ export const RELEASE_ONLY_TESTS: ReadonlyArray<string> = [
 export const OKF_TESTS: ReadonlyArray<string> = [
 	"packages/cli/__test__/e2e/dogfood.e2e.test.ts",
 	"packages/engine/__test__/engine/parityRepository.int.test.ts",
+	"packages/engine/__test__/provenance/CanonicalBundle.test.ts",
+	"packages/engine/__test__/provenance/DigestBundle.test.ts",
 	"packages/mcp/__test__/e2e/server-lifecycleBundle.e2e.test.ts",
-	"packages/profiles/__test__/CanonicalBundle.test.ts",
-	"packages/profiles/__test__/DigestBundle.test.ts",
 ];
 
 /**
@@ -85,12 +85,12 @@ export interface TestProject {
 export const PROJECTS: ReadonlyArray<TestProject> = [
 	{ name: "@okfit/cli", dir: "packages/cli" },
 	{ name: "@okfit/core", dir: "packages/core" },
-	{ name: "@okfit/engine", dir: "packages/engine" },
+	// The setup file keeps every git spawn in this project away from the host's git config.
+	{ name: "@okfit/engine", dir: "packages/engine", setupFiles: ["packages/engine/vitest.setup.ts"] },
 	{ name: "@okfit/lsp", dir: "packages/lsp" },
 	{ name: "@okfit/mcp", dir: "packages/mcp" },
 	{ name: "@okfit/plugin", dir: "packages/plugin" },
-	// The setup file keeps every git spawn in this project away from the host's git config.
-	{ name: "@okfit/profiles", dir: "packages/profiles", setupFiles: ["packages/profiles/vitest.setup.ts"] },
+	{ name: "@okfit/profiles", dir: "packages/profiles" },
 	{ name: "@okfit/sdk", dir: "packages/sdk" },
 	{ name: "@okfit/ai-plugins", dir: "plugin" },
 	{ name: "@okfit/vscode-extension", dir: "vscode" },

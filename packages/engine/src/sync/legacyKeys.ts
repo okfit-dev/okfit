@@ -4,9 +4,10 @@ import { YamlScalar } from "@effected/yaml";
 import type { LoadedConcept, OkfitConfig } from "@okfit/core";
 import { INTEGRITY_KEY, Integrity } from "@okfit/core";
 import type { ProfileFieldName } from "@okfit/profiles";
-import { Derivation, PROFILE_FIELD_NAMES, ProfileKeys } from "@okfit/profiles";
+import { PROFILE_FIELD_NAMES, ProfileKeys } from "@okfit/profiles";
 import type { Effect } from "effect";
 import { Effect as E, Option, Schema } from "effect";
+import { Derivation } from "../provenance/Derivation.js";
 import {
 	classifyLegacyIntegrity,
 	isLegacyIntegrityValue,

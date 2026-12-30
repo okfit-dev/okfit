@@ -1,12 +1,12 @@
 import { Git, GitCommandError, NonFastForwardError } from "@effected/git";
 import { GitHubClient, PullRequest, Repo } from "@effected/github";
-import { refusedRepositoryKeys } from "@okfit/profiles";
 import type { Redacted } from "effect";
 import { Context, DateTime, Effect, Option, Path, Result } from "effect";
 import type { BundleSet, CheckoutEntry } from "../config/set.js";
 import { failureText } from "../failureText.js";
 import { MountGitError } from "../mounts/plumbing.js";
 import { UnknownCheckoutError } from "../mounts/run.js";
+import { refusedRepositoryKeys } from "../provenance/RepositoryGit.js";
 import type { SettleJob } from "../settle/change.js";
 import type { ReportedBackups } from "../settle/checkout.js";
 import { finishReported } from "../settle/checkout.js";

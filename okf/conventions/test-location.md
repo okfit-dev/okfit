@@ -5,13 +5,13 @@ description: Every package's tests sit under __test__/; nothing under src/ is a 
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T12:30:39Z
+  at: 2026-12-30T01:26:44Z
 tags:
   - testing
 stale_after: "2027-03-23T00:00:00Z"
 x-okfit-integrity:
   generated:
-    body: a3a5ca7414e38358
+    body: d5adb8dd9c58879b
 ---
 
 # Tests live in __test__/, never in src/
@@ -57,8 +57,8 @@ conventions rather than scattering them next to the implementation (root
 ## Where stated
 
 `packages/core/CLAUDE.md:127` (`@effect/vitest`, `@effected/memfs`, fixtures
-under `__test__/fixtures/`); `packages/cli/CLAUDE.md:265,315` (tests live in
-`__test__/`, never in `src/`); `packages/profiles/CLAUDE.md:55` (same rule,
+under `__test__/fixtures/`); `packages/cli/CLAUDE.md:268,317` (tests live in
+`__test__/`, never in `src/`); `packages/profiles/CLAUDE.md:27` (same rule,
 package-specific `__test__/CLAUDE.md`).
 
 ## Enforcement

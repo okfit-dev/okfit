@@ -999,45 +999,12 @@ importers:
       '@effect/vitest':
         specifier: catalog:effected
         version: 4.2.2(effect@4.2.2)(vitest@5.1.2)
-      '@effected/commands':
-        specifier: catalog:effected
-        version: 0.31.1(effect@4.2.2)
-      '@effected/config-file':
-        specifier: catalog:effected
-        version: 0.47.1(@effected/glob@0.28.1(effect@4.2.2))(@effected/jsonc@0.28.1(effect@4.2.2))(@effected/toml@0.26.1(effect@4.2.2))(@effected/walker@0.41.1(@effected/glob@0.28.1(effect@4.2.2))(effect@4.2.2))(@effected/yaml@0.36.1(effect@4.2.2))(effect@4.2.2)
-      '@effected/git':
-        specifier: catalog:effected
-        version: 0.51.1(effect@4.2.2)
-      '@effected/glob':
-        specifier: catalog:effected
-        version: 0.28.1(effect@4.2.2)
-      '@effected/jsonc':
-        specifier: catalog:effected
-        version: 0.28.1(effect@4.2.2)
-      '@effected/kit':
-        specifier: catalog:effected
-        version: 0.26.1(effect@4.2.2)
       '@effected/markdown':
         specifier: catalog:effected
         version: 0.46.1(@effected/jsonc@0.28.1(effect@4.2.2))(@effected/toml@0.26.1(effect@4.2.2))(@effected/yaml@0.36.1(effect@4.2.2))(effect@4.2.2)
-      '@effected/markdown-lint':
-        specifier: catalog:effected
-        version: 0.6.1(@effected/toml@0.26.1(effect@4.2.2))(effect@4.2.2)
-      '@effected/schemastore':
-        specifier: catalog:effected
-        version: 0.39.1(effect@4.2.2)
-      '@effected/source':
-        specifier: catalog:effected
-        version: 0.6.1
       '@effected/toml':
         specifier: catalog:effected
         version: 0.26.1(effect@4.2.2)
-      '@effected/walker':
-        specifier: catalog:effected
-        version: 0.41.1(@effected/glob@0.28.1(effect@4.2.2))(effect@4.2.2)
-      '@effected/yaml':
-        specifier: catalog:effected
-        version: 0.36.1(effect@4.2.2)
       '@okfit/core':
         specifier: workspace:*
         version: link:../core

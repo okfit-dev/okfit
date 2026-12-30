@@ -10,6 +10,7 @@ import {
 	ContextPluginState,
 	ContextTag,
 	ContextType,
+	DriftReason,
 	JsonDiagnostic,
 	JsonEnvelope,
 	JsonFixes,
@@ -18,7 +19,6 @@ import {
 	StaleEnvelope,
 	TrustDrift,
 } from "@okfit/engine";
-import { DriftReason } from "@okfit/profiles";
 import { Schema } from "effect";
 import { BundleReadOnly, BundleRefusalMembers } from "../internal/bundleRefusal.js";
 import { ConceptSummary } from "./ConceptSummary.js";

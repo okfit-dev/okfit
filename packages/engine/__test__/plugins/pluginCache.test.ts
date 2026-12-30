@@ -2,14 +2,22 @@ import { mkdir, rename, rm, symlink, truncate, writeFile } from "node:fs/promise
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import type { PluginDeclaration } from "@okfit/core";
-import { Clock, ConfigProvider, Duration, Effect, FileSystem, Layer } from "effect";
+import { ConfigProvider, Effect, FileSystem, Layer } from "effect";
 import { configServicesLayer } from "../../src/config/services.js";
 import { registryUrl } from "../../src/plugins/pluginCache.js";
 import type { PluginOutcome, PluginResolverShape } from "../../src/plugins/resolver.js";
 import { PluginResolver } from "../../src/plugins/resolver.js";
 import { withDir } from "../utils/git.js";
 import { PlainPlatform } from "../utils/platform.js";
-import { cachedPlugin, installedPlugin, loadsOf, pluginModule, registryKey, uniqueKey } from "../utils/plugins.js";
+import {
+	cachedPlugin,
+	countingPauses,
+	installedPlugin,
+	loadsOf,
+	pluginModule,
+	registryKey,
+	uniqueKey,
+} from "../utils/plugins.js";
 import { recordingPlatform } from "../utils/references.js";
 import { writeTree } from "../utils/set.js";
 
@@ -215,12 +223,6 @@ describe("a plugin in the cache", { timeout: TIMEOUT }, () => {
 describe("a copy that another okfit is replacing", { timeout: TIMEOUT }, () => {
 	const AT = `cache/default/${PKG}`;
 	const copy = under("cache", cachedPlugin(PKG, pluginModule("recipes")));
-	/** What one call takes, in milliseconds. */
-	const timed = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-		Effect.gen(function* () {
-			const started = performance.now();
-			return { outcome: yield* effect, took: performance.now() - started };
-		});
 
 	it.live("is looked for again when it is away for a moment", () =>
 		inProject(copy, ({ dir, ask }) =>
@@ -268,12 +270,12 @@ describe("a copy that another okfit is replacing", { timeout: TIMEOUT }, () => {
 				const { resolve } = yield* PluginResolver.use(Effect.succeed).pipe(
 					Effect.provide(PluginResolver.layer({ builtins: [], cache: join(dir, "cache") })),
 				);
-				const { outcome, took } = yield* timed(
+				const { outcome, pauses } = yield* countingPauses(
 					resolve("recipes", DECLARED, { projectRoot: dir, confineRoot: dir, run: true }),
 				).pipe(Effect.provide(Layer.provideMerge(swapping, PlainPlatform)));
 				assert.isAbove(swaps, 1, "control: the swap happened, and it was read again");
 				assert.strictEqual(loadedOf(outcome).place, "cache");
-				assert.isBelow(took, 50, key);
+				assert.strictEqual(pauses, 0, key);
 			}),
 		);
 	});
@@ -306,31 +308,24 @@ setTimeout(() => renameSync(old, copy), 20);
 					await rename(at("1.2.0"), at(".1.2.0.old"));
 					await writeFile(at(".1.2.0.lock"), "{}");
 				});
-				const away = yield* timed(ask());
+				const away = yield* countingPauses(ask());
 				assert.include(reasonOf(away.outcome), "not installed");
-				assert.isAtLeast(away.took, 95);
-				assert.isBelow(away.took, 1000);
+				assert.strictEqual(away.pauses, 2);
 
 				// A first install that is under way has nothing to put back.
 				yield* Effect.promise(() => rm(at(".1.2.0.old"), { recursive: true }));
-				const slept: Array<number> = [];
-				const clock = yield* Clock.Clock;
-				const counting = Effect.provideService(
-					Clock.Clock,
-					Object.assign(Object.create(clock) as Clock.Clock, {
-						sleep: (duration: Duration.Duration) => {
-							slept.push(Duration.toMillis(duration));
-							return clock.sleep(duration);
-						},
-					}),
-				);
-				assert.include(reasonOf(yield* counting(ask())), "not installed");
+				const none = (reason: string) =>
+					Effect.gen(function* () {
+						const { outcome, pauses } = yield* countingPauses(ask());
+						assert.include(reasonOf(outcome), reason);
+						assert.strictEqual(pauses, 0, reason);
+					});
+				yield* none("not installed");
 				yield* Effect.promise(() => rm(at(".1.2.0.lock")));
 				yield* Effect.promise(() => mkdir(at("1.2.0")));
-				assert.include(reasonOf(yield* counting(ask())), "not installed");
+				yield* none("not installed");
 				yield* writeTree(dir, under("cache", cachedPlugin(PKG, 'throw new Error("mine");\n')));
-				assert.include(reasonOf(yield* counting(ask())), "mine");
-				assert.notInclude(slept, 50);
+				yield* none("mine");
 			}),
 		),
 	);

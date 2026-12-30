@@ -6,8 +6,8 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, describe, it } from "@effect/vitest";
 import { Bundle } from "@okfit/core";
 import { Effect, Layer, Result } from "effect";
-import { Canonical, ContentUnhashableError } from "../src/Canonical.js";
-import { Derivation } from "../src/Derivation.js";
+import { Canonical, ContentUnhashableError } from "../../src/provenance/Canonical.js";
+import { Derivation } from "../../src/provenance/Derivation.js";
 
 const BODY = "\n# Title\n\nText.\n";
 const src = (fm: string) => `---\n${fm}\n---${BODY}`;

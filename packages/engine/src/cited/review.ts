@@ -1,8 +1,9 @@
 import type { LoadedBundle, LoadedConcept } from "@okfit/core";
-import { Trust, asDeclaredCheckout } from "@okfit/profiles";
 import { Effect, Path } from "effect";
 import { diskForRun } from "../checks/outside.js";
 import type { BundleEntry } from "../config/set.js";
+import { asDeclaredCheckout } from "../provenance/RepositoryGit.js";
+import { Trust } from "../provenance/Trust.js";
 import type { ChangeSince } from "../verify/diff.js";
 import { changeSince } from "../verify/diff.js";
 import { citedSiteOf, isUnder, readCited } from "./files.js";

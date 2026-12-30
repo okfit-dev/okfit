@@ -1,13 +1,13 @@
 import type { Change, Fact, Recomputed, Source, SourceFamily } from "@effected/facts";
 import { FactGraph } from "@effected/facts";
 import type { LoadedBundle, LoadedConcept } from "@okfit/core";
-import type { ConceptSignal, ContentDigest, SignalParts } from "@okfit/profiles";
-import { Trust } from "@okfit/profiles";
 import type { DateTime } from "effect";
 import { Effect, Option } from "effect";
 import type { Digest } from "effect/crypto";
 import { inRoot, memberKey, rootOfKey } from "../facts/keys.js";
 import type { MigrationFinding } from "../migrate/findings.js";
+import type { ConceptSignal, ContentDigest, SignalParts } from "../provenance/Trust.js";
+import { Trust } from "../provenance/Trust.js";
 import { hasLegacyKeyNames, keyRenamesFor } from "../sync/legacyKeys.js";
 import type { Documents } from "./documents.js";
 import type { BundleInputs } from "./events.js";

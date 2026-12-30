@@ -1,11 +1,11 @@
 import type { ConceptId } from "@okfit/core";
 import { Bundle, Timestamp } from "@okfit/core";
-import { Trust } from "@okfit/profiles";
 import type { DateTime } from "effect";
 import { Effect, Path, Schema } from "effect";
 import { guardFiles, guardWrite } from "../config/access.js";
 import type { BundleEntry } from "../config/set.js";
 import { BundleReadOnlyError, FixWriteError } from "../errors.js";
+import { Trust } from "../provenance/Trust.js";
 import type { SyncSkip } from "./run.js";
 import { applySyncPlan, planSync } from "./run.js";
 

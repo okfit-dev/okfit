@@ -2,11 +2,11 @@ import { assert, describe, it } from "@effect/vitest";
 import { FactGraph } from "@effected/facts";
 import type { AnyCheck, OkfitConfig, RefreshPolicy } from "@okfit/core";
 import { Facts } from "@okfit/core";
-import { RepositoryConfigRefusedError } from "@okfit/profiles";
 import { Effect, Exit, Fiber } from "effect";
 import type { EngineShape } from "../../src/engine/Engine.js";
 import { makeGivenEngine } from "../../src/engine/Engine.js";
 import type { EngineChange } from "../../src/engine/events.js";
+import { RepositoryConfigRefusedError } from "../../src/provenance/RepositoryGit.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
 import { finding, probe } from "../utils/checks.js";
 import {

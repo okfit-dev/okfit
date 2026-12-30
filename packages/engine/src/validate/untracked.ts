@@ -1,9 +1,9 @@
 import type { GitCommandError, UnknownRefError } from "@effected/git";
 import type { DiagnosticSeverity, GitFactsShape, LoadedConcept } from "@okfit/core";
 import { Diagnostic, DiagnosticRange } from "@okfit/core";
-import type { RepositoryConfigRefusedError } from "@okfit/profiles";
 import type { PlatformError } from "effect";
 import { Effect } from "effect";
+import type { RepositoryConfigRefusedError } from "../provenance/RepositoryGit.js";
 import type { PathOps, ResourceLocation } from "./repository.js";
 import { isDescriptor, resourceValuesOf } from "./resources.js";
 

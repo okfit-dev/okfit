@@ -1,12 +1,12 @@
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { CoreChecks } from "@okfit/core";
-import { Trust } from "@okfit/profiles";
 import { DateTime, Effect, Exit, Option } from "effect";
 import { BUILTIN_CHECKS } from "../../src/checks/registry.js";
 import type { EngineShape } from "../../src/engine/Engine.js";
 import { makeEngineWith, makeGivenEngine } from "../../src/engine/Engine.js";
 import type { BundleInputs, EventOutcome } from "../../src/engine/events.js";
+import { Trust } from "../../src/provenance/Trust.js";
 import { PUBLICATION_FILE, PUBLISHED_PROJECT, PUBLISHED_TREE, projectWith } from "../fixtures/profileChecks.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
 import { NO_GIT_CHECKS, committing, enginePlatform, eventOf, givenBundle, inputsAt } from "../utils/engine.js";

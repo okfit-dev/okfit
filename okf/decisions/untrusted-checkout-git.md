@@ -14,17 +14,17 @@ sources:
     title: inCheckout, the untrusted mode with GIT_NO_LAZY_FETCH, and the replay worktree.
   - resource: ../../packages/engine/src/mounts/run.ts
     title: How a checkout the boundary resolver refused gets no git command at all.
-  - resource: ../../packages/profiles/src/RepositoryGit.ts
+  - resource: ../../packages/engine/src/provenance/RepositoryGit.ts
     title: inBundleRepository (strict by default, pin when granted), asConsumerRepository, asDeclaredCheckout and RepositoryConfigRefusedError.
   - resource: ../../packages/engine/src/config/repositoryTrust.ts
     title: repositoryTrustFor, the one place a bundle's placement grants the consumer's trust or seals a checkout.
 generated:
   by: okfit/claude-code
-  at: 2026-12-29T00:50:22Z
+  at: 2026-12-30T01:26:44Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: dd75272f97d69744
+    body: 3a293af351e4f18f
   verified:
     by: human:spencer
     at: 2026-12-29T14:03:46Z
@@ -34,7 +34,7 @@ x-okfit-integrity:
       '../../packages/engine/src/submit/signing.ts': 98100bf41494be93
       '../../packages/engine/src/submit/edits.ts': bedda813ebe5fce8
       '../../packages/engine/src/mounts/run.ts': 4c2f0eaf0be0a704
-      '../../packages/profiles/src/RepositoryGit.ts': 39a01bbc6f1205dd
+      '../../packages/engine/src/provenance/RepositoryGit.ts': 39a01bbc6f1205dd
       '../../packages/engine/src/config/repositoryTrust.ts': a4bec69606ca20bd
 verified:
   - by: human:spencer
@@ -100,7 +100,7 @@ one resolver replaced them.
   message adds one remedy, to move the include's target outside the work tree or
   remove the include, and never prints the target.
 - **Strict unless the code knows the repository is the consumer's.** Every
-  bundle-repository read (`inBundleRepository` in `@okfit/profiles`) runs under
+  bundle-repository read (`inBundleRepository` in `@okfit/engine`) runs under
   the strict allow-list by default; it takes the pin form only inside a scope a
   caller granted with `asConsumerRepository`, and a caller grants it only for a
   bundle in no declared checkout, or in one the user keeps (`repositoryTrustFor`,

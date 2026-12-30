@@ -13,10 +13,10 @@ import {
 	Timestamp,
 } from "@okfit/core";
 import { DateTime, Effect, Layer, Option, Result, Schema } from "effect";
-import { Derivation } from "../src/Derivation.js";
-import { F4_ENTRIES, F4_LOG_ORDER, F4_TEXTS } from "./fixtures/history.js";
-import { REL, ROOT, blobsOf, entriesOf } from "./utils/derivation.js";
-import { factsWorld, noFacts, outsideFacts, provenanceLint } from "./utils/provenance.js";
+import { Derivation } from "../../src/provenance/Derivation.js";
+import { F4_ENTRIES, F4_LOG_ORDER, F4_TEXTS } from "../fixtures/history.js";
+import { REL, ROOT, blobsOf, entriesOf } from "../utils/derivation.js";
+import { factsWorld, noFacts, outsideFacts, provenanceLint } from "../utils/provenanceChecks.js";
 
 const actor = Schema.decodeUnknownSync(Actor);
 const HEAD_TEXT = F4_TEXTS.c6; // HEAD = c6: the topic commit is the winning body change (F4_EXPECTED_BODY_COMMIT_AT_HEAD)

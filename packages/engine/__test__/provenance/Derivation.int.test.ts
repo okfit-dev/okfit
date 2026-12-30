@@ -9,8 +9,8 @@ import { afterAll, assert, beforeAll, describe, it } from "@effect/vitest";
 import { Git, NotARepositoryError } from "@effected/git";
 import { ActorPattern, OkfitConfig, Timestamp } from "@okfit/core";
 import { DateTime, Effect, Layer, Schema } from "effect";
-import { ConceptOutsideRepositoryError, Derivation } from "../../src/Derivation.js";
-import { GitHistory } from "../../src/GitHistory.js";
+import { ConceptOutsideRepositoryError, Derivation } from "../../src/provenance/Derivation.js";
+import { GitHistory } from "../../src/provenance/GitHistory.js";
 import {
 	CONFLICT_EXPECTED_BODY_COMMIT,
 	CONFLICT_PATH,
@@ -24,8 +24,8 @@ import {
 	UNICODE_PATH,
 	UNICODE_STEPS,
 } from "../fixtures/history.js";
-import type { FixtureRepo } from "../utils/git.js";
-import { buildRepo, buildUnbornRepo, git, makeTempDir, removeDir } from "../utils/git.js";
+import type { FixtureRepo } from "../utils/historyRepo.js";
+import { buildRepo, buildUnbornRepo, git, makeTempDir, removeDir } from "../utils/historyRepo.js";
 
 // P-30: both live layers over the real spawner; provideMerge keeps FileSystem, Path and the spawner in scope
 // (EF/Layer.ts:1246, :1550; PN/dist/NodeServices.d.ts:25, :33).

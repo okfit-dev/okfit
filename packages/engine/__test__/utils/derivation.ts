@@ -2,7 +2,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { Git, UnknownRefError } from "@effected/git";
 import { Effect, FileSystem, Layer, Option, Path, Schema } from "effect";
 import type { Digest } from "effect/crypto";
-import { GitHistory, PathHistoryEntry } from "../../src/GitHistory.js";
+import { GitHistory, PathHistoryEntry } from "../../src/provenance/GitHistory.js";
 import type { HistoryCommit } from "../fixtures/history.js";
 import { F4_PATH_RENAMED } from "../fixtures/history.js";
 

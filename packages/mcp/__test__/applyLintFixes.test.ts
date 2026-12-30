@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { assert, describe, it } from "@effect/vitest";
 import { Bundle } from "@okfit/core";
-import { Derivation } from "@okfit/profiles";
+import { Derivation } from "@okfit/engine";
 import type { FileSystem } from "effect";
 import { Effect, PlatformError } from "effect";
 import type { ApplyLintFixesFound } from "../src/index.js";

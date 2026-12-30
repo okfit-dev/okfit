@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
-import { Derivation } from "@okfit/profiles";
 import { Effect } from "effect";
 import { rerecordBodyDigest } from "../../src/edits/bodyDigest.js";
+import { Derivation } from "../../src/provenance/Derivation.js";
 import { TestPlatform } from "../utils/platform.js";
 
 const concept = (integrity: string, link: string) =>

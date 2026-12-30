@@ -9,7 +9,6 @@ import type {
 } from "@okfit/core";
 import { ConceptId } from "@okfit/core";
 import { Option } from "effect";
-import { Derivation } from "../Derivation.js";
 import { ProfileKeys } from "../ProfileKeys.js";
 import { PUBLICATION_TYPE, Publications, SURFACE_TYPE } from "../Publications.js";
 
@@ -136,7 +135,7 @@ const publicationFindings = (
 					stale.push(`${name} (never stamped)`);
 					continue;
 				}
-				const current = source === undefined ? elsewhere?.body : yield* Derivation.bodyDigest(source.document.source);
+				const current = source === undefined ? elsewhere?.body : yield* Publications.bodyDigest(source.document.source);
 				if (current !== entry.body) stale.push(`${name} (changed)`);
 			}
 			if (stale.length > 0 && driftSeverity !== "off") {

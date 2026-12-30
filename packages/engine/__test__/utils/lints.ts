@@ -2,9 +2,9 @@ import { Git } from "@effected/git";
 import { descend } from "@effected/walker";
 import type { Diagnostic, LoadedBundle } from "@okfit/core";
 import { OkfitConfig } from "@okfit/core";
-import { inBundleRepository } from "@okfit/profiles";
 import type { PlatformError } from "effect";
 import { Effect, FileSystem, Path } from "effect";
+import { inBundleRepository } from "../../src/provenance/RepositoryGit.js";
 import type { ReferenceContext } from "../../src/validate/references.js";
 import {
 	locateOwnReferenceOn,

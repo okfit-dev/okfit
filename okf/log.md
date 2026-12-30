@@ -1,5 +1,24 @@
 # Log
 
+## 2026-12-30
+
+* Updated A check is declared in core as data with an Effect run, and the engine reruns it by what it read
+* Updated A non-empty actors list is an allow-list and okfit never stores emails
+* Updated A verification is bound to the content it covered
+* Updated Contributor guide -- making a pull request
+* Updated Effect v4 pinned to catalog:effected
+* Updated Engine
+* Updated Git inside a mounted checkout runs untrusted and acts only on a config it can vouch for
+* Updated LSP
+* Updated No process.cwd() or environment reads in profiles
+* Updated Profiles
+* Updated Relative imports use .js extensions
+* Updated Telemetry export at the three entry points
+* Updated Tests live in __test__/, never in src/
+* Updated Verification drift is a signal to weigh, never a gate
+* Updated integrity frontmatter family
+* Updated okfit sync is the one command that regenerates every derived-content family
+
 ## 2026-12-29
 
 * Updated A bundle's own config governs validation and the consumer's governs presence, location, access and context

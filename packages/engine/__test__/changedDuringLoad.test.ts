@@ -4,7 +4,6 @@ import { Git } from "@effected/git";
 import { MemoryFileSystem } from "@effected/memfs";
 import type { ActorPattern } from "@okfit/core";
 import { Bundle, OkfitConfig } from "@okfit/core";
-import { GitHistory } from "@okfit/profiles";
 import type { FileSystem } from "effect";
 import { DateTime, Effect, Layer } from "effect";
 import {
@@ -15,6 +14,7 @@ import {
 } from "../src/errors.js";
 import { planMigrationFixes } from "../src/migrate/fix.js";
 import { planMove } from "../src/move/run.js";
+import { GitHistory } from "../src/provenance/GitHistory.js";
 import { ConceptQuery } from "../src/query/ConceptQuery.js";
 import { Targets } from "../src/targets/resolve.js";
 import { runVerify, runVerifyBatch } from "../src/verify/run.js";

@@ -4,10 +4,10 @@ import { Git, NotARepositoryError, TreeIdentity } from "@effected/git";
 import type { Diagnostic } from "@okfit/core";
 import { Actor, Facts, Generated, GitFacts, Integrity, OkfitConfig } from "@okfit/core";
 import { DateTime, Effect, Layer, Option, Path, Schema } from "effect";
-import { Derivation } from "../src/Derivation.js";
-import { Provenance } from "../src/Provenance.js";
-import { F4_ENTRIES, F4_LOG_ORDER, F4_TEXTS } from "./fixtures/history.js";
-import { REL, ROOT, blobsOf, entriesOf } from "./utils/derivation.js";
+import { Derivation } from "../../src/provenance/Derivation.js";
+import { Provenance } from "../../src/provenance/Provenance.js";
+import { F4_ENTRIES, F4_LOG_ORDER, F4_TEXTS } from "../fixtures/history.js";
+import { REL, ROOT, blobsOf, entriesOf } from "../utils/derivation.js";
 import {
 	NOW,
 	bundleOfConcepts,
@@ -17,7 +17,7 @@ import {
 	outsideFacts,
 	parsedOf,
 	provenanceLint,
-} from "./utils/provenance.js";
+} from "../utils/provenanceChecks.js";
 
 // Provenance's two tiers as checks, both memoized and per document: the body digest, and the git history asked of `GitFacts`
 // (which the engine serves per git revision).

@@ -1,7 +1,7 @@
 // The message a refused repository config reaches the user with: the keys, never their values, and for an include
 // okfit cannot follow, the one remediation that works.
 import { assert, describe, it } from "@effect/vitest";
-import { RepositoryConfigRefusedError } from "../src/RepositoryGit.js";
+import { RepositoryConfigRefusedError } from "../../src/provenance/RepositoryGit.js";
 
 const INCLUDE_HINT = "move the include's target outside the work tree, or remove the include";
 

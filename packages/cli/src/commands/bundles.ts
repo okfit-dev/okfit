@@ -8,6 +8,7 @@ import {
 	BundleSetConfigError,
 	BundlesEnvelope,
 	DeclareCheckoutError,
+	GitHistory,
 	InFlightRecord,
 	SubmitGitHub,
 	bundlesEnvelope,
@@ -28,7 +29,6 @@ import {
 	updateCheckouts,
 	validateDeclaration,
 } from "@okfit/engine";
-import { GitHistory } from "@okfit/profiles";
 import { Console, Effect, FileSystem, Layer, Option, Path, Result, Schema } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { configFlag, noLocalFlag } from "../internal/bundle-flag.js";
@@ -616,7 +616,7 @@ export const bundlesAddCommand = Command.make(
 );
 
 /**
- * What a submit and a settle run on: git, the profiles' history reader (the validation of the edited tree), the
+ * What a submit and a settle run on: git, the history reader (the validation of the edited tree), the
  * in-flight record, the live GitHub services, and this process's facts for the checkout lock (so a lock whose holder
  * died is taken over at once). Bound once at module scope.
  */

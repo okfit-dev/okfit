@@ -1,5 +1,5 @@
-import { RepositoryTrust } from "@okfit/profiles";
 import { Layer } from "effect";
+import { RepositoryTrust } from "../../src/provenance/RepositoryGit.js";
 
 /**
  * The consumer's trust for every bundle-repository read under it (the kit's pin form), as a layer: for a suite whose

@@ -1,8 +1,8 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Git } from "@effected/git";
-import { GitHistory } from "@okfit/profiles";
 import { DateTime, Effect, Layer } from "effect";
 import { describeChecks } from "../../src/checks/status.js";
+import { GitHistory } from "../../src/provenance/GitHistory.js";
 import { run } from "../../src/validate/run.js";
 import { withDir } from "../utils/git.js";
 import { TestPlatform } from "../utils/platform.js";

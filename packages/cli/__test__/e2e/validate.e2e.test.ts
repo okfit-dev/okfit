@@ -19,8 +19,7 @@ import { chmod, mkdir, readFile, symlink, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { Bundle, ConceptId } from "@okfit/core";
-import { JsonEnvelope } from "@okfit/engine";
-import { Derivation } from "@okfit/profiles";
+import { Derivation, JsonEnvelope } from "@okfit/engine";
 import { Effect, Option, Schema } from "effect";
 import {
 	NON_CONCEPT_LINKS_PROJECT,

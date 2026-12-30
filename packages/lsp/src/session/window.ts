@@ -2,6 +2,7 @@ import type { BundleLoadError, Diagnostic, LinkGraph, LoadedBundle, OkfitConfig 
 import { OKF_SPEC_VERSION } from "@okfit/core";
 import type {
 	CitedSignal,
+	ConceptSignal,
 	DiagnosticsByFile,
 	Engine,
 	EngineChange,
@@ -17,7 +18,6 @@ import type {
 	SecretsStatus,
 } from "@okfit/engine";
 import { makeEngine, plainLine, projectFolder, secretsNote } from "@okfit/engine";
-import type { ConceptSignal } from "@okfit/profiles";
 import type { PlatformError, Scope } from "effect";
 import { DateTime, Effect, Option, Path, Semaphore } from "effect";
 
