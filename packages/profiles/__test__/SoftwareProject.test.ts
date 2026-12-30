@@ -81,7 +81,7 @@ describe("softwareProject.config", () => {
 			'Avoid "at this point in time": write "now".',
 			'Avoid "due to the fact that": write "because".',
 			'Avoid "in order to": write "to".',
-			'Avoid "simply": leave it out.',
+			'Omit "simply".',
 		]);
 		assert.deepStrictEqual(Style.levels(plain), { style_sentence_length: "info", style_avoid: "warn" });
 	});

@@ -63,8 +63,7 @@ const chosenId = (book: StyleBook, choice: StyleChoice | undefined): string | un
 	const known = (id: string): boolean => book.state(id) !== undefined;
 	if (pluginOf(name) !== undefined) return known(name) ? name : undefined;
 	const profile = pluginOf(choice?.profile);
-	// Nobody knows the styles of a profile's plugin that is not there, so none of okfit's own stands in for them.
-	if (profile !== undefined && !book.plugins.some((plugin) => plugin.name === profile)) return undefined;
+	// Any style may be one of a plugin that is declared and did not load, so none of okfit's own stands in for it.
 	const shipped = book.plugins.filter(({ builtin }) => builtin).map((plugin) => plugin.name);
 	return [...(profile === undefined ? [] : [profile]), ...shipped].map((plugin) => `${plugin}/${name}`).find(known);
 };
@@ -90,6 +89,9 @@ const unknownReason = (
 	if (elsewhere.length > 0) {
 		return `a bare name is a style of the profile's plugin or one okfit ships; for a plugin's style write ${elsewhere.map((id) => shown(id)).join(" or ")}`;
 	}
+	if (declared.some(({ codes }) => codes === undefined)) {
+		return `a bare name is looked up only in the profile's plugin and in the plugins okfit ships; for a style of another plugin write ${shown(`<plugin>/${name}`)}`;
+	}
 	return `no plugin has a style of that name (${styles.length === 0 ? "there is no style" : `the styles are ${quoted(styles)}`})`;
 };
 
@@ -97,7 +99,7 @@ const unknownReason = (
 const wordLimits = ({ rules }: ResolvedStyle): ReadonlyArray<number> =>
 	rules.flatMap(({ check }) => (check?.kind === "sentence-length" ? [check.max_words] : []));
 
-/** One spelling a style reports, and what to write in its place: empty to leave it out. */
+/** One spelling a style reports, and what to write in its place: empty to omit it. */
 interface Phrase {
 	readonly phrase: string;
 	readonly use: string;
@@ -122,8 +124,6 @@ const keyOf = (rule: ResolvedStyle["rules"][number]): "style_avoid" | "style_sen
 		: reportedBy(rule).length > 0
 			? "style_avoid"
 			: undefined;
-
-const instead = (use: string): string => (use.trim() === "" ? "leave it out" : `write ${shown(use)}`);
 
 const sentenceLengthFindings = (prose: DocumentProse, style: ResolvedStyle): ReadonlyArray<StyleFinding> =>
 	wordLimits(style).flatMap((maxWords) =>
@@ -175,7 +175,7 @@ const avoidFindings = (prose: DocumentProse, style: ResolvedStyle): ReadonlyArra
 					covered = end;
 					return [
 						{
-							message: `${shown(phrase)}: ${instead(use)}`,
+							message: `${shown(phrase)}: ${use === "" ? "omit it" : `write ${shown(use)}`}`,
 							range: paragraph.sourceRange({ offset: start, length: end - start }),
 						},
 					];
@@ -245,7 +245,9 @@ export const Style: {
 	},
 	guidance: (style) => [
 		...wordLimits(style).map((maxWords) => `Keep a sentence to at most ${maxWords} words.`),
-		...phrasesOf(style).map(({ phrase, use }) => `Avoid ${shown(phrase)}: ${instead(use)}.`),
+		...phrasesOf(style).map(({ phrase, use }) =>
+			use === "" ? `Omit ${shown(phrase)}.` : `Avoid ${shown(phrase)}: write ${shown(use)}.`,
+		),
 		...style.rules.filter((rule) => keyOf(rule) === undefined).map(({ guidance }) => guidance),
 	],
 	sentenceLength: sentenceLengthFindings,

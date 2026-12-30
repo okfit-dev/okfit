@@ -19,6 +19,41 @@ const platform = Layer.mergeAll(Git.layer, GitFixture.layer, GitHistory.layer).p
 const unknownKeyMessages = (diagnostics: ReadonlyArray<{ readonly code: string; readonly message: string }>) =>
 	diagnostics.filter((d) => d.code === "config-unknown-key").map((d) => d.message);
 
+describe("a [styles] table, whichever config file holds it", () => {
+	const table = '[styles.docs]\ndescription = "Ours."\n';
+	it.effect("is one finding, for the config the two files make, as any other form no longer read", () =>
+		Effect.gen(function* () {
+			for (const [project, local, expected] of [
+				["", table, 1],
+				[table, "", 1],
+				[table, table, 1],
+				["", "", 0],
+			] as const) {
+				yield* withDir("okfit-unknown-", (dir) =>
+					Effect.gen(function* () {
+						yield* writeTree(dir, {
+							"okfit.toml": `[bundle]\npath = "okf"\n\n${project}`,
+							"okfit.local.toml": `[lint]\nstale = "info"\n\n${local}`,
+							"okf/index.md": "# Okf\n",
+						});
+						const overlay = yield* readLocalOverlay(join(dir, "okfit.toml"), join(dir, "okfit.local.toml"));
+						assert.deepStrictEqual(overlay.replaced, local === "" ? undefined : { styles: true });
+						const set = yield* setAt(dir);
+						const { runs, issues } = yield* runSet({ set, bundles: yield* selectBundles(set, Option.none()), now });
+						const said = unknownKeyMessages([
+							...issues,
+							...runs.flatMap((ran) =>
+								Option.match(ran.result, { onNone: () => [], onSome: ({ report }) => report.lint }),
+							),
+						]).filter((message) => message.includes("[styles] is not read"));
+						assert.lengthOf(said, expected);
+					}),
+				).pipe(Effect.provide(platform));
+			}
+		}),
+	);
+});
+
 describe("a misspelt [lint] key, whichever config file holds it", () => {
 	it.effect("the local file's own typo is in the overlay it contributes", () =>
 		withDir("okfit-unknown-", (dir) =>

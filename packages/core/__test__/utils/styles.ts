@@ -9,7 +9,7 @@ export const styleRule = (title: string, more: Partial<StyleRule> = {}): StyleRu
 	...more,
 });
 
-/** A rule that reports each of `spellings` and asks for `word` in its place: `""` to leave it out. */
+/** A rule that reports each of `spellings` and asks for `word` in its place: `""` to omit it. */
 export const wordRule = (word: string, spellings: ReadonlyArray<string>, more: Partial<StyleRule> = {}): StyleRule =>
 	styleRule(word === "" ? "Words to omit" : word, {
 		check: { kind: "word", word, replaces: Object.fromEntries(spellings.map((text) => [text, "report"])) },

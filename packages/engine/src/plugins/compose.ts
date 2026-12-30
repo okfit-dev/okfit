@@ -106,26 +106,35 @@ export interface ComposeProblem {
 
 const NO_CHECKS: ReadonlyArray<AnyCheck> = [];
 
-/** The books made so far, by the plugins they are made of, one step for each plugin. */
+/** The books made so far, by the plugins they are made of, one step for each plugin, then by the names that did not load. */
 interface HeldBook {
 	readonly after: WeakMap<LoadedPlugin, HeldBook>;
-	book?: StyleBook;
+	readonly books: Map<string, StyleBook>;
 }
 
-const books: HeldBook = { after: new WeakMap() };
+const newHeld = (): HeldBook => ({ after: new WeakMap(), books: new Map() });
+const books = newHeld();
 
-/** The book of the styles of `plugins`. A list of the same plugins always gives the same one, so compositions still compare. */
-const bookOf = (plugins: ReadonlyArray<LoadedPlugin>): StyleBook => {
+/**
+ * The book of the styles of `plugins`, beside the declared ones named in `notLoaded`. The same two lists always give the same
+ * one, so compositions still compare.
+ */
+const bookOf = (plugins: ReadonlyArray<LoadedPlugin>, notLoaded: ReadonlyArray<string> = []): StyleBook => {
 	let held = books;
 	for (const plugin of plugins) {
-		const next = held.after.get(plugin) ?? { after: new WeakMap() };
+		const next = held.after.get(plugin) ?? newHeld();
 		held.after.set(plugin, next);
 		held = next;
 	}
-	held.book ??= StyleBook.of(
+	const key = JSON.stringify(notLoaded);
+	const found = held.books.get(key);
+	if (found !== undefined) return found;
+	const made = StyleBook.of(
 		plugins.map(({ origin, definition }) => ({ ...definition, builtin: origin === "builtin" })),
+		notLoaded,
 	);
-	return held.book;
+	held.books.set(key, made);
+	return made;
 };
 
 /** The composition of a bundle with no profile and no plugin. @internal */
@@ -551,7 +560,10 @@ export const compose = ({ requested, builtins, declared, outcomes }: ComposeInpu
 	];
 	const types = winners("types", sources);
 	const tags = winners("tags", sources);
-	const styles = bookOf([...builtins, ...names.flatMap((name) => loaded.filter((plugin) => plugin.name === name))]);
+	const styles = bookOf(
+		[...builtins, ...names.flatMap((name) => loaded.filter((plugin) => plugin.name === name))],
+		plugins.flatMap(({ name, plugin }) => (plugin === undefined ? [name] : [])),
+	);
 	const some = (table: object): boolean => Object.keys(table).length > 0;
 	const config: OkfitConfig = {
 		...(profile?.config ?? { extensions: {} }),

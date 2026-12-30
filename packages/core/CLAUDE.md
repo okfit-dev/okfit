@@ -54,7 +54,7 @@ src/
   Prose.ts (Prose.of: a concept's paragraphs and named sentences over the kit's `MarkdownProse`, built when first looked at and once; the text it skips and how it splits are in its TSDoc; Prose.wordsIn)
   Style.ts (`[bundle] style`, `<plugin>/<style>` or a bare name, and what a style book says of it: Style.resolve, levels, guidance, unknown and the two pure checkers. Core declares no style, and a `[styles]` table is not read)
   StyleRule.ts (a plugin's style rule, group and style as an author writes them, and the same as data: a level always there, a pattern as `{ source, flags }`)
-  StyleBook.ts (StyleBook.of: the rules of every plugin in one Effect `Graph`, ids `<plugin>/<name>`; resolves a style, looks up a rule, a group and a word, and lists each plugin's mistakes. Fields and a plugin's `style_graph` pass the same schemas. The engine builds one for each composition; `state` tells a style that does not resolve from one that is not there)
+  StyleBook.ts (StyleBook.of: the rules of every plugin in one Effect `Graph`, ids `<plugin>/<name>`; resolves a style, looks up a rule, a group and a word, and lists each plugin's mistakes. Fields and a plugin's `style_graph` pass the same schemas. The engine builds one book for each ordered list of plugins; `state` tells a style that does not resolve from one that is not there)
   OutsideFacts.ts (GitFacts, DiskFacts: the outside-state services a check declares with `requires: ["git" | "disk"]`; a memoized
     check whose `run` needs one without declaring it does not compile; EngineFactServices = Digest | Path | GitFacts | DiskFacts)
   CoreChecks.ts (@internal; the per-document checks, one memoized document-scope check per lint code (id = code), and the bundle-scope ones: CoreChecks.brokenLinks,

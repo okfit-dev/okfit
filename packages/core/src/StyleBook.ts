@@ -62,8 +62,8 @@ export type StyleNodeInput = typeof StyleNode.Encoded;
 export type StyleEdgeInput = typeof StyleEdge.Encoded;
 
 /**
- * The graph a plugin's `style_graph` returns. A {@link StyleGraph} is one, so an author who adds a rule with a regular
- * expression to the graph okfit gave widens that first: `const open: StyleGraphInput = graph`.
+ * The graph a plugin's `style_graph` is given and returns, to which an author adds nodes and edges as they are written: a rule
+ * may hold regular expressions.
  *
  * @public
  */
@@ -96,7 +96,7 @@ export interface StyleSource {
 	readonly style_groups?: Readonly<Record<string, StyleGroup>>;
 	readonly style_rules?: Readonly<Record<string, StyleRule>>;
 	readonly styles?: Readonly<Record<string, StyleDefinition>>;
-	readonly style_graph?: (okfit: StyleGraphApi, graph: StyleGraph) => StyleGraphInput;
+	readonly style_graph?: (okfit: StyleGraphApi, graph: StyleGraphInput) => StyleGraphInput;
 }
 
 /** One mistake in the styles of `plugin`. The message shows a name's hidden characters as markers. @public */
@@ -168,8 +168,8 @@ export interface StyleBook {
 	/** The id of every style, sound or not, in code-point order. */
 	readonly styles: ReadonlyArray<string>;
 	/**
-	 * What became of the style `id`: `broken` when it does not resolve, or when its plugin's `style_graph` gave nothing to use
-	 * and might have made it; `undefined` when there is no such style.
+	 * What became of the style `id`: `broken` when it does not resolve, or when its plugin did not load or has a `style_graph`
+	 * that gave nothing to use, so that it might have been there; `undefined` when there is no such style.
 	 */
 	readonly state: (id: string) => "sound" | "broken" | undefined;
 	/** The style `id`; `undefined` when there is none, and when it reaches a rule, a group or a style with a problem. */
@@ -199,6 +199,9 @@ const ENDS: Readonly<Record<OwnEdge["kind"], readonly [from: OwnNode["kind"], to
 	related: ["rule", "rule", "is related to the rule"],
 	contrasts: ["rule", "rule", "contrasts with the rule"],
 };
+
+/** The edges their first end cannot do without. */
+const NEEDS: ReadonlySet<OwnEdge["kind"]> = new Set(["extends", "includes", "in"]);
 
 /** An edge by the ids of its two ends, whose kinds its own kind gives: it may name what is not there. */
 interface Link {
@@ -245,6 +248,8 @@ const qualified = (plugin: string, name: string): string => (name.includes("/") 
 /** The name without the plugin's own in front, or `undefined` for the id of another plugin. */
 const localName = (plugin: string, id: string): string | undefined =>
 	id.startsWith(`${plugin}/`) ? id.slice(plugin.length + 1) : undefined;
+/** The plugin an id names. */
+const pluginOf = (id: string): string => id.slice(0, id.indexOf("/"));
 
 /**
  * Why `name` may not name a style, a rule or a group; `undefined` when it may.
@@ -410,13 +415,14 @@ const graphOf = (returned: StyleGraphInput | undefined): Result.Result<StyleGrap
 
 /**
  * What the plugin's function makes of its `own` fields: its own nodes and the edges that start at them. The rest of the
- * returned graph must be as `before` has it, though a node of another plugin may be missing. `undefined` when there is a
- * problem, which `report` is told of.
+ * returned graph must be as `before` has it, though a node of another plugin may be missing, and one of a plugin in `absent`
+ * may stand there as the end of an edge. `undefined` when there is a problem, which `report` is told of.
  */
 const partOfGraph = (
 	style_graph: NonNullable<StyleSource["style_graph"]>,
 	before: ReadonlyArray<Part>,
 	own: Part,
+	absent: ReadonlySet<string>,
 	report: (message: string) => void,
 ): Part | undefined => {
 	const { name: plugin } = own;
@@ -452,6 +458,7 @@ const partOfGraph = (
 		ends.set(index, { kind, id });
 		const local = localName(plugin, id);
 		if (local === undefined) {
+			if (absent.has(pluginOf(id))) continue;
 			const original = foreignNodes.get(key);
 			if (original === undefined) refuse(`style_graph adds the ${kind} ${shown(id)}, but a plugin adds only ${limits}`);
 			else if (!Equal.equals(original, node)) {
@@ -560,12 +567,16 @@ const contradictions = (rules: ReadonlyArray<ResolvedStyleRule>): ReadonlyArray<
 	];
 };
 
-/** `rule` with what `change` names in place of its own, or why the change does not fit the rule's check. */
+/**
+ * `rule` with what `change` names in place of its own, or why the change does not fit the rule's check. Of the neighbors the
+ * change names, only those that are there.
+ */
 const changed = (
 	rule: ResolvedStyleRule,
 	{ check, related, contrasts, ...fields }: StyleRuleChangeData,
+	isThere: (rule: string) => boolean,
 ): Result.Result<ResolvedStyleRule, string> => {
-	const others = (ids: ReadonlyArray<string>) => sorted(ids).filter((other) => other !== rule.id);
+	const others = (ids: ReadonlyArray<string>) => sorted(ids).filter((other) => other !== rule.id && isThere(other));
 	const next: ResolvedStyleRule = {
 		...rule,
 		...fields,
@@ -608,10 +619,13 @@ const once = <A>(make: () => A): (() => A) => {
 	};
 };
 
-/** The book of `parts`; `suspects` are the plugins whose nodes no style may have, for a problem in what they brought. */
+/**
+ * The book of `parts`. `unsure` are the plugins with a problem that is told already, whose nodes no style may have: those that
+ * did not load, and those whose `style_graph` gave nothing to use.
+ */
 const bookOf = (
 	parts: ReadonlyArray<Part>,
-	suspects: ReadonlySet<string>,
+	unsure: ReadonlySet<string>,
 	report: (plugin: string, message: string) => void,
 ): Omit<StyleBook, "problems" | "plugins"> => {
 	const { graph, index } = assemble(parts);
@@ -637,11 +651,12 @@ const bookOf = (
 	};
 
 	const broken = new Set<string>();
-	const pluginOf = (id: string): string => id.slice(0, id.indexOf("/"));
 	const isBroken = (kind: OwnNode["kind"], id: string): boolean =>
-		broken.has(keyOf(kind, id)) || suspects.has(pluginOf(id));
+		broken.has(keyOf(kind, id)) || unsure.has(pluginOf(id));
 
-	// 1. Each link names something that is there, and what may have one link of a kind has no second.
+	// 1. Each link names something that is there, and what may have one link of a kind has no second. What a plugin that is not
+	// sure would have is missed in silence, and only by what cannot do without it.
+	const names = new Set(parts.map(({ name }) => name));
 	const answers = new Map<string, Array<Link>>();
 	const parents = new Map<string, string>();
 	const extended: Array<readonly [string, string]> = [];
@@ -651,21 +666,25 @@ const bookOf = (
 			const { from, to, edge } = link;
 			const [start, end, says] = ENDS[edge.kind];
 			append(outgoing, startOf(link), link);
-			const missing = (what: string): void => {
-				broken.add(startOf(link));
-				report(plugin, `the ${start} ${shown(from)} ${what}, which does not exist`);
+			const find = (kind: OwnNode["kind"], id: string, what: string, needed: boolean): void => {
+				if (index.has(keyOf(kind, id))) return;
+				const owner = pluginOf(id);
+				const silent = unsure.has(owner);
+				if (needed || !silent) broken.add(startOf(link));
+				if (silent) return;
+				const why = names.has(owner)
+					? "which does not exist"
+					: `but no plugin named ${shown(owner)} is declared in [plugins]`;
+				report(plugin, `the ${start} ${shown(from)} ${what}, ${why}`);
 			};
-			if (!index.has(endOf(link))) missing(`${says} ${shown(to)}`);
+			find(end, to, `${says} ${shown(to)}`, NEEDS.has(edge.kind));
 			if (edge.kind !== "includes" || edge.change === undefined) continue;
 			const { group, related = [], contrasts = [] } = edge.change;
-			const names = [
-				...(group === undefined ? [] : [["group", "group", group] as const]),
-				...related.map((id) => ["related rules", "rule", id] as const),
-				...contrasts.map((id) => ["contrasts", "rule", id] as const),
-			];
-			for (const [field, kind, id] of names) {
-				if (!index.has(keyOf(kind, id))) missing(`changes the ${field} of the ${end} ${shown(to)} to ${shown(id)}`);
-			}
+			const change = (field: string, kind: "rule" | "group", id: string): void =>
+				find(kind, id, `changes the ${field} of the ${end} ${shown(to)} to ${shown(id)}`, kind === "group");
+			if (group !== undefined) change("group", "group", group);
+			for (const id of related) change("related rules", "rule", id);
+			for (const id of contrasts) change("contrasts", "rule", id);
 		}
 		for (const [key, { kind, id }] of nodes) {
 			const own = outgoing.get(key) ?? [];
@@ -730,7 +749,10 @@ const bookOf = (
 			if (edge.kind === "excludes") rules.delete(to);
 			const rule = rules.get(to) ?? plainRule(to);
 			if (edge.kind !== "includes" || rule === undefined) continue;
-			const next = edge.change === undefined ? Result.succeed(rule) : changed(rule, edge.change);
+			const next =
+				edge.change === undefined
+					? Result.succeed(rule)
+					: changed(rule, edge.change, (other) => index.has(keyOf("rule", other)));
 			if (Result.isSuccess(next)) rules.set(to, next.success);
 			else refuse(`the style ${shown(id)} ${next.failure}`);
 		}
@@ -747,7 +769,7 @@ const bookOf = (
 			const line = new Set<string>();
 			for (
 				let at: string | undefined = id;
-				at !== undefined && !resolved.has(at) && !line.has(at);
+				at !== undefined && index.has(keyOf("style", at)) && !resolved.has(at) && !line.has(at);
 				at = parents.get(at)
 			) {
 				line.add(at);
@@ -781,7 +803,7 @@ const bookOf = (
 		styles: sorted(resolved.keys()),
 		state: (id) => {
 			if (resolved.get(id) !== undefined) return "sound";
-			return resolved.has(id) || suspects.has(pluginOf(id)) ? "broken" : undefined;
+			return resolved.has(id) || unsure.has(pluginOf(id)) ? "broken" : undefined;
 		},
 		resolve: (id) => resolved.get(id),
 		rule: (id) => {
@@ -804,15 +826,17 @@ const EMPTY: StyleBook = Object.freeze({
 	plugins: Object.freeze([]),
 });
 
-const of = (sources: ReadonlyArray<StyleSource>): StyleBook => {
+const of = (sources: ReadonlyArray<StyleSource>, notLoaded: ReadonlyArray<string> = []): StyleBook => {
 	const brings = ({ style_groups, style_rules, styles, style_graph }: StyleSource): boolean =>
 		[style_groups, style_rules, styles, style_graph].some((field) => field !== undefined);
-	if (!sources.some(brings)) return EMPTY;
+	if (notLoaded.length === 0 && !sources.some(brings)) return EMPTY;
 	const problems = new Map(sources.map(({ name }): [string, Array<StyleProblem>] => [name, []]));
 	const report = (plugin: string, message: string): void => {
 		problems.get(plugin)?.push({ plugin, message });
 	};
 	const parts: Array<Part> = [];
+	/** Without the plugins that are here: what did not load is then a second one of that name. */
+	const absent = new Set(notLoaded.filter((name) => !sources.some((source) => source.name === name)));
 	const suspects = new Set<string>();
 	for (const source of sources) {
 		const { name, style_graph } = source;
@@ -825,7 +849,7 @@ const of = (sources: ReadonlyArray<StyleSource>): StyleBook => {
 		let made: Part | undefined = own;
 		if (style_graph !== undefined) {
 			try {
-				made = partOfGraph(style_graph, parts, own, tell);
+				made = partOfGraph(style_graph, parts, own, absent, tell);
 			} catch (thrown) {
 				made = undefined;
 				tell(`style_graph threw ${shown(thrownText(thrown))}`);
@@ -835,7 +859,7 @@ const of = (sources: ReadonlyArray<StyleSource>): StyleBook => {
 		// The fields still answer a lookup when the function gave nothing to use.
 		parts.push(made ?? own);
 	}
-	const book = bookOf(parts, suspects, report);
+	const book = bookOf(parts, new Set([...absent, ...suspects]), report);
 	return {
 		...book,
 		problems: [...problems.values()].flat(),
@@ -858,6 +882,10 @@ export const StyleBook: {
 	 * The book of `sources`, in the order the config declares them, each with a name of its own. Their fields must have passed
 	 * their schemas already (`Plugin.decode`). A mistake is one of `problems`, and so is whatever a plugin's `style_graph`
 	 * throws or returns that is no graph.
+	 *
+	 * `notLoaded` names the plugins that are declared and did not load. A link to something of one is no problem here, since
+	 * that plugin has its own: a style that cannot do without the thing does not resolve, and a rule that only names it in
+	 * `related` or `contrasts` works.
 	 */
-	readonly of: (sources: ReadonlyArray<StyleSource>) => StyleBook;
+	readonly of: (sources: ReadonlyArray<StyleSource>, notLoaded?: ReadonlyArray<string>) => StyleBook;
 } = Object.freeze({ empty: EMPTY, of });

@@ -369,6 +369,41 @@ describe("compose, the writing styles", () => {
 		}
 	});
 
+	it("a link to a plugin that did not load is that plugin's finding alone, and the book is another one once it loads", () => {
+		const aa = { outcome: loaded("aa", styled("plain", { styles: { docs: { extends: "bb/plain" }, own: {} } })) };
+		const without = composed({ aa, bb: { outcome: refused } }, "none", okfit);
+		assert.deepStrictEqual(
+			without.problems.map(({ code, plugin }) => [code, plugin]),
+			[["plugin-unloadable", "bb"]],
+		);
+		assert.isUndefined(resolved(without, "aa/docs"));
+		assert.strictEqual(resolved(without, "aa/own"), "aa/own");
+		assert.strictEqual(
+			composed({ bb: { outcome: refused }, aa }, "none", okfit).composition.styles,
+			without.composition.styles,
+		);
+		// The same loaded plugins with nobody declaring the other one.
+		const undeclared = composed({ aa }, "none", okfit);
+		assert.deepStrictEqual(
+			undeclared.problems.map(({ code, plugin }) => [code, plugin]),
+			[["plugin-style-invalid", "aa"]],
+		);
+		assert.include(undeclared.problems[0]?.message, 'no plugin named "bb" is declared in [plugins]');
+		assert.strictEqual(
+			resolved(composed({ aa, bb: { outcome: loaded("bb", styled()) } }, "none", okfit), "aa/docs"),
+			"aa/docs",
+		);
+	});
+
+	it("a bare style under a profile of a plugin nobody declares is okfit's own, and of one that did not load is none", () => {
+		const bb = { outcome: loaded("bb") };
+		const undeclared = composed({ bb }, "house/p", okfit);
+		assert.strictEqual(resolved(undeclared, "plain", "house/p"), "okfit/plain");
+		assert.strictEqual(resolved(composed({}, "house/p", okfit), "plain", "house/p"), "okfit/plain");
+		const absent = composed({ bb, house: { outcome: refused } }, "house/p", okfit);
+		assert.isUndefined(resolved(absent, "plain", "house/p"));
+	});
+
 	it("a plugin that did not load gives none, and nothing is said of a style of it", () => {
 		const one = composed({ aa: { outcome: refused } }, "none", okfit);
 		assert.deepStrictEqual(

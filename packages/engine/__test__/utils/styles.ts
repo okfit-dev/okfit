@@ -3,7 +3,7 @@ import { StyleBook } from "@okfit/core";
 import type { Composition } from "../../src/plugins/compose.js";
 import { NOTHING_COMPOSED } from "../../src/plugins/compose.js";
 
-/** A rule that reports `spelling` and asks for `word` in its place: `""` to leave it out. */
+/** A rule that reports `spelling` and asks for `word` in its place: `""` to omit it. */
 export const wordRule = (spelling: string, word: string, level: "info" | "warn" = "warn"): StyleRule => ({
 	title: spelling,
 	guidance: `Not "${spelling}".`,

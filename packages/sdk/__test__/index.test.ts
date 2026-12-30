@@ -239,11 +239,20 @@ describe("writing styles", () => {
 			style_rules: { asides, short: { title: "Short", guidance: "Be brief." } },
 			styles: { docs: { rules: { asides: true } } },
 			style_graph: ({ Graph, Option }, graph) => {
-				const open: StyleGraphInput = graph;
 				const at = (id: string) =>
-					Graph.findNode(open, (node) => node.kind === "rule" && node.id === id).pipe(Option.getOrThrow);
-				return Graph.mutate(open, (mutable) => {
+					Graph.findNode(graph, (node) => node.kind === "rule" && node.id === id).pipe(Option.getOrThrow);
+				return Graph.mutate(graph, (mutable) => {
 					Graph.addEdge(mutable, at("house/asides"), at("house/short"), { kind: "related" });
+					const since = Graph.addNode(mutable, {
+						kind: "rule",
+						id: "house/since",
+						rule: {
+							title: "since",
+							guidance: 'Write "because" for a reason.',
+							check: { kind: "pattern", patterns: [{ find: /, since\b/iu, say: "because" }] },
+						},
+					});
+					Graph.addEdge(mutable, since, at("house/short"), { kind: "contrasts" });
 				});
 			},
 		});
@@ -251,5 +260,29 @@ describe("writing styles", () => {
 		const book = StyleBook.of([plugin]);
 		assert.deepStrictEqual(book.problems, []);
 		assert.deepStrictEqual(book.rule("house/asides")?.related, ["house/short"]);
+		assert.deepStrictEqual(book.rule("house/since")?.contrasts, ["house/short"]);
+	});
+
+	it("the graph a style_graph is given is one it may return", () => {
+		const plugin = definePlugin({
+			name: "house",
+			style_rules: { asides },
+			style_graph: (_, graph) => {
+				const given: StyleGraphInput = graph;
+				return given;
+			},
+		});
+		assert.deepStrictEqual(StyleBook.of([plugin]).problems, []);
+	});
+
+	it("a field of another kind of check does not compile in place", () => {
+		const plugin = definePlugin({
+			name: "house",
+			style_rules: {
+				// @ts-expect-error a limit of words has no spellings
+				short: { title: "x", guidance: "x", check: { kind: "sentence-length", max_words: 9, replaces: {} } },
+			},
+		});
+		assert.isFalse(decodes(plugin));
 	});
 });

@@ -509,7 +509,7 @@ describe("the style object", () => {
 		assert.deepStrictEqual(built.style, {
 			name: "local/own",
 			description: "Short words.",
-			guidance: ["Keep a sentence to at most 40 words.", 'Avoid "simply": leave it out.'],
+			guidance: ["Keep a sentence to at most 40 words.", 'Omit "simply".'],
 			origin: "plugin",
 			plugin: "local",
 		});

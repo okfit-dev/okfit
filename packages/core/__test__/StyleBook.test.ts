@@ -1,6 +1,13 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Graph as EffectGraph, Equal } from "effect";
-import type { StyleEdge, StyleGraph, StyleGraphInput, StyleNode, StyleSource } from "../src/StyleBook.js";
+import type {
+	StyleEdge,
+	StyleEdgeInput,
+	StyleGraphInput,
+	StyleNode,
+	StyleNodeInput,
+	StyleSource,
+} from "../src/StyleBook.js";
 import { StyleBook } from "../src/StyleBook.js";
 import type { StyleRule } from "../src/StyleRule.js";
 
@@ -328,8 +335,8 @@ describe("the mistakes a book finds", () => {
 			[
 				'house: the rule "house/a" is in the group "house/nope", which does not exist',
 				'house: the rule "house/a" is related to the rule "house/gone", which does not exist',
-				'house: the rule "house/a" contrasts with the rule "other/gone", which does not exist',
-				'house: the style "house/docs" extends the style "okfit/plain", which does not exist',
+				'house: the rule "house/a" contrasts with the rule "other/gone", but no plugin named "other" is declared in [plugins]',
+				'house: the style "house/docs" extends the style "okfit/plain", but no plugin named "okfit" is declared in [plugins]',
 				'house: the style "house/docs" names the rule "house/missing", which does not exist',
 				'house: the style "house/docs" names the rule "house/away", which does not exist',
 				'house: the style "house/moved" changes the group of the rule "house/a" to "house/lost", which does not exist',
@@ -337,6 +344,83 @@ describe("the mistakes a book finds", () => {
 				'house: the style "house/moved" changes the contrasts of the rule "house/a" to "house/lost", which does not exist',
 			],
 		);
+	});
+
+	it("says nothing of a link to a plugin that is declared and did not load, and resolves only what does not need it", () => {
+		const house: StyleSource = {
+			name: "house",
+			style_rules: {
+				near: rule("near", { related: ["absent/r", "far"], contrasts: ["absent/r"] }),
+				far: rule("far"),
+				grouped: rule("grouped", { group: "absent/g" }),
+			},
+			styles: {
+				child: { extends: "absent/base" },
+				grandchild: { extends: "child" },
+				uses: { rules: { "absent/r": true } },
+				changes: { rules: { "absent/r": { level: "info" } } },
+				inherits: { rules: { grouped: true } },
+				moves: { rules: { near: { group: "absent/g" } } },
+				near: { rules: { near: true } },
+				links: { rules: { near: { related: ["absent/r", "far"], contrasts: ["absent/r"] } } },
+				without: { extends: "near", rules: { "absent/r": false } },
+			},
+		};
+		const book = StyleBook.of([house], ["absent"]);
+		assert.deepStrictEqual(book.problems, []);
+		assert.deepStrictEqual(
+			book.styles.filter((id) => book.state(id) === "sound"),
+			["house/links", "house/near", "house/without"],
+		);
+		for (const id of ["house/near", "house/links", "house/without"]) {
+			const [near] = book.resolve(id)?.rules ?? [];
+			assert.deepStrictEqual([near?.id, near?.related, near?.contrasts], ["house/near", ["house/far"], []], id);
+		}
+		assert.strictEqual(book.state("absent/base"), "broken");
+		// Control: a plugin nobody declares is a problem of each of the ten links, and its style does not resolve.
+		const undeclared = StyleBook.of([house]);
+		assert.lengthOf(undeclared.problems, 10);
+		for (const { message } of undeclared.problems) {
+			assert.match(message, /, but no plugin named "absent" is declared in \[plugins\]$/);
+		}
+		assert.isUndefined(undeclared.resolve("house/near"));
+		assert.isUndefined(undeclared.state("absent/base"));
+		// What a style extends is no style because of that.
+		assert.notInclude(undeclared.styles, "absent/base");
+		assert.notInclude(book.styles, "absent/base");
+	});
+
+	it("says nothing of an edge a style_graph draws to a plugin that did not load", () => {
+		const draws: StyleSource = {
+			name: "house",
+			style_rules: { a: rule("a") },
+			styles: { docs: {}, fine: { rules: { a: true } } },
+			style_graph: ({ Graph, Option }, graph) => {
+				const at = (id: string) => Graph.findNode(graph, (node) => node.id === id).pipe(Option.getOrThrow);
+				return Graph.mutate(graph, (mutable) => {
+					const away = Graph.addNode(mutable, {
+						kind: "rule",
+						id: "absent/r",
+						rule: { title: "r", guidance: "About r." },
+					});
+					Graph.addEdge(mutable, at("house/a"), away, { kind: "related" });
+					Graph.addEdge(mutable, at("house/docs"), away, { kind: "includes" });
+				});
+			},
+		};
+		const book = StyleBook.of([draws], ["absent"]);
+		assert.deepStrictEqual(book.problems, []);
+		assert.isUndefined(book.rule("absent/r"));
+		assert.strictEqual(book.state("house/docs"), "broken");
+		assert.strictEqual(book.state("house/fine"), "sound");
+		// Control: the same node is a problem when nobody declares its plugin.
+		assert.match(StyleBook.of([draws]).problems[0]?.message ?? "", /^style_graph adds the rule "absent\/r"/);
+	});
+
+	it("counts a plugin it has as loaded, whatever the list says", () => {
+		const book = StyleBook.of([okfit], ["okfit"]);
+		assert.isUndefined(book.state("okfit/fancy"));
+		assert.strictEqual(book.state("okfit/plain"), "sound");
 	});
 
 	it("names styles that extend each other in a circle, once, and resolves none of them", () => {
@@ -590,12 +674,16 @@ describe("style_graph", () => {
 		messages(okfit, { ...fields, style_graph } as StyleSource).map((line) => line.replace(/^house: /, ""));
 
 	const adding =
-		(add: (mutable: EffectGraph.MutableDirectedGraph<StyleNode, StyleEdge>) => void) =>
-		(_: unknown, graph: StyleGraph) =>
+		(add: (mutable: EffectGraph.MutableDirectedGraph<StyleNodeInput, StyleEdgeInput>) => void) =>
+		(_: unknown, graph: StyleGraphInput) =>
 			EffectGraph.mutate(graph, (mutable) => {
 				add(mutable);
 			});
-	const at = (graph: StyleGraph | EffectGraph.MutableDirectedGraph<StyleNode, StyleEdge>, kind: string, id: string) => {
+	const at = (
+		graph: StyleGraphInput | EffectGraph.MutableDirectedGraph<StyleNodeInput, StyleEdgeInput>,
+		kind: string,
+		id: string,
+	) => {
 		for (const [index, node] of graph) if (node.kind === kind && node.id === id) return index;
 		throw new Error(`no ${kind} ${id}`);
 	};
@@ -790,7 +878,7 @@ describe("style_graph", () => {
 		assert.strictEqual(book.rule("house/verify")?.title, "verify");
 		assert.strictEqual(book.rule("okfit/simply")?.title, "simply");
 		assert.deepStrictEqual(
-			problemsOf((_: unknown, graph: StyleGraph) => {
+			problemsOf((_: unknown, graph: StyleGraphInput) => {
 				for (const [, node] of graph)
 					if (node.id === "okfit/simply" && node.kind === "rule") Object.assign(node.rule, { title: "mine now" });
 				return graph;
@@ -940,7 +1028,7 @@ describe("style_graph", () => {
 				promise,
 			);
 			assert.deepStrictEqual(
-				problemsOf(async (_: unknown, graph: StyleGraph) => graph),
+				problemsOf(async (_: unknown, graph: StyleGraphInput) => graph),
 				promise,
 			);
 			// Node reports an unhandled rejection after the microtasks of the turn.

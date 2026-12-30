@@ -34,12 +34,13 @@ describe("[bundle] style in a config", () => {
 
 describe("the style a choice selects", () => {
 	const simply = { simply: wordRule("", ["simply"]) };
-	const book = StyleBook.of([
+	const sources = [
 		{ ...styledPlugin("okfit", simply, "plain"), builtin: true },
 		{ ...styledPlugin("house", simply, "docs"), styles: { docs: { rules: {} }, plain: { rules: {} } } },
 		{ ...styledPlugin("broken", simply, "docs"), styles: { docs: { rules: { missing: true } }, fine: { rules: {} } } },
 		{ ...styledPlugin("bare", {}), style_graph: () => undefined as never },
-	]);
+	];
+	const book = StyleBook.of(sources, ["absent"]);
 	const known = (name: string, loaded = true): KnownPlugin => ({
 		name,
 		codes: loaded ? [] : undefined,
@@ -84,8 +85,9 @@ describe("the style a choice selects", () => {
 		]);
 		assert.lengthOf(said({ style: "constructor" }), 1);
 		assert.isUndefined(nameOf({ style: "constructor" }));
+		const loaded = declared.filter(({ codes }) => codes !== undefined);
 		assert.match(
-			said({ style: "fancy" })[0] ?? "",
+			Style.unknown(StyleBook.of(sources), { style: "fancy" }, loaded)[0]?.message ?? "",
 			/no plugin has a style of that name \(the styles are .*"okfit\/plain"\)/,
 		);
 	});
@@ -102,6 +104,23 @@ describe("the style a choice selects", () => {
 			assert.deepStrictEqual(said(choice), [], JSON.stringify(choice));
 		}
 		assert.strictEqual(nameOf({ style: "broken/fine" }), "broken/fine");
+	});
+
+	it("is okfit's own by a bare name under a profile whose plugin nobody declares, and the finding names that plugin", () => {
+		const choice = { style: "plain", profile: "cooking/base" };
+		assert.strictEqual(nameOf(choice), "okfit/plain");
+		assert.deepStrictEqual(said(choice), []);
+		assert.deepStrictEqual(said({ style: "docs", profile: "cooking/base" }), [
+			'Unknown style "docs" in bundle.style: no plugin named "cooking" is declared in [plugins]',
+		]);
+	});
+
+	it("by a bare name no loaded plugin has says where okfit looks while a declared plugin did not load", () => {
+		for (const profile of [undefined, "house/base"]) {
+			assert.deepStrictEqual(said({ style: "fancy", ...(profile === undefined ? {} : { profile }) }), [
+				'Unknown style "fancy" in bundle.style: a bare name is looked up only in the profile\'s plugin and in the plugins okfit ships; for a style of another plugin write "<plugin>/fancy"',
+			]);
+		}
 	});
 });
 
@@ -140,7 +159,7 @@ describe("the levels and the text of a style", () => {
 		assert.deepStrictEqual(Style.guidance(style), [
 			"Keep a sentence to at most 40 words.",
 			'Avoid "in order to": write "to".',
-			'Avoid "simply": leave it out.',
+			'Omit "simply".',
 			"About Calm.",
 		]);
 	});
@@ -186,7 +205,7 @@ describe("Style.avoid", () => {
 				["simply", ""],
 			),
 			[
-				['"simply": leave it out', "Simply"],
+				['"simply": omit it', "Simply"],
 				['"in order to": write "to"', "In *order*\nto"],
 			],
 		);
@@ -201,7 +220,7 @@ describe("Style.avoid", () => {
 	it("takes a phrase as text and not as a pattern, and finds one that starts or ends with a mark", () => {
 		assert.deepStrictEqual(found("Say a.b or aXb, etc. and C++ too.\n", ["a.b", "x"], ["etc.", ""], ["c++", "C"]), [
 			['"a.b": write "x"', "a.b"],
-			['"etc.": leave it out', "etc."],
+			['"etc.": omit it', "etc."],
 			['"c++": write "C"', "C++"],
 		]);
 	});

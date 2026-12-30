@@ -1,9 +1,9 @@
 import type { StyleDefinition, StyleRule } from "@okfit/core";
 
-/** A rule that reports `spelling` and asks for `word` in its place; `""` to leave it out. */
+/** A rule that reports `spelling` and asks for `word` in its place; `""` to omit it. */
 const instead = (spelling: string, word: string): StyleRule => ({
 	title: `"${spelling}"`,
-	guidance: word === "" ? `Leave out "${spelling}".` : `Write "${word}" in place of "${spelling}".`,
+	guidance: word === "" ? `Omit "${spelling}".` : `Write "${word}" in place of "${spelling}".`,
 	check: { kind: "word", word, replaces: { [spelling]: "report" } },
 });
 

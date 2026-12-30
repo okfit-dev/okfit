@@ -51,9 +51,17 @@ export interface UnknownKey<Key> {
 	readonly "is no key okfit knows here": Key;
 }
 
+/** The members of the union `Shape` of the `kind` that `Value` names, or all of `Shape` when it names none of theirs. @public */
+export type OfItsKind<Value, Shape> = Value extends { readonly kind: infer Kind }
+	? [Extract<Shape, { readonly kind: Kind }>] extends [never]
+		? Shape
+		: Extract<Shape, { readonly kind: Kind }>
+	: Shape;
+
 /**
  * `Value` with a key that no member of `Shape` has made an {@link UnknownKey}, at every depth outside a list and a pattern: the compiler checks for unknown keys only
- * where a literal meets its type, and {@link definePlugin} infers the type instead.
+ * where a literal meets its type, and {@link definePlugin} infers the type instead. Of a union whose members have a `kind`, the one that
+ * `Value` names is what counts.
  *
  * @public
  */
@@ -62,9 +70,9 @@ export type KnownKeys<Value, Shape> = unknown extends Shape
 	: Value extends string | number | boolean | null | undefined | RegExp | ReadonlyArray<unknown>
 		? Value
 		: {
-				readonly [Key in keyof Value]: [ValueAt<Shape, Key>] extends [never]
+				readonly [Key in keyof Value]: [ValueAt<OfItsKind<Value, Shape>, Key>] extends [never]
 					? UnknownKey<Key>
-					: KnownKeys<Value[Key], ValueAt<Shape, Key>>;
+					: KnownKeys<Value[Key], ValueAt<OfItsKind<Value, Shape>, Key>>;
 			};
 
 /**
