@@ -1131,7 +1131,7 @@ _stub_style() {
 @test "this repository's own mounted bundles: the real hook output names each with its folder and says how to call one, under the 6000-byte ceiling" {
 	local cli="$REPO_ROOT/node_modules/.bin/okfit"
 	[ -x "$cli" ]
-	[ -f "$REPO_ROOT/bundles/shared/bundles/tooling/index.md" ]
+	[ -f "$REPO_ROOT/okf/tooling/index.md" ]
 	for target in $TARGETS; do
 		HOOK_PROJECT_DIR="$REPO_ROOT" run_hook "$target" "$SCRIPT" "$(hook_fixture SessionStart "{\"source\":\"startup\",\"cwd\":\"$REPO_ROOT\"}")" OKFIT_CLI_CMD="$cli"
 		assert_hook_exit 0
@@ -1144,8 +1144,8 @@ _stub_style() {
 		[ "$n" -lt 6000 ]
 		[[ "$ctx" == *"How to work in this project"* ]]
 		[[ "$ctx" == *'`okfit context --bundle <name> --format json`'* ]]
-		[[ "$ctx" == *$'\nCheckouts ('*$'\n- shared (present, read-write): bundles/shared '* ]]
-		[[ "$ctx" == *$'\nBundles ('*$'\n- tooling (present, read-write): bundles/shared/bundles/tooling '* ]]
+		[[ "$ctx" == *$'\nCheckouts ('*$'\n- shared (present, read-write): okf '* ]]
+		[[ "$ctx" == *$'\nBundles ('*$'\n- tooling (present, read-write): okf/tooling '* ]]
 	done
 }
 

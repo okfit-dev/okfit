@@ -16,11 +16,11 @@ The design spec lives locally (gitignored) at
 
 The pages about this repository are the bundle `tooling` of `okfit-dev/okf`, which every okfit repository mounts, with a bundle for each of the others (`website`, `marketplace`). They are the submodule `okf/`, at the commit that this repository was written against. After `pnpm install`, and after a pull, get them with `pnpm exec okfit bundles mount`. `pnpm exec okfit bundles update` moves the submodule to the newest pages and stages that, for you to commit.
 
-- `tooling:<id>` here and in code comments is the page `okf/bundles/tooling/<id>.md`. Open the file to read it. `pnpm exec okfit query get <id> --bundle tooling` gives its metadata and links.
+- `tooling:<id>` here and in code comments is the page `okf/tooling/<id>.md`. Open the file to read it. `pnpm exec okfit query get <id> --bundle tooling` gives its metadata and links.
 - A page goes in the bundle of the repository whose work would make it wrong. What affects several repositories goes in `tooling`. What the page types or okfit could do better goes in `tooling:roadmaps/improvements-from-daily-use`. `pnpm exec okfit context --bundle tooling` lists the types a page can have; the type decides the folder.
 - Edit a page in `okf/` and send it with `pnpm exec okfit bundles submit shared --topic <topic> --title "<title>"`, which sends every edit there. When the page describes a code change, wait until that change has merged. Never commit inside `okf/` by hand.
 
-Start at `okf/bundles/tooling/index.md` for the full map; by area:
+Start at `okf/tooling/index.md` for the full map; by area:
 
 - **The workspace root and every package** --
   `tooling:modules/*` (`workspace`, `core`, `sdk`, `profiles`, `engine`, `cli`,
@@ -44,7 +44,7 @@ Start at `okf/bundles/tooling/index.md` for the full map; by area:
 - **Documentation surfaces and published pages** (where each kind of docs
   lives, how it is written, and which pages are rendered from the bundle) --
   `tooling:surfaces/*`, `tooling:publications/*`.
-- **This repository's own writing rules** (the style `house/docs` that the pages are held to) -- `okf/bundles/tooling/style.ts`.
+- **This repository's own writing rules** (the style `house/docs` that the pages are held to) -- `okf/tooling/style.ts`.
 - **Rules contributors and agents must follow** -- `tooling:conventions/*`.
   The bullets below are the ones a session needs immediately; full
   rationale and citations live in the bundle.

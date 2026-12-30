@@ -10,7 +10,7 @@ path = "okf"
 kind = "submodule"
 access = "read-write"
 # Not its CLAUDE.md: an agent that works in `okf` would take that for instructions of this repository.
-sparse = ["bundles"]
+sparse = ["marketplace", "tooling", "website"]
 purpose = "The knowledge bundles of every okfit repository"
 
 [actors]
