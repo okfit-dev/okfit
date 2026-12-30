@@ -9,7 +9,8 @@ repo = "okfit-dev/okf"
 path = "okf"
 kind = "submodule"
 access = "read-write"
-sparse = ["bundles", "CLAUDE.md"]
+# Not its CLAUDE.md: an agent that works in `okf` would take that for instructions of this repository.
+sparse = ["bundles"]
 purpose = "The knowledge bundles of every okfit repository"
 
 [actors]

@@ -24,7 +24,7 @@ import { ceilingIn, ceilingWalk } from "./ceiling.js";
 import { diskIdentity } from "./identity.js";
 import type { ConfigSourceInfo } from "./local.js";
 import type { RepositoryBundle, RepositoryConfig, RepositoryConfigAnswer } from "./projectBundle.js";
-import { PROJECT_CONFIG_LIST, repositoryBundle, repositoryConfig } from "./projectBundle.js";
+import { PROJECT_CONFIG_LIST, knowledgeConfigFile, repositoryBundle, repositoryConfig } from "./projectBundle.js";
 import type { ProfileProse } from "./prose.js";
 import type { ConfigRead, ConfigReader } from "./readConfigFile.js";
 import { GOVERNING_FILE, isNotFound, readConfigFile, readRegular } from "./readConfigFile.js";
@@ -1802,7 +1802,11 @@ export const resolveBundleSetWith = (
 			}));
 			let isSet = false;
 			let rootAnswer: ConfigRead | undefined;
-			const rootConfigFile = path.join(dir, GOVERNING_FILE);
+			const governingFile = path.join(dir, GOVERNING_FILE);
+			const rootConfigFile =
+				present && real !== undefined
+					? yield* knowledgeConfigFile({ checkout: name, dir, real, anchors, checkouts: known, read })
+					: governingFile;
 			const rootPlaced =
 				present && real !== undefined
 					? yield* resolveBoundary({ target: rootConfigFile, anchors, checkouts: known })
@@ -1818,7 +1822,7 @@ export const resolveBundleSetWith = (
 					...problemIssue(
 						name,
 						rootConfigFile,
-						`checkout "${name}": its okfit.toml is a link that leaves the checkout (${rootPlaced._tag === "leaves" ? rootPlaced.link : rootConfigFile}), so it was not read; the bundles of checkout "${name}" were not resolved`,
+						`checkout "${name}": its ${path.relative(dir, rootConfigFile)} is a link that leaves the checkout (${rootPlaced._tag === "leaves" ? rootPlaced.link : rootConfigFile}), so it was not read; the bundles of checkout "${name}" were not resolved`,
 					),
 				);
 			} else if (rootPlaced?._tag === "resolved") {
@@ -1885,12 +1889,13 @@ export const resolveBundleSetWith = (
 										},
 								);
 				}
-				rootAnswer = rootConfig;
+				const governs = rootConfigFile === governingFile;
+				if (governs) rootAnswer = rootConfig;
 				if (rootConfig?.ok === true) contribute = rootConfig.config.contribute;
-				if (rootConfig !== undefined && real !== undefined) yield* walk.remember(real, rootConfig);
+				if (governs && rootConfig !== undefined && real !== undefined) yield* walk.remember(real, rootConfig);
 			}
 			if (present && isSet && !problems.has(name) && checkout.bundles === undefined && candidates.length === 0) {
-				noBundles.set(name, `the [bundle_set] of its ${GOVERNING_FILE} finds no bundle`);
+				noBundles.set(name, `the [bundle_set] of its ${path.relative(dir, rootConfigFile)} finds no bundle`);
 			}
 			// Not a knowledge repository: the bundle it has at home, through the project config it uses there. `bundles = []`
 			// turns it down, but a path of the project's own config that leads into the checkout still has to be judged by it. So

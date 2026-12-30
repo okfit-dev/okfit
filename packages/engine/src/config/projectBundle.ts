@@ -93,6 +93,34 @@ export const repositoryConfig = (input: {
 	});
 
 /**
+ * The file that says which bundles the knowledge repository at `dir` holds and how it takes changes: its root
+ * `okfit.toml`, or, when it has none, its project config under another of {@link PROJECT_CONFIG_NAMES}.
+ *
+ * @remarks
+ * A config under another name counts only with a `[bundle_set]` and a `[contribute]` table and no `[bundle]`: a code
+ * repository may keep a set there for itself, and its bundles are nobody else's to write. For everything else, a config
+ * that cannot be read included, the answer is the root `okfit.toml`, there or not.
+ *
+ * @internal
+ */
+export const knowledgeConfigFile = (
+	input: Omit<Parameters<typeof repositoryConfig>[0], "root">,
+): Effect.Effect<string, never, FileSystem.FileSystem | Path.Path> =>
+	Effect.gen(function* () {
+		const path = yield* Path.Path;
+		const root = path.join(input.dir, GOVERNING_FILE);
+		return yield* Effect.gen(function* () {
+			const { anchors, checkouts } = input;
+			const placed = yield* resolveBoundary({ target: root, anchors, checkouts });
+			if (placed._tag !== "absent") return root;
+			const answer = yield* repositoryConfig({ ...input, root: undefined });
+			if (answer._tag !== "Found") return root;
+			const { bundle, bundle_set, contribute } = answer.found.config;
+			return bundle === undefined && bundle_set !== undefined && contribute !== undefined ? answer.found.file : root;
+		}).pipe(Effect.orElseSucceed(() => root));
+	});
+
+/**
  * The bundle a repository's `[bundle]` table names, before anything of it is read.
  *
  * @internal

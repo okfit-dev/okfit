@@ -83,6 +83,55 @@ describe("the config a checkout's bundle is found through", () => {
 		),
 	);
 
+	for (const file of [".okfit.toml", ".config/okfit.toml"]) {
+		it.effect(`${file} with [bundle_set] and [contribute] makes it a knowledge repository`, () =>
+			withDir("okfit-project-", (dir) =>
+				Effect.gen(function* () {
+					yield* writeTree(dir, {
+						"app/okfit.toml": `${checkout("kb")}access = "read-write"\n`,
+						[`kb/${file}`]: '[bundle_set]\ndiscover = ["*/okfit.toml"]\n[contribute]\nflow = "pull-request"\n',
+						"kb/tooling/okfit.toml": '[bundle]\npath = "."\n',
+						"kb/tooling/one.md": concept,
+						"kb/website/okfit.toml": '[bundle]\npath = "."\n',
+						"kb/website/one.md": concept,
+					});
+					const set = yield* setAt(join(dir, "app"));
+					assert.deepStrictEqual(names(set), ["tooling", "website"]);
+					for (const entry of set.bundles) {
+						assert.strictEqual(entry.access, "read-write", entry.name);
+						assert.isUndefined(entry.repositoryBundle, entry.name);
+						assert.strictEqual(entry.root, join(dir, "kb", entry.name));
+					}
+					assert.strictEqual(
+						set.checkouts[0] && Option.getOrUndefined(set.checkouts[0].contribute)?.flow,
+						"pull-request",
+					);
+					assert.deepStrictEqual(set.issues, []);
+				}),
+			),
+		);
+	}
+
+	it.effect("one there without [contribute], or with a [bundle] of its own, is still a code repository's", () =>
+		withDir("okfit-project-", (dir) =>
+			Effect.gen(function* () {
+				const discover = '[bundle_set]\ndiscover = ["*/okfit.toml"]\n';
+				const contribute = '[contribute]\nflow = "pull-request"\n';
+				yield* writeTree(dir, {
+					"app/okfit.toml": `${checkout("quiet", 'access = "read-write"\n')}${checkout("own", 'access = "read-write"\n')}`,
+					...repository("quiet", ".config/okfit.toml", discover),
+					"quiet/found/okfit.toml": '[bundle]\npath = "."\n',
+					...repository("own", ".config/okfit.toml", `${OWN}${discover}${contribute}`),
+					"own/found/okfit.toml": '[bundle]\npath = "."\n',
+				});
+				const set = yield* setAt(join(dir, "app"));
+				assert.deepStrictEqual(names(set), ["own"]);
+				assert.strictEqual(entryNamed(set, "own").access, "read");
+				assert.isTrue(set.checkouts.every((each) => Option.isNone(each.contribute)));
+			}),
+		),
+	);
+
 	it.effect("bundles = [] takes nothing and says nothing", () =>
 		withDir("okfit-project-", (dir) =>
 			Effect.gen(function* () {

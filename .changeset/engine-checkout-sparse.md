@@ -15,6 +15,8 @@
 
 ## Bug Fixes
 
+* A knowledge repository can keep its config in `.config/okfit.toml` or `.okfit.toml`. It needs a `[bundle_set]` and a `[contribute]` table there and no `[bundle]`. Before, only a root `okfit.toml` gave a mounted repository its bundles.
 * `bundles = [...]` no longer hides the bundles of a repository that keeps them in a subfolder. It chooses bundles, and `sparse` chooses files.
 * A submodule can be mounted in a second worktree of a project whose main checkout has it.
+* `submitCheckouts` and `settleCheckouts` work in a submodule with one commit of history that is behind the followed branch. The submit was refused because of a commit that nobody had made.
 * From a git hook of the project, okfit reads a mounted repository with its own config and index, and `sync --staged` stages there and not in the commit under way.

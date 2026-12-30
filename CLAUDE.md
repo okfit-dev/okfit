@@ -14,11 +14,11 @@ The design spec lives locally (gitignored) at
 
 ## Where things live
 
-The pages about this repository are the bundle `tooling` of `okfit-dev/okf`, which every okfit repository mounts, with a bundle for each of the others (`website`, `marketplace`). After `pnpm install`, get them with `pnpm exec okfit bundles mount`, and bring them up to date with `pnpm exec okfit bundles update`. Git ignores the clone in `okf/`.
+The pages about this repository are the bundle `tooling` of `okfit-dev/okf`, which every okfit repository mounts, with a bundle for each of the others (`website`, `marketplace`). They are the submodule `okf/`, at the commit that this repository was written against. After `pnpm install`, and after a pull, get them with `pnpm exec okfit bundles mount`. `pnpm exec okfit bundles update` moves the submodule to the newest pages and stages that, for you to commit.
 
 - `tooling:<id>` here and in code comments is the page `okf/bundles/tooling/<id>.md`. Open the file to read it. `pnpm exec okfit query get <id> --bundle tooling` gives its metadata and links.
-- What another repository's work would make wrong goes in that repository's bundle, and the rest in `tooling`. `okf/CLAUDE.md` has the full rule. `pnpm exec okfit context --bundle tooling` lists the types a page can have; the type decides the folder.
-- Edit a page in the clone and send it with `pnpm exec okfit bundles submit shared --topic <topic> --title "<title>"`, which sends every edit there. When the page describes a code change, wait until that change has merged. Never commit in the clone by hand.
+- A page goes in the bundle of the repository whose work would make it wrong. What affects several repositories goes in `tooling`. What the page types or okfit could do better goes in `tooling:roadmaps/improvements-from-daily-use`. `pnpm exec okfit context --bundle tooling` lists the types a page can have; the type decides the folder.
+- Edit a page in `okf/` and send it with `pnpm exec okfit bundles submit shared --topic <topic> --title "<title>"`, which sends every edit there. When the page describes a code change, wait until that change has merged. Never commit inside `okf/` by hand.
 
 Start at `okf/bundles/tooling/index.md` for the full map; by area:
 

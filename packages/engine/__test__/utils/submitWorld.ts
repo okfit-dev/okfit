@@ -28,8 +28,8 @@ export const NOTE = (extra: string): string =>
 const OWN = '[bundle]\npath = "."\nprofile = "none"\n';
 
 /** A knowledge repository: bundles `alpha` and `beta` and a root config with `contribute` as its `[contribute]` body. */
-export const knowledgeFiles = (contribute: string | null): Record<string, string> => ({
-	"okfit.toml": `[bundle_set]\ndiscover = ["*/okfit.toml"]\n${contribute === null ? "" : `[contribute]\n${contribute}`}`,
+export const knowledgeFiles = (contribute: string | null, config = "okfit.toml"): Record<string, string> => ({
+	[config]: `[bundle_set]\ndiscover = ["*/okfit.toml"]\n${contribute === null ? "" : `[contribute]\n${contribute}`}`,
 	"alpha/okfit.toml": OWN,
 	"beta/okfit.toml": OWN,
 	"alpha/idea.md": NOTE(""),
@@ -118,6 +118,8 @@ export const makeWorld = (
 	options: {
 		readonly localOrigin?: boolean;
 		readonly consumerRepo?: string;
+		/** Where the knowledge repository keeps its config, when not in its root `okfit.toml`. */
+		readonly config?: string;
 		/** Appended to the consumer's `okfit.toml`. */
 		readonly consumerExtra?: string;
 	} = {},
@@ -126,7 +128,7 @@ export const makeWorld = (
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
 		const dir = yield* fs.realPath(yield* fs.makeTempDirectoryScoped({ prefix: "okfit-submit-run-" }));
-		const remote: LocalRemote = yield* GitFixture.makeRemote(dir, knowledgeFiles(contribute));
+		const remote: LocalRemote = yield* GitFixture.makeRemote(dir, knowledgeFiles(contribute, options.config));
 		const consumer = path.join(dir, "consumer");
 		const checkout = path.join(consumer, "kb");
 		const url = options.localOrigin === true ? remote.url : networkUrl(remote.url);
