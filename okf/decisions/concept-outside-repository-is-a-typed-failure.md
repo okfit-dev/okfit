@@ -13,11 +13,13 @@ x-okfit-integrity:
     body: ed3da320005b4ae9
   verified:
     by: human:spencer
-    at: 2026-12-23T07:54:14Z
-    content: be05870f29cd5fcd
+    at: 2026-12-30T19:44:47Z
+    content: 6967658d473ce112
 verified:
   - by: human:spencer
     at: 2026-12-23T07:54:14Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 ---
 
 # A concept outside the repository is a typed failure

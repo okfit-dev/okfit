@@ -18,8 +18,10 @@ x-okfit-integrity:
     body: 4cd2917ea65a1bdc
   verified:
     by: human:spencer
-    at: 2026-11-28T01:57:32Z
-    content: d0d6605d24fbbb78
+    at: 2026-12-30T19:44:47Z
+    content: 177b7a961b1c9a0b
+    resources:
+      '../../packages/core/src/Integrity.ts': 04f63cbd9f42d973
 verified:
   - by: human:spencer
     at: 2026-10-25T18:29:21Z
@@ -33,6 +35,8 @@ verified:
     at: 2026-11-25T13:29:38Z
   - by: human:spencer
     at: 2026-11-28T01:57:32Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 ---
 
 # Every okfit digest lives in one integrity family, outside the spec's families

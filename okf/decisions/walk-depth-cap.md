@@ -15,13 +15,15 @@ verified:
     at: 2026-10-11T14:21:44Z
   - by: human:spencer
     at: 2026-10-11T22:01:13Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 x-okfit-integrity:
   generated:
     body: 20705e276bdcf376
   verified:
     by: human:spencer
-    at: 2026-10-11T22:01:13Z
-    content: 2d09658d67bdef43
+    at: 2026-12-30T19:44:47Z
+    content: 78d8756f6e6c6d44
 ---
 
 # A walk past maxDepth fails typed, never silently truncates

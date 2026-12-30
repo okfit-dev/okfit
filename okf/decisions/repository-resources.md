@@ -20,8 +20,12 @@ x-okfit-integrity:
     body: 12399889bf088870
   verified:
     by: human:spencer
-    at: 2026-12-26T22:57:57Z
-    content: 96cc262a3ccf8964
+    at: 2026-12-30T19:44:47Z
+    content: ccc3e345ce22a5d1
+    resources:
+      '../../packages/engine/src/validate/repository.ts': 8ea5b31e73e9429e
+      '../../packages/engine/src/validate/resources.ts': 37ff23d85fa4ce31
+      '../../packages/engine/src/validate/untracked.ts': 3bb27b0447d0a7f9
 verified:
   - by: human:spencer
     at: 2026-11-24T03:27:57Z
@@ -33,6 +37,8 @@ verified:
     at: 2026-12-08T19:45:46Z
   - by: human:spencer
     at: 2026-12-26T22:57:57Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 ---
 
 # Repository resources are classified by where they resolve

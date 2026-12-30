@@ -76,8 +76,8 @@ x-okfit-integrity:
     body: 3b436bf6b71b868d
   verified:
     by: human:spencer
-    at: 2026-12-30T01:29:40Z
-    content: d534c614768a2e8a
+    at: 2026-12-30T19:44:47Z
+    content: 346c3047e40f35ef
     resources:
       '../../packages/engine/src/telemetry.ts': b8214a79c8895ca5
       '../../packages/engine/src/telemetryOff.ts': 340bd6103e02173a
@@ -114,6 +114,8 @@ verified:
     at: 2026-12-27T04:03:24Z
   - by: human:spencer
     at: 2026-12-30T01:29:40Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 ---
 
 # Telemetry export at the three entry points

@@ -25,11 +25,18 @@ x-okfit-integrity:
     body: fc5843add4a6ffd2
   verified:
     by: human:spencer
-    at: 2026-12-23T18:39:54Z
-    content: 1306bf699ccda3aa
+    at: 2026-12-30T19:44:47Z
+    content: 7cb9b0c0600660d6
+    resources:
+      '../../packages/core/src/Suppressions.ts': 1e2b87ff44c1e445
+      '../../packages/engine/src/checks/runner.ts': 0e1a2ea6026fd3e2
+      '../../packages/lsp/src/features/suppressEdits.ts': 4f33c48b068f7834
+      '../../packages/engine/__test__/engine/paritySuppressions.int.test.ts': b56fc80a309b7a01
 verified:
   - by: human:spencer
     at: 2026-12-23T18:39:54Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 ---
 
 # A comment in a document suppresses lint findings, never conformance ones, and one that suppresses nothing is reported

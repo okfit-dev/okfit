@@ -21,13 +21,18 @@ x-okfit-integrity:
     body: 94ed4d2a991e26c8
   verified:
     by: human:spencer
-    at: 2026-12-27T15:41:36Z
-    content: f49033c88c6ba36c
+    at: 2026-12-30T19:44:47Z
+    content: 996a2dd92e2cae5a
+    resources:
+      '../../packages/plugin/__test__/toolKitPins.test.ts': 7183eea18b017086
+      '../../packages/cli/package.json': 90649f4f60c2705c
 verified:
   - by: human:spencer
     at: 2026-12-23T07:54:14Z
   - by: human:spencer
     at: 2026-12-27T15:41:36Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 ---
 
 # Tool packages pin the kit exactly; libraries keep carets and peers

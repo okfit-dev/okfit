@@ -20,8 +20,12 @@ x-okfit-integrity:
     body: 1b87f5d63624f644
   verified:
     by: human:spencer
-    at: 2026-11-27T22:16:13Z
-    content: 911098d486b4ffc9
+    at: 2026-12-30T19:44:47Z
+    content: 989ffcef532af521
+    resources:
+      '../../packages/core/src/internal/reserved.ts': a9ad0bb7695d9ee4
+      '../../packages/core/src/internal/templates.ts': 57623db55e6fb25f
+      '../../packages/engine/src/sync/index.ts': 16ef8ec3d950d4c8
 verified:
   - by: human:spencer
     at: 2026-11-23T22:18:50Z
@@ -29,6 +33,8 @@ verified:
     at: 2026-11-24T02:55:14Z
   - by: human:spencer
     at: 2026-11-27T22:16:13Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 ---
 
 # The root index's metadata is read and kept

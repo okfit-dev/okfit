@@ -51,18 +51,18 @@ x-okfit-integrity:
     body: baf0086868e68e8b
   verified:
     by: human:spencer
-    at: 2026-12-30T01:29:40Z
-    content: 2960771a06d1eb7c
+    at: 2026-12-30T19:44:47Z
+    content: e60ca1a783d04b02
     resources:
       '../../packages/core/src/Check.ts': cf44c1d22c0e5d27
-      '../../packages/core/src/Facts.ts': 028d75e47c37b399
+      '../../packages/core/src/Facts.ts': 6cbc8879f202270e
       '../../packages/core/src/OutsideFacts.ts': cc5a81941498108e
-      '../../packages/core/src/CoreChecks.ts': 57edd439c0555c7e
+      '../../packages/core/src/CoreChecks.ts': 2f58bbd0e40a461d
       '../../packages/engine/src/provenance/Provenance.ts': e8c066bc47109bb1
       '../../packages/engine/src/provenance/Trust.ts': fb8ffef0ff20fc8d
       '../../packages/profiles/src/okfit/publications.ts': 5d639dc22caaf267
-      '../../packages/engine/src/checks/runner.ts': d630a16c1606192c
-      '../../packages/engine/src/checks/registry.ts': 0d090ed10df0f873
+      '../../packages/engine/src/checks/runner.ts': 0e1a2ea6026fd3e2
+      '../../packages/engine/src/checks/registry.ts': 6c7d956f872c775a
       '../../packages/engine/src/checks/outside.ts': e07443e43a6a2562
       '../../packages/engine/src/checks/engineChecks.ts': fc452e5c197a6280
       '../../packages/engine/src/checks/status.ts': 87f5b6902fd7d449
@@ -95,6 +95,8 @@ verified:
     at: 2026-12-29T14:03:46Z
   - by: human:spencer
     at: 2026-12-30T01:29:40Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 ---
 
 # A check is declared in core as data with an Effect run, and the engine reruns it by what it read

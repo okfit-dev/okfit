@@ -39,13 +39,17 @@ verified:
     at: 2026-11-24T06:53:02Z
   - by: human:spencer
     at: 2026-11-24T17:11:52Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 x-okfit-integrity:
   generated:
     body: c2fb6c81bc1b7ef3
   verified:
     by: human:spencer
-    at: 2026-11-24T17:11:52Z
-    content: 903d7cc5725b4775
+    at: 2026-12-30T19:44:47Z
+    content: 53100a2d259b25f9
+    resources:
+      '../../packages/cli/src/internal/versionFormatter.ts': 1b470c54cfbdfd28
 ---
 
 # The engine version, not the producer version, is what a report is compared on

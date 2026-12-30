@@ -44,8 +44,18 @@ x-okfit-integrity:
     body: 40bba3151f258446
   verified:
     by: human:spencer
-    at: 2026-12-26T22:57:57Z
-    content: e2902860ce290292
+    at: 2026-12-30T19:44:47Z
+    content: 8dc2315096685374
+    resources:
+      '../../packages/engine/src/submit/run.ts': 5454a7ec741ab3f2
+      '../../packages/engine/src/submit/policy.ts': 219d1707ce0c13c7
+      '../../packages/engine/src/submit/edits.ts': 04fdbed647425787
+      '../../packages/engine/src/submit/publish.ts': 2d94fd57445793aa
+      '../../packages/engine/src/submit/github.ts': aae4915cdd8f461a
+      '../../packages/engine/src/submit/inflight.ts': b92c67dccc5a5284
+      '../../packages/engine/src/submit/signing.ts': 98100bf41494be93
+      '../../packages/engine/src/submit/rules.ts': bb4139efc20c7053
+      '../../packages/engine/src/submit/verifyTree.ts': e8ae38ae7e03d929
 verified:
   - by: human:spencer
     at: 2026-12-03T01:17:04Z
@@ -57,6 +67,8 @@ verified:
     at: 2026-12-23T07:54:14Z
   - by: human:spencer
     at: 2026-12-26T22:57:57Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 ---
 
 # okfit bundles submit carries a checkout's edits to its knowledge repository by the flow it declares, one pull request in flight per checkout

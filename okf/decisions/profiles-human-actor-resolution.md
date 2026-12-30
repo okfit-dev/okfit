@@ -17,13 +17,15 @@ verified:
     at: 2026-10-11T17:15:25Z
   - by: human:spencer
     at: 2026-10-11T22:01:13Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 x-okfit-integrity:
   generated:
     body: 74d6de37584427bc
   verified:
     by: human:spencer
-    at: 2026-10-11T22:01:13Z
-    content: f035b24cd964780f
+    at: 2026-12-30T19:44:47Z
+    content: f67fc6b1ccfa1cf4
 ---
 
 # Human actor ids resolve through a five-step fallback order

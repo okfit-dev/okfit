@@ -23,8 +23,12 @@ x-okfit-integrity:
     body: d0aab5b01dff6add
   verified:
     by: human:spencer
-    at: 2026-12-23T03:55:33Z
-    content: 111b2cf91cac94c5
+    at: 2026-12-30T19:44:47Z
+    content: 60d6457f7c1df12b
+    resources:
+      '../../packages/engine/src/mounts/plumbing.ts': a89a3554a81c83e5
+      '../../packages/cli/src/commands/bundles.ts': 6dc33be403dd0965
+      '../../packages/engine/src/submit/publish.ts': 2d94fd57445793aa
 verified:
   - by: human:spencer
     at: 2026-11-30T20:02:32Z
@@ -32,6 +36,8 @@ verified:
     at: 2026-12-03T23:14:35Z
   - by: human:spencer
     at: 2026-12-23T03:55:33Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 ---
 
 # mount holds a submodule's pin, update moves and stages it, and okfit never commits in the consumer repository

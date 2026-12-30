@@ -29,14 +29,14 @@ x-okfit-integrity:
     body: fc47798df335762b
   verified:
     by: human:spencer
-    at: 2026-12-27T17:34:59Z
-    content: 9b135f4496112758
+    at: 2026-12-30T19:44:47Z
+    content: 7de38f14ccb844d2
     resources:
       '../../packages/engine/src/validate/references.ts': 2c0581bf1b0d3882
       '../../packages/engine/src/graph/runSet.ts': 322d251fb193d2bf
       '../../packages/core/src/Reference.ts': 9fae0fc4e1435d16
       '../../packages/core/src/RepoIdentity.ts': 9ce68ad3c8018670
-      '../../packages/core/src/LintTable.ts': fd63663197b6b91f
+      '../../packages/core/src/LintTable.ts': fb43ce02ab06021f
 verified:
   - by: human:spencer
     at: 2026-12-23T07:54:14Z
@@ -44,6 +44,8 @@ verified:
     at: 2026-12-24T02:21:58Z
   - by: human:spencer
     at: 2026-12-27T17:34:59Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 ---
 
 # A reference to another bundle or to code is name:path, declared per bundle, with four outcomes

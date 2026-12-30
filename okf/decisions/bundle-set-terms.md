@@ -21,11 +21,17 @@ x-okfit-integrity:
     body: 4f859d53834937bb
   verified:
     by: human:spencer
-    at: 2026-12-23T07:54:14Z
-    content: d8bc78a0f47bcbbf
+    at: 2026-12-30T19:44:47Z
+    content: b4e3afbb17fae6c9
+    resources:
+      '../../packages/core/src/Reference.ts': 9fae0fc4e1435d16
+      '../../packages/core/src/OkfitConfig.ts': 119d3a6344db113f
+      '../../packages/engine/src/config/set.ts': bb07e116be7e1efe
 verified:
   - by: human:spencer
     at: 2026-12-23T07:54:14Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 ---
 
 # The terms are bundle set, checkout, knowledge repository and reference root, and a name is two to 32 characters

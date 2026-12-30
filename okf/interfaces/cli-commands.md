@@ -97,13 +97,15 @@ verified:
     at: 2026-12-29T14:03:46Z
   - by: human:spencer
     at: 2026-12-30T16:15:30Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 x-okfit-integrity:
   generated:
     body: 49f255308f1ddcf6
   verified:
     by: human:spencer
-    at: 2026-12-30T16:15:30Z
-    content: 6709e8c8a72aabd6
+    at: 2026-12-30T19:44:47Z
+    content: 7d295351388e4508
     resources:
       '../../packages/cli/README.md': b7baf6d145f6b74a
 ---

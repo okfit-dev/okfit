@@ -56,8 +56,8 @@ x-okfit-integrity:
     body: 6fd83787d3d79dec
   verified:
     by: human:spencer
-    at: 2026-12-29T14:03:46Z
-    content: 69d17e0ec4cacc6d
+    at: 2026-12-30T19:44:47Z
+    content: be22a83b56473536
     resources:
       '../../packages/engine/src/settle/run.ts': 15b84a457ed03934
       '../../packages/engine/src/settle/entry.ts': 7a05d2dcfd5a5412
@@ -98,6 +98,8 @@ verified:
     at: 2026-12-27T17:34:59Z
   - by: human:spencer
     at: 2026-12-29T14:03:46Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 ---
 
 # okfit bundles settle follows each submitted pull request until it lands, repairing it by a lease-guarded rebuild and handing real conflicts to the agent

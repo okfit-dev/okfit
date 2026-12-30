@@ -31,13 +31,13 @@ x-okfit-integrity:
     body: c37f3d453b55d4e4
   verified:
     by: human:spencer
-    at: 2026-12-29T14:03:46Z
-    content: 3ccd39ef2d643b42
+    at: 2026-12-30T19:44:47Z
+    content: 802737e609889d98
     resources:
       '../../packages/engine/src/repository/files.ts': 40322e58786df9ca
       '../../packages/engine/src/repository/lint.ts': 3f95a88312c43688
       '../../packages/engine/src/repository/fix.ts': 4d5b9af9b0333ccf
-      '../../packages/engine/src/config/set.ts': 67168655a265f8fd
+      '../../packages/engine/src/config/set.ts': bb07e116be7e1efe
       '../../packages/mcp/src/tools/lintText.ts': 43a3ce81cf51ad7c
 verified:
   - by: human:spencer
@@ -48,6 +48,8 @@ verified:
     at: 2026-12-26T22:57:57Z
   - by: human:spencer
     at: 2026-12-29T14:03:46Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 ---
 
 # Markdown outside the bundles is linted only where the project's config asks

@@ -25,11 +25,18 @@ x-okfit-integrity:
     body: 4108e2d113b2c001
   verified:
     by: human:spencer
-    at: 2026-12-23T07:54:14Z
-    content: 4033e67321a78d5f
+    at: 2026-12-30T19:44:47Z
+    content: 10beb0b814b39319
+    resources:
+      '../../packages/core/src/OkfitConfig.ts': 119d3a6344db113f
+      '../../packages/engine/src/sync/run.ts': 8e8412dfa4f4ebe6
+      '../../packages/engine/src/submit/run.ts': 5454a7ec741ab3f2
+      '../../packages/engine/src/submit/edits.ts': 04fdbed647425787
 verified:
   - by: human:spencer
     at: 2026-12-23T07:54:14Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 ---
 
 # Agents submit per task and generated files are regenerated, not merged

@@ -16,8 +16,8 @@ x-okfit-integrity:
     body: 3d97077655801dd2
   verified:
     by: human:spencer
-    at: 2026-12-30T01:29:40Z
-    content: eecad92405b089cf
+    at: 2026-12-30T19:44:47Z
+    content: cd8d1de57fc462a8
     resources:
       '../../packages/engine/src/provenance/Derivation.ts': e261147c6cb365c7
 verified:
@@ -25,6 +25,8 @@ verified:
     at: 2026-10-25T18:29:21Z
   - by: human:spencer
     at: 2026-12-30T01:29:40Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 ---
 
 # A non-empty actors list is an allowlist and okfit never stores emails

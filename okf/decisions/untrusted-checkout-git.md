@@ -27,8 +27,8 @@ x-okfit-integrity:
     body: 75318a5ef89d3c0b
   verified:
     by: human:spencer
-    at: 2026-12-30T01:29:40Z
-    content: 66ab6c5aaa693c27
+    at: 2026-12-30T19:44:47Z
+    content: a729f987b2a62565
     resources:
       '../../packages/engine/src/mounts/plumbing.ts': a89a3554a81c83e5
       '../../packages/engine/src/submit/signing.ts': 98100bf41494be93
@@ -53,6 +53,8 @@ verified:
     at: 2026-12-29T14:03:46Z
   - by: human:spencer
     at: 2026-12-30T01:29:40Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 ---
 
 # Git inside a mounted checkout runs untrusted and acts only on a config it can vouch for

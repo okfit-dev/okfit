@@ -21,13 +21,18 @@ x-okfit-integrity:
     body: aa66b33977d36181
   verified:
     by: human:spencer
-    at: 2026-12-23T03:55:33Z
-    content: 914d545f55542b82
+    at: 2026-12-30T19:44:47Z
+    content: d8cc322062ac3522
+    resources:
+      '../../packages/engine/src/mounts/run.ts': 4c2f0eaf0be0a704
+      '../../packages/engine/src/mounts/plumbing.ts': a89a3554a81c83e5
 verified:
   - by: human:spencer
     at: 2026-11-30T20:02:31Z
   - by: human:spencer
     at: 2026-12-23T03:55:33Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 ---
 
 # okfit manages only the checkouts that declare a kind, and shares nothing with silk's .repos/

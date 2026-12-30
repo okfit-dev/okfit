@@ -27,8 +27,15 @@ x-okfit-integrity:
     body: a603315e3512f560
   verified:
     by: human:spencer
-    at: 2026-12-27T12:59:52Z
-    content: d9a71b2ab05469d8
+    at: 2026-12-30T19:44:47Z
+    content: 542a07422272bbb7
+    resources:
+      '../../packages/engine/src/config/set.ts': bb07e116be7e1efe
+      '../../packages/engine/src/render/context.ts': ba6dc3ccff326344
+      '../../packages/mcp/src/internal/servedSet.ts': 1c30eab29d6665bd
+      '../../packages/lsp/src/session/registry.ts': 13825f003fdf7ee4
+      '../../plugin/hooks/session-start/orientation.sh': 36e4e4fa9fba3c3b
+      '../../plugin/hooks/post-tool-use/validate.sh': 96a498e2bdd59dc4
 verified:
   - by: human:spencer
     at: 2026-11-30T20:02:40Z
@@ -40,6 +47,8 @@ verified:
     at: 2026-12-26T22:57:57Z
   - by: human:spencer
     at: 2026-12-27T12:59:52Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 ---
 
 # A missing mount is not mounted, never an error, and a set with no bundle of its own has no bundle to serve

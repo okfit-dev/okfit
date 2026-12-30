@@ -20,8 +20,12 @@ x-okfit-integrity:
     body: 1f6b6031b09f8837
   verified:
     by: human:spencer
-    at: 2026-11-27T22:16:13Z
-    content: d81a16355d024b6a
+    at: 2026-12-30T19:44:47Z
+    content: e519644bfd5b7785
+    resources:
+      '../../packages/core/src/OkfVersion.ts': 3641d55d9935660f
+      '../../packages/core/src/Bundle.ts': bd3b15876d758276
+      '../../packages/core/src/internal/links.ts': 0d3058feaf40dd71
 verified:
   - by: human:spencer
     at: 2026-11-23T22:18:45Z
@@ -33,6 +37,8 @@ verified:
     at: 2026-11-24T17:12:02Z
   - by: human:spencer
     at: 2026-11-27T22:16:13Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 ---
 
 # The declared OKF version gates the v0.2 fallbacks

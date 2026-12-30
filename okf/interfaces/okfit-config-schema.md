@@ -71,13 +71,15 @@ verified:
     at: 2026-12-29T14:03:46Z
   - by: human:spencer
     at: 2026-12-30T16:15:30Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 x-okfit-integrity:
   generated:
     body: 5dd932b649f24207
   verified:
     by: human:spencer
-    at: 2026-12-30T16:15:30Z
-    content: 4fac8ed5671f7384
+    at: 2026-12-30T19:44:47Z
+    content: 41afea0742a57690
     resources:
       '../../packages/core/src/OkfitConfig.ts': 119d3a6344db113f
 ---

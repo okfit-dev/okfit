@@ -23,8 +23,10 @@ x-okfit-integrity:
     body: a87d44c02ff4a64f
   verified:
     by: human:spencer
-    at: 2026-12-27T12:59:52Z
-    content: 4622dab9280b816d
+    at: 2026-12-30T19:44:47Z
+    content: e6234bea98891828
+    resources:
+      '../../packages/engine/src/config/set.ts': bb07e116be7e1efe
 verified:
   - by: human:spencer
     at: 2026-12-05T23:43:52Z
@@ -40,6 +42,8 @@ verified:
     at: 2026-12-27T04:03:24Z
   - by: human:spencer
     at: 2026-12-27T12:59:52Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 ---
 
 # Several bundles, mounted bundles and visibility

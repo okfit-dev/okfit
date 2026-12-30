@@ -15,13 +15,15 @@ verified:
     at: 2026-10-11T22:01:13Z
   - by: human:spencer
     at: 2026-11-26T03:32:39Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 x-okfit-integrity:
   generated:
     body: 60f5f0b83181c455
   verified:
     by: human:spencer
-    at: 2026-11-26T03:32:39Z
-    content: 1b4862f9058df49b
+    at: 2026-12-30T19:44:47Z
+    content: fb7631f63a3d1489
 ---
 
 # Frontmatter splices are a shared engine surface for the CLI's verify and the language server's actions

@@ -28,8 +28,12 @@ x-okfit-integrity:
     body: cbbb3d8f567761c9
   verified:
     by: human:spencer
-    at: 2026-12-23T03:55:33Z
-    content: f05e2ca399284835
+    at: 2026-12-30T19:44:47Z
+    content: 0c94e8c262d1c647
+    resources:
+      '../../packages/engine/src/engine/Engine.ts': 099a2d1358ad6cc9
+      '../../packages/engine/__test__/boundaries.test.ts': 72fd2d9ccee0b162
+      '../../packages/plugin/__test__/reactivityBoundary.test.ts': 7584f997f9719910
 verified:
   - by: human:spencer
     at: 2026-12-06T22:28:00Z
@@ -43,6 +47,8 @@ verified:
     at: 2026-12-22T19:28:53Z
   - by: human:spencer
     at: 2026-12-23T03:55:33Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 ---
 
 # The fact graph is the kit's @effected/facts, a contract over effect/reactivity

@@ -25,11 +25,19 @@ x-okfit-integrity:
     body: a2b7cf457c8a0285
   verified:
     by: human:spencer
-    at: 2026-12-23T07:54:14Z
-    content: 4cef3dc2f6a19f57
+    at: 2026-12-30T19:44:47Z
+    content: dfcdfac3cc2e4082
+    resources:
+      '../../packages/engine/src/confinement.ts': b1b04cc5560c5234
+      '../../packages/engine/src/migrate/fix.ts': c7b85cf1d4bf2feb
+      '../../packages/lsp/src/features/commands.ts': 5e35f6010cdbedde
+      '../../packages/engine/src/sync/write.ts': 6b05b962a5d501d2
+      '../../packages/engine/__test__/linkLeadsParity.test.ts': 1749e1cf75b7365a
 verified:
   - by: human:spencer
     at: 2026-12-23T07:54:14Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 ---
 
 # A refused link is classified by the file's whole real path

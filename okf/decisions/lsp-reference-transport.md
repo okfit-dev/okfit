@@ -13,13 +13,15 @@ verified:
     at: 2026-10-05T22:56:15Z
   - by: human:spencer
     at: 2026-10-11T14:21:44Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 x-okfit-integrity:
   generated:
     body: 905ef3a918c396a2
   verified:
     by: human:spencer
-    at: 2026-10-11T14:21:44Z
-    content: 63904cca123b65e8
+    at: 2026-12-30T19:44:47Z
+    content: bc18c8d8f0c33c76
 ---
 
 # The language server runs the reference vscode-languageserver library behind an Effect transport seam

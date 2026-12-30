@@ -16,11 +16,13 @@ x-okfit-integrity:
     body: 669dfced21127c31
   verified:
     by: human:spencer
-    at: 2026-12-23T07:54:14Z
-    content: 9952ed81aab45758
+    at: 2026-12-30T19:44:47Z
+    content: ed392d3b67f8477e
 verified:
   - by: human:spencer
     at: 2026-12-23T07:54:14Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 ---
 
 # A cited file that other checkouts cannot see is a lint, split by whether it is ignored

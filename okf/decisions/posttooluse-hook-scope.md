@@ -29,13 +29,15 @@ verified:
     at: 2026-12-23T03:55:33Z
   - by: human:spencer
     at: 2026-12-23T20:32:26Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 x-okfit-integrity:
   generated:
     body: 96cc0d47ae95f011
   verified:
     by: human:spencer
-    at: 2026-12-23T20:32:26Z
-    content: d55adfb4acbd6e61
+    at: 2026-12-30T19:44:47Z
+    content: 6018f248b992efc3
 ---
 
 # The PostToolUse hook keeps only conformance blocking and the generated.by check, once the language server delivers lint and profile findings

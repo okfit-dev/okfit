@@ -23,8 +23,8 @@ x-okfit-integrity:
     body: bead0c066b4996e8
   verified:
     by: human:spencer
-    at: 2026-12-30T16:15:30Z
-    content: 914470e89651ead5
+    at: 2026-12-30T19:44:47Z
+    content: d83db8dded19fbb8
     resources:
       '../../packages/core/src/Plugin.ts': 006d9e533da42e1a
       '../../packages/sdk/src/index.ts': 8b93b349b32e8cfc
@@ -35,6 +35,8 @@ verified:
     at: 2026-12-29T14:03:41Z
   - by: human:spencer
     at: 2026-12-30T16:15:30Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 ---
 
 # The plugin contract

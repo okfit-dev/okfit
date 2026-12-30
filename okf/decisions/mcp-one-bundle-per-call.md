@@ -24,8 +24,14 @@ x-okfit-integrity:
     body: 2c96da83ca91f840
   verified:
     by: human:spencer
-    at: 2026-12-27T15:41:36Z
-    content: 22648b295443fd3b
+    at: 2026-12-30T19:44:47Z
+    content: 2abdc87a4f537eb7
+    resources:
+      '../../packages/mcp/src/internal/servedSet.ts': 1c30eab29d6665bd
+      '../../packages/mcp/src/internal/bundleRefusal.ts': 17be0f588e775ce8
+      '../../packages/engine/src/config/choose.ts': b7800198d7815f46
+      '../../packages/mcp/src/internal/conceptRegistry.ts': ba8aed2c5028af2a
+      '../../packages/mcp/src/server.ts': c2f4fcda934b8c07
 verified:
   - by: human:spencer
     at: 2026-12-04T20:26:35Z
@@ -39,6 +45,8 @@ verified:
     at: 2026-12-26T22:57:57Z
   - by: human:spencer
     at: 2026-12-27T15:41:36Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 ---
 
 # The MCP server serves the bundle set one bundle per call, chosen by a bundle input

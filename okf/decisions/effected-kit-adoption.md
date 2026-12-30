@@ -41,13 +41,23 @@ verified:
     at: 2026-11-24T06:53:02Z
   - by: human:spencer
     at: 2026-12-22T19:28:53Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 x-okfit-integrity:
   generated:
     body: 7a403814d1a74930
   verified:
     by: human:spencer
-    at: 2026-12-22T19:28:53Z
-    content: f8abda726449ccde
+    at: 2026-12-30T19:44:47Z
+    content: 681265cb40927b0d
+    resources:
+      '../../packages/cli/src/main.ts': ad612d55f118d0d0
+      '../../packages/cli/src/internal/versionFormatter.ts': 1b470c54cfbdfd28
+      '../../packages/mcp/src/server.ts': c2f4fcda934b8c07
+      '../../packages/mcp/src/errors.ts': d717d53ccdbb643f
+      '../../packages/engine/src/render/distribution.ts': d9fae04b87adbf71
+      '../../layers.json': 17a51d7ff0fc2d6f
+      '../../packages/plugin/__test__/e2e/workspaceLayering.e2e.test.ts': 7b2203f0c7ed9868
 ---
 
 # okfit's front ends build on @effected/{engine,cli,mcp} rather than hand-rolled equivalents

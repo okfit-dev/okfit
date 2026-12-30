@@ -23,13 +23,20 @@ x-okfit-integrity:
     body: 577a4b1a82fe6b53
   verified:
     by: human:spencer
-    at: 2026-12-26T22:57:57Z
-    content: ac335fe43e054783
+    at: 2026-12-30T19:44:47Z
+    content: 301b83f88e3074c2
+    resources:
+      '../../packages/engine/src/migrate/findings.ts': 0b8a484a112dc94e
+      '../../packages/engine/src/migrate/fix.ts': c7b85cf1d4bf2feb
+      '../../packages/cli/src/commands/validate.ts': 5746b05d8c61d839
+      '../../packages/engine/src/render/exit.ts': 8bcf2051db83c08a
 verified:
   - by: human:spencer
     at: 2026-12-23T07:54:14Z
   - by: human:spencer
     at: 2026-12-26T22:57:57Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 ---
 
 # Migration to a newer OKF version is a report on validate, with two safe fixes

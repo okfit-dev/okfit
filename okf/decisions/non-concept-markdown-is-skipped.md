@@ -20,8 +20,12 @@ x-okfit-integrity:
     body: 6856c3000d64b8ae
   verified:
     by: human:spencer
-    at: 2026-12-23T03:55:33Z
-    content: 17c6ccf2682f03e4
+    at: 2026-12-30T19:44:47Z
+    content: 49eaefc292e5c4ce
+    resources:
+      '../../packages/core/src/Bundle.ts': bd3b15876d758276
+      '../../packages/core/src/internal/frontmatter.ts': dd447d06a2f9c4d9
+      '../../plugin/__test__/post-tool-use-validate.bats': 6c43c1f83f4caca8
 verified:
   - by: human:spencer
     at: 2026-11-23T22:18:48Z
@@ -41,6 +45,8 @@ verified:
     at: 2026-12-22T19:28:53Z
   - by: human:spencer
     at: 2026-12-23T03:55:33Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 ---
 
 # Markdown that is not a concept is skipped, not an error

@@ -43,8 +43,8 @@ x-okfit-integrity:
     body: 9669f1e07c9ed64f
   verified:
     by: human:spencer
-    at: 2026-12-30T16:15:30Z
-    content: 6c6c01dd788ef70f
+    at: 2026-12-30T19:44:47Z
+    content: 550cc2d350b27c84
     resources:
       '../../packages/core/src/Plugin.ts': 006d9e533da42e1a
       '../../packages/core/src/PluginTable.ts': 374a239a03cadaff
@@ -63,6 +63,8 @@ verified:
     at: 2026-12-29T14:03:36Z
   - by: human:spencer
     at: 2026-12-30T16:15:30Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 ---
 
 # A plugin is a module the project declares, and declaring it is trusting it

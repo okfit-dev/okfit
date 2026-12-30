@@ -28,11 +28,18 @@ x-okfit-integrity:
     body: be6e3eaf1441be94
   verified:
     by: human:spencer
-    at: 2026-12-23T20:32:27Z
-    content: cd3a07535ccf81e8
+    at: 2026-12-30T19:44:47Z
+    content: d1b9a5512b0c26f2
+    resources:
+      '../../packages/engine/src/secrets/scanner.ts': d5e2285f70359d6a
+      '../../packages/engine/src/secrets/betterleaks.ts': 626691bb7da315ac
+      '../../packages/engine/src/secrets/describe.ts': abcb6a044dfd8b26
+      '../../packages/engine/__test__/secrets/mounted.test.ts': f25bd1d003e12c69
 verified:
   - by: human:spencer
     at: 2026-12-23T20:32:27Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 ---
 
 # Betterleaks alone judges secrets, by the project's rules in every bundle

@@ -23,13 +23,13 @@ x-okfit-integrity:
     body: bb86f5c40f82cb8d
   verified:
     by: human:spencer
-    at: 2026-12-28T17:46:53Z
-    content: bb23b29c39e31c28
+    at: 2026-12-30T19:44:47Z
+    content: 33d0c6737c9a77e7
     resources:
-      '../../packages/lsp/src/session/registry.ts': 6647f70fb1321fc3
+      '../../packages/lsp/src/session/registry.ts': 13825f003fdf7ee4
       '../../packages/engine/src/config/choose.ts': b7800198d7815f46
       '../../packages/lsp/src/features/refusals.ts': 7f98e18ac0ab959e
-      '../../packages/lsp/src/features/diagnostics.ts': a9f8d9d73656d7f3
+      '../../packages/lsp/src/features/diagnostics.ts': 4a93b3a08d6f4aee
 verified:
   - by: human:spencer
     at: 2026-12-23T07:54:14Z
@@ -41,6 +41,8 @@ verified:
     at: 2026-12-27T12:59:52Z
   - by: human:spencer
     at: 2026-12-28T17:46:53Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 ---
 
 # The language server serves every present bundle, one bundle per document, chosen by path

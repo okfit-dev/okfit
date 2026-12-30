@@ -14,8 +14,8 @@ x-okfit-integrity:
     body: ae18c3d3c18aa533
   verified:
     by: human:spencer
-    at: 2026-12-24T02:21:58Z
-    content: 21bf93ac0e06e985
+    at: 2026-12-30T19:44:47Z
+    content: 5979c00bf06cb030
 verified:
   - by: human:spencer
     at: 2026-10-25T18:29:21Z
@@ -31,6 +31,8 @@ verified:
     at: 2026-11-26T03:32:38Z
   - by: human:spencer
     at: 2026-12-24T02:21:58Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 ---
 
 # stale --verify rolls stale_after forward, and plain verify never does

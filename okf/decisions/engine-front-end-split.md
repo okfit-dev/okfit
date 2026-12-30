@@ -24,13 +24,17 @@ verified:
     at: 2026-11-02T19:15:49Z
   - by: human:spencer
     at: 2026-11-24T06:53:02Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 x-okfit-integrity:
   generated:
     body: 5373d4a7fd99b492
   verified:
     by: human:spencer
-    at: 2026-11-24T06:53:02Z
-    content: ca838ce0b0ae398c
+    at: 2026-12-30T19:44:47Z
+    content: fade650f1398fa2a
+    resources:
+      '../../packages/cli/__test__/boundaries.test.ts': 741b5552103911df
 ---
 
 # A shared @okfit/engine package replaces cli-as-copy-contract
