@@ -21,6 +21,7 @@ import {
 	QuerySelectionError,
 	QueryUnknownVocabularyError,
 	RepositoryConfigRefusedError,
+	StyleNameError,
 	SyncPlanStaleError,
 	SyncPublicationConflictError,
 	TargetResolutionError,
@@ -171,6 +172,12 @@ describe("renderFailure", () => {
 			"error: no config declares the plugin nope (declared: food, recipes)",
 		]);
 		assert.strictEqual(unknown[Runtime.errorExitCode], 64);
+	});
+
+	it("renders a name no style rule has with its message alone, the name not repeated in front, and exits 64", () => {
+		const error = new StyleNameError({ name: "repo", reason: "unknown", candidates: [] });
+		assert.deepStrictEqual(renderTyped(error), [`error: ${error.message}`]);
+		assert.strictEqual(error[Runtime.errorExitCode], 64);
 	});
 
 	it("renders a git failure on the project's own repository as one error line, and exits 1", () => {
@@ -556,6 +563,7 @@ describe("renderFailure: no refusal starts a line from a break inside a value (#
 		ProjectGitError: (v) => new ProjectGitError({ message: v("a") }),
 		UnknownCheckoutError: (v) => new UnknownCheckoutError({ name: v("a"), declared: [v("b")] }),
 		UnknownPluginError: (v) => new UnknownPluginError({ names: [v("a")], declared: [v("b")] }),
+		StyleNameError: (v) => new StyleNameError({ name: v("a"), reason: "unknown", candidates: [v("b")] }),
 		DeclareCheckoutError: (v) => new DeclareCheckoutError({ code: "name-invalid", checkout: v("a"), detail: v("b") }),
 		InitOverwriteError: (v) => new InitOverwriteError({ cwd: v("a"), paths: [v("b"), v("c")] }),
 		InitLinkError: (v) => new InitLinkError({ cwd: v("a"), path: v("b") }),

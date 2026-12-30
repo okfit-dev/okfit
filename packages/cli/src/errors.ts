@@ -20,6 +20,7 @@ import {
 	QuerySelectionError,
 	QueryUnknownVocabularyError,
 	RepositoryConfigRefusedError,
+	StyleNameError,
 	SyncPlanStaleError,
 	SyncPublicationConflictError,
 	TargetResolutionError,
@@ -189,6 +190,8 @@ export const renderFailure = (error: unknown, details: FailureDetails): Readonly
 	if (error instanceof UnknownCheckoutError) return [`error: ${oneLine(error.message)}`];
 	// `okfit plugins install` named a plugin no config declares (exit 64): the message lists the declared ones.
 	if (error instanceof UnknownPluginError) return [`error: ${oneLine(error.message)}`];
+	// Its field `name` stands where the class name would, so `String(error)` would repeat it in front of the message.
+	if (error instanceof StyleNameError) return [`error: ${oneLine(error.message)}`];
 	// `okfit bundles add` refused a declaration (exit 64): the message says which rule and what to do instead.
 	if (error instanceof DeclareCheckoutError) return [`error: ${oneLine(error.message)}`];
 	if (error instanceof InitOverwriteError) {
