@@ -1,5 +1,14 @@
 # @okfit/cli
 
+## 0.29.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @okfit/engine | dependency | updated | 0.36.0 | 0.37.0 |
+| @okfit/profiles | dependency | updated | 0.21.0 | 0.22.0 |
+
 ## 0.29.0
 
 ### Breaking Changes
