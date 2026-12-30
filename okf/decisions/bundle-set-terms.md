@@ -1,7 +1,7 @@
 ---
 type: Decision
 title: The terms are bundle set, checkout, knowledge repository and reference root, and a name is two to 32 characters
-description: okfit calls the bundles one config describes a bundle set, not a workspace; a name for a bundle, checkout or reference is a lower-case letter followed by lower-case letters, digits or hyphens, two to 32 characters in all, and never a URL scheme.
+description: okfit calls the bundles one config describes a bundle set, not a workspace; a name for a bundle, checkout or reference is a lowercase letter followed by lowercase letters, digits or hyphens, two to 32 characters in all, and never a URL scheme.
 tags:
   - architecture
   - config
@@ -14,18 +14,24 @@ sources:
     title: A discovered directory whose name is not a valid name is skipped with a finding.
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T03:32:15Z
+  at: 2026-12-30T18:44:08Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: d97b782a0485dc8b
+    body: 4f859d53834937bb
   verified:
     by: human:spencer
-    at: 2026-12-23T07:54:14Z
-    content: d8bc78a0f47bcbbf
+    at: 2026-12-30T19:44:47Z
+    content: b4e3afbb17fae6c9
+    resources:
+      '../../packages/core/src/Reference.ts': 9fae0fc4e1435d16
+      '../../packages/core/src/OkfitConfig.ts': 119d3a6344db113f
+      '../../packages/engine/src/config/set.ts': bb07e116be7e1efe
 verified:
   - by: human:spencer
     at: 2026-12-23T07:54:14Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 ---
 
 # The terms are bundle set, checkout, knowledge repository and reference root, and a name is two to 32 characters
@@ -51,8 +57,8 @@ The terms, defined in the glossary:
 
 A bundle's name is, in order, its `[bundle] name` key, the key of its
 `[bundles.<name>]` table, or the base name of its directory (cleaned of line breaks, controls, bidi controls and TAG characters, and not held to the pattern). The same pattern
-governs a bundle name, a checkout name and a reference name: a lower-case
-letter, then lower-case letters, digits or hyphens, **two to 32 characters in
+governs a bundle name, a checkout name and a reference name: a lowercase
+letter, then lowercase letters, digits or hyphens, **two to 32 characters in
 all** (`^[a-z][a-z0-9-]{1,31}$`), and **not a URL scheme**. The 32 reserved names
 are `http`, `https`, `ftp`, `file`, `mailto`, `git`, `ssh`, `data`, `urn`,
 `tel`, `ws`, `wss`, `about`, `javascript`, `magnet`, `sms`, `geo`, `npm`, `doi`,
@@ -64,7 +70,7 @@ The reasons: a reference is written `<name>:<path>`, so the name is a URI
 scheme and must not collide with a scheme that means something else; two
 characters minimum so a Windows drive letter (`C:\x`) is never a name; lower
 case, digits and hyphens so the name is a valid scheme and a directory name on
-every file system; a 32-character ceiling to keep a written reference short.
+every filesystem; a 32-character ceiling to keep a written reference short.
 
 ## Alternatives rejected
 

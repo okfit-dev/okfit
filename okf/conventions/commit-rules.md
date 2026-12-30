@@ -5,13 +5,13 @@ description: Every commit uses a conventional-commit subject, carries a DCO sign
 status: stable
 generated:
   by: human:spencer
-  at: 2026-09-06T10:47:04Z
+  at: 2026-12-30T18:44:08Z
 tags:
   - release
 stale_after: "2026-12-05T00:00:00Z"
 x-okfit-integrity:
   generated:
-    body: 20e6953f2dd97ce0
+    body: 244d60d036a15763
 ---
 
 # Commits are conventional, DCO signed, never on main
@@ -32,7 +32,7 @@ contribution. A protected `main` means every change is reviewed on a
 branch before it merges, never pushed straight to the branch other work
 builds on.
 
-## Mechanics in this repo
+## Mechanics in this repository
 
 One branch per task, commit through `/silk:commit-create`'s contract (a
 message file, never a raw `git commit` message string), and a

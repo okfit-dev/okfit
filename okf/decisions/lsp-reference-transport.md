@@ -7,19 +7,21 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-09-28T19:49:01Z
+  at: 2026-12-30T18:44:08Z
 verified:
   - by: human:spencer
     at: 2026-10-05T22:56:15Z
   - by: human:spencer
     at: 2026-10-11T14:21:44Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 x-okfit-integrity:
   generated:
-    body: e0bacc18c97b35c7
+    body: 905ef3a918c396a2
   verified:
     by: human:spencer
-    at: 2026-10-11T14:21:44Z
-    content: 63904cca123b65e8
+    at: 2026-12-30T19:44:47Z
+    content: bc18c8d8f0c33c76
 ---
 
 # The language server runs the reference vscode-languageserver library behind an Effect transport seam
@@ -44,7 +46,7 @@ members — `onInitialize`, `onInitialized`, `onShutdown`, `onRequest`,
 `onNotification`, `sendNotification`, `sendRequest`, `listen` — sized to
 what the reference library special-cases itself. The library treats
 `initialize`, `shutdown`, and `exit` as lifecycle events with their own
-hooks and its own process-exit behaviour, distinct from an ordinary
+hooks and its own process-exit behavior, distinct from an ordinary
 request or notification, so the seam gives each its own member rather than
 routing all three through `onRequest`/`onNotification` generically.
 `src/protocol/reference.ts#makeReferenceTransport` is the seam's only

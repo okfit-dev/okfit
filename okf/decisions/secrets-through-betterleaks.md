@@ -22,17 +22,24 @@ sources:
     title: The ticket for mounted bundles.
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T19:00:07Z
+  at: 2026-12-30T18:44:08Z
 x-okfit-integrity:
   generated:
-    body: da55fb94963767b4
+    body: be6e3eaf1441be94
   verified:
     by: human:spencer
-    at: 2026-12-23T20:32:27Z
-    content: cd3a07535ccf81e8
+    at: 2026-12-30T19:44:47Z
+    content: d1b9a5512b0c26f2
+    resources:
+      '../../packages/engine/src/secrets/scanner.ts': d5e2285f70359d6a
+      '../../packages/engine/src/secrets/betterleaks.ts': 626691bb7da315ac
+      '../../packages/engine/src/secrets/describe.ts': abcb6a044dfd8b26
+      '../../packages/engine/__test__/secrets/mounted.test.ts': f25bd1d003e12c69
 verified:
   - by: human:spencer
     at: 2026-12-23T20:32:27Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 ---
 
 # Betterleaks alone judges secrets, by the project's rules in every bundle
@@ -62,7 +69,7 @@ second model would only disagree with the first.
 - **A secret is stopped where it would last.** `okfit sync --staged` refuses a commit that would take one in, since a commit
   stays in history, and [the MCP server masks one](../interfaces/okfit-mcp.md#masked-secrets) in the concept text it returns,
   since a transcript is kept too. Both read by the check's own rules and level.
-- **Suppression is Betterleaks's.** Its allow marker and allow-lists work inside the scan that reads them. An
+- **Suppression is Betterleaks's.** Its allow marker and allowlists work inside the scan that reads them. An
   [okfit-disable comment](suppressions.md) cannot cover `secret-detected`.
 - **A value is never repeated.** A finding is the rule's id and a place. okfit does not read the matched text, and does not
   show the SDK's error text, which can quote a config.

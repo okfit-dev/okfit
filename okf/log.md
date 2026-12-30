@@ -35,6 +35,72 @@
 * Updated okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale, style
 * Updated okfit config file schema
 * Updated okfit-mcp — MCP tool and resource contract
+* Updated A CLI command with no target acts on every bundle it may act on, and refuses before anything interactive
+* Updated A body digest inside generated detects real drift, not a rewritten date
+* Updated A cited file that other checkouts cannot see is a lint, split by whether it is ignored
+* Updated A comment in a document suppresses lint findings, never conformance ones, and one that suppresses nothing is reported
+* Updated A concept outside the repository is a typed failure
+* Updated A confined read can still be redirected on macOS and Windows
+* Updated A fix travels on its diagnostic, and one planner and one writer apply it
+* Updated A knowledge repository is flat, one directory per bundle, and one or several repositories are both supported
+* Updated A missing mount is not mounted, never an error, and a set with no bundle of its own has no bundle to serve
+* Updated A non-empty actors list is an allowlist and okfit never stores emails
+* Updated A profile is a manifest plus an optional module that gets okfit's runtime as an argument
+* Updated A profile resolves from a path or a package, inside the repository that names it
+* Updated A reference to another bundle or to code is name:path, declared per bundle, with four outcomes
+* Updated A refused link is classified by the file's whole real path
+* Updated A regular expression in a Markdown rule's settings can hang okfit
+* Updated A shared @okfit/engine package replaces cli-as-copy-contract
+* Updated A walk past maxDepth fails typed, never silently truncates
+* Updated Agents submit per task and generated files are regenerated, not merged
+* Updated An @okfit/lsp language server and a VS Code extension over the shared engine
+* Updated Betterleaks alone judges secrets, by the project's rules in every bundle
+* Updated Code that changed since a concept was verified is its own quiet signal, apart from drift
+* Updated Commits are conventional, DCO signed, never on main
+* Updated Config discovery is assembled through AppConfig.layer, not a hand-rolled resolver chain
+* Updated Every okfit digest lives in one integrity family, outside the spec's families
+* Updated Exactly one Project concept, at the bundle root
+* Updated Exit codes are a fixed six-value total order
+* Updated Frontmatter splices are a shared engine surface for the CLI's verify and the language server's actions
+* Updated Ghost workspace
+* Updated Human actor ids resolve through a five-step fallback order
+* Updated Integration worlds, from okfit's own repository to a city-guide organization
+* Updated Markdown outside the bundles is linted only where the project's config asks
+* Updated Markdown that is not a concept is skipped, not an error
+* Updated Migration to a newer OKF version is a report on validate, with two safe fixes
+* Updated Mount bundles in CI
+* Updated Profile code also needs a grant the user made on this machine, and an agent cannot make one
+* Updated Profile code runs only where the consumer's own config lets it, and false wins
+* Updated Publish the VS Code extension
+* Updated Repository resources are classified by where they resolve
+* Updated Several bundles, mounted bundles and visibility
+* Updated The MCP server is Effect-native and lists the stateless 2026-07-28 adapter first
+* Updated The MCP server is Effect-native and speaks the legacy protocol era
+* Updated The MCP server serves the bundle set one bundle per call, chosen by a bundle input
+* Updated The PostToolUse hook keeps only conformance blocking and the generated.by check, once the language server delivers lint and profile findings
+* Updated The declared OKF version gates the v0.2 fallbacks
+* Updated The engine version, not the producer version, is what a report is compared on
+* Updated The fact graph is the kit's @effected/facts, a contract over effect/reactivity
+* Updated The language server keeps serving from the last good config, and the CLI and the MCP server fail on a config that does not load
+* Updated The language server runs the reference vscode-languageserver library behind an Effect transport seam
+* Updated The language server serves every present bundle, one bundle per document, chosen by path
+* Updated The root index's metadata is read and kept
+* Updated The software-project vocabulary grows from what migrations could not express
+* Updated The terms are bundle set, checkout, knowledge repository and reference root, and a name is two to 32 characters
+* Updated Tool packages pin the kit exactly; libraries keep carets and peers
+* Updated VS Code Extension
+* Updated mount holds a submodule's pin, update moves and stages it, and okfit never commits in the consumer repository
+* Updated okfit
+* Updated okfit bundles settle follows submitted pull requests until they land, repairing by lease-guarded rebuild or handing the conflict to the agent
+* Updated okfit bundles submit carries a checkout's edits to its knowledge repository by the flow it declares, one pull request in flight per checkout
+* Updated okfit manages only the checkouts that declare a kind, and shares nothing with silk's .repos/
+* Updated okfit sync --staged stamps the git index with now, the one place a wall-clock stamp is honest
+* Updated okfit's front ends build on @effected/{engine,cli,mcp} rather than hand-rolled equivalents
+* Updated okfit's own frontmatter keys carry the x-okfit- prefix
+* Updated pnpm Plugin
+* Updated process reads confined to the CLI's boundary files
+* Updated scratchpad
+* Updated stale --verify rolls stale_after forward, and plain verify never does
 
 ## 2026-12-29
 

@@ -24,12 +24,12 @@ sources:
     title: What the contract is, from a profile author's side.
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T00:22:19Z
+  at: 2026-12-30T18:44:08Z
 status: deprecated
 superseded_by: /decisions/declared-plugins.md
 x-okfit-integrity:
   generated:
-    body: 8e4b7e593706773f
+    body: 1c2e129af6b4d464
   verified:
     by: human:spencer
     at: 2026-12-27T04:03:24Z
@@ -69,7 +69,7 @@ must still describe its vocabulary when its code is withheld. The contract itsel
   version-floor key in the manifest was rejected, because the contract major already is the floor.
 - **`ProfileApi` is frozen at the surface it has today, and grows later by additions (Spencer, on issue 736).**
   `api.Facts` is `ProfileFacts`, the fourteen facts a profile had when the ruling was made and one added since, and not core's whole `Facts`.
-  A new core fact is left out on purpose, so core can add one for its own checks, as it did for document shapes, without
+  A new core fact is omitted on purpose, so core can add one for its own checks, as it did for document shapes, without
   promising it to every profile; putting one in the list is a decision of its own. Growing the surface before freezing it
   was rejected, and so was marking a part of it unstable.
   - The members are nine: `contract`, `Check`, `Facts`, `Diagnostic`, `DiagnosticRange`, `DiagnosticFix`, `Effect`, `Path` and `Digest`.

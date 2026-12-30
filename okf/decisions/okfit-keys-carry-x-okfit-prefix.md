@@ -14,18 +14,24 @@ sources:
     title: The only home of the old spellings, read by the sync migration.
 generated:
   by: okfit/claude-code
-  at: 2026-11-25T04:25:12Z
+  at: 2026-12-30T18:44:08Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: c69c32f33593a9a4
+    body: 547c8ec929ce4618
   verified:
     by: human:spencer
-    at: 2026-12-23T07:54:14Z
-    content: 10d045b1d65bab0c
+    at: 2026-12-30T19:44:47Z
+    content: b816c150e96c0916
+    resources:
+      '../../packages/core/src/Integrity.ts': 04f63cbd9f42d973
+      '../../packages/profiles/src/ProfileKeys.ts': 9146e3657e0fa476
+      '../../packages/engine/src/sync/legacyKeys.ts': 7ca51ca112423dca
 verified:
   - by: human:spencer
     at: 2026-12-23T07:54:14Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 ---
 
 # okfit's own frontmatter keys carry the x-okfit- prefix
@@ -61,7 +67,7 @@ entry is `x-okfit-renders[].body`. OKF's own keys do not move (`type`, `title`,
 derived signal `integrity: current|drifted|none` that query, MCP and the
 editor report keeps its name; it is not a frontmatter key.
 
-**No read-both period and no deprecation lint.** Old spellings are recognised
+**No read-both period and no deprecation lint.** Old spellings are recognized
 only by `okfit sync`, which renames the key token in place (quote style,
 value, comments and order kept), reports the ids as `migrated`, and does
 nothing on a second run. Until it runs, an unmigrated bundle reads as

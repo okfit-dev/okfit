@@ -7,7 +7,7 @@ resource: ../../plugin/pluginfinity.config.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-30T10:03:18Z
+  at: 2026-12-30T18:44:08Z
 tags:
   - architecture
 verified:
@@ -63,13 +63,15 @@ verified:
     at: 2026-12-29T14:03:46Z
   - by: human:spencer
     at: 2026-12-30T16:15:30Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 x-okfit-integrity:
   generated:
-    body: 81a0a37f40b27579
+    body: 74ed9b3242f6bc63
   verified:
     by: human:spencer
-    at: 2026-12-30T16:15:30Z
-    content: 334bae0a85b0ccc1
+    at: 2026-12-30T19:44:47Z
+    content: cf1001753e7ff992
     resources:
       '../../plugin/pluginfinity.config.ts': 8923ddd92038d85a
 ---
@@ -184,7 +186,7 @@ checkouts, declared bundles, types, index, tags):
    list items and headings inside fenced code are ignored; at most 60 are listed,
    with a count of the rest), then its links grouped under their headings (the first
    five per heading), as the budget allows. After the end line, one combined line
-   says the index was reduced to sections and/or cut at N bytes, and points at the
+   says the index was reduced to sections or cut at N bytes, and points at the
    resource `okf://index`. An index with no headings or list items falls back to its
    first lines.
 6. **Tags**: names only, wrapped at 100 columns (the first section to shrink).
@@ -223,7 +225,7 @@ from fixed phrases and six validated values: a row's `status` and `next` (fixed 
 a `next` that is not `submit`, `drop`, `settle` or `none` reads as `settle`), its
 `checkout` (a name `context` reported for a writable checkout, of the shape
 `[a-z][a-z0-9-]{1,31}`, else the row is skipped; every shape test is anchored `\A...\z`, so a valid shape plus a trailing newline is invalid), a `topic` (okfit's slug shape, else
-left out), a `pr` (digits only) and the file names of kept backups (`okfit-settle/<slug>.patch`, from `saved` and `leftover`, at most three, the rest counted). No `reason`, `check`, path, `operation`, `code` or
+omitted), a `pr` (digits only) and the file names of kept backups (`okfit-settle/<slug>.patch`, from `saved` and `leftover`, at most three, the rest counted). No `reason`, `check`, path, `operation`, `code` or
 other string of the document reaches the context. A checkout gets at most one line, the
 first that applies, placed in its entry so the 2,000-byte checkouts cap holds it. A dropped entry is advice, never an order: dropping is the user's call, as the `okf-finalize` skill says. Every drop line, in the hook and the monitor, first says how to see why (`run okfit bundles settle <checkout> to see why, or`), since the hook and the monitor cannot tell an unfinished checkout move from any other reason for a drop. While a checkout has two or more outcomes to drop, neither names a drop command: one drop alone may be refused, and `okfit bundles settle <checkout>` prints the commands in the order to run them: when one is refused, the next names what has to go with it. When the document or the checkouts block is cut, a checkout whose line says a pull request needs the user's resolution comes first (the settle rows are chosen before the cap of 200, and the entries before the byte cap, with the others keeping their order), so a late checkout never loses that line to an earlier one:
 
@@ -358,7 +360,7 @@ reads `tool_input.command` with the access guard's shell parser
 followed, a heredoc body or quoted text is not a command, relative targets resolve
 against the call's `cwd`, and `$CLAUDE_PROJECT_DIR` is the one variable expanded; with
 no `node` the hook checks nothing. Each existing, non-reserved target is checked in the
-bundle that holds it (the own bundle, else the deepest present declared bundle), and
+bundle that holds it (the project's own bundle, else the deepest present declared bundle), and
 the targets split as #74 does: authoring writes (`>`, `>|`, `&>`, `tee`, the
 `cp`/`install` destination, `dd of=`) block, edit-like writes (`>>`, `tee -a`,
 `sed -i`/`perl -i`, `truncate`, either side of `mv`) only warn. One command with both
@@ -369,7 +371,7 @@ tool name `bash` is accepted beside `Bash`. A path outside the bundle root never
 all: the test compares physical paths (an absolute path's directory is
 resolved, the file itself is not, and a relative `file_path` is compared as given, while a relative `Bash` write target is resolved against the call's working directory first),
 and `okfit validate` receives the physical path (`plugin/README.md:88-112`, `plugin/CLAUDE.md:64-76`). On Copilot, which
-honours no `PostToolUse` block, the same reason is sent as
+honors no `PostToolUse` block, the same reason is sent as
 `additionalContext` (`plugin/CLAUDE.md:72-74`). The drift lint costs a git walk
 per concept; measured on this bundle it took validate from about 0.5 s to
 1.7 s, so the edit-time hook skips it — the lint still runs in CI and
@@ -395,7 +397,7 @@ bundle in the context envelope's `bundles` list: the deepest holder wins, and
 `okfit validate <file>` resolves the holding bundle itself. A `Bash` write is checked
 the same way, target by target. A file in no present bundle, a relative `file_path`
 and an envelope with no `bundles` key (an older CLI) are a silent no-op; a file inside
-the own bundle takes the one-bundle path unchanged. A file in a bundle whose
+the project's own bundle takes the one-bundle path unchanged. A file in a bundle whose
 `access` is `read` gets one more line on every message the hook sends for it:
 "This bundle is read-only here (access = read): this edit should not have been
 made in this repository"; a clean edit to such a file is still reported. The note
@@ -409,7 +411,7 @@ under a read-only root. The why is in [A PreToolUse guard denies agent writes
 into a read-only checkout](../decisions/access-guard-hook.md); this section is the
 shape. The matcher is `Write|Edit|MultiEdit|NotebookEdit|Bash|create|edit|bash|apply_patch|str_replace_editor`
 and the hook declares a 10-second timeout; what happens when it elapses is the
-host's behaviour, and this contract claims no outcome.
+host's behavior, and this contract claims no outcome.
 
 **Request.** The bash wrapper maps the host's tool name onto the six the script
 acts on (Claude Code `Write`, `Edit`, `MultiEdit`, `NotebookEdit`, `Bash`;
@@ -566,7 +568,7 @@ mounted checkout holds unsubmitted knowledge edits that `okfit bundles submit`
 would send (the check validates nothing), it blocks the stop once per distinct set of those edits, so the agent
 finishes the `okf-finalize` sweep and submits. It never submits anything itself.
 It is declared with no matcher and a 15-second timeout; what happens when that
-elapses is the host's behaviour, and the hook allows on any error.
+elapses is the host's behavior, and the hook allows on any error.
 
 **Request.** The bash wrapper sends one JSON line on stdin to the bundled
 `remind.mjs`: `{stop_hook_active, session_id, project_dir}`. Copilot sends
@@ -681,7 +683,7 @@ checkout refused) is a good call: the other checkouts' rows print. Each call has
 `OKFIT_SETTLE_CALL_MS` (default 120000): SIGTERM at the deadline, SIGKILL one second later, on the child's process
 group. A `settle` call that prints more than 1,000,000 bytes is stopped and counts as a failed call. One call runs at a time.
 On SIGTERM, SIGINT or SIGHUP the monitor stops a running child the same way and exits
-0. A monitor killed with SIGKILL cannot stop its child, so a running `settle` call lives until it ends on its own. The three variables are test seams, set only by BATS. `PLUGINFINITY_MONITOR_MAX_TICKS` is honoured (the plugin
+0. A monitor killed with SIGKILL cannot stop its child, so a running `settle` call lives until it ends on its own. The three variables are test seams, set only by BATS. `PLUGINFINITY_MONITOR_MAX_TICKS` is honored (the plugin
 library's contract for a monitor that does not use `monitor_every`). `OKFIT_HOOKS=off` ends the script at once; no
 node ends it quietly. The launcher drops the user's `NODE_OPTIONS` for its own node, since an import of a module
 the plugin does not ship would end the monitor before it starts, and hands it to the CLI the monitor runs through

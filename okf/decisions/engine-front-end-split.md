@@ -10,7 +10,7 @@ sources:
     resource: ../../packages/cli/__test__/boundaries.test.ts
 generated:
   by: okfit/claude-code
-  at: 2026-11-02T19:16:31Z
+  at: 2026-12-30T18:44:08Z
 verified:
   - by: human:spencer
     at: 2026-09-24T16:07:36Z
@@ -24,13 +24,17 @@ verified:
     at: 2026-11-02T19:15:49Z
   - by: human:spencer
     at: 2026-11-24T06:53:02Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 x-okfit-integrity:
   generated:
-    body: 5eab2247619cf15c
+    body: 5373d4a7fd99b492
   verified:
     by: human:spencer
-    at: 2026-11-24T06:53:02Z
-    content: ca838ce0b0ae398c
+    at: 2026-12-30T19:44:47Z
+    content: fade650f1398fa2a
+    resources:
+      '../../packages/cli/__test__/boundaries.test.ts': 741b5552103911df
 ---
 
 # A shared @okfit/engine package replaces cli-as-copy-contract
@@ -108,7 +112,7 @@ command tree. `@okfit/cli` carries a narrower `process`-read allowlist
 before, since everything under `config/`, `validate/`, `verify/`,
 `sync/`, `init/`, and the envelope halves of `render/` moved to
 `@okfit/engine`, which enforces its own boundary test with no allowlist
-at all — no file under `engine/src` may read `process`. Colour comes
+at all — no file under `engine/src` may read `process`. Color comes
 from `@effected/cli-kit`'s `CliColor.enabled`, read from the ambient
 `ConfigProvider`, never a `process` read this package performs directly
 — the package's own `internal/tty.ts` no longer exists

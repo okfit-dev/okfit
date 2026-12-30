@@ -17,12 +17,12 @@ sources:
     title: The per-user grant that a project's own allow_code = true now also needs.
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T19:44:31Z
+  at: 2026-12-30T18:44:08Z
 status: deprecated
 superseded_by: /decisions/declared-plugins.md
 x-okfit-integrity:
   generated:
-    body: 73f742b6ce09c399
+    body: f1377d6da795495a
   verified:
     by: human:spencer
     at: 2026-12-26T22:57:57Z
@@ -67,7 +67,7 @@ consumer's own config files.
   otherwise applies, and a `false` in it still refuses). Config resolution asks git
   (`trackingOf`, the question `config-local-tracked` asks) only when the file grants something. It
   fails closed: only "not a repository" is a real "not tracked", so outside a repository the local
-  file is honoured; a question git cannot answer (git is not installed, it refused the directory, it
+  file is honored; a question git cannot answer (git is not installed, it refused the directory, it
   failed) counts as tracked, so the local file's `allow_code = true` and `trusted = true` grant
   nothing and a `false` in it still refuses. The finding that says why the code stayed off says which
   it was (git tracks the file, or git could not say). The `config-local-tracked` finding itself is
@@ -82,7 +82,7 @@ consumer's own config files.
   found) or a config above it wins, so a user who set it there learns why nothing ran. The resolution
   carries the paths of the overridden files alone (`ResolvedProjectConfig.allowCodeIgnoredIn`), and no
   decision about code reads them. One file is reported once: a path that reaches the governing file, or a
-  file already listed, by another tier or a link is left out, so `--config` naming the user's own config
+  file already listed, by another tier or a link is omitted, so `--config` naming the user's own config
   reports nothing on it (its `true` takes effect there). The finding takes its level from the governing config's `[lint]`.
   Any other `[profiles]` content there is reported only in the config that governs. A value there that is not a
   boolean fails the load of the config (exit 3), never an allow. A config outside the project
@@ -126,10 +126,10 @@ consumer's own config files.
   the real working directory to stand in; that is the weaker check, and a hold for ownership it decided says
   so in the finding (`ResolvedProjectConfig.codeOwnerNote`). The CLI, the MCP server and the language server
   all provide it from `process.getuid?.()`. A
-  foreign-owned `.git` means no trusted repository at all, and so does a `.git` that is a symlink: the marker is judged as the entry it is (`lstat`), a real directory or the file a linked worktree and a submodule have, so a link cannot borrow the owner of whatever it points at. Otherwise the code is held as `untrusted` (the
+  foreign-owned `.git` means no trusted repository at all, and so does a `.git` that is a symbolic link: the marker is judged as the entry it is (`lstat`), a real directory or the file a linked worktree and a submodule have, so a link cannot borrow the owner of whatever it points at. Otherwise the code is held as `untrusted` (the
   status is `checkout-untrusted`, though no checkout is involved: it means the code's source is not trusted
   to run) and one `profile-code-skipped` finding says which of these failed. An explicit `--config` is not
-  exempt. The repository root is the nearest directory with a `.git` entry, found by walking the file system,
+  exempt. The repository root is the nearest directory with a `.git` entry, found by walking the filesystem,
   never by running git, so a `.git` planted in a shared ancestor counts as a root only while the current user
   owns it (git's own ownership check is not applied; this one is).
 
@@ -171,7 +171,7 @@ the server has resolved holds that code ([how the server decides](../modules/lsp
 - A folder that allows the code still imports the module for its own resolution, so the module's top level and its
   `register` run, although no check from it runs for the shared bundle.
 
-## A module of markdown rules is the same case
+## A module of Markdown rules is the same case
 
 `[markdown.custom_rules.<id>]` names a module of the project, and a rule is a program too. It goes through the same switch, the same grant, the same `trusted` of a checkout that holds it and the same ownership check, by one judgement and with the same reasons. The switch and the grants file keep their names. What is reported does not call the module a profile: the findings are `markdown-rules-skipped` and `markdown-rules-unloadable`, and its check is `rule-code-disallowed` or `rule-code-untrusted`. The module may lie anywhere inside the project of the config that names it. A mounted bundle's config cannot name one.
 

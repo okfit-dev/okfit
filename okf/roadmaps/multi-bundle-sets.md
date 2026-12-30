@@ -17,14 +17,16 @@ sources:
     title: The bundle set model slice 1 built.
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T10:46:59Z
+  at: 2026-12-30T18:44:08Z
 x-okfit-integrity:
   generated:
-    body: a3381f7b89373398
+    body: a87d44c02ff4a64f
   verified:
     by: human:spencer
-    at: 2026-12-27T12:59:52Z
-    content: 4622dab9280b816d
+    at: 2026-12-30T19:44:47Z
+    content: e6234bea98891828
+    resources:
+      '../../packages/engine/src/config/set.ts': bb07e116be7e1efe
 verified:
   - by: human:spencer
     at: 2026-12-05T23:43:52Z
@@ -40,6 +42,8 @@ verified:
     at: 2026-12-27T04:03:24Z
   - by: human:spencer
     at: 2026-12-27T12:59:52Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 ---
 
 # Several bundles, mounted bundles and visibility
@@ -75,7 +79,7 @@ Paths only; nothing is fetched. Delivered on `feat/multi-bundle-set`:
   schema](../interfaces/okfit-config-schema.md)).
 - The engine's `BundleSet`, per-bundle validation by each bundle's own config, the
   reference resolver and its outcomes, the widened resource boundary, one graph
-  across bundles, and access honoured by okfit's own writers.
+  across bundles, and access honored by okfit's own writers.
 - The CLI: `--bundle`, `--no-local` and `--verbose`, a run over every present
   bundle by default, and additive JSON (see [okfit CLI](../interfaces/cli-commands.md)).
 - The language server refuses a set with no bundle of its own and reloads on
@@ -150,8 +154,8 @@ Slice 4 is four pieces, designed and built one at a time, in this order.
 1. **The MCP server serves the set (built and released: pull request 584, release 585;
    issue 450 and the MCP half of issue 538).** Every tool takes a `bundle`,
    `list_bundles` and `okf://bundles` say what exists, `validate_bundle` and
-   `stale_report` take `all: true`, a selection the set cannot answer is data, and the
-   own bundle's resources follow it without a restart. See [The MCP server serves the
+   `stale_report` take `all: true`, a selection the set cannot answer is data, and the project's own
+   bundle's resources follow it without a restart. See [The MCP server serves the
    bundle set one bundle per call](../decisions/mcp-one-bundle-per-call.md) and
    [okfit-mcp](../interfaces/okfit-mcp.md).
 2. **The language server serves the set (built and released: pull request 588, release 589;
@@ -172,7 +176,7 @@ Slice 4 is four pieces, designed and built one at a time, in this order.
    existing one-bundle writers write. See [A CLI command with no target acts on every
    bundle it may act on](../decisions/cli-acts-on-every-writable-bundle.md) and [okfit
    CLI](../interfaces/cli-commands.md). Follow-ups, not decided: whether the identity read
-   for a bundle in a declared checkout, run under that checkout's strict git allow-list, is
+   for a bundle in a declared checkout, run under that checkout's strict git allowlist, is
    enough; and loading the drift previews lazily instead of for every ready bundle at once.
    What a refused bundle does to the exit code is decided, not a follow-up: there is no
    config option (see the exit-code consequence in that Decision).

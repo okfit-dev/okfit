@@ -14,20 +14,25 @@ sources:
     title: The design questions this Decision answers.
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T10:46:59Z
+  at: 2026-12-30T18:44:08Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: ec907363c994a6b3
+    body: 3328c2112fd43961
   verified:
     by: human:spencer
-    at: 2026-12-27T12:59:52Z
-    content: 63196f6ab95fb625
+    at: 2026-12-30T19:44:47Z
+    content: 62e25ffc72bf06be
+    resources:
+      '../../packages/engine/src/config/set.ts': bb07e116be7e1efe
+      '../../packages/core/src/OkfitConfig.ts': 119d3a6344db113f
 verified:
   - by: human:spencer
     at: 2026-12-23T07:54:14Z
   - by: human:spencer
     at: 2026-12-27T12:59:52Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 ---
 
 # A knowledge repository is flat, one directory per bundle, and one or several repositories are both supported
@@ -81,7 +86,7 @@ okf-sandbox
   its own content unreadable makes only that bundle or checkout `invalid`.
   A checkout must be declared for its content to be held to it, so a
   submodule should be declared as a checkout.
-- **A checkout may also be a code repository**, which holds code and one bundle of its own. okfit finds that bundle through the repository's project config ([which config governs](config-authority.md)) and mounts it read-only ([access](bundle-access.md)). `bundles = [...]` may leave it out by not naming it, and a `[bundles.<name>]` table that points at its directory names it. When its name is taken, or it lies inside another bundle or around one, the declared bundle stays and this one is left out with a reason, never a config error.
+- **A checkout may also be a code repository**, which holds code and one bundle of its own. okfit finds that bundle through the repository's project config ([which config governs](config-authority.md)) and mounts it read-only ([access](bundle-access.md)). `bundles = [...]` may leave it out by not naming it, and a `[bundles.<name>]` table that points at its directory names it. When its name is taken, or it lies inside another bundle or around one, the declared bundle stays and this one is omitted with a reason, never a config error.
 - Two bundles with the same name, or the same real directory, or one bundle
   inside another (whatever their access), are a config error that names both
   declarations (exit 64). Sibling bundles of one checkout are not nested.

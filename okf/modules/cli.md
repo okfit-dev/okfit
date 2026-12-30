@@ -9,14 +9,14 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-30T10:03:18Z
+  at: 2026-12-30T18:44:08Z
 x-okfit-integrity:
   generated:
-    body: 72510ae1f0bba767
+    body: b0e391fd8cc00f75
   verified:
     by: human:spencer
-    at: 2026-12-30T16:15:30Z
-    content: ebe1a7f8c631492c
+    at: 2026-12-30T19:44:47Z
+    content: bbcb1497336ebf70
 verified:
   - by: human:spencer
     at: 2026-12-05T23:43:49Z
@@ -46,6 +46,8 @@ verified:
     at: 2026-12-29T14:03:46Z
   - by: human:spencer
     at: 2026-12-30T16:15:30Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 ---
 
 # CLI
@@ -60,7 +62,7 @@ bundle set by default. `internal/bundle-flag.ts` declares the three flags;
 `internal/bundle-set.ts` is the one path to the bundles (`resolveSet`: resolve the
 config, resolve the set, select with `--bundle` through `selectSet`, which `validate`
 calls on the set the engine's folder recipe resolved: `validate` builds one engine, resolves the folder once,
-and hands a `--document` to it as an open buffer rather than building a second engine under the overlay; the re-run after `--fix` validates again on that engine; `validate` and `lint` load the selected bundles and those their references point into) and holds the four ways a command finds
+and hands a `--document` to it as an open buffer rather than building a second engine under the overlay; the rerun after `--fix` validates again on that engine; `validate` and `lint` load the selected bundles and those their references point into) and holds the four ways a command finds
 its bundles: `actingBundles` (a command with no target: the bundle `--bundle` names, else
 every present one), `holdingBundle` (the one bundle a target lies in; an id lookup fails when a present bundle cannot be read, and with
 its `tolerant` option, which `mv` passes, that bundle is passed over when a readable one holds the target),
@@ -75,7 +77,7 @@ go on) and `commands/verify-set.ts` the plan-then-write flow of `verify` and
 report and its grouped text; `errors.ts` renders `UnknownBundleError`,
 `BundleReadOnlyError` and `BundleSetConfigError` (exit 64) and a file that is not
 valid UTF-8 (exit 3). `init` also makes `.gitignore` ignore the local config files.
-Behaviour per command, the exit-64 cases and the JSON additions are in
+Behavior per command, the exit-64 cases and the JSON additions are in
 `okf/interfaces/cli-commands.md`; the CLI never writes into a bundle the engine's
 guard refuses, and every helper that leads to a write takes a required bundle entry.
 
@@ -92,7 +94,7 @@ since they act on checkouts. `bundles add` validates a declaration, writes the
 mount's envelope in `BundlesAddEnvelope`. A write whose set cannot be resolved
 again still prints the write's rows and exits `64`. `init` gains
 `--knowledge-repo` and `--add-bundle <name>`, and `context` lists `checkouts`.
-Behaviour, flags and the JSON shapes are in `okf/interfaces/cli-commands.md`; the
+Behavior, flags and the JSON shapes are in `okf/interfaces/cli-commands.md`; the
 reasons are in [managed checkouts](../decisions/managed-checkouts.md) and [mount
 pins](../decisions/mount-pins.md).
 
@@ -137,7 +139,7 @@ covered](../decisions/verification-binds-content.md).
 
 Every subcommand takes the global audience flags `--audience <human|agent|ci>` and the shorthands `--human`, `--agent`, `--ci`; `OKFIT_AUDIENCE` is the environment fallback (flag, then env var, then detection), and giving more than one flag is exit `64`. `CliRuntime.main`'s `env: { audienceEnvVar: "OKFIT_AUDIENCE" }` wires the audience, `CliTheme` and the interactive-terminal gate, and `main.ts` runs the root command through `CliAudience.run`. The audience shapes presentation and decides whether prompting is allowed; it never refuses a command. Interactivity is the audience being human with a terminal on stdin and stdout, and not `--format json`.
 
-Four commands prompt, only when interactive: bare `okfit verify` opens a picker (`commands/verify-picker.ts`: a MultiSelect by type, then a Confirm with a promote-drafts toggle, then one `runVerifyIds` (all-or-nothing writes; an unknown status, a not-current concept or one that changed since the picker showed it is skipped with its reason) in [Engine](engine.md); when any row is drifted the list is `commands/verify-preview.tsx`: the same selection keys beside a two-pane preview of the highlighted row's diff since its verification was bound); `okfit query browse` (and bare `okfit query` on a terminal) opens a read-only browser: `commands/query.ts` checks `CliInteractive` first (else a `QuerySelectionError` `browse-needs-terminal`, exit 64), loads every row, body and neighbour set through `ConceptQuery` before mounting, and mounts `commands/query-browser.tsx` through `CliUi.lazy`; the pure state, filters and `browserStep` reducer live in `commands/query-browser-state.ts`. The screen resolves on Esc or `q` (exit 0), unlike the pickers; `okfit stale --verify` reuses that picker (`commands/stale-verify.ts`) over the stale concepts and writes through `runVerifyIds` with `refreshStaleAfter`; `okfit sync` shows its plan on the screen that confirms `Write N file(s)?` (`commands/sync-confirm.ts`, `sync-confirm-screen.tsx`), then applies that exact plan. A human sync run also prints one stderr warning (`humanClockWarning`) when `SyncResult.clockBehind` is set; the confirm screen shows it below the plan instead, so a cancel still shows it and it is not printed again after the writes. `okfit init` runs a wizard (`internal/initWizard.ts`) for whichever of profile, `--bundle <dir>` and `--config-location` was not given as a flag. Cancelling (Esc, `q`, Ctrl-C, answering no) is the kit's `Cancelled`, exit `130`, nothing written; `renderFailure` prints the kit's own `defaultLines` for a cancelled or non-interactive run (`details.isCancelled`, `details.isNotInteractive`), with no `error:` prefix; it reads the kit's `details.isDefect` to give a defect the `error:` report plus a `Please report at` issue link and a typed failure one line: every value a refusal quotes (an argument, a config value, a file name) prints on one line, a break inside it a space, so only a list the refusal means to print (the `mv` file lists, built with `MoveError.list`) has more than one. The wizard offers only the profiles okfit ships, so it skips the profile screen while there is one, and it runs no plugin the config declares. `ink` and `react` are `@okfit/cli` dependencies loaded lazily, so a non-interactive run never imports them. Contract details: [CLI commands](../interfaces/cli-commands.md).
+Four commands prompt, only when interactive: bare `okfit verify` opens a picker (`commands/verify-picker.ts`: a MultiSelect by type, then a Confirm with a promote-drafts toggle, then one `runVerifyIds` (all-or-nothing writes; an unknown status, a not-current concept or one that changed since the picker showed it is skipped with its reason) in [Engine](engine.md); when any row is drifted the list is `commands/verify-preview.tsx`: the same selection keys beside a two-pane preview of the highlighted row's diff since its verification was bound); `okfit query browse` (and bare `okfit query` on a terminal) opens a read-only browser: `commands/query.ts` checks `CliInteractive` first (else a `QuerySelectionError` `browse-needs-terminal`, exit 64), loads every row, body and neighbor set through `ConceptQuery` before mounting, and mounts `commands/query-browser.tsx` through `CliUi.lazy`; the pure state, filters and `browserStep` reducer live in `commands/query-browser-state.ts`. The screen resolves on Esc or `q` (exit 0), unlike the pickers; `okfit stale --verify` reuses that picker (`commands/stale-verify.ts`) over the stale concepts and writes through `runVerifyIds` with `refreshStaleAfter`; `okfit sync` shows its plan on the screen that confirms `Write N file(s)?` (`commands/sync-confirm.ts`, `sync-confirm-screen.tsx`), then applies that exact plan. A human sync run also prints one stderr warning (`humanClockWarning`) when `SyncResult.clockBehind` is set; the confirm screen shows it below the plan instead, so a cancel still shows it and it is not printed again after the writes. `okfit init` runs a wizard (`internal/initWizard.ts`) for whichever of profile, `--bundle <dir>` and `--config-location` was not given as a flag. Cancelling (Esc, `q`, Ctrl-C, answering no) is the kit's `Cancelled`, exit `130`, nothing written; `renderFailure` prints the kit's own `defaultLines` for a cancelled or non-interactive run (`details.isCancelled`, `details.isNotInteractive`), with no `error:` prefix; it reads the kit's `details.isDefect` to give a defect the `error:` report plus a `Please report at` issue link and a typed failure one line: every value a refusal quotes (an argument, a config value, a file name) prints on one line, a break inside it a space, so only a list the refusal means to print (the `mv` file lists, built with `MoveError.list`) has more than one. The wizard offers only the profiles okfit ships, so it skips the profile screen while there is one, and it runs no plugin the config declares. `ink` and `react` are `@okfit/cli` dependencies loaded lazily, so a non-interactive run never imports them. Contract details: [CLI commands](../interfaces/cli-commands.md).
 
 ## Report rendering
 
@@ -181,10 +183,10 @@ A promise that a plugin leaves rejected does not end the run. `main` runs the pr
 engine version, not the producer version, is what a report is compared
 on](../decisions/comparable-version.md)).
 `internal/tty.ts`, this package's former sole reader of `isTTY`/
-`NO_COLOR`, and `internal/exit.ts` (`setExitCode`) are deleted: colour is
+`NO_COLOR`, and `internal/exit.ts` (`setExitCode`) are deleted: color is
 now `@effected/cli-kit`'s `CliTheme` decision, read through the ambient
 `ConfigProvider` rather than `process`, and exit codes go through
-`CliExit.set` -- a **user-visible change**: `NO_COLOR` used to disable colour
+`CliExit.set` -- a **user-visible change**: `NO_COLOR` used to disable color
 only when it was exactly `1`; now any non-empty value does, the
 no-color.org rule.
 Everything under `render/` is pure or Effect-typed with no `process`

@@ -13,15 +13,19 @@ sources:
     title: syncIndex passes the kept block to the renderer.
 generated:
   by: okfit/claude-code
-  at: 2026-11-27T22:02:01Z
+  at: 2026-12-30T18:44:08Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 57bb747476215945
+    body: 1b87f5d63624f644
   verified:
     by: human:spencer
-    at: 2026-11-27T22:16:13Z
-    content: 911098d486b4ffc9
+    at: 2026-12-30T19:44:47Z
+    content: 989ffcef532af521
+    resources:
+      '../../packages/core/src/internal/reserved.ts': a9ad0bb7695d9ee4
+      '../../packages/core/src/internal/templates.ts': 57623db55e6fb25f
+      '../../packages/engine/src/sync/index.ts': 16ef8ec3d950d4c8
 verified:
   - by: human:spencer
     at: 2026-11-23T22:18:50Z
@@ -29,6 +33,8 @@ verified:
     at: 2026-11-24T02:55:14Z
   - by: human:spencer
     at: 2026-11-27T22:16:13Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 ---
 
 # The root index's metadata is read and kept
@@ -87,6 +93,6 @@ sections. `init` writes `okf_version`, a `title` that is the project
 directory name and a fixed `description`, so a new bundle starts with
 metadata the author can then edit. The config's `okf_version` fills a root
 index that declares none only when the config sets it; there is no default,
-so `sync` never invents a declaration. A root `index.md` that is a symlink out
+so `sync` never invents a declaration. A root `index.md` that is a symbolic link out
 of the bundle is not read or written by `sync` at all (see [Markdown that is
 not a concept is skipped](non-concept-markdown-is-skipped.md)).

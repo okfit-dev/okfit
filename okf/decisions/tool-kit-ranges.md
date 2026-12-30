@@ -15,19 +15,24 @@ sources:
     resource: "npm:@effected/pnpm-plugin-effected"
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T14:42:28Z
+  at: 2026-12-30T18:44:08Z
 x-okfit-integrity:
   generated:
-    body: b368359fae0a8f14
+    body: 94ed4d2a991e26c8
   verified:
     by: human:spencer
-    at: 2026-12-27T15:41:36Z
-    content: f49033c88c6ba36c
+    at: 2026-12-30T19:44:47Z
+    content: 996a2dd92e2cae5a
+    resources:
+      '../../packages/plugin/__test__/toolKitPins.test.ts': 7183eea18b017086
+      '../../packages/cli/package.json': 90649f4f60c2705c
 verified:
   - by: human:spencer
     at: 2026-12-23T07:54:14Z
   - by: human:spencer
     at: 2026-12-27T15:41:36Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 ---
 
 # Tool packages pin the kit exactly; libraries keep carets and peers
@@ -37,7 +42,7 @@ verified:
 okfit's runnable packages took the kit through `catalog:effected`, which
 publishes a caret on every `@effected/*` package. On `0.x` a caret floats
 the patch, so a fresh install of a released okfit could pick up a kit
-patch published after that release: okfit's behaviour moved under the
+patch published after that release: okfit's behavior moved under the
 same version, and a kit library inside okfit's closure could take a peer
 from another release line and die at import with `does not provide an
 export named …`. Tools such as silk and vitest-agent hit exactly this in
@@ -68,7 +73,7 @@ ships a `bin` without being listed as a tool[^tool-kit-pins-test].
 
 **Keep carets and bridge with overrides in each consumer.** This puts the
 cost on every repository that installs okfit, once per kit round, and
-leaves okfit's behaviour changing between its own releases.
+leaves okfit's behavior changing between its own releases.
 
 **Bundle the closure into `dist` instead of pinning it.** This was first rejected outright. It has since been adopted for [the programs](programs-are-bundled.md), because it makes them start faster, and the per-package installs and the packed-install proof both survived it. The pins stay. They decide what is bundled, and `@okfit/engine` and the library entries of `@okfit/mcp` and `@okfit/lsp` still resolve the kit at install time.
 

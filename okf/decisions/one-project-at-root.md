@@ -6,7 +6,7 @@ tags:
   - architecture
 generated:
   by: human:spencer
-  at: 2026-12-29T00:50:22Z
+  at: 2026-12-30T18:44:08Z
 status: stable
 verified:
   - by: human:spencer
@@ -17,13 +17,15 @@ verified:
     at: 2026-12-22T19:28:53Z
   - by: human:spencer
     at: 2026-12-29T14:03:46Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 x-okfit-integrity:
   generated:
-    body: 1e894b4813284ac8
+    body: 107c0c2b814505f5
   verified:
     by: human:spencer
-    at: 2026-12-29T14:03:46Z
-    content: d46bf7e230199f88
+    at: 2026-12-30T19:44:47Z
+    content: e30ff8687e2b6a55
 ---
 
 # Exactly one Project concept, at the bundle root
@@ -48,7 +50,7 @@ fold explicitly as a phase-2 option, not something this phase does.
 
 ## Consequences
 
-This repo can never silently end up with zero or two `project.md` files and
+This repository can never silently end up with zero or two `project.md` files and
 still pass `okfit validate` clean; Task S1's scaffold step is the only place
 `okf/project.md` is created, and this task's ten Decision concepts live only
 under `okf/decisions/`, never at the bundle root, so they never trip

@@ -9,14 +9,14 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-30T10:03:18Z
+  at: 2026-12-30T18:44:08Z
 x-okfit-integrity:
   generated:
-    body: e7d0d84ba210cf35
+    body: c7c6bbafb114a36f
   verified:
     by: human:spencer
-    at: 2026-12-30T16:15:30Z
-    content: b39bb9bd1edfdfce
+    at: 2026-12-30T19:44:47Z
+    content: 4800d154a47a86cf
 verified:
   - by: human:spencer
     at: 2026-12-23T20:32:26Z
@@ -30,6 +30,8 @@ verified:
     at: 2026-12-27T15:41:36Z
   - by: human:spencer
     at: 2026-12-30T16:15:30Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 ---
 
 # AI Plugins
@@ -163,7 +165,7 @@ lists the declared bundles instead of a bundle root, and `PostToolUse` validates
 file in a read-only bundle, and does nothing for a file in no bundle. A shell
 write is read with the access guard's own parser (`write-targets.mjs`) and checked in
 the bundle that holds each target ([Agent plugin hooks
-contract](../interfaces/plugin-hooks-contract.md)). On Copilot, which honours no `PostToolUse` block, the same reason arrives as
+contract](../interfaces/plugin-hooks-contract.md)). On Copilot, which honors no `PostToolUse` block, the same reason arrives as
 `additionalContext` instead (`plugin/CLAUDE.md:72-74`). Kill switches: `OKFIT_HOOKS=off`
 disables all four hooks; `OKFIT_SESSION_HOOK=off` and `OKFIT_VALIDATE_HOOK=off`
 disable one each; comparison is exact-string `off` only
@@ -195,7 +197,7 @@ call and never orders it, in the hook, the monitor and the `Stop` reminder alike
 
 Tagged but never published to npm (`plugin/CLAUDE.md:3-10`). The config
 registers `mcpServers.mcp`, running `bin/start-mcp.sh`, which resolves the
-consuming repo's own `node_modules/.bin/okfit-mcp` and falls back to `npx
+consuming repository's own `node_modules/.bin/okfit-mcp` and falls back to `npx
 --yes @okfit/mcp`; the build writes it inline into the Claude Code `plugin.json` (a root
 `.mcp.json` is commonly gitignored, so it would never be committed) and
 into `mcp.json` for Copilot. The twelve tools it exposes are nine read tools and the write tools `apply_migration_fixes`, `apply_lint_fixes` and `apply_generated_stamps`. The nine read tools are named
@@ -217,8 +219,8 @@ a `.md` file in the session, and publishes diagnostics batched into the
 model's context on the next `Edit` or `Write`; they are advisory only and
 never block a tool call, unlike the `PostToolUse` hook above. Claude Code
 runs at most one language server per file extension per session, and the
-first one registered wins (`plugin/README.md:148-172`) -- another markdown
+first one registered wins (`plugin/README.md:148-172`) -- another Markdown
 LSP plugin loaded earlier in the same session shadows this one entirely,
 with no fix available while OKF bundle files remain plain `.md`. This is
-Claude Code's own behaviour, not something this plugin's manifest opts into
+Claude Code's own behavior, not something this plugin's manifest opts into
 or could opt out of.

@@ -6,7 +6,7 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-12T18:52:23Z
+  at: 2026-12-30T18:44:08Z
 status: deprecated
 superseded_by: /decisions/integrity-family.md
 verified:
@@ -18,7 +18,7 @@ verified:
     at: 2026-11-24T17:12:02Z
 x-okfit-integrity:
   generated:
-    body: af79968fe1fb9a42
+    body: a0c910989f5f39d7
   verified:
     by: human:spencer
     at: 2026-11-24T17:12:02Z
@@ -33,10 +33,10 @@ x-okfit-integrity:
 body](generated-at-source.md) settled how `generated.at`
 is computed, but not how a later reader tells whether that stamp is still
 trustworthy. The `generated-at-drift` lint tried to answer that by
-re-running the same git-derived computation and comparing dates — and a
+rerunning the same git-derived computation and comparing dates — and a
 squash or rebase merge defeats that comparison completely: both operations
 mint a brand-new author date for the commit that lands on the target
-branch, so every concept a PR touched looks drifted on `main` the moment
+branch, so every concept a pull request touched looks drifted on `main` the moment
 it merges, for a reason no contributor caused. That forced the lint to sit
 at `info` and kept `okfit sync --only generated` out of CI (see [okfit
 sync is the one command that regenerates every derived-content
@@ -81,7 +81,7 @@ concept itself was already chosen to avoid.
 The spec defines `generated.by` and `generated.at`; this key exists only
 in bundles this repository's tooling has stamped. That is safe by
 construction: other OKF tooling ignores frontmatter keys it does not
-recognize, and this repo's own core decodes each family independently, so
+recognize, and this repository's own core decodes each family independently, so
 an unrecognized key inside `generated` costs nothing to a reader that
 predates this change (rule 16 of `okf-authoring`: never delete an
 unrecognized frontmatter key).
@@ -94,13 +94,13 @@ too, since there is nothing left to derive from history. When
 `body_sha256` is absent — an un-migrated concept, or a bundle that has not
 run `okfit sync` since this field was introduced — the lint falls back to
 the original git-derived date comparison against `Derivation.generatedAt`,
-so `--skip-provenance` and every other behaviour this repo already
+so `--skip-provenance` and every other behavior this repository already
 documented for that path keeps meaning what it meant before. `okfit sync
 --only generated` uses the same digest comparison to decide whether to
 write anything at all: when the recorded digest still matches the current
 body, the concept is reported `unchanged` and `generated.at` is left alone
 even though a fresh git walk would compute a different instant — this is
-what stops a restamp commit after every squash merge, and is why the new
+what stops a re-stamp commit after every squash merge, and is why the new
 CI guard (`okfit sync --dry-run --only generated --format json | jq -e
 '.generated.written | length == 0'`) can now run without becoming flaky
 across a merge.
@@ -131,7 +131,7 @@ every branch that touches any concept touches the same one file.
 The `generated-at-drift` lint no longer needs a git call at all for any
 concept carrying a digest, which is also why its default moved from
 `info` to `warn` — it is cheap enough now to run everywhere, including the
-edit-time `PostToolUse` hook path, without the git-walk cost this repo
+edit-time `PostToolUse` hook path, without the git-walk cost this repository
 measured and documented at [The validate hook fires PostToolUse, not
 PreToolUse](plugin-posttooluse-not-pretooluse.md).
 

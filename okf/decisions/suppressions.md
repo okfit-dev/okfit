@@ -19,17 +19,24 @@ sources:
     title: The ticket.
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T15:20:49Z
+  at: 2026-12-30T18:44:08Z
 x-okfit-integrity:
   generated:
-    body: 314adbfb2f0b85aa
+    body: fc5843add4a6ffd2
   verified:
     by: human:spencer
-    at: 2026-12-23T18:39:54Z
-    content: 1306bf699ccda3aa
+    at: 2026-12-30T19:44:47Z
+    content: 7cb9b0c0600660d6
+    resources:
+      '../../packages/core/src/Suppressions.ts': 1e2b87ff44c1e445
+      '../../packages/engine/src/checks/runner.ts': 0e1a2ea6026fd3e2
+      '../../packages/lsp/src/features/suppressEdits.ts': 4f33c48b068f7834
+      '../../packages/engine/__test__/engine/paritySuppressions.int.test.ts': b56fc80a309b7a01
 verified:
   - by: human:spencer
     at: 2026-12-23T18:39:54Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 ---
 
 # A comment in a document suppresses lint findings, never conformance ones, and one that suppresses nothing is reported
@@ -37,7 +44,7 @@ verified:
 ## Context
 
 A lint level is set for a bundle in `[lint]` and for some of its files in `[overrides.<id>]`. Neither says "this one line is
-right as it is". The markdown rules made that common: a long line in a table, a bare URL that is an example. markdownlint has
+right as it is". The Markdown rules made that common: a long line in a table, a bare URL that is an example. markdownlint has
 comments for its own rules, but they reach none of okfit's other codes.
 
 ## Decision
@@ -90,7 +97,7 @@ the whole-file action alone: a comment at the end of the line above would make t
 ## Alternatives rejected
 
 - **A comment with no code covers everything.** It would silence codes added later.
-- **Each check honours the comments.** Every check, a profile's too, would have to; one that forgot would look like a bug in
+- **Each check honors the comments.** Every check, a profile's too, would have to; one that forgot would look like a bug in
   the comment, and none could tell that a comment is unused.
 - **Read a suppression from the frontmatter.** It would add a key of okfit's to files other tools read, and could not name a
   line.

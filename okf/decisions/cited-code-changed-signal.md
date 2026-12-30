@@ -17,16 +17,16 @@ sources:
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T17:55:11Z
+  at: 2026-12-30T18:44:08Z
 x-okfit-integrity:
   generated:
-    body: bdedc7abc38b8c6b
+    body: 8298e8bebb50ce75
   verified:
     by: human:spencer
-    at: 2026-12-27T18:21:11Z
-    content: 1698851afe886f36
+    at: 2026-12-30T19:44:47Z
+    content: 207997fece737a70
     resources:
-      '../../packages/core/src/Integrity.ts': c96e1dbbce8f6a07
+      '../../packages/core/src/Integrity.ts': 04f63cbd9f42d973
       '../../packages/engine/src/cited/files.ts': 5c33ed4a1ab7f895
 verified:
   - by: human:spencer
@@ -35,6 +35,8 @@ verified:
     at: 2026-12-27T17:34:59Z
   - by: human:spencer
     at: 2026-12-27T18:21:11Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 ---
 
 # Code that changed since a concept was verified is its own quiet signal, apart from drift
@@ -55,7 +57,7 @@ The maintainer ruled on 2026-12-23:
 
 The approved design also holds these:
 
-- `okfit verify` replaces the whole map each time and says which files it did not record. `okfit verify --all` leaves out concepts whose cited code changed, so nobody confirms unread code in bulk.
+- `okfit verify` replaces the whole map each time and says which files it did not record. `okfit verify --all` omits concepts whose cited code changed, so nobody confirms unread code in bulk.
 - `okfit verify <id>` and the picker show what changed in the cited code before they ask. A file that changes after it was shown stops the write.
 - Only regular files outside every bundle count. URLs, directories, globs and concepts do not.
 - No digest is recorded for a file in a private checkout unless the citing bundle is private too, since a digest confirms a guess about the file.

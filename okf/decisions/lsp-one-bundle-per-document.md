@@ -8,7 +8,7 @@ tags:
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T19:01:38Z
+  at: 2026-12-30T18:44:08Z
 sources:
   - resource: ../../packages/lsp/src/session/registry.ts
     title: The registry of sessions keyed by bundle root, the set resolution and the access it holds.
@@ -20,16 +20,16 @@ sources:
     title: The publisher, the set report and the refused-checkout finding.
 x-okfit-integrity:
   generated:
-    body: cb6ae560bd1490a3
+    body: bb86f5c40f82cb8d
   verified:
     by: human:spencer
-    at: 2026-12-28T17:46:53Z
-    content: bb23b29c39e31c28
+    at: 2026-12-30T19:44:47Z
+    content: 33d0c6737c9a77e7
     resources:
-      '../../packages/lsp/src/session/registry.ts': 6647f70fb1321fc3
+      '../../packages/lsp/src/session/registry.ts': 13825f003fdf7ee4
       '../../packages/engine/src/config/choose.ts': b7800198d7815f46
       '../../packages/lsp/src/features/refusals.ts': 7f98e18ac0ab959e
-      '../../packages/lsp/src/features/diagnostics.ts': a9f8d9d73656d7f3
+      '../../packages/lsp/src/features/diagnostics.ts': 4a93b3a08d6f4aee
 verified:
   - by: human:spencer
     at: 2026-12-23T07:54:14Z
@@ -41,6 +41,8 @@ verified:
     at: 2026-12-27T12:59:52Z
   - by: human:spencer
     at: 2026-12-28T17:46:53Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 ---
 
 # The language server serves every present bundle, one bundle per document, chosen by path
@@ -60,7 +62,7 @@ of slice 4 of [the multi-bundle roadmap](../roadmaps/multi-bundle-sets.md).
 handle per present bundle of the set, keyed by bundle root, and a document belongs to
 the bundle whose root contains it (the engine's `bundleForPath`; the set refuses nested
 bundles, so at most one root does). A path in no bundle is answered as outside, never
-guessed. The folders over the path are asked first, then the others, because a checkout can lie outside every workspace folder; a Markdown file of [the repository scope](repository-scope.md) gets the markdown rules' findings and fixes and nothing else. Concept ids stay bundle-relative, so there are no qualified ids.
+guessed. The folders over the path are asked first, then the others, because a checkout can lie outside every workspace folder; a Markdown file of [the repository scope](repository-scope.md) gets the Markdown rules' findings and fixes and nothing else. Concept ids stay bundle-relative, so there are no qualified ids.
 
 **The set is resolved at the moments it can have changed.** On open, save, a watched
 file change, a full revalidate and a command the folder's set is resolved again; a root

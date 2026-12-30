@@ -6,7 +6,7 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-10-11T20:52:46Z
+  at: 2026-12-30T18:44:08Z
 status: stable
 verified:
   - by: human:spencer
@@ -15,13 +15,15 @@ verified:
     at: 2026-10-11T14:21:44Z
   - by: human:spencer
     at: 2026-10-11T22:01:13Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 x-okfit-integrity:
   generated:
-    body: edcc32f620e1fac3
+    body: 20705e276bdcf376
   verified:
     by: human:spencer
-    at: 2026-10-11T22:01:13Z
-    content: 2d09658d67bdef43
+    at: 2026-12-30T19:44:47Z
+    content: 78d8756f6e6c6d44
 ---
 
 # A walk past maxDepth fails typed, never silently truncates
@@ -52,7 +54,7 @@ fails with `BundleReadError`.
 ## Alternatives rejected
 
 Silent truncation -- returning whatever `descend` had matched up to the
-cap as if it were the whole bundle -- was the behaviour before this round
+cap as if it were the whole bundle -- was the behavior before this round
 and is rejected here: it would silently change a bundle's concept
 membership depending on how deep a contributor happened to nest
 directories, the same failure mode `content-tolerant-loading.md`

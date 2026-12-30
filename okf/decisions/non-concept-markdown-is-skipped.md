@@ -1,7 +1,7 @@
 ---
 type: Decision
 title: Markdown that is not a concept is skipped, not an error
-description: A .md file with no frontmatter, or frontmatter with no type, is not a concept under OKF v0.3 §3.2; core skips it with a warning, and a symlink that leaves the bundle is never loaded.
+description: A .md file with no frontmatter, or frontmatter with no type, is not a concept under OKF v0.3 §3.2; core skips it with a warning, and a symbolic link that leaves the bundle is never loaded.
 tags:
   - architecture
 sources:
@@ -13,15 +13,19 @@ sources:
     title: The test that pins the quieter hook.
 generated:
   by: okfit/claude-code
-  at: 2026-12-22T01:39:43Z
+  at: 2026-12-30T18:44:08Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: a92079698dfb183e
+    body: 6856c3000d64b8ae
   verified:
     by: human:spencer
-    at: 2026-12-23T03:55:33Z
-    content: 17c6ccf2682f03e4
+    at: 2026-12-30T19:44:47Z
+    content: 49eaefc292e5c4ce
+    resources:
+      '../../packages/core/src/Bundle.ts': bd3b15876d758276
+      '../../packages/core/src/internal/frontmatter.ts': dd447d06a2f9c4d9
+      '../../plugin/__test__/post-tool-use-validate.bats': 6c43c1f83f4caca8
 verified:
   - by: human:spencer
     at: 2026-11-23T22:18:48Z
@@ -41,6 +45,8 @@ verified:
     at: 2026-12-22T19:28:53Z
   - by: human:spencer
     at: 2026-12-23T03:55:33Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 ---
 
 # Markdown that is not a concept is skipped, not an error
@@ -49,7 +55,7 @@ verified:
 
 OKF v0.2 treated every `.md` file in the bundle as a concept, so a README
 with no frontmatter was a conformance error and exit code 2. OKF v0.3 §3.2
-says a markdown file with no frontmatter, or with frontmatter that has no
+says a Markdown file with no frontmatter, or with frontmatter that has no
 `type`, is not a concept, and a consumer ignores it. §3.2 also says a file
 must not be read when it resolves outside the bundle.
 
@@ -91,7 +97,7 @@ never read, never reported and not in the bundle's file list. A regular file wit
 `includeHidden`.
 
 The consequence for exit codes is accepted: a bundle that holds a README or
-any other typeless markdown file now validates with exit code 0 and a
+any other typeless Markdown file now validates with exit code 0 and a
 warning, where it exited 2 before.
 
 Whether a typeless file belongs in a bundle at all is okfit's opinion, not
@@ -144,10 +150,10 @@ globs.
 `sync` never stamps or rewrites a concept file that is a link out of the
 bundle, because `Bundle.load` drops it, and an engine test pins that. The
 reserved files differ in what core does with them. A root `index.md` that is
-a symlink out of the bundle is not loaded, so its metadata and declared
+a symbolic link out of the bundle is not loaded, so its metadata and declared
 version are not read and the bundle reads as legacy. `sync` does not write
 through such a link either: a root or subdirectory `index.md`, or the root
-`log.md`, that is a symlink out of the bundle (a dangling link included) is
+`log.md`, that is a symbolic link out of the bundle (a dangling link included) is
 skipped with the reason `symlink-escape`, never read and never written, in
 plain, dry-run and `--staged` runs, and the exit code is unchanged. The check
 asks core's load diagnostics first and falls back to `confineReal` on the

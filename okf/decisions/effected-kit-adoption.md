@@ -8,7 +8,7 @@ tags:
   - deps
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T01:24:00Z
+  at: 2026-12-30T18:44:08Z
 sources:
   - id: main-ts
     resource: ../../packages/cli/src/main.ts
@@ -41,13 +41,23 @@ verified:
     at: 2026-11-24T06:53:02Z
   - by: human:spencer
     at: 2026-12-22T19:28:53Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 x-okfit-integrity:
   generated:
-    body: 1e812a8a49c065fb
+    body: 7a403814d1a74930
   verified:
     by: human:spencer
-    at: 2026-12-22T19:28:53Z
-    content: f8abda726449ccde
+    at: 2026-12-30T19:44:47Z
+    content: 681265cb40927b0d
+    resources:
+      '../../packages/cli/src/main.ts': ad612d55f118d0d0
+      '../../packages/cli/src/internal/versionFormatter.ts': 1b470c54cfbdfd28
+      '../../packages/mcp/src/server.ts': c2f4fcda934b8c07
+      '../../packages/mcp/src/errors.ts': d717d53ccdbb643f
+      '../../packages/engine/src/render/distribution.ts': d9fae04b87adbf71
+      '../../layers.json': 17a51d7ff0fc2d6f
+      '../../packages/plugin/__test__/e2e/workspaceLayering.e2e.test.ts': 7b2203f0c7ed9868
 ---
 
 # okfit's front ends build on @effected/{engine,cli,mcp} rather than hand-rolled equivalents
@@ -72,7 +82,7 @@ package:
   `__test__/utils/boundaries.ts` scanner -- comment-stripping, `process`-
   read detection, and (for `cli` and `engine`) an import-name walker -- three
   independently maintained copies of the same logic, with no check at all
-  that the workspace's package-dependency graph itself honoured its
+  that the workspace's package-dependency graph itself honored its
   intended layering.
 
 `effected` (the sibling kit this repository already depends on for
@@ -105,7 +115,7 @@ replacing the hand-rolled equivalent each one used before, at the versions
   already provides `platform` inside failure reporting, a fresh
   `CliExit` cell, and the logger outermost, and already remaps a
   `ShowHelp` carrying parse errors to the usage exit code -- the
-  hand-rolled assembly and remap in `main.ts` are gone.[^main-ts] Colour
+  hand-rolled assembly and remap in `main.ts` are gone.[^main-ts] Color
   goes through `CliColor.enabled`/`CliColor.formatterLayer`, read from the
   ambient `ConfigProvider` rather than `process` directly; `internal/tty.ts`
   is deleted.[^version-formatter] The distribution comes from
@@ -142,10 +152,10 @@ replacing the hand-rolled equivalent each one used before, at the versions
   `AppConfig` from `@effected/app`, so the blanket rule `@okfit/cli` uses
   is not available to it.
 
-**User-visible change:** `NO_COLOR` used to disable colour only when it
+**User-visible change:** `NO_COLOR` used to disable color only when it
 was exactly `1` (`internal/tty.ts`'s own `!== "1"` check); `CliColor`
 follows the no-color.org rule instead, so any non-empty value now
-disables colour, and an explicitly empty `NO_COLOR=""` does not. Exit
+disables color, and an explicitly empty `NO_COLOR=""` does not. Exit
 codes and the JSON/human output contract are otherwise unchanged.
 
 ## Alternatives rejected
@@ -153,7 +163,7 @@ codes and the JSON/human output contract are otherwise unchanged.
 **Keep okfit's own copies and let them diverge from the kit.** This is
 the status quo the Context section describes: three independently
 maintained boundary scanners with no cross-check against each other, a
-CLI colour rule that quietly disagreed with the ecosystem convention
+CLI color rule that quietly disagreed with the ecosystem convention
 every other tool in a user's shell follows, and no check at all that the
 workspace's actual package graph matched the layering this repository
 already assumes in prose (`CLAUDE.md`'s "Where things live" section,
@@ -161,9 +171,9 @@ every package's own `CLAUDE.md`). Continuing to hand-roll each of these
 means re-deriving and re-fixing the same bugs the kit's own authors
 already found and fixed in their consumers -- the MCP stdin-guard
 (`-32700`/`-32600` on a malformed line, never wedging) and the
-unknown-argument-naming behaviour below are exactly that class of fix.
+unknown-argument-naming behavior below are exactly that class of fix.
 
-**Adopt only the pieces with no behavioural change (`Distribution`,
+**Adopt only the pieces with no behavioral change (`Distribution`,
 `SourceBoundary`) and hand-keep the CLI/MCP assembly.** Rejected: the
 whole point of a front-end kit is that `main.ts`'s assembly order (logger
 outermost, platform inside failure reporting, the `ShowHelp` remap) and
@@ -193,7 +203,7 @@ duplication in place.
 - `okf/conventions/cli-process-reads.md`'s allowlist is
   narrower: `internal/tty.ts` no longer exists, so the CLI's own
   `process`-read surface is `bin.ts`, `main.ts`, `commands/*.ts`, and
-  `internal/exit.ts`; colour is now the kit's own ambient-`ConfigProvider`
+  `internal/exit.ts`; color is now the kit's own ambient-`ConfigProvider`
   read, never a `process` read this package performs directly.
 - A future rc bump to `effect` moves through the kit's own re-pin rather
   than three independent copies of "does this scanner still parse the

@@ -1,20 +1,20 @@
 ---
 type: Module
 title: MCP
-description: The okfit-mcp Model Context Protocol server, exposing nine read-only tools and three write tools (the safe OKF migration fixes, the safe lint fixes and the generated stamps) over the bundles of the project's set, one bundle per call, with the own bundle's concept resources over stdio.
+description: The okfit-mcp Model Context Protocol server, exposing nine read-only tools and three write tools (the safe OKF migration fixes, the safe lint fixes and the generated stamps) over the bundles of the project's set, one bundle per call, with the project's own bundle's concept resources over stdio.
 status: stable
 resource: ../../packages/mcp
 x-okfit-kind: package
 generated:
   by: okfit/claude-code
-  at: 2026-12-30T10:03:18Z
+  at: 2026-12-30T18:44:08Z
 x-okfit-integrity:
   generated:
-    body: b61521e398954cba
+    body: 11e23ce40ac76c5e
   verified:
     by: human:spencer
-    at: 2026-12-30T16:15:30Z
-    content: afa83b3c704ea600
+    at: 2026-12-30T19:44:47Z
+    content: ff555b691104abe2
 verified:
   - by: human:spencer
     at: 2026-12-23T20:32:26Z
@@ -32,6 +32,8 @@ verified:
     at: 2026-12-27T17:34:59Z
   - by: human:spencer
     at: 2026-12-30T16:15:30Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 ---
 
 # MCP
@@ -63,17 +65,17 @@ concept, and `stale_report` lists the drifted concepts and the concepts whose
 `stale_after` is malformed too (see [okfit-mcp](../interfaces/okfit-mcp.md)); the
 trust signals come from [Profiles](profiles.md)' `Trust.evaluate` and are
 computed even when the `verified-drift` lint is off. `get_concept` and the concept resource [mask secrets](../interfaces/okfit-mcp.md#masked-secrets) (`internal/secretMask.ts`, over
-scanners the server keeps between calls). A bundle's `secrets` in its report, and the `secrets` check of `describe_vocabulary`, say whether it was [checked for secrets](../interfaces/cli-commands.md#secrets-that-were-not-checked). The git config of a checkout okfit manages is untrusted: `validate_bundle` runs its git under the kit's strict allow-list for that checkout, which refuses a config naming an fsmonitor or gpg program without running git there. The consumer's own repository, and a checkout of `kind = "path"`, are read with such programs pinned. `__test__/mountedGitTrust.test.ts` shows the refusal runs nothing and that the pinned repositories' gpg and fsmonitor programs do not run. Text from a mounted bundle's files in a refusal or finding is one plain line capped at 500 characters, while the project's own config and bundle text keeps its lines and length (text of the bundle set that cannot be attributed to the project, a mounted checkout's root config included, is one plain line cut at 2000 characters); every id, path and vocabulary name an answer carries loses only line breaks, controls, bidi and TAG characters (other invisible format characters stay, so two names can look alike), and a mounted bundle's vocabulary descriptions and guidance are flattened. One-bundle successes carry `ok: true`. The server
+scanners the server keeps between calls). A bundle's `secrets` in its report, and the `secrets` check of `describe_vocabulary`, say whether it was [checked for secrets](../interfaces/cli-commands.md#secrets-that-were-not-checked). The git config of a checkout okfit manages is untrusted: `validate_bundle` runs its git under the kit's strict allowlist for that checkout, which refuses a config naming an fsmonitor or gpg program without running git there. The consumer's own repository, and a checkout of `kind = "path"`, are read with such programs pinned. `__test__/mountedGitTrust.test.ts` shows the refusal runs nothing and that the pinned repositories' gpg and fsmonitor programs do not run. Text from a mounted bundle's files in a refusal or finding is one plain line capped at 500 characters, while the project's own config and bundle text keeps its lines and length (text of the bundle set that cannot be attributed to the project, a mounted checkout's root config included, is one plain line cut at 2000 characters); every id, path and vocabulary name an answer carries loses only line breaks, controls, bidi and TAG characters (other invisible format characters stay, so two names can look alike), and a mounted bundle's vocabulary descriptions and guidance are flattened. One-bundle successes carry `ok: true`. The server
 instructions carry a trust paragraph, while the resource descriptions stay
 unchanged because a snapshot taken at registration would mislead later.
 
-Three tools write: `apply_migration_fixes` the two safe OKF 0.3 fixes, inside the bundle; `apply_lint_fixes` the safe lint fixes, in one bundle or in the files `[markdown] files` names; and `apply_generated_stamps` the `generated` stamps of the committed concepts a call names, as `okfit sync --only generated` does. What is refused is returned as data, the calls of the three are serialised by one semaphore, and `verified` and the config are never touched. Only `apply_generated_stamps` writes `generated.at`. See [The MCP server writes through one tool per kind of change, and only changes okfit can work out by itself](../decisions/mcp-writes-only-safe-fixes.md).
+Three tools write: `apply_migration_fixes` the two safe OKF 0.3 fixes, inside the bundle; `apply_lint_fixes` the safe lint fixes, in one bundle or in the files `[markdown] files` names; and `apply_generated_stamps` the `generated` stamps of the committed concepts a call names, as `okfit sync --only generated` does. What is refused is returned as data, the calls of the three are serialized by one semaphore, and `verified` and the config are never touched. Only `apply_generated_stamps` writes `generated.at`. See [The MCP server writes through one tool per kind of change, and only changes okfit can work out by itself](../decisions/mcp-writes-only-safe-fixes.md).
 
 `validate_bundle` runs on the engine's folder recipe, as `okfit validate` does: each call builds one
 `makeEngine` in its own scope, resolves the project folder once, selects the bundle, hands any
 `documents` to the engine as open buffers (`openDocuments`) and validates through `runEntries`, so the report equals
 the CLI's for the same tree (`__test__/tools/validateEngine.test.ts`). With a `bundle` named the engine is built without the
-three checks of the set itself (`config-local-tracked`, `private-concept-named` and `checkout-unsettled`), whose findings the report leaves out. A named bundle fails only when it,
+three checks of the set itself (`config-local-tracked`, `private-concept-named` and `checkout-unsettled`), whose findings the report omits. A named bundle fails only when it,
 or a bundle its references point into, cannot be loaded, the same as `okfit validate --bundle`. A call's
 spans read `tools/call validate_bundle` > `Engine.dispatch` > `Engine.bundleStep` > `Validate.run`. The other tools
 and the resources do not run on the engine yet: an engine built per call holds nothing between calls, so reading
@@ -126,7 +128,7 @@ alone. A selection it cannot answer is data (`BundleRequired`, `UnknownBundle`,
 that describes a set with no `[bundle]` table is served, not refused. `list_bundles`
 and `okf://bundles` say what exists and [what is checked](../interfaces/cli-commands.md#what-is-checked-and-what-is-not); `validate_bundle` and `stale_report` take
 `all: true` for the whole set; the write tools refuse to write a read-only
-bundle. Resources are the own bundle's and follow it without a restart. The language
+bundle. Resources are the project's own bundle's and follow it without a restart. The language
 server serves the set too ([decision](../decisions/lsp-one-bundle-per-document.md)); the
 [VS Code extension](vscode-extension.md) shows every declared bundle. A write that reads a file
 that is not valid UTF-8 fails naming it, and `ToolFailure` now ends a migration

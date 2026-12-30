@@ -23,17 +23,17 @@ sources:
     title: The ticket.
 generated:
   by: okfit/claude-code
-  at: 2026-12-29T00:50:22Z
+  at: 2026-12-30T18:44:08Z
 x-okfit-integrity:
   generated:
-    body: b60cfb55c5e37332
+    body: 66955785b759fc70
 ---
 
 # A fix travels on its diagnostic, and one planner and one writer apply it
 
 ## Context
 
-The kit's markdown rules already know the edit that repairs most of what they find, and okfit dropped it. The one fix the editor had for a lint, the insert of a missing section, was a query of its own on the engine that only the language server called. A third place, the OKF migration, had a guarded writer that nothing else could use. A command that fixes lint findings needed all three to be one thing, and a [plugin](../interfaces/plugin-contract.md) had no way to offer a fix.
+The kit's Markdown rules already know the edit that repairs most of what they find, and okfit dropped it. The one fix the editor had for a lint, the insert of a missing section, was a query of its own on the engine that only the language server called. A third place, the OKF migration, had a guarded writer that nothing else could use. A command that fixes lint findings needed all three to be one thing, and a [plugin](../interfaces/plugin-contract.md) had no way to offer a fix.
 
 ## Decision
 
@@ -46,7 +46,7 @@ the edits are of the diagnostic's own file only. A check makes the fix where it 
 unseen. It also leaves what a code block or code span holds as it is. Any other is a suggestion that only a person picks:
 the insert of a missing section is one, since the section it writes is empty.
 
-**Most markdown rules have a safe fix, and these have a suggestion.** The safe rules are a list in the check, so a rule the
+**Most Markdown rules have a safe fix, and these have a suggestion.** The safe rules are a list in the check, so a rule the
 kit adds later is a suggestion until someone has looked at it.
 
 | Rules (`markdown/<alias>`) | Why it is a suggestion |

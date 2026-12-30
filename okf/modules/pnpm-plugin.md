@@ -10,10 +10,10 @@ tags:
   - release
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T00:31:17Z
+  at: 2026-12-30T18:44:08Z
 x-okfit-integrity:
   generated:
-    body: 7ad7f7f82caac7e5
+    body: b833f9b35f8740fb
 ---
 
 # pnpm Plugin
@@ -54,7 +54,7 @@ It follows the same pattern as `@savvy-web/pnpm-plugin-silk` and
 
 The config's `sync` block owns the `okfit` catalog: members are every
 `@okfit/*` workspace package with `publishConfig.access: "public"`, which
-leaves out `@okfit/ai-plugins` and `@okfit/vscode-extension`. The plugin
+omits `@okfit/ai-plugins` and `@okfit/vscode-extension`. The plugin
 package itself is never a member; cataloguing it would make every catalog
 rewrite bump it, an endless release loop.
 

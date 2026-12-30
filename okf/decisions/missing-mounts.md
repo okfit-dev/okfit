@@ -20,15 +20,22 @@ sources:
     title: The validate hook over a set.
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T10:46:59Z
+  at: 2026-12-30T18:44:08Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: c3c136955a462adf
+    body: a603315e3512f560
   verified:
     by: human:spencer
-    at: 2026-12-27T12:59:52Z
-    content: d9a71b2ab05469d8
+    at: 2026-12-30T19:44:47Z
+    content: 542a07422272bbb7
+    resources:
+      '../../packages/engine/src/config/set.ts': bb07e116be7e1efe
+      '../../packages/engine/src/render/context.ts': ba6dc3ccff326344
+      '../../packages/mcp/src/internal/servedSet.ts': 1c30eab29d6665bd
+      '../../packages/lsp/src/session/registry.ts': 13825f003fdf7ee4
+      '../../plugin/hooks/session-start/orientation.sh': 36e4e4fa9fba3c3b
+      '../../plugin/hooks/post-tool-use/validate.sh': 96a498e2bdd59dc4
 verified:
   - by: human:spencer
     at: 2026-11-30T20:02:40Z
@@ -40,6 +47,8 @@ verified:
     at: 2026-12-26T22:57:57Z
   - by: human:spencer
     at: 2026-12-27T12:59:52Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 ---
 
 # A missing mount is not mounted, never an error, and a set with no bundle of its own has no bundle to serve
@@ -47,7 +56,7 @@ verified:
 ## Context
 
 A repository checked out without its mounts must still work: a private bundle is
-absent in a public clone, a submodule is not initialised in CI. A knowledge
+absent in a public clone, a submodule is not initialized in CI. A knowledge
 repository's own root config describes bundles and has no bundle of its own, so
 every front end that assumed "the `[bundle]` bundle" needs an answer.
 
@@ -106,7 +115,7 @@ set and no `[bundle]` has none. For it:
   validate <file>` resolve the holder), notes a read-only bundle, and is a no-op
   for a file in no present bundle and for a shell write. A project that has a
   bundle of its own gets the same for an edit outside it, in a mounted bundle;
-  an edit inside the own bundle takes the one-bundle path unchanged.
+  an edit inside the project's own bundle takes the one-bundle path unchanged.
 
 ## Alternatives rejected
 

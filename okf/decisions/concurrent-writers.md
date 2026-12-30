@@ -1,7 +1,7 @@
 ---
 type: Decision
 title: Agents submit per task and generated files are regenerated, not merged
-description: "Concurrent writers to a knowledge repository are handled by regenerating index.md and log.md rather than merging them, and by agents submitting per task through the flow the knowledge repository declares in [contribute]. okfit bundles submit acts on [contribute]: one pull request in flight per checkout, held while it is queued, and generated files left out of the carried edits. okfit bundles settle follows each submitted pull request, rebuilds a generated-file collision with no agent and hands a real conflict to the agent; it is built and released (cli 0.21.0)."
+description: "Concurrent writers to a knowledge repository are handled by regenerating index.md and log.md rather than merging them, and by agents submitting per task through the flow the knowledge repository declares in [contribute]. okfit bundles submit acts on [contribute]: one pull request in flight per checkout, held while it is queued, and generated files omitted from the carried edits. okfit bundles settle follows each submitted pull request, rebuilds a generated-file collision with no agent and hands a real conflict to the agent; it is built and released (cli 0.21.0)."
 tags:
   - architecture
   - dx
@@ -18,18 +18,25 @@ sources:
     title: The design questions this Decision answers.
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T01:30:57Z
+  at: 2026-12-30T18:44:08Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: c1007fa81525c162
+    body: 4108e2d113b2c001
   verified:
     by: human:spencer
-    at: 2026-12-23T07:54:14Z
-    content: 4033e67321a78d5f
+    at: 2026-12-30T19:44:47Z
+    content: 10beb0b814b39319
+    resources:
+      '../../packages/core/src/OkfitConfig.ts': 119d3a6344db113f
+      '../../packages/engine/src/sync/run.ts': 8e8412dfa4f4ebe6
+      '../../packages/engine/src/submit/run.ts': 5454a7ec741ab3f2
+      '../../packages/engine/src/submit/edits.ts': 04fdbed647425787
 verified:
   - by: human:spencer
     at: 2026-12-23T07:54:14Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 ---
 
 # Agents submit per task and generated files are regenerated, not merged
@@ -70,7 +77,7 @@ commits, approvals for some paths. Two branches that each ran `sync` conflict in
   pull request waiting only on a human approval: the next change goes out as its
   own pull request, unless it touches a path that pull request also touches, when
   it is held.
-- **Generated files are left out of the carried edits.** A change to `index.md`
+- **Generated files are omitted from the carried edits.** A change to `index.md`
   or `log.md` inside a bundle root in the agent's edits is not carried; `sync` regenerates them in the
   worktree before the commit, so two checkouts submitting at once never conflict
   on them at the source.

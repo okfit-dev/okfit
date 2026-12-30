@@ -13,10 +13,10 @@ sources:
     resource: ../../scratchpad/CLAUDE.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-29T00:50:50Z
+  at: 2026-12-30T18:44:08Z
 x-okfit-integrity:
   generated:
-    body: f6145c298a640b38
+    body: f726e7a5041d2f11
 ---
 
 # scratchpad
@@ -42,7 +42,7 @@ are the three runners (`probe`, `check`, `reset`).
 Its manifest lists `effect: catalog:effected` and every published `@okfit/*` package at `workspace:*` (`core`, `sdk`, `profiles`, `engine`, `cli`, `mcp`, `plugin`) -- the manifest **is** the probe roster, so a package missing from it is unprobeable here, and a new workspace package has to be added to it explicitly. It also carries `@effected/git`, `@effected/memfs`, `@effected/xdg` and `@effected/markdown` at `catalog:effected`, for probes that touch what the `@okfit/*` packages themselves touch, plus `vscode-languageserver` and `vscode-jsonrpc` as devDependencies so LSP-roadmap probes of those two libraries type-check here. Dev dependencies are `@effect/platform-node` and `@effect/vitest` (`catalog:effected`), `tsx`, `typescript` and `@types/node` (`catalog:build`). It carries no `vitest` devDependency of its own -- the project runs through the root vitest install, and adding one locally would only invite version skew.
 
 Three exclusions make it a "ghost": listed in the `ignore` array of
-`.changeset/config.json`; left out of the root `vitest.config.ts` project list when
+`.changeset/config.json`; omitted from the root `vitest.config.ts` project list when
 `CI` is set; and `scratchpad/**` is in the root coverage
 `exclude`. The manifest itself is committed -- a fully gitignored
 workspace member would cause lockfile importer churn on fresh clones --
@@ -91,7 +91,7 @@ build they read.
 ## Three runners
 
 - **Free-form probes**: `pnpm scratchpad:probe probes/<name>.ts` from the
-  repo root (`pnpm --filter scratchpad probe` under the hood, backed by
+  repository root (`pnpm --filter scratchpad probe` under the hood, backed by
   tsx -- bare Node cannot resolve the workspace TS setup).
 - **Test-shaped probes**: `__test__/*.test.ts` with `@effect/vitest`
   (`assert.*`, never `expect`). The root `vitest.config.ts` lists it as an ordinary project, so probes
@@ -126,13 +126,13 @@ written there dies with `ERR_MODULE_NOT_FOUND: Cannot find package
 'effect'`. That failure is reached by a route that feels like *following*
 the venue rule rather than breaking it, which is why the committed
 `scratchpad/CLAUDE.md` names the distinction explicitly: the venue is a
-`scratchpad/` directory **inside the repo**, resolved from the repo root
+`scratchpad/` directory **inside the repository**, resolved from the repository root
 -- see [the ghost-workspace glossary entry](../glossary/ghost-workspace.md).
 
 ## LSP-roadmap probes
 
 Phase 3 of the LSP roadmap needs typed probes of `vscode-languageserver`'s
-exit handling and `vscode-jsonrpc`'s stream-close behaviour. Both
+exit handling and `vscode-jsonrpc`'s stream-close behavior. Both
 libraries are scratchpad devDependencies (`vscode-languageserver@^10.1.1`,
 `vscode-jsonrpc@^9.0.2`), so a paired-`PassThrough` probe of either
 type-checks here instead of an untyped `/tmp` probe.

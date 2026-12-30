@@ -13,15 +13,19 @@ sources:
     title: The git-backed lints that judge only a located file.
 generated:
   by: okfit/claude-code
-  at: 2026-12-25T04:04:17Z
+  at: 2026-12-30T18:44:08Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: fcd6ac0cc9620430
+    body: 12399889bf088870
   verified:
     by: human:spencer
-    at: 2026-12-26T22:57:57Z
-    content: 96cc262a3ccf8964
+    at: 2026-12-30T19:44:47Z
+    content: ccc3e345ce22a5d1
+    resources:
+      '../../packages/engine/src/validate/repository.ts': 8ea5b31e73e9429e
+      '../../packages/engine/src/validate/resources.ts': 37ff23d85fa4ce31
+      '../../packages/engine/src/validate/untracked.ts': 3bb27b0447d0a7f9
 verified:
   - by: human:spencer
     at: 2026-11-24T03:27:57Z
@@ -33,6 +37,8 @@ verified:
     at: 2026-12-08T19:45:46Z
   - by: human:spencer
     at: 2026-12-26T22:57:57Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 ---
 
 # Repository resources are classified by where they resolve
@@ -46,7 +52,7 @@ resolves inside the bundle and says nothing about a file outside it, so what
 okfit may do with such a value is okfit's own rule. Three engine lints read
 the disk for these values (`source-resource-missing`, `resource-ignored` and
 `resource-untracked`, plus the glob check for a Surface), and none of them
-bounded where a value could lead: a `../../..` chain or a symlink could send
+bounded where a value could lead: a `../../..` chain or a symbolic link could send
 `stat`, a directory listing or a `git` call to any path on the machine.
 
 ## Decision
@@ -72,8 +78,8 @@ holds the config, never the bundle root) is the line between the last two.
 candidates in that order and classifies each as `bundle` or `repository`; a
 candidate outside the project root is dropped, so a value with no candidate is
 outside the project and the filesystem is not asked about it at all. The
-containment test is textual, so a symlink needs one more step: an in-project
-path that is a symlink, or lies under a symlinked directory, whose real path
+containment test is textual, so a symbolic link needs one more step: an in-project
+path that is a symbolic link, or lies under a symlinked directory, whose real path
 leaves the project root and the bundle root is also `outside`. Resolving a
 link's real path is the one permitted disk access that decides containment;
 nothing else may reach the target. A path whose real path cannot be resolved
@@ -107,7 +113,7 @@ forget it.
 Treating the bundle root as the only boundary would turn every
 `../../packages/...` citation in this repository into a violation, when
 citing code is the profile's purpose. Checking the project root by text alone
-is what the lints did before, and it lets a symlink inside the project lead
+is what the lints did before, and it lets a symbolic link inside the project lead
 anywhere; resolving each candidate's real path costs one call per candidate
 and closes it. Making the outside case an error would fail bundles whose
 cited files live elsewhere, and silence would hide that the check did

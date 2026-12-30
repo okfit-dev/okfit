@@ -6,21 +6,23 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-12T18:32:25Z
+  at: 2026-12-30T18:44:08Z
 status: stable
 sources:
   - resource: https://github.com/okfit-dev/okfit/issues/279
     title: "validate: error on references to untracked or gitignored files"
 x-okfit-integrity:
   generated:
-    body: 331991ea7d3209d0
+    body: 669dfced21127c31
   verified:
     by: human:spencer
-    at: 2026-12-23T07:54:14Z
-    content: 9952ed81aab45758
+    at: 2026-12-30T19:44:47Z
+    content: ed392d3b67f8477e
 verified:
   - by: human:spencer
     at: 2026-12-23T07:54:14Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 ---
 
 # A cited file that other checkouts cannot see is a lint, split by whether it is ignored
@@ -55,7 +57,7 @@ language server's session (it disables the check); a file behind a named
 reference is not judged; CLI `validate` and the MCP `validate_bundle` run it.
 The git work is batched: one `ls-files` and at most one `check-ignore` per
 repository. Both lints judge only a file that was located inside the project
-root: a value that resolves outside it, directly or through a symlink, is
+root: a value that resolves outside it, directly or through a symbolic link, is
 never statted or passed to git and is reported as `resource-outside-project`
 instead (see [Repository resources are classified by where they
 resolve](repository-resources.md)).

@@ -10,7 +10,7 @@ tags:
 status: draft
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T17:08:01Z
+  at: 2026-12-30T18:44:08Z
 sources:
   - id: integrity-ts
     resource: ../../packages/core/src/Integrity.ts
@@ -25,7 +25,7 @@ sources:
     resource: ../../packages/engine/src/cited/signal.ts
 x-okfit-integrity:
   generated:
-    body: a7bf2c5d0bcb49e2
+    body: 9a385f980224cad5
 ---
 
 # integrity frontmatter family
@@ -44,7 +44,7 @@ x-okfit-integrity:
 
 ## Keys
 
-- `x-okfit-integrity.generated.body` is the digest of the normalised body as of
+- `x-okfit-integrity.generated.body` is the digest of the normalized body as of
   `generated.at`. `okfit sync` writes it, and the `generated-at-drift` lint
   and sync's `unchanged` check read it.
 - `x-okfit-integrity.verified` binds one `verified` entry to the content it covered.
@@ -112,7 +112,7 @@ A digest matches `^[0-9a-f]{16}$`: the first 16 lowercase hex characters
 single-quoted when it is all digits or digits-e-digits, since YAML would
 otherwise read a number. Body input is the body with CRLF and lone CR
 folded to LF and trailing whitespace trimmed. Content input is canonical
-JSON of the normalised body and the parsed authored frontmatter, with keys
+JSON of the normalized body and the parsed authored frontmatter, with keys
 sorted by code point and arrays kept in order, minus `generated`,
 `verified`, `x-okfit-integrity`, `stale_after`, `status`, legacy `timestamp` and
 each `x-okfit-renders[].body` (see [Verification binds the content it
@@ -124,11 +124,11 @@ A binding reads `current` only while its bound entry is a current verification
 event under OKF v0.3 section 5.3: its `at` is equal to or later than
 `generated.at`, or the concept has no `generated.at`. Otherwise the drift
 reason is `verified-before-change`, evaluated after the `[actors].humans`
-allow-list and before the digests are compared. This is okfit's integrity
+allowlist and before the digests are compared. This is okfit's integrity
 signal beside the spec's trust tier, which counts current events by the same
 rule and which drift never changes.
 
-## Legacy keys and failure behaviour
+## Legacy keys and failure behavior
 
 `generated.body_sha256` and Publication `renders[].body_sha256` are legacy.
 Core still decodes the former leniently as a migration fallback; `okfit

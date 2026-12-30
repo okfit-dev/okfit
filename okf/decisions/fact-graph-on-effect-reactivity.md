@@ -21,15 +21,19 @@ sources:
     title: The port of the fact graph into the effected kit.
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T19:41:21Z
+  at: 2026-12-30T18:44:08Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 11c4aa0899bed5d3
+    body: cbbb3d8f567761c9
   verified:
     by: human:spencer
-    at: 2026-12-23T03:55:33Z
-    content: f05e2ca399284835
+    at: 2026-12-30T19:44:47Z
+    content: 0c94e8c262d1c647
+    resources:
+      '../../packages/engine/src/engine/Engine.ts': 099a2d1358ad6cc9
+      '../../packages/engine/__test__/boundaries.test.ts': 72fd2d9ccee0b162
+      '../../packages/plugin/__test__/reactivityBoundary.test.ts': 7584f997f9719910
 verified:
   - by: human:spencer
     at: 2026-12-06T22:28:00Z
@@ -43,6 +47,8 @@ verified:
     at: 2026-12-22T19:28:53Z
   - by: human:spencer
     at: 2026-12-23T03:55:33Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 ---
 
 # The fact graph is the kit's @effected/facts, a contract over effect/reactivity
@@ -54,7 +60,7 @@ a summary over all concepts, a check over both. When one input changes, only
 the values that read it should be computed again, and a value that comes out
 equal should stop the change from travelling further. Effect ships a reactive
 registry that does this (`effect/reactivity`: `Atom`, `AtomRegistry`). Upstream
-marks that module unstable. okfit needs the behaviour and cannot let an
+marks that module unstable. okfit needs the behavior and cannot let an
 unstable surface spread through the engine.
 
 The graph was first written inside `@okfit/engine` (`src/facts/`), so that the
@@ -116,8 +122,8 @@ the rules okfit adds.
   and `@okfit/engine`'s boundary test reads the built entry for the package's specifier
   and for any type of the graph.
 - **No file in this workspace imports `effect/reactivity`.** The scan over every
-  member's `src/` and `__test__/` in `@okfit/plugin`'s tests enforces it, with `scratchpad` left
-  out as the probe workspace. The package, not okfit, carries the pins on what
+  member's `src/` and `__test__/` in `@okfit/plugin`'s tests enforces it, with `scratchpad` omitted
+  as the probe workspace. The package, not okfit, carries the pins on what
   the registry does (`registryPins.test.ts` in the kit), so an Effect upgrade
   that changes one fails there by name. The package's peer range is `~4.2.0`, so
   a move of `effect` past it shows as a peer warning here first.

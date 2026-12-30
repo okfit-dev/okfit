@@ -16,20 +16,27 @@ sources:
     title: The exit-code tally that skips migrate entries.
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T18:58:48Z
+  at: 2026-12-30T18:44:08Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: a2c725a4c785efbf
+    body: 577a4b1a82fe6b53
   verified:
     by: human:spencer
-    at: 2026-12-26T22:57:57Z
-    content: ac335fe43e054783
+    at: 2026-12-30T19:44:47Z
+    content: 301b83f88e3074c2
+    resources:
+      '../../packages/engine/src/migrate/findings.ts': 0b8a484a112dc94e
+      '../../packages/engine/src/migrate/fix.ts': c7b85cf1d4bf2feb
+      '../../packages/cli/src/commands/validate.ts': 5746b05d8c61d839
+      '../../packages/engine/src/render/exit.ts': 8bcf2051db83c08a
 verified:
   - by: human:spencer
     at: 2026-12-23T07:54:14Z
   - by: human:spencer
     at: 2026-12-26T22:57:57Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 ---
 
 # Migration to a newer OKF version is a report on validate, with two safe fixes
@@ -98,7 +105,7 @@ refused while an Attested Computation would lose its computation, while a
 Markdown file could not be read to check its links, when `okf_version` cannot be edited in place, and when the root
 index's opening fence is not exactly `---`, and when the root index frontmatter
 does not parse (malformed YAML, a duplicate key) or never closes, each with its reason; the rest
-of the plan still applies. A file that leaves the bundle through a symbolic link, at the file or at a directory above it (including a link added after the load), is never read through the link or written. A concept gets the per-file refusal at plan time, `<file> links out of the bundle, so it is not written`, so a dry run reports it; a non-concept Markdown file is listed in the one aggregated cause that holds the version back (a narrowed run with no version fix names each such file with its own refusal), and `validate --target`, the session report and `mv` surface it too (a `markdown-links-out` finding; `mv` refuses with `unloaded-files`). Every Markdown file is read confined, never through a link. Each write is checked again right before it and refused as data when its file now links out, and is confined to the bundle root (`AtomicFile.write` with `confineTo`), so a link at the file or at a directory below the root that appears after that check is refused as data too; the version edit is written last and only when no other edit was refused, so a refused path fix never lets `okf_version` land over a reference still unfixed; the confinement is rechecked before the temp file is opened and just before the rename, which leaves only the instant between that last recheck and the rename call, because the file system names files by path with no directory handle, so a link swapped in that instant can still redirect the rename. Refusals are listed, not errors, and the lost-computation refusal says that the human who wants to keep a prose-only section can set `okf_version` in the root index by hand; the human run's summary counts a finding whose fix would be refused apart (`<r> refused by --fix`) and leaves it out of `fixable`, and the exit code does not change. One cost is known:
+of the plan still applies. A file that leaves the bundle through a symbolic link, at the file or at a directory above it (including a link added after the load), is never read through the link or written. A concept gets the per-file refusal at plan time, `<file> links out of the bundle, so it is not written`, so a dry run reports it; a non-concept Markdown file is listed in the one aggregated cause that holds the version back (a narrowed run with no version fix names each such file with its own refusal), and `validate --target`, the session report and `mv` surface it too (a `markdown-links-out` finding; `mv` refuses with `unloaded-files`). Every Markdown file is read confined, never through a link. Each write is checked again right before it and refused as data when its file now links out, and is confined to the bundle root (`AtomicFile.write` with `confineTo`), so a link at the file or at a directory below the root that appears after that check is refused as data too; the version edit is written last and only when no other edit was refused, so a refused path fix never lets `okf_version` land over a reference still unfixed; the confinement is rechecked before the temp file is opened and just before the rename, which leaves only the instant between that last recheck and the rename call, because the filesystem names files by path with no directory handle, so a link swapped in that instant can still redirect the rename. Refusals are listed, not errors, and the lost-computation refusal says that the human who wants to keep a prose-only section can set `okf_version` in the root index by hand; the human run's summary counts a finding whose fix would be refused apart (`<r> refused by --fix`) and leaves it out of `fixable`, and the exit code does not change. One cost is known:
 a `warning` `computation-locator` finding (a computation that 0.3 would not
 find) stops being reported once the bundle declares 0.3, so the version fix
 is refused while one exists, and `okf-upgrade` reports it to the human. The
@@ -147,7 +154,7 @@ included, when the report is advice about a decision. Fixing only path
 fields would leave every bare body link broken the moment the version is
 raised, and the refusal rule would then block the version fix for good.
 Writing only the changed text would let the next `sync`
-restamp `generated.at` and so lower the trust tier of every fixed concept for
+re-stamp `generated.at` and so lower the trust tier of every fixed concept for
 a one-character change.
 
 ## Consequences

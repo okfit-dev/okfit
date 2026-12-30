@@ -8,7 +8,7 @@ tags:
   - dx
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T18:59:56Z
+  at: 2026-12-30T18:44:08Z
 status: stable
 verified:
   - by: human:spencer
@@ -29,13 +29,15 @@ verified:
     at: 2026-12-23T03:55:33Z
   - by: human:spencer
     at: 2026-12-23T20:32:26Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 x-okfit-integrity:
   generated:
-    body: ddacd5e88955a3bc
+    body: 96cc0d47ae95f011
   verified:
     by: human:spencer
-    at: 2026-12-23T20:32:26Z
-    content: d55adfb4acbd6e61
+    at: 2026-12-30T19:44:47Z
+    content: 6018f248b992efc3
 ---
 
 # The PostToolUse hook keeps only conformance blocking and the generated.by check, once the language server delivers lint and profile findings
@@ -106,7 +108,7 @@ missing `generated.by` still surface through the hook exactly as before.
 `plugin/__test__/post-tool-use-validate.bats` covers the
 new silence directly (the tests tagged "LSP phase 4, decision 8" in that
 file). A client that does not register `@okfit/lsp` — or a session where
-another markdown language server shadowed it — sees no lint or profile
+another Markdown language server shadowed it — sees no lint or profile
 feedback at all until the next `okfit validate` run; that gap is
 accepted for the same reason the original PostToolUse-not-PreToolUse
 decision accepted validating bytes only after they exist on disk: the

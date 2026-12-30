@@ -6,7 +6,7 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T15:14:29Z
+  at: 2026-12-30T18:44:08Z
 status: stable
 x-okfit-supersedes: mcp-effect-native-legacy-era.md
 sources:
@@ -43,13 +43,17 @@ verified:
     at: 2026-12-26T22:57:57Z
   - by: human:spencer
     at: 2026-12-27T15:41:36Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 x-okfit-integrity:
   generated:
-    body: 3b6a888d08612982
+    body: 6665caf02ceb5095
   verified:
     by: human:spencer
-    at: 2026-12-27T15:41:36Z
-    content: 9ab62cfb35d25c8a
+    at: 2026-12-30T19:44:47Z
+    content: a8f4c52e07f6eb66
+    resources:
+      '../../packages/mcp/src/server.ts': c2f4fcda934b8c07
 ---
 
 # The MCP server is Effect-native and lists the stateless 2026-07-28 adapter first
@@ -167,7 +171,7 @@ every depth rather than only the first, which is what core's own
 place of hand-wiring `McpServer.layerStdio` directly, additionally
 answers a stdin line that is not JSON with a JSON-RPC `-32700` and keeps
 serving, and JSON that is not a JSON-RPC message with `-32600` and keeps
-serving -- both new behaviour this package did not have before adopting
+serving -- both new behavior this package did not have before adopting
 the kit.
 
 The second Effect limitation the superseded Decision recorded is

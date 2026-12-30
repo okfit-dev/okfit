@@ -6,7 +6,7 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-09-07T00:13:55Z
+  at: 2026-12-30T18:44:08Z
 status: deprecated
 superseded_by: /decisions/mcp-protocol-versions.md
 verified:
@@ -18,7 +18,7 @@ verified:
     at: 2026-11-24T17:12:02Z
 x-okfit-integrity:
   generated:
-    body: 59a9ef0b71ad70df
+    body: 1900fe343f659eb8
   verified:
     by: human:spencer
     at: 2026-11-24T17:12:02Z
@@ -44,7 +44,7 @@ adapter on `main` yet.
 pinned by `catalog:effect`. `ServerLayer` declares
 `protocols: [McpProtocol.v2025_11_25, McpProtocol.v2025_06_18]`, newest
 first — array order is load-bearing, since the protocol registry falls
-back to `protocols[0]` for an unrecognised client version. Every tool and
+back to `protocols[0]` for an unrecognized client version. Every tool and
 resource obeys a set of era-agnostic constraints stated here verbatim so
 a future protocol bump never has to rediscover them: no `initialize`-time
 state beyond what Effect keeps internally; no server-initiated requests;
@@ -72,6 +72,6 @@ shaped the surface directly: a declared tool failure reaches the wire as
 populated for it, so every `McpToolError` member's message carries its
 remediation hint inline rather than as a separate field; and a resource
 URI template's parametric segment cannot span a `/`, so a nested concept
-id (e.g. `metrics/revenue`) never matches a templated `okf://concept/{id}`
+id (for example `metrics/revenue`) never matches a templated `okf://concept/{id}`
 — concepts are instead exposed as static per-concept resources, one
 literal URI each, registered once when the server starts.

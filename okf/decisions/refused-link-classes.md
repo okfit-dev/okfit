@@ -18,18 +18,26 @@ sources:
     title: The kit's linkLeads against classifyLink, case by case, and the two differences.
 generated:
   by: okfit/claude-code
-  at: 2026-12-20T02:19:21Z
+  at: 2026-12-30T18:44:08Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 1f17696d5775d19f
+    body: a2b7cf457c8a0285
   verified:
     by: human:spencer
-    at: 2026-12-23T07:54:14Z
-    content: 4cef3dc2f6a19f57
+    at: 2026-12-30T19:44:47Z
+    content: dfcdfac3cc2e4082
+    resources:
+      '../../packages/engine/src/confinement.ts': b1b04cc5560c5234
+      '../../packages/engine/src/migrate/fix.ts': c7b85cf1d4bf2feb
+      '../../packages/lsp/src/features/commands.ts': 5e35f6010cdbedde
+      '../../packages/engine/src/sync/write.ts': 6b05b962a5d501d2
+      '../../packages/engine/__test__/linkLeadsParity.test.ts': 1749e1cf75b7365a
 verified:
   - by: human:spencer
     at: 2026-12-23T07:54:14Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 ---
 
 # A refused link is classified by the file's whole real path
@@ -103,6 +111,6 @@ the link it was (`symlinked` or `symlink-escape`), where asking again could find
 A directory whose name merely starts with `..` is no longer read as a link out.
 The language server's refusal still decides containment with `classifyLink`
 rather than the refusal's own target. A race between the check and the rename
-remains, because the file system names files by path (see [The MCP server writes
+remains, because the filesystem names files by path (see [The MCP server writes
 through one tool, and only the two safe migration
 fixes](mcp-writes-only-safe-fixes.md)).

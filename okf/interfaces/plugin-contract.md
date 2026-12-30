@@ -17,14 +17,14 @@ sources:
     title: Where a module may be, and the bounds of a load.
 generated:
   by: okfit/claude-code
-  at: 2026-12-30T10:03:18Z
+  at: 2026-12-30T18:44:08Z
 x-okfit-integrity:
   generated:
-    body: f70b9b3d8fd41db7
+    body: bead0c066b4996e8
   verified:
     by: human:spencer
-    at: 2026-12-30T16:15:30Z
-    content: 914470e89651ead5
+    at: 2026-12-30T19:44:47Z
+    content: d83db8dded19fbb8
     resources:
       '../../packages/core/src/Plugin.ts': 006d9e533da42e1a
       '../../packages/sdk/src/index.ts': 8b93b349b32e8cfc
@@ -35,6 +35,8 @@ verified:
     at: 2026-12-29T14:03:41Z
   - by: human:spencer
     at: 2026-12-30T16:15:30Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 ---
 
 # The plugin contract
@@ -80,8 +82,8 @@ A path in `layout` or a preset is relative and stays inside the bundle (`Plugin.
 
 ## Names, ids and codes
 
-- A plugin's `name` starts with a lower-case letter and has two to 32 lower-case letters, digits and hyphens. It may not be `none`, a bare core `[lint]` key (today `stale`) or one of `core`, `okf`, `okfit`, `markdown`, `markdownlint`, `shape`, `style`, `security`, `profile` and `migrate`. Only the plugin okfit ships may be named `okfit`.
-- The name of a code, a check or a profile starts with a lower-case letter and has at most 64 characters (`Plugin.LOCAL_NAME_PATTERN`). A code or a check may not be `default`, nor a name every object already has, such as `constructor`. A code may not have the name of a core code. A profile may not be `none`.
+- A plugin's `name` starts with a lowercase letter and has two to 32 lowercase letters, digits and hyphens. It may not be `none`, a bare core `[lint]` key (today `stale`) or one of `core`, `okf`, `okfit`, `markdown`, `markdownlint`, `shape`, `style`, `security`, `profile` and `migrate`. Only the plugin okfit ships may be named `okfit`.
+- The name of a code, a check or a profile starts with a lowercase letter and has at most 64 characters (`Plugin.LOCAL_NAME_PATTERN`). A code or a check may not be `default`, nor a name every object already has, such as `constructor`. A code may not have the name of a core code. A profile may not be `none`.
 - A code and a check id are written `<plugin>/<name>` everywhere but in the keys of `codes`. There is no bare alias.
 - The project sets the severity of a plugin's code in `[lint.<plugin>]`, each hyphen written as an underscore: `[lint.recipes] missing_photo = "off"`. A key there that no loaded plugin declares is `config-unknown-key`. A plugin's table has no `default` key.
 - The codes of okfit's own plugin are `okfit/project-missing`, `okfit/project-multiple`, `okfit/project-not-at-root`, `okfit/publication-drift` and `okfit/publication-orphan`, set in `[lint.okfit]`.
@@ -173,7 +175,7 @@ Each check is made with `okfit.Check.make` and has:
 - `scope`: `document` or `bundle`. A `document` check does not run for a file where all its codes are `off`, so give a check that reports about other files the scope `bundle`. The scope `set` is core's own.
 - `kind`: `memoized` or `opaque`, and `requires`, a list with `git`, `disk` or both, when it reads them.
 - `refresh`, for an `opaque` check only: when its stored result has to run again. It is `{ maxAge }`, a `Duration` from any copy of `effect`, or `{ reads, check }`, facts as in `reads` and a function that answers a boolean, `okfit.Check.refresh(reason)` or `okfit.Check.reuse(reason)`. With no `refresh` the check runs at every full validation.
-- `documents`: `"bundle"`, or left out, which means the same. `onEdit`: `"skip"`, so that the check does not run while the user types, or left out.
+- `documents`: `"bundle"`, or omitted, which means the same. `onEdit`: `"skip"`, so that the check does not run while the user types, or omitted.
 - `run`: a function that returns an Effect of a list of diagnostics.
 - `reads`: facts of `okfit.Facts` by a name of your choice, which `run` gets back under the same names in `values`.
 
@@ -191,7 +193,7 @@ A check reads another bundle only through a published fact, and never loads one.
 - `bundle` is the name of the bundle in the set, and `id` is the concept's id there.
 - `body` is the digest of the concept's body, the one `x-okfit-renders[].body` is stamped with. A change of its frontmatter alone leaves it.
 
-The map holds the path fields and body links that are a concept of a loaded bundle. It leaves out a name that is not declared, a bundle that is not mounted, a path that is missing or cannot be read, and a plain file. It is empty for a bundle that declares no references. It carries no text, frontmatter or path on disk of the other bundle. A check that reads it reruns only when an entry changes. On a keystroke the other bundles are as the last load left them.
+The map holds the path fields and body links that are a concept of a loaded bundle. It omits a name that is not declared, a bundle that is not mounted, a path that is missing or cannot be read, and a plain file. It is empty for a bundle that declares no references. It carries no text, frontmatter or path on disk of the other bundle. A check that reads it reruns only when an entry changes. On a keystroke the other bundles are as the last load left them.
 
 ## The contract version
 

@@ -22,21 +22,21 @@ sources:
     title: How a change to cited code is to be recorded, decided and not built.
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T17:08:01Z
+  at: 2026-12-30T18:44:08Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 8d73cb722794ac65
+    body: fc47798df335762b
   verified:
     by: human:spencer
-    at: 2026-12-27T17:34:59Z
-    content: 9b135f4496112758
+    at: 2026-12-30T19:44:47Z
+    content: 7de38f14ccb844d2
     resources:
       '../../packages/engine/src/validate/references.ts': 2c0581bf1b0d3882
       '../../packages/engine/src/graph/runSet.ts': 322d251fb193d2bf
       '../../packages/core/src/Reference.ts': 9fae0fc4e1435d16
       '../../packages/core/src/RepoIdentity.ts': 9ce68ad3c8018670
-      '../../packages/core/src/LintTable.ts': fd63663197b6b91f
+      '../../packages/core/src/LintTable.ts': fb43ce02ab06021f
 verified:
   - by: human:spencer
     at: 2026-12-23T07:54:14Z
@@ -44,6 +44,8 @@ verified:
     at: 2026-12-24T02:21:58Z
   - by: human:spencer
     at: 2026-12-27T17:34:59Z
+  - by: human:spencer
+    at: 2026-12-30T19:44:47Z
 ---
 
 # A reference to another bundle or to code is name:path, declared per bundle, with four outcomes
@@ -51,7 +53,7 @@ verified:
 ## Context
 
 OKF v0.3 section 6 says a link or path that resolves outside the bundle root is
-external and must not be read from the local file system as an OKF link. A
+external and must not be read from the local filesystem as an OKF link. A
 reference between bundles, or from a bundle into the code it describes, is
 therefore not an OKF link: okfit resolves it one layer up. The test is
 **crawlability for agents**: an agent reading a concept must be able to turn any
@@ -83,7 +85,7 @@ path = "kit"                    # a directory in that repository
 ```
 
 `repo` is `owner/name` (GitHub) or a git URL; identities are compared after
-normalising, so the `https` and `ssh` forms of one repository are equal. `path`,
+normalizing, so the `https` and `ssh` forms of one repository are equal. `path`,
 when present, is a relative directory inside the repository. A name is
 declared by the bundle, not the consumer, so it travels with the bundle.
 
