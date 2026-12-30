@@ -6,11 +6,21 @@ import { shown, unsafeTextProblem } from "./internal/unsafeText.js";
 const text = (what: string, description: string) =>
 	Schema.String.annotate({ description }).check(nameIsVisible(what, unsafeTextProblem));
 
+/** {@link text} that says something. */
+const filled = (what: string, description: string) =>
+	text(what, description).check(
+		Schema.makeFilter((value: string) => value.trim() !== "" || `the ${what} is blank: write something`),
+	);
+
 const ids = (what: string, description: string) =>
 	Schema.Array(Schema.String).annotate({ description }).check(namesAreVisible(what, unsafeTextProblem));
 
 const limit = (description: string) =>
 	Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)).annotate({ description, examples: [40] });
+
+/** Why `value` cannot be written as it is, `what` naming it: white space at an end is not seen, and never found. */
+const untrimmed = (what: string, value: string): ReadonlyArray<string> =>
+	value === value.trim() ? [] : [`the ${what} ${shown(value)} starts or ends with white space`];
 
 /** Why each of `values` is nothing that can be found in prose: `what` names one of them. */
 const unfindable = (what: string, values: ReadonlyArray<string>): Array<string> =>
@@ -59,9 +69,16 @@ const patternIsUsable = Schema.makeFilter((find: PatternSource): true | string =
 	}
 });
 
-/** A `RegExp` by its tag: a plugin's module may come from another realm, where `instanceof` says no. */
+/**
+ * A `RegExp` by its tag and the two texts okfit reads of it: a plugin's module may come from another realm, where
+ * `instanceof` says no.
+ */
 const RegularExpression = Schema.declare(
-	(value: unknown): value is RegExp => Object.prototype.toString.call(value) === "[object RegExp]",
+	(value: unknown): value is RegExp => {
+		if (Object.prototype.toString.call(value) !== "[object RegExp]") return false;
+		const { source, flags } = value as Readonly<Record<string, unknown>>;
+		return typeof source === "string" && typeof flags === "string";
+	},
 	{ message: "Expected a regular expression, such as /, since\\b/i" },
 ).check(patternIsUsable);
 
@@ -73,7 +90,7 @@ const PatternData = Schema.Union([RegularExpression, PatternSource.check(pattern
 	),
 );
 
-const say = text("text", 'What to write in its place, as the end of a sentence: `write "because" for a reason`.');
+const say = filled("text", 'What to write in its place, as the end of a sentence: `write "because" for a reason`.');
 
 /**
  * One regular expression a rule searches a sentence with, and what to say when it matches.
@@ -104,8 +121,8 @@ const except = Schema.Array(Schema.String)
 	);
 
 const word = text("word", "The word to write. An empty text says to omit what it replaces.").check(
-	Schema.makeFilter(
-		(value: string) => value === "" || value.trim() !== "" || "the word is blank: write it empty to omit",
+	Schema.makeFilter((value: string) =>
+		value !== "" && value.trim() === "" ? "the word is blank: write it empty to omit" : untrimmed("word", value),
 	),
 );
 
@@ -119,7 +136,7 @@ const replaces = Schema.Record(Schema.String, Schema.Literals(["report", "advise
 		Schema.makeFilter((spellings: object) =>
 			Object.keys(spellings).flatMap((spelling) =>
 				unsafeTextProblem(spelling) === undefined
-					? unfindable("spelling", [spelling])
+					? [...unfindable("spelling", [spelling]), ...untrimmed("spelling", spelling)]
 					: [`the spelling ${shown(spelling)} may not hold a control, bidi, zero-width or other invisible character`],
 			),
 		),
@@ -212,16 +229,16 @@ export const STYLE_CHECK_FIELDS: Readonly<Record<StyleCheckData["kind"], Readonl
  * @public
  */
 export const StyleExample = Schema.Struct({
-	bad: text("example", "Text the rule is against."),
-	good: text("example", "What to write instead."),
+	bad: filled("example", "Text the rule is against."),
+	good: filled("example", "What to write instead."),
 	note: Schema.optionalKey(text("note", "What to see in the two.")),
 });
 
 /** The type of a {@link (StyleExample:variable)}. @public */
 export type StyleExample = typeof StyleExample.Type;
 
-const title = text("title", "A short name.");
-const guidance = text("guidance", "One sentence that tells the writer what to do.");
+const title = filled("title", "A short name.");
+const guidance = filled("guidance", "One sentence that tells the writer what to do.");
 
 const ruleOptions = {
 	why: Schema.optionalKey(text("reason", "The reason for the rule.")),
@@ -297,7 +314,7 @@ const ruleChange = {
 
 /**
  * What a style changes of a rule: the fields it names, each replaced whole, those of the rule's check among them. The kind
- * of a check cannot change.
+ * of a check cannot change. `patterns: []` takes every pattern of a `word` rule away.
  *
  * @public
  */
@@ -306,7 +323,7 @@ export const StyleRuleChange = Schema.Struct({
 	check: Schema.optionalKey(
 		Schema.Struct({
 			...checkChange,
-			patterns: Schema.optionalKey(Schema.Array(StylePattern).check(atLeastOne)),
+			patterns: Schema.optionalKey(Schema.Array(StylePattern)),
 		}),
 	),
 });
@@ -324,7 +341,7 @@ export const StyleRuleChangeData = Schema.Struct({
 	check: Schema.optionalKey(
 		Schema.Struct({
 			...checkChange,
-			patterns: Schema.optionalKey(Schema.Array(StylePatternData).check(atLeastOne)),
+			patterns: Schema.optionalKey(Schema.Array(StylePatternData)),
 		}),
 	),
 });

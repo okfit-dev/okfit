@@ -223,9 +223,12 @@ export { Style, StyleDeclaration, StylePhrase } from "./Style.js";
 // `ResolvedStyle` of StyleBook.js is left out while Style.js exports another type of that name.
 export type {
 	ResolvedStyleRule,
+	StyleEdgeInput,
 	StyleGraph,
 	StyleGraphApi,
+	StyleGraphInput,
 	StyleGroupEntry,
+	StyleNodeInput,
 	StyleProblem,
 	StyleRuleEntry,
 	StyleSource,

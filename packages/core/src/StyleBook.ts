@@ -55,6 +55,20 @@ export type StyleEdge = typeof StyleEdge.Type;
 /** The graph of styles: Effect's directed graph over the nodes and edges above. @public */
 export type StyleGraph = EffectGraph.DirectedGraph<StyleNode, StyleEdge>;
 
+/** A node as an author may write it: a rule may hold regular expressions and leave out its level. @public */
+export type StyleNodeInput = typeof StyleNode.Encoded;
+
+/** An edge as an author may write it: a change of a rule may hold regular expressions. @public */
+export type StyleEdgeInput = typeof StyleEdge.Encoded;
+
+/**
+ * The graph a plugin's `style_graph` returns. A {@link StyleGraph} is one, so an author who adds a rule with a regular
+ * expression to the graph okfit gave widens that first: `const open: StyleGraphInput = graph`.
+ *
+ * @public
+ */
+export type StyleGraphInput = EffectGraph.DirectedGraph<StyleNodeInput, StyleEdgeInput>;
+
 /**
  * What okfit hands a plugin's `style_graph` beside the graph: its own `Graph` and `Option` modules, so the plugin needs no
  * copy of `effect`.
@@ -67,7 +81,8 @@ export interface StyleGraphApi {
 }
 
 /**
- * What one plugin brings to a style book. `PluginDefinition` has this shape.
+ * What one plugin brings to a style book. `PluginDefinition` has this shape. The three tables must be ones their schemas
+ * accepted, as `Plugin.decode` leaves them; `style_graph` may do and return anything.
  *
  * `style_graph` gets the graph of the plugins before it and of its own fields, and returns a graph. okfit takes from that
  * the plugin's own nodes and the edges that start at them.
@@ -79,7 +94,7 @@ export interface StyleSource {
 	readonly style_groups?: Readonly<Record<string, StyleGroup>>;
 	readonly style_rules?: Readonly<Record<string, StyleRule>>;
 	readonly styles?: Readonly<Record<string, StyleDefinition>>;
-	readonly style_graph?: (okfit: StyleGraphApi, graph: StyleGraph) => StyleGraph;
+	readonly style_graph?: (okfit: StyleGraphApi, graph: StyleGraph) => StyleGraphInput;
 }
 
 /** One mistake in the styles of `plugin`. The message shows a name's hidden characters as markers. @public */
@@ -204,9 +219,14 @@ const append = <A>(map: Map<string, Array<A>>, key: string, value: A): void => {
 	else list.push(value);
 };
 
-/** `"a"`, `"a" and "b"`, `"a", "b" and "c"`. */
+/** How many names a message lists before it counts the rest. */
+const LISTED = 5;
+
+/** `"a"`, `"a" and "b"`, `"a", "b" and "c"`; of many, the first few and how many more there are. */
 const listed = (ids: Iterable<string>): string => {
-	const all = sorted(ids).map((id) => shown(id));
+	const names = sorted(ids);
+	const all = names.slice(0, LISTED).map((id) => shown(id));
+	if (names.length > LISTED) return `${all.join(", ")} and ${names.length - LISTED} more`;
 	return all.length < 2 ? all.join("") : `${all.slice(0, -1).join(", ")} and ${all.at(-1)}`;
 };
 
@@ -358,7 +378,7 @@ const isThenable = (value: unknown): value is PromiseLike<unknown> =>
 	typeof value === "object" && value !== null && typeof (value as { readonly then?: unknown }).then === "function";
 
 /** What the plugin's function returned, or why it is no graph to read: its type is only what the plugin says it is. */
-const graphOf = (returned: StyleGraph | undefined): Result.Result<StyleGraph, string> => {
+const graphOf = (returned: StyleGraphInput | undefined): Result.Result<StyleGraphInput, string> => {
 	if (isThenable(returned)) {
 		// No one else waits for it, so a rejection would end the process.
 		Promise.resolve(returned).then(undefined, () => undefined);
@@ -527,17 +547,27 @@ const contradictions = (rules: ReadonlyArray<ResolvedStyleRule>): ReadonlyArray<
 /** `rule` with what `change` names in place of its own, or why the change does not fit the rule's check. */
 const changed = (
 	rule: ResolvedStyleRule,
-	{ check, ...fields }: StyleRuleChangeData,
+	{ check, related, contrasts, ...fields }: StyleRuleChangeData,
 ): Result.Result<ResolvedStyleRule, string> => {
-	if (check === undefined) return Result.succeed({ ...rule, ...fields });
+	const others = (ids: ReadonlyArray<string>) => sorted(ids).filter((other) => other !== rule.id);
+	const next: ResolvedStyleRule = {
+		...rule,
+		...fields,
+		...(related === undefined ? {} : { related: others(related) }),
+		...(contrasts === undefined ? {} : { contrasts: others(contrasts) }),
+	};
+	if (check === undefined) return Result.succeed(next);
 	const id = shown(rule.id);
 	if (rule.check === undefined) return Result.fail(`changes the check of the rule ${id}, which has none`);
 	const { kind } = rule.check;
+	if (kind === "pattern" && check.patterns?.length === 0) {
+		return Result.fail(`takes every pattern of the rule ${id}, and a "pattern" check needs one`);
+	}
 	const strays = Object.keys(check).filter((field) => !STYLE_CHECK_FIELDS[kind].includes(field));
 	return strays.length > 0
 		? Result.fail(`changes ${listed(strays)} of the rule ${id}, but a "${kind}" check has no such field`)
 		: // The change has only fields of the rule's own kind of check, each judged by the schema of that field.
-			Result.succeed({ ...rule, ...fields, check: { ...rule.check, ...check } as NonNullable<StyleRuleData["check"]> });
+			Result.succeed({ ...next, check: { ...rule.check, ...check } as NonNullable<StyleRuleData["check"]> });
 };
 
 const nodeLabel = (node: StyleNode): string => (node.kind === "word" && node.id === "" ? "(omit)" : named(node.id));
@@ -762,6 +792,10 @@ const of = (sources: ReadonlyArray<StyleSource>): StyleBook => {
 	for (const source of sources) {
 		const { name, style_graph } = source;
 		const tell = (message: string): void => report(name, message);
+		if (parts.some((part) => part.name === name)) {
+			tell(`two plugins are named ${shown(name)}; the styles of the second are not read`);
+			continue;
+		}
 		const own = partOfFields(source, tell);
 		let made: Part | undefined = own;
 		if (style_graph !== undefined) {
@@ -789,8 +823,9 @@ export const StyleBook: {
 	/** The book with nothing in it. */
 	readonly empty: StyleBook;
 	/**
-	 * The book of `sources`, in the order the config declares them. It never fails: a mistake is one of `problems`, and so is
-	 * whatever a plugin's `style_graph` throws or returns that is no graph.
+	 * The book of `sources`, in the order the config declares them, each with a name of its own. Their fields must have passed
+	 * their schemas already (`Plugin.decode`). A mistake is one of `problems`, and so is whatever a plugin's `style_graph`
+	 * throws or returns that is no graph.
 	 */
 	readonly of: (sources: ReadonlyArray<StyleSource>) => StyleBook;
 } = Object.freeze({ empty: EMPTY, of });

@@ -54,6 +54,30 @@ describe("StyleRule", () => {
 		refused({ check: { ...word, word: " " } }, /blank/);
 	});
 
+	it("refuses a blank title, guidance, `say` or half of an example", () => {
+		for (const rule of [
+			{ title: "" },
+			{ title: " " },
+			{ guidance: "" },
+			{ examples: [{ bad: "", good: "x" }] },
+			{ examples: [{ bad: "x", good: " " }] },
+			{ check: { kind: "pattern", patterns: [{ find: /x/, say: " " }] } },
+		]) {
+			refused(rule, /is blank/);
+		}
+		assert.match(why(StyleGroup, { title: " " }), /the title is blank/);
+	});
+
+	it("refuses a word or a spelling that starts or ends with white space", () => {
+		for (const text of [" allowlist", "allowlist "]) {
+			refused({ check: { ...word, word: text } }, /the word ".*" starts or ends with white space/);
+			refused(
+				{ check: { ...word, replaces: { [text]: "report" } } },
+				/the spelling ".*" starts or ends with white space/,
+			);
+		}
+	});
+
 	it("refuses a key it does not know, a level that is no level and a kind that is no kind", () => {
 		refused({ severity: "warn" }, /severity/);
 		refused({ level: "error" }, /level/);
@@ -114,6 +138,13 @@ describe("StyleRule", () => {
 		assert.isFalse(Object.getPrototypeOf(find) === RegExp.prototype);
 		assert.strictEqual(accept({ check: { kind: "pattern", patterns: [{ find, say: "x" }] } }).check?.kind, "pattern");
 		refused({ check: { kind: "pattern", patterns: [{ find: { exec: () => null }, say: "x" }] } }, /find/);
+		// Only the tag, and nothing to search with.
+		for (const fields of [{}, { source: "x" }, { source: "x", flags: 3 }]) {
+			refused(
+				{ check: { kind: "pattern", patterns: [{ find: { [Symbol.toStringTag]: "RegExp", ...fields }, say: "x" }] } },
+				/regular expression[\s\S]*find/,
+			);
+		}
 	});
 });
 
@@ -157,6 +188,11 @@ describe("StyleGroup and StyleDefinition", () => {
 			extends: "okfit/plain",
 			rules: { allowlist: true, "okfit/simply": false, "okfit/sentence-length": { check: { max_words: 30 } } },
 		};
+		assert.deepStrictEqual<unknown>(Schema.decodeUnknownSync(StyleDefinition, strict)(style), style);
+	});
+
+	it("lets a change take every pattern away", () => {
+		const style = { rules: { simply: { check: { patterns: [] } } } };
 		assert.deepStrictEqual<unknown>(Schema.decodeUnknownSync(StyleDefinition, strict)(style), style);
 	});
 

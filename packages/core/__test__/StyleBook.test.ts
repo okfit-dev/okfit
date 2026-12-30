@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Graph as EffectGraph, Equal } from "effect";
-import type { StyleEdge, StyleGraph, StyleNode, StyleSource } from "../src/StyleBook.js";
+import type { StyleEdge, StyleGraph, StyleGraphInput, StyleNode, StyleSource } from "../src/StyleBook.js";
 import { StyleBook } from "../src/StyleBook.js";
 import type { StyleRule } from "../src/StyleRule.js";
 
@@ -25,7 +25,7 @@ const okfit: StyleSource = {
 			group: "length",
 			check: { kind: "sentence-length", max_words: 40 },
 		}),
-		simply: word("", { simply: "report" }),
+		simply: word("", { simply: "report" }, { title: "simply" }),
 	},
 	styles: { plain: { description: "Plain words.", rules: { "sentence-length": true, simply: true } } },
 };
@@ -68,7 +68,7 @@ describe("StyleBook.of", () => {
 				},
 				{
 					id: "okfit/simply",
-					title: "",
+					title: "simply",
 					guidance: "About .",
 					level: "warn",
 					check: { kind: "word", word: "", replaces: { simply: "report" } },
@@ -98,7 +98,7 @@ describe("StyleBook.of", () => {
 			name: "house",
 			style_groups: { spelling: { title: "Spelling" } },
 			style_rules: {
-				simply: word("", { "just simply": "report" }, { group: "spelling" }),
+				simply: word("", { "just simply": "report" }, { title: "simply", group: "spelling" }),
 				omit: word("omit", { "leave out": "advise" }, { group: "house/spelling", related: ["simply", "okfit/simply"] }),
 			},
 			styles: { docs: { rules: { simply: true, "house/omit": true, "okfit/simply": true } } },
@@ -241,6 +241,43 @@ describe("a style that extends another", () => {
 		assert.isUndefined(moved.rule("okfit/simply")?.group);
 	});
 
+	it("a change of the links gives each once, sorted, and never the rule itself", () => {
+		const book = StyleBook.of([
+			{
+				name: "house",
+				style_rules: { a: rule("a"), b: rule("b"), c: rule("c") },
+				styles: { docs: { rules: { a: { related: ["c", "a", "b", "c"], contrasts: ["house/c", "c", "a"] } } } },
+			},
+		]);
+		const [a] = book.resolve("house/docs")?.rules ?? [];
+		assert.deepStrictEqual(a?.related, ["house/b", "house/c"]);
+		assert.deepStrictEqual(a?.contrasts, ["house/c"]);
+	});
+
+	it("a change may take every pattern of a word away, and not those of a pattern rule", () => {
+		const patterns = [{ find: /since/, say: "because" }];
+		const house = (rules: Record<string, { check: { patterns: [] } }>): StyleSource => ({
+			name: "house",
+			style_rules: {
+				word: rule("word", { check: { kind: "word", word: "because", replaces: {}, patterns } }),
+				since: rule("since", { check: { kind: "pattern", patterns } }),
+			},
+			styles: { docs: { rules } },
+		});
+		const none = { check: { patterns: [] as [] } };
+		const book = StyleBook.of([house({ word: none })]);
+		assert.deepStrictEqual(book.problems, []);
+		assert.deepStrictEqual<unknown>(book.resolve("house/docs")?.rules[0]?.check, {
+			kind: "word",
+			word: "because",
+			replaces: {},
+			patterns: [],
+		});
+		assert.deepStrictEqual(messages(house({ since: none })), [
+			'house: the style "house/docs" takes every pattern of the rule "house/since", and a "pattern" check needs one',
+		]);
+	});
+
 	it("resolves a long line of styles without a deep call", () => {
 		const styles = Object.fromEntries(
 			Array.from({ length: 20_000 }, (_, at) => [`s${at}`, at === 0 ? {} : { extends: `s${at - 1}` }]),
@@ -263,6 +300,17 @@ describe("two plugins with one rule name", () => {
 		assert.deepStrictEqual(rulesOf(book, "two/docs"), ["one/allowlist", "two/allowlist"]);
 		assert.strictEqual(book.rule("one/allowlist")?.title, "a");
 		assert.strictEqual(book.rule("two/allowlist")?.title, "b");
+	});
+});
+
+describe("two sources with one name", () => {
+	it("are a problem of that plugin, and the first one is kept", () => {
+		const book = StyleBook.of([okfit, { name: "okfit", styles: { plain: {}, other: {} } }]);
+		assert.deepStrictEqual(book.problems, [
+			{ plugin: "okfit", message: 'two plugins are named "okfit"; the styles of the second are not read' },
+		]);
+		assert.lengthOf(book.resolve("okfit/plain")?.rules ?? [], 2);
+		assert.isUndefined(book.resolve("okfit/other"));
 	});
 });
 
@@ -304,6 +352,15 @@ describe("the mistakes a book finds", () => {
 		assert.isDefined(book.resolve("house/ok"));
 		assert.deepStrictEqual(messages({ name: "house", styles: { a: { extends: "a" } } }), [
 			'house: the style "house/a" extends itself',
+		]);
+	});
+
+	it("names the first few members of a long circle and counts the rest", () => {
+		const styles = Object.fromEntries(
+			Array.from({ length: 9 }, (_, at) => [`s${at}`, { extends: `s${(at + 1) % 9}` }]),
+		);
+		assert.deepStrictEqual(messages({ name: "house", styles }), [
+			'house: the styles "house/s0", "house/s1", "house/s2", "house/s3", "house/s4" and 4 more extend each other in a circle',
 		]);
 	});
 
@@ -558,7 +615,7 @@ describe("style_graph", () => {
 						kind: "rule",
 						id: "okfit/simply",
 						rule: {
-							title: "",
+							title: "simply",
 							guidance: "About .",
 							level: "warn",
 							check: { kind: "word", word: "", replaces: { simply: "report" } },
@@ -649,8 +706,9 @@ describe("style_graph", () => {
 			okfit,
 			{
 				...fields,
-				style_graph: ({ Graph }, graph) =>
-					Graph.mutate(graph, (mutable) => {
+				style_graph: ({ Graph }, graph) => {
+					const open: StyleGraphInput = graph;
+					return Graph.mutate(open, (mutable) => {
 						Graph.removeNode(mutable, at(graph, "rule", "house/validate"));
 						Graph.updateNode(mutable, at(graph, "style", "house/docs"), () => style("house/docs", "Changed."));
 						const since = Graph.addNode(mutable, {
@@ -661,9 +719,10 @@ describe("style_graph", () => {
 								guidance: "x",
 								check: { kind: "pattern", patterns: [{ find: /since/i, say: "because" }] },
 							},
-						} as unknown as StyleNode);
+						});
 						Graph.addEdge(mutable, at(graph, "style", "house/docs"), since, { kind: "includes" });
-					}),
+					});
+				},
 			},
 		]);
 		assert.deepStrictEqual(book.problems, []);
@@ -729,7 +788,7 @@ describe("style_graph", () => {
 		assert.isAbove(kept.length, 0);
 		for (const node of kept) node.rule.title = "changed later";
 		assert.strictEqual(book.rule("house/verify")?.title, "verify");
-		assert.strictEqual(book.rule("okfit/simply")?.title, "");
+		assert.strictEqual(book.rule("okfit/simply")?.title, "simply");
 		assert.deepStrictEqual(
 			problemsOf((_: unknown, graph: StyleGraph) => {
 				for (const [, node] of graph)
