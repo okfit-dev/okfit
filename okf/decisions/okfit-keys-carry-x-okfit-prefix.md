@@ -14,11 +14,11 @@ sources:
     title: The only home of the old spellings, read by the sync migration.
 generated:
   by: okfit/claude-code
-  at: 2026-11-25T04:25:12Z
+  at: 2026-12-30T18:44:08Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: c69c32f33593a9a4
+    body: 547c8ec929ce4618
   verified:
     by: human:spencer
     at: 2026-12-23T07:54:14Z
@@ -61,7 +61,7 @@ entry is `x-okfit-renders[].body`. OKF's own keys do not move (`type`, `title`,
 derived signal `integrity: current|drifted|none` that query, MCP and the
 editor report keeps its name; it is not a frontmatter key.
 
-**No read-both period and no deprecation lint.** Old spellings are recognised
+**No read-both period and no deprecation lint.** Old spellings are recognized
 only by `okfit sync`, which renames the key token in place (quote style,
 value, comments and order kept), reports the ids as `migrated`, and does
 nothing on a second run. Until it runs, an unmigrated bundle reads as

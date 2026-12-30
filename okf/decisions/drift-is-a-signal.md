@@ -7,14 +7,14 @@ tags:
   - dx
 generated:
   by: okfit/claude-code
-  at: 2026-11-24T05:58:20Z
+  at: 2026-12-30T18:44:08Z
 status: stable
 sources:
   - id: trust-ts
     resource: ../../packages/engine/src/provenance/Trust.ts
 x-okfit-integrity:
   generated:
-    body: 4c6962ad47680337
+    body: 93abb5aa7b70af02
   verified:
     by: human:spencer
     at: 2026-12-30T01:29:40Z
@@ -50,7 +50,7 @@ tool, beside the trust tier (drift never moves it; only the spec's current-event
 `--unverified`), `okfit context --trust` counts, the MCP `list_concepts`
 filters and `get_concept` fields, the language server's hover, inlay hint
 and `Re-verify as <actor>` quick fix, the VS Code drift badge, and a diff
-preview in the verify picker. A human re-runs `okfit verify` to re-bind.
+preview in the verify picker. A human reruns `okfit verify` to re-bind.
 Deprecate and supersede a Decision only when the choice itself changes.
 Staleness (`stale_after`) stays a separate, parallel signal.
 
@@ -74,7 +74,7 @@ sets `verified_drift = "error"` or writes their own hook.
 
 This repository's `.config/okfit.toml` leaves `verified_drift` at its default
 `warn`, so a concept edited after its verification warns until a human
-re-runs `okfit verify`. A verification made before the concept's last change
+reruns `okfit verify`. A verification made before the concept's last change
 is a separate report: core's `verified-before-change` lint, because OKF v0.3
 section 5.3 stops counting it and the trust tier drops. The lint's contract is in [okfit config file
 schema](../interfaces/okfit-config-schema.md).

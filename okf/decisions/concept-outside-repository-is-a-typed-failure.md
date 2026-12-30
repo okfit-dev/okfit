@@ -6,11 +6,11 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-11-26T06:24:20Z
+  at: 2026-12-30T18:44:08Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 609a7fccf119c0fb
+    body: ed3da320005b4ae9
   verified:
     by: human:spencer
     at: 2026-12-23T07:54:14Z
@@ -26,7 +26,7 @@ verified:
 
 `Derivation.generatedAt` needs the concept's repository-relative path to ask
 git about it. When the file resolves outside the repository through an
-escaping symlink, or containment cannot be proved (a loop, `EACCES`), there
+escaping symbolic link, or containment cannot be proved (a loop, `EACCES`), there
 is no such path, and the old hand-rolled `path.relative` produced a `../`
 spelling that surfaced downstream as an opaque `GitCommandError` (#351).
 
@@ -54,7 +54,7 @@ containment fault they should fix.
 
 When this Decision was made, a symlinked-out concept stopped `sync`,
 `validate` and the LSP revalidate with a message naming the file, where
-`--staged` previously skipped such a concept silently. In-repo symlinks date
+`--staged` previously skipped such a concept silently. In-repo symbolic links date
 identically to their target.
 
 OKF v0.3 §3.2 changed the first half. A concept file that is a symbolic link
@@ -69,9 +69,9 @@ file, which an engine test pins.
 `packages/engine/src/sync/run.ts` still fails with it, and an engine test
 (`__test__/sync/run.test.ts`) pins that case. The concept-path guard in the
 same function (the check made for each loaded concept) is kept as defensive
-code. By reading, it is not reachable through a symlink alone: `Bundle.load`
+code. By reading, it is not reachable through a symbolic link alone: `Bundle.load`
 drops an escaping file link, the walker never descends a symlinked
-directory, and when the bundle root is itself a symlink `git.repoRoot`
+directory, and when the bundle root is itself a symbolic link `git.repoRoot`
 resolves it physically. Only a race reaches the guard: a file replaced by a
 link between the load and the real-path check. The load's own reads are
 confined at the moment of reading (open, resolve, compare identity), so a

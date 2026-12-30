@@ -21,7 +21,7 @@ sources:
     resource: ../../packages/cli/src/internal/versionFormatter.ts
 generated:
   by: okfit/claude-code
-  at: 2026-11-24T16:20:52Z
+  at: 2026-12-30T18:44:08Z
 verified:
   - by: human:spencer
     at: 2026-09-24T16:07:36Z
@@ -41,7 +41,7 @@ verified:
     at: 2026-11-24T17:11:52Z
 x-okfit-integrity:
   generated:
-    body: f6ef57824870560a
+    body: c2fb6c81bc1b7ef3
   verified:
     by: human:spencer
     at: 2026-11-24T17:11:52Z
@@ -172,7 +172,7 @@ packaging.[^owner-ruling]
   now sees the same `engine_version` and `okf_version` and different
   `producer` values, which is the reading issue 75 intended.
 - `@okfit/plugin` gains a build-time `PLUGIN_VERSION` and a real
-  behavioural test of its own: its bins must be seen passing the
+  behavioral test of its own: its bins must be seen passing the
   distribution through, not merely re-exporting `main`.
 
 [^okfit-75]: <https://github.com/spencerbeggs/okfit/issues/75>

@@ -7,7 +7,7 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-09-28T19:49:01Z
+  at: 2026-12-30T18:44:08Z
 verified:
   - by: human:spencer
     at: 2026-10-05T22:56:15Z
@@ -15,7 +15,7 @@ verified:
     at: 2026-10-11T14:21:44Z
 x-okfit-integrity:
   generated:
-    body: e0bacc18c97b35c7
+    body: 905ef3a918c396a2
   verified:
     by: human:spencer
     at: 2026-10-11T14:21:44Z
@@ -44,7 +44,7 @@ members — `onInitialize`, `onInitialized`, `onShutdown`, `onRequest`,
 `onNotification`, `sendNotification`, `sendRequest`, `listen` — sized to
 what the reference library special-cases itself. The library treats
 `initialize`, `shutdown`, and `exit` as lifecycle events with their own
-hooks and its own process-exit behaviour, distinct from an ordinary
+hooks and its own process-exit behavior, distinct from an ordinary
 request or notification, so the seam gives each its own member rather than
 routing all three through `onRequest`/`onNotification` generically.
 `src/protocol/reference.ts#makeReferenceTransport` is the seam's only

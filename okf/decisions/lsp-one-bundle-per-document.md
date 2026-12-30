@@ -8,7 +8,7 @@ tags:
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T19:01:38Z
+  at: 2026-12-30T18:44:08Z
 sources:
   - resource: ../../packages/lsp/src/session/registry.ts
     title: The registry of sessions keyed by bundle root, the set resolution and the access it holds.
@@ -20,7 +20,7 @@ sources:
     title: The publisher, the set report and the refused-checkout finding.
 x-okfit-integrity:
   generated:
-    body: cb6ae560bd1490a3
+    body: bb86f5c40f82cb8d
   verified:
     by: human:spencer
     at: 2026-12-28T17:46:53Z
@@ -60,7 +60,7 @@ of slice 4 of [the multi-bundle roadmap](../roadmaps/multi-bundle-sets.md).
 handle per present bundle of the set, keyed by bundle root, and a document belongs to
 the bundle whose root contains it (the engine's `bundleForPath`; the set refuses nested
 bundles, so at most one root does). A path in no bundle is answered as outside, never
-guessed. The folders over the path are asked first, then the others, because a checkout can lie outside every workspace folder; a Markdown file of [the repository scope](repository-scope.md) gets the markdown rules' findings and fixes and nothing else. Concept ids stay bundle-relative, so there are no qualified ids.
+guessed. The folders over the path are asked first, then the others, because a checkout can lie outside every workspace folder; a Markdown file of [the repository scope](repository-scope.md) gets the Markdown rules' findings and fixes and nothing else. Concept ids stay bundle-relative, so there are no qualified ids.
 
 **The set is resolved at the moments it can have changed.** On open, save, a watched
 file change, a full revalidate and a command the folder's set is resolved again; a root

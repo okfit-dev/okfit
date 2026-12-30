@@ -22,10 +22,10 @@ sources:
     title: The ticket for mounted bundles.
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T19:00:07Z
+  at: 2026-12-30T18:44:08Z
 x-okfit-integrity:
   generated:
-    body: da55fb94963767b4
+    body: be6e3eaf1441be94
   verified:
     by: human:spencer
     at: 2026-12-23T20:32:27Z
@@ -62,7 +62,7 @@ second model would only disagree with the first.
 - **A secret is stopped where it would last.** `okfit sync --staged` refuses a commit that would take one in, since a commit
   stays in history, and [the MCP server masks one](../interfaces/okfit-mcp.md#masked-secrets) in the concept text it returns,
   since a transcript is kept too. Both read by the check's own rules and level.
-- **Suppression is Betterleaks's.** Its allow marker and allow-lists work inside the scan that reads them. An
+- **Suppression is Betterleaks's.** Its allow marker and allowlists work inside the scan that reads them. An
   [okfit-disable comment](suppressions.md) cannot cover `secret-detected`.
 - **A value is never repeated.** A finding is the rule's id and a place. okfit does not read the matched text, and does not
   show the SDK's error text, which can quote a config.

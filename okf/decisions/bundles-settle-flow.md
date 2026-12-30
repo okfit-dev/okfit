@@ -49,11 +49,11 @@ sources:
     title: The five calls this Decision records, and the reason for background signing.
 generated:
   by: okfit/claude-code
-  at: 2026-12-29T06:04:54Z
+  at: 2026-12-30T18:44:08Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 3f24daf371512547
+    body: 6fd83787d3d79dec
   verified:
     by: human:spencer
     at: 2026-12-29T14:03:46Z
@@ -210,7 +210,7 @@ guard below is checked, in order, and a failure pushes nothing:
 Before the replay: guards 1 and 3 (3 also, again, after it); after the replay,
 validation, commit and signing: the rest.
 
-1. The checkout's git config passes the allow-list, and the record entry is vetted:
+1. The checkout's git config passes the allowlist, and the record entry is vetted:
    the branch pattern has a namespace (a literal prefix ending in `/`), the topic is
    a topic, the branch is exactly the name okfit gives that topic, and it is not
    the followed branch. The record is a file an agent can edit, so nothing is
@@ -465,7 +465,7 @@ from it to `HEAD` and has the user take the removed part out again by hand. It i
 every such commit, since one made after a soft reset carries no trailer that shows what it
 replaces. The diff also shows what the user's branch never had, such as a later fix, and
 the text says that this must stay. An older commit okfit made for an entry in flight is named
-apart, to be left out. It is told by the topic's trailer and by one time for author and
+apart, to be omitted. It is told by the topic's trailer and by one time for author and
 committer, which an amend that resets the author's time keeps too, so the text adds "unless
 you amended it". A merge is named apart as well, since it has no change of its own to
 pick. When okfit has no local commit of the entry being updated, every way out that saves
@@ -622,7 +622,7 @@ flow.
   the other for a leftover and remove it. That run then fails; its edits stay in its
   checkout.
 - A push whose acknowledgement is lost while the remote stays unreadable is reported as a
-  failed push. The next settle run recognises it by the commit in the record. A submit that
+  failed push. The next settle run recognizes it by the commit in the record. A submit that
   updates a marked pull request records no such commit: its push also holds edits that are
   still in the checkout, and a settle that took it over could rebuild the change without
   them. The branch is `Foreign` after that one.

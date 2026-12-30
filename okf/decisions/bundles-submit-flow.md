@@ -37,11 +37,11 @@ sources:
     title: The consumer trailer only for a public consumer, and submit carrying only files under bundle roots.
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T21:18:32Z
+  at: 2026-12-30T18:44:08Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 46e9a2c628c6613f
+    body: 40bba3151f258446
   verified:
     by: human:spencer
     at: 2026-12-26T22:57:57Z
@@ -170,7 +170,7 @@ These are the settled calls.
 - **The branch is built off to the side.** Preflight, then the edits are collected
   (tracked changes and untracked, non-ignored files relative to `HEAD`, under a
   writable bundle root; `index.md` and `log.md` inside a bundle root are generated
-  and left out), a temporary worktree outside the checkout is
+  and omitted), a temporary worktree outside the checkout is
   added at `origin/<followed>`, the edits are applied three-way, `sync` regenerates the index and log of the
   bundles they touch, and `validate` runs over every bundle the root config finds.
   Only an error in a touched bundle blocks (`Invalid`), as does a set-level

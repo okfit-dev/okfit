@@ -5,7 +5,7 @@
 * [Core](core.md) - The no-internal-deps base package -- OKF frontmatter schemas, bundle loading, the link graph, derivation, and validation, with no opinions about bundle content.
 * [Engine](engine.md) - The shared okfit engine -- platform layer, config discovery, and the validate/verify/sync/init/context programs both the CLI and the MCP server depend on directly.
 * [LSP](lsp.md) - The okfit-lsp language server, publishing engine diagnostics for a discovered bundle over stdio to Claude Code and any LSP client.
-* [MCP](mcp.md) - The okfit-mcp Model Context Protocol server, exposing nine read-only tools and three write tools (the safe OKF migration fixes, the safe lint fixes and the generated stamps) over the bundles of the project's set, one bundle per call, with the own bundle's concept resources over stdio.
+* [MCP](mcp.md) - The okfit-mcp Model Context Protocol server, exposing nine read-only tools and three write tools (the safe OKF migration fixes, the safe lint fixes and the generated stamps) over the bundles of the project's set, one bundle per call, with the project's own bundle's concept resources over stdio.
 * [Plugin](plugin.md) - The meta-package a consuming repository installs to get the okfit CLI, okfit-mcp, and okfit-lsp bins on PATH.
 * [Profiles](profiles.md) - The opinionated layer over core -- the plugin okfit ships, with its software-project profile and the names and Publication helpers it shares with the engine.
 * [SDK](sdk.md) - What a plugin author imports -- definePlugin, defineProfile and the types of a plugin, with nothing imported at run time.

@@ -1,13 +1,13 @@
 ---
 type: Decision
 title: The MCP server serves the bundle set one bundle per call, chosen by a bundle input
-description: "okfit-mcp resolves the bundle set on every call and acts on exactly one bundle named by an optional bundle input, defaulting to the project's own; concept ids stay bundle-relative, all: true is only on the two reporting tools, and resources stay the own bundle's."
+description: "okfit-mcp resolves the bundle set on every call and acts on exactly one bundle named by an optional bundle input, defaulting to the project's own; concept ids stay bundle-relative, all: true is only on the two reporting tools, and resources stay the project's own bundle's."
 tags:
   - architecture
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T15:14:29Z
+  at: 2026-12-30T18:44:08Z
 sources:
   - resource: ../../packages/mcp/src/internal/servedSet.ts
     title: The per-call seam that resolves the set, chooses one bundle and loads it.
@@ -21,7 +21,7 @@ sources:
     title: SERVER_INSTRUCTIONS, the text served to clients.
 x-okfit-integrity:
   generated:
-    body: c7cbb9c6110663fd
+    body: 2c96da83ca91f840
   verified:
     by: human:spencer
     at: 2026-12-27T15:41:36Z
@@ -90,7 +90,7 @@ and `--bundle` do.
 and `ConflictingInputs`, and the names to choose from. A one-bundle success carries `ok: true`; the two
 reports that print the CLI's envelope (`validate_bundle`, and `stale_report` with
 `all`) have no `ok`, so for them a refusal is `ok === false` and a report has none.
-The own bundle declared but
+The project's own bundle declared but
 absent keeps today's `isError` refusal with the `okfit init` hint, except for
 `describe_vocabulary`, which still answers. A config that cannot load stays an
 `isError` refusal.
@@ -100,11 +100,11 @@ bundle with `access = "read"` is refused by the engine's own write guard (a dry 
 The write stays confined to the selected bundle's root, and edits to a mounted bundle
 travel through `okfit bundles submit`.
 
-**Resources stay the own bundle's, plus `okf://bundles`.** A sole mounted bundle gets
+**Resources stay the project's own bundle's, plus `okf://bundles`.** A sole mounted bundle gets
 no resources, because that would advertise another repository's content before the
-agent asked. The concept list follows the own bundle without a restart: a tool call
-that loads the own bundle makes the list match it (ids gained are added, ids lost are
-dropped, a changed title is renamed), and a read resolves the own bundle at read time. A deleted concept
+agent asked. The concept list follows the project's own bundle without a restart: a tool call
+that loads the project's own bundle makes the list match it (ids gained are added, ids lost are
+dropped, a changed title is renamed), and a read resolves the project's own bundle at read time. A deleted concept
 leaves `resources/list` and reads as a URI that was never registered, through the kit's
 `McpResourceSet`.
 
@@ -161,6 +161,6 @@ invalid) and times 20 calls after one warm-up, on one developer laptop, on
 | `validate_bundle` with `all: true` | 88 to 92 ms |
 | `resources/read` of one concept | 27 to 32 ms |
 
-A `resources/read` now loads the own bundle on every read. These are numbers for a
+A `resources/read` now loads the project's own bundle on every read. These are numbers for a
 small fixture on one machine, not a budget; they are the baseline for the cache
 decision. The same call on this repository with the sandbox mounted was not timed.

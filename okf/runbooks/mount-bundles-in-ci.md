@@ -11,10 +11,10 @@ sources:
     title: The bundles mount command and its exit codes.
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T20:56:09Z
+  at: 2026-12-30T18:44:08Z
 x-okfit-integrity:
   generated:
-    body: 143c8307f0f3d160
+    body: 191fb08a002be57a
 ---
 
 # Mount bundles in CI
@@ -28,7 +28,7 @@ pins](../decisions/mount-pins.md) for what `mount` does and does not move.
 
 ## Steps
 
-1. Check out the project. Do not rely on the checkout step to initialise
+1. Check out the project. Do not rely on the checkout step to initialize
    submodules; `okfit bundles mount` does that for the checkouts the config
    declares, at the pinned commit.
 2. Give git access to the knowledge repositories, in the job's own git config

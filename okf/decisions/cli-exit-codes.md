@@ -6,7 +6,7 @@ tags:
   - architecture
 generated:
   by: human:spencer
-  at: 2026-12-29T04:10:09Z
+  at: 2026-12-30T18:44:08Z
 status: stable
 verified:
   - by: human:spencer
@@ -25,7 +25,7 @@ verified:
     at: 2026-12-29T14:03:46Z
 x-okfit-integrity:
   generated:
-    body: dc9a309ddeba3487
+    body: 63f0fa587125d2f6
   verified:
     by: human:spencer
     at: 2026-12-29T14:03:46Z
@@ -37,7 +37,7 @@ x-okfit-integrity:
 ## Context
 
 `okfit validate`/`init`/`context` all need one exit-code contract simple
-enough for a shell script — this repo's CI step, the plugin's `PostToolUse`
+enough for a shell script — this repository's CI step, the plugin's `PostToolUse`
 hook — to branch on without parsing the JSON envelope.
 
 ## Decision

@@ -8,7 +8,7 @@ tags:
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T17:55:11Z
+  at: 2026-12-30T18:44:08Z
 sources:
   - resource: ../../packages/engine/src/verify/plan.ts
     title: planVerifySet, the per-bundle plan of a verify run.
@@ -20,7 +20,7 @@ sources:
     title: planFor, verifyPicked and verifyBatched.
 x-okfit-integrity:
   generated:
-    body: a60535185c8921c6
+    body: c0c195135c430e46
   verified:
     by: human:spencer
     at: 2026-12-27T18:21:11Z
@@ -98,7 +98,7 @@ by bundle, each heading carrying the identity that bundle will attest as. Its dr
 preview comes from a bundle that may be another repository, so it shows invisible, bidi
 and control characters as `<U+XXXX>` markers instead of removing them: a person
 attesting a changed concept must be able to see a character that would otherwise be
-hidden. A confirm screen summarises each bundle; when the terminal is too short for the
+hidden. A confirm screen summarizes each bundle; when the terminal is too short for the
 summary it scrolls, and yes is unavailable until its last line has been shown, so nothing
 is written without having been seen.
 
@@ -115,7 +115,7 @@ and asks for `--bundle` when several are present and none is the project's own.
   run, has no equivalent for a script, and a human who has several writable bundles
   usually means all of them. The refusal rule already protects the bundles the user may
   not write.
-- **Refusing a several-bundle set** (the earlier behaviour). It made the commands that
+- **Refusing a several-bundle set** (the earlier behavior). It made the commands that
   attest and repair unreachable exactly where a drifted mounted bundle is most likely.
 - **A walk bundle by bundle with its own prompts**, or **a set-level writer in the
   engine**. The first asks the same questions once per bundle; the second would need a
@@ -150,6 +150,6 @@ and asks for `--bundle` when several are present and none is the project's own.
 - A lone read-only bundle is a usage error (`64`), while several read-only bundles are
   skipped and the run exits `0`: read-only is a declared state, not a failure.
 
-See [okfit CLI](../interfaces/cli-commands.md) for the behaviour per command and
+See [okfit CLI](../interfaces/cli-commands.md) for the behavior per command and
 [Some commands still need one bundle](../limitations/one-bundle-commands.md) for what
 remains.

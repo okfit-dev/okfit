@@ -14,11 +14,11 @@ sources:
     title: verify reads a file, splices its text and writes it back.
 generated:
   by: okfit/claude-code
-  at: 2026-12-19T23:02:22Z
+  at: 2026-12-30T18:44:08Z
 status: draft
 x-okfit-integrity:
   generated:
-    body: b27cd3e6dd5a476c
+    body: 7059df79c7f20eb6
 ---
 
 # A confined read can still be redirected on macOS and Windows
@@ -38,7 +38,7 @@ core's `readConfinedBytes` and `readConfinedPrefix` (the loader, the MCP resourc
 On Linux nothing happens: after the open, the file is asked where it really is
 (`/proc/self/fd/<fd>`, through the kit's `OpenFile.truePath`), and a file outside the
 root's real path is refused as `outside`. On macOS and Windows, in a Linux container
-without `/proc`, and on a file system whose files carry no descriptor, that answer does
+without `/proc`, and on a filesystem whose files carry no descriptor, that answer does
 not exist, so the checks that remain (by path before and after the open, and the
 `dev`/`ino` comparison of the open file with the path) can all pass while the bytes
 come from the file the link led to. The text of a file outside the bundle can then be

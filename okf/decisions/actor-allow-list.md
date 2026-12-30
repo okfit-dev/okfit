@@ -1,19 +1,19 @@
 ---
 type: Decision
-title: A non-empty actors list is an allow-list and okfit never stores emails
+title: A non-empty actors list is an allowlist and okfit never stores emails
 description: A non-empty [actors].humans list gates who may verify, matched by id or glob without emails, and okfit.actor in git config names the explicit id.
 tags:
   - security
 generated:
   by: okfit/claude-code
-  at: 2026-12-30T01:26:44Z
+  at: 2026-12-30T18:44:08Z
 status: stable
 sources:
   - id: derivation-ts
     resource: ../../packages/engine/src/provenance/Derivation.ts
 x-okfit-integrity:
   generated:
-    body: 2ae775b1ecc307fe
+    body: 3d97077655801dd2
   verified:
     by: human:spencer
     at: 2026-12-30T01:29:40Z
@@ -27,7 +27,7 @@ verified:
     at: 2026-12-30T01:29:40Z
 ---
 
-# A non-empty actors list is an allow-list and okfit never stores emails
+# A non-empty actors list is an allowlist and okfit never stores emails
 
 ## Context
 
@@ -46,7 +46,7 @@ written.[^derivation-ts]
 
 ## Alternatives rejected
 
-Modes would give three behaviours where one list suffices. Email matching
+Modes would give three behaviors where one list suffices. Email matching
 would put personal addresses in a committed file. Rejecting `@` in the
 `Actor` schema would turn a mistake into a decode failure that drops the
 whole `verified` family and silently demotes the concept to unverified, so

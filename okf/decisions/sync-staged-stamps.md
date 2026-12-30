@@ -7,7 +7,7 @@ tags:
   - dx
 generated:
   by: okfit/claude-code
-  at: 2026-11-25T04:35:04Z
+  at: 2026-12-30T18:44:08Z
 status: stable
 verified:
   - by: human:spencer
@@ -28,7 +28,7 @@ verified:
     at: 2026-11-25T13:30:01Z
 x-okfit-integrity:
   generated:
-    body: 60b1c74ea4fb6363
+    body: e084e38720c5e2ad
   verified:
     by: human:spencer
     at: 2026-11-25T13:30:01Z
@@ -73,7 +73,7 @@ A later ordinary sync finds that entry already named and leaves the log
 re-adding it would commit a human's unstaged work. It is
 meant to be run from a pre-commit hook and nowhere else; outside one it is
 the very fabrication the Derivation rule forbids, which is why it stays
-behind an explicit flag and the default behaviour is untouched.
+behind an explicit flag and the default behavior is untouched.
 
 ## Alternatives rejected
 
@@ -91,7 +91,7 @@ writes `x-okfit-integrity.verified`.
 
 The digest guarantees a `--staged` stamp is never rewritten by a later
 walk. An aborted commit leaves a stamp, and a log entry, a few seconds early,
-harmlessly; re-running the hook for an amend adds no second entry.
+harmlessly; rerunning the hook for an amend adds no second entry.
 `--staged` stages the whole file, so a partially staged concept
 (`git add -p`) is fully staged by it. savvy-web/systems#657 carries the
 husky side: skip in CI, skip without `okfit` on PATH, fail the commit on

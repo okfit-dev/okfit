@@ -10,10 +10,10 @@ tags:
   - release
 generated:
   by: okfit/claude-code
-  at: 2026-12-29T00:50:50Z
+  at: 2026-12-30T18:44:08Z
 x-okfit-integrity:
   generated:
-    body: b84c069398f0909c
+    body: 98aa06d650936b84
 ---
 
 # VS Code Extension
@@ -79,7 +79,7 @@ methods).
   `"try-next"` decision `client.ts` applies to a just-started candidate's
   capability check (Server resolution below).
 - `src/config-glob.ts` (`vscode/src/config-glob.ts:1-7`) -- `CONFIG_GLOB`:
-  the okfit config-file glob shared by `client.ts`'s file-system watcher
+  the okfit config-file glob shared by `client.ts`'s filesystem watcher
   and the extension manifest's `activationEvents`, pinned together by
   `__test__/manifest.test.ts` so the two can never drift apart silently.
   `LOCAL_CONFIG_GLOB` is the git-ignored override beside each config file
@@ -150,7 +150,7 @@ tries each in turn:
    once.
 2. Every folder's `<folder>/node_modules/.bin/okfit-lsp` that exists, in
    window order, deduped by real path so two folders that resolve to the
-   same on-disk server (a symlink, or one nested inside the other) only
+   same on-disk server (a symbolic link, or one nested inside the other) only
    candidate once (`source: "workspace"`), and version-gated: `client.ts`'s
    `readWorkspaceServerVersion` resolves the folder's `@okfit/lsp` version
    from disk without spawning it (`node_modules/@okfit/lsp/package.json`
@@ -276,7 +276,7 @@ free it.
   [cannot carry the scanner](../limitations/secrets-on-macos.md), so `tsdown.config.ts` leaves it out. A bundle that is not loaded is a leaf with its state
   (`not mounted`, with the reason in its tooltip, `invalid` or `not loaded`), never an error badge ([missing
   mounts](../decisions/missing-mounts.md)). One editable bundle alone still puts its
-  type groups at the top. A project's own bundle that is missing is left out, since the
+  type groups at the top. A project's own bundle that is missing is omitted, since the
   server lists the default `okf` for a folder that has nothing to do with okfit, and the
   welcome text belongs there. Without the capability, the tree is the one of loaded
   bundles, labelled by directory. A bundle's name, purpose and description come from
@@ -320,9 +320,9 @@ free it.
   server to run a fresh `full` revalidate first over `workspace/
   executeCommand`, then re-requests the concept list and re-publishes the
   tree and status item; an older server that does not advertise it falls
-  back to the refresh-only behaviour (`vscode/src/commands.ts`'s
+  back to the refresh-only behavior (`vscode/src/commands.ts`'s
   `useCommand("okfit.validateBundle", ...)`). The client also watches
-  every markdown file (`.md`, `.markdown`, `.mdx`) and the okfit config glob
+  every Markdown file (`.md`, `.markdown`, `.mdx`) and the okfit config glob
   (`vscode/src/client.ts`'s `synchronize.fileEvents`) and forwards both as
   `didChangeWatchedFiles`, so the server already revalidates on document
   changes and on markdown/config changes made outside an editor. Pull

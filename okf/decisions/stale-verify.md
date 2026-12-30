@@ -8,10 +8,10 @@ tags:
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T23:51:30Z
+  at: 2026-12-30T18:44:08Z
 x-okfit-integrity:
   generated:
-    body: 0971f063173a4dda
+    body: ae18c3d3c18aa533
   verified:
     by: human:spencer
     at: 2026-12-24T02:21:58Z
@@ -68,9 +68,9 @@ hand. Issue #228 asked for a re-verify path from the stale report itself.
   and a binding is current only while its bound entry is a current event
   under OKF v0.3 section 5.3 (not before `generated.at`). The stale picker's
   candidates, however, are chosen by staleness alone
-  (`selectStaleCandidates` never consults integrity); the picker then leaves out
+  (`selectStaleCandidates` never consults integrity); the picker then omits
   a concept whose `generated.at` is later than the attestation instant and says
-  which one it left out and what to do about it, one line per concept (#470, #504).
+  which one it omitted and what to do about it, one line per concept (#470, #504).
 - A concept whose `generated.at` is later than the attestation instant is
   skipped as `not-current` and the rest are attested, so one such concept does
   not fail the batch; if every picked concept is skipped nothing is written
@@ -96,7 +96,7 @@ hand. Issue #228 asked for a re-verify path from the stale report itself.
 - Attest only: re-verifying from the stale report would leave the concept
   stale, because the date that makes it stale is unchanged. The command would
   succeed and change nothing the report reads.
-- Roll `stale_after` forward in every `okfit verify`: a broader behaviour
+- Roll `stale_after` forward in every `okfit verify`: a broader behavior
   change that would silently edit a field every existing verify caller
   assumes is untouched, including the batch, `--stable` and picker forms, and
   concepts that were never stale.

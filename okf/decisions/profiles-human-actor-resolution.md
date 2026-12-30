@@ -6,7 +6,7 @@ tags:
   - architecture
 generated:
   by: human:spencer
-  at: 2026-10-11T20:51:30Z
+  at: 2026-12-30T18:44:08Z
 status: stable
 verified:
   - by: human:spencer
@@ -19,7 +19,7 @@ verified:
     at: 2026-10-11T22:01:13Z
 x-okfit-integrity:
   generated:
-    body: 2a1a3f6fd97b7a8a
+    body: 74d6de37584427bc
   verified:
     by: human:spencer
     at: 2026-10-11T22:01:13Z
@@ -32,7 +32,7 @@ x-okfit-integrity:
 
 `generated.by`/`verified[].by` for a human writer needs one canonical
 `human:<id>` string, but plain git identity (`user.name`/`user.email`) does
-not itself produce one, and a repo may want a spelling that differs from
+not itself produce one, and a repository may want a spelling that differs from
 whatever git derives.
 
 ## Decision
@@ -43,7 +43,7 @@ okfit.actor`, which must be a `human:<id>` with no `@` and no glob
 `config.actors.humans` matching case-insensitively, config spelling returned
 (glob entries are skipped); (3) `human:<email local part>`; (4) `human:<slug
 of user.name>`; (5) `HumanActorUnresolvedError` (ruling P-13). Who may
-verify is a separate gate; see [A non-empty actors list is an allow-list and
+verify is a separate gate; see [A non-empty actors list is an allowlist and
 okfit never stores emails](actor-allow-list.md). The
 result always satisfies core's `Actor` regex.
 
@@ -57,7 +57,7 @@ before authoring a single concept.
 
 ## Consequences
 
-This repo's config need not declare `actors.humans` at all for
+This repository's config need not declare `actors.humans` at all for
 `human:spencer` to resolve correctly, since the git email local part
 already matches; derivation uses only the local part and never writes an
 email address or domain into the bundle. Every concept in this

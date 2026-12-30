@@ -33,7 +33,7 @@ sources:
     resource: https://github.com/redhat-developer/yaml-language-server
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T04:07:50Z
+  at: 2026-12-30T18:44:08Z
 verified:
   - by: human:spencer
     at: 2026-09-22T20:19:51Z
@@ -49,7 +49,7 @@ verified:
     at: 2026-12-24T16:11:06Z
 x-okfit-integrity:
   generated:
-    body: 21a7648633400dde
+    body: f52deffaca613bf5
   verified:
     by: human:spencer
     at: 2026-12-24T16:11:06Z
@@ -118,7 +118,7 @@ The extension follows the VS Code UX guidelines: one view in the
 Explorer rather than a custom Activity Bar container, a Language Status
 item rather than a status-bar error count that would duplicate the
 Problems counter, inlay hints from the server rather than client-side
-decorations, no notifications for routine feedback, theme colours and
+decorations, no notifications for routine feedback, theme colors and
 codicons only[^vscode-ux-guidelines]. It supports multi-root workspaces:
 one language client per window, one session handle per resolved bundle
 root shared across every workspace folder that resolves to it, config
@@ -137,7 +137,7 @@ packages/](../decisions/vscode-extension-location.md).
 
 ## Phases
 
-Each phase is one PR and one release, ending with a dogfood check on this
+Each phase is one pull request and one release, ending with a dogfood check on this
 repository's own bundle.
 
 1. **Claude Code probe** (throwaway). A toy plugin settles whether the
@@ -212,7 +212,7 @@ repository's own bundle.
 5. **Actions.** Code actions for status (draft, stable, deprecated) and
    for marking verified by the configured human actor, computed as text
    edits over the verify splice helpers so a file is never
-   re-serialised; mechanical quick fixes; execute-command; inlay hints
+   re-serialized; mechanical quick fixes; execute-command; inlay hints
    after the `status:` or `type:` line and `generated.at`'s age. Releases
    engine, lsp. Done 2026-09-23: `@okfit/engine` gained the
    `FrontmatterEdits` public facade (`status`/`verified`) over the

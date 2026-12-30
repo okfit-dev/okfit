@@ -7,7 +7,7 @@ resource: ../../packages/core/src/OkfitConfig.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-30T10:03:18Z
+  at: 2026-12-30T18:44:08Z
 tags:
   - architecture
 verified:
@@ -73,7 +73,7 @@ verified:
     at: 2026-12-30T16:15:30Z
 x-okfit-integrity:
   generated:
-    body: eb4cfd522088a586
+    body: 5dd932b649f24207
   verified:
     by: human:spencer
     at: 2026-12-30T16:15:30Z
@@ -149,10 +149,10 @@ loosen it (`packages/core/CLAUDE.md:32`).
 
 Every key below is optional, so an existing config loads unchanged and the
 schema label stays `1.0`. A name (the key of `bundles`, `checkouts` or
-`references`, and `[bundle] name`) is a lower-case letter then lower-case
+`references`, and `[bundle] name`) is a lowercase letter then lowercase
 letters, digits or hyphens, two to 32 characters, and not a reserved URL scheme
 ([the terms](../decisions/bundle-set-terms.md)). A `repo` is `owner/name`
-(GitHub) or a git URL, compared after normalising. Every path in a config
+(GitHub) or a git URL, compared after normalizing. Every path in a config
 resolves against that config's project root.
 
 | Key | Meaning |
@@ -325,8 +325,8 @@ The selected style turns on the codes its rules need ([the three codes](#style-a
 
 ## `[overrides.<id>]`
 
-An override sets severities for some of the files. The id is a name of your choice: a lower-case letter, then
-lower-case letters, digits or hyphens, up to 64 characters in all.
+An override sets severities for some of the files. The id is a name of your choice: a lowercase letter, then
+lowercase letters, digits or hyphens, up to 64 characters in all.
 
 | Key | Meaning |
 | --- | --- |
@@ -400,7 +400,7 @@ exclude = ["docs/generated/**"]
 
 ## `[markdown.rules.<id>]`
 
-The settings of one markdown rule, keyed by the rule's name as its code spells it (`[markdown.rules.line-length]`). The
+The settings of one Markdown rule, keyed by the rule's name as its code spells it (`[markdown.rules.line-length]`). The
 settings are markdownlint's own, by its names (`line_length`, `allowed_elements`). The table is kept as written and okfit
 does not check it, so a misspelt rule or setting does nothing and is not reported. Whether a rule reports, and how, is
 set in `[lint.markdown]`: `enabled` and `severity`, which markdownlint reads in this table, are ignored here.
@@ -417,7 +417,7 @@ that sets one key of a rule leaves the rule's other settings as they were.
 
 ## `[markdown.custom_rules.<id>]`
 
-A module of the project's own markdown rules.
+A module of the project's own Markdown rules.
 
 ```toml
 [markdown.custom_rules.house]
@@ -447,7 +447,7 @@ an undeclared bundle to v0.3 resolution; `init` falls back to the constant
 when the config sets nothing. The rest: `bundle: { path: "okf",
 profile: "software-project" }`; `concepts: { required: [], tags: {
 required: [] } }`; `lifecycle: { default_stale_after: Duration.days(90) }`
-(written `"90d"` in TOML); `actors: { humans: [] }` (`humans` is an array of `ActorPattern`: ids or `*`/`?` globs, never emails; a non-empty list is an allow-list for `okfit verify`); `types`, `tags`, and
+(written `"90d"` in TOML); `actors: { humans: [] }` (`humans` is an array of `ActorPattern`: ids or `*`/`?` globs, never emails; a non-empty list is an allowlist for `okfit verify`); `types`, `tags`, and
 `extensions` all start empty, before a profile merges its own vocabulary
 in.
 
@@ -471,7 +471,7 @@ A config that fails decode is reported as `malformed config <path>: <key>:
 
 The seventy-seven lint codes (the twenty-eight below, the ten that OKF v0.3 support added, listed after them, `non_concept_unlisted`, the three described after it, `scaffold_invalid`, `override_unmatched`, `path_hidden_character`, the five about a plugin, the two about a module of Markdown rules, the seven `shape_*` codes, the three `style_*` codes, `hard_wrapped_paragraph`, `cited_concept_missing`, `resource_changed`, the two about suppression comments, `secret_detected` and the nine bundle-set codes, all in this section): `broken_links`, `missing_index`,
 `footnote_source_unknown`, `footnote_undefined`, `log_frontmatter`, `config_unknown_key`,
-`walk_unreadable` (a directory could not be read while walking, or a `.md` path is not a regular file: a FIFO, a socket or a device, itself or through a link that stays inside the bundle, which okfit never opens), `read_changed` (a file was replaced while it was being read, so it is left out of that load: try again; output derived from the changed file is held back), `generated_at_drift`, `source_resource_missing`, `generated_missing`,
+`walk_unreadable` (a directory could not be read while walking, or a `.md` path is not a regular file: a FIFO, a socket or a device, itself or through a link that stays inside the bundle, which okfit never opens), `read_changed` (a file was replaced while it was being read, so it is omitted from that load: try again; output derived from the changed file is held back), `generated_at_drift`, `source_resource_missing`, `generated_missing`,
 `surface_unmatched`, `verified_before_change` and `verified_drift` default `warn`;
 `resource_untracked` defaults `warn` and `resource_ignored` defaults `error` (issue #279;
 see below); `unknown_type`, `required_key_missing` (a key written as null, `""` or `[]` is reported as "is empty", an unwritten one as "is missing"), `field_value_unknown` (an empty value is absent, not unknown), `require_verified_unmet` (no `verified` entry at all),
@@ -486,7 +486,7 @@ The ten codes added for OKF v0.3 default `warn`, except `resource_outside_projec
 `resource_changed` (default `info`, never a profile's to default) reports a cited file whose content changed since a human verified the concept. The finding is at the value that cites the file, and it never quotes the file. The concept stays `current`: see [changed code is its own signal](../decisions/cited-code-changed-signal.md). Nothing is reported for a file that could not be read or that has no recorded digest. The check does not run on a keystroke in the editor.
 `path_hidden_character` (default `warn`, bundle-level, never a profile's to default) reports a file or a directory of the bundle whose name holds a character a reader cannot see, so it can look the same as another name. What counts is the rule `okfit new` holds a file name to: control characters, zero-width characters, direction marks and overrides, joiners, variation selectors, tag characters and private-use characters. It is stricter than `markdown/no-invisible-characters`, so an emoji joined from several is reported in a name and not in a text. An accent is no hidden character, composed or decomposed, and neither is any other script. A directory is reported once, not again for each file in it. The message shows the character as a marker (`<U+200B>`), and the finding is about no file, because a finding's `file` would carry the character raw; so an override by `files` does not reach it. A run over named files reports it when the path of one of them holds the name. The names are those of the files okfit walks: a directory with no file in it is not reported.
 `plugin_not_loaded` (default `info`, never a profile's to default) is the finding on the config that declares a plugin when plugins may not run there. It names the plugin and says what keeps it off, and what to change when that is a checkout. See [what keeps a plugin from running](../decisions/declared-plugins.md#what-still-keeps-a-plugin-from-running).
-`markdown_rules_skipped` (default `info`, never a profile's to default) is the finding on the config file that names a [module of markdown rules](#markdowncustom_rulesid) that was not imported, because plugins are off for the project; it says what turned them off. `markdown_rules_unloadable` (default `error`, never a profile's to default) says that one did not load, was refused for what it exports, or changed while it was loading. When rules of the module had loaded before in the same process, as in an editor, those stay in force and the finding says so.
+`markdown_rules_skipped` (default `info`, never a profile's to default) is the finding on the config file that names a [module of Markdown rules](#markdowncustom_rulesid) that was not imported, because plugins are off for the project; it says what turned them off. `markdown_rules_unloadable` (default `error`, never a profile's to default) says that one did not load, was refused for what it exports, or changed while it was loading. When rules of the module had loaded before in the same process, as in an editor, those stay in force and the finding says so.
 `plugin_unloadable` (default `error`, never a profile's to default) says why a declared plugin did not load: the module or the package is not there, is another version than the declared one, lies outside the repository, is over its size bound, failed to import, or is no valid plugin of that name. `plugin_contract_unsupported` (default `error`, never a profile's to default) is a plugin written for a contract this okfit does not support. The finding is on the config that declares the plugin. A bundle whose profile is of a refused plugin validates against the defaults.
 `plugin_definition_clash` (default `warn`, never a profile's to default) reports a type or a tag that two sources define: the profile and a plugin's `types` or `tags` list, or the lists of two plugins. The profile's definition is used, else that of the plugin whose name sorts first.
 
@@ -497,7 +497,7 @@ markdownlint code is named by the rule's first name in words: MD013 is
 `markdown/line-length` and its key is `line_length`; MD025 is `markdown/single-title`. The rules run over every Markdown
 file of the bundle (concepts, indexes, logs and the rest), and only those that are not `off` there. A finding's message is
 markdownlint's text, then the rule's other names in brackets, `MD013` among them. markdownlint's comments
-(`<!-- markdownlint-disable-next-line MD013 -->`) are honoured, but no comment turns on a rule that is `off`. okfit reads
+(`<!-- markdownlint-disable-next-line MD013 -->`) are honored, but no comment turns on a rule that is `off`. okfit reads
 no markdownlint config file.
 
 ### `markdown/no-invisible-characters`
@@ -521,7 +521,7 @@ those files with an override. markdownlint's comments do not reach this rule, si
 
 okfit's own rule (code `hard-wrapped-paragraph`, default `off`, a profile may set it) reports a paragraph whose source is broken over several lines where its reader sees no break. The paragraph of a list item, a block quote or a footnote counts too. Each paragraph gets one finding, which says how many line breaks it has. The key stands in `[lint]`, not in `[lint.markdown]`, since markdownlint has no such rule and `default` of that table must not turn it on.
 
-It judges every Markdown file of the bundle, and those of [`[markdown] files`](#markdown-files-and-exclude), except `.mdx` files. A break the reader is meant to see is not reported: a hard line break, a line after `<br>`, the first line of a callout such as `> [!NOTE]`, a line that is another tool's syntax (`:::`, `!!! note`, `??? note`, `=== "Tab"`, `{: .class}`, `{% tag %}`, `: Definition`, `*[HTML]: ...`), and a paragraph with a line that is only `$$`. Tables, code and front matter are no paragraphs.
+It judges every Markdown file of the bundle, and those of [`[markdown] files`](#markdown-files-and-exclude), except `.mdx` files. A break the reader is meant to see is not reported: a hard line break, a line after `<br>`, the first line of a callout such as `> [!NOTE]`, a line that is another tool's syntax (`:::`, `!!! note`, `??? note`, `=== "Tab"`, `{: .class}`, `{% tag %}`, `: Definition`, `*[HTML]: ...`), and a paragraph with a line that is only `$$`. Tables, code and frontmatter are no paragraphs.
 
 `okfit lint --fix` joins the lines with one space. The finding has no fix [where something is known to tell the lines apart](../decisions/fixes-on-diagnostics.md): another renderer, a comment to a linter, or a script without spaces between words. It changes the body, so a verified concept reads as changed until a human verifies it again. Turn the rule on for one directory with an [override](#overridesid) before you turn it on for a bundle that has verified pages.
 
@@ -566,7 +566,7 @@ that resolves to nothing in the bundle is a descriptor to core (D-24), so
 `@okfit/engine` resolves it on disk in D-23 order and reports the miss.
 `resource_outside_project` is okfit's repository check, not OKF's: a
 `resource` value that resolves outside the project root, directly or through
-a symlink, is reported without okfit reading, statting or passing the target to git (it
+a symbolic link, is reported without okfit reading, statting or passing the target to git (it
 may resolve a link's real path to decide containment); see [Repository resources are classified by where they
 resolve](../decisions/repository-resources.md).
 `resource_ignored` and `resource_untracked` (issue #279) cover the same literal
@@ -649,7 +649,7 @@ value. A file the scan could not finish, larger than 8 MiB or with too many find
 - The built-in rules pass over whole files by their path, such as `vendor/github.com/`. okfit scans those too, since a bundle's author
   picks its file names, unless the config, or the file it extends, has a `prefilter`: then the scanner's path filters hold,
   the built-in ones among them, and a file they pass over is not reported.
-- To accept a finding, use a `betterleaks:allow` or `gitleaks:allow` marker on its line or an allow-list in that config. An `okfit-disable` comment
+- To accept a finding, use a `betterleaks:allow` or `gitleaks:allow` marker on its line or an allowlist in that config. An `okfit-disable` comment
   cannot cover it. `secret_detected` can also be set per file in `[overrides]`.
 - A bundle in the project's own repository (`[bundles.<name>]` with no checkout) uses the project's rules, its own `okfit.toml` sets
   the level, and its allow markers are obeyed.
@@ -664,7 +664,7 @@ Where the scanner cannot run ([macOS](../limitations/secrets-on-macos.md)) or it
 
 ## Unknown keys go to extensions
 
-An unrecognised top-level TOML key decodes into `extensions` and produces
+An unrecognized top-level TOML key decodes into `extensions` and produces
 lint `config-unknown-key` at its default severity `warn`, never an error —
 config only ever tightens the spec (`packages/core/CLAUDE.md:32`).
 A stray scalar under `[lint]` (`brokn_links = "off"`) is dropped, as it always

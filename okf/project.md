@@ -7,10 +7,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-29T00:50:50Z
+  at: 2026-12-30T18:44:08Z
 x-okfit-integrity:
   generated:
-    body: 46803ab3af7163af
+    body: f9fa610a8b8c79d2
 ---
 
 # okfit
@@ -20,7 +20,7 @@ x-okfit-integrity:
 okfit is Node.js tooling for the Open Knowledge Format (OKF) v0.3, built on
 Effect, published under the `@okfit` npm scope (`README.md:1-3`), and it still
 reads v0.2 bundles. OKF itself
-is a directory of markdown files with YAML frontmatter that captures what a
+is a directory of Markdown files with YAML frontmatter that captures what a
 project is and should be, with provenance, trust, and lifecycle as
 first-class fields (`README.md:5`). okfit has two roles: it is the successor
 to the design-docs workflow for keeping a repository's knowledge base

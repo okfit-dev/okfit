@@ -10,10 +10,10 @@ sources:
     resource: ../../scratchpad/CLAUDE.md
 generated:
   by: "okfit/claude-code"
-  at: 2026-12-04T23:23:14Z
+  at: 2026-12-30T18:44:08Z
 x-okfit-integrity:
   generated:
-    body: dfeb620e21a268d5
+    body: f1e7684af694ff05
 ---
 
 # Ghost workspace
@@ -27,8 +27,8 @@ never counted toward release scope, and its tests never gate CI.
 
 [scratchpad](../modules/scratchpad.md) is the repository's one instance.
 It earns "ghost" status through three simultaneous exclusions: it is
-listed in the `ignore` array of `.changeset/config.json`, it is left
-out of the root `vitest.config.ts` project list whenever the `CI`
+listed in the `ignore` array of `.changeset/config.json`, it is omitted
+from the root `vitest.config.ts` project list whenever the `CI`
 environment variable is set, and its directory sits in the root coverage `exclude` list. None of
 those exclusions alone would justify the term -- a package can be
 `ignore`d by changesets without being a ghost -- the term names the

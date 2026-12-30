@@ -7,10 +7,10 @@ resource: ../../packages/plugin
 x-okfit-kind: package
 generated:
   by: okfit/claude-code
-  at: 2026-11-13T16:43:01Z
+  at: 2026-12-30T18:44:08Z
 x-okfit-integrity:
   generated:
-    body: 5174cf27261c6168
+    body: 09fb06c533094935
 ---
 
 # Plugin
@@ -18,9 +18,9 @@ x-okfit-integrity:
 ## Purpose
 
 `@okfit/plugin` is the meta-package. It ships no behavior of its own; it
-exists so a consuming repo installs one package and gets all three bins.
+exists so a consuming repository installs one package and gets all three bins.
 The agent plugin's loaders (`plugin/`) run `okfit-mcp`
-and `okfit-lsp` from the consuming repo's install of this package
+and `okfit-lsp` from the consuming repository's install of this package
 (`packages/plugin/CLAUDE.md:1-6`): `pnpm add -D @okfit/plugin`
 (`packages/plugin/README.md:3-7`). The plugin registers those bins as
 `mcpServers.mcp` and `lspServers.okfit`, so the six MCP tools reach an

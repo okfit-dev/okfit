@@ -7,7 +7,7 @@ tags:
   - dx
 generated:
   by: okfit/claude-code
-  at: 2026-12-21T19:41:21Z
+  at: 2026-12-30T18:44:08Z
 status: stable
 verified:
   - by: human:spencer
@@ -20,7 +20,7 @@ verified:
     at: 2026-12-23T03:55:33Z
 x-okfit-integrity:
   generated:
-    body: 43efcd71294297c1
+    body: 32cbe371ac5c6cb9
   verified:
     by: human:spencer
     at: 2026-12-23T03:55:33Z
@@ -79,7 +79,7 @@ extensions:
 - **Enum values**: `Module.kind` gains `harness` and `config-dependency`;
   `Interface.kind` gains `runtime`.
 - **Two optional Module fields**: `layer` is free text (a repository's
-  layering scheme is its own, so an enum would be wrong for every repo but
+  layering scheme is its own, so an enum would be wrong for every repository but
   one) and `pins` is a `path`-kind list of sibling Modules. Core validates
   neither beyond presence, exactly as `resource` is treated today.
 - **A draft Decision is exempt from `require-verified-unmet`**
@@ -90,8 +90,8 @@ extensions:
 
 ## Alternatives rejected
 
-- **Leave the six types and let each repo extend its config.** That is
-  what the migrations did, and the point of a profile is that three repos
+- **Leave the six types and let each repository extend its config.** That is
+  what the migrations did, and the point of a profile is that three repositories
   should not each rediscover `Runbook`. The tickets were filed precisely
   because the extensions were judged general, not repo-specific.
 - **One `Note` catch-all type.** It would absorb everything the six could

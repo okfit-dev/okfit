@@ -5,13 +5,13 @@ description: Only bin.ts, main.ts, and commands/*.ts read process; every other f
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-11-02T19:16:31Z
+  at: 2026-12-30T18:44:08Z
 tags:
   - architecture
 stale_after: "2026-12-05T00:00:00Z"
 x-okfit-integrity:
   generated:
-    body: 99e12ee710740afc
+    body: d3a8ea09fcbd8738
 ---
 
 # process reads confined to the CLI's boundary files
@@ -21,9 +21,9 @@ x-okfit-integrity:
 `process` is read only in `bin.ts`, `main.ts`, and `commands/*.ts`; every file under `render/`, `validate/`, `init/`, and
 `config/anchor.ts` has no `process` access and no `@effect/platform-node`
 import (`packages/cli/CLAUDE.md`). `internal/tty.ts`, this package's former
-`isTTY`/`NO_COLOR` reader, is gone: colour is now decided by
+`isTTY`/`NO_COLOR` reader, is gone: color is now decided by
 `@effected/cli-kit`'s `CliColor`, read through the ambient `ConfigProvider`
-rather than `process` directly, so this package performs no colour-related
+rather than `process` directly, so this package performs no color-related
 `process` read of its own at all. `version.ts`'s
 `process.env.__PACKAGE_VERSION__` needs no allowlist entry either: it is a
 build-time constant the bundler substitutes, which `SourceBoundary`'s

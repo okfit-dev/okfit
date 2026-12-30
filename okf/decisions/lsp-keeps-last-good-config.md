@@ -8,7 +8,7 @@ tags:
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T06:06:34Z
+  at: 2026-12-30T18:44:08Z
 sources:
   - resource: ../../packages/lsp/src/session/window.ts
     title: The window engine, one Engine over every workspace folder, and its rejections.
@@ -26,7 +26,7 @@ sources:
     title: validate_bundle builds one engine per call.
 x-okfit-integrity:
   generated:
-    body: 524bbd09989fddad
+    body: dcc317020c1a141c
   verified:
     by: human:spencer
     at: 2026-12-24T16:11:06Z
@@ -100,7 +100,7 @@ the engine until an engine outlives a call.
 
 ## Alternatives rejected
 
-- **Dispose and rebuild** (the earlier behaviour). It cleared a root's diagnostics for as
+- **Dispose and rebuild** (the earlier behavior). It cleared a root's diagnostics for as
   long as the config was broken, and it carried the open buffers across a swap of the
   session. The swap-then-dispose gap that left is recorded in [Two narrow interrupt
   windows in the LSP session registry](../limitations/lsp-registry-interrupt-windows.md).

@@ -9,10 +9,10 @@ tags:
   - ci
 generated:
   by: okfit/claude-code
-  at: 2026-12-24T00:31:17Z
+  at: 2026-12-30T18:44:08Z
 x-okfit-integrity:
   generated:
-    body: 8d5002b54275de09
+    body: 90881c26fce50a9f
 ---
 
 # Publish the VS Code extension
@@ -35,10 +35,10 @@ A merged changeset for `@okfit/vscode-extension` produces the tag
    (`lib/assert-version.sh`), builds `@okfit/lsp` and the extension,
    packages `okfit.vsix` (`vsce package --no-dependencies`), attaches it
    to the release, then publishes to the Marketplace and Open VSX.
-3. On failure, re-run the workflow by hand with `workflow_dispatch`,
+3. On failure, rerun the workflow by hand with `workflow_dispatch`,
    passing the same tag (`@okfit/vscode-extension@X.Y.Z`) and `dry_run:
    false`. The workflow is idempotent: `vsce publish`/`ovsx publish` both
-   run with `--skip-duplicate`, so a re-run after a partial failure never
+   run with `--skip-duplicate`, so a rerun after a partial failure never
    double-publishes a version already live.
 4. Verify: the new version shows at
    `https://marketplace.visualstudio.com/items?itemName=okfit.okfit` and

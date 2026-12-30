@@ -23,12 +23,12 @@ sources:
     title: The allow-list behind the editor's quick fix that opens a terminal with okfit trust typed.
 generated:
   by: okfit/claude-code
-  at: 2026-12-29T00:50:22Z
+  at: 2026-12-30T18:44:08Z
 status: deprecated
 superseded_by: /decisions/declared-plugins.md
 x-okfit-integrity:
   generated:
-    body: 101c26a70c956e16
+    body: c1967811aa2e7b67
   verified:
     by: human:spencer
     at: 2026-12-26T22:57:57Z
@@ -74,7 +74,7 @@ repository's module with the user's permissions. The only way to close that is a
   module imports are not checked, and the prompt and `--dry-run` say so. `--track` records the path only and follows later edits,
   an explicit choice for a repository the user authors. `--yes` grants without asking and exists for a script after `--dry-run`;
   without it and without a terminal the command refuses (exit 64) rather than grant unasked.
-- **A module of markdown rules is granted the same way.** The plan lists each held module of `[markdown.custom_rules]` beside the profiles, by its id, its path and its digest, and the grant pins it: its path stands where a profile's manifest does, and the digest is that of its text alone. The JSON tells the two apart by `kind`. What the module imports is not checked, as for a profile.
+- **A module of Markdown rules is granted the same way.** The plan lists each held module of `[markdown.custom_rules]` beside the profiles, by its id, its path and its digest, and the grant pins it: its path stands where a profile's manifest does, and the digest is that of its text alone. The JSON tells the two apart by `kind`. What the module imports is not checked, as for a profile.
 - **A held profile says why, as a word a program can match.** `held.reason` is one of `host`, `config-false`, `config-unset`,
   `not-project`, `outside-repository`, `grants-unreadable`, `repository-marker` (the `.git` is a link or cannot be inspected, so
   no grant lifts it), `owner`, `checkout`, `nested-repository`, `ungranted`, `grant-stale` and `changed-while-loading`, with `held.remedy` the exact command or the config edit (`null` when the user has none to run). It reaches

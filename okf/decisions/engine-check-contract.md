@@ -44,11 +44,11 @@ sources:
     title: The engine foundation epic.
 generated:
   by: okfit/claude-code
-  at: 2026-12-29T00:50:22Z
+  at: 2026-12-30T18:44:08Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: ea6757e801669d07
+    body: baf0086868e68e8b
   verified:
     by: human:spencer
     at: 2026-12-30T01:29:40Z
@@ -151,15 +151,15 @@ the walk) and facts over them.
   `repoRoot`, `show`, `log`, `treeIdentity`, `lsFiles`, `checkIgnore`,
   `submoduleStatus`, `untrackedFiles`, `ignoredFiles` and one non-kit member,
   `locate`, kept per root, per git revision and per trust mode, with one
-  question in flight shared by every asker. The revision is the work tree's
+  question in flight shared by every asker. The revision is the working tree's
   identity, `HEAD` and the index file's stamp (mtime, size and inode). The index
   stamp is a heuristic: a change that leaves all three as they were is not seen,
   and an explicit refresh request is the way past it. The revision is read lazily,
   once per `full` event, by the first thing that asks git, so a bundle no check
-  asks git about spawns none. Answers that depend on the work tree (not only on
+  asks git about spawns none. Answers that depend on the working tree (not only on
   `HEAD` and the index) are also kept per disk revision, which every `full` event
   moves. `DiskFacts` answers `exists`, `stat`, `lstat`, `realPath`,
-  `confinedReal`, `relativeWithin` and `matches` through the overlay file system,
+  `confinedReal`, `relativeWithin` and `matches` through the overlay filesystem,
   kept per disk revision, so an open buffer is what a check sees. A bundle
   outside git answers nothing from the git tier and reports no failure.
 - **A check reads another bundle only through a published fact, never by loading it (Spencer, on issue 720).** A check cannot read a file, so the engine resolves the references and hashes what they name. `Facts.ReferencedConcepts` holds the result: for each named reference that is a concept of a loaded bundle, the bundle's name, the id and the digest of the body. Resolving reads the disk and a digest is an Effect, so no fact can compute it. It is a source the engine commits before it asks which checks are owed, and only when a check that runs reads it. Its equality is by content, so an edit elsewhere in the other bundle reruns no check.
@@ -301,11 +301,11 @@ the walk) and facts over them.
   and for no other. The rule adds a finding where none was reported, so a bundle
   that cites an untracked file by name now gets `resource-untracked`; no stored
   parity report cites one.
-- **A check says what state it is in (Spencer).** A planned, disabled or unavailable check shows that status: `describeChecks` lists the registry with each check's id, source, scope, codes, kind, severity, `requires` and status. The statuses are one list (`CheckStatusName`): `implemented`, `planned`, `unavailable`, `disabled-by-config` when every code is `off` in every file, `disabled-by-front-end`, and `rule-code-disallowed` for a module of the project's own markdown rules that was not imported. A plugin that did not load has no checks to list: it is in the list of plugins with its state and the reason. An `unavailable` check cannot run and must say why: `Check.make` refuses a reason with no visible text, and the entry carries it as `reason`, one plain line, which no other status has. A check a front end switched off has a marker of its own, which a check cannot declare; one that is already `planned` or `unavailable` keeps its status and reason. `describeConfigStates` lists each config file as `committed` or `rejected`. `okfit context` and `describe_vocabulary` carry both as `checks` and `config_states`, computed from the registry and the resolved config with no live engine. `Engine.checkStatus` adds the last run's age and reason for a root; no front end shows it, because only the language server keeps results and it has no context command. The validate envelope does not change.
+- **A check says what state it is in (Spencer).** A planned, disabled or unavailable check shows that status: `describeChecks` lists the registry with each check's id, source, scope, codes, kind, severity, `requires` and status. The statuses are one list (`CheckStatusName`): `implemented`, `planned`, `unavailable`, `disabled-by-config` when every code is `off` in every file, `disabled-by-front-end`, and `rule-code-disallowed` for a module of the project's own Markdown rules that was not imported. A plugin that did not load has no checks to list: it is in the list of plugins with its state and the reason. An `unavailable` check cannot run and must say why: `Check.make` refuses a reason with no visible text, and the entry carries it as `reason`, one plain line, which no other status has. A check a front end switched off has a marker of its own, which a check cannot declare; one that is already `planned` or `unavailable` keeps its status and reason. `describeConfigStates` lists each config file as `committed` or `rejected`. `okfit context` and `describe_vocabulary` carry both as `checks` and `config_states`, computed from the registry and the resolved config with no live engine. `Engine.checkStatus` adds the last run's age and reason for a root; no front end shows it, because only the language server keeps results and it has no context command. The validate envelope does not change.
 - **The report's `source` is an open string, and belongs to the code's definition (Spencer, 2026-12-21).** In published JSON a consumer must accept a `source` it does not know; the known values are documented (`KNOWN_SOURCES`). Inside okfit it stays a typed set, so a source that a count or a fold does not handle is a compile error. `codeSourceOf` looks the source up where the code is defined: a bare core code's own entry, else its core-owned family's (`CORE_CODE_NAMESPACES`, today `markdown/<alias>` with the source `markdown`), else `profile`. A core-owned family's finding is a lint finding: it is counted and folded as one.
 - **The markdown family is one check, not one per rule (issue 738).** `CoreChecks.markdown` declares every
   `markdown/<alias>` code and reads `Facts.Markdown` and `Facts.MarkdownSettings`. The rules share one reading of the
-  file, so 53 checks would each pay for it, and `off` already tells the run which rules to leave out. It asks no git
+  file, so 53 checks would each pay for it, and `off` already tells the run which rules to omit. It asks no git
   and no disk, so it runs on a keystroke: on the largest concept here (156 KB), with every rule on, a parse and the
   check took 36 ms (median, 2026-12-23), 12 ms of it the parse. Its report over a fixture is held to the findings
   `markdownlint-cli2` gave for the same files.
@@ -365,7 +365,7 @@ Each of these is a known edge, stated as the code stands.
   ([Telemetry export at the three entry points](../interfaces/telemetry.md)).
 - A memoized check that requires `git` is not rerun by a change to a file's git
   state alone: the engine reruns it when its document, the git revision or a
-  refresh request moves, and a symlink retargeted to identical bytes under an
+  refresh request moves, and a symbolic link retargeted to identical bytes under an
   unchanged `HEAD` and index is not seen until one of them does.
 - A `rejected` config source is reachable only from a long-lived engine that
   kept the last good value. The CLI and the MCP server fail on a malformed

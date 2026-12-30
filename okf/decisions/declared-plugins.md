@@ -36,11 +36,11 @@ sources:
     title: What the contract is, from a plugin author's side.
 generated:
   by: okfit/claude-code
-  at: 2026-12-30T10:03:18Z
+  at: 2026-12-30T18:44:08Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: a90b3cc8db84068c
+    body: 9669f1e07c9ed64f
   verified:
     by: human:spencer
     at: 2026-12-30T16:15:30Z
@@ -83,7 +83,7 @@ That cost more than it gave. An author wrote every check twice, once as a declar
 - **What ships with okfit is a plugin too.** It is named `okfit`, its module is in `@okfit/profiles`, and its profile is `software-project`. One loader serves it and every other plugin. A front end hands it to the engine with a static import, because the CLI is a bundle in which a lookup by name is fragile. The engine names no plugin.
 - **Every code and check id is `<plugin>/<name>`, with no bare alias.** A later core code then cannot collide with a plugin's. The codes that were `software-project/<name>` are `okfit/<name>`.
 - **okfit passes its own values to `checks`.** A plugin builds its checks with the `Check`, `Facts` and `Effect` it is given and imports only types. A repository and a globally installed okfit hold different copies of `effect`, and one copy cannot run an Effect of the other.
-- **What a check may read is a fixed list.** `Facts` holds fifteen facts, not every fact core has. A new core fact is left out until it is added on purpose, so core can change its own without breaking plugins. A plugin defines no facts. A test holds the list.
+- **What a check may read is a fixed list.** `Facts` holds fifteen facts, not every fact core has. A new core fact is omitted until it is added on purpose, so core can change its own without breaking plugins. A plugin defines no facts. A test holds the list.
 - **One command downloads, and no other does.** `okfit plugins install` gets the declared packages that a project does not have in `node_modules`, for a repository that has no `package.json`, such as one in another language. `okfit validate`, the hooks, the MCP server and an editor never download: a plugin they do not find is a finding that names the command. So okfit fetches a plugin only when somebody asks, and no check or hook waits for a registry.
 - **okfit downloads an exact version into its own cache.** With no `version` it downloads nothing and chooses none. `node_modules` is looked in first, so a project that has the package there keeps its own copy. The archive must match the hash the registry gives and stay within fixed sizes.
 - **okfit reads the archive itself.** It runs no `tar` program. Each such program decides for itself how to decode a file, so what okfit checked beforehand would not be what gets unpacked. okfit decodes the archive once, in its own process, and what it judged is what it writes.

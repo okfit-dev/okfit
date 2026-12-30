@@ -19,10 +19,10 @@ sources:
     title: The ticket.
 generated:
   by: okfit/claude-code
-  at: 2026-12-23T15:20:49Z
+  at: 2026-12-30T18:44:08Z
 x-okfit-integrity:
   generated:
-    body: 314adbfb2f0b85aa
+    body: fc5843add4a6ffd2
   verified:
     by: human:spencer
     at: 2026-12-23T18:39:54Z
@@ -37,7 +37,7 @@ verified:
 ## Context
 
 A lint level is set for a bundle in `[lint]` and for some of its files in `[overrides.<id>]`. Neither says "this one line is
-right as it is". The markdown rules made that common: a long line in a table, a bare URL that is an example. markdownlint has
+right as it is". The Markdown rules made that common: a long line in a table, a bare URL that is an example. markdownlint has
 comments for its own rules, but they reach none of okfit's other codes.
 
 ## Decision
@@ -90,7 +90,7 @@ the whole-file action alone: a comment at the end of the line above would make t
 ## Alternatives rejected
 
 - **A comment with no code covers everything.** It would silence codes added later.
-- **Each check honours the comments.** Every check, a profile's too, would have to; one that forgot would look like a bug in
+- **Each check honors the comments.** Every check, a profile's too, would have to; one that forgot would look like a bug in
   the comment, and none could tell that a comment is unused.
 - **Read a suppression from the frontmatter.** It would add a key of okfit's to files other tools read, and could not name a
   line.

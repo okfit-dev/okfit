@@ -19,12 +19,12 @@ sources:
     title: The manifest, the module and the contract this resolution loads.
 generated:
   by: okfit/claude-code
-  at: 2026-12-25T04:15:02Z
+  at: 2026-12-30T18:44:08Z
 status: deprecated
 superseded_by: /decisions/declared-plugins.md
 x-okfit-integrity:
   generated:
-    body: c1d9340220703e43
+    body: 1baae797bdff67f4
   verified:
     by: human:spencer
     at: 2026-12-26T22:57:57Z
@@ -74,7 +74,7 @@ needs a way to be named too, and it is data and code from outside the program.
 - Only a project's config may name a profile by `path` or `package`: the project file, its
   local overlay, an explicit `--config`, or the config of a mounted bundle under the checkout
   rule. A user-level or system config naming one is `profile-unloadable` on that file without
-  touching the file system, because the repository the user stands in is not theirs to run.
+  touching the filesystem, because the repository the user stands in is not theirs to run.
   A built-in profile named by name still works from any tier.
 - **When the code runs** is [the trust Decision's](profile-code-trust.md): for the project's
   own bundle and for a bundle inside the project's repository that no declared checkout holds

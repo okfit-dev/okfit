@@ -6,7 +6,7 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-11-24T20:41:11Z
+  at: 2026-12-30T18:44:08Z
 status: stable
 verified:
   - by: human:spencer
@@ -17,7 +17,7 @@ verified:
     at: 2026-11-26T03:32:39Z
 x-okfit-integrity:
   generated:
-    body: 9a06eb0c3c6f43f4
+    body: 60f5f0b83181c455
   verified:
     by: human:spencer
     at: 2026-11-26T03:32:39Z
@@ -29,10 +29,10 @@ x-okfit-integrity:
 ## Context
 
 `okfit verify` edits frontmatter by textual splice, never by
-re-serialisation: it parses with the kit's YAML document model, locates the
+re-serialization: it parses with the kit's YAML document model, locates the
 top-level `verified` pair or its absence, and applies one offset-range edit
 to the original bytes, so every byte outside the range is identical to the
-input. Whole-block re-serialisation through the `Concept` codec was
+input. Whole-block re-serialization through the `Concept` codec was
 rejected because that codec is decode-only and would reformat flow
 mappings, lists, and quoting elsewhere in the block, and the kit's
 `YamlFormat.modify` rewrites scalar leaves only and renders a structured
@@ -40,7 +40,7 @@ mappings, lists, and quoting elsewhere in the block, and the kit's
 entry's style, turns a bare-mapping `verified` into a one-entry list,
 appends a block-style key when `verified` is absent, keeps the document's
 newline convention and any byte-order mark, fails closed on aliases,
-anchors, merge keys, or any shape it does not recognise, and writes by
+anchors, merge keys, or any shape it does not recognize, and writes by
 temp-and-rename. It began CLI-private, because at the time only `okfit
 verify` needed it.
 LSP roadmap phase 5 added code actions and commands that must offer the
@@ -69,7 +69,7 @@ splice, same `documentNewline` newline choice. `verifiedWithStatus` shares
 `verify/splice.ts`'s `orderVerifyEdits` with `okfit verify`'s
 `prepareVerify`, so both order and merge an equal-offset `status`/`verified`
 insert the same way. A shape the splice does not
-recognise fails closed with `UnsupportedFrontmatterError`, never a partial
+recognize fails closed with `UnsupportedFrontmatterError`, never a partial
 write, mirroring the splice's fail-closed posture.
 `@okfit/lsp`'s `features/edits.ts` wraps this facade
 (`statusTextEdits`/`verifiedTextEdits`/`verifiedStableTextEdits`) to convert each edit's offset to
@@ -100,7 +100,7 @@ answer differently for the same input the moment one changed without the
 other. Having the language server shell out to `okfit verify`: it writes
 to disk, which the language server's write-nothing promise forbids, and a
 code action's edit must reach the client as a `WorkspaceEdit`, not a
-file-system side effect.
+filesystem side effect.
 
 ## Consequences
 

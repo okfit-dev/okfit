@@ -13,11 +13,11 @@ sources:
     title: The root fallback that reads the gate.
 generated:
   by: okfit/claude-code
-  at: 2026-11-27T22:02:01Z
+  at: 2026-12-30T18:44:08Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: f3f03e95619e021d
+    body: 1f6b6031b09f8837
   verified:
     by: human:spencer
     at: 2026-11-27T22:16:13Z
@@ -136,7 +136,7 @@ current.
 
 A bundle migrates by raising its declared version, which is a bundle edit
 and not an okfit switch. A bundle that declares nothing keeps the old
-behaviour indefinitely, so nothing existing breaks. Every new
+behavior indefinitely, so nothing existing breaks. Every new
 version-dependent rule asks `OkfVersion.legacyFallbacks` rather than
 comparing versions itself. The engine's cited-resource check
 reads the same gate: `resourceCandidates` (`validate/repository.ts`) tries

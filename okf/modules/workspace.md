@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-30T10:03:18Z
+  at: 2026-12-30T18:44:08Z
 x-okfit-integrity:
   generated:
-    body: efa9c613b29b6f2c
+    body: 7d2e874fbcf81883
   verified:
     by: human:spencer
     at: 2026-12-30T16:15:30Z
@@ -118,7 +118,7 @@ okfit's monorepo root holds the eight `@okfit` packages under `packages/*` (`cor
     installed.
   - `okf` (`ci:okf`, after `okf:check`): the files that read this repository's
     own `okf/`, named in `OKF_TESTS`. `ci:okf` is the bot's OKF lane, the one
-    lane that runs okfit's checks of `okf/`; the `Markdown` check runs the markdown rules over it too.
+    lane that runs okfit's checks of `okf/`; the `Markdown` check runs the Markdown rules over it too.
   - `Build` is not a tier: the bot's `Build` lane runs `ci:build` on every pull
     request, which type-checks and builds every package. The tiers build only
     what their tests read, so this lane is what covers the rest.

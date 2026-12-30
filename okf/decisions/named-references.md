@@ -22,11 +22,11 @@ sources:
     title: How a change to cited code is to be recorded, decided and not built.
 generated:
   by: okfit/claude-code
-  at: 2026-12-27T17:08:01Z
+  at: 2026-12-30T18:44:08Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 8d73cb722794ac65
+    body: fc47798df335762b
   verified:
     by: human:spencer
     at: 2026-12-27T17:34:59Z
@@ -51,7 +51,7 @@ verified:
 ## Context
 
 OKF v0.3 section 6 says a link or path that resolves outside the bundle root is
-external and must not be read from the local file system as an OKF link. A
+external and must not be read from the local filesystem as an OKF link. A
 reference between bundles, or from a bundle into the code it describes, is
 therefore not an OKF link: okfit resolves it one layer up. The test is
 **crawlability for agents**: an agent reading a concept must be able to turn any
@@ -83,7 +83,7 @@ path = "kit"                    # a directory in that repository
 ```
 
 `repo` is `owner/name` (GitHub) or a git URL; identities are compared after
-normalising, so the `https` and `ssh` forms of one repository are equal. `path`,
+normalizing, so the `https` and `ssh` forms of one repository are equal. `path`,
 when present, is a relative directory inside the repository. A name is
 declared by the bundle, not the consumer, so it travels with the bundle.
 

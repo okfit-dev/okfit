@@ -7,7 +7,7 @@ tags:
   - docs
 generated:
   by: okfit/claude-code
-  at: 2026-11-28T00:30:24Z
+  at: 2026-12-30T18:44:08Z
 status: stable
 x-okfit-supersedes: profiles-body-sha256-detects-real-drift.md
 sources:
@@ -15,7 +15,7 @@ sources:
     resource: ../../packages/core/src/Integrity.ts
 x-okfit-integrity:
   generated:
-    body: 7486057ca3a2043c
+    body: 4cd2917ea65a1bdc
   verified:
     by: human:spencer
     at: 2026-11-28T01:57:32Z
@@ -74,7 +74,7 @@ stamps `min(derived instant, binding.at)` when `x-okfit-integrity.verified` bind
 latest human entry and covers exactly the current content. The binding proves
 that content existed at `binding.at`, which makes that instant the content's
 last meaningful change (section 5.2), and it keeps a verification current
-across the edit, verify, commit sequence. The `[actors].humans` allow-list
+across the edit, verify, commit sequence. The `[actors].humans` allowlist
 does not gate the clamp, and a concept whose body digest is unchanged is
 never rewritten, except that a `generated.at` more than five minutes later than
 now is re-stamped to now, unless that would make a verification count (see [Generated.at is the author date of the last commit

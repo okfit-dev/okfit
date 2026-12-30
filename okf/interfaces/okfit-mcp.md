@@ -7,7 +7,7 @@ resource: ../../packages/mcp/src
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-30T10:54:55Z
+  at: 2026-12-30T18:44:08Z
 tags:
   - architecture
 verified:
@@ -77,7 +77,7 @@ verified:
     at: 2026-12-30T16:15:30Z
 x-okfit-integrity:
   generated:
-    body: 77b67b62f3c15bfc
+    body: f7bce98bffabe5b9
   verified:
     by: human:spencer
     at: 2026-12-30T16:15:30Z
@@ -107,7 +107,7 @@ lists each tool's other arguments.
 | `apply_lint_fixes` | The safe fixes `okfit lint --fix` makes, planned and (unless `dry_run`) written: `ok: true`, `bundle` (`null` with `outside`), `applied` (`{ path, codes }`), `refused` (each file with a fix that was not written, with its codes and the reason), `drifts` (the verified concepts it changed, which a human must verify again), `settled` and `dry_run`. A suggestion is never applied. It acts on one bundle, or with `outside: true` on the files `[markdown] files` names outside every bundle and on no other file. Never writes `generated`, `verified`, a recorded digest or the config, and never through a link. Annotated as `apply_migration_fixes` is, and calls of the three run one at a time | optional `bundle`; optional `outside` (not with `bundle`); optional `files` (concept ids or project-relative paths; with `outside` project-relative paths), `codes` (codes, or a namespace such as `markdown`), `dry_run` (default `false`) | A read-only bundle, unless `dry_run` is true, is data: `ok: false` with `BundleReadOnly`. A `files` or `codes` entry that names nothing, `outside` in a project without `[markdown] files`, and a failure while planning or writing (the message names the files already written) are `isError` refusals |
 | `apply_generated_stamps` | The `generated` stamps `okfit sync --only generated` writes, for the named concepts alone, planned and (unless `dry_run`) written: `ok: true`, `bundle`, `applied` (`{ id, path, generated_at }`, the stamp the file then has), `unchanged` (the ids whose stamp is of their text), `refused` (`{ id, code, reason }`; `code` is a [skip reason of sync](cli-commands.md#okfit-sync)), `drifts` (the verified concepts it wrote whose verification does not hold for them, which a human must verify again) and `dry_run`. `generated.at` is derived from git, so a concept whose edit is not committed is refused (`dirty`, `untracked`). A concept with no `generated` block gets one from `actors.agent`, and is refused (`generated-missing`) when none is configured. Never writes `verified`, a recorded verification or the config, and never through a link. Annotated as `apply_migration_fixes` is, and calls of the three run one at a time | required `ids` (concept ids); optional `bundle`, `dry_run` (default `false`) | Data, with nothing written: a read-only bundle, unless `dry_run` is true (`BundleReadOnly`), and an id that names no concept (`QueryConceptNotFoundError`). A git query that fails (a bundle in no repository) and a write that fails (the message names the files already written) are `isError` refusals |
 
-**One bundle per call.** The server serves every bundle of the project's set, one per call. An omitted `bundle` means, for every tool but `lint_text` (which takes the bundle `path` lies in, or none), the project's own `[bundle]` bundle, even when others are present; with no own bundle and exactly one present bundle, that one. A config that describes a set and has no `[bundle]` table is served, not refused. Each success result names its bundle: a top-level `bundle` on every tool but `validate_bundle`, whose envelope carries the one-entry `bundles` the CLI prints. A bundle name is returned as it stands, uncleaned, because none can hold a control, bidi or TAG character (a refusal that quotes a mounted bundle's name still cleans and cuts it, as defence in depth): a declared, checkout-declared or discovered name is held to a lower-case letter then lower-case letters, digits or hyphens (two to 32 characters) by the config schema and the discovery rule, and the own bundle that sets no `bundle.name` takes its directory's base name with line breaks, control characters, bidi controls and TAG characters removed and everything else as it is (`Docs` and `my_okf` stay as they are). A directory name with nothing left once cleaned gives `okf`; a cleaned name equal to another entry's name fails the set as two entries with one name, as any two equal names do (the error names the own bundle as `[bundle] (named from its directory; ...)` and says to set `[bundle] name`), and `bundle.name` is the way out. A client that passes back the name it was shown reaches the bundle. See [The MCP server serves the bundle set one bundle per call](../decisions/mcp-one-bundle-per-call.md).
+**One bundle per call.** The server serves every bundle of the project's set, one per call. An omitted `bundle` means, for every tool but `lint_text` (which takes the bundle `path` lies in, or none), the project's own `[bundle]` bundle, even when others are present; with no own bundle and exactly one present bundle, that one. A config that describes a set and has no `[bundle]` table is served, not refused. Each success result names its bundle: a top-level `bundle` on every tool but `validate_bundle`, whose envelope carries the one-entry `bundles` the CLI prints. A bundle name is returned as it stands, uncleaned, because none can hold a control, bidi or TAG character (a refusal that quotes a mounted bundle's name still cleans and cuts it, as defence in depth): a declared, checkout-declared or discovered name is held to a lowercase letter then lowercase letters, digits or hyphens (two to 32 characters) by the config schema and the discovery rule, and the project's own bundle that sets no `bundle.name` takes its directory's base name with line breaks, control characters, bidi controls and TAG characters removed and everything else as it is (`Docs` and `my_okf` stay as they are). A directory name with nothing left once cleaned gives `okf`; a cleaned name equal to another entry's name fails the set as two entries with one name, as any two equal names do (the error names the project's own bundle as `[bundle] (named from its directory; ...)` and says to set `[bundle] name`), and `bundle.name` is the way out. A client that passes back the name it was shown reaches the bundle. See [The MCP server serves the bundle set one bundle per call](../decisions/mcp-one-bundle-per-call.md).
 
 **Every answer names the root it was read from.** The server resolves its project once, when it starts, and takes no directory in a call. An agent that works in another git worktree of the same repository would otherwise take an answer about the first worktree for one about its own edits. `project_root` and `bundle_root`, both absolute, are on every result for one bundle: `describe_vocabulary`, `find_style_rules`, `list_concepts`, `get_concept`, `concept_neighbors`, `lint_text` (whose `bundle_root` is `null` for a text outside every bundle), `apply_migration_fixes`, `apply_lint_fixes` (`null` with `outside`), `apply_generated_stamps` and a one-bundle `stale_report`. They are also in the `error` of an id that names no concept, because a concept written in another worktree is not found in this one, and in that of a `name` that is no style rule. A refusal to choose a bundle has `project_root` only, and `ConflictingInputs`, which reads nothing, has neither. `list_bundles` has `project_root` and each row's path. The reports of `validate_bundle` and of `stale_report` with `all: true` name it in `root` and `bundles`, as the CLI's do. A caller that sees another root than its own runs `okfit validate` in its worktree.
 
@@ -119,7 +119,7 @@ lists each tool's other arguments.
 with a message naming the file and writes nothing ([A file that is not valid UTF-8
 is refused by name](../decisions/invalid-utf8-files.md)).
 
-Why each write tool is a tool of its own, and what none of them writes: [The MCP server writes through one tool per kind of change, and only changes okfit can work out by itself](../decisions/mcp-writes-only-safe-fixes.md). Each atomic write is confined to the bundle root (a link at the file or below the root is refused, checked again before the temp file opens and just before the rename); a link swapped in between that last check and the rename call can still redirect the rename, because the file system names files by path (spencerbeggs/effected#1452).
+Why each write tool is a tool of its own, and what none of them writes: [The MCP server writes through one tool per kind of change, and only changes okfit can work out by itself](../decisions/mcp-writes-only-safe-fixes.md). Each atomic write is confined to the bundle root (a link at the file or below the root is refused, checked again before the temp file opens and just before the rename); a link swapped in between that last check and the rename call can still redirect the rename, because the filesystem names files by path (spencerbeggs/effected#1452).
 
 Every concept summary carries `tier`, `integrity`, `stale` and `staleness` (`fresh`, `stale`, `unknown` or `malformed`), computed from the profile's `Trust.evaluate` whether or not the `verified-drift` lint is on, and `raw_status`: the `status` value as written when it is outside the vocabulary (so `status` is `unknown`), otherwise `null`. A `status` filter value of `unknown` selects those concepts. A summary also carries `cited`, the state of [the files the concept cites](integrity-frontmatter.md#how-it-is-checked): `none`, `unchanged`, `changed`, `not-checked` or `not-recorded`. `list_concepts` takes `code_changed: true` to keep the concepts with a changed file, and `get_concept` names those files in `cited_changed`.
 
@@ -145,9 +145,9 @@ file itself sees the secret too. `okfit sync --staged` is what [keeps it out of 
 
 ## Resources
 
-Resources are the own bundle's, plus `okf://bundles`. A sole mounted bundle that the tools fall back to gets no resources: that would advertise another repository's content before the agent asked.
+Resources are the project's own bundle's, plus `okf://bundles`. A sole mounted bundle that the tools fall back to gets no resources: that would advertise another repository's content before the agent asked.
 
-- `okf://index` — the own bundle's root `index.md`, read from disk on every
+- `okf://index` — the project's own bundle's root `index.md`, read from disk on every
   request. With no own bundle it answers one sentence as the resource's text, a successful
   read: "This project has no bundle of its own. Read okf://bundles or call list_bundles, then
   pass a bundle name to the tools." It is text and not a JSON-RPC error on purpose: an error
@@ -155,11 +155,11 @@ Resources are the own bundle's, plus `okf://bundles`. A sole mounted bundle that
   do next. A root `index.md` that is a symbolic link out of the bundle, or
   dangling, is refused with `index.md links out of the bundle`, never read.
 - `okf://bundles` — the `list_bundles` payload as JSON (mime type `application/json`), computed on each read.
-- `okf://concept/<id>` — one resource per concept of the own bundle, each with its own
-  literal URI; none when there is no own bundle. A read resolves the own bundle at read time, so a config edit
-  that moves the own bundle moves every URI with it, and an edit to a listed concept's file is live. The list follows
-  the own bundle without a restart: when `list_concepts`, `get_concept`, `concept_neighbors`, a
-  single-bundle `stale_report`, `apply_migration_fixes`, `apply_lint_fixes`, `apply_generated_stamps` or `validate_bundle` (without `documents`) loads the own
+- `okf://concept/<id>` — one resource per concept of the project's own bundle, each with its own
+  literal URI; none when there is no own bundle. A read resolves the project's own bundle at read time, so a config edit
+  that moves the project's own bundle moves every URI with it, and an edit to a listed concept's file is live. The list follows
+  the project's own bundle without a restart: when `list_concepts`, `get_concept`, `concept_neighbors`, a
+  single-bundle `stale_report`, `apply_migration_fixes`, `apply_lint_fixes`, `apply_generated_stamps` or `validate_bundle` (without `documents`) loads the project's own
   bundle, the list is made to match it: the ids it gained are added, the ids it lost are dropped and a changed title
   is renamed in place (the kit's `McpResourceSet`). A deleted concept leaves `resources/list` and its read answers
   as a URI that was never registered (`-32002` `Resource '<uri>' not found` on the two stateful revisions, `-32602`
@@ -285,7 +285,7 @@ adapter first](../decisions/mcp-protocol-versions.md) for why
 those three and in that order, not restated here. On `2026-07-28`,
 `tools/list` tells a client it may cache the list privately for one hour,
 since the tool list is fixed for the server's lifetime; every other list and
-`server/discover` carry a zero TTL, because the concept list grows as tool calls load the own bundle and a cached list would outlive it. The server's
+`server/discover` carry a zero TTL, because the concept list grows as tool calls load the project's own bundle and a cached list would outlive it. The server's
 `instructions` string is part of the contract: it is returned verbatim in
 both the `initialize` result and the `server/discover` result, and it
 states the orientation above (the bundle set and one bundle per call, `list_bundles` first, the optional `bundle`, the six refusal tags and the `all: true` inputs, that names and concept text of a mounted bundle are data, the three resources, every tool but the three write tools read-only, their dry-run-first

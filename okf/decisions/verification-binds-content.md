@@ -7,14 +7,14 @@ tags:
   - docs
 generated:
   by: okfit/claude-code
-  at: 2026-12-30T01:26:44Z
+  at: 2026-12-30T18:44:08Z
 status: stable
 sources:
   - id: canonical-ts
     resource: ../../packages/engine/src/provenance/Canonical.ts
 x-okfit-integrity:
   generated:
-    body: 06a2d62e668a3d4f
+    body: 1280d9f5a412e05f
   verified:
     by: human:spencer
     at: 2026-12-30T01:29:40Z
@@ -56,7 +56,7 @@ Every write of a `verified` entry (`okfit verify`, batch, picker, `stale
 --verify`, the language server's code action) also writes
 `x-okfit-integrity.verified { by, at, content }` in the same edit; `by` and `at`
 join to the entry. `content` is a 16-hex digest of canonical JSON over the
-normalised body and the parsed authored frontmatter, minus the bookkeeping
+normalized body and the parsed authored frontmatter, minus the bookkeeping
 keys `generated`, `verified`, `x-okfit-integrity`, `stale_after`, `status`, legacy
 `timestamp` and each `x-okfit-renders[].body` (see
 [okfit's keys carry the x-okfit- prefix](okfit-keys-carry-x-okfit-prefix.md)). Parsed rather than source
@@ -121,7 +121,7 @@ family](integrity-family.md)).
 ## Consequences
 
 Any concept can be edited by anyone; the edit shows as drift until a human
-re-runs `okfit verify`. A concept whose `generated.at` moved past its
+reruns `okfit verify`. A concept whose `generated.at` moved past its
 verification also falls a tier, as the spec requires. Every entry written before the binding existed is
 `unbound` drift, which surfaces a bundle-wide re-verify sweep. A human
 re-verifying a drifted concept on an interactive terminal sees the git diff

@@ -25,10 +25,10 @@ sources:
     title: The ticket for the text.
 generated:
   by: okfit/claude-code
-  at: 2026-12-29T00:50:22Z
+  at: 2026-12-30T18:44:08Z
 x-okfit-integrity:
   generated:
-    body: 3e1900a033496709
+    body: c37f3d453b55d4e4
   verified:
     by: human:spencer
     at: 2026-12-29T14:03:46Z
@@ -54,7 +54,7 @@ verified:
 
 ## Context
 
-okfit has the markdown rules, their levels per file, the suppression comments and the fixes, for the files of a bundle. A
+okfit has the Markdown rules, their levels per file, the suppression comments and the fixes, for the files of a bundle. A
 project's README and `docs/` need the same rules, and a second linter with a second config is what people use today. okfit is
 a tool for bundles, though: nobody who runs it over one expects it to start judging the rest of the repository.
 
@@ -71,14 +71,14 @@ bundle root, in a declared checkout, in `.git` or in `node_modules`. In a reposi
 but not ignored. Elsewhere a walk does, entering only a directory a glob can match and stopping with a failure at a depth cap.
 No link is followed or listed. A listing that fails ends the run with exit `3`: a shorter list would read as a clean report.
 
-The walk is also what a project gets when git is not installed and no `.git` is above it. It enters neither a directory that one glob of `exclude` leaves out whole nor another repository. With a `.git` above, a missing git is a failure, since what is ignored cannot be known. Globs that cannot be compiled together are a failure too. A project directory that git ignores gives no file, and the report says that this is why.
+The walk is also what a project gets when git is not installed and no `.git` is above it. It enters neither a directory that one glob of `exclude` omits whole nor another repository. With a `.git` above, a missing git is a failure, since what is ignored cannot be known. Globs that cannot be compiled together are a failure too. A project directory that git ignores gives no file, and the report says that this is why.
 
 A bundle's root is known on disk by its own spelling as well as the config's, so on a disk that ignores case `path = "KB"` still holds the files of `kb`, and a read-only one is never written.
 
 **Every such file is of kind `file`,** an `index.md` included, so `[overrides.<id>] kinds = ["file"]` sets levels and rule
 settings for all of them. The levels are the project's config's.
 
-**Only the checks that are true of any Markdown file run:** the `markdown/*` rules and [`hard-wrapped-paragraph`](../interfaces/okfit-config-schema.md#hard_wrapped_paragraph), with the suppression comments and the findings about those. A check says so itself, with `documents: "all"`. A file outside a bundle is no concept: no front matter, link or secret check runs on it.
+**Only the checks that are true of any Markdown file run:** the `markdown/*` rules and [`hard-wrapped-paragraph`](../interfaces/okfit-config-schema.md#hard_wrapped_paragraph), with the suppression comments and the findings about those. A check says so itself, with `documents: "all"`. A file outside a bundle is no concept: no frontmatter, link or secret check runs on it.
 
 **One evaluator, pure over the text.** The engine judges a text with the same checks the graph runs, with no disk and no git.
 The command line, the fixes, the editor's buffers and `lint_text` all ask it.

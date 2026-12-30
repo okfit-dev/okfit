@@ -10,10 +10,10 @@ tags:
   - dx
 generated:
   by: okfit/claude-code
-  at: 2026-12-30T01:26:44Z
+  at: 2026-12-30T18:44:08Z
 x-okfit-integrity:
   generated:
-    body: 7591fd6b8af9c51d
+    body: 535313003516bd93
   verified:
     by: human:spencer
     at: 2026-12-30T01:29:40Z
@@ -42,7 +42,7 @@ writes nothing to the bundle, ever — the promise [MCP](mcp.md)'s read tools ma
 diagnostic ranges, config reload, and navigation (hover, document links,
 definition, references, workspace symbols); phase 5 (2026-09-23) added
 code actions, commands, and inlay hints -- every edit they offer is
-computed over the byte-range splice machinery, never a re-serialisation --
+computed over the byte-range splice machinery, never a re-serialization --
 see [Frontmatter splices are a shared engine surface for the CLI's verify
 and the language server's
 actions](../decisions/frontmatter-edits.md).
@@ -122,13 +122,13 @@ The session registry is several files over one state (`session/registryState.ts`
 
 ## Plugin files
 
-The module of a plugin, and one of the project's own markdown rules, is a config source: the engine records its real path per folder. When the client declares `workspace.didChangeWatchedFiles.dynamicRegistration` and `relativePatternSupport`, the server registers one `workspace/didChangeWatchedFiles` registration (id `okfit-module-files`, `features/moduleWatchers.ts`). Its patterns are relative to each file's own directory and name the engine's resolved real paths, never text from a plugin. It is made after `initialized`, moved when the set of files moves, and capped at 256 modules (`MAX_WATCHED_MODULES`). A path whose name holds a glob character is not watched. A client that refuses the registration is asked once. The server reads and watches no module the engine did not confine.
+The module of a plugin, and one of the project's own Markdown rules, is a config source: the engine records its real path per folder. When the client declares `workspace.didChangeWatchedFiles.dynamicRegistration` and `relativePatternSupport`, the server registers one `workspace/didChangeWatchedFiles` registration (id `okfit-module-files`, `features/moduleWatchers.ts`). Its patterns are relative to each file's own directory and name the engine's resolved real paths, never text from a plugin. It is made after `initialized`, moved when the set of files moves, and capped at 256 modules (`MAX_WATCHED_MODULES`). A path whose name holds a glob character is not watched. A client that refuses the registration is asked once. The server reads and watches no module the engine did not confine.
 
 The user and system config files (`machineConfigPaths`) are watched besides, outside the cap, so a `load_plugins = false` written in one of them counts without a restart. So are the directories of the set's mounts, at most 256 of them by a bound of their own (`MAX_WATCHED_MOUNTS`, below). An event is known by the path the file was named with and by the real path of its directory (`session/userFiles.ts`).
 
 A watched change reaches the engine as a `ConfigChanged` for the file, which loads the plugin through the gate the first load went through, with no restart. The change events for these files are gathered until 200 ms pass with none (`session/coalesce.ts`, `makeCoalescer`), or two seconds after the first when they never stop, and read as one. A burst still gathering when the client asks the server to shut down is dropped.
 
-A plugin that no longer loads keeps its last good checks and definitions when the refusal is about its text, and puts `plugin-unloadable` on the config file. A module that does not exist is watched at its path, so it is seen when it is made, and when it is deleted and made again. The same holds for a module of markdown rules.
+A plugin that no longer loads keeps its last good checks and definitions when the refusal is about its text, and puts `plugin-unloadable` on the config file. A module that does not exist is watched at its path, so it is seen when it is made, and when it is deleted and made again. The same holds for a module of Markdown rules.
 
 For a package that is not installed, or that is installed at another version than the declared one, the server watches a `package.json` in `node_modules`. When the config gives a `version` it also watches the package's place in okfit's cache, so `okfit plugins install` takes effect with no restart. Two limits follow. A package that is not installed is watched at `<project>/node_modules/<name>/package.json`, so one that arrives in a directory above is not seen. A wrong version is watched at the real path of the installed `package.json`, so in `node_modules` the right one is seen only when the package manager rewrites that file in place.
 
@@ -218,7 +218,7 @@ by the versioned edit, an unopened file by a re-read after planning that refuses
 a file changed on disk, and the version fix is refused at plan time until every
 path fix has landed.
 
-`okfit.lsp.applyMigrationFixes [uri]` does the same for every safe fix of the bundle that `uri` is in, as one `workspace/applyEdit` with one entry per file and the version declaration last. It is the command of the source action `Apply every safe OKF 0.3 fix in this bundle` (kind `source.okfit.migrate`), offered in any Markdown file of a bundle that reads as older than 0.3, only when the request names its kind or `source`, so never by a fix-all on save. It has the guards of `okfit validate --target 0.3 --fix`: the plan is made from a bundle loaded over the open buffers; a read-only bundle, or a planned file in a read-only bundle inside this one, stops the run before anything is sent; a file that is a link, links out, or whose buffer or disk text is no longer what the plan read is left out; and the version is not declared unless every path fix is in the edit. What was left out, and how many concepts a human must verify again, is told with `window/showMessage`, since the command answers the client's own result.
+`okfit.lsp.applyMigrationFixes [uri]` does the same for every safe fix of the bundle that `uri` is in, as one `workspace/applyEdit` with one entry per file and the version declaration last. It is the command of the source action `Apply every safe OKF 0.3 fix in this bundle` (kind `source.okfit.migrate`), offered in any Markdown file of a bundle that reads as older than 0.3, only when the request names its kind or `source`, so never by a fix-all on save. It has the guards of `okfit validate --target 0.3 --fix`: the plan is made from a bundle loaded over the open buffers; a read-only bundle, or a planned file in a read-only bundle inside this one, stops the run before anything is sent; a file that is a link, links out, or whose buffer or disk text is no longer what the plan read is omitted; and the version is not declared unless every path fix is in the edit. What was omitted, and how many concepts a human must verify again, is told with `window/showMessage`, since the command answers the client's own result.
 
 Both features share
 `features/edits.ts`: `editTarget` reads the document's current text and
@@ -264,7 +264,7 @@ revalidate completes they answer `null`/`[]` rather than hang.
 - `textDocument/references` returns one `Location` per edge that points
   at the concept under the cursor (self-loop edges excluded), plus the
   definition location itself when `context.includeDeclaration` is set.
-- `textDocument/hover` returns `null` off any recognised position, and
+- `textDocument/hover` returns `null` off any recognized position, and
   otherwise a markdown `MarkupContent`: on a link or path-field edge, the
   target's title, type, status, trust tier and staleness (tier and
   staleness computed from `Derive`, given `now`), and an integrity line
@@ -330,7 +330,7 @@ so each is one plain line; a client shows them as text, never as markdown.
 
 `okfit/bundleChanged` has three reasons. `revalidated` and `dropped` name a bundle root. `set` names the workspace folder: its resolved set gained or lost a bundle, or a bundle mounted into it became present, not mounted or invalid. It is sent once per change, since the registry (`session/folders.ts`, `onSetChanged`) compares each resolution with the folder's last one and stores it in one step. A folder's first resolution is not a change, and the project's own bundle is served whatever its state, so its coming and going shows as `revalidated` and `dropped`. The server resolves a folder again when a watched path is at, under or above a declared checkout or bundle whose presence on disk no longer matches the last resolution (`registry.moved`). An editor reports a directory removed as a whole as one event that no `**/*.md` pattern matches, so the server also asks a client that supports dynamic registration to watch each of those directories, and every directory above one inside its project (`registry.mountPaths`), in the registration that holds the plugin files. The in-flight record of each checkout okfit submits from is watched too, there or not, and a change to it resolves the folder again. At most 256 are watched. What a project's own config names comes first, for every workspace folder; what the checkouts hold follows, one directory of each checkout in turn, because another repository can decide how many bundles a checkout has and must not crowd out the rest. A directory past the bound is still right in every answer, only later: when one goes as a whole, the next full revalidate, save, or `okfit/bundles` request resolves the folder and sends the `set`.
 
-A bundle root that two workspace folders serve (a project that mounts a repository, beside that repository's checkout as a folder of its own) has one session. One folder decides what it is, by a fixed rule (`session/serving.ts` over the engine's `decidingView`): the first, in workspace folder order, in which a plugin the bundle declares did not load, whatever kept it out, else the first for which the bundle is its own `[bundle]`, else the first that serves it. So a project that says `load_plugins = false` or does not trust the checkout keeps the bundle's plugins from running when the checkout is open as a folder that runs them. The handle takes that folder's entry whole (name, config, profile, plugins, project root), never a part of another's, and never by who resolved first or last. Three answers are for all the folders: `access` is `read` when any of them sees `read`; `own` is true only when it is the own bundle of each, since where one mounts it its text is another repository's; and the reason it is read-only is that of the deciding folder when it is the one that sees `read`, else of the first that does, whole. The registry installs a new handle and revalidates when another folder decides (whatever it sees, since references resolve against the rest of its set), when the deciding folder's view changes, where its references lead included, or when the access changes: a folder added, removed, starting or stopping to serve the root, or its config edited. A folder serves a live root from the resolution that reaches it, as in the engine. A change in any other folder does nothing, so asking again changes nothing. The engine validates the root by the same rule, given each folder's place in the workspace (`FolderInput.order`). An `okfit/bundles` row follows it too, among the folders that hold the bundle when any does; its `own` is false when any folder mounts it, so a client that hides a project's own missing bundle still shows one that is a missing mount. Only folders the server has resolved count; `okfit/concepts` and `okfit/bundles` resolve every one.
+A bundle root that two workspace folders serve (a project that mounts a repository, beside that repository's checkout as a folder of its own) has one session. One folder decides what it is, by a fixed rule (`session/serving.ts` over the engine's `decidingView`): the first, in workspace folder order, in which a plugin the bundle declares did not load, whatever kept it out, else the first for which the bundle is its own `[bundle]`, else the first that serves it. So a project that says `load_plugins = false` or does not trust the checkout keeps the bundle's plugins from running when the checkout is open as a folder that runs them. The handle takes that folder's entry whole (name, config, profile, plugins, project root), never a part of another's, and never by who resolved first or last. Three answers are for all the folders: `access` is `read` when any of them sees `read`; `own` is true only when each folder's project has it as its own bundle, since where one mounts it its text is another repository's; and the reason it is read-only is that of the deciding folder when it is the one that sees `read`, else of the first that does, whole. The registry installs a new handle and revalidates when another folder decides (whatever it sees, since references resolve against the rest of its set), when the deciding folder's view changes, where its references lead included, or when the access changes: a folder added, removed, starting or stopping to serve the root, or its config edited. A folder serves a live root from the resolution that reaches it, as in the engine. A change in any other folder does nothing, so asking again changes nothing. The engine validates the root by the same rule, given each folder's place in the workspace (`FolderInput.order`). An `okfit/bundles` row follows it too, among the folders that hold the bundle when any does; its `own` is false when any folder mounts it, so a client that hides a project's own missing bundle still shows one that is a missing mount. Only folders the server has resolved count; `okfit/concepts` and `okfit/bundles` resolve every one.
 
 Two of those answers count every folder that declares the root, not only those that serve it. A project that mounts a bundle with `access = "read"` keeps it read-only when the bundle's own config breaks and the mount is `invalid`. A bundle whose own config cannot be read is read-only too, whatever the project says, because that config may say `access = "read"`. The reason then says that the config could not be read. The server refuses every edit command in that bundle until its config loads, also when another folder has it as its own.
 
@@ -356,7 +356,7 @@ never exits the process itself, so `main.ts` alone maps the outcome to an
 exit code. `src/protocol/reference.ts#makeReferenceTransport` is the only
 implementation today, built on the reference `vscode-languageserver`
 library with its own watchdog so the library's own `process.exit`-on-exit
-behaviour never fires; a future transport is done when
+behavior never fires; a future transport is done when
 `__test__/protocol/reference.test.ts` passes unchanged against it — see
 [The language server runs the reference vscode-languageserver library
 behind an Effect transport
@@ -472,8 +472,8 @@ The concepts wire (`features/concepts.ts`) sends the derived status, so a concep
 
 ## Links
 
-- [Engine](engine.md) — the engine the window runs on, the overlay file
-  system, and the revalidate this package schedules and calls.
+- [Engine](engine.md) — the engine the window runs on, the overlay filesystem
+  , and the revalidate this package schedules and calls.
 - [Plugin](plugin.md) — the meta-package whose third bin shim launches
   this server.
 - [AI Plugins](ai-plugins.md) — registers

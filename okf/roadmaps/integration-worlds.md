@@ -16,10 +16,10 @@ sources:
     last_modified: "2026-12-13"
 generated:
   by: okfit/claude-code
-  at: 2026-12-29T00:50:50Z
+  at: 2026-12-30T18:44:08Z
 x-okfit-integrity:
   generated:
-    body: 2098a6002b03bf2a
+    body: fed29cb594034116
 ---
 
 # Integration worlds, from okfit's own repository to a city-guide organization
@@ -48,7 +48,7 @@ fails a test.
 
 ### World one: okfit's own repository
 
-Its expected results are known today, so it pins current behaviour first. It is
+Its expected results are known today, so it pins current behavior first. It is
 the cheapest world to build, and it gives the expected-report format its first
 user.
 
@@ -59,9 +59,9 @@ holds `nyc`, `chicago` and `la`, each a bundle with its own `okfit.toml`. A
 format plugin declares the types and facets:
 
 - Types: Restaurant, Sightseeing and Hotel.
-- Shared facets: neighbourhood and price range.
+- Shared facets: neighborhood and price range.
 - Type facets: cuisine (multi-valued), kid-friendly, takeout and alcohol.
-- A neighbourhood list that each bundle's config fills, so NYC has no "Foobar".
+- A neighborhood list that each bundle's config fills, so NYC has no "Foobar".
 - Body rules: a Restaurant needs a Description of at least N words; Menu is
   optional; Sightseeing may have "Prepare for Your Trip".
 

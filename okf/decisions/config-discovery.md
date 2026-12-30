@@ -6,7 +6,7 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-29T02:16:46Z
+  at: 2026-12-30T18:44:08Z
 status: stable
 verified:
   - by: human:spencer
@@ -27,7 +27,7 @@ verified:
     at: 2026-12-29T14:03:46Z
 x-okfit-integrity:
   generated:
-    body: 446214078cd36b14
+    body: ab17de65dc86bba4
   verified:
     by: human:spencer
     at: 2026-12-29T14:03:46Z
@@ -43,7 +43,7 @@ do): from the discovery start up to the root of the repository that holds
 it, each directory is checked for `.okfit.toml`, then `okfit.toml`, then
 `.config/okfit.toml`, and the first file found wins, then XDG, native, and
 system. The convention replaced an earlier shape
-that hard-coded two project-local filenames (a `config.toml` under
+that hard-coded two project-local file names (a `config.toml` under
 `.config/okfit/` and `okfit.config.toml`) and offered no path to a third;
 SchemaStore's `fileMatch` hygiene lint also rejects a generic basename
 such as `config.toml`. A per-resolver approximation (three `upwardWalk`
@@ -77,7 +77,7 @@ chain options vary:
 
 **The walk stops at the repository root**, inclusive: the nearest directory
 that holds a `.git` entry of any kind (a directory, or the file a worktree and
-a submodule have). The entry is looked for on the file system and git is never
+a submodule have). The entry is looked for on the filesystem and git is never
 run. A config above the repository belongs to something else, and one planted in
 a shared parent directory is not picked up. Three edges are deliberate:
 
@@ -133,7 +133,7 @@ could have used `ConfigSource.match` and did not.
 
 ## Consequences
 
-This repo's own config lives at `.config/okfit.toml` and is found from any
+This repository's own config lives at `.config/okfit.toml` and is found from any
 subdirectory with no flag; `init` refuses when any of the three
 project-level names already exists, and refuses (exit 64) to start in a
 subdirectory below an existing project's config unless `--root` (or `--config`)

@@ -1,13 +1,13 @@
 ---
 type: Decision
 title: Git inside a mounted checkout runs untrusted and acts only on a config it can vouch for
-description: "Every git command okfit runs inside an existing checkout uses the kit's untrusted mode, and a checkout whose local git config holds any key outside an allow-list of what git writes for a clone, submodule or sparse checkout is skipped as local-config; the origin must equal the configured URL, nothing recurses into nested submodules and ext:: and fd:: URLs are refused. okfit bundles submit and okfit bundles settle run the same allow-list first, and add signing config from global and system scope only; settle's one force push is a lease over okfit's own branch. Reads are strict unless the code knows the repository is the consumer's own or a checkout the user keeps themselves (kind path), which are read in the mode's pin form (only includes and core.sshCommand refused); a local address is refused before any clone."
+description: "Every git command okfit runs inside an existing checkout uses the kit's untrusted mode, and a checkout whose local git config holds any key outside an allowlist of what git writes for a clone, submodule or sparse checkout is skipped as local-config; the origin must equal the configured URL, nothing recurses into nested submodules and ext:: and fd:: URLs are refused. okfit bundles submit and okfit bundles settle run the same allowlist first, and add signing config from global and system scope only; settle's one force push is a lease over okfit's own branch. Reads are strict unless the code knows the repository is the consumer's own or a checkout the user keeps themselves (kind path), which are read in the mode's pin form (only includes and core.sshCommand refused); a local address is refused before any clone."
 tags:
   - security
   - architecture
 sources:
   - resource: ../../packages/engine/src/mounts/plumbing.ts
-    title: The untrusted mode, the allow-list (localConfig), the origin check and the no-recursion fetch.
+    title: The untrusted mode, the allowlist (localConfig), the origin check and the no-recursion fetch.
   - resource: ../../packages/engine/src/submit/signing.ts
     title: resolveSigning, global and system scope only, the program keys pinned.
   - resource: ../../packages/engine/src/submit/edits.ts
@@ -20,11 +20,11 @@ sources:
     title: repositoryTrustFor, the one place a bundle's placement grants the consumer's trust or seals a checkout.
 generated:
   by: okfit/claude-code
-  at: 2026-12-30T01:26:44Z
+  at: 2026-12-30T18:44:08Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 3a293af351e4f18f
+    body: 75318a5ef89d3c0b
   verified:
     by: human:spencer
     at: 2026-12-30T01:29:40Z
@@ -77,9 +77,9 @@ one resolver replaced them.
   it. okfit also runs the consumer's own read-only git under it, because a cloned
   repository's config is as untrusted as a mounted one, but in the mode's pin
   form (see below).
-- **Two allow-lists in a checkout okfit manages, pins alone in a repository the user keeps.**
+- **Two allowlists in a checkout okfit manages, pins alone in a repository the user keeps.**
   Since `@effected/git` round 3 the strict mode holds a repository's local and
-  worktree config to the kit's own allow-list and refuses one with any other key
+  worktree config to the kit's own allowlist and refuses one with any other key
   (`GitCommandError`, `kind: "refused"`, `reason: "repository-config"`, the key
   names in `keys`, never values); a remote or submodule address must be a
   network one. Both lists apply to a checkout: okfit's listing
@@ -94,16 +94,16 @@ one resolver replaced them.
   switches on in a new worktree or on another branch runs nothing; this is what
   lets a GitHub Actions checkout, whose credentials arrive through `includeIf`,
   be read. Only what no pin reaches is refused, naming the keys: an include the
-  kit cannot follow (a target inside a work tree, a cycle, a chain deeper than
+  kit cannot follow (a target inside a working tree, a cycle, a chain deeper than
   git's limit, an unreadable file) and `core.sshCommand`. The refusal stands: in a declared checkout it is an error
   finding on that bundle (`bundle-config-invalid`, whatever the lint is set to), so
   `okfit validate` exits 1 and the other bundles still report; in the consumer's own
   repository the run still fails (exit 3). For an include its
-  message adds one remedy, to move the include's target outside the work tree or
+  message adds one remedy, to move the include's target outside the working tree or
   remove the include, and never prints the target.
 - **Strict unless the code knows the repository is the consumer's.** Every
   bundle-repository read (`inBundleRepository` in `@okfit/engine`) runs under
-  the strict allow-list by default; it takes the pin form only inside a scope a
+  the strict allowlist by default; it takes the pin form only inside a scope a
   caller granted with `asConsumerRepository`, and a caller grants it only for a
   bundle in no declared checkout, or in one the user keeps (`repositoryTrustFor`,
   from the entry or the own-bundle placement; see the next rule). A read reached with no entry, or a
@@ -123,12 +123,12 @@ one resolver replaced them.
   - The mount commands' own look at a checkout (`okfit bundles`) stays strict.
   - Whether the plugins that repository's bundles declare may run is [another question](declared-plugins.md#what-still-keeps-a-plugin-from-running), with its own key.
 - **A local address is refused before anything is written.** A checkout okfit
-  would clone, initialise or add from a local path or `file://` URL would name
+  would clone, initialize or add from a local path or `file://` URL would name
   it as `remote.origin.url`, which the strict mode refuses, so `bundles mount`
   skips it `local-config` before the clone or the submodule step; nothing is
   cloned, registered or staged. A local repository is reached through the
   user's own `url.<base>.insteadOf` instead.
-- **No superproject command descends into a checkout.** `git status`, `git diff` of the work tree and
+- **No superproject command descends into a checkout.** `git status`, `git diff` of the working tree and
   anything else that walks gitlinks run the nested repositories' own programs (`core.fsmonitor`, a
   `post-index-change` hook), including a checkout this run skipped, and it happens in the consumer's
   repository, outside the mode. okfit runs none of them. It reads the project's operation with the kit's
@@ -138,7 +138,7 @@ one resolver replaced them.
   and stages a pin with `git add` run with hooks and fsmonitor switched off for that call. `okfit sync`'s
   read of the project's unstaged files (its pre-commit run) passes the kit's `ignoreSubmodules: "all"`, so the diff never walks into a
   mounted checkout; a gitlink path is not a concept file, so the answer is the same.
-- **An allow-list, not a deny-list.** Before any write or fetch okfit reads the
+- **An allowlist, not a denylist.** Before any write or fetch okfit reads the
   checkout's local- and worktree-scope git config. It may hold only keys git
   itself writes for a clone, submodule or sparse checkout, plus identity and
   line-ending keys that run nothing. Any other key skips the checkout as
@@ -152,12 +152,12 @@ one resolver replaced them.
   written in the checkout's config, not as git rewrites it, so the user's own
   global `url.<base>.insteadOf` (the ssh or token route) never reads as a different
   remote; a rewrite stored in the checkout's own config is refused by the
-  allow-list. A relative `.gitmodules` URL (`../sub.git`) is resolved as git does,
+  allowlist. A relative `.gitmodules` URL (`../sub.git`) is resolved as git does,
   against the project's default remote as written. `ext::` and `fd::` URLs are
   refused in config.
-- **A repository okfit did not initialise is left alone.** A repository at the
-  path of a registered submodule that git reports not initialised (somebody cloned
-  one by hand) is skipped `not-initialized`, in `mount` and `update`: initialising
+- **A repository okfit did not initialize is left alone.** A repository at the
+  path of a registered submodule that git reports not initialized (somebody cloned
+  one by hand) is skipped `not-initialized`, in `mount` and `update`: initializing
   would run `checkout <pin>` there with that repository's own config. A repository at a path the project does
   not register as a submodule at all is never adopted either (`submodule add` would stage a gitlink at whatever
   it has checked out), also `not-initialized`. A submodule
@@ -165,8 +165,8 @@ one resolver replaced them.
   project's own repository is mid-merge, rebase, cherry-pick, revert or bisect (a multi-commit cherry-pick or revert paused between commits included) or the gitlink is
   in conflict: the new pin would land in the user's operation.
 - **Submit holds the same line while it writes.** `okfit bundles submit` commits
-  and pushes in a checkout, so it runs the allow-list before any git call there,
-  including the one that collects the edits. The allow-list refuses `include.*`
+  and pushes in a checkout, so it runs the allowlist before any git call there,
+  including the one that collects the edits. The allowlist refuses `include.*`
   and `includeIf.*` outright: a conditional include switches on only in a new
   worktree or on a new branch, which is exactly what submit creates. It also
   refuses `pull.rebase` and `branch.<n>.rebase` set to `interactive`, which would
@@ -184,7 +184,7 @@ one resolver replaced them.
   reads its own config and runs its own hooks, which no pin on okfit's side
   reaches. The rest is in [bundles submit](bundles-submit-flow.md).
 - **Settle holds the same line, and adds its own.** `okfit bundles settle` runs
-  the allow-list before any other git call in a checkout and refuses a hostile
+  the allowlist before any other git call in a checkout and refuses a hostile
   record: the in-flight record is a file in the git directory, so an entry is
   vetted (its topic, its branch name, its commit ids) before anything is fetched or
   pushed for it. Its one force push, a lease over okfit's own branch, runs only
@@ -207,13 +207,13 @@ one resolver replaced them.
 - **No descent.** okfit passes no recursion to fetch or submodule update, so it
   never runs a mounted repository's own nested submodules, and a nested
   submodule's changes never make the checkout look dirty. A leftover
-  `.git/modules/<name>` is skipped, never initialised over.
+  `.git/modules/<name>` is skipped, never initialized over.
 
 ## Alternatives rejected
 
-A deny-list of dangerous keys leaked three review rounds in a row (a
+A denylist of dangerous keys leaked three review rounds in a row (a
 `credential.helper`, `core.alternateRefsCommand`, TLS options, a recursing fetch):
-each fix named the vector found last and left the next. An allow-list fails closed
+each fix named the vector found last and left the next. An allowlist fails closed
 for any key git adds later. Trusting a checkout okfit cloned itself was rejected
 because the checkout is writable by the user and by other tools after the clone.
 

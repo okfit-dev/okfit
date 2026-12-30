@@ -16,11 +16,11 @@ sources:
     title: The mounts slice of the multi-bundle epic.
 generated:
   by: okfit/claude-code
-  at: 2026-12-03T22:22:28Z
+  at: 2026-12-30T18:44:08Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 48a4612043940cd1
+    body: d0aab5b01dff6add
   verified:
     by: human:spencer
     at: 2026-12-23T03:55:33Z
@@ -46,7 +46,7 @@ checkout of a project must not silently change what the project's history says.
 ## Decision
 
 - **`okfit bundles mount [name...]`** makes each managed checkout present: it
-  clones a missing `kind = "clone"` and adds or initialises a missing
+  clones a missing `kind = "clone"` and adds or initializes a missing
   `kind = "submodule"`. A submodule already there stays at its pinned commit;
   `mount` never moves a pin. A clone gets a `.git/info/exclude` entry so git
   ignores it. The new `.gitmodules` entry and gitlink are staged, never

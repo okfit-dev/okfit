@@ -14,11 +14,11 @@ sources:
     title: The mounts slice of the multi-bundle epic.
 generated:
   by: okfit/claude-code
-  at: 2026-11-30T02:54:54Z
+  at: 2026-12-30T18:44:08Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 35ed6d7242df8f52
+    body: aa66b33977d36181
   verified:
     by: human:spencer
     at: 2026-12-23T03:55:33Z
@@ -69,7 +69,7 @@ one-command goal and gives CI and agents nothing to call.
 
 ## Consequences
 
-Declaring a checkout does not authorise okfit to write it: the author states the
+Declaring a checkout does not authorize okfit to write it: the author states the
 kind. Slice 1 configs, which accepted `kind` and ignored it, keep their meaning
 until someone adds `submodule` or `clone`. A shared format with silk waits for
 the later extraction; until then a repository that uses both tools declares each
