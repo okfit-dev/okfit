@@ -9,10 +9,10 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-30T01:26:44Z
+  at: 2026-12-30T10:03:18Z
 x-okfit-integrity:
   generated:
-    body: a5e50e6a50f745c3
+    body: f3495e62a520830f
 ---
 
 # Profiles
@@ -36,9 +36,17 @@ gives a concept of these types the headings its shape requires whether or not th
 codes are on; see [the
 Decision](../decisions/profile-shapes.md).
 
-It also declares the writing style `plain` ([the keys](../interfaces/okfit-config-schema.md#stylesname-and-bundle-style)) and selects it for nobody: a sentence of at most 40 words, reported at `info`, and four phrases to avoid, reported at `warn`. The style is this repository's own advice, in its own words, and claims to follow no published standard. A project turns it on with `[bundle] style = "plain"`.
+It also declares the writing style `plain` ([how a bundle selects one](../interfaces/okfit-config-schema.md#bundle-style)) and selects it for nobody. A project turns it on with `[bundle] style = "plain"`. The style has 44 rules in seven groups:
 
-The plugin is written as any other is, with `definePlugin` of [`@okfit/sdk`](sdk.md) on [the plugin contract](../interfaces/plugin-contract.md). `src/okfit/plugin.ts` is its definition: types, tags, codes, the `software-project` profile with its lint defaults, docs presets and layout, and the `Project` scaffold. Its `checks` build the two checks (`project.ts`, `publications.ts`) with what okfit passes in, and `styles.ts` holds the `plain` writing style. It is reached through `@okfit/profiles/builtin` (`okfitPlugin`, and `BUILTIN_PLUGINS`, the list the front ends hand to the engine's `PluginResolver`), never from the package barrel; the engine names no plugin and does not import the subpath. `Publications.ts` holds what the check shares with the engine: how a `renders` reference resolves, and `Publications.bodyDigest`, the one place a body digest is computed. `ProfileKeys.ts` holds the frontmatter keys of the types' fields.
+- length: a sentence of at most 40 words and a paragraph of at most eight sentences, both at `info`;
+- spelling and short forms, such as "for example" in place of `e.g.`;
+- word choice, such as "to" in place of `in order to`;
+- permission and possibility: "can", "may" and "must";
+- actions, and things and states: one word for one thing. These rules only advise.
+
+A word that a rule reports is a `warn`, except "since" after a comma, which is `info`. The rules are this repository's own advice, in its own words, and claim to follow no published standard. `okfit style plain` lists them. Each rule that reports has an example, and a test runs them all.
+
+The plugin is written as any other is, with `definePlugin` of [`@okfit/sdk`](sdk.md) on [the plugin contract](../interfaces/plugin-contract.md). `src/okfit/plugin.ts` is its definition: types, tags, codes, the `software-project` profile with its lint defaults, docs presets and layout, and the `Project` scaffold. Its `checks` build the two checks (`project.ts`, `publications.ts`) with what okfit passes in, and `styles/` holds the rules, the groups and the `plain` writing style. It is reached through `@okfit/profiles/builtin` (`okfitPlugin`, and `BUILTIN_PLUGINS`, the list the front ends hand to the engine's `PluginResolver`), never from the package barrel; the engine names no plugin and does not import the subpath. `Publications.ts` holds what the check shares with the engine: how a `renders` reference resolves, and `Publications.bodyDigest`, the one place a body digest is computed. `ProfileKeys.ts` holds the frontmatter keys of the types' fields.
 
 `okfit/presets/` holds the docs-surface presets as data of the profile (`docs_presets`): `npm-package`, `monorepo-router`, `monorepo-shared-docs` and the additive `site`. Each is a set of Surface templates whose bodies instruct the page author; core's schema refuses a preset file, a layout directory or a body that is not safe to write.
 

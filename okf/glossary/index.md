@@ -9,3 +9,4 @@
 * [Profile](profile.md) - A named collection in a plugin that a bundle chooses with \[bundle\] profile, saying which types and tags it has and how strict the checks are; not the plugin that holds it.
 * [Reference root](reference-root.md) - A name a bundle declares for a repository, and optionally a directory in it, that its concepts refer into as name:path.
 * [Repository scope](repository-scope.md) - The Markdown files outside every bundle that a project's config asks okfit to lint; nothing is in it unless \[markdown\] files says so.
+* [Style rule](style-rule.md) - A rule of a plugin about how the prose of a bundle is written, put in a group and chosen by a writing style; not a Markdown rule.

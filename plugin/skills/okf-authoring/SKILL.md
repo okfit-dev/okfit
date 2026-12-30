@@ -137,6 +137,17 @@ The same answer lists `markdown_rules`: the Markdown rules that report in this
 bundle, with their settings and the files each override is for. Write to them.
 An okfit that does not report them tells you with `okfit validate` instead.
 
+## Look a word up before you choose it
+
+When the bundle selects a writing style (the session-start block names it), its rules say which word stands for which thing. Ask them while you write, and not only after a finding:
+
+1. Decide what you mean: the one thing or the one action.
+2. Look for its word: call `mcp__plugin_okfit_mcp__find_style_rules` with `word` (or run `<okfit> style --word "<text>"`). A hit gives the word to write, the sense it is for, and whether the word you had is reported or only advised against.
+3. Keep one word for one thing in the whole concept. A second word reads as a second thing.
+4. When a rule does not fit the sense you mean, keep the accurate word and say so in your report. Never change a fact, a name or a quotation to please a rule.
+
+A finding ends with the name of its rule, as in `(okfit/to)`: call the tool with that `name` before you edit. No hit means that no rule knows the word, not that it is wrong.
+
 ## The twenty-three rules
 
 1. Only `type` is required; never invent required fields beyond what the

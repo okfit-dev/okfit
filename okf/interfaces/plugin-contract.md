@@ -17,10 +17,10 @@ sources:
     title: Where a module may be, and the bounds of a load.
 generated:
   by: okfit/claude-code
-  at: 2026-12-29T04:10:09Z
+  at: 2026-12-30T10:03:18Z
 x-okfit-integrity:
   generated:
-    body: 72d42ea12a1353f9
+    body: f70b9b3d8fd41db7
   verified:
     by: human:spencer
     at: 2026-12-29T14:03:41Z
@@ -49,7 +49,9 @@ A plugin is one ES module whose default export is a plugin definition. A project
 | `name` | Required. The name the project declares the plugin under, and the namespace of its codes, checks, styles and profiles |
 | `description` | What the plugin is for, in a line. `okfit context` does not print it |
 | `types`, `tags` | The definition tables `okfit.toml` has under `[types]` and `[tags]`. A type may have a `scaffold` and a [`shape`](okfit-config-schema.md#typesnameshape) |
-| `styles` | [Writing styles](okfit-config-schema.md#stylesname-and-bundle-style), which a bundle names as `"<plugin>/<style>"` |
+| `style_groups`, `style_rules` | The writing-style rules the plugin has, and the groups they are in. [Below](#writing-styles) |
+| `styles` | The writing styles, each a choice of rules, which a bundle [selects](okfit-config-schema.md#bundle-style) as `"<plugin>/<style>"`. [Below](#writing-styles) |
+| `style_graph` | A function that changes how the plugin's own rules, groups and styles are connected. [Below](#the-graph-of-the-rules) |
 | `codes` | The codes the plugin's checks emit, by name without the namespace: `description` and `default` severity |
 | `profiles` | What a bundle can choose, by name. Below |
 | `checks` | A function that gets okfit's values and returns the checks. Below |
@@ -82,6 +84,80 @@ A path in `layout` or a preset is relative and stays inside the bundle (`Plugin.
 - The project sets the severity of a plugin's code in `[lint.<plugin>]`, each hyphen written as an underscore: `[lint.recipes] missing_photo = "off"`. A key there that no loaded plugin declares is `config-unknown-key`. A plugin's table has no `default` key.
 - The codes of okfit's own plugin are `okfit/project-missing`, `okfit/project-multiple`, `okfit/project-not-at-root`, `okfit/publication-drift` and `okfit/publication-orphan`, set in `[lint.okfit]`.
 - A finding with a plugin's code is reported under the source `profile`. The name of that source did not change.
+
+## Writing styles
+
+A plugin holds writing rules as data: `style_rules` has the rules, `style_groups` the groups they are in, and `styles` the lists of rules a bundle can select ([why](../decisions/style-rules-are-plugin-data.md)). Each is a table by name. A name starts with a lowercase letter and has at most 64 lowercase letters, digits and hyphens, and a style may not be named `none`.
+
+One of the plugin's own names is written bare: `sign-in`. A name of okfit's plugin or of another declared plugin is written `<plugin>/<name>`: `okfit/to`.
+
+A group has a `title`, which is required, and a `description`.
+
+### A style rule
+
+| Key | Holds |
+| --- | --- |
+| `title` | Required. The rule in a few words, for a list. For a rule about a word it is the word |
+| `guidance` | Required. What to do, in a sentence or two |
+| `why` | The reason |
+| `group` | The group the rule is in |
+| `related`, `contrasts` | Lists of rules. `related` is for rules to read together, and `contrasts` for words that are easy to confuse and stay apart. Each link is seen from both ends |
+| `examples` | A list of `{ bad, good, note }`, `note` being optional. `okfit style --check` runs them |
+| `level` | `"info"` or `"warn"`. Left out, it is `"info"` for a rule about length and `"warn"` for any other |
+| `check` | What okfit looks for. A rule with no `check` only advises |
+
+`check` has one of four kinds:
+
+| `kind` | Other keys | Reports |
+| --- | --- | --- |
+| `sentence-length` | `max_words`, at least 1 | A sentence with more words than that |
+| `paragraph-length` | `max_sentences`, at least 1 | A paragraph with more sentences than that |
+| `word` | `word` and `replaces`, and if you want them `part`, `meaning`, `except`, `exact_case` and `patterns` | Each spelling in `replaces` that has the mode `"report"` |
+| `pattern` | `patterns`, at least one, and if you want it `except` | Each match of a pattern |
+
+For a `word` check:
+
+- `word` is the word to write. `""` means that the writer leaves the reported word out.
+- `replaces` is a table from a spelling to `"report"` or `"advise"`. With `"report"` okfit gives a finding. With `"advise"` it gives none, and a lookup of the spelling still finds the rule. Use `"advise"` for a word that is wrong only in one of its senses. Every form is a spelling of its own: `utilizes` is not found by `utilize`.
+- `part` is the part of speech, and `meaning` the one sense that the rule is about.
+- `except` is a list of phrases in which the spelling is correct. The preferred word itself is never reported.
+- `exact_case = true` compares letter case as well.
+- `patterns` is a list as for the kind `pattern`, for what a list of spellings cannot say.
+
+A pattern is `{ find, say }`: `find` is a regular expression and `say` is the end of the finding, such as `write "because" for a reason`.
+
+- It reads one sentence or one heading at a time. It never reads code, and a match that reaches a code span is dropped whole. So keep a pattern short.
+- It must be valid with the flag `u`, which okfit adds, and it may not match an empty text. The flags `g` and `y` do nothing.
+- okfit puts no time limit on it ([a slow pattern](../limitations/style-rule-patterns.md)).
+
+`say`, the preferred word and a spelling with `"report"` have at most 200 characters each. A finding would cut a longer one, so it refuses the plugin. A spelling with `"advise"` may be longer.
+
+### A style
+
+| Key | Holds |
+| --- | --- |
+| `description` | Whom the style is for, or what it asks |
+| `extends` | The style it starts from, with all its rules |
+| `rules` | A table from the name of a rule to `true`, `false` or a change |
+
+- `true` adds the rule, and `false` removes it.
+- A change is a table of the rule's own keys, all optional: `{ level: "info" }` or `{ check: { max_words: 30 } }`. It adds the rule if the style does not have it, and it holds for this style only.
+- A key in a change replaces the whole value of the rule's key, with one exception. In `check` you write only the keys to change. The kind of a check cannot change.
+- `patterns: []` in the `check` of a `word` rule removes its patterns.
+
+A change of a rule's numbers does not change its `guidance`. Write a new `guidance` in the same change where the text names the number.
+
+### The graph of the rules
+
+The rules, groups and styles of all plugins make one graph, and the tables above fill it. Most plugins need nothing more. For connections that a program can work out better than you can write them, add `style_graph`:
+
+- It is `({ Graph, Option }, graph) => graph`. The two modules are those of okfit's own `effect`, for the same reason as [the values that `checks` gets](#the-checks).
+- `graph` is a directed graph that holds the nodes of okfit's plugin, of the plugins declared before this one, and of this plugin's tables.
+- It returns a directed graph, and not a promise.
+- A node is a `style`, a `rule`, a `group` or a `word`, and its `id` is the full name. An edge has one of these kinds: `extends`, `includes` (with a `change` if there is one), `excludes`, `in`, `related` and `contrasts`. okfit works out the nodes and edges of words from the rules.
+- The function may add, change and remove its own nodes, and edges that start at its own nodes. okfit refuses anything else it changes.
+
+okfit calls it once for a list of plugins. `effect` marks its `Graph` module unstable, so a new version of okfit can change what the function gets. The [README of `@okfit/sdk`](../../packages/sdk/README.md) has an example.
 
 ## The checks
 
@@ -144,6 +220,9 @@ Each of these is a core lint code with a `[lint]` key that no profile can defaul
 - `plugin-contract-unsupported` (default `error`): the plugin was written for a contract this okfit does not load.
 - `plugin-not-loaded` (default `info`): plugins are off here, and the finding says what turned them off ([what keeps a plugin from running](../decisions/declared-plugins.md#what-still-keeps-a-plugin-from-running)).
 
-`plugin-definition-clash` (default `warn`) is for plugins that did load: two define the same type or tag, and it says whose is used.
+Two codes are for plugins that did load:
+
+- `plugin-definition-clash` (default `warn`): two define the same type or tag, and it says whose is used.
+- `plugin-style-invalid` (default `warn`): the writing rules or styles do not fit together, such as a style that names a rule which does not exist. It names the plugin and [what is wrong](okfit-config-schema.md#plugin-style-invalid). The rest of the plugin works, and a style that the mistake reaches checks nothing.
 
 While a declared plugin is not loaded, no type, tag or code of the bundle is called unknown. A bundle whose profile is of that plugin validates against the defaults. `okfit context` lists every declared plugin with its state, `loaded`, `retained` or `refused`, and the reason.

@@ -7,7 +7,7 @@ resource: ../../packages/core/src/OkfitConfig.ts
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-29T04:59:04Z
+  at: 2026-12-30T10:03:18Z
 tags:
   - architecture
 verified:
@@ -71,7 +71,7 @@ verified:
     at: 2026-12-29T14:03:46Z
 x-okfit-integrity:
   generated:
-    body: 86a2254fdecedba6
+    body: eb4cfd522088a586
   verified:
     by: human:spencer
     at: 2026-12-29T14:03:46Z
@@ -182,7 +182,7 @@ Which file each belongs in:
 | --- | --- |
 | The consumer's config (committed) | `repo`, `[bundle]`, `[bundles]`, `[checkouts]` (`trusted` included), `[bundle_set]` (a knowledge repository also keeps it in its root config), `[submit]`, `[settle]`, `[plugins]`, `load_plugins` |
 | The local file (ignored) | any key, `[submit]` and `[settle]` included; typically a checkout or bundle private to one machine |
-| A mounted bundle's own `okfit.toml` | `[bundle]` (`path = "."`, `profile`, `non_concepts`, `access`, `style`), `[lint]`, `[markdown]`, `[styles]`, `[overrides]`, `[types]`, `[tags]`, `[actors]`, `[lifecycle]`, `[concepts]`, `[references]`, `[plugins]`, `load_plugins = false` |
+| A mounted bundle's own `okfit.toml` | `[bundle]` (`path = "."`, `profile`, `non_concepts`, `access`, `style`), `[lint]`, `[markdown]`, `[overrides]`, `[types]`, `[tags]`, `[actors]`, `[lifecycle]`, `[concepts]`, `[references]`, `[plugins]`, `load_plugins = false` |
 | A knowledge repository's root `okfit.toml` | `[bundle_set]`, `[contribute]` |
 
 `bundles`, `checkouts`, `repo`, `submit` and `settle` in a mounted bundle's own config, and `bundle_set` and `contribute` outside a knowledge repository's root config, are ignored, as are `[markdown] files`, `exclude` and `custom_rules` in any config but the project's own and its local file, with `config-misplaced-key` ([which config governs](../decisions/config-authority.md)). The default `bundle.path` of `okf` applies only when the config declares no `[bundles]`, no `[checkouts]` and no `[bundle_set]`, so a knowledge repository's root config has no bundle of its own. A bundle's access is the narrowest of its `[bundles.<name>]` `access` (default `read-write`) and the `access` of every `[checkouts.<name>]` (default `read`) whose real directory contains the bundle, however its path is spelled, and `read` when the bundle's own config says so under `[bundle]`; the own `[bundle]` is read-write only when no checkout contains it ([Access is read or read-write](../decisions/bundle-access.md)).
@@ -294,36 +294,32 @@ below the `false` comes back, whatever order the files are merged in.
 
 A misspelt key of a shape table or of a section is ignored and reported as `config-unknown-key` with its dotted path (`types.Decision.shape.sections.context.requred`), from whichever config file holds it; a misspelt table is named once, without what is under it. A type of a plugin may carry a `shape` too, and there an unknown key refuses the plugin.
 
-## `[styles.<name>]` and `[bundle] style`
+## `[bundle] style`
 
-A writing style is how a bundle's prose is to be written, as data. A config declares it as `[styles.<name>]` and a plugin in its `styles`, and it does nothing until a bundle's config selects it with `[bundle] style = "<name>"`. A style of a plugin the config declares is named `"<plugin>/<style>"`, whichever plugin the profile is of. A style of the profile's own plugin may be named without the plugin. Core ships no style. okfit's own plugin declares one, `plain`, and selects none; a profile cannot, since it sets nothing in `[bundle]` but `non_concepts`.
+A writing style is a list of rules about how the prose of a bundle is written. Plugins supply the styles, and this key selects one:
 
 ```toml
 [bundle]
 path = "okf"
-style = "plain"
+style = "house/docs"
 
-[styles.plain.rules.sentence-length]
-max_words = 30
-
-[styles.plain.rules.avoid.phrases]
-simply = false
-utilise = { use = "use" }
+[plugins.house]
+path = "tools/house.ts"
 ```
 
-| Key | Default | Meaning |
-| --- | --- | --- |
-| `description` | none | Whom the style is for and what it asks. |
-| `rules.sentence-length.max_words` | none | The most words a sentence may hold, at least 1. Without it sentences are not measured. |
-| `rules.sentence-length.level` | `"info"` | The severity of `style-sentence-length` under this style, `"info"` or `"warn"`. |
-| `rules.avoid.phrases` | none | A table of phrases. `{ use = "to" }` says what to write in place of one, `{ use = "" }` says to leave it out, and `false` switches off a phrase another layer lists. |
-| `rules.avoid.level` | `"warn"` | The severity of `style-avoid` under this style, `"info"` or `"warn"`. |
+| Value | Meaning |
+| --- | --- |
+| `"none"` | The default. No style is selected, and no style code reports anything |
+| `"<plugin>/<style>"` | A style of okfit's plugin or of a plugin the config declares, whichever plugin the profile is of |
+| `"<style>"` | A style of the profile's own plugin, or else one okfit ships |
 
-A name is lower-case letters, digits and hyphens, starting with a letter; `none` is reserved, because `[bundle] style = "none"` selects no style. Layers merge key by key and phrase by phrase, so a project can add one phrase to a profile's style or switch one off. A phrase must hold a letter or a digit, and neither a phrase nor its `use` may hold a control or invisible character. A misspelt key of a style is `config-unknown-key` with its dotted path, and so is a `[bundle] style` that names no declared style, which then selects nothing.
+okfit ships one style, `plain`, whose full name is `okfit/plain`. It is okfit's own advice and follows no published standard. No profile can select a style, because a profile sets nothing in `[bundle]` but `non_concepts`.
 
-The selected style gives its two codes their level, for a rule that has something to check, above the profile's `[lint]` and below the project's `[lint]` and the overrides ([severity layers](../modules/engine.md#severity-layers)). A mounted bundle's style is the one its own config selects. It is never the consumer's, and it changes no other bundle.
+A config selects a style and never defines one. To change a rule, or to add a word, write a plugin whose style extends the one you want: [the keys](plugin-contract.md#writing-styles), and [an example](../../packages/sdk/README.md). A `[styles]` table is not read. It is `config-unknown-key`, and the message says what to do instead. A `style` that names no style is `config-unknown-key` too, and selects nothing.
 
-`okfit context` prints the selected style and what it asks for, one line per rule and per phrase.
+The selected style turns on the codes its rules need ([the three codes](#style-avoid-style-sentence-length-and-style-paragraph-length)). A mounted bundle's style is the one its own config selects. It is never the consumer's, and it changes no other bundle.
+
+`okfit style` prints the rules of the selected style and looks one up ([the command](cli-commands.md#okfit-style)). `okfit context` prints the style's name, its limits and its groups.
 
 ## `[overrides.<id>]`
 
@@ -471,7 +467,7 @@ A config that fails decode is reported as `malformed config <path>: <key>:
 
 ## Lint severities
 
-The seventy-five lint codes (the twenty-eight below, the ten that OKF v0.3 support added, listed after them, `non_concept_unlisted`, the three described after it, `scaffold_invalid`, `override_unmatched`, `path_hidden_character`, the four about a plugin, the two about a module of markdown rules, the seven `shape_*` codes, the two `style_*` codes, `hard_wrapped_paragraph`, `cited_concept_missing`, `resource_changed`, the two about suppression comments, `secret_detected` and the nine bundle-set codes, all in this section): `broken_links`, `missing_index`,
+The seventy-seven lint codes (the twenty-eight below, the ten that OKF v0.3 support added, listed after them, `non_concept_unlisted`, the three described after it, `scaffold_invalid`, `override_unmatched`, `path_hidden_character`, the five about a plugin, the two about a module of Markdown rules, the seven `shape_*` codes, the three `style_*` codes, `hard_wrapped_paragraph`, `cited_concept_missing`, `resource_changed`, the two about suppression comments, `secret_detected` and the nine bundle-set codes, all in this section): `broken_links`, `missing_index`,
 `footnote_source_unknown`, `footnote_undefined`, `log_frontmatter`, `config_unknown_key`,
 `walk_unreadable` (a directory could not be read while walking, or a `.md` path is not a regular file: a FIFO, a socket or a device, itself or through a link that stays inside the bundle, which okfit never opens), `read_changed` (a file was replaced while it was being read, so it is left out of that load: try again; output derived from the changed file is held back), `generated_at_drift`, `source_resource_missing`, `generated_missing`,
 `surface_unmatched`, `verified_before_change` and `verified_drift` default `warn`;
@@ -552,8 +548,6 @@ title where `lead = "required"`. `shape_section_words` (`warn`): a section holds
 A missing section or lead is reported at the title's heading and the others at the heading they are about. Drafts are
 checked like any other concept.
 
-`style_avoid` and `style_sentence_length` (both default `off`, a profile may set them) judge the prose of a concept by the [style its bundle selects](#stylesname-and-bundle-style), which turns them on; a key set here changes their level, and with no style selected it reports nothing. Both read paragraphs, list items and, for the phrases, headings. Tables, blockquotes, footnote definitions, images and code blocks are not judged, and neither is any file that is no concept. `style_avoid` finds a phrase as whole words in any letter case, over markup and line endings but never in a code span. `style_sentence_length` counts a code span, a path and a hyphenated compound as one word each. A sentence does not end at an abbreviation (`e.g.`, `Dr.`), an initial, a version, a decimal or a file name. Neither code has a fix.
-
 `suppression_unused` and `suppression_invalid` (both default `warn`, never a profile's to default) are about
 [okfit's suppression comments](../decisions/suppressions.md). The first reports a code a comment names that suppressed
 nothing; the second a comment that names no code, a code that does not exist, or a code no comment can cover, and a comment
@@ -605,6 +599,41 @@ tagged or anchored null, `{}`, or no readable `by`) and a legacy `timestamp` alo
 draw a message that says to set `generated.by` by hand.
 The nine bundle-set codes ([named references](../decisions/named-references.md), [which config governs](../decisions/config-authority.md), [the local file](../decisions/local-config-file.md)) are `reference_not_mounted` (the repository a name stands for is not present here, so the target is not checked; default `info`), `reference_missing` (the root is present and the target is not, or the root's own `path` names no directory in a repository that is present; `warn`), `reference_undeclared` (a `name:path` whose name no `[references]` table declares, in a bundle that declares at least one reference, or as a Publication's render source in any bundle; `warn`), `reference_local_only` (a committed bundle references a bundle only the local file declares; `info`), `config_misplaced_key` (a key in the wrong file, ignored; `warn`), `config_local_tracked` (git tracks the local file; `warn`), `private_concept_named` (a `CLAUDE.md`, `AGENTS.md` or `README.md` outside every bundle and checkout names a concept of a [private bundle](#private-bundles); `warn`), `checkout_unsettled` (a checkout okfit submits from has [work left over](cli-commands.md#work-a-checkout-has-left-over); `warn`) and `bundle_config_invalid` (a mounted bundle's own `okfit.toml` or a checkout's root config does not decode, or a checkout's bundle or config is a link that leaves the checkout; `error`).
 `surface_unmatched` is the one docs-surface lint core names; it runs in `@okfit/engine`. The two publication lints are codes of okfit's own plugin, `okfit/publication-drift` (default `warn`) and `okfit/publication-orphan` (default `error`), set with `publication_drift` and `publication_orphan` in `[lint.okfit]` (so are `project_missing`, `project_multiple` and `project_not_at_root`, default `error`); with a profile of another plugin, or none, those checks do not run. A render source written `<name>:<path>` is the reference lints' to report, never `publication-orphan`. When it is a concept of a loaded bundle, `publication-drift` judges it as it does a source of the bundle's own. So in a bundle that declares no references such a source is a `reference-undeclared` warning set by `reference_undeclared`, where it was a `publication-orphan` error, and `okfit validate` can exit `0` where it failed before; set `reference_undeclared = "error"` in `[lint]` to keep the failure. The old top-level `[lint] publication_drift` and `publication_orphan` keys are gone with no alias: a config that still sets one draws `config-unknown-key` with the hint `it is now publication_drift in [lint.okfit]`. The schema label stays `1.0`.
+
+### style-avoid, style-sentence-length and style-paragraph-length
+
+These three codes judge the prose of a concept by the rules of the [style its bundle selects](#bundle-style). All three default to `off`, and a profile may set them. The selected style turns on each code that one of its rules can report. With no style selected they report nothing, whatever `[lint]` says.
+
+| Code | `[lint]` key | Reports |
+| --- | --- | --- |
+| `style-avoid` | `style_avoid` | A spelling or a pattern that a rule reports |
+| `style-sentence-length` | `style_sentence_length` | A sentence with more words than the rule allows |
+| `style-paragraph-length` | `style_paragraph_length` | A paragraph with more sentences than the rule allows |
+
+Each message ends with the id of the rule: `"in order to": write "to" (okfit/to)`. `okfit style okfit/to` prints that rule.
+
+**Levels.** A style sets a code to the highest level of the rules that report under it, and each finding then has the level of its own rule. So under `plain` the text `, since` is `info` and the text `in order to` is `warn`, both as `style-avoid`. A level in the project's `[lint]` or in an override that differs from the style's holds for every finding of the code. `style_avoid = "info"` therefore lowers the warnings, and `"error"` raises everything. A level that the style itself gives the code changes nothing. For the level of one rule, change the rule in a style of your own.
+
+What is read:
+
+- Paragraphs, list items and, for `style-avoid`, headings. Tables, blockquotes, footnote definitions, images, code blocks and files that are no concept are not judged.
+- `style-avoid` finds a spelling as whole words in any letter case, unless the rule asks for exact case. It finds one over markup and line endings, but never in a code span or a path.
+- `style-sentence-length` counts a code span, a path and a hyphenated compound as one word each. A sentence does not end at an abbreviation (`e.g.`, `Dr.`), an initial, a version, a decimal or a file name.
+- A text in parentheses that stands at the start of a sentence or after a space counts as one word of that sentence. It is measured on its own, and its finding starts with `Aside has`.
+- `style-paragraph-length` measures plain paragraphs only, and no list item.
+
+None of the three has a fix.
+
+### plugin-style-invalid
+
+`plugin_style_invalid` (default `warn`, never a profile's to default) reports a mistake in the writing rules or styles of a plugin that did load. It is one line on the config that declares the plugin, at the level that the bundle's own config gives. These are the mistakes:
+
+- a rule, a group or a style that is named and does not exist;
+- styles that extend each other in a circle, or a style that extends itself;
+- two rules of one style that contradict each other: one reports a word that the other prefers;
+- a `style_graph` function that throws, returns no directed graph, or changes what is not the plugin's own.
+
+A style that the mistake reaches checks nothing, and `okfit style` says that it cannot be used. A name of a declared plugin that did not load is not reported here, because that plugin has a finding of its own.
 
 ### `secret-detected` and the Betterleaks config
 

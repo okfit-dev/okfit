@@ -1,13 +1,13 @@
 ---
 type: Interface
-title: okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale
+title: okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale, style
 description: The okfit command line's subcommands, their flags, exit codes, and JSON envelopes.
 x-okfit-kind: cli
 resource: ../../packages/cli/README.md
 status: stable
 generated:
   by: okfit/claude-code
-  at: 2026-12-29T06:04:54Z
+  at: 2026-12-30T10:03:18Z
 tags:
   - architecture
 verified:
@@ -97,7 +97,7 @@ verified:
     at: 2026-12-29T14:03:46Z
 x-okfit-integrity:
   generated:
-    body: 119c44d9bb777f71
+    body: ce8847c956044cf4
   verified:
     by: human:spencer
     at: 2026-12-29T14:03:46Z
@@ -106,12 +106,12 @@ x-okfit-integrity:
       '../../packages/cli/README.md': 37e7aeb72f268f2f
 ---
 
-# okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale, mv, bundles, new, markdown, plugins
+# okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale, mv, bundles, new, markdown, plugins, style
 
 ## Subcommands and --root
 
-`okfit` has fourteen subcommands: `validate`, `init`, `context`, `verify`,
-`query`, `sync`, `lint`, `graph`, `stale`, `mv`, `bundles`, `new`, `markdown`, `plugins`. `--root <dir>` (every command but `markdown`): the
+`okfit` has fifteen subcommands: `validate`, `init`, `context`, `verify`,
+`query`, `sync`, `lint`, `graph`, `stale`, `mv`, `bundles`, `new`, `markdown`, `plugins`, `style`. `--root <dir>` (every command but `markdown`): the
 project root config discovery starts from. It replaced the `[path]` positional
 in phase 4 so positionals are concept targets everywhere. The **project
 root** is never the bundle root (`<project root>/<bundle.path>`, `okf` by
@@ -350,7 +350,21 @@ Each `types[]` entry gains:
 - `pending`: the required keys `okfit new` leaves out when it is given only the options `scaffold` marks required. The author adds them by hand, or gives the option that fills one. It is an empty list when there are none, and when `scaffold` is `null`.
 - `shape`: what a concept body of the type holds; `null` for a type that declares no [shape](okfit-config-schema.md#typesnameshape).
 
-`shape` is `{ lead, extra_sections, order, sections, notes }`, the declaration with its defaults filled in: each of `sections` is `{ id, heading, aliases, required, allow_empty, contains, min_links, min_words, role }` (the last two `null` when unset), those in `order` first, and `notes` says, one plain line each, what in the declaration has no effect. It is listed whether or not the config turns the `shape` check on; that check's entry in `checks` says so. Each `tags[]` entry gains `origin` and `plugin`. A plugin's own words in these fields (`version`, `description`, a code's description, a scaffold option's description, and a section's heading and aliases) come back as one plain line of at most 500 characters. That holds in both formats, whichever bundle they are shown for. The project's own scaffold and shape text is printed as written in JSON. When the bundle selects a [writing style](okfit-config-schema.md#stylesname-and-bundle-style) the envelope also has `style`, `{ name, description, guidance, origin, plugin }`: `description` is `null` when the style has none, and `guidance` is a list with what the style asks for, one line per rule and per phrase. The key is left out otherwise. Every text in it comes from a config, so each is one plain line of at most 500 characters in both formats, the project's own included. The human output prints it last, as a `style:` block. The human output adds a `profile description:` line under `profile:`, and a `codes:` block after the checks. Under each type it adds a `scaffold: <file> (<option>*, ...)` line (`*` marks a required option, and every string is one plain line). The line ends with `; add by hand: <key>, ...` when the type has pending keys. For a type with a shape it then adds a `shape: <heading>*, <heading> (<what it must hold>)` line (`*` marks a required section) and a `shape note:` line for each note. A type, a tag or the style has a note after it when there is one to give: `from the plugin recipes` for a plugin other than the profile's, `changed here` when the project's files change it, and `this project's` when only they declare it. The language server's `untracked`, `config-local-tracked` and `private-concept-named` checks are not shown here: `context` lists what the CLI runs.
+`shape` is `{ lead, extra_sections, order, sections, notes }`, the declaration with its defaults filled in: each of `sections` is `{ id, heading, aliases, required, allow_empty, contains, min_links, min_words, role }` (the last two `null` when unset), those in `order` first, and `notes` says, one plain line each, what in the declaration has no effect. It is listed whether or not the config turns the `shape` check on; that check's entry in `checks` says so. Each `tags[]` entry gains `origin` and `plugin`. A plugin's own words in these fields (`version`, `description`, a code's description, a scaffold option's description, and a section's heading and aliases) come back as one plain line of at most 500 characters. That holds in both formats, whichever bundle they are shown for. The project's own scaffold and shape text is printed as written in JSON.
+
+The human output adds a `profile description:` line under `profile:`, and a `codes:` block after the checks. Under each type it adds a `scaffold: <file> (<option>*, ...)` line (`*` marks a required option, and every string is one plain line). The line ends with `; add by hand: <key>, ...` when the type has pending keys. For a type with a shape it then adds a `shape: <heading>*, <heading> (<what it must hold>)` line (`*` marks a required section) and a `shape note:` line for each note. A type, a tag or the style has a note after it when there is one to give: `from the plugin recipes` for a plugin other than the profile's, `changed here` when the project's files change it, and `this project's` when only they declare it. The language server's `untracked`, `config-local-tracked` and `private-concept-named` checks are not shown here: `context` lists what the CLI runs.
+
+When the bundle selects a [writing style](okfit-config-schema.md#bundle-style) the envelope also has `style`, and the key is omitted otherwise. It is a summary, because a style can have many rules: [`okfit style`](#okfit-style) prints them. It holds:
+
+- `name`: the full name of the style, such as `okfit/plain`.
+- `description`: `null` when the style has none.
+- `limits`: a list with the guidance of each rule about length, one line per rule with its id at the end.
+- `groups`: a list of `{ id, title, rules }`, where `rules` is the number of the style's rules in that group.
+- `rules`: the number of rules in all.
+- `lookup`: the command that looks up a rule or a word.
+- `origin`, which is `plugin`, and `plugin`, the name of the plugin that has the style.
+
+A style is data from a plugin, so each text in it is one plain line of at most 500 characters. The human output prints the same facts last, as a `style:` block.
 
 `markdown_rules` lists the Markdown rules that report somewhere in the bundle, one entry each: `{ code, key, name, description, severity }`. `key` is the rule's key in `[lint.markdown]` and `name` is markdownlint's own (`MD013`). `name` is `null` for a rule of okfit's or the project's own, and `description` is `null` for the project's own. `settings` holds what `[markdown.rules.<id>]` sets. `overrides` holds what each override changes for its files, as `{ files, kinds, severity }` or `{ files, kinds, settings }`. A key with nothing in it is left out. A rule that is off everywhere is not listed; one that only an override turns on has the severity `off` and its overrides.
 
@@ -388,6 +402,74 @@ An override that turns the check off in some files only is not shown: the bundle
 `unfiltered_text` lists the text of the bundle that reaches an agent with nothing taken out for what it says; only the secrets that were found are masked. It is `concepts` (a concept's whole file), `index` (the root `index.md` or the description in it), `vocabulary` (the words of its config) and `messages` (what a finding quotes), and every present bundle lists all four. For a mounted bundle all but the concepts are cut to plain lines of bounded length, which makes them shorter and no more to be trusted. A bundle that is not present lists none.
 
 The human output prints it as a `security:` block after the bundles and checkouts: a line each for the secrets, the plugins, `OKFIT_HOOKS` and the local config, then one per bundle.
+
+## okfit style
+
+`okfit style [<name>] [--word <text>] [--check] [--graph mermaid|dot] [--root <dir>] [--config <file>] [--bundle <name>] [--no-local] [--format human|json]` looks up the rules of a bundle's [writing style](okfit-config-schema.md#bundle-style). It reads the config and the plugins, loads no bundle and writes nothing. It answers for one bundle: the project's own, or the one `--bundle` names.
+
+| Command | Prints |
+| --- | --- |
+| `okfit style` | The selected style: its groups and its rules, one line each |
+| `okfit style <name>` | One rule, group or style |
+| `okfit style --word <text>` | The rules that know a word or a phrase, in any letter case |
+| `okfit style --check` | Whether the examples of the style's rules are right |
+| `okfit style --graph mermaid` | The rules, styles, groups and words of every plugin as a diagram. `dot` is the other format |
+
+A name is `<plugin>/<name>`, or the name alone. The rules of all the bundle's plugins can be looked up, also a rule the style does not have, and the output says whether the style includes it:
+
+```console
+$ okfit style okfit/to
+okfit/to  to
+guidance: Write "to" alone before the verb.
+why: The longer phrases add words and no meaning.
+group: okfit/word-choice  Word choice
+level: warn
+checks: write "to" (particle): Gives the purpose of an action.
+  "in order to": reported
+  "so as to": advice, not reported
+  correct: "in order to every", "in order to each", "in order to all"
+examples:
+  bad:  Restart the server in order to load the new key.
+  good: Restart the server to load the new key.
+styles: house/docs, okfit/plain
+the bundle's style includes it
+```
+
+`--word` finds a rule by the word it prefers, by a spelling it reports and by one it only advises on. It also finds a rule whose pattern reports the text. For each rule the output says what `okfit validate` would say:
+
+```console
+$ okfit style --word "in order to"
+"in order to": write "to" (okfit/to)
+  particle: Gives the purpose of an action.
+  Write "to" alone before the verb.
+
+$ okfit style --word "so as to"
+"so as to": write "to", as advice (okfit/to)
+  particle: Gives the purpose of an action.
+  Write "to" alone before the verb.
+```
+
+A word that no rule knows prints `No rule names "banana".` and exits `0`. The text has at most 200 characters. To check a whole text, put it in a file and run [`okfit lint`](#okfit-lint).
+
+`--check` runs each rule on its own examples. A `bad` example must give a finding and a `good` one none. With a name it checks that rule or style, or the rules of that group which the style has. A rule that only advises is counted apart. It is the test to run after you write a rule.
+
+`--word` goes with no name and no `--check`, and `--graph` goes with none of the three and no `--format json`.
+
+Exit codes:
+
+- `0` when the command could answer. That includes a bundle that selects no style, a word that no rule knows and a named bundle that is not mounted.
+- `1` for `--check` when an example is wrong or when the style cannot be used.
+- `64` for a name that is unknown or that several rules, groups or styles have (the message lists them), an empty or too long `--word`, and options that do not go together.
+
+`--format json` prints a `StyleEnvelope`:
+
+- `schema` (1), `selected` (the style as the config writes it, or `null`), `style` (`{ name, description }`, or `null` when none is selected or it cannot be used), `styles` (the full names of the styles that a config can select) and `note` (why the selected style cannot be used, or `null`).
+- `overview` for the whole style: `groups`, each with its rules, and `rules`, those in no group.
+- `rule`, `group` or `named_style` for a name. A style and a rule may share a name, and then both keys are there.
+- `word` for `--word`: `text`, `hits` and `note`. Each hit has `text`, `use` (`preferred`, `replaced`, `found` or `mentioned`), `mode` (`report`, `advise` or `null`), `findings` and the whole `rule`.
+- `examples` for `--check`: `rules` (how many had examples), `failures`, `without` (the rules that report and have no example) and `advice_only`.
+
+A rule's guidance, reason and examples have at most 2000 characters each here, and any other text 500. Hidden characters of a pattern are shown as markers.
 
 ## okfit verify
 
@@ -931,7 +1013,7 @@ With no `--config` flag, `okfit` resolves config tier by tier:
 | `64` | Usage error, or a refused request: okfit could read what it needed and declines to do what was asked |
 | `3` | Infrastructure failure: a file, the config or git could not be read or written |
 | `2` | One or more conformance errors |
-| `1` | One or more lint or profile errors; for `okfit bundles`, a git failure on a checkout (an invalid checkout is `64`); for `okfit bundles submit`, a conflict, an invalid edited tree or a failed step; for `okfit plugins install`, a package that could not be downloaded; for `okfit lint` and `okfit validate` with `--require-secrets`, a bundle that was not checked for secrets |
+| `1` | One or more lint or profile errors; for `okfit bundles`, a git failure on a checkout (an invalid checkout is `64`); for `okfit bundles submit`, a conflict, an invalid edited tree or a failed step; for `okfit plugins install`, a package that could not be downloaded; for `okfit style --check`, a wrong example or a style that cannot be used; for `okfit lint` and `okfit validate` with `--require-secrets`, a bundle that was not checked for secrets |
 | `0` | Otherwise |
 
 A command that refuses a write exits `64`, and one that could not read or write exits `3`, so a caller can tell a refused request from a broken disk. Refused requests are a link `init`, `new`, `mv`, `verify` or `sync --publication` will not write through, a file `init` or `new` would overwrite, a bundle that is read-only, and every refusal of `verify` and `verify --revoke`. Those last refusals are a target that is no concept or that changed since it was read, and an identity `[actors].humans` does not list. They are also a status or a `generated.at` that keeps a verification from counting, nothing to revoke, and frontmatter or content okfit cannot edit or hash. Nothing is written to a refused target. `3` stays the code of a config that is missing or malformed, a git identity that is missing or malformed, a file that is not valid UTF-8, a failed write, and a plain `sync` whose files changed under its plan. `okfit query get` and `query neighbors` write nothing and keep `3` for an unknown id.
@@ -940,7 +1022,7 @@ A run over several bundles exits with the highest code of any of them, so a refu
 
 okfit reads regular files only. A FIFO, a socket or a device at a path okfit itself reads, there or behind a link, never holds the command up. At a `.md` path of a bundle it is the finding `walk-unreadable` (`symlink-escape` when a link leads to it outside the bundle) and the file is left out. At a file the command cannot do without, such as the config it discovers or an index `sync` would write, the command ends with exit `3` and a message that names the file. A path given to `--config` that is not a regular file is refused before it is read, with exit `64`. The files git opens for okfit (`.gitignore`, `.gitattributes`, `.git/HEAD`, `~/.gitconfig`) are not covered: git waits on a FIFO there, and okfit ends each such git call after 30 seconds, so a command that makes several can take longer.
 
-A usage error (`64`) prints its help and parse errors on stderr and leaves stdout empty, so a hook that parses stdout as JSON never sees help text. When the command takes `--format` and the arguments hold `--format json` or `--format=json`, a usage error the argument parser raises (an unknown flag or subcommand, a bad or missing flag value) also prints one error envelope on stdout. The envelope has `exit_code` `64`, `error.tag` the first parse error's tag, and the messages joined with a semicolon and a space, with help still on stderr. A command without `--format` (`init`, the bare `query` and `plugins` groups) prints no envelope: there `--format json` is itself the usage error. `--format human|json` is declared once as a global setting and attached to each command that takes it (`validate`, `context`, `lint`, `stale`, `mv`, `new`, `sync`, `verify`, `plugins install`, `query list|get|neighbors`, and `bundles` with its subcommands), so `--help` lists it under the global flags. The usage envelope is printed through `CliRuntime.main`'s `renderUsageError`. `graph` keeps a local `--format mermaid|dot|json` (default `mermaid`), because effect rejects two global settings that share a flag name; `main.ts` checks `graph`'s arguments directly for that one command (effected#1435 tracks removing this). An explicit `--help` and a bare command group print help on stdout and exit `0`.
+A usage error (`64`) prints its help and parse errors on stderr and leaves stdout empty, so a hook that parses stdout as JSON never sees help text. When the command takes `--format` and the arguments hold `--format json` or `--format=json`, a usage error the argument parser raises (an unknown flag or subcommand, a bad or missing flag value) also prints one error envelope on stdout. The envelope has `exit_code` `64`, `error.tag` the first parse error's tag, and the messages joined with a semicolon and a space, with help still on stderr. A command without `--format` (`init`, the bare `query` and `plugins` groups) prints no envelope: there `--format json` is itself the usage error. `--format human|json` is declared once as a global setting and attached to each command that takes it (`validate`, `context`, `lint`, `stale`, `mv`, `new`, `sync`, `verify`, `plugins install`, `style`, `query list|get|neighbors`, and `bundles` with its subcommands), so `--help` lists it under the global flags. The usage envelope is printed through `CliRuntime.main`'s `renderUsageError`. `graph` keeps a local `--format mermaid|dot|json` (default `mermaid`), because effect rejects two global settings that share a flag name; `main.ts` checks `graph`'s arguments directly for that one command (effected#1435 tracks removing this). An explicit `--help` and a bare command group print help on stdout and exit `0`.
 
 Higher wins when several apply; warnings and info never change the exit
 code. `okfit lint` uses this same

@@ -14,11 +14,11 @@ sources:
     title: The design questions this Decision answers.
 generated:
   by: okfit/claude-code
-  at: 2026-12-29T00:50:22Z
+  at: 2026-12-30T10:03:18Z
 status: stable
 x-okfit-integrity:
   generated:
-    body: 976166d964b325b5
+    body: 8a751da98594c5ca
   verified:
     by: human:spencer
     at: 2026-12-29T14:03:46Z
@@ -60,7 +60,7 @@ the split has to be one rule.
   project's own `[bundle]` bundle is governed by `<bundle root>/okfit.toml`:
   the file is read, merged `DEFAULTS < profile < file` (okfit's own
   [severity layers](../modules/engine.md#severity-layers), of which a selected writing style is the only one, go between the last two), and supplies the
-  profile, lint table, writing style, types, tags, actors, staleness and `[references]`. It
+  profile, lint table, writing style (selected there and [defined in a plugin](style-rules-are-plugin-data.md)), types, tags, actors, staleness and `[references]`. It
   travels with the bundle. Its `[overrides]` govern its files, and their globs are relative to its root.
 - **A mounted code repository's own bundle is governed by that repository's project config.** Most code repositories keep a bundle at `okf/` and a config such as `.config/okfit.toml` that names it, with no `okfit.toml` in the bundle. When a checkout holds no bundle with its own `okfit.toml` at that place, okfit reads the checkout's project config (`.okfit.toml`, `okfit.toml`, then `.config/okfit.toml`, the first there is) and mounts the bundle its `[bundle]` names (or `okf/`, when the config declares no bundle at all, as at home), under its `[bundle] name` or else the checkout's name. That config supplies the profile, lints and vocabulary, and the bundle's [project root](per-bundle-project-root.md) is the checkout, so it validates here as it does at home. An `okfit.toml` in the bundle, when there is one, governs instead. A name that belongs to another declared checkout is not taken, and a config that names a directory outside its repository names nothing of the project's: the bundle is `invalid`.
 - **The consumer's config governs presence, location, access and context.** It

@@ -18,6 +18,23 @@
 * Updated Verification drift is a signal to weigh, never a gate
 * Updated integrity frontmatter family
 * Updated okfit sync is the one command that regenerates every derived-content family
+* Updated A bundle's own config governs validation and the consumer's governs presence, location, access and context
+* Added A pattern in a style rule can hang okfit
+* Updated A plugin is a module the project declares, and declaring it is trusting it
+* Updated AI Plugins
+* Updated Agent plugin hooks contract
+* Updated CLI
+* Updated Core
+* Updated MCP
+* Updated Plugin
+* Updated SDK
+* Added Style rule
+* Added Style rules are plugin data
+* Updated The plugin contract
+* Updated Workspace
+* Updated okfit CLI — validate, init, context, verify, query, sync, lint, graph, stale, style
+* Updated okfit config file schema
+* Updated okfit-mcp — MCP tool and resource contract
 
 ## 2026-12-29
 

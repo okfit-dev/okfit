@@ -14,10 +14,10 @@ sources:
     title: Holds the built entry to importing nothing at run time.
 generated:
   by: okfit/claude-code
-  at: 2026-12-29T04:10:09Z
+  at: 2026-12-30T10:03:18Z
 x-okfit-integrity:
   generated:
-    body: 2a68dc89a88240d9
+    body: 2675ed4cb51f4912
   verified:
     by: human:spencer
     at: 2026-12-29T14:03:45Z
@@ -34,15 +34,15 @@ verified:
 
 ## Purpose
 
-`@okfit/sdk` is what a [plugin](../glossary/plugin.md) is written with. `definePlugin` returns the definition it was given with `contract: 1` added, and `defineProfile` types a profile that has a file of its own. The package also exports the types a plugin names: `PluginDefinition`, `ProfileDefinition`, `PluginApi`, `AnyCheck` and those of a profile's layout and presets.
+`@okfit/sdk` is what a [plugin](../glossary/plugin.md) is written with. `definePlugin` returns the definition it was given with `contract: 1` added, and `defineProfile` types a profile that has a file of its own. `defineStyleRule` and `defineStyle` do the same for a writing-style rule and a style that have files of their own. The package also exports the types a plugin names: `PluginDefinition`, `ProfileDefinition`, `PluginApi`, `AnyCheck`, those of a profile's layout and presets, and those of the [writing-style rules](../interfaces/plugin-contract.md#writing-styles).
 
-The contract itself is [Core](core.md)'s, in `Plugin.ts` ([the plugin contract](../interfaces/plugin-contract.md)). This package types it and judges nothing at run time: okfit does that when it loads the plugin. What the compiler can see, `definePlugin` refuses at compile time: a key that does not exist, and a type or a tag that a profile lists and the plugin does not define.
+The contract itself is [Core](core.md)'s, in `Plugin.ts` ([the plugin contract](../interfaces/plugin-contract.md)). This package types it and judges nothing at run time: okfit does that when it loads the plugin. What the compiler can see, `definePlugin` refuses at compile time: a key that does not exist, and a type or a tag that a profile lists and the plugin does not define. It also refuses a key that belongs to another kind of style check. A style rule's name is a string to the compiler, so a misspelt one shows when okfit loads the plugin.
 
 okfit's own plugin in [Profiles](profiles.md) is written with it too, so the package has a real user in this repository.
 
 ## Rules
 
-- **It imports nothing at run time.** Every import in `src/` is an `import type` from `@okfit/core`. Bundled into a plugin, the package is two small functions. An author who publishes a plugin bundles it, because `okfit plugins install` refuses a package with `dependencies`. A test reads the built entry to hold it.
+- **It imports nothing at run time.** Every import in `src/` is an `import type` from `@okfit/core`. Bundled into a plugin, the package is four small functions. An author who publishes a plugin bundles it, because `okfit plugins install` refuses a package with `dependencies`. A test reads the built entry to hold it.
 - **Its declarations name `@okfit/core` alone**, so that is its one dependency. A type of `effect` reaches an author through core's own declarations.
 - **It exports no `Check`, `Facts` or `Effect` value.** A plugin builds its checks with what okfit passes to `checks`, because okfit cannot run an Effect another copy made ([why](../decisions/declared-plugins.md)).
 
