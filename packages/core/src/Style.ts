@@ -370,7 +370,7 @@ export const Style: {
 	/**
 	 * Each place in the running text, headings included, where a spelling the style reports stands as whole words or a pattern
 	 * of the style matches. A pattern is matched on one sentence or one heading at a time. Neither touches code, nor text
-	 * inside a phrase the rule excepts or the very word it prefers. Where several overlap, the one that starts first
+	 * inside a phrase the rule excepts or the word it prefers in its exact case. Where several overlap, the one that starts first
 	 * is given, of those the longest, and then the one whose rule's id comes first.
 	 */
 	readonly avoid: (prose: DocumentProse, style: ResolvedStyle) => ReadonlyArray<StyleFinding>;

@@ -28,7 +28,7 @@ export const THINGS = {
 		part: "noun, verb",
 		meaning: "The largest amount that is allowed.",
 		guidance: 'Write "limit", and give the number and its unit.',
-		why: "The other words are images, and a reader may not know them.",
+		why: "The other words are images, and a reader might not know them.",
 		contrasts: ["minimum"],
 		replaces: { cap: "advise", ceiling: "advise" },
 		examples: [{ bad: "Uploads have a cap of 10 MB.", good: "Uploads have a limit of 10 MB." }],

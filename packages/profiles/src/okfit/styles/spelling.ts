@@ -11,10 +11,10 @@ export const SPELLING = {
 		why: "A small letter makes the name look like a command.",
 		exact_case: true,
 		replaces: { markdown: "advise" },
-		// Only before a word that shows the format is meant: `okfit markdown` is a command, in a heading too.
+		// Only before a word that shows the format is meant, and in no command `okfit markdown` or `markdown` language id.
 		patterns: [
 			{
-				find: /\bmarkdown(?= (?:files?|rules?|body|formatting|language|LSP|bullets?|under)\b)/,
+				find: /(?<!\bokfit )\bmarkdown(?= (?:files?|documents?|text|body|syntax|formatting|rules?|bullets?|language(?! id\b)|LSP)\b)/,
 				say: 'write "Markdown"',
 			},
 		],

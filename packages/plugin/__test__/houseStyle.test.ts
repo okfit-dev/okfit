@@ -42,13 +42,50 @@ describe("this repository's own style rules", () => {
 			"An extra worktree, written in lower case.",
 			"The analysis of the organism, and a promise.",
 			"An allowlist, a denylist and the project's own bundle.",
+			"The PR Body check and the PR Title check.",
+			"Clone it to ~/repos or work/repo, and pass repo=okfit.",
+			"The File System Access API, the Network File System and Front Matter CMS.",
+			"The copy was left out of date, and a retry can leave out of order entries out of sync.",
 		]) {
 			assert.deepStrictEqual(foundIn(own, text), [], text);
 		}
 	});
 
-	it("answer a lookup of a word they replace", () => {
-		for (const text of ["normalise", "colour", "folder", "blacklist", "PR", "repo", "markdown"])
-			assert.isNotEmpty(book.words(text), text);
+	it("find possessives and compounds, prefixes and every form", () => {
+		for (const [text, rule] of [
+			["The colour's name.", "color"],
+			["A colour-coded list.", "color"],
+			["A multi-colour list.", "color"],
+			["It is behaviour-driven.", "behavior"],
+			["The neighbour's title.", "neighbor"],
+			["Our neighbours' titles.", "neighbor"],
+			["The filename's end.", "file-name"],
+			["A filename-based key.", "file-name"],
+			["The file system's limit.", "filesystem"],
+			["The symlink's target.", "symbolic-link"],
+			["The repo's license.", "repository"],
+			["The PR's title.", "pull-request"],
+			["A re-serialised value.", "serialize"],
+			["An uninitialised value.", "initialize"],
+			["A non-normalised path.", "normalize"],
+			["A whitelisted host.", "allowlist"],
+			["The host is blacklisted.", "denylist"],
+		] as const) {
+			const found = foundIn(own, text);
+			assert.lengthOf(found, 1, text);
+			assert.include(found[0], `(house/${rule})`, text);
+		}
+	});
+
+	it("answer a lookup of a word they replace, in each of its forms", () => {
+		const texts = ["normalise", "normalised", "behavioural", "colouring", "blacklist", "PR", "PRs", "repo", "markdown"];
+		for (const text of texts) assert.isNotEmpty(book.words(text), text);
+	});
+
+	it("keep deny for the access guard", () => {
+		const { guidance, check } = book.rule("house/denylist") ?? {};
+		const says = check?.kind === "word" ? (check.patterns ?? []).map(({ say }) => say) : [];
+		assert.notInclude([guidance, ...says].join(" "), '"deny"');
+		assert.include(foundIn(own, "The host is blacklisted.")[0], "refuse");
 	});
 });

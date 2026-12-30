@@ -42,7 +42,7 @@ export const PERMISSION = {
 		part: "verb",
 		meaning: "Is able to, or is possible.",
 		guidance: 'Write "can" for what is possible, and "might" when the result is uncertain.',
-		why: 'With "may" kept for permission, a reader knows at once which of the two you mean.',
+		why: 'With "may" kept for permission, a reader knows immediately which of the two you mean.',
 		replaces: { may: "advise", "is able to": "advise", "has the ability to": "advise" },
 		examples: [
 			{ bad: "The parser is able to read a file of 2 GB.", good: "The parser can read a file of 2 GB." },

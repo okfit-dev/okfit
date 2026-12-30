@@ -2,7 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import type { StyleRule } from "@okfit/core";
 import { StyleBook } from "@okfit/core";
 import { okfitPlugin } from "../src/okfit/plugin.js";
-import { bookOf, foundIn, repeatsWithoutLimit, spellingsOf, styleProblems } from "./utils/styleRules.js";
+import { bookOf, foundIn, repeatsTooOften, spellingsOf, styleProblems } from "./utils/styleRules.js";
 
 // The writing-style rules okfit ships: that each is whole, that its examples prove it, and that they agree.
 
@@ -43,10 +43,17 @@ describe("the shipped style rules", () => {
 				"prior to",
 				"simply",
 				"utilise",
+				"utilised",
+				"utilises",
+				"utilising",
 				"utilize",
+				"utilized",
+				"utilizes",
+				"utilizing",
 			],
 		);
-		for (const text of ["folder", "since", "markdown", "leverage"]) assert.include(spellingsOf(rules, "advise"), text);
+		for (const text of ["folder", "since", "markdown", "leverage", "utilization"])
+			assert.include(spellingsOf(rules, "advise"), text);
 	});
 
 	it("pass over the correct uses the patterns were measured on", () => {
@@ -56,9 +63,32 @@ describe("the shipped style rules", () => {
 			"Markdown files and markdown-it.",
 			"It has not changed since Monday.",
 			"Leverage is a term of finance.",
+			"CPU utilization is 80%, and disk utilisation is low.",
+			"The command okfit markdown rules.",
+			"Its markdown language id is not set.",
+			"The rules apply in order to every file, in order to each file and in order to all files.",
+			"A simply typed language and a simply connected space.",
 		]) {
 			assert.deepStrictEqual(foundIn(rules, text), [], text);
 		}
+	});
+
+	it("find the format before each word that shows it is meant", () => {
+		for (const text of [
+			"A markdown document.",
+			"The markdown syntax.",
+			"Some markdown text.",
+			"The markdown language.",
+		])
+			assert.deepStrictEqual(foundIn(rules, text), ['"markdown": write "Markdown" (okfit/markdown)'], text);
+	});
+
+	it("say of since what because says of it: right for a time, unclear after a comma", () => {
+		assert.deepStrictEqual(foundIn(rules, "The job stops, since the token is old."), [
+			'", since": write "because" for a reason; after a comma, "since" is not clear (okfit/since-for-because)',
+		]);
+		for (const id of ["okfit/because", "okfit/since-for-because"])
+			assert.match(book.rule(id)?.guidance ?? "", /"since" for a time/, id);
 	});
 });
 
@@ -93,7 +123,7 @@ describe("the checks of the rules", () => {
 		const patterns = [{ find: /a+b/, say: "write b" }];
 		assert.deepStrictEqual(
 			problemsOf({ examples: [{ bad: "It is aab.", good: "It is b." }], check: { kind: "pattern", patterns } }),
-			["house/x repeats without a limit: /a+b/"],
+			["house/x repeats too often: /a+b/"],
 		);
 	});
 
@@ -104,10 +134,12 @@ describe("the checks of the rules", () => {
 		);
 	});
 
-	it("know a repetition with a limit from one without", () => {
-		for (const source of ["a*", "a+?", "(?:ab)+", "a{2,}", "[a+]*"]) assert.isTrue(repeatsWithoutLimit(source), source);
-		for (const source of ["ab?", "a\\+", "[*+]", "a{2,4}", "a{3}", "(?:a|b)?\\b"]) {
-			assert.isFalse(repeatsWithoutLimit(source), source);
+	it("know a small repetition from one with no limit or a limit above 100", () => {
+		for (const source of ["a*", "a+?", "(?:ab)+", "a{2,}", "[a+]*", "a{101}", "a{0,101}", "a{2,}b{3}"]) {
+			assert.isTrue(repeatsTooOften(source), source);
+		}
+		for (const source of ["ab?", "a\\+", "[*+]", "a{2,4}", "a{3}", "a{0,100}", "(?:a|b)?\\b"]) {
+			assert.isFalse(repeatsTooOften(source), source);
 		}
 	});
 });

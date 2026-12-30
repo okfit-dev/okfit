@@ -35,23 +35,42 @@ const preferred = (
 const all = <Mode extends "report" | "advise">(mode: Mode, ...spellings: ReadonlyArray<string>): Record<string, Mode> =>
 	Object.fromEntries(spellings.map((spelling) => [spelling, mode]));
 
-interface AmericanEntry extends Pick<WordEntry, "part" | "meaning" | "examples"> {
-	/** Finds every other form of the British spelling. */
-	readonly forms: RegExp;
-	/** The letters that make the difference. */
-	readonly letters: string;
+/** `form` where a list of whole words does not find it: joined to another word by a hyphen, or with an apostrophe after it. */
+const joined = (form: string): string => `(?<=\\w-)${form}\\b|\\b${form}(?=-\\w|['’])`;
+
+interface AmericanEntry extends Pick<WordEntry, "part" | "meaning"> {
+	/** The part of every form that differs, in British and in American spelling. */
+	readonly root: readonly [british: string, american: string];
+	/** Each form in British spelling, with a sentence that has it. */
+	readonly forms: Readonly<Record<string, string>>;
+	/** A sentence with a form that only the pattern finds. */
+	readonly joined: string;
 }
 
-/** The rule for the American spelling `word` of what is `british` in its plain form. */
-const american = (word: string, british: string, { forms, letters, ...entry }: AmericanEntry): StyleRule =>
-	preferred(word, {
+/**
+ * The rule for the American spelling `word`. Its forms are a list. A pattern finds them joined to another word, and with a
+ * prefix, as no list can hold them all.
+ */
+const american = (
+	word: string,
+	{ root: [british, plain], forms, joined: sentence, ...entry }: AmericanEntry,
+): StyleRule => {
+	const form = `(?:${Object.keys(forms).join("|")})`;
+	return preferred(word, {
 		group: "okfit/spelling",
-		guidance: `Use the American spelling, with ${letters}, in every form of the word.`,
+		guidance: `Use the American spelling, with "${plain}" and not \`${british}\`, in every form of the word.`,
 		why: "One spelling is easier to search for, and most names in code are American.",
-		replaces: all("report", british),
-		patterns: [{ find: forms, say: `use the American spelling, as in "${word}"` }],
+		replaces: all("report", ...Object.keys(forms)),
+		patterns: [
+			{
+				find: new RegExp(`\\b(?:un|re-?)${form}\\b|${joined(form)}`, "i"),
+				say: `use the American spelling, as in "${word}"`,
+			},
+		],
+		examples: [...Object.values(forms), sentence].map((bad) => ({ bad, good: bad.replaceAll(british, plain) })),
 		...entry,
 	});
+};
 
 const spelling = {
 	frontmatter: preferred("frontmatter", {
@@ -60,9 +79,11 @@ const spelling = {
 		meaning: "The block of YAML at the top of a Markdown file.",
 		guidance: "Write it as one word.",
 		why: "The word names one thing, and a search finds one spelling.",
-		replaces: all("report", "front matter", "front-matter"),
+		replaces: all("report", "front matter", "front matter's", "front-matter"),
+		except: ["Front Matter CMS"],
 		examples: [
 			{ bad: "The title is in the front matter.", good: "The title is in the frontmatter." },
+			{ bad: "Read the front matter's first key.", good: "Read the first key of the frontmatter." },
 			{ bad: "Add a front-matter key.", good: "Add a frontmatter key." },
 		],
 	}),
@@ -74,6 +95,7 @@ const spelling = {
 		why: "The word says what the list does, and one spelling is easier to search for.",
 		contrasts: ["denylist"],
 		replaces: all("report", "allow-list", "allow-lists", "whitelist", "whitelists"),
+		// The verb has another word, which a list cannot say.
 		patterns: [{ find: /\b(?:allow-|white)list(?:ed|ing)\b/i, say: 'write a form of "allow"' }],
 		examples: [
 			{ bad: "Add the host to the allow-list.", good: "Add the host to the allowlist." },
@@ -81,22 +103,24 @@ const spelling = {
 			{ bad: "The whitelist has two domains.", good: "The allowlist has two domains." },
 			{ bad: "Two whitelists apply.", good: "Two allowlists apply." },
 			{ bad: "Only an allow-listed host may connect.", good: "Only an allowed host may connect." },
+			{ bad: "Avoid whitelisting a whole network.", good: "Avoid allowing a whole network." },
 		],
 	}),
 	denylist: preferred("denylist", {
 		group: "okfit/spelling",
 		part: "noun",
 		meaning: "A list of the values that are refused, when all others are accepted.",
-		guidance: 'Write the noun as one word, and use "refuse" or "deny" for the verb.',
+		guidance: 'Write the noun as one word, and use "refuse" for the verb.',
 		why: "The word says what the list does, and one spelling is easier to search for.",
 		replaces: all("report", "deny-list", "deny-lists", "blacklist", "blacklists"),
-		patterns: [{ find: /\b(?:deny-|black)list(?:ed|ing)\b/i, say: 'write a form of "refuse" or "deny"' }],
+		patterns: [{ find: /\b(?:deny-|black)list(?:ed|ing)\b/i, say: 'write a form of "refuse"' }],
 		examples: [
 			{ bad: "The deny-list names three commands.", good: "The denylist names three commands." },
 			{ bad: "The two deny-lists are merged.", good: "The two denylists are merged." },
 			{ bad: "Put the address on the blacklist.", good: "Put the address on the denylist." },
 			{ bad: "Old blacklists are deleted.", good: "Old denylists are deleted." },
 			{ bad: "A blacklisted address gets no answer.", good: "A refused address gets no answer." },
+			{ bad: "Try deny-listing the address.", good: "Try refusing the address." },
 		],
 	}),
 	"file-name": preferred("file name", {
@@ -107,9 +131,11 @@ const spelling = {
 		why: 'It follows "directory name" and "branch name".',
 		contrasts: ["filesystem"],
 		replaces: all("report", "filename", "filenames"),
+		patterns: [{ find: new RegExp(joined("filenames?"), "i"), say: 'write "file name"' }],
 		examples: [
 			{ bad: "The filename must end in `.md`.", good: "The file name must end in `.md`." },
 			{ bad: "Two filenames differ in one letter.", good: "Two file names differ in one letter." },
+			{ bad: "Check the filename's ending.", good: "Check the ending of the file name." },
 		],
 	}),
 	filesystem: preferred("filesystem", {
@@ -119,9 +145,11 @@ const spelling = {
 		guidance: "Write it as one word.",
 		why: "The word names one thing, and the service in our code has the same spelling.",
 		related: ["okfit/directory"],
-		replaces: all("report", "file system", "file systems", "file-system", "file-systems"),
+		replaces: all("report", "file system", "file system's", "file systems", "file-system", "file-systems"),
+		except: ["File System Access API", "Network File System"],
 		examples: [
 			{ bad: "The file system is read-only.", good: "The filesystem is read-only." },
+			{ bad: "The file system's limit is 255 characters.", good: "The limit of the filesystem is 255 characters." },
 			{ bad: "Some file systems ignore letter case.", good: "Some filesystems ignore letter case." },
 			{ bad: "A file-system error stops the run.", good: "A filesystem error stops the run." },
 			{ bad: "It compares two file-systems.", good: "It compares two filesystems." },
@@ -131,27 +159,27 @@ const spelling = {
 		group: "okfit/spelling",
 		part: "adjective",
 		meaning: "Written in small letters only.",
-		guidance: 'Write the adjective as one word, and "in lower case" after a verb.',
+		guidance: 'Write one word before a noun, and "in lower case" after a verb.',
 		why: "One spelling of the adjective is easier to search for.",
 		contrasts: ["uppercase"],
 		replaces: all("report", "lower-case", "lower-cased", "lower-cases"),
 		examples: [
 			{ bad: "Use a lower-case name.", good: "Use a lowercase name." },
-			{ bad: "The key is lower-cased.", good: "The key is made lowercase." },
-			{ bad: "The function lower-cases its input.", good: "The function makes its input lowercase." },
+			{ bad: "The key is lower-cased.", good: "The key is written in lower case." },
+			{ bad: "The function lower-cases its input.", good: "The function writes its input in lower case." },
 		],
 	}),
 	uppercase: preferred("uppercase", {
 		group: "okfit/spelling",
 		part: "adjective",
 		meaning: "Written in capital letters only.",
-		guidance: 'Write the adjective as one word, and "in upper case" after a verb.',
+		guidance: 'Write one word before a noun, and "in upper case" after a verb.',
 		why: "One spelling of the adjective is easier to search for.",
 		replaces: all("report", "upper-case", "upper-cased", "upper-cases"),
 		examples: [
 			{ bad: "An upper-case letter starts a sentence.", good: "An uppercase letter starts a sentence." },
-			{ bad: "The heading is upper-cased.", good: "The heading is made uppercase." },
-			{ bad: "The template upper-cases the title.", good: "The template makes the title uppercase." },
+			{ bad: "The heading is upper-cased.", good: "The heading is written in upper case." },
+			{ bad: "The template upper-cases the title.", good: "The template writes the title in upper case." },
 		],
 	}),
 	rerun: preferred("rerun", {
@@ -202,117 +230,195 @@ const spelling = {
 			{ bad: "Compare the two work-trees.", good: "Compare the two working trees." },
 		],
 	}),
-	behavior: american("behavior", "behaviour", {
+	behavior: american("behavior", {
 		part: "noun",
 		meaning: "What a program does in a given case.",
-		letters: '"or"',
-		forms: /\bbehaviour(?:s|al|ally)\b/i,
-		examples: [
-			{ bad: "The behaviour is the same on Windows.", good: "The behavior is the same on Windows." },
-			{ bad: "Two behavioural tests fail.", good: "Two behavioral tests fail." },
-		],
+		root: ["behaviour", "behavior"],
+		forms: {
+			behaviour: "The behaviour is the same on Windows.",
+			behaviours: "The two behaviours differ in one case.",
+			behavioural: "Two behavioural tests fail.",
+			behaviourally: "The two builds are behaviourally equal.",
+		},
+		joined: "The project is behaviour-driven.",
 	}),
-	color: american("color", "colour", {
+	color: american("color", {
 		part: "noun, verb",
 		meaning: "The color of text or of a mark on a screen.",
-		letters: '"or"',
-		forms: /\bcolour(?:s|ed|ing|ful|less|-related)\b/i,
-		examples: [
-			{ bad: "The colour shows the level.", good: "The color shows the level." },
-			{ bad: "The report has coloured marks.", good: "The report has colored marks." },
-		],
+		root: ["colour", "color"],
+		forms: {
+			colour: "The colour shows the severity.",
+			colours: "The theme has eight colours.",
+			coloured: "The report has coloured marks.",
+			colouring: "The terminal does the colouring.",
+			colourful: "The banner is too colourful.",
+			colourless: "The output is colourless in a pipe.",
+		},
+		joined: "The list is colour-coded.",
 	}),
-	honor: american("honor", "honour", {
+	honor: american("honor", {
 		part: "verb",
 		meaning: "Obey a setting or a request.",
-		letters: '"or"',
-		forms: /\bhonour(?:s|ed|ing|able)\b/i,
-		examples: [
-			{ bad: "All commands honour the setting.", good: "All commands honor the setting." },
-			{ bad: "The flag is honoured everywhere.", good: "The flag is honored everywhere." },
-		],
+		root: ["honour", "honor"],
+		forms: {
+			honour: "All commands honour the setting.",
+			honours: "The renderer honours the width.",
+			honoured: "The flag is honoured everywhere.",
+			honouring: "The client stopped honouring the header.",
+			honourable: "The license asks for honourable use.",
+		},
+		joined: "The library has an honour-system license.",
 	}),
-	neighbor: american("neighbor", "neighbour", {
+	neighbor: american("neighbor", {
 		part: "noun",
 		meaning: "A concept that a link connects to this one.",
-		letters: '"or"',
-		forms: /\bneighbour(?:s|ing|hoods?|ly)\b/i,
-		examples: [
-			{ bad: "A neighbour is one link away.", good: "A neighbor is one link away." },
-			{ bad: "List the neighbours of this page.", good: "List the neighbors of this page." },
-		],
+		root: ["neighbour", "neighbor"],
+		forms: {
+			neighbour: "A neighbour is one link away.",
+			neighbours: "List the neighbours of this concept.",
+			neighbouring: "It reads the neighbouring files.",
+			neighbourhood: "The graph shows the neighbourhood of a node.",
+			neighbourhoods: "The two neighbourhoods have no node in common.",
+			neighbourly: "A neighbourly link goes both ways.",
+		},
+		joined: "Print the neighbour's title.",
 	}),
 };
 
-/** Each verb in -ize that our text uses: its meaning, and one example with its plain form and another. */
-const VERBS: ReadonlyArray<readonly [stem: string, meaning: string, bad: string, good: string]> = [
+/** Each verb in -ize that our text uses, without its ending, with its meaning and the sentences of {@link american}. */
+const VERBS: ReadonlyArray<readonly [stem: string, entry: Pick<AmericanEntry, "meaning" | "forms" | "joined">]> = [
 	[
 		"recogni",
-		"Know what a thing is.",
-		"The parser does not recognise the key, so it is an unrecognised key.",
-		"The parser does not recognize the key, so it is an unrecognized key.",
+		{
+			meaning: "Know what a thing is.",
+			forms: {
+				recognise: "The parser does not recognise the key.",
+				recognises: "The editor recognises the language.",
+				recognised: "The host is not recognised.",
+				recognising: "The model is good at recognising names.",
+			},
+			joined: "The run stops at an unrecognised key.",
+		},
 	],
 	[
 		"normali",
-		"Write different forms of a value in one form.",
-		"Normalise the path, and compare the normalised paths.",
-		"Normalize the path, and compare the normalized paths.",
+		{
+			meaning: "Write different forms of a value in one form.",
+			forms: {
+				normalise: "First normalise the path.",
+				normalises: "The loader normalises each name.",
+				normalised: "Compare the normalised paths.",
+				normalising: "Try normalising the text first.",
+				normalisation: "The normalisation is a separate step.",
+			},
+			joined: "Never store a non-normalised path.",
+		},
 	],
 	[
 		"seriali",
-		"Write a value as text that a program can read again.",
-		"Serialise the config, and test the serialisation.",
-		"Serialize the config, and test the serialization.",
+		{
+			meaning: "Write a value as text that a program can read again.",
+			forms: {
+				serialise: "The tests serialise the config.",
+				serialises: "The writer serialises each value.",
+				serialised: "Print the serialised form.",
+				serialising: "A cycle stops it from serialising the graph.",
+				serialisation: "Test the serialisation of a date.",
+			},
+			joined: "The re-serialised file is the same.",
+		},
 	],
 	[
 		"summari",
-		"Say the main points of a longer text.",
-		"Summarise the change in a title that summarises it well.",
-		"Summarize the change in a title that summarizes it well.",
+		{
+			meaning: "Say the main points of a longer text.",
+			forms: {
+				summarise: "The title must summarise the change.",
+				summarises: "The first line summarises the page.",
+				summarised: "The results are summarised in a table.",
+				summarising: "Start by summarising the report.",
+				summarisation: "The summarisation of a long log takes a minute.",
+			},
+			joined: "Keep an unsummarised copy of the log.",
+		},
 	],
 	[
 		"initiali",
-		"Give something its first value or state.",
-		"Initialise the store before a task reads an uninitialised value.",
-		"Initialize the store before a task reads an uninitialized value.",
+		{
+			meaning: "Give something its first value or state.",
+			forms: {
+				initialise: "Do not initialise the store twice.",
+				initialises: "The command initialises the bundle.",
+				initialised: "The cache is initialised at the start.",
+				initialising: "The server is initialising.",
+				initialisation: "The initialisation takes one second.",
+			},
+			joined: "A task reads an uninitialised value.",
+		},
 	],
 	[
 		"authori",
-		"Give somebody permission to do something.",
-		"Authorise the app, and keep the authorisation for a day.",
-		"Authorize the app, and keep the authorization for a day.",
+		{
+			meaning: "Give somebody permission to do something.",
+			forms: {
+				authorise: "Only an owner may authorise the app.",
+				authorises: "The token authorises one request.",
+				authorised: "The client is not authorised.",
+				authorising: "The page for authorising an app is new.",
+				authorisation: "Keep the authorisation for one day.",
+			},
+			joined: "The server refuses an unauthorised request.",
+		},
 	],
 	[
 		"organi",
-		"Put things in an order or in groups.",
-		"Organise the tests by package, as the source is organised.",
-		"Organize the tests by package, as the source is organized.",
+		{
+			meaning: "Put things in an order or in groups.",
+			forms: {
+				organise: "We organise the tests by package.",
+				organises: "The menu organises the commands.",
+				organised: "The docs are organised by task.",
+				organising: "Before organising the files, make a copy.",
+				organisation: "The organisation of the directories is the same.",
+			},
+			joined: "The section is unorganised.",
+		},
 	],
 	[
 		"customi",
-		"Change something for one user or one project.",
-		"Customise the theme, or remove every customisation.",
-		"Customize the theme, or remove every customization.",
+		{
+			meaning: "Change something for one user or one project.",
+			forms: {
+				customise: "Users can customise the theme.",
+				customises: "The plugin customises the menu.",
+				customised: "The prompt is customised for each host.",
+				customising: "The page explains customising the report.",
+				customisation: "Each customisation is in one file.",
+			},
+			joined: "The uncustomised theme is gray.",
+		},
 	],
 	[
 		"optimi",
-		"Make something faster or smaller.",
-		"Optimise the query, and measure each optimisation.",
-		"Optimize the query, and measure each optimization.",
+		{
+			meaning: "Make something faster or smaller.",
+			forms: {
+				optimise: "Do not optimise the query yet.",
+				optimises: "The compiler optimises the loop.",
+				optimised: "The image is optimised for the web.",
+				optimising: "Before optimising the build, measure it.",
+				optimisation: "Measure each optimisation.",
+			},
+			joined: "The unoptimised build is slower.",
+		},
 	],
 ];
 
 /** One rule for each of {@link VERBS}, so that a lookup of any of them gives the right word. */
 const verbs: Readonly<Record<string, StyleRule>> = Object.fromEntries(
-	VERBS.map(([stem, meaning, bad, good]) => [
+	VERBS.map(([stem, entry]) => [
 		`${stem}ze`,
-		american(`${stem}ze`, `${stem}se`, {
-			part: "verb",
-			meaning,
-			letters: 'a "z"',
-			forms: new RegExp(`\\b(?:un|re-?)?${stem}s(?:e[sd]?|ing|ations?)\\b`, "i"),
-			examples: [{ bad, good }],
-		}),
+		american(`${stem}ze`, { part: "verb", root: [`${stem}s`, `${stem}z`], ...entry }),
 	]),
 );
 
@@ -323,9 +429,9 @@ const words = {
 		meaning: "A directory tree that git tracks, with its history.",
 		guidance: "Write the word out, and write the config key `repo` as code.",
 		why: "The short form is spoken language, and it is also the name of a key.",
-		// Whole words only, so a monorepo and an in-repo link are left alone, and so is a path written without code marks.
-		replaces: all("report", "repo", "repos", "repo's"),
-		except: ["repo/", "repos/", ".repo", ".repos"],
+		replaces: all("advise", "repo", "repos"),
+		// The pattern reports them, but not in a longer word such as an in-repo link, in a path or in a setting.
+		patterns: [{ find: /(?<![\w./~-])repos?(?![\w/=-]|\.\w)/i, say: 'write "repository"' }],
 		examples: [
 			{ bad: "Clone the repo.", good: "Clone the repository." },
 			{ bad: "Three repos use it.", good: "Three repositories use it." },
@@ -340,8 +446,9 @@ const words = {
 		why: "A reader who is new to git hosts does not know the letters.",
 		related: ["okfit/merge"],
 		exact_case: true,
-		replaces: all("report", "PR", "PRs", "PR's"),
-		except: ["PR Title"],
+		replaces: all("advise", "PR", "PRs"),
+		// The pattern reports them, but not before a word with a capital letter, which makes a name.
+		patterns: [{ find: /\bPRs?\b(?! [A-Z])/, say: 'write "pull request"' }],
 		examples: [
 			{ bad: "Open a PR for the fix.", good: "Open a pull request for the fix." },
 			{ bad: "Two PRs are open.", good: "Two pull requests are open." },
@@ -354,9 +461,10 @@ const words = {
 		meaning: "An entry in a directory that points to another path.",
 		guidance: 'Write the words out the first time, and "link" after that when the kind is clear.',
 		why: "The short form is jargon, and the full words are in the manual of every system.",
-		replaces: { ...all("report", "symlink", "symlinks"), "soft link": "advise" },
+		replaces: { ...all("report", "symlink", "symlink's", "symlinks"), "soft link": "advise" },
 		examples: [
 			{ bad: "The path is a symlink.", good: "The path is a symbolic link." },
+			{ bad: "The symlink's target is missing.", good: "The target of the symbolic link is missing." },
 			{ bad: "It follows no symlinks.", good: "It follows no symbolic links." },
 		],
 	}),
@@ -372,6 +480,10 @@ const words = {
 			...all("report", "leave out", "leaves out", "leaving out", "left out"),
 			...all("advise", "drop", "exclude"),
 		},
+		// There "out" belongs to the words after it.
+		except: ["leave", "leaves", "leaving", "left"].flatMap((verb) =>
+			["date", "sync", "scope", "order"].map((state) => `${verb} out of ${state}`),
+		),
 		examples: [
 			{ bad: "Leave out the date.", good: "Omit the date." },
 			{ bad: "The table leaves out empty rows.", good: "The table omits empty rows." },

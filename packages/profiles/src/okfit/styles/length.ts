@@ -5,7 +5,7 @@ export const LENGTH = {
 	"sentence-length": {
 		title: "Sentence length",
 		guidance: "Keep a sentence to at most 40 words, and count an aside in parentheses as one word.",
-		why: "A reader has to keep the start of a long sentence in mind to understand its end.",
+		why: "A reader must keep the start of a long sentence in mind to understand its end.",
 		group: "length",
 		examples: [
 			{

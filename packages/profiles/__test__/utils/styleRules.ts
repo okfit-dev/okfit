@@ -58,12 +58,21 @@ const partsOf = (rule: ResolvedStyleRule): ReadonlyArray<readonly [name: string,
 	];
 };
 
+/** The most times a pattern may repeat something. */
+const MOST_REPEATS = 100;
+
 /**
- * Whether `source` repeats something without a limit (`*`, `+` or `{2,}`). A regular expression that does not looks at a
- * bounded number of characters from each place it starts at, so its work grows with the length of the text and no faster.
+ * Whether `source` repeats something without a limit (`*`, `+` or `{2,}`) or with one above {@link MOST_REPEATS}. A regular
+ * expression that does not looks at a small number of characters from each place it starts at, so its work grows with the
+ * length of the text and no faster.
  */
-export const repeatsWithoutLimit = (source: string): boolean =>
-	/[*+]|\{\d+,\}/u.test(source.replace(/\\./gu, "x").replace(/\[[^\]]*\]/gu, "x"));
+export const repeatsTooOften = (source: string): boolean => {
+	const bare = source.replace(/\\./gu, "x").replace(/\[[^\]]*\]/gu, "x");
+	return (
+		/[*+]|\{\d+,\}/u.test(bare) ||
+		Array.from(bare.matchAll(/\{(?:\d+,)?(\d+)\}/gu), ([, most]) => Number(most)).some((most) => most > MOST_REPEATS)
+	);
+};
 
 const textsOf = ({ guidance, why, check, examples = [] }: ResolvedStyleRule): ReadonlyArray<string> => [
 	guidance,
@@ -98,7 +107,7 @@ export const styleProblems = (book: StyleBook, name: string): ReadonlyArray<stri
 				]),
 				...partsOf(rule).flatMap(([part, alone]) => [
 					...(bad.some((text) => foundIn([alone], text).length > 0) ? [] : [`has no example of ${part}`]),
-					...(part.startsWith("/") && repeatsWithoutLimit(part) ? [`repeats without a limit: ${part}`] : []),
+					...(part.startsWith("/") && repeatsTooOften(part) ? [`repeats too often: ${part}`] : []),
 				]),
 				...textsOf(rule).flatMap((text) => foundIn(style.rules, text).map((found) => `says ${found} in: ${text}`)),
 			].map((problem) => `${id} ${problem}`);
