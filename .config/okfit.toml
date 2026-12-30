@@ -1,13 +1,15 @@
 #:schema https://raw.githubusercontent.com/spencerbeggs/okfit/main/schemas/1.0/config.json
 
 # The pages about this repository are in the bundle `tooling` of okfit-dev/okf, beside those of okfit's other
-# repositories. `pnpm exec okfit bundles mount` clones them all into bundles/shared, which git ignores. Each bundle has a
-# config of its own there: its style, its lint and its authors.
+# repositories. The submodule `okf` holds them all, at the commit this repository was written against:
+# `pnpm exec okfit bundles mount` gets it, and `okfit bundles update` moves it on. Each bundle has a config of its own
+# there: its style, its lint and its authors.
 [checkouts.shared]
 repo = "okfit-dev/okf"
-path = "bundles/shared"
-kind = "clone"
+path = "okf"
+kind = "submodule"
 access = "read-write"
+sparse = ["bundles", "CLAUDE.md"]
 purpose = "The knowledge bundles of every okfit repository"
 
 [actors]
@@ -27,7 +29,7 @@ proper_names = "off"
 # its rules come from the changeset package, and markdownlint-cli2 runs them (lib/configs/.markdownlint-cli2.jsonc).
 [markdown]
 files = ["**/*.md", "**/*.mdx", ".github/**/*.md"]
-exclude = ["bundles/**", "**/CHANGELOG.md", "**/__test__/**/fixtures/**", "plugin/builds/**"]
+exclude = ["okf/**", "**/CHANGELOG.md", "**/__test__/**/fixtures/**", "plugin/builds/**"]
 
 [markdown.rules.no-duplicate-heading]
 siblings_only = true

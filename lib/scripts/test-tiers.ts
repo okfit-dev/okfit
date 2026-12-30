@@ -10,7 +10,7 @@
  * - `e2e` (`ci:test:e2e`): every `*.e2e.test.{ts,tsx}` file except the release-only and okf ones.
  * - `release` (`ci:test:release`): the release-only files, and the depth-aware files at full depth.
  * - `okf` (`ci:okf`, after `okf:check`): the files that read this repository's own pages, the bundle `tooling`
- *   of okfit-dev/okf, which `okf:check` mounts into `bundles/shared`.
+ *   of okfit-dev/okf, which `okf:check` mounts into `okf`.
  *
  * Files leave a tier by `include` and `exclude` on each project, never by a tag filter. Every test file is in exactly
  * one of `fast`, `e2e`, `release` and `okf`, except a depth-aware file, which is in `fast` (sample depth) and `release`
@@ -51,7 +51,7 @@ export const RELEASE_ONLY_TESTS: ReadonlyArray<string> = [
  * @remarks
  * The other CI lanes do not mount the bundle, so a test that reads it and is not listed here fails there, or passes
  * without having looked. Nothing scans for one:
- * to find it, run the `fast` and `e2e` tiers without `bundles/shared` and compare the test counts.
+ * to find it, run the `fast` and `e2e` tiers without `okf` and compare the test counts.
  */
 export const OKF_TESTS: ReadonlyArray<string> = [
 	"packages/cli/__test__/e2e/dogfood.e2e.test.ts",

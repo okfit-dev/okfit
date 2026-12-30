@@ -63,6 +63,3 @@ plugin/monitors/*.LICENSES.txt
 
 # okfit: the mounts and settings of one checkout only
 .config/okfit.local.toml
-
-# The knowledge bundles, mounted by `okfit bundles mount` (.config/okfit.toml)
-/bundles/shared/
