@@ -220,6 +220,31 @@ export { Source, UsageWindow } from "./Source.js";
 export { DerivedStatus, Status } from "./Status.js";
 export type { ResolvedStyle, StyleConfig, StyleFinding } from "./Style.js";
 export { Style, StyleDeclaration, StylePhrase } from "./Style.js";
+// `ResolvedStyle` of StyleBook.js is left out while Style.js exports another type of that name.
+export type {
+	ResolvedStyleRule,
+	StyleGraph,
+	StyleGraphApi,
+	StyleGroupEntry,
+	StyleProblem,
+	StyleRuleEntry,
+	StyleSource,
+	StyleWordHit,
+} from "./StyleBook.js";
+export { StyleBook, StyleEdge, StyleNode } from "./StyleBook.js";
+export {
+	StyleCheck,
+	StyleCheckData,
+	StyleDefinition,
+	StyleExample,
+	StyleGroup,
+	StyleLevel,
+	StylePattern,
+	StyleRule,
+	StyleRuleChange,
+	StyleRuleChangeData,
+	StyleRuleData,
+} from "./StyleRule.js";
 export type {
 	Suppression,
 	SuppressionIssue,

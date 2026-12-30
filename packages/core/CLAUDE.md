@@ -53,6 +53,8 @@ src/
     `ProfileFacts` is the frozen list of the fifteen keys a profile's `register(api)` gets as `api.Facts`, the profile contract's own: a new key of `Facts` stays out of it on purpose, and Outline, OutlineShape, Prose, Style, Markdown, MarkdownSettings, Shapes, UnknownLintKeys and OverrideSelectors are not in it)
   Prose.ts (Prose.of: a concept's paragraphs and named sentences over the kit's `MarkdownProse`, built when first looked at and once; the text it skips and how it splits are in its TSDoc; Prose.wordsIn)
   Style.ts (`[styles.<name>]` and `[bundle] style`, a style's name or `<plugin>/<style>`: the schema, and Style.resolve, levels, guidance, unknown and the two pure checkers. Core declares no style)
+  StyleRule.ts (a plugin's style rule, group and style as an author writes them, and the same as data: a level always there, a pattern as `{ source, flags }`)
+  StyleBook.ts (StyleBook.of: the rules of every plugin in one Effect `Graph`, ids `<plugin>/<name>`; resolves a style, looks up a rule, a group and a word, and lists each plugin's mistakes. Fields and a plugin's `style_graph` pass the same schemas; nothing uses it yet)
   OutsideFacts.ts (GitFacts, DiskFacts: the outside-state services a check declares with `requires: ["git" | "disk"]`; a memoized
     check whose `run` needs one without declaring it does not compile; EngineFactServices = Digest | Path | GitFacts | DiskFacts)
   CoreChecks.ts (@internal; the per-document checks, one memoized document-scope check per lint code (id = code), and the bundle-scope ones: CoreChecks.brokenLinks,
@@ -124,7 +126,7 @@ src/
                        and the pure comparison: `Shape.resolve(type, declaration)` (defaults and slugs; never fails, notes what it sets aside), `Shape.compare(shape, outline)`
                        (findings with codes and ranges from a `MarkdownOutline`), `Shape.message(shape, finding)` (the text the check reports for a finding), `Shape.insertion` and `Shape.fix` (the edit for a missing section, placed by `order`; a refusal keeps the kit's reason).
                        A `heading` or alias with a hidden character or a line break is refused at decode, by the text rule. `CoreChecks.shape` raises the codes
-  internal/         -- engine: position, fence, yamlPathSpan (YAML path to file span, shared by frontmatter.ts and Diagnostic.ts), frontmatter, reserved, links, templates;
+  internal/         -- engine: schemaProblems (a schema's refusal as paths and messages, and what a thrown value says), position, fence, yamlPathSpan (YAML path to file span, shared by frontmatter.ts and Diagnostic.ts), frontmatter, reserved, links, templates;
                        walk.ts is a thin adapter over @effected/walker's descend (record mode for
                        unreadable directories and the `links` it passes over), not a hand-rolled recursive walker.
                        linkScan.ts turns the walker's `links` (directory links not entered, dangling links) into symlink-escape findings; a link to a special file (walker kind `special`) stays silent, as it was before walker 0.32 reported it: a directory link is decided by confineReal on its real path; pruned names are silent for file links and directory links alike (a pruned file link is dropped by Bundle.load, never read), hidden ones only with includeHidden
