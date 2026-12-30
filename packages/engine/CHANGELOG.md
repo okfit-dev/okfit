@@ -1,5 +1,23 @@
 # @okfit/engine
 
+## 0.37.0
+
+### Features
+
+- Export the derivation, trust and git history code that `@okfit/profiles` held: `Derivation`, `Trust`, `DriftReason`, `GitHistory`, `Canonical`, `BodyProvenance`, `RepositoryConfigRefusedError` and their types and errors. A program that provides `GitHistory` to the engine must take it from here, because the service's key is now `@okfit/engine/GitHistory`. [#842][#842]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @okfit/profiles | dependency | updated | 0.21.0 | 0.22.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#842]: https://github.com/okfit-dev/okfit/pull/842
+
 ## 0.36.0
 
 ### Breaking Changes
