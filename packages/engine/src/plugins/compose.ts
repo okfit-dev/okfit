@@ -112,12 +112,15 @@ interface HeldBook {
 	readonly books: Map<string, StyleBook>;
 }
 
+/** How many lists of names that did not load one list of plugins keeps a book for. */
+const HELD_LISTS = 16;
+
 const newHeld = (): HeldBook => ({ after: new WeakMap(), books: new Map() });
 const books = newHeld();
 
 /**
  * The book of the styles of `plugins`, beside the declared ones named in `notLoaded`. The same two lists always give the same
- * one, so compositions still compare.
+ * one while it is held, so compositions still compare; past `HELD_LISTS` the oldest is dropped.
  */
 const bookOf = (plugins: ReadonlyArray<LoadedPlugin>, notLoaded: ReadonlyArray<string> = []): StyleBook => {
 	let held = books;
@@ -133,6 +136,8 @@ const bookOf = (plugins: ReadonlyArray<LoadedPlugin>, notLoaded: ReadonlyArray<s
 		plugins.map(({ origin, definition }) => ({ ...definition, builtin: origin === "builtin" })),
 		notLoaded,
 	);
+	const [oldest] = held.books.keys();
+	if (oldest !== undefined && held.books.size >= HELD_LISTS) held.books.delete(oldest);
 	held.books.set(key, made);
 	return made;
 };

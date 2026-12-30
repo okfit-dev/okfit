@@ -395,6 +395,17 @@ describe("compose, the writing styles", () => {
 		);
 	});
 
+	it("holds a book for the last few lists of plugins that did not load, however many there have been", () => {
+		const aa = { outcome: loaded("aa", styled()) };
+		const named = (name: string) => composed({ aa, [name]: { outcome: refused } }, "none", okfit).composition.styles;
+		const first = named("gone0");
+		assert.strictEqual(named("gone0"), first);
+		for (let count = 1; count < 1000; count += 1) named(`gone${count}`);
+		const last = named("gone999");
+		assert.strictEqual(named("gone999"), last);
+		assert.notStrictEqual(named("gone0"), first);
+	});
+
 	it("a bare style under a profile of a plugin nobody declares is okfit's own, and of one that did not load is none", () => {
 		const bb = { outcome: loaded("bb") };
 		const undeclared = composed({ bb }, "house/p", okfit);

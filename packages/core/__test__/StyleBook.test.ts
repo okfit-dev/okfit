@@ -417,6 +417,12 @@ describe("the mistakes a book finds", () => {
 		assert.match(StyleBook.of([draws]).problems[0]?.message ?? "", /^style_graph adds the rule "absent\/r"/);
 	});
 
+	it("takes an id with no slash for no plugin's", () => {
+		const book = StyleBook.of([okfit], ["absent"]);
+		assert.strictEqual(book.state("absent/x"), "broken");
+		assert.isUndefined(book.state("absentx"));
+	});
+
 	it("counts a plugin it has as loaded, whatever the list says", () => {
 		const book = StyleBook.of([okfit], ["okfit"]);
 		assert.isUndefined(book.state("okfit/fancy"));
@@ -1006,6 +1012,25 @@ describe("style_graph", () => {
 		);
 		// What only claims to be a graph is one that cannot be read.
 		assert.match(problemsOf(() => ({ "~effect/Graph": true, type: "directed" }))[0] ?? "", /^style_graph threw /);
+	});
+
+	it("names the declared plugins that did not load as what may have made a function throw", () => {
+		const source: StyleSource = {
+			name: "house",
+			style_graph: () => {
+				throw new Error("no such rule");
+			},
+		};
+		const saidWith = (...absent: ReadonlyArray<string>) => StyleBook.of([source], absent).problems[0]?.message;
+		assert.strictEqual(saidWith(), 'style_graph threw "no such rule"');
+		assert.strictEqual(
+			saidWith("aa"),
+			'style_graph threw "no such rule"; the declared plugin "aa" did not load and may be the cause',
+		);
+		assert.strictEqual(
+			saidWith("bb", "aa"),
+			'style_graph threw "no such rule"; the declared plugins "aa" and "bb" did not load and may be the cause',
+		);
 	});
 
 	it("no style of a plugin whose function failed resolves, and other plugins are as they were", () => {

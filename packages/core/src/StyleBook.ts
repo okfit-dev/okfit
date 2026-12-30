@@ -249,8 +249,8 @@ const qualified = (plugin: string, name: string): string => (name.includes("/") 
 /** The name without the plugin's own in front, or `undefined` for the id of another plugin. */
 const localName = (plugin: string, id: string): string | undefined =>
 	id.startsWith(`${plugin}/`) ? id.slice(plugin.length + 1) : undefined;
-/** The plugin an id names. */
-const pluginOf = (id: string): string => id.slice(0, id.indexOf("/"));
+/** The plugin an id names; the empty name, which no plugin has, for an id with no slash. */
+const pluginOf = (id: string): string => id.slice(0, Math.max(0, id.indexOf("/")));
 
 /**
  * Why `name` may not name a style, a rule or a group; `undefined` when it may.
@@ -853,7 +853,11 @@ const of = (sources: ReadonlyArray<StyleSource>, notLoaded: ReadonlyArray<string
 				made = partOfGraph(style_graph, parts, own, absent, tell);
 			} catch (thrown) {
 				made = undefined;
-				tell(`style_graph threw ${shown(thrownText(thrown))}`);
+				const cause =
+					absent.size === 0
+						? ""
+						: `; the declared ${absent.size === 1 ? "plugin" : "plugins"} ${listed(absent)} did not load and may be the cause`;
+				tell(`style_graph threw ${shown(thrownText(thrown))}${cause}`);
 			}
 		}
 		if (made === undefined) suspects.add(name);

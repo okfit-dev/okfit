@@ -20,7 +20,6 @@ export type {
 	StyleEdge,
 	StyleEdgeInput,
 	StyleExample,
-	StyleGraph,
 	StyleGraphApi,
 	StyleGraphInput,
 	StyleGroup,
