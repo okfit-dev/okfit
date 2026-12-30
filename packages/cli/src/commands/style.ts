@@ -1,7 +1,7 @@
 import { CliExit } from "@effected/cli-kit";
 import { CurrentDistribution } from "@effected/kit";
 import { StyleBook } from "@okfit/core";
-import { StyleEnvelope, jsonError, plainLine, provideConfig, styleEnvelope } from "@okfit/engine";
+import { StyleEnvelope, jsonError, provideConfig, styleEnvelope, styleWordProblem } from "@okfit/engine";
 import { Console, Effect, Option, Schema } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { bundleFlag, configFlag, noLocalFlag } from "../internal/bundle-flag.js";
@@ -50,7 +50,8 @@ const conflictOf = (input: {
 	readonly format: string;
 }): string | undefined => {
 	const { word } = input;
-	if (Option.isSome(word) && plainLine(word.value) === "") return "--word needs a word or a phrase";
+	const problem = Option.isSome(word) ? styleWordProblem(word.value) : undefined;
+	if (problem !== undefined) return `--word ${problem}; okfit lint checks a text`;
 	const asked = [
 		...(Option.isSome(input.name) ? ["a name"] : []),
 		...(Option.isSome(word) ? ["--word"] : []),
@@ -106,8 +107,10 @@ export const styleCommand = Command.make(
 				const { set } = project;
 				yield* exitForNamedInvalid(project, { printFindings: true });
 				const { primary, ownless, config, composition } = describedBundle(project);
-				// The bundle is not there, so it has no rules to look up: the one line, on stderr beside a JSON envelope or a graph.
-				if (project.named && primary?.state === "not-mounted") {
+				const isOwn = Option.isSome(project.own) && primary?.name === project.own.value.name;
+				// A mounted bundle that is not there has no rules to look up; the own one has those of its plugins. The one line
+				// is on stderr beside a JSON envelope or a graph.
+				if (project.named && !isOwn && primary?.state === "not-mounted") {
 					const text = notMountedLine(set, primary);
 					if (input.format !== "json" && Option.isNone(input.graph)) return yield* Console.log(text);
 					yield* Console.error(text);

@@ -86,9 +86,9 @@ export type StyleGroupInfo = typeof StyleGroupInfo.Type;
 /**
  * What the rules say of one word or phrase, each rule once and those of the bundle's style first. A rule prefers the text or
  * replaces it; or, of the bundle's style alone, `found` something in it, as `okfit validate` would, or searches with a
- * pattern and has the text in its title or in what it reports of an example (`mentioned`). `finding` is what `okfit validate`
- * says of the text by this rule, `null` when that is nothing. `mode` is `null` for a text the rule does not replace or
- * report, and `note` is a sentence when no rule names the text.
+ * pattern and has the text at the start of its title or in what it reports of an example (`mentioned`). `findings` are what `okfit validate`
+ * says of the text by this rule. `mode` is `null` for a text the rule does not replace or report, and `note` is a sentence
+ * when no rule names the text.
  *
  * @public
  */
@@ -99,7 +99,7 @@ export const StyleWordInfo = Schema.Struct({
 			text: Schema.String,
 			use: Schema.Literals(["preferred", "replaced", "found", "mentioned"]),
 			mode: Schema.NullOr(Schema.Literals(["report", "advise"])),
-			finding: Schema.NullOr(Schema.String),
+			findings: Schema.Array(Schema.String),
 			rule: StyleRuleInfo,
 		}),
 	),
@@ -188,6 +188,19 @@ export interface StyleQuery {
 /** Guidance, a reason or an example is what a writer came for, so it may be longer than {@link untrustedLine} lets a text be. */
 const GUIDANCE_CAP = 2000;
 const longLine = (text: string): string => UntrustedText.line(text, { limit: GUIDANCE_CAP });
+
+const WORD_LIMIT = 200;
+
+/**
+ * Why `word` cannot be looked up, `undefined` when it can: it is blank, hidden characters aside, or longer than a phrase.
+ *
+ * @public
+ */
+export const styleWordProblem = (word: string): string | undefined => {
+	const text = plainLine(word);
+	if (text === "") return "needs a word or a phrase";
+	return text.length > WORD_LIMIT ? `takes a word or a phrase of at most ${WORD_LIMIT} characters` : undefined;
+};
 
 /** A word to write or to look for: its own white space kept, no hidden character. */
 const wordLine = (text: string): string =>
@@ -389,14 +402,14 @@ const examplesOf = (rules: ReadonlyArray<ResolvedStyleRule>): StyleExamples => {
 const spaced = (text: string): string => ` ${(text.toLowerCase().match(/[\p{L}\p{N}\p{M}]+/gu) ?? []).join(" ")} `;
 
 /**
- * Whether `rule`, which searches with patterns alone, is about `text`: its title holds it, or what it reports of one of its
- * `bad` examples does. The words that only stand beside that in the example say nothing of the rule.
+ * Whether `rule`, which searches with patterns alone, is about `text`: its title begins with it, or what it reports of one of
+ * its `bad` examples holds it. The other words of a title or an example say nothing of the rule.
  */
 const mentions = (rule: ResolvedStyleRule, text: string): boolean => {
 	const wanted = spaced(text);
 	if (rule.check?.kind !== "pattern" || wanted.trim() === "") return false;
 	return (
-		spaced(rule.title).includes(wanted) ||
+		spaced(rule.title).startsWith(wanted) ||
 		(rule.examples ?? []).some(({ bad }) =>
 			findingsOf([rule], bad, Style.avoid).some(({ stretch }) => spaced(stretch).includes(wanted)),
 		)
@@ -413,23 +426,27 @@ type Known = Omit<StyleWordInfo["hits"][number], "rule"> & { readonly id: string
 const knownOf = (book: StyleBook, style: ResolvedStyle | undefined, text: string): ReadonlyArray<Known> => {
 	const rules = style?.rules ?? [];
 	const inStyle = new Set(rules.map(({ id }) => id));
-	const found = new Map(findingsOf(rules, text, Style.avoid).map(({ rule, message }) => [rule, message]));
+	const found = new Map<string, ReadonlyArray<string>>();
+	for (const { rule, message } of findingsOf(rules, text, Style.avoid)) {
+		const said = found.get(rule) ?? [];
+		if (!said.includes(message)) found.set(rule, [...said, message]);
+	}
 	const byRule = new Map<string, Known>();
 	for (const hit of [
 		...(style === undefined ? [] : Style.words(style, text)),
 		...book.words(text).filter(({ rule }) => !inStyle.has(rule)),
 	]) {
 		const mode = hit.use === "replaced" ? hit.mode : null;
-		const finding = found.get(hit.rule) ?? null;
-		if (finding !== null && mode !== "report") continue;
+		const findings = found.get(hit.rule) ?? [];
+		if (findings.length > 0 && mode !== "report") continue;
 		if (byRule.has(hit.rule) && hit.text !== text) continue;
-		byRule.set(hit.rule, { id: hit.rule, text: wordLine(hit.text), use: hit.use, mode, finding });
+		byRule.set(hit.rule, { id: hit.rule, text: wordLine(hit.text), use: hit.use, mode, findings });
 	}
-	const more = (id: string, rest: Pick<Known, "use" | "mode" | "finding">) => {
+	const more = (id: string, rest: Pick<Known, "use" | "mode" | "findings">) => {
 		if (!byRule.has(id)) byRule.set(id, { id, text: untrustedLine(text), ...rest });
 	};
-	for (const [id, finding] of found) more(id, { use: "found", mode: "report", finding });
-	for (const rule of rules) if (mentions(rule, text)) more(rule.id, { use: "mentioned", mode: null, finding: null });
+	for (const [id, findings] of found) more(id, { use: "found", mode: "report", findings });
+	for (const rule of rules) if (mentions(rule, text)) more(rule.id, { use: "mentioned", mode: null, findings: [] });
 	const known = [...byRule.values()];
 	return [...known.filter(({ id }) => inStyle.has(id)), ...known.filter(({ id }) => !inStyle.has(id))];
 };
@@ -548,7 +565,7 @@ export const styleEnvelope = (
 						named_style: {
 							name: UntrustedText.verbatim(id),
 							description: orNull(named.resolved?.description, untrustedLine),
-							selected: isOwn || selected === id,
+							selected: Style.selected(book, bundle.config.bundle) === id,
 							usable: named.resolved !== undefined,
 						},
 					}),

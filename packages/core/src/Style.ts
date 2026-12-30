@@ -340,6 +340,8 @@ export const Style: {
 	 * A bare name is looked up in the plugin of the profile, then in the plugins okfit ships.
 	 */
 	readonly resolve: (book: StyleBook, choice: StyleChoice | undefined) => ResolvedStyle | undefined;
+	/** The id of the style `resolve` looks at, one with a problem too: `undefined` for none and for a name no style has. */
+	readonly selected: (book: StyleBook, choice: StyleChoice | undefined) => string | undefined;
 	/**
 	 * The `config-unknown-key` finding of a `[bundle] style` that no style of `book` has; nothing for any other. `plugins`
 	 * is every plugin the config declares: a style that one which did not load may have is not reported, and neither is one
@@ -379,6 +381,7 @@ export const Style: {
 		const id = chosenId(book, choice);
 		return id === undefined ? undefined : book.resolve(id);
 	},
+	selected: chosenId,
 	unknown: (book, choice, plugins = []) => {
 		const name = selectedName(choice);
 		if (name === undefined || chosenId(book, choice) !== undefined) return [];

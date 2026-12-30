@@ -1,7 +1,7 @@
 import { UntrustedText } from "@effected/kit";
 import { ToolFailure, ToolOutcome, ToolRefusal } from "@effected/mcp-kit";
 import type { StyleNameError } from "@okfit/engine";
-import { plainLine, styleEnvelope } from "@okfit/engine";
+import { styleEnvelope, styleWordProblem } from "@okfit/engine";
 import { Effect } from "effect";
 import { Tool } from "effect/ai";
 import { McpToolError } from "../errors.js";
@@ -58,10 +58,11 @@ const notFound = (error: StyleNameError, roots: ReturnType<typeof answeredRoots<
 export const handleFindStyleRules = (projectRoot: string, params: Params) =>
 	Effect.gen(function* () {
 		if (params.name !== undefined && params.word !== undefined) return conflictingInputs(["name", "word"]);
-		if (params.word !== undefined && plainLine(params.word) === "") {
+		const problem = params.word === undefined ? undefined : styleWordProblem(params.word);
+		if (problem !== undefined) {
 			return yield* Effect.fail(
-				ToolRefusal.refuse("word needs a word or a phrase", {
-					hint: "Give the word you want to write, or leave word out to see the whole style.",
+				ToolRefusal.refuse(`word ${problem}`, {
+					hint: "Give the word you want to write, or leave word out to see the whole style; validate_bundle checks whole concepts by the style.",
 				}),
 			);
 		}

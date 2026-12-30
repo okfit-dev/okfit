@@ -124,6 +124,13 @@ describe("okfit style", () => {
 			assert.strictEqual((yield* json(broken, "--check")).exitCode, 1);
 			assert.strictEqual((yield* runOkfit(["style"], broken)).exitCode, 0);
 			assert.strictEqual((yield* runOkfit(["style", "--check"], yield* seeded(project("")))).exitCode, 0);
+			const other = yield* seeded({
+				...project('style = "house/docs"'),
+				"house.mjs": PLUGIN.replace("styles: {", "styles: { gone: { rules: { none: true } },"),
+			});
+			const named = yield* runOkfit(["style", "house/gone", "--check"], other);
+			assert.strictEqual(named.exitCode, 1);
+			assert.include(named.stdout, "house/gone is a style, but it cannot be used; okfit validate says why\n");
 			const one = yield* json(bad, "wrong", "--check");
 			assert.deepStrictEqual([one.exitCode, one.envelope.examples?.failures.length], [1, 2]);
 		}).pipe(Effect.provide(NodeServices.layer)),
@@ -152,6 +159,7 @@ describe("okfit style", () => {
 				["--graph", "dot", "--check"],
 				["--graph", "dot", "--format", "json"],
 				["--word", " "],
+				["--word", "word ".repeat(41).trim()],
 				["--word", String.fromCodePoint(0x202e)],
 			]) {
 				const { exitCode, stderr } = yield* runOkfit(["style", ...args], sandbox);
@@ -175,6 +183,19 @@ describe("okfit style", () => {
 				const result = yield* runOkfit(["style", ...args, "--bundle", "notes"], sandbox);
 				assert.deepStrictEqual([result.exitCode, result.stdout], [context.exitCode, `${line}\n`], args.join(" "));
 			}
+		}).pipe(Effect.provide(NodeServices.layer)),
+	);
+
+	it.effect("answers for the project's own bundle by its name before its directory is there", () =>
+		Effect.gen(function* () {
+			const { "okf/index.md": _, ...seed } = project('name = "own"\nstyle = "house/gone"');
+			const sandbox = yield* seeded(seed);
+			const rule = yield* runOkfit(["style", "house/use", "--bundle", "own"], sandbox);
+			assert.strictEqual(rule.exitCode, 0);
+			assert.include(rule.stdout, "house/use  use\n");
+			const checked = yield* runOkfit(["style", "--check", "--bundle", "own"], sandbox);
+			assert.strictEqual(checked.exitCode, 1);
+			assert.include(checked.stdout, 'the selected style "house/gone" cannot be used');
 		}).pipe(Effect.provide(NodeServices.layer)),
 	);
 

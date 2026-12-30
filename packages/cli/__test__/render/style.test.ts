@@ -195,23 +195,23 @@ describe("a style in words", () => {
 		const word = {
 			text: "in order to",
 			hits: [
-				{ text: "in order to", use: "replaced", mode: "report", finding: null, rule: RULE },
+				{ text: "in order to", use: "replaced", mode: "report", findings: [], rule: RULE },
 				{
 					text: "in order to",
 					use: "replaced",
 					mode: "advise",
-					finding: null,
+					findings: [],
 					rule: { ...RULE, id: "other/to", in_style: false },
 				},
-				{ text: "to", use: "preferred", mode: null, finding: null, rule: RULE },
+				{ text: "to", use: "preferred", mode: null, findings: [], rule: RULE },
 				{
 					text: "see in order to",
 					use: "found",
 					mode: "report",
-					finding: '"in order to": write "to" (house/to)',
+					findings: ['"in order to": write "to" (house/to)', '"so as": write "to" (house/to)'],
 					rule: RULE,
 				},
-				{ text: "since", use: "mentioned", mode: null, finding: null, rule: { ...RULE, check: null } },
+				{ text: "since", use: "mentioned", mode: null, findings: [], rule: { ...RULE, check: null } },
 			],
 			note: null,
 		} as const;
@@ -227,13 +227,14 @@ describe("a style in words", () => {
 			"  preposition: for a purpose",
 			'  Write "to".',
 			'"in order to": write "to" (house/to)',
+			'"so as": write "to" (house/to)',
 			"  preposition: for a purpose",
 			'  Write "to".',
 			'"since": in what this rule looks for: in order to (house/to)',
 			'  Write "to".',
 		]);
 		const omit = { ...RULE, check: { ...RULE.check, word: "" } } as StyleRuleInfo;
-		const hits = [{ text: "simply", use: "replaced", mode: "report", finding: null, rule: omit }] as const;
+		const hits = [{ text: "simply", use: "replaced", mode: "report", findings: [], rule: omit }] as const;
 		assert.strictEqual(
 			humanStyle({ ...BASE, word: { text: "simply", hits, note: null } })[0],
 			'"simply": omit it (house/to)',
@@ -260,7 +261,7 @@ describe("a style in words", () => {
 			rules: [reference],
 		};
 		const named_style = { name: HOSTILE_PROSE, description: HOSTILE_PROSE, selected: false, usable: true };
-		const hits = [{ text: HOSTILE_PROSE, use: "found", mode: "report", finding: HOSTILE_PROSE, rule }] as const;
+		const hits = [{ text: HOSTILE_PROSE, use: "found", mode: "report", findings: [HOSTILE_PROSE], rule }] as const;
 		const failure = {
 			rule: HOSTILE_PROSE,
 			example: 1,
@@ -309,6 +310,15 @@ describe("the examples in words", () => {
 		);
 		assert.deepStrictEqual(examplesOf({ rules: 1, failures: [], without: [], advice_only: [] }), [
 			"1 rule with examples, 0 failures",
+		]);
+	});
+
+	it("says that the style that was named cannot be used, and counts nothing", () => {
+		const named_style = { name: "okfit/plain", description: null, selected: false, usable: false };
+		const none = { rules: 0, failures: [], without: [], advice_only: [] };
+		assert.deepStrictEqual(examplesOf(none, { named_style }), [
+			"okfit/plain is a style, but it cannot be used; okfit validate says why",
+			"this bundle selects house/docs",
 		]);
 	});
 

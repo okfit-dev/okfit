@@ -119,7 +119,9 @@ export const FindStyleRulesParams = Schema.Struct({
 		Schema.String.annotate({ description: "A rule, a group or a style: its id, <plugin>/<name>, or its bare name" }),
 	),
 	word: Schema.optionalKey(
-		Schema.String.annotate({ description: "A word or a whole phrase, in any letter case; not together with name" }),
+		Schema.String.annotate({
+			description: "A word or a whole phrase of at most 200 characters, in any letter case; not together with name",
+		}),
 	),
 });
 /** @public */

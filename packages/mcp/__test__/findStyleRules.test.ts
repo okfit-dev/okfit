@@ -129,6 +129,10 @@ describe("find_style_rules", () => {
 				assert.isTrue(refused.isError, JSON.stringify(word));
 				assert.include(refused.content[0]?.text, "word needs a word or a phrase");
 			}
+			assert.isFalse((yield* harness.callTool("find_style_rules", { word: "x".repeat(200) })).isError === true);
+			const long = yield* harness.callTool("find_style_rules", { word: "x".repeat(201) });
+			assert.isTrue(long.isError);
+			assert.include(long.content[0]?.text, "at most 200 characters");
 			const found = yield* call({ word: "We utilize it" });
 			assert.deepStrictEqual(
 				found.word?.hits.map((hit) => [hit.rule.id, hit.use]),

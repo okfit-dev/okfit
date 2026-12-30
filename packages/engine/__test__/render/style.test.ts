@@ -267,7 +267,7 @@ describe("a lookup of a word, by the style's own search", () => {
 			markdown: { ...wordRule("markdown", "Markdown"), title: "Markdown" },
 			since: {
 				...patternRule(/, since\b/iu, 'write "because"'),
-				title: "A reason given late",
+				title: "since, for a reason",
 				examples: [{ bad: "It stops, since the token is old.", good: "It stops because the token is old." }],
 			},
 			outside: patternRule(/, whereas\b/iu, "a stop"),
@@ -279,39 +279,50 @@ describe("a lookup of a word, by the style's own search", () => {
 			hit.rule.id,
 			hit.use,
 			hit.mode,
-			hit.finding,
+			hit.findings,
 		]);
 
 	it("finds the rule that validate reports for the text, however it is written there", () => {
 		assert.deepStrictEqual(hits("utilize it"), [
-			["house/use", "found", "report", '"utilize": write "use" (house/use)'],
+			["house/use", "found", "report", ['"utilize": write "use" (house/use)']],
 		]);
 		assert.deepStrictEqual(hits("Utilizing"), [
-			["house/use", "found", "report", '"Utilizing": write a form of use (house/use)'],
+			["house/use", "found", "report", ['"Utilizing": write a form of use (house/use)']],
 		]);
 		assert.deepStrictEqual(hits("fine"), []);
 		assert.deepStrictEqual(hits("utilize it", "none"), []);
 	});
 
 	it("finds a pattern rule of the style by its title, and by what it reports in an example", () => {
-		assert.deepStrictEqual(hits("Since"), [["house/since", "mentioned", null, null]]);
-		assert.deepStrictEqual(hits("reason"), [["house/since", "mentioned", null, null]]);
+		assert.deepStrictEqual(hits("Since"), [["house/since", "mentioned", null, []]]);
 		assert.deepStrictEqual(hits(", since"), [
-			["house/since", "found", "report", '", since": write "because" (house/since)'],
+			["house/since", "found", "report", ['", since": write "because" (house/since)']],
 		]);
-		// A word that only stands beside it in the example, a part of a word, and a rule outside the style.
-		for (const word of ["token", "sinc", "whereas", ","]) assert.deepStrictEqual(hits(word), [], word);
+		// A word later in the title or beside it in the example, a part of a word, and a rule outside the style.
+		for (const word of ["token", "sinc", "whereas", ",", "reason", "for", "a"])
+			assert.deepStrictEqual(hits(word), [], word);
 	});
 
 	it("gives each rule once: what it reports before what it advises, and the spelling asked for", () => {
 		assert.deepStrictEqual(hits("utilize"), [
-			["house/use", "replaced", "report", '"utilize": write "use" (house/use)'],
+			["house/use", "replaced", "report", ['"utilize": write "use" (house/use)']],
 		]);
-		assert.deepStrictEqual(hits("employ"), [["house/use", "replaced", "advise", null]]);
+		assert.deepStrictEqual(hits("employ"), [["house/use", "replaced", "advise", []]]);
 		assert.deepStrictEqual(hits("markdown"), [
-			["house/markdown", "replaced", "report", '"markdown": write "Markdown" (house/markdown)'],
+			["house/markdown", "replaced", "report", ['"markdown": write "Markdown" (house/markdown)']],
 		]);
-		assert.deepStrictEqual(hits("Markdown"), [["house/markdown", "preferred", null, null]]);
+		assert.deepStrictEqual(hits("Markdown"), [["house/markdown", "preferred", null, []]]);
+	});
+
+	it("keeps what one rule says of two parts of the text, the same words once", () => {
+		assert.deepStrictEqual(hits("utilize or utilizing, then utilize"), [
+			[
+				"house/use",
+				"found",
+				"report",
+				['"utilize": write "use" (house/use)', '"utilizing": write a form of use (house/use)'],
+			],
+		]);
 	});
 
 	it("looks past a hidden character in what is asked", () => {
@@ -358,6 +369,17 @@ describe("a lookup of the name of a style", () => {
 		const answer = (name: string) => Result.getOrThrow(styleEnvelope(bundle("none", source), { name }));
 		assert.deepStrictEqual([answer("calm").rule?.id, answer("calm").named_style?.name], ["house/calm", "house/calm"]);
 		assert.isFalse(answer("broken").named_style?.usable);
+	});
+
+	it("says that it is the selected one when the config has its bare name and it cannot be used", () => {
+		const broken: StyleSource = { name: "house", styles: { docs: { rules: { gone: true } } } };
+		const own = {
+			...bundle("docs", broken),
+			config: { extensions: {}, bundle: { style: "docs", profile: "house/any" } },
+		};
+		const { note, named_style } = Result.getOrThrow(styleEnvelope(own, { name: "house/docs" }));
+		assert.strictEqual(note, 'the selected style "docs" cannot be used; okfit validate says why');
+		assert.deepStrictEqual([named_style?.selected, named_style?.usable], [true, false]);
 	});
 
 	it("runs the examples of that style", () => {

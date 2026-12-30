@@ -81,13 +81,13 @@ const ruleLines = (rule: StyleRuleInfo): ReadonlyArray<string> => [
 	`the bundle's style ${rule.in_style ? "includes it" : "does not include it"}`,
 ];
 
-/** What one rule says of the word: its finding, or how it knows the word. */
-const hitLine = ({ text, use, mode, finding, rule }: StyleWordInfo["hits"][number]): string => {
-	if (use === "found" && finding !== null) return finding;
-	if (use === "mentioned") return `"${text}": in what this rule looks for: ${rule.title} (${rule.id})`;
+/** What one rule says of the word: each finding, or how it knows the word. */
+const hitLines = ({ text, use, mode, findings, rule }: StyleWordInfo["hits"][number]): ReadonlyArray<string> => {
+	if (use === "found") return findings;
+	if (use === "mentioned") return [`"${text}": in what this rule looks for: ${rule.title} (${rule.id})`];
 	const word = rule.check?.kind === "word" ? rule.check.word : "";
 	const says = use === "preferred" ? "the word to write" : `${asksFor(word)}${mode === "advise" ? ", as advice" : ""}`;
-	return `"${text}": ${says} (${rule.id})`;
+	return [`"${text}": ${says} (${rule.id})`];
 };
 
 const wordLines = ({ hits, note }: StyleWordInfo): ReadonlyArray<string> => [
@@ -96,7 +96,7 @@ const wordLines = ({ hits, note }: StyleWordInfo): ReadonlyArray<string> => [
 		const { part, meaning } = rule.check?.kind === "word" ? rule.check : { part: null, meaning: null };
 		const sense = [part, meaning].filter((one) => one !== null).join(": ");
 		return [
-			hitLine(hit),
+			...hitLines(hit),
 			...(sense === "" ? [] : [`  ${sense}`]),
 			`  ${rule.guidance}`,
 			...(rule.in_style ? [] : ["  the bundle's style does not include this rule"]),
@@ -164,8 +164,14 @@ export const humanExamples = (envelope: StyleEnvelope): ReadonlyArray<string> =>
 	const { examples, rule, group } = envelope;
 	if (examples === undefined) return humanStyle(envelope);
 	const { rules, failures, without, advice_only } = examples;
+	const unusable = envelope.named_style?.usable === false ? namedStyleLines(envelope) : [];
+	// The name is that style's alone, so there was no rule to run and nothing to count.
+	if (unusable.length > 0 && rule === undefined && group === undefined) {
+		return [...noteLines(envelope), ...unusable].map(oneLine);
+	}
 	return [
 		...noteLines(envelope),
+		...unusable,
 		...failures.map(({ rule, example, kind, text, found }) =>
 			kind === "bad"
 				? `${rule}: example ${example}, bad: no finding in: ${text}`

@@ -339,6 +339,7 @@ export {
 	StyleRuleInfo,
 	StyleWordInfo,
 	styleEnvelope,
+	styleWordProblem,
 } from "./render/style.js";
 export { PublicationEnvelope, SyncEnvelope, syncEnvelope } from "./render/sync.js";
 export type { VerifyEnvelopeRefusalReason } from "./render/verify.js";
