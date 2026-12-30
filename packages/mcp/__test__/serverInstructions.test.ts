@@ -62,6 +62,11 @@ describe("SERVER_INSTRUCTIONS", () => {
 		at("run okfit validate in your worktree instead");
 	});
 
+	it("says where a writer looks up a rule or a word", () => {
+		at("find_style_rules");
+		assert.match(SERVER_INSTRUCTIONS, /Every successful result of describe_vocabulary, find_style_rules,/);
+	});
+
 	it("grew by nothing, and still says how to apply a migration before the point where a client cuts it", () => {
 		// 5370 characters was its length before it named the roots; Claude Code shows the first 2048.
 		assert.isAtMost(SERVER_INSTRUCTIONS.length, 5370);

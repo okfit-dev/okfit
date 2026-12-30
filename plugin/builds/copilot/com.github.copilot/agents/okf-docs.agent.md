@@ -10,6 +10,7 @@ tools:
   - execute
   - mcp/list_bundles
   - mcp/describe_vocabulary
+  - mcp/find_style_rules
   - mcp/list_concepts
   - mcp/get_concept
   - mcp/concept_neighbors

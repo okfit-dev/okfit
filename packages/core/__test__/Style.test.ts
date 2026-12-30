@@ -124,7 +124,7 @@ describe("the style a choice selects", () => {
 	});
 });
 
-describe("the levels and the text of a style", () => {
+describe("the levels and the words of a style", () => {
 	it("a code has the highest level of the rules that report it, and none without such a rule", () => {
 		const levels = (rules: Record<string, StyleRule>) => Style.levels(styleWith(rules));
 		assert.deepStrictEqual(Style.levels(undefined), {});
@@ -157,23 +157,29 @@ describe("the levels and the text of a style", () => {
 		);
 	});
 
-	it("says the limits, then each spelling to avoid, then the guidance of every other rule", () => {
-		const style = styleWith({
-			calm: styleRule("Calm"),
-			simply: wordRule("", ["simply"]),
-			to: wordRule("to", ["in order to"]),
-			length: lengthRule(40),
-			paragraph: paragraphRule(8),
-			since: patternRule([/, since/u, "write because"], { guidance: "Write because." }),
-		});
-		assert.deepStrictEqual(Style.guidance(style), [
-			"Keep a sentence to at most 40 words.",
-			"Keep a paragraph to at most 8 sentences.",
-			'Avoid "in order to": write "to".',
-			'Omit "simply".',
-			"About Calm.",
-			"Write because.",
+	it("knows a word by its rules after the style's changes, in any letter case and through any white space", () => {
+		const book = StyleBook.of([
+			{
+				name: "house",
+				style_rules: { use: wordRule("use", ["utilize", "make use of"]), to: wordRule("to", ["in order to"]) },
+				styles: {
+					docs: {
+						rules: { use: { check: { replaces: { employ: "advise", "make use of": "report" } } } },
+					},
+				},
+			},
 		]);
+		const style = book.resolve("house/docs");
+		if (style === undefined) throw new Error("no style");
+		assert.deepStrictEqual(Style.words(style, " USE"), [{ rule: "house/use", text: "use", use: "preferred" }]);
+		assert.deepStrictEqual(Style.words(style, "Make  use\tof"), [
+			{ rule: "house/use", text: "make use of", use: "replaced", mode: "report" },
+		]);
+		assert.deepStrictEqual(Style.words(style, "employ"), [
+			{ rule: "house/use", text: "employ", use: "replaced", mode: "advise" },
+		]);
+		for (const none of ["utilize", "in order to", "make use", ""]) assert.deepStrictEqual(Style.words(style, none), []);
+		assert.lengthOf(book.words("utilize"), 1);
 	});
 });
 

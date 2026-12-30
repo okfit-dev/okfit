@@ -417,6 +417,26 @@ export class QuerySelectionError extends Schema.TaggedError<QuerySelectionError>
 }
 
 /**
+ * A name that is no one writing-style rule or group: nothing has it (`unknown`, with the ids near it), or several do
+ * (`ambiguous`, with their ids). Exit 64: a refused request.
+ *
+ * @public
+ */
+export class StyleNameError extends Schema.TaggedError<StyleNameError>()("StyleNameError", {
+	name: Schema.String,
+	reason: Schema.Literals(["unknown", "ambiguous"]),
+	candidates: Schema.Array(Schema.String),
+}) {
+	override readonly [Runtime.errorExitCode] = 64;
+	override get message(): string {
+		const name = `"${untrustedLine(this.name)}"`;
+		const ids = this.candidates.join(" or ");
+		if (this.reason === "ambiguous") return `${name} names more than one: write ${ids}`;
+		return `no style rule or group is named ${name}${ids === "" ? "" : ` (did you mean ${ids}?)`}`;
+	}
+}
+
+/**
  * One argument that did not resolve to a concept target.
  *
  * @public

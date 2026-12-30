@@ -9,7 +9,7 @@ import type {
 	SecurityStatus,
 } from "@okfit/engine";
 import { READ_ONLY_BY_CONFIG, READ_ONLY_BY_REPOSITORY } from "@okfit/engine";
-import { oneLine } from "./text.js";
+import { countOf, oneLine } from "./text.js";
 
 /** `kind (a | b)` for an enum field, `resource (path)` for a path field, bare `layer` for free text. */
 const renderField = (field: ContextType["fields"][number]): string =>
@@ -147,7 +147,10 @@ const shapeLines = (type: ContextType): ReadonlyArray<string> => {
 	];
 };
 
-/** The `style:` block of a bundle that selects a writing style: its name, whom it is for, then what it asks for. */
+/**
+ * The `style:` block of a bundle that selects a writing style: its name, whom it is for, the lengths to keep to, how many
+ * rules it has and how to read one.
+ */
 const styleLines = (envelope: ContextEnvelope): ReadonlyArray<string> => {
 	const { style } = envelope;
 	return style === undefined
@@ -155,7 +158,11 @@ const styleLines = (envelope: ContextEnvelope): ReadonlyArray<string> => {
 		: [
 				"",
 				`style: ${oneLine(style.name)}${style.description === null ? "" : `  ${oneLine(style.description)}`}${originNote(envelope, style)}`,
-				...style.guidance.map((line) => `  ${oneLine(line)}`),
+				...style.limits.map((line) => `  ${oneLine(line)}`),
+				...style.groups.map(
+					({ id, title, rules }) => `  ${oneLine(id)}  ${oneLine(title)} (${countOf(rules, "rule")})`,
+				),
+				`  ${countOf(style.rules, "rule")} in all; look one up: ${oneLine(style.lookup)}`,
 			];
 };
 

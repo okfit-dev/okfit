@@ -61,6 +61,7 @@ const twoWorktrees = Effect.gen(function* () {
 describe("the root an answer was read from (#686)", () => {
 	for (const [tool, args] of [
 		["describe_vocabulary", {}],
+		["find_style_rules", { name: "simply" }],
 		["list_concepts", {}],
 		["get_concept", { id: "metrics/revenue" }],
 		["concept_neighbors", { id: "metrics/revenue" }],

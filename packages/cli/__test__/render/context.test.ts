@@ -454,7 +454,10 @@ describe("the style: block", () => {
 		const style = {
 			name: "local/own",
 			description: "Short\nwords.",
-			guidance: ["Keep a sentence to at most 40 words.", 'Avoid "in order to": write "to".'],
+			limits: ["Keep a sentence to at most 40 words (local/length)."],
+			groups: [{ id: "local/words", title: "Words\nto use", rules: 1 }],
+			rules: 2,
+			lookup: "okfit style <rule>",
 			origin: "plugin",
 			plugin: "local",
 		} as const;
@@ -462,8 +465,9 @@ describe("the style: block", () => {
 			...plain,
 			"",
 			"style: local/own  Short words. (from the plugin local)",
-			"  Keep a sentence to at most 40 words.",
-			'  Avoid "in order to": write "to".',
+			"  Keep a sentence to at most 40 words (local/length).",
+			"  local/words  Words to use (1 rule)",
+			"  2 rules in all; look one up: okfit style <rule>",
 		]);
 		assert.isFalse(plain.some((line) => line.startsWith("style")));
 	});

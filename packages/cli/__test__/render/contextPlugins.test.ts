@@ -108,7 +108,15 @@ describe("the plugins of okfit context", () => {
 				{ ...own, ...of("project", null) },
 			],
 			tags: [{ ...quick, ...of("both", "recipes") }],
-			style: { name: "local/plain", description: null, guidance: [], ...of("plugin", "local") },
+			style: {
+				name: "local/plain",
+				description: null,
+				limits: [],
+				groups: [],
+				rules: 1,
+				lookup: "okfit style <rule>",
+				...of("plugin", "local"),
+			},
 		});
 		for (const line of [
 			"  Dish  ",

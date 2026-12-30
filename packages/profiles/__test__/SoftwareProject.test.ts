@@ -76,13 +76,12 @@ describe("softwareProject.config", () => {
 		assert.isUndefined(Style.resolve(book, config.bundle));
 		const plain = Style.resolve(book, { style: "plain" });
 		assert.strictEqual(plain?.name, "okfit/plain");
-		assert.deepStrictEqual(plain === undefined ? [] : Style.guidance(plain), [
-			"Keep a sentence to at most 40 words.",
-			'Avoid "at this point in time": write "now".',
-			'Avoid "due to the fact that": write "because".',
-			'Avoid "in order to": write "to".',
-			'Omit "simply".',
-		]);
+		assert.deepStrictEqual(
+			plain?.rules.map(({ id }) => id),
+			["at-this-point-in-time", "due-to-the-fact-that", "in-order-to", "sentence-length", "simply"].map(
+				(name) => `okfit/${name}`,
+			),
+		);
 		assert.deepStrictEqual(Style.levels(plain), { style_sentence_length: "info", style_avoid: "warn" });
 	});
 

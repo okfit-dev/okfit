@@ -611,6 +611,22 @@ const SHAPES: Readonly<Record<NodeKind, EffectGraph.MermaidNodeShape>> = {
 /** How `words` compares two texts: any letter case, any run of white space. */
 const folded = (text: string): string => text.trim().replace(/\s+/gu, " ").toLowerCase();
 
+/** What each of `rules` knows as a word, by the word {@link folded}: the hits of one by the rule's id. */
+export const wordsOf = (
+	rules: Iterable<Pick<ResolvedStyleRule, "id" | "check">>,
+): ((text: string) => ReadonlyArray<StyleWordHit>) => {
+	const byWord = new Map<string, Array<StyleWordHit>>();
+	for (const { id: rule, check } of rules) {
+		if (check?.kind !== "word") continue;
+		if (check.word !== "") append(byWord, folded(check.word), { rule, text: check.word, use: "preferred" });
+		for (const [text, mode] of Object.entries(check.replaces)) {
+			append(byWord, folded(text), { rule, text, use: "replaced", mode });
+		}
+	}
+	for (const hits of byWord.values()) hits.sort((a, b) => byCodeUnit(a.rule, b.rule));
+	return (text) => byWord.get(folded(text)) ?? [];
+};
+
 /** `make`, called when it is first asked for and once. */
 const once = <A>(make: () => A): (() => A) => {
 	let made: { readonly value: A } | undefined;
@@ -786,19 +802,9 @@ const bookOf = (
 		}
 		return byRule;
 	});
-	const wordIndex = once(() => {
-		const byWord = new Map<string, Array<StyleWordHit>>();
-		for (const [, node] of graph) {
-			if (node.kind !== "rule" || node.rule.check?.kind !== "word") continue;
-			const { word, replaces } = node.rule.check;
-			if (word !== "") append(byWord, folded(word), { rule: node.id, text: word, use: "preferred" });
-			for (const [text, mode] of Object.entries(replaces)) {
-				append(byWord, folded(text), { rule: node.id, text, use: "replaced", mode });
-			}
-		}
-		for (const hits of byWord.values()) hits.sort((a, b) => byCodeUnit(a.rule, b.rule));
-		return byWord;
-	});
+	const wordIndex = once(() =>
+		wordsOf([...graph].flatMap(([, node]) => (node.kind === "rule" ? [{ id: node.id, ...node.rule }] : []))),
+	);
 	return {
 		graph,
 		styles: sorted(resolved.keys()),
@@ -815,7 +821,7 @@ const bookOf = (
 			const node = nodeOf("group", id);
 			return node === undefined ? undefined : { id, ...node.group, rules: linked("group", id, "in") };
 		},
-		words: (text) => wordIndex().get(folded(text)) ?? [],
+		words: (text) => wordIndex()(text),
 		toMermaid: () => EffectGraph.toMermaid(graph, { nodeLabel, edgeLabel, nodeShape: ({ kind }) => SHAPES[kind] }),
 		toGraphViz: () => EffectGraph.toGraphViz(graph, { nodeLabel, edgeLabel }),
 	};

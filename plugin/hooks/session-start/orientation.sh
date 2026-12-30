@@ -547,6 +547,13 @@ else
 - With several bundles, name one with \`--bundle <name>\`. Only a human verifies (\`okfit verify\`)."
 fi
 
+# A bundle that selects a writing style: where a rule is read. Its limits come with describe_vocabulary and `okfit context`.
+style_display=$(jq_ctx '(.style | objects | .name // empty) | clean(130)')
+if [ -n "$style_display" ]; then
+	instructions="${instructions}
+- Writing style of this bundle: ${style_display}. Look a rule or a word up with find_style_rules (or \`okfit style <rule>\`, \`okfit style --word <text>\`)."
+fi
+
 # The exact command an agent's shell runs okfit with (okfit #536): with okfit a
 # devDependency the bare word is not on PATH, so skills and agents defer to this line.
 if run_as=$(okfit_run_command "$project_dir"); then

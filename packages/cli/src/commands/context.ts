@@ -12,7 +12,6 @@ import {
 	describeChecks,
 	describeConfigStates,
 	describeProfile,
-	describesOwnBundle,
 	enclosingCheckout,
 	jsonError,
 	openSecrets,
@@ -28,9 +27,9 @@ import { Console, Effect, Layer, Option, Path, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
 import { bundleFlag, configFlag, noLocalFlag, verboseFlag } from "../internal/bundle-flag.js";
 import {
+	describedBundle,
 	exitForNamedInvalid,
 	notMountedLine,
-	presentOf,
 	printSources,
 	resolveSet,
 	setLevel,
@@ -101,27 +100,21 @@ export const contextCommand = Command.make(
 					// context reads no bundle: a project that has not made one yet is a valid answer (index_exists: false).
 					requireRoot: false,
 				});
-				const { resolved, set, selected } = project;
+				const { resolved, set } = project;
 				yield* exitForNamedInvalid(project, { printFindings: true });
 				const { projectRoot, discovered } = resolved;
 				const path = yield* Path.Path;
 				if (input.verbose) yield* printSources(set);
 
-				// The bundle the envelope's own fields describe: the one named, else the project's own `[bundle]`, else the
-				// first present one. It is the own bundle for any project that has one, so those fields read as they always did.
-				// A fallback picks only a present entry: an `invalid` or `not-mounted` bundle may lead out of its checkout, so
-				// nothing here stats or loads one (a named one is still shown, with its state, and describes nothing loadable).
-				const primary = project.named ? selected[0] : (Option.getOrUndefined(project.own) ?? presentOf(selected)[0]);
+				// The bundle the envelope's own fields describe. It is the own bundle for any project that has one, so those
+				// fields read as they always did. A named one that is not present is still shown, with its state, and describes
+				// nothing loadable: nothing here stats or loads it.
+				const { primary, ownless, config: merged, composition } = describedBundle(project);
 				const isOwn = primary === undefined || (Option.isSome(project.own) && primary.name === project.own.value.name);
 				const bundleRoot = primary?.root ?? resolved.bundleRoot;
-				// An invalid bundle's config was never legitimately read (a link out, or a config that does not parse): empty.
-				const merged = primary?.state === "invalid" ? { extensions: {} } : (primary?.config ?? resolved.config);
 				const profile =
 					primary === undefined ? resolved.profile : primary.state === "invalid" ? Option.none() : primary.profile;
-				const composition =
-					primary === undefined ? resolved.composition : primary.state === "invalid" ? undefined : primary.composition;
 
-				const ownless = !project.named && !describesOwnBundle(resolved);
 				// An `invalid` bundle (its path leaves a checkout, or its config does not parse) is reported as no loadable
 				// bundle: no root, no index, so a caller such as the validate hook never enters its directory.
 				const unloadable = ownless || primary?.state === "invalid";

@@ -125,6 +125,7 @@ export {
 	QueryConceptNotFoundError,
 	QuerySelectionError,
 	QueryUnknownVocabularyError,
+	StyleNameError,
 	SyncPlanStaleError,
 	SyncPublicationConflictError,
 	TargetResolutionError,
@@ -327,6 +328,17 @@ export { collect, sort } from "./render/sort.js";
 export type { DiagnosticSource } from "./render/source.js";
 export { KNOWN_SOURCES, ReportSource } from "./render/source.js";
 export { MalformedStaleItem, StaleEnvelope, StaleItem, staleEnvelope, staleSetReport } from "./render/stale.js";
+export type { StyleQuery } from "./render/style.js";
+export {
+	StyleEnvelope,
+	StyleExamples,
+	StyleGroupInfo,
+	StyleReference,
+	StyleRuleCheck,
+	StyleRuleInfo,
+	StyleWordInfo,
+	styleEnvelope,
+} from "./render/style.js";
 export { PublicationEnvelope, SyncEnvelope, syncEnvelope } from "./render/sync.js";
 export type { VerifyEnvelopeRefusalReason } from "./render/verify.js";
 export {

@@ -29,6 +29,7 @@ import { untrustedLine } from "./plainLine.js";
 import { ContextPlugin, describePlugins } from "./plugins.js";
 import { SecurityStatus } from "./security.js";
 import { ReportSource } from "./source.js";
+import { byGroup, limitLines } from "./style.js";
 
 /** One enumerated value of a `fields[]` entry. @public */
 export const ContextFieldValue = Schema.Struct({
@@ -184,16 +185,19 @@ export const ContextType = Schema.Struct({
 export type ContextType = typeof ContextType.Type;
 
 /**
- * The writing style a bundle's config selects: its name, `<plugin>/<style>`, whom it is for (`null` when it does not say), and
- * `guidance`, what it asks of a writer, one line per rule and per phrase to avoid. Description and guidance are a plugin's
- * text, each cleaned to one plain line.
+ * The writing style a bundle's config selects: its name, `<plugin>/<style>`, whom it is for (`null` when it does not say),
+ * `limits`, the lengths to keep to while writing, one line each, how many `rules` it has in all and in each of its `groups`,
+ * and `lookup`, how to read one. A description and a title are a plugin's text, each cleaned to one plain line.
  *
  * @public
  */
 export const ContextStyle = Schema.Struct({
 	name: Schema.String,
 	description: Schema.NullOr(Schema.String),
-	guidance: Schema.Array(Schema.String),
+	limits: Schema.Array(Schema.String),
+	groups: Schema.Array(Schema.Struct({ id: Schema.String, title: Schema.String, rules: Schema.Int })),
+	rules: Schema.Int,
+	lookup: Schema.String,
 	/** Always `plugin`, and the plugin it is from. */
 	...OriginFields,
 });
@@ -572,15 +576,21 @@ const shapeEntry = (type: string, config: OkfitConfig, prose: ProfileProse): Con
 /** The selected writing style as the envelope lists it, `undefined` for none. A style is always a plugin's. */
 const styleEntry = (config: OkfitConfig, { styles }: Composition): ContextStyle | undefined => {
 	const style = Style.resolve(styles, config.bundle);
-	return style === undefined
-		? undefined
-		: {
-				name: style.name,
-				description: style.description === undefined ? null : untrustedLine(style.description),
-				guidance: Style.guidance(style).map(untrustedLine),
-				origin: "plugin",
-				plugin: style.name.slice(0, style.name.indexOf("/")),
-			};
+	if (style === undefined) return undefined;
+	return {
+		name: style.name,
+		description: style.description === undefined ? null : untrustedLine(style.description),
+		limits: limitLines(style),
+		groups: byGroup(styles, style.rules).groups.map(({ id, title, rules }) => ({
+			id,
+			title: untrustedLine(title),
+			rules: rules.length,
+		})),
+		rules: style.rules.length,
+		lookup: "okfit style <rule> or okfit style --word <text>",
+		origin: "plugin",
+		plugin: style.name.slice(0, style.name.indexOf("/")),
+	};
 };
 
 /** The core lint codes, as `codes` lists them: owned by core, at the severity the config gives them. */

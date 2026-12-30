@@ -10,6 +10,7 @@ const NOW = "2026-10-01T00:00:00Z";
 /** Every tool called with `bundle: "infra"` (the read-only mounted bundle), plus the `all: true` reports. */
 const CALLS: ReadonlyArray<readonly [string, Record<string, unknown>]> = [
 	["describe_vocabulary", { bundle: "infra" }],
+	["find_style_rules", { bundle: "infra", word: "simply" }],
 	["list_concepts", { bundle: "infra" }],
 	["get_concept", { bundle: "infra", id: "decisions/shared" }],
 	["concept_neighbors", { bundle: "infra", id: "decisions/shared" }],

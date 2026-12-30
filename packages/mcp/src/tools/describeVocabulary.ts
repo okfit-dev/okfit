@@ -31,7 +31,7 @@ import type { DescribeVocabularyParams } from "../schema/tools.js";
 import { DescribeVocabularySuccess, DescribeVocabularyParams as Params } from "../schema/tools.js";
 
 const DESCRIPTION =
-	"Returns one bundle's resolved okfit configuration: roots, profile, plugins and which of them loaded, agent actor, every concept type (its origin, how a new concept is scaffolded, its pending keys, its body sections) and tag, codes, markdown rules, docs_presets, checks (severity and status, never when last run) and config_states. Call this first, before filtering or writing any concept.";
+	"Returns one bundle's okfit configuration: roots, profile, plugins and which of them loaded, agent actor, every concept type (its origin, how a new concept is scaffolded, its pending keys, its body sections) and tag, its writing style, codes, markdown rules, docs_presets, checks (severity and status, never when last run) and config_states. Call this first, before filtering or writing any concept.";
 
 /**
  * No `dependencies`: since Effect 4.1 a declared dependency becomes a
@@ -243,6 +243,10 @@ export const handleDescribeVocabulary = (projectRoot: string, params: DescribeVo
 			agent: nullable(envelope.actors.agent, UntrustedText.verbatim),
 			types: vocabulary.types,
 			tags: vocabulary.tags,
+			// Its texts are one plain line each already.
+			...(envelope.style === undefined
+				? {}
+				: { style: { ...envelope.style, lookup: "find_style_rules with name or word" } }),
 			markdown_rules: envelope.markdown_rules.map(cleanMarkdownRule),
 			codes: envelope.codes.map((code) => ({
 				...code,

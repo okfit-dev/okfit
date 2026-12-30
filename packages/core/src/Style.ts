@@ -7,8 +7,8 @@ import type { LintConfig } from "./LintTable.js";
 import { LOCAL_NAME_PATTERN } from "./Namespace.js";
 import type { DocumentProse } from "./Prose.js";
 import { Reference } from "./Reference.js";
-import type { ResolvedStyle, ResolvedStyleRule, StyleBook } from "./StyleBook.js";
-import { byCodeUnit } from "./StyleBook.js";
+import type { ResolvedStyle, ResolvedStyleRule, StyleBook, StyleWordHit } from "./StyleBook.js";
+import { byCodeUnit, wordsOf } from "./StyleBook.js";
 import type { StyleCheckData, StyleLevel } from "./StyleRule.js";
 
 /** The source of an anchored pattern, without its anchors. */
@@ -326,16 +326,8 @@ const findingsIn = (paragraph: ProseParagraph, wanted: ReadonlyArray<RuleSearch>
 		});
 };
 
-/** The spellings the style reports, by spelling. */
-const phrasesOf = ({ rules }: ResolvedStyle): ReadonlyArray<Phrase> =>
-	rules.flatMap(reportedBy).sort((a, b) => byCodeUnit(a.phrase, b.phrase));
-
-/** Whether the lines about limits and spellings say what `rule` asks for. */
-const isSaid = (rule: ResolvedStyleRule): boolean =>
-	rule.check?.kind === "sentence-length" || rule.check?.kind === "paragraph-length" || reportedBy(rule).length > 0;
-
 /**
- * Writing styles: which one of a book a config selects, what it asks for in words, the levels it gives its rules, and the
+ * Writing styles: which one of a book a config selects, the levels it gives its rules, the words it knows, and the
  * checkers of those rules. Core ships no style and turns none on.
  *
  * @public
@@ -359,10 +351,10 @@ export const Style: {
 	/** The levels `style` gives its codes, each the highest of the rules that report it, and no level for a code of none. */
 	readonly levels: (style: ResolvedStyle | undefined) => LintConfig;
 	/**
-	 * What the style asks of a writer: one line per limit and per spelling to avoid, and the guidance of every other rule. The
-	 * words are a plugin's own, so a front end that prints them for an agent cleans each line.
+	 * Each rule of the style that prefers or replaces `text`, as the style has changed it: the whole phrase, in any letter case
+	 * and with any run of white space where it has one. `StyleBook.words` is this over the rules as their plugins wrote them.
 	 */
-	readonly guidance: (style: ResolvedStyle) => ReadonlyArray<string>;
+	readonly words: (style: ResolvedStyle, text: string) => ReadonlyArray<StyleWordHit>;
 	/**
 	 * Each sentence of the running text, headings left out, that holds more words than the style allows, and each aside in
 	 * one that does. A sentence counts an aside as one word.
@@ -405,16 +397,7 @@ export const Style: {
 		}
 		return levels;
 	},
-	guidance: (style) => [
-		...rulesOf(style, "sentence-length").map(({ check }) => `Keep a sentence to at most ${check.max_words} words.`),
-		...rulesOf(style, "paragraph-length").map(
-			({ check }) => `Keep a paragraph to at most ${check.max_sentences} sentences.`,
-		),
-		...phrasesOf(style).map(({ phrase, use }) =>
-			use === "" ? `Omit ${shown(phrase)}.` : `Avoid ${shown(phrase)}: write ${shown(use)}.`,
-		),
-		...style.rules.filter((rule) => !isSaid(rule)).map(({ guidance }) => guidance),
-	],
+	words: (style, text) => wordsOf(style.rules)(text),
 	sentenceLength: sentenceLengthFindings,
 	paragraphLength: paragraphLengthFindings,
 	avoid: avoidFindings,
