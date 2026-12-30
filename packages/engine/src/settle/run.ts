@@ -4,6 +4,7 @@ import { GitHubClient, PullRequest, Repo } from "@effected/github";
 import { Context, Effect, Option, Path, Result } from "effect";
 import type { BundleSet, CheckoutEntry } from "../config/set.js";
 import { failureText } from "../failureText.js";
+import { joinHistory } from "../mounts/history.js";
 import type { MountGitError } from "../mounts/plumbing.js";
 import { UnknownCheckoutError } from "../mounts/run.js";
 import { OBJECT_ID, inCheckout, printable } from "../submit/edits.js";
@@ -626,6 +627,8 @@ const settleLocked = (set: BundleSet, checkout: CheckoutEntry, prepared: Prepare
 		if (followed === "" || !GitRef.isBranchName(followed)) {
 			return fail("follow-state", "the checkout follows no branch okfit can name");
 		}
+		// Before any count of commits. When it fails, so does the fetch below.
+		yield* joinHistory(dir, url, followed).pipe(inCheckout, Effect.ignore);
 		if (options.mode !== "check") yield* clearReplayLeftovers(dir, followed);
 		const unsigned: Signing = { sign: false };
 		const draft: SettleJob = {

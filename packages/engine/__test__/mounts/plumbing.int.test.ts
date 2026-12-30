@@ -409,9 +409,11 @@ layer(PlumbingLive)("MountPlumbing: update a submodule", (it) => {
 			gitOut(w.dir, ["clone", "-q", w.superRoot, fresh]);
 			const there = submoduleSpec(w, { superproject: fresh, path: join(fresh, "vendor", "docs") });
 			yield* plumbing.mount(there);
-			assert.strictEqual(commits(there.path), "1");
-			const seen = repo(yield* plumbing.inspect(there, { fetch: true }));
-			assert.deepStrictEqual([seen.ahead, seen.behind], [0, 2]);
+			// Right after the mount, and without another fetch.
+			for (const fetch of [false, true]) {
+				const seen = repo(yield* plumbing.inspect(there, { fetch }));
+				assert.deepStrictEqual([seen.ahead, seen.behind], [0, 2], `fetch: ${String(fetch)}`);
+			}
 			assert.strictEqual((yield* plumbing.update(there)).action, "pinned");
 			assert.strictEqual(gitOut(there.path, ["rev-parse", "HEAD"]), next);
 		}),

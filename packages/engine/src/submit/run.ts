@@ -4,6 +4,7 @@ import type { Redacted } from "effect";
 import { Context, DateTime, Effect, Option, Path, Result } from "effect";
 import type { BundleSet, CheckoutEntry } from "../config/set.js";
 import { failureText } from "../failureText.js";
+import { joinHistory } from "../mounts/history.js";
 import { MountGitError } from "../mounts/plumbing.js";
 import { UnknownCheckoutError } from "../mounts/run.js";
 import { refusedRepositoryKeys } from "../provenance/RepositoryGit.js";
@@ -734,6 +735,8 @@ export const submitCheckouts = Effect.fn("Submit.submitCheckouts")(function* (se
 							message: "the remote names no default branch to follow",
 						});
 					}
+					// Before any count of commits. When it fails, so does the fetch that every submit makes.
+					yield* joinHistory(dir, url, followed).pipe(untrusted, Effect.ignore);
 					yield* clearReplayLeftovers(dir, followed);
 					const repo = githubRepoRef(checkout.repo);
 					// Only a GitHub repository needs a token: its pull requests, and the live rules check.

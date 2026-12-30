@@ -3,6 +3,7 @@ import { Git, GitCommandError, GitRef, GitRemote, Gitmodules, SparseCheckoutStat
 import { Context, Effect, FileSystem, Layer, Option, Path, Result, Schema } from "effect";
 import { scrubText, scrubbedFailureText } from "../failureText.js";
 import { REPOSITORY_VARIABLES, refusedRepositoryKeys } from "../provenance/RepositoryGit.js";
+import { joinHistory } from "./history.js";
 
 /**
  * One checkout, described as plain git plumbing: where it comes from, where it lives, how it is placed and which part
@@ -803,23 +804,6 @@ const make = Effect.gen(function* () {
 					Effect.mapError(fail(spec, "remote-head")),
 				);
 
-	/**
-	 * Fetches the rest of the history of a shallow checkout when HEAD and the followed branch share no commit in it: each
-	 * was fetched alone (a pin that is behind the branch, in a fresh clone), and git would count them as diverged.
-	 */
-	const joinHistory = (spec: MountSpec, branch: string) =>
-		Effect.gen(function* () {
-			if (!(yield* git.isShallow(spec.path))) return;
-			const shared = yield* git.mergeBaseOption(spec.path, "HEAD", `refs/remotes/origin/${branch}`);
-			if (Option.isSome(shared)) return;
-			yield* git.fetch(spec.path, {
-				remote: spec.url,
-				ref: `+refs/heads/${branch}:refs/remotes/origin/${branch}`,
-				unshallow: true,
-				recurseSubmodules: false,
-			});
-		});
-
 	/** Names `spec.url` and an explicit refspec, never the remote `origin`: its `uploadpack` and `fetch` settings are not consulted. */
 	const fetchBranch = (spec: MountSpec, branch: string) =>
 		refusable(
@@ -836,7 +820,11 @@ const make = Effect.gen(function* () {
 					// The remote has no such branch (`origin/HEAD` names one that was deleted): a state, not a failure.
 					Effect.catchTag("UnknownRefError", () => Effect.succeed("missing" as const)),
 					// Behind the fetch, so a failure of it is the same `unavailable`.
-					Effect.tap((step) => (step === "fetched" ? joinHistory(spec, branch) : Effect.void)),
+					Effect.tap((step) =>
+						step === "fetched"
+							? joinHistory(spec.path, spec.url, branch).pipe(Effect.provideService(Git, git))
+							: Effect.void,
+					),
 					inCheckout,
 				),
 		).pipe(Effect.mapError(fail(spec, "fetch")));
@@ -1297,6 +1285,15 @@ const make = Effect.gen(function* () {
 				).pipe(Effect.mapError(fail(spec, "submodule-update")));
 				if (Result.isFailure(updated))
 					return yield* finish(spec, "unavailable", { detail: Option.some(updated.failure) });
+				const now = yield* readState(spec);
+				if (now._tag === "Repository" && now.following !== "") {
+					// The checkout is there and right: a remote that fails now only leaves the counts wrong until the next fetch.
+					yield* joinHistory(spec.path, spec.url, now.following).pipe(
+						Effect.provideService(Git, git),
+						inCheckout,
+						Effect.ignore,
+					);
+				}
 				return yield* withSparse(spec, "initialized", false, Option.none(), true);
 			}
 			if (isLocalAddress(spec.url)) return yield* localOriginSkip(spec);
