@@ -63,6 +63,7 @@ interface Refused {
 		readonly message: string;
 		readonly reason?: string;
 		readonly candidates?: ReadonlyArray<string>;
+		readonly remediation: { readonly hint: string };
 	};
 }
 
@@ -109,6 +110,10 @@ describe("find_style_rules", () => {
 				[unknown.ok, unknown.error._tag, unknown.error.reason, unknown.error.candidates],
 				[false, "StyleNameError", "unknown", ["okfit/sentence-length"]],
 			);
+			for (const { error } of [unknown, yield* call<Refused>({ name: "repo" })]) {
+				assert.include(error.remediation.hint, "with only word to look a word up");
+				assert.notInclude(error.message, "--word");
+			}
 			const several = yield* call<Refused>({ name: "simply" });
 			assert.deepStrictEqual(several.error.candidates, ["house/simply", "okfit/simply"]);
 			const both = yield* call<Refused>({ name: "use", word: "use" });

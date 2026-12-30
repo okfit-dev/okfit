@@ -81,6 +81,16 @@ const SHOWN_LIMIT = 200;
 export const shown = (text: string, limit: number = SHOWN_LIMIT): string =>
 	JSON.stringify(UntrustedText.line(text, { invisible: "reveal", limit }));
 
+/** {@link shown} with every space of `text` kept, and one that only looks like U+0020 as a marker: for a text whose white space is what is wrong. */
+export const shownSpaced = (text: string): string =>
+	JSON.stringify(
+		UntrustedText.line(text, { invisible: "reveal", limit: SHOWN_LIMIT, whitespace: "preserve", spaces: "reveal" }),
+	);
+
+/** A regular expression's `source` as an author writes it, between slashes and with no escape added, hidden characters as markers. */
+export const shownPattern = (source: string): string =>
+	`/${UntrustedText.line(source, { invisible: "reveal", limit: SHOWN_LIMIT, whitespace: "preserve" })}/`;
+
 /**
  * `text` named in the middle of a sentence: {@link shown} without the quotes (cut to `limit` code units), so a plain name
  * reads as it is written and a hostile one reads as one plain line with its hidden characters as markers.

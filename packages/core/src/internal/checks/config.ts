@@ -73,7 +73,7 @@ export const replacedKeyMessages = ({ replaced }: Pick<OkfitConfig, "replaced">)
 		...(styles === undefined
 			? []
 			: [
-					'[styles] is not read: a plugin declares writing styles. Export the plugin from a module (definePlugin of @okfit/sdk) with its rules in style_rules and its styles in styles, declare it as [plugins.<name>], and write [bundle] style = "<name>/<style>"',
+					'[styles] is not read: a plugin declares writing styles. Export the plugin from a module (definePlugin of @okfit/sdk) with its rules in style_rules and its styles in styles, declare it as [plugins.<name>], and write [bundle] style = "<name>/<style>". A style that changes `plain` has extends = "okfit/plain"',
 				]),
 	];
 };

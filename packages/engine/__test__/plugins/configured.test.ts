@@ -124,6 +124,36 @@ describe("a declared plugin", { timeout: TIMEOUT }, () => {
 		}),
 	);
 
+	it.effect("with a pattern okfit cannot use is told which one, as it is written", () =>
+		Effect.gen(function* () {
+			const rule = (find: string) =>
+				`style_rules: { a: { title: "a", guidance: "a", check: { kind: "pattern", patterns: [{ find: ${find}, say: "b" }] } } },`;
+			const said = (find: string) =>
+				Effect.map(
+					reported(
+						project(RECIPES, {
+							"package.json": '{ "type": "module" }\n',
+							"tools/recipes.js": `export default { contract: 1, name: "recipes", ${rule(find)} };\n`,
+						}),
+					),
+					(lines) => lines.join("\n"),
+				);
+			assert.include(yield* said("/\\-/"), "the pattern /\\-/ is not valid with the flag `u`");
+			assert.include(yield* said("/(?:\\bfoo)?/"), "the pattern /(?:\\bfoo)?/ matches an empty text");
+			assert.include(yield* said("/\\bfoo|/"), "the pattern /\\bfoo|/ matches an empty text");
+			const hidden = yield* said('new RegExp("a?" + String.fromCodePoint(0x202e) + "?")');
+			assert.include(hidden, "the pattern /a?<U+202E>?/ matches");
+			// control: a real path in what the module says is hidden still
+			const thrown = yield* reported(
+				project(RECIPES, {
+					"package.json": '{ "type": "module" }\n',
+					"tools/recipes.js": String.raw`throw new Error("no C:\\Users\\ann\\a.js or \\\\host\\share here");`,
+				}),
+			);
+			assert.include(thrown.join("\n"), "no <path> or <path> here");
+		}),
+	);
+
 	it.effect("of a package is loaded from node_modules, and a local TypeScript module needs no build", () =>
 		Effect.gen(function* () {
 			const lines = yield* reported(

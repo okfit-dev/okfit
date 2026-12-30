@@ -258,6 +258,31 @@ describe("Plugin.decode", () => {
 	});
 });
 
+describe("Plugin.decode, several mistakes in one table", () => {
+	it("reports each spelling and each phrase, once", () => {
+		const rule = {
+			title: "sign in",
+			guidance: "Write it so.",
+			check: {
+				kind: "word",
+				word: "sign in",
+				replaces: { "->": "report", " log in": "report", "log on ": "report", login: "report", " - ": "advise" },
+				except: ["--", "log in page", "=="],
+			},
+		};
+		const at = "style_rules.sign-in.check";
+		assert.deepStrictEqual(problemsOf({ contract: 1, name: "house", style_rules: { "sign-in": rule } }), [
+			`${at}.replaces: the spelling "->" holds no letter or digit`,
+			`${at}.replaces: the spelling " log in" starts or ends with white space`,
+			`${at}.replaces: the spelling "log on " starts or ends with white space`,
+			`${at}.replaces: the spelling " - " holds no letter or digit`,
+			`${at}.replaces: the spelling " - " starts or ends with white space`,
+			`${at}.except: the phrase "--" holds no letter or digit`,
+			`${at}.except: the phrase "==" holds no letter or digit`,
+		]);
+	});
+});
+
 describe("Plugin.decode, the contract", () => {
 	it("says that a definition with none was not made with definePlugin", () => {
 		const { contract: _, ...bare } = recipes;

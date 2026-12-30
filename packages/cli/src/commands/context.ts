@@ -25,7 +25,7 @@ import {
 } from "@okfit/engine";
 import { Console, Effect, Layer, Option, Path, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
-import { bundleFlag, configFlag, noLocalFlag, verboseFlag } from "../internal/bundle-flag.js";
+import { configFlag, noLocalFlag, oneBundleFlag, verboseFlag } from "../internal/bundle-flag.js";
 import {
 	describedBundle,
 	exitForNamedInvalid,
@@ -78,7 +78,7 @@ export const contextCommand = Command.make(
 	{
 		root: rootFlag,
 		config: configFlag,
-		bundle: bundleFlag,
+		bundle: oneBundleFlag,
 		noLocal: noLocalFlag,
 		verbose: verboseFlag,
 		trust: trustFlag,

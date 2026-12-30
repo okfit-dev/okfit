@@ -548,13 +548,15 @@ const judge = (input: unknown, builtin: boolean): Result.Result<PluginDefinition
 	const decoded = decodeFields(input);
 	const ours = tableProblems(plugin, builtin);
 	if (Result.isSuccess(decoded) && ours.length === 0) return Result.succeed(decoded.success);
-	// One problem for each key: these words say more than the schema's do.
-	const byPath = new Map<string, PluginProblem>();
+	// A key may have several problems, each told once. Where okfit judges a key itself, its words say more than the schema's do.
+	const byPath = new Map<string, ReadonlyArray<PluginProblem>>();
 	for (const { path, message } of Result.isFailure(decoded) ? problemsOfIssue(decoded.failure.issue) : []) {
-		byPath.set(JSON.stringify(path), invalid(path, message));
+		const at = JSON.stringify(path);
+		const told = byPath.get(at) ?? [];
+		if (!told.some((problem) => problem.message === message)) byPath.set(at, [...told, invalid(path, message)]);
 	}
-	for (const { path, issue } of ours) byPath.set(JSON.stringify(path), invalid(path, issue));
-	return Result.fail([...byPath.values()]);
+	for (const { path, issue } of ours) byPath.set(JSON.stringify(path), [invalid(path, issue)]);
+	return Result.fail([...byPath.values()].flat());
 };
 
 /**

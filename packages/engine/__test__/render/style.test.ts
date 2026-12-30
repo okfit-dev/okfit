@@ -208,9 +208,20 @@ describe("a lookup by name", () => {
 	it("refuses a name nothing has with those near it", () => {
 		const near = refusal({ name: "shrot" });
 		assert.deepStrictEqual([near.reason, near.candidates], ["unknown", ["house/short"]]);
-		assert.strictEqual(near.message, 'no style rule, group or style is named "shrot" (did you mean house/short?)');
+		assert.strictEqual(
+			near.message,
+			'no style rule, group or style is named "shrot" (did you mean house/short?); okfit style --word shrot looks up a word',
+		);
 		assert.deepStrictEqual(refusal({ name: "hosue/use" }).candidates, ["house/use", "other/use"]);
-		assert.strictEqual(refusal({ name: "zzzzzzzz" }).message, 'no style rule, group or style is named "zzzzzzzz"');
+		// A word is what a bare name may have meant; a name with a slash is no word.
+		assert.strictEqual(
+			refusal({ name: "repo" }).message,
+			'no style rule, group or style is named "repo"; okfit style --word repo looks up a word',
+		);
+		assert.include(refusal({ name: "check out" }).message, '; okfit style --word "check out" looks up a word');
+		for (const name of ["house/zzzzzz", "", " ", "$(x)", "-x", "x".repeat(201), `a${String.fromCodePoint(0x3164)}`]) {
+			assert.notInclude(refusal({ name }).message, "--word", name);
+		}
 		for (const name of ["", "/", "house/"]) assert.strictEqual(refusal({ name }).reason, "unknown", name);
 	});
 });

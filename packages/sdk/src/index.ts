@@ -104,6 +104,21 @@ export type CheckedPlugin<P> = {
 };
 
 /**
+ * The `checks` of a plugin that {@link definePlugin} returns: a type with a name of this package, so that a plugin's
+ * declarations can write it.
+ *
+ * @public
+ */
+export interface PluginChecks extends NonNullable<PluginDefinition["checks"]> {}
+
+/**
+ * The `style_graph` of a plugin that {@link definePlugin} returns, named for the same reason as {@link PluginChecks}.
+ *
+ * @public
+ */
+export interface PluginStyleGraph extends NonNullable<PluginDefinition["style_graph"]> {}
+
+/**
  * Defines a plugin: export what it returns as the default export of the plugin's module. It returns what it was given with
  * the contract the plugin was written for, and judges nothing at run time: okfit does, when it loads the plugin. A profile
  * that lists a type or a tag the plugin does not define does not compile.
@@ -128,7 +143,11 @@ export type CheckedPlugin<P> = {
  */
 export const definePlugin = <const P extends PluginInput>(
 	plugin: P & CheckedPlugin<P>,
-): P & { readonly contract: 1 } => ({ ...plugin, contract: 1 });
+): {
+	readonly [K in keyof P]: K extends "checks" ? PluginChecks : K extends "style_graph" ? PluginStyleGraph : P[K];
+} & { readonly contract: 1 } =>
+	// The compiler does not resolve the mapped type while `P` is open. Each key keeps its value.
+	({ ...plugin, contract: 1 }) as never;
 
 /**
  * Defines a profile on its own, for a plugin that keeps each in a file. It returns its argument, with the names it lists

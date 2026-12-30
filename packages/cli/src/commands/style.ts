@@ -4,7 +4,7 @@ import { StyleBook } from "@okfit/core";
 import { StyleEnvelope, jsonError, provideConfig, styleEnvelope, styleWordProblem } from "@okfit/engine";
 import { Console, Effect, Option, Schema } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
-import { bundleFlag, configFlag, noLocalFlag } from "../internal/bundle-flag.js";
+import { configFlag, noLocalFlag, oneBundleFlag } from "../internal/bundle-flag.js";
 import {
 	describedBundle,
 	exitForNamedInvalid,
@@ -80,7 +80,7 @@ export const styleCommand = Command.make(
 		name: nameArg,
 		root: rootFlag,
 		config: configFlag,
-		bundle: bundleFlag,
+		bundle: oneBundleFlag,
 		noLocal: noLocalFlag,
 		word: wordFlag,
 		graph: graphFlag,

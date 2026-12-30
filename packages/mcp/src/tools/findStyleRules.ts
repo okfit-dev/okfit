@@ -39,12 +39,16 @@ const notFound = (error: StyleNameError, roots: ReturnType<typeof answeredRoots<
 	reason: error.reason,
 	candidates: error.candidates,
 	...roots,
-	message: error.message,
+	message: error.problem,
 	remediation: {
-		hint:
-			error.candidates.length > 0
-				? "Pass one of candidates as name."
-				: "Call find_style_rules with only word to look a word up, or with neither to see the style's groups and rules.",
+		hint: [
+			...(error.candidates.length > 0 ? ["Pass one of candidates as name."] : []),
+			...(error.reason === "unknown"
+				? [
+						"Call find_style_rules with only word to look a word up, or with neither to see the style's groups and rules.",
+					]
+				: []),
+		].join(" "),
 		suggestedTool: "find_style_rules",
 	},
 });

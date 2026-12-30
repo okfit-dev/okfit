@@ -416,9 +416,13 @@ export class QuerySelectionError extends Schema.TaggedError<QuerySelectionError>
 	}
 }
 
+/** A name that a shell takes as it is, or between double quotes, and that may be a word rather than a rule. */
+const MAY_BE_WORD = /^[\p{L}\p{N}][\p{L}\p{M}\p{N} _-]{0,199}$/u;
+
 /**
  * A name that is no one writing-style rule, group or style: nothing has it (`unknown`, with the ids near it), or several do
- * (`ambiguous`, with their ids). Exit 64: a refused request.
+ * (`ambiguous`, with their ids). Exit 64: a refused request. `problem` says so, and `message` also says how to look the name
+ * up as a word with `okfit style`, when it may be one.
  *
  * @public
  */
@@ -429,6 +433,12 @@ export class StyleNameError extends Schema.TaggedError<StyleNameError>()("StyleN
 }) {
 	override readonly [Runtime.errorExitCode] = 64;
 	override get message(): string {
+		const mayBeWord = MAY_BE_WORD.test(this.name) && untrustedLine(this.name) === this.name;
+		if (this.reason === "ambiguous" || !mayBeWord) return this.problem;
+		const word = this.name.includes(" ") ? `"${this.name}"` : this.name;
+		return `${this.problem}; okfit style --word ${word} looks up a word`;
+	}
+	get problem(): string {
 		const name = `"${untrustedLine(this.name)}"`;
 		const ids = this.candidates.join(" or ");
 		if (this.reason === "ambiguous") return `${name} names more than one: write ${ids}`;

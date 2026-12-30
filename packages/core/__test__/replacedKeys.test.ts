@@ -130,7 +130,13 @@ describe("a [styles] table", () => {
 				assert.deepStrictEqual(config.extensions, {});
 				const [told = "", ...rest] = unknownConfigKeys(config);
 				assert.lengthOf(rest, 0);
-				for (const words of ["[styles] is not read", "definePlugin", "[plugins.<name>]", '<name>/<style>"']) {
+				for (const words of [
+					"[styles] is not read",
+					"definePlugin",
+					"[plugins.<name>]",
+					'<name>/<style>"',
+					'extends = "okfit/plain"',
+				]) {
 					assert.include(told, words);
 				}
 			}

@@ -1,6 +1,6 @@
 import { Schema, SchemaTransformation } from "effect";
 import { nameIsVisible, namesAreVisible } from "./internal/hiddenNames.js";
-import { cutProblem, shown, unsafeTextProblem } from "./internal/unsafeText.js";
+import { cutProblem, shown, shownPattern, shownSpaced, unsafeTextProblem } from "./internal/unsafeText.js";
 
 /** A plugin's own prose: one line with no hidden character. What prints one must still clean it. */
 const text = (what: string, description: string) =>
@@ -20,12 +20,12 @@ const limit = (description: string) =>
 
 /** Why `value` cannot be written as it is, `what` naming it: white space at an end is not seen, and never found. */
 const untrimmed = (what: string, value: string): ReadonlyArray<string> =>
-	value === value.trim() ? [] : [`the ${what} ${shown(value)} starts or ends with white space`];
+	value === value.trim() ? [] : [`the ${what} ${shownSpaced(value)} starts or ends with white space`];
 
 /** Why each of `values` is nothing that can be found in prose: `what` names one of them. */
 const unfindable = (what: string, values: ReadonlyArray<string>): Array<string> =>
 	values.flatMap((value) =>
-		/[\p{L}\p{N}]/u.test(value) ? [] : [`the ${what} ${shown(value)} holds no letter or digit`],
+		/[\p{L}\p{N}]/u.test(value) ? [] : [`the ${what} ${shownSpaced(value)} holds no letter or digit`],
 	);
 
 /**
@@ -63,9 +63,9 @@ const patternSource = ({ source, flags }: PatternSource): PatternSource => {
 const patternIsUsable = Schema.makeFilter((find: PatternSource): true | string => {
 	const { source, flags } = patternSource(find);
 	try {
-		return !new RegExp(source, flags).test("") || `the pattern ${shown(source)} matches an empty text`;
+		return !new RegExp(source, flags).test("") || `the pattern ${shownPattern(source)} matches an empty text`;
 	} catch {
-		return `the pattern ${shown(source)} is not valid with the flag \`u\`, which okfit adds, or with its own flags`;
+		return `the pattern ${shownPattern(source)} is not valid with the flag \`u\`, which okfit adds, or with its own flags`;
 	}
 });
 

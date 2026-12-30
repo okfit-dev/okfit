@@ -78,6 +78,22 @@ describe("StyleRule", () => {
 		}
 	});
 
+	it("shows the white space of a word or a spelling it refuses", () => {
+		const nbsp = String.fromCodePoint(0xa0);
+		for (const [given, shown] of [
+			[" log in", '" log in"'],
+			["log in  ", '"log in  "'],
+			[`log in${nbsp}`, '"log in<U+00A0>"'],
+		] as const) {
+			for (const check of [
+				{ ...word, word: given },
+				{ ...word, replaces: { [given]: "report" } },
+			]) {
+				assert.include(why(StyleRule, { ...text, check }), `${shown} starts or ends with white space`);
+			}
+		}
+	});
+
 	it("refuses a key it does not know, a level that is no level and a kind that is no kind", () => {
 		refused({ severity: "warn" }, /severity/);
 		refused({ level: "error" }, /level/);
