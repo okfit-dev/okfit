@@ -9,14 +9,14 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-12-29T06:04:54Z
+  at: 2026-12-30T01:26:44Z
 x-okfit-integrity:
   generated:
-    body: 4e986dc46cd0b179
+    body: a2f4d598c5540354
   verified:
     by: human:spencer
-    at: 2026-12-29T14:03:46Z
-    content: 39e096266272791c
+    at: 2026-12-30T01:29:40Z
+    content: f08aaef2d24918d8
 verified:
   - by: human:spencer
     at: 2026-12-05T23:43:50Z
@@ -64,6 +64,8 @@ verified:
     at: 2026-12-27T18:21:11Z
   - by: human:spencer
     at: 2026-12-29T14:03:46Z
+  - by: human:spencer
+    at: 2026-12-30T01:29:40Z
 ---
 
 # Engine
@@ -103,7 +105,7 @@ package agree on one shape -- see [okfit's front ends build on
 @effected/{engine,cli,mcp} rather than hand-rolled
 equivalents](../decisions/effected-kit-adoption.md).
 
-`validate/run.ts#run` and `sync/run.ts#runSync` both now carry `Digest.Digest` (`effect/crypto`) in their dependencies, satisfied for free wherever `OkfitPlatform` already runs -- it merges `NodeCrypto.layerDigest` beside `NodeServices.layer`, which no longer carries crypto -- since `@okfit/profiles`' `Provenance.bodyCheck`, `Derivation.bodyDigest` and `Trust.check` (`verified-drift`) need it. `verify/integrity.ts` locates and splices the top-level `x-okfit-integrity` block (`locateIntegrity`, `spliceIntegrityVerified`, plus the `x-okfit-integrity.generated.body` splice sync uses), failing closed on aliases, merge keys and flow mappings. Its zero-length inserts join `orderVerifyEdits`/`mergeSameOffset` so edits at one offset merge into one. Two zero-length inserts at one offset are the "overlapping edits" case `MarkdownEdit.applyAll` treats as a programmer error. Digests that are all digits or digits-e-digits are written single-quoted. `Trust.check` reports `verified-drift` as a check. The step assembles the per-concept `signals` (from each concept's own `signal` fact, `Trust.parts`, and the staleness at the step's `now`) even when the lint is `off`, because the editor and agent surfaces need them. The engine keeps the last ones of each bundle (`signals(root)`). `ConceptSummary` carries `tier`, `integrity` `stale` and `staleness` (`fresh`, `stale`, `unknown` or `malformed`), `TrustDrift` holds `reason`, `edited_by` and `edited_at`, and `ConceptFilter` takes `verified` (`current` or `unverified`), `drifted` and `stale`, with `signalFor` looking up one concept's signal. `trust/run.ts#runContextTrust` backs `okfit context --trust`. See [Every okfit digest lives in one integrity family](../decisions/integrity-family.md).
+`validate/run.ts#run` and `sync/run.ts#runSync` both now carry `Digest.Digest` (`effect/crypto`) in their dependencies, satisfied for free wherever `OkfitPlatform` already runs -- it merges `NodeCrypto.layerDigest` beside `NodeServices.layer`, which no longer carries crypto -- since `Provenance.bodyCheck`, `Derivation.bodyDigest` and `Trust.check` (`verified-drift`) need it. `verify/integrity.ts` locates and splices the top-level `x-okfit-integrity` block (`locateIntegrity`, `spliceIntegrityVerified`, plus the `x-okfit-integrity.generated.body` splice sync uses), failing closed on aliases, merge keys and flow mappings. Its zero-length inserts join `orderVerifyEdits`/`mergeSameOffset` so edits at one offset merge into one. Two zero-length inserts at one offset are the "overlapping edits" case `MarkdownEdit.applyAll` treats as a programmer error. Digests that are all digits or digits-e-digits are written single-quoted. `Trust.check` reports `verified-drift` as a check. The step assembles the per-concept `signals` (from each concept's own `signal` fact, `Trust.parts`, and the staleness at the step's `now`) even when the lint is `off`, because the editor and agent surfaces need them. The engine keeps the last ones of each bundle (`signals(root)`). `ConceptSummary` carries `tier`, `integrity` `stale` and `staleness` (`fresh`, `stale`, `unknown` or `malformed`), `TrustDrift` holds `reason`, `edited_by` and `edited_at`, and `ConceptFilter` takes `verified` (`current` or `unverified`), `drifted` and `stale`, with `signalFor` looking up one concept's signal. `trust/run.ts#runContextTrust` backs `okfit context --trust`. See [Every okfit digest lives in one integrity family](../decisions/integrity-family.md).
 
 Every `verified` write (`runVerify`, `runVerifyBatch`, `runVerifyIds`) also binds `x-okfit-integrity.verified`; the refresh path rewrites the binding in the same edit. Candidate selection counts an actor as already verified only when it holds the current binding. A binding is current only while its bound entry is a current event by OKF v0.3 §5.3. So batch and the picker re-offer drifted concepts, a concept verified before its last change included. `stale --verify`'s candidates come from staleness alone (`selectStaleCandidates` never consults integrity). `runVerify` refuses a write that would not be current: `--at` before `generated.at`, or a `generated.at` in the future, fails with `VerifyNotCurrentError` (exit `64`). Its `kind` is one of these, and the message differs for each:
 
@@ -241,7 +243,7 @@ An editor in restricted mode keeps every plugin off through `HostRestriction` (`
 
 `BundleEntry.composition` holds what the profile and the plugins of a bundle give together, and `BundleEntry.issues` the findings on the config file that declares them. A plugin's `path` resolves from the directory of the config that declares it, not from `--root`. `describesOwnBundle` is the one test of whether a config has a bundle of its own; `BundleSet.own` is that bundle's entry and `BundleSet.config` the consumer's effective config, whose `[lint]` sets the severity of every finding of the set itself. A config with no bundle of its own has no bundle run to report its unknown keys, so `config/set.ts` puts them in `BundleSet.issues`, on the project file or, for a key only the local overlay holds, on that. The origin remote is asked only when a bundle references a repository no present checkout holds. A checkout is untrusted, under one rule: a symbolic link that physically lives inside a declared checkout may not lead outside that checkout; a symbolic link that lives anywhere else belongs to the consumer and is followed. `config/boundary.ts#resolveBoundary` is the one resolver that applies it, to every checkout directory, bundle root (whichever table or discovery named it, the own `[bundle]` included), bundle or checkout `okfit.toml` and reference root. It is the kit's `confineByRegion` with the checkouts as its regions. It words a refusal as okfit's answer: `resolved` (with the checkouts that contain the result, outermost first), `absent` or `leaves` (naming the checkout and the link). Each link on the way answers for itself, so an outer checkout's link that passes through a link leaving an inner checkout is refused for the inner one. The walk looks up the target of a link it then refuses, and never reads, lists or opens it. Checkouts are placed outermost first with a confirming pass; one whose path leaves another checkout is `invalid` (`CheckoutEntry.state`), contributes no bundles and carries one set-level finding. A bundle that leaves is `invalid` with one `bundle-config-invalid` finding naming the checkout and the link, and nothing under the link's target is read, listed or opened. One that resolves takes the narrowest access of its entry and every checkout containing it. Every discovery walk (a checkout's and the consumer's `bundle_set`) runs over a `FileSystem` that refuses a path whose parent leaves a checkout. A listed name that discovery missed is `not-mounted` when the checkout declares `bundle_set`. `placePaths` places any paths a writer that builds no set is about to touch (`okfit init`'s targets), and `escapeText` is the one finding text both quote. A checkout whose real directory is or contains the project root fails `BundleSetConfigError`. A filesystem failure on a path a checkout controls (an `lstat` inside it, its directory listing, its root config, its discovery walk, a bundle's config read) makes that bundle or checkout `invalid` with the finding instead of failing the set. In the consumer's own territory it propagates. `BundleEntry.readOnlyBy` records the checkouts whose `access = "read"` narrowed a bundle, and `config/access.ts#readOnlySource` turns it into what `BundleReadOnlyError` and `sync`'s skip note name. Front ends never hand a non-present bundle to a loader, a stat or a read.
 
-Read-only git inside a bundle's repository runs in `@effected/git`'s untrusted mode, through `inBundleRepository` in `@okfit/profiles`, because a bundle or a referenced file can sit in a declared checkout whose own `.git/config` is not trusted. The mode is strict by default (the kit's allow-list of repository config keys). It takes the kit's pin form only inside a scope a caller granted with `asConsumerRepository`, and `config/repositoryTrust.ts#repositoryTrustFor` grants it only for a bundle the resolver placed in no declared checkout. So a read with no entry fails closed. A declared checkout's bundle and submit's replay worktree are sealed strict (`asDeclaredCheckout`). The wrapped reads are `Derivation.generatedAt` (so provenance and `GitHistory.pathLog`), `changeSince` (the verify previews), the `untracked` check's `GitFacts` reads, `committedView`, and the `repoRoot`, `stagedChanges`, `show` and `unstagedChanges` reads of `runSync --staged`. The verify previews degrade to "could not read git history" or a no-baseline row when git cannot be read, and never fail the command. A kit refusal reaches the user as `RepositoryConfigRefusedError`, its keys redacted. Each wrapped read has an integration test that arms a marker-writing `core.fsmonitor` program or reads the spawns' effective config through `GitFixture.recordSpawns`, with a control. The mode is not a sandbox: a filter in the user's own config still runs, and a config change between the discovery read and the command is a race. Writes are outside it: the restage `git add` of `sync --staged` runs under the repository's own config, so its clean filters apply. See [Git in a mounted checkout runs untrusted](../decisions/untrusted-checkout-git.md) for the two allow-lists, the pin form and the reasoning. A checkout or submodule address that is a local path or `file://` URL is skipped `local-config` before anything is cloned, registered or staged: mounts are network-only. `config/choose.ts#chooseBundle` is the pure rule for the one bundle a call acts on (`name` exactly, else the own bundle when `preferOwn`, else the only present one). It returns a `BundleChoice` (`Chosen`, `Unknown`, `NotPresent`, `Ambiguous` or `None`) that the MCP server maps to refusals as data. `selectBundles` applies `--bundle` and fails `UnknownBundleError`; a duplicate name, a shared real directory or one bundle inside another fails `BundleSetConfigError` (both exit 64). `config/access.ts` holds `assertWritable`, `writableOf` and the `guardWrite` each writer (`sync`, `verify`, `migrate/fix.ts`, `move/run.ts`, `new/run.ts`) runs on its `entry`, failing `BundleReadOnlyError` (exit 64) before any write. `BundleEntry.ceiling` (`declared` or `unread`) says that [the bundle's own config](../decisions/bundle-access.md#a-bundles-own-ceiling) made it read-only, `readOnlyNames` is what `read_only_by` lists, and `ceilingOver` answers the same question for a directory `okfit init` is about to write. `config/ceiling.ts` holds the one walk behind them, and every writer runs `assertFilesWritable` over the files it is about to write. `config/localTracked.ts` produces `config-local-tracked`, `validate/privateNames.ts` produces `private-concept-named` ([what marks a bundle private](../decisions/private-bundles.md)), and `config/contextBundles.ts#runContextSet` lists the bundles for `context`. `config/enclosing.ts#enclosingCheckout` (with its path, access, the files read and every checkout the same project mounts read-only) finds the declared checkout a project root lies inside: it looks for a config in each directory above the root and never fails.
+Read-only git inside a bundle's repository runs in `@effected/git`'s untrusted mode, through `inBundleRepository` (`src/provenance/RepositoryGit.ts`), because a bundle or a referenced file can sit in a declared checkout whose own `.git/config` is not trusted. The mode is strict by default (the kit's allow-list of repository config keys). It takes the kit's pin form only inside a scope a caller granted with `asConsumerRepository`, and `config/repositoryTrust.ts#repositoryTrustFor` grants it only for a bundle the resolver placed in no declared checkout. So a read with no entry fails closed. A declared checkout's bundle and submit's replay worktree are sealed strict (`asDeclaredCheckout`). The wrapped reads are `Derivation.generatedAt` (so provenance and `GitHistory.pathLog`), `changeSince` (the verify previews), the `untracked` check's `GitFacts` reads, `committedView`, and the `repoRoot`, `stagedChanges`, `show` and `unstagedChanges` reads of `runSync --staged`. The verify previews degrade to "could not read git history" or a no-baseline row when git cannot be read, and never fail the command. A kit refusal reaches the user as `RepositoryConfigRefusedError`, its keys redacted. Each wrapped read has an integration test that arms a marker-writing `core.fsmonitor` program or reads the spawns' effective config through `GitFixture.recordSpawns`, with a control. The mode is not a sandbox: a filter in the user's own config still runs, and a config change between the discovery read and the command is a race. Writes are outside it: the restage `git add` of `sync --staged` runs under the repository's own config, so its clean filters apply. See [Git in a mounted checkout runs untrusted](../decisions/untrusted-checkout-git.md) for the two allow-lists, the pin form and the reasoning. A checkout or submodule address that is a local path or `file://` URL is skipped `local-config` before anything is cloned, registered or staged: mounts are network-only. `config/choose.ts#chooseBundle` is the pure rule for the one bundle a call acts on (`name` exactly, else the own bundle when `preferOwn`, else the only present one). It returns a `BundleChoice` (`Chosen`, `Unknown`, `NotPresent`, `Ambiguous` or `None`) that the MCP server maps to refusals as data. `selectBundles` applies `--bundle` and fails `UnknownBundleError`; a duplicate name, a shared real directory or one bundle inside another fails `BundleSetConfigError` (both exit 64). `config/access.ts` holds `assertWritable`, `writableOf` and the `guardWrite` each writer (`sync`, `verify`, `migrate/fix.ts`, `move/run.ts`, `new/run.ts`) runs on its `entry`, failing `BundleReadOnlyError` (exit 64) before any write. `BundleEntry.ceiling` (`declared` or `unread`) says that [the bundle's own config](../decisions/bundle-access.md#a-bundles-own-ceiling) made it read-only, `readOnlyNames` is what `read_only_by` lists, and `ceilingOver` answers the same question for a directory `okfit init` is about to write. `config/ceiling.ts` holds the one walk behind them, and every writer runs `assertFilesWritable` over the files it is about to write. `config/localTracked.ts` produces `config-local-tracked`, `validate/privateNames.ts` produces `private-concept-named` ([what marks a bundle private](../decisions/private-bundles.md)), and `config/contextBundles.ts#runContextSet` lists the bundles for `context`. `config/enclosing.ts#enclosingCheckout` (with its path, access, the files read and every checkout the same project mounts read-only) finds the declared checkout a project root lies inside: it looks for a config in each directory above the root and never fails.
 
 `validate/neededBundles.ts#neededBundles` decides what a run loads, for `runSet` and for the engine's set step alike: the bundles to validate and every present bundle that one of their declared reference roots overlaps, as written or by real path. The references of a referenced bundle are not followed. `validate/runSet.ts#runSet` (`lint` and the submit tree check) gives its set to one fresh engine as a folder (`FolderInput.given`) and validates the selected present bundles in one event, which reads each needed bundle once. It answers the folder's `setRun`, with each entry's own findings and the set-level ones. A needed bundle that cannot be read fails the run, and any other bundle is not read. `validate/references.ts#loadSet` still loads every present bundle or fails whole, for `runSetGraph` and the front ends' whole-set reads; `loadEach` beside it loads each present bundle on its own and answers per bundle, with the bundle or its load error. `validate/references.ts` holds `resolveReference` (the four outcomes, with the lexical check before any disk access and `confinedReal` after), `referenceValues` (the one enumeration of values that may be references) and `referenceFindings`, the body of the `references` check. `graph/runSet.ts#runSetGraph` builds each bundle's graph and the cross-bundle edges (`reference` and `sibling`). `render/set.ts#collectSet` flattens a set run into findings that name their bundle, the `bundles` array and the concept total. `describeBundle` is one `bundles` entry, `setEnvelope` the JSON envelope of a set run and `setLevelFindings` the findings of the set itself, all shared by the CLI and the MCP server. `render/bundleRows.ts#bundleRows` answers one row per declared bundle, present or not (the shared fields, whether it is the project's own, its purpose, description and concept count), as raw text each front end cleans. The MCP server's `list_bundles` and the language server's `okfit/bundles` both answer from it. `render/stale.ts#staleSetReport` is the stale envelope of a set run. `render/plainLine.ts` exports `plainLine` and `stripHidden`, the one sanitizer for untrusted text. The envelope builders in `render/` take the optional `bundles`, `config_sources`, `cross_edges` and `by_bundle` keys. `init/gitignore.ts#ensureLocalConfigIgnored` is `init`'s `.gitignore` step. `confinement.ts#classifyLink` words a refused link ([A refused link is classified by the file's whole real path](../decisions/refused-link-classes.md)). `referenceValues` takes the concepts to read as an optional third argument.
 
@@ -267,6 +269,126 @@ A `SeverityLayer` gives default levels to the codes it lists when something in t
   names the layer.
 - A layer is okfit's own. `SeverityLayers` is an internal `Context.Reference` that only a test replaces: no front end names
   it, no config key or variable reaches it, and a profile cannot add one.
+
+## Provenance
+
+`src/provenance/` derives who wrote a concept and when, and whether what a person verified is still what the page says. It came from `@okfit/profiles`, which is now the plugin okfit ships and the names it shares.
+
+`GitHistory.ts` and `BodyProvenance.ts` are the git-log-walking primitives. `Derivation.ts` is the `body`/`generatedAt`/`humanActorId`/`generatedBy`/`verifier`/`staleAfter` facade; its `body` and `bodyDigest` are `Publications.bodyOf` and `Publications.bodyDigest` of [`@okfit/profiles`](profiles.md), so a generated body and a rendered source hash alike. `generatedAt` and `--staged` sync both take their root from `Git.repoRoot` with `{ ignoreRepositoryEnv: true }`, because `git rev-parse --show-toplevel` names the caller's own directory when a linked worktree's hook exports `GIT_DIR` (#315). `verifier` resolves the human and gates them on the `[actors].humans` allow-list (`HumanActorNotAllowedError`), and `Trust` reports `actor-not-allowed` as a `DriftReason`; see [A non-empty actors list is an allow-list and okfit never stores emails](../decisions/actor-allow-list.md).
+
+`GitHistory.layer` no longer spawns git itself: it is a thin adapter over
+`@effected/git` 0.12.0's `Git.log`, forwarding `paths: [path], follow:
+true, firstParentDiffMerges: true` and an optional `limit` verbatim
+(`packages/engine/src/provenance/GitHistory.ts:86-115`). `NotARepositoryError`
+passes through unchanged; a `GitCommandError` maps onto the engine's own
+`GitHistoryError`; the 30 s ceiling is now `@effected/git`'s own
+`GIT_TIMEOUT` inside `Git.log`, whose synthesized `GitCommandError` detail
+(`timed out after 30s`) reaches `GitHistoryError` unchanged -- this adapter
+no longer imposes one of its own. An entry with an empty
+`CommitLogEntry.paths` (a merge TREESAME to its first parent) is dropped,
+matching the old parser's behaviour
+(`packages/engine/src/provenance/GitHistory.ts:99-113`).
+
+`Derivation` never rewrites
+`generated.by` on re-derivation and never substitutes `now` for an
+uncommitted body -- both are the caller's decision.
+
+### The generated-at lint
+
+`generated-at-drift` is two checks the engine runs. The lint is two-tier: a concept carrying `x-okfit-integrity.generated.body` (or, as a
+migration fallback, the 16-hex prefix of a legacy `generated.body_sha256`)
+is checked by pure content comparison against `Derivation.bodyDigest` of
+its current source, no git call at all; a concept without one falls back to
+comparing its stamped `generated.at` against what the same git walk
+`Derivation.generatedAt` would compute today. See [Every okfit digest lives
+in one integrity family](../decisions/integrity-family.md).
+
+The two tiers are also two checks the engine registers, so it reruns each by what it
+reads ([A check is declared in core as data with an Effect run, and the engine reruns
+it by what it read](../decisions/engine-check-contract.md)). `Provenance.bodyCheck`
+(`generated-at-drift-body`, `@internal`) is tier 1: memoized, per document, reading
+`Facts.Document` and needing only `Digest`, so a keystroke reruns it for the edited
+document alone. `Provenance.gitCheck` (`generated-at-drift-git`, `@internal`) is
+tier 2: memoized, per document, reading `Facts.Document` and declaring
+`requires: ["git", "disk"]`, so it asks the engine's `GitFacts` (git answers kept per git revision; `locate` per disk
+revision, so a link retargeted to the same bytes is proved again at the next full event) instead of
+the raw services, runs on a full event only and keeps its last result through a keystroke. The two ids differ because they share one code,
+`generated-at-drift`, which `[lint]` still keys. Every caller (`okfit validate`, `okfit
+lint`, `okfit init`'s self-validate, the language server, the MCP server) runs them
+through the engine, tier 1 before tier 2 within a file. Outside git tier 2 answers
+nothing and reports no failure, and tier 1's findings are reported. A git failure
+of another kind is a finding of `generated-at-drift` naming the check. The git
+derivation reads the engine's `GitFacts`, whose revision stamp of the index file is a
+heuristic (see [A check is declared in core as data with an Effect run, and the
+engine reruns it by what it read](../decisions/engine-check-contract.md)), so a rewrite of
+the index that keeps its mtime, size and inode is not seen until the next refresh.
+
+`Derivation.bodyDigest(text)` computes the 16-hex digest of the
+P-6-normalized body through effect's own `Digest` service
+(`effect/crypto`), never `node:crypto` directly, so it carries
+`Digest.Digest` in its R channel the same way `Derivation.generatedAt`
+carries `Git | GitHistory`. The digest functions (`digestFull`, `digest`,
+`bodyDigest`, `contentDigest`) have error channel `never`, since
+core's `Digest` cannot fail with a typed error.
+`Derivation.contentDigest(concept)` digests the body plus authored
+frontmatter, encoded by the `Canonical` module: `@effected/jsonc`'s RFC 8785
+canonical JSON (keys sorted by UTF-16 code unit, bookkeeping keys excluded),
+relaxed only for a `bigint`, an `undefined` member, a non-finite number and
+`toJSON`, all matching `JSON.stringify`. A value holding an unpaired
+surrogate is not well-formed Unicode and is refused: `contentDigest` fails
+with `ContentUnhashableError`, naming the frontmatter path (okfit#327).
+
+The `generated-at-drift` lint anchors its diagnostic at the `generated.at` value itself (`Provenance.ts`), through [Core](core.md)'s `DiagnosticRange.forFrontmatterPath`, rather than the frontmatter block.
+
+### Trust and drift
+
+The `Trust` module derives a `ConceptSignal`: the spec trust tier (from
+current verification events only, OKF v0.3 §5.3), `integrity` of `current`,
+`drifted` or `none`, a drift reason and staleness. `Trust.evaluate` decides `unbound`,
+`entry-superseded`, `actor-not-allowed`, `verified-before-change` and
+`content-changed`, in that order; `Trust.signal` reports `content-unhashable`
+when the digest cannot be computed, before `evaluate` runs. `verified-before-change` means the bound
+entry's `at` is earlier than `generated.at`, so it is no longer a current
+event; it names the editor from `generated` (`edited_by`, `edited_at`), and
+`Trust.evaluate` checks it after the allow-list and before it compares
+digests. `verified-drift` stays silent on it, because core's
+`verified-before-change` lint is the one reporter of that defect.
+`Trust.boundEntry` is public: the binding when it names the latest human
+entry, ignoring the allow-list and whether the entry is current. `ConceptSignal` carries both `stale`
+and a required `staleness` (`fresh`, `stale`, `unknown` or `malformed`), from one
+source so the two cannot disagree; a consumer that builds a `ConceptSignal`
+literal must supply it. A concept whose status is unknown is skipped by
+`verified-drift`, because `okfit verify` refuses it and the lint's remedy
+would be unreachable ([An unknown status is not current
+knowledge](../decisions/unknown-status-is-not-current.md)). `content-unhashable` means a bound
+concept's content cannot be canonicalized, so its binding cannot be checked;
+its `verified-drift` finding ranges at the offending value, and `okfit
+verify` refuses it (engine's `VerifyContentUnhashableError`). Its
+lint, `verified-drift`, is `Trust.check`: a built-in memoized document-scope check
+reading `Facts.Document` and `Facts.Actors` (never the clock, which the drift
+decision does not use), registered under every profile. It fires on a drifted
+concept at the configured severity (default `warn`) and does no hashing when
+the level is `off`.
+`Trust.evaluate` and `Trust.needsDigest` are pure and shared: the check,
+the engine's summaries and the language server's already-verified check all
+call them. `Trust.signal` is those pieces composed: `Trust.parts`
+(tier and integrity, a pure function of the concept, the `[actors].humans` list and the digest `Trust.contentDigest`
+hashes when `Trust.needsDigest` says so) and `Trust.withClock` (adds the staleness at `now`), which
+the engine calls itself so a concept's signal can be a fact of its own. Machine entries neither bind nor break a binding. The engine holds this,
+not core, because binding content to a verification is an okfit opinion
+the spec does not make. See [A verification is bound to the content it
+covered](../decisions/verification-binds-content.md) and [Verification
+drift is a signal to weigh, never a gate](../decisions/drift-is-a-signal.md).
+
+### Repository reads
+
+`RepositoryGit.ts` is where every bundle-repository git read runs. `inBundleRepository`
+wraps a read in the kit's untrusted mode, strict by default; `asConsumerRepository`
+grants the pin form for a scope and `asDeclaredCheckout` seals a scope strict, both
+through the `RepositoryTrust` reference. `refusedRepositoryKeys` and
+`RepositoryConfigRefusedError` carry a kit refusal with its keys redacted. The engine
+decides who is granted (the consumer's own repository and a checkout of `kind = "path"`): see [Git in a mounted checkout runs
+untrusted](../decisions/untrusted-checkout-git.md).
 
 ## Mounts
 

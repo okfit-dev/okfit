@@ -1,12 +1,12 @@
 import { assert, describe, it } from "@effect/vitest";
 import type { AnyCheck, MarkdownFile, MarkdownSettings, OkfitConfig } from "@okfit/core";
 import { Facts } from "@okfit/core";
-import { RepositoryConfigRefusedError } from "@okfit/profiles";
 import { Effect, Exit, Fiber } from "effect";
 import { BUILTIN_CHECKS } from "../../src/checks/registry.js";
 import type { EngineShape } from "../../src/engine/Engine.js";
 import { makeGivenEngine } from "../../src/engine/Engine.js";
 import type { EngineChange } from "../../src/engine/events.js";
+import { RepositoryConfigRefusedError } from "../../src/provenance/RepositoryGit.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
 import { finding, probe } from "../utils/checks.js";
 import {

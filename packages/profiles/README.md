@@ -1,6 +1,6 @@
 # @okfit/profiles
 
-Profiles for [okfit](https://github.com/okfit-dev/okfit), and the derivation rules for `generated.at` and `generated.by`. A profile belongs to a plugin. okfit ships one plugin, `okfit`, written with `definePlugin` of [`@okfit/sdk`](../sdk/README.md) like any other. It has one profile, `software-project`, which describes a software repository's knowledge bundle. The front ends hand the plugin to the engine from `@okfit/profiles/builtin`.
+The plugin [okfit](https://github.com/okfit-dev/okfit) ships, with its profile. A profile belongs to a plugin. okfit ships one plugin, `okfit`, written with `definePlugin` of [`@okfit/sdk`](../sdk/README.md) like any other. It has one profile, `software-project`, which describes a software repository's knowledge bundle. The front ends hand the plugin to the engine from `@okfit/profiles/builtin`.
 
 > **Pre-release.** Part of the `@okfit/*` kit, in early development.
 

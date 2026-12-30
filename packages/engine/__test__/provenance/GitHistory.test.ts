@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { CommitLogEntry, Git, GitCommandError, NotARepositoryError } from "@effected/git"; // GIT/index.d.ts:951, :2054, :800, :778
 import { Cause, DateTime, Effect, Exit, Schema } from "effect";
-import { GitHistory, GitHistoryError, PathHistoryEntry, make } from "../src/GitHistory.js";
+import { GitHistory, GitHistoryError, PathHistoryEntry, make } from "../../src/provenance/GitHistory.js";
 import {
 	C3_AUTHORED_AT,
 	C3_SHA,
@@ -12,7 +12,7 @@ import {
 	C5_SHA,
 	PATH_AFTER_RENAME,
 	PATH_BEFORE_RENAME,
-} from "./fixtures/pathLogOutput.js";
+} from "../fixtures/pathLogOutput.js";
 
 const entry = (sha: string, authoredAt: string, committedAt: string, path: string): PathHistoryEntry =>
 	PathHistoryEntry.make({
@@ -242,7 +242,7 @@ describe("GitHistory.layerTest", () => {
 		}).pipe(Effect.provide(TestHistory)),
 	);
 	it("carries the shared service identity", () => {
-		assert.strictEqual(GitHistory.key, "@okfit/profiles/GitHistory");
+		assert.strictEqual(GitHistory.key, "@okfit/engine/GitHistory");
 	});
 });
 

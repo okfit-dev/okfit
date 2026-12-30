@@ -13,6 +13,7 @@ import {
 	QueryNeighborsEnvelope,
 	QuerySelectionError,
 	Targets,
+	Trust,
 	citedFor,
 	citedSignals,
 	jsonError,
@@ -25,7 +26,6 @@ import {
 	toConceptSummary,
 	toTrustDrift,
 } from "@okfit/engine";
-import { Trust } from "@okfit/profiles";
 import type { DateTime } from "effect";
 import { Console, Effect, Option, Path, Result, Schema } from "effect";
 import { Argument, CliError, Command, Flag } from "effect/cli";

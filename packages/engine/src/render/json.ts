@@ -1,9 +1,9 @@
 import { Access, DiagnosticRange, DiagnosticSeverity } from "@okfit/core";
-import { RepositoryConfigRefusedError } from "@okfit/profiles";
 import { Runtime, Schema } from "effect";
 import type { BundleState } from "../config/set.js";
 import { describeFailure } from "../failureText.js";
 import type { MigrationCode, MigrationFixKind } from "../migrate/findings.js";
+import { RepositoryConfigRefusedError } from "../provenance/RepositoryGit.js";
 import { ENGINE_VERSION } from "../version.js";
 import type { Distribution } from "./distribution.js";
 import { DistributionField } from "./distribution.js";

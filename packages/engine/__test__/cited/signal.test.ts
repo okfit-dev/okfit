@@ -1,8 +1,8 @@
 import { assert, describe, it } from "@effect/vitest";
-import { Trust } from "@okfit/profiles";
 import { DateTime, Effect } from "effect";
 import type { CitedState } from "../../src/cited/signal.js";
 import { citedFor, citedSignals } from "../../src/cited/signal.js";
+import { Trust } from "../../src/provenance/Trust.js";
 import { ConceptQuery } from "../../src/query/ConceptQuery.js";
 import { runContextTrust } from "../../src/trust/run.js";
 import { loadPickerCandidates, loadStaleCandidates } from "../../src/verify/run.js";

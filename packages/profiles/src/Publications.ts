@@ -1,5 +1,8 @@
-import type { LoadedConcept } from "@okfit/core";
+import { FrontmatterSource } from "@effected/markdown";
+import type { Digest, LoadedConcept } from "@okfit/core";
 import { Reference } from "@okfit/core";
+import { Effect } from "effect";
+import { Digest as DigestService } from "effect/crypto";
 import { ProfileKeys } from "./ProfileKeys.js";
 
 /**
@@ -81,6 +84,17 @@ const rendersOf = (concept: LoadedConcept): ReadonlyArray<RendersEntry> | undefi
 	return out;
 };
 
+// P-6: CRLF and lone CR to LF, then trailing whitespace at end of text removed.
+const bodyOf = (source: string): string => FrontmatterSource.split(source).body.replace(/\r\n?/g, "\n").trimEnd();
+
+const bodyDigest = (source: string): Effect.Effect<Digest, never, DigestService.Digest> =>
+	DigestService.Digest.use((digest) =>
+		Effect.map(
+			digest.digestHex(DigestService.sha256, new TextEncoder().encode(bodyOf(source))),
+			(hex) => hex.slice(0, 16) as Digest,
+		),
+	);
+
 /**
  * The helpers a Publication's reader shares: how a `renders` reference resolves and what its entries are. The
  * plugin `okfit`'s `publications` check (`okfit/publication-orphan` and
@@ -104,6 +118,19 @@ export class Publications {
 	 * `references` check to say.
 	 */
 	static readonly isNamedSource: (raw: string) => boolean = isNamedSource;
+
+	/**
+	 * The body of a concept's source without its frontmatter: CRLF and lone CR to LF, and trailing whitespace at the end of
+	 * the text removed, so a `core.autocrlf` worktree gives the same text.
+	 */
+	static readonly bodyOf: (source: string) => string = bodyOf;
+
+	/**
+	 * What `renders[].body` records of a source: the first 16 lowercase hex characters of the SHA-256 of
+	 * {@link Publications.bodyOf}. A frontmatter-only edit never changes it. The engine records the same digest for a
+	 * generated body, so this is the one place it is computed.
+	 */
+	static readonly bodyDigest: (source: string) => Effect.Effect<Digest, never, DigestService.Digest> = bodyDigest;
 
 	/** The `renders` entries of a Publication, or `undefined` when malformed. */
 	static readonly rendersOf: (concept: LoadedConcept) => ReadonlyArray<RendersEntry> | undefined = rendersOf;

@@ -1,10 +1,12 @@
 import { MarkdownEdit } from "@effected/markdown";
 import type { Actor, ConceptId, Integrity, LoadedBundle, LoadedConcept } from "@okfit/core";
 import { Timestamp, generatedAtIsFuture, verificationBlockingRestamp } from "@okfit/core";
-import type { UncommittedReason } from "@okfit/profiles";
-import { Derivation, PUBLICATION_TYPE, Trust } from "@okfit/profiles";
+import { PUBLICATION_TYPE } from "@okfit/profiles";
 import { DateTime, Effect, Option, Path, Result, Schema } from "effect";
 import { FrontmatterEdits } from "../edits/FrontmatterEdits.js";
+import type { UncommittedReason } from "../provenance/BodyProvenance.js";
+import { Derivation } from "../provenance/Derivation.js";
+import { Trust } from "../provenance/Trust.js";
 import {
 	locateIntegrity,
 	locateLegacyBodySha256,

@@ -1,8 +1,8 @@
 import { ErrorText } from "@effected/kit";
 import { ToolRefusal } from "@effected/mcp-kit";
 import type { LoadedBundle, OkfitConfig } from "@okfit/core";
-import type { ConceptSignal } from "@okfit/profiles";
-import { Trust } from "@okfit/profiles";
+import type { ConceptSignal } from "@okfit/engine";
+import { Trust } from "@okfit/engine";
 import type { DateTime } from "effect";
 import { Effect } from "effect";
 import type { Digest } from "effect/crypto";

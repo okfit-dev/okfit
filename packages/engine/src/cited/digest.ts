@@ -1,7 +1,7 @@
 import type { FileDigest } from "@okfit/core";
 import { readConfinedPrefix } from "@okfit/core";
-import { Derivation } from "@okfit/profiles";
 import { Effect } from "effect";
+import { Derivation } from "../provenance/Derivation.js";
 
 /** The largest cited file a digest is taken of. A larger one is not read past the bound. @internal */
 export const MAX_CITED_BYTES = 1024 * 1024;

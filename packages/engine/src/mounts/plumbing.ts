@@ -1,8 +1,8 @@
 import type { NotARepositoryError, SparseCheckoutSetResult, SubmoduleState, UnknownRefError } from "@effected/git";
 import { Git, GitCommandError, GitRef, GitRemote, Gitmodules, SparseCheckoutState } from "@effected/git";
-import { refusedRepositoryKeys } from "@okfit/profiles";
 import { Context, Effect, FileSystem, Layer, Option, Path, Result, Schema } from "effect";
 import { scrubText, scrubbedFailureText } from "../failureText.js";
+import { refusedRepositoryKeys } from "../provenance/RepositoryGit.js";
 
 /**
  * One checkout, described as plain git plumbing: where it comes from, where it lives, how it is placed and which part

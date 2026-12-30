@@ -4,12 +4,12 @@ import type { MemoryFileSystemFaults, MemoryFileSystemSeed } from "@effected/mem
 import { MemoryFileSystem } from "@effected/memfs";
 import type { LoadedBundle } from "@okfit/core";
 import { ConceptId, OkfitConfig } from "@okfit/core";
-import { GitHistory } from "@okfit/profiles";
 import type { FileSystem } from "effect";
 import { Effect, Layer, Option, Path, PlatformError } from "effect";
 import type { Digest } from "effect/crypto";
 import type { OverlayDocumentsShape } from "../../src/overlay/layer.js";
 import { OverlayDocuments, layerOverlayFileSystem } from "../../src/overlay/layer.js";
+import { GitHistory } from "../../src/provenance/GitHistory.js";
 import type { ProjectSeed } from "../fixtures/bundles.js";
 
 /** Absolute memfs mount point of every engine seam test bundle. */

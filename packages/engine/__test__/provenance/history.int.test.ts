@@ -21,8 +21,8 @@ import {
 	F4_TEXTS,
 	FIXTURE_AUTHOR_NAME,
 } from "../fixtures/history.js";
-import type { FixtureRepo } from "../utils/git.js";
-import { buildRepo, git, removeDir } from "../utils/git.js";
+import type { FixtureRepo } from "../utils/historyRepo.js";
+import { buildRepo, git, removeDir } from "../utils/historyRepo.js";
 
 // The real spawner (effected-git-0-10-0.md section 1.3; PN/dist/NodeServices.d.ts:33).
 const run = <A, E>(effect: Effect.Effect<A, E, NodeServices.NodeServices>): Effect.Effect<A, E> =>

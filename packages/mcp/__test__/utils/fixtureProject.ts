@@ -2,8 +2,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { MarkdownEdit } from "@effected/markdown";
 import { Bundle } from "@okfit/core";
-import { FrontmatterEdits } from "@okfit/engine";
-import { Derivation } from "@okfit/profiles";
+import { Derivation, FrontmatterEdits } from "@okfit/engine";
 import { Effect, FileSystem, Path } from "effect";
 
 const FIXTURES = new URL("../fixtures/", import.meta.url).pathname;

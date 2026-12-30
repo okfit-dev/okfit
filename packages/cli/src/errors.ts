@@ -19,6 +19,7 @@ import {
 	QueryConceptNotFoundError,
 	QuerySelectionError,
 	QueryUnknownVocabularyError,
+	RepositoryConfigRefusedError,
 	SyncPlanStaleError,
 	SyncPublicationConflictError,
 	TargetResolutionError,
@@ -34,7 +35,6 @@ import {
 	VerifyUnsupportedFrontmatterError,
 	describeFailure,
 } from "@okfit/engine";
-import { RepositoryConfigRefusedError } from "@okfit/profiles";
 import { PlatformError } from "effect";
 import {
 	InitAddBundleError,

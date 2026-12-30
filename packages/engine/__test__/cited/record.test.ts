@@ -2,10 +2,10 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
-import { Derivation } from "@okfit/profiles";
 import { DateTime, Effect } from "effect";
 import { MAX_CITED_FILES } from "../../src/cited/files.js";
 import { notRecordedText } from "../../src/cited/record.js";
+import { Derivation } from "../../src/provenance/Derivation.js";
 import { runVerifyBatch, runVerifyIds } from "../../src/verify/run.js";
 import type { Privacy } from "../utils/cited.js";
 import {

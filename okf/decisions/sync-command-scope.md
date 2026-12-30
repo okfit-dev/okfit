@@ -6,20 +6,22 @@ tags:
   - architecture
 generated:
   by: okfit/claude-code
-  at: 2026-09-08T14:33:59Z
+  at: 2026-12-30T01:26:44Z
 status: stable
 verified:
   - by: human:spencer
     at: 2026-09-08T13:12:40Z
   - by: human:spencer
     at: 2026-10-11T14:21:44Z
+  - by: human:spencer
+    at: 2026-12-30T01:29:40Z
 x-okfit-integrity:
   generated:
-    body: ffdf12c47a71e48e
+    body: cfa43df927f00671
   verified:
     by: human:spencer
-    at: 2026-10-11T14:21:44Z
-    content: 0cf5420706f6bfa0
+    at: 2026-12-30T01:29:40Z
+    content: 6967176ff2bfc263
 ---
 
 # okfit sync is the one command that regenerates every derived-content family
@@ -48,7 +50,7 @@ with repeatable `--only` flags. `generated` and `log` share the same git
 walk, so a single call amortizes it, and the finalize sweep wants one
 invocation over the bundle, not three each reloading it from disk.
 
-Lint placement: the `generated-at-drift` lint lives in `@okfit/profiles`,
+Lint placement: the `generated-at-drift` lint lives in `@okfit/engine`,
 not `@okfit/core`, because core stays git-free — it never depends on
 `Git` or `GitHistory`, and a lint that compares a stamped value against a
 fresh git walk belongs with the package that already owns git-derived
@@ -69,7 +71,7 @@ the duplicated reload cost.
 
 Putting `generated-at-drift` in core was rejected because core's whole
 purpose is staying free of git and other Node-only dependencies; the lint
-needs `Git | GitHistory`, which only `@okfit/profiles` already depends on.
+needs `Git | GitHistory`, which only `@okfit/engine` already depends on.
 
 ## Consequences
 

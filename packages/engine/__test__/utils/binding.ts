@@ -1,8 +1,8 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Bundle } from "@okfit/core";
-import { Derivation } from "@okfit/profiles";
 import { Effect } from "effect";
+import { Derivation } from "../../src/provenance/Derivation.js";
 
 /** The placeholder a fixture puts where a content digest belongs. */
 export const DIGEST = "__DIGEST__";

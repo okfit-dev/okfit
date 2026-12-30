@@ -27,7 +27,6 @@ import {
 	SecretFacts,
 	selectsFile,
 } from "@okfit/core";
-import { RepositoryConfigRefusedError } from "@okfit/profiles";
 import { Cause, Context, DateTime, Duration, Effect, FileSystem, Option, Path, Result } from "effect";
 import { Digest } from "effect/crypto";
 import { checkFailureMessage } from "../../src/checkFailure.js";
@@ -46,6 +45,7 @@ import { identical } from "../../src/engine/same.js";
 import { fileOfKey, memberKey, rootOfKey } from "../../src/facts/keys.js";
 import { scrubbedFailureText } from "../../src/failureText.js";
 import { compositionOf } from "../../src/plugins/compose.js";
+import { RepositoryConfigRefusedError } from "../../src/provenance/RepositoryGit.js";
 import type { ReferenceContext } from "../../src/validate/references.js";
 
 /**

@@ -5,12 +5,12 @@ import type {
 	BundleEntry,
 	BundlePathChoice,
 	BundleSet,
+	GitHistory,
 	PluginResolver,
 	ReferenceContext,
 	RenderedDiagnostic,
 	RevalidateTier,
 } from "@okfit/engine";
-import type { GitHistory } from "@okfit/profiles";
 import type { Duration, Effect, FileSystem, Option, Path } from "effect";
 import { Context } from "effect";
 import type { Digest } from "effect/crypto";

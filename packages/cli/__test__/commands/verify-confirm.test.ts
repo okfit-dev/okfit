@@ -7,8 +7,13 @@ import { CliEnv, CliExit, CliLinks } from "@effected/cli-kit";
 import { CliUiTest } from "@effected/cli-kit/ui/testing";
 import { Git } from "@effected/git";
 import { ActorPattern, OkfitConfig } from "@okfit/core";
-import { Now, VerifyConceptNotFoundError, VerifyStatusUnknownError, inspectDrift } from "@okfit/engine";
-import { HumanActorNotAllowedError } from "@okfit/profiles";
+import {
+	HumanActorNotAllowedError,
+	Now,
+	VerifyConceptNotFoundError,
+	VerifyStatusUnknownError,
+	inspectDrift,
+} from "@okfit/engine";
 import { DateTime, Effect, Fiber, Layer, Schema } from "effect";
 import { Command } from "effect/cli";
 import { verifyCommand } from "../../src/commands/verify.js";

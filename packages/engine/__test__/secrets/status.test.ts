@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
-import { GitHistory } from "@okfit/profiles";
 import { Effect, Layer, Option, Path } from "effect";
 import { describeChecks } from "../../src/checks/status.js";
+import { GitHistory } from "../../src/provenance/GitHistory.js";
 import { collectSet } from "../../src/render/set.js";
 import { describeSecrets, secretsNote } from "../../src/secrets/describe.js";
 import { runSet } from "../../src/validate/runSet.js";

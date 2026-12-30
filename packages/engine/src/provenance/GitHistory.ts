@@ -21,7 +21,7 @@ export class PathHistoryEntry extends Schema.Class<PathHistoryEntry>("PathHistor
 }) {}
 
 /**
- * Profiles' own spawn failure, shaped like `@effected/git`'s `GitCommandError` (P-12). Raised by
+ * The engine's own spawn failure, shaped like `@effected/git`'s `GitCommandError` (P-12). Raised by
  * `GitHistory.layer` for any `GitCommandError` `Git.log` produces, including the one `Git.log`
  * itself synthesizes when its own spawn timeout expires.
  * @public
@@ -125,7 +125,7 @@ const notScripted = (path: string): Effect.Effect<never> =>
  * Delegates to `Git.log` as of `@effected/git` 0.12.0 (P-1, spec deviation retired).
  * @public
  */
-export class GitHistory extends Context.Service<GitHistory, GitHistoryShape>()("@okfit/profiles/GitHistory") {
+export class GitHistory extends Context.Service<GitHistory, GitHistoryShape>()("@okfit/engine/GitHistory") {
 	/**
 	 * Live layer (P-1, P-5, P-11): one `Git.log` call per `pathLog`, resolved once at construction like
 	 * `Git.layer` itself, so every member's `R` is `never`. `Git.log` already degrades an unborn `HEAD` and

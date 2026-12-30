@@ -5,10 +5,11 @@ import { assert, describe, it } from "@effect/vitest";
 import { Git } from "@effected/git";
 import type { ActorPattern, ConceptId } from "@okfit/core";
 import { Bundle, Derive, OkfitConfig } from "@okfit/core";
-import { Derivation, Trust } from "@okfit/profiles";
 import { DateTime, Effect, Layer, Result } from "effect";
 import { TestClock } from "effect/testing";
 import type { VerifyNotCurrentError, VerifySelectionError, VerifyStatusUnknownError } from "../../src/errors.js";
+import { Derivation } from "../../src/provenance/Derivation.js";
+import { Trust } from "../../src/provenance/Trust.js";
 import {
 	futureAtRefusal,
 	inspectDrift,

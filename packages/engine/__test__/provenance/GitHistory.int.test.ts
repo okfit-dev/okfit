@@ -13,7 +13,7 @@ import { afterAll, assert, beforeAll, describe, it } from "@effect/vitest";
 import { Git, GitCommand, NotARepositoryError } from "@effected/git"; // GIT/index.d.ts:1918, :65, :778
 import { DateTime, Effect, Layer } from "effect";
 import type { ChildProcessSpawner } from "effect/process";
-import { GitHistory, GitHistoryError } from "../../src/GitHistory.js";
+import { GitHistory, GitHistoryError } from "../../src/provenance/GitHistory.js";
 import {
 	CONFLICT_ENTRIES,
 	CONFLICT_LOG_ORDER,
@@ -29,8 +29,8 @@ import {
 	UNICODE_PATH,
 	UNICODE_STEPS,
 } from "../fixtures/history.js";
-import type { FixtureRepo } from "../utils/git.js";
-import { buildRepo, buildUnbornRepo, makeTempDir, removeDir } from "../utils/git.js";
+import type { FixtureRepo } from "../utils/historyRepo.js";
+import { buildRepo, buildUnbornRepo, makeTempDir, removeDir } from "../utils/historyRepo.js";
 
 // EF/Layer.ts:1246, :1550. provideMerge keeps the raw spawner available to the fixture builders.
 const TestLayer = Layer.mergeAll(Git.layer, GitHistory.layer).pipe(Layer.provideMerge(NodeServices.layer));

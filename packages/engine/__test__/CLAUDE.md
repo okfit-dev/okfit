@@ -150,7 +150,7 @@ End-to-end coverage of the assembled program lives in `@okfit/cli`'s and
 
 - **A tag comes from the file, not its name.** A `*.e2e.test.ts` or
   `*.int.test.ts` file starts with a `@module-tag e2e` or `@module-tag int`
-  comment. Without it the tests fall back to the five-second timeout and, for
+  comment. Without it the tests fall back to the fifteen-second timeout and, for
   e2e, lose the CI retries. Keep the suffix and the comment in step.
 - **Real git runs in the kit's isolated environment.** A test sets git up through
   `utils/git.ts`'s `git` helper (`GitFixture.envOver(process.env, { strict: true })`), never
@@ -202,3 +202,35 @@ End-to-end coverage of the assembled program lives in `@okfit/cli`'s and
   taken from a dynamic `import()`/`require()` or a computed member
   (`m["App"]`); the retired regex scanner missed those too. A default
   import is forbidden only by listing `"default"` in `names`.
+
+## Provenance
+
+`provenance/` holds the suites of `src/provenance/`: `Derivation`, `Canonical`, `Digest`, `GitHistory`, `Provenance`, `ProvenanceChecks`, `RepositoryGit` and `Trust`, the two that read this repository's own bundle (`CanonicalBundle`, `DigestBundle`), and the `*.int.test.ts` files that run real git. Their helpers are `utils/derivation.ts`, `utils/historyRepo.ts`, `utils/provenanceChecks.ts` and `utils/spawnTrace.ts`.
+
+- **`__test__/utils/historyRepo.ts` is shared by the provenance integration suites.** It replays
+  `fixtures/history.ts` into a temporary repository through `@effected/commands`' `Run.collect`.
+- **`__test__/fixtures/history.ts` is shared by both categories on purpose**
+  (P-50): the unit suites script `GitHistory.layerTest` and `Git.layerTest`
+  from `F4_ENTRIES`/`F4_TEXTS` through `utils/derivation.ts`, and the
+  integration builder replays `F4_STEPS`, so the two can never disagree about
+  the history. It imports nothing from `src/`.
+- **The unit tests of `provenance/` never spawn a process (P-32).** They provide
+  `GitHistory.layerTest(...)` and `@effected/git`'s `Git.layerTest(...)`;
+  both DIE on an unscripted call, so a missing stub is a defect, not a pass.
+  Only an `*.int.test.ts` of `provenance/` runs real `git`.
+- **Integration repositories are hermetic (P-33, P-34).** One temp repository
+  per `describe`, built in `beforeAll` and removed in `afterAll`, read-only in
+  tests; every git command runs with `GIT_CONFIG_GLOBAL=/dev/null`,
+  `GIT_CONFIG_NOSYSTEM=1`, `LC_ALL=C`, `GIT_TERMINAL_PROMPT=0`, repo-local
+  `user.name`/`user.email`, `commit.gpgsign=false`, and pinned
+  `GIT_AUTHOR_DATE`/`GIT_COMMITTER_DATE`; temp directories are
+  `realpath`-resolved before comparison with `Git.repoRoot`.
+- **The hermetic envelope now covers the system under test too (decision
+  57, amends P-34).** `packages/engine/vitest.setup.ts` sets `GIT_CONFIG_GLOBAL=/dev/null`
+  and `GIT_CONFIG_NOSYSTEM=1` on `process.env` for this package's whole
+  Vitest project before any test file runs, so `GitHistory.layer` and
+  `@effected/git`'s `Git.layer` — which inherit the ambient environment,
+  unlike the fixture builder's own explicit per-call env — never read the
+  host's `~/.gitconfig` or a machine-wide system config either. The root
+  `vitest.config.ts` names it as this project's `setupFiles`; not under `src/` (P-16 is about
+  `src/`'s own reads, not the test harness).

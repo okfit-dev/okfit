@@ -1,7 +1,7 @@
 import { Git, GitCommandError } from "@effected/git";
-import { inBundleRepository } from "@okfit/profiles";
 import { DateTime, Effect, Option, Path } from "effect";
 import { textDigest } from "../cited/digest.js";
+import { inBundleRepository } from "../provenance/RepositoryGit.js";
 
 /**
  * What changed in a concept file since a human last verified it.

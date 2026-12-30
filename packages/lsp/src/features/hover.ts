@@ -27,9 +27,8 @@
 import { LspUri } from "@effected/lsp";
 import type { ConceptId, LinkGraph, LoadedBundle, LoadedConcept, OkfitConfig, TypeDeclaration } from "@okfit/core";
 import { Derive, DiagnosticRange } from "@okfit/core";
-import type { CitedSignal, ProfileProse } from "@okfit/engine";
+import type { CitedSignal, ConceptSignal, ProfileProse } from "@okfit/engine";
 import { isProfileProse, untrustedLine } from "@okfit/engine";
-import type { ConceptSignal } from "@okfit/profiles";
 import type { DateTime, FileSystem, Path } from "effect";
 import { DateTime as DateTimeService, Effect, Option } from "effect";
 import { bomAt, fromBufferPosition } from "../convert/bom.js";

@@ -42,7 +42,7 @@ __test__/
 
 - **A tag comes from the file, not its name.** A `*.e2e.test.ts` or
   `*.int.test.ts` file starts with a `@module-tag e2e` or `@module-tag int`
-  comment. Without it the tests fall back to the five-second timeout and, for
+  comment. Without it the tests fall back to the fifteen-second timeout and, for
   e2e, lose the CI retries. Keep the suffix and the comment in step.
 - **Never put test files in `src/` or `server/`.** All tests belong in
   `__test__/`.

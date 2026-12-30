@@ -13,9 +13,9 @@ import { assert, layer } from "@effect/vitest";
 import { Git } from "@effected/git";
 import { GitFixture } from "@effected/git/testing";
 import { Effect, FileSystem, Layer, Path } from "effect";
-import { Derivation } from "../../src/Derivation.js";
-import { GitHistory } from "../../src/GitHistory.js";
-import { isUntrusted, subcommand, traced } from "../utils/trace.js";
+import { Derivation } from "../../src/provenance/Derivation.js";
+import { GitHistory } from "../../src/provenance/GitHistory.js";
+import { isUntrusted, subcommand, traced } from "../utils/spawnTrace.js";
 
 const TestLayer = Layer.mergeAll(Git.layer, GitHistory.layer, GitFixture.layer).pipe(
 	Layer.provideMerge(NodeServices.layer),

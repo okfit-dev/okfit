@@ -25,8 +25,8 @@
 import { LspUri } from "@effected/lsp";
 import type { Concept } from "@okfit/core";
 import { Actor, Derive, DiagnosticRange } from "@okfit/core";
+import type { IntegrityState } from "@okfit/engine";
 import { untrustedLine } from "@okfit/engine";
-import type { IntegrityState } from "@okfit/profiles";
 import type { DateTime } from "effect";
 import { DateTime as DateTimeService, Effect, Option } from "effect";
 import { bomAt, toBufferPosition } from "../convert/bom.js";

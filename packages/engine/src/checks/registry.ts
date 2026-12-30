@@ -1,6 +1,7 @@
 import type { AnyCheck } from "@okfit/core";
 import { CORE_CODE_NAMESPACES, CoreChecks, LINT_CODE_ORDER, coreNamespaceOf } from "@okfit/core";
-import { Provenance, Trust } from "@okfit/profiles";
+import { Provenance } from "../provenance/Provenance.js";
+import { Trust } from "../provenance/Trust.js";
 import { ENGINE_CHECKS } from "./engineChecks.js";
 
 /**

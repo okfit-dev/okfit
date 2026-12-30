@@ -7,8 +7,8 @@ import type { Generated, GitFactsShape, Integrity, ParsedFile } from "@okfit/cor
 import { Concept, ConceptId, Diagnostic, GitFacts, LoadedBundle, LoadedConcept, OkfitConfig } from "@okfit/core";
 import { DateTime, Effect, FileSystem, Layer, Option, Path, Result } from "effect";
 import type { Digest } from "effect/crypto";
-import { GitHistory } from "../../src/GitHistory.js";
-import { Provenance } from "../../src/Provenance.js";
+import { GitHistory } from "../../src/provenance/GitHistory.js";
+import { Provenance } from "../../src/provenance/Provenance.js";
 import type { WorldOptions } from "./derivation.js";
 import { FILE, REL, ROOT } from "./derivation.js";
 

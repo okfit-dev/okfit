@@ -5,12 +5,12 @@ import { Git, GitCommandError, GitIndexStamp, GitStamp, TreeIdentity, UnknownRef
 import { GitFixture } from "@effected/git/testing";
 import { GlobPattern, GlobPatternOptions } from "@effected/glob";
 import { MemoryFileSystem } from "@effected/memfs";
-import { RepositoryConfigRefusedError, asConsumerRepository } from "@okfit/profiles";
 import type { Deferred } from "effect";
 import { Effect, Exit, Fiber, FileSystem, Layer, Option, Path } from "effect";
 import { Digest } from "effect/crypto";
 import type { GitUsage } from "../../src/checks/outside.js";
 import { makeOutside, memoIn } from "../../src/checks/outside.js";
+import { RepositoryConfigRefusedError, asConsumerRepository } from "../../src/provenance/RepositoryGit.js";
 
 // The outside-state services: answers cached per revision of their own source. Git answers per repository root and git
 // revision (HEAD and the index stamp), disk answers per disk revision, and the git revision is read with the kit.

@@ -1,12 +1,12 @@
 import type { DerivedStatus, GraphNodeKind, LoadedBundle, LoadedConcept, OkfitConfig } from "@okfit/core";
 import { ConceptId, Derive, Graph } from "@okfit/core";
-import type { ConceptSignal } from "@okfit/profiles";
 import { Effect, Option } from "effect";
 import { changedConceptIds } from "../changedDuringLoad.js";
 import type { CitedSignal } from "../cited/signal.js";
 import { citedFor } from "../cited/signal.js";
 import { QueryConceptNotFoundError, QueryUnknownVocabularyError } from "../errors.js";
 import type { ConceptRef, SetGraphResult } from "../graph/runSet.js";
+import type { ConceptSignal } from "../provenance/Trust.js";
 
 /**
  * Filter for {@link ConceptQuery.list}. Every field is optional; an absent

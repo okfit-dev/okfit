@@ -1,9 +1,7 @@
 import { UntrustedText } from "@effected/kit";
 import type { LoadedConcept } from "@okfit/core";
-import type { CitedState } from "@okfit/engine";
+import type { CitedState, ConceptSignal } from "@okfit/engine";
 import { ConceptSummary as EngineConceptSummary, toConceptSummary as engineSummary } from "@okfit/engine";
-
-import type { ConceptSignal } from "@okfit/profiles";
 
 /**
  * The summary every list-like tool result carries. Defined in `@okfit/engine` so the CLI's `query` command and these

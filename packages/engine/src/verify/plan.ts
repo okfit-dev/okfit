@@ -1,9 +1,9 @@
-import { Derivation } from "@okfit/profiles";
 import { DateTime, Effect, Predicate, Result, Runtime } from "effect";
 import { guardWrite } from "../config/access.js";
 import { repositoryTrustFor } from "../config/repositoryTrust.js";
 import type { BundleEntry } from "../config/set.js";
 import type { BundleReadOnlyError } from "../errors.js";
+import { Derivation } from "../provenance/Derivation.js";
 import { untrustedLine } from "../render/plainLine.js";
 import { loadPickerCandidates, loadStaleCandidates } from "./run.js";
 import type { PickerCandidate, VerifySkip } from "./select.js";

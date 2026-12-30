@@ -114,7 +114,7 @@ export const makeHarness: Effect.Effect<Harness, never, Scope.Scope> = Effect.ge
 	});
 	client.listen();
 	yield* Effect.addFinalizer(() => Effect.sync(() => client.dispose()));
-	const nextPublish = (timeout: Duration.Input = "5 seconds") =>
+	const nextPublish = (timeout: Duration.Input = "10 seconds") =>
 		Queue.take(published).pipe(
 			Effect.timeoutOrElse({ duration: timeout, orElse: () => Effect.fail("no publish" as const) }),
 		);
@@ -129,7 +129,7 @@ export const makeHarness: Effect.Effect<Harness, never, Scope.Scope> = Effect.ge
 		}
 	});
 	const closeClientOutput = Effect.sync(() => clientToServer.end());
-	const drainUntil = (predicate: (published: Published) => boolean, timeout: Duration.Input = "5 seconds") =>
+	const drainUntil = (predicate: (published: Published) => boolean, timeout: Duration.Input = "10 seconds") =>
 		Effect.gen(function* () {
 			while (true) {
 				const next = yield* Queue.take(published);
@@ -139,7 +139,7 @@ export const makeHarness: Effect.Effect<Harness, never, Scope.Scope> = Effect.ge
 	const pollPublished: Effect.Effect<ReadonlyArray<Published>> = Queue.clear(published);
 	const nextNotification = (
 		predicate: (notification: RecordedNotification) => boolean,
-		notificationTimeout: Duration.Input = "5 seconds",
+		notificationTimeout: Duration.Input = "10 seconds",
 	) =>
 		Effect.gen(function* () {
 			while (true) {

@@ -67,7 +67,7 @@ describe("@okfit/engine boundaries", () => {
 		assert.isAbove(flagged('import { okfitPlugin } from "@okfit/profiles/builtin";'), 0);
 		assert.isAbove(flagged('import { BUILTIN_PLUGINS } from "@okfit/profiles/builtin";'), 0);
 		assert.isAbove(flagged('export * from "@okfit/profiles/builtin";'), 0);
-		assert.strictEqual(flagged('import { Trust } from "@okfit/profiles";'), 0);
+		assert.strictEqual(flagged('import { ProfileKeys } from "@okfit/profiles";'), 0);
 	});
 
 	// A positive control for the `"node:process"` rule: the `"process"` rule

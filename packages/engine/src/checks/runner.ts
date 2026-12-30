@@ -30,7 +30,6 @@ import {
 	SecretFacts,
 	Suppressions,
 } from "@okfit/core";
-import { RepositoryConfigRefusedError } from "@okfit/profiles";
 import { Cause, Context, DateTime, Duration, Effect, FileSystem, Option, Path } from "effect";
 import { Digest } from "effect/crypto";
 import { checkFailureMessage } from "../checkFailure.js";
@@ -46,6 +45,7 @@ import { NOTHING_COMPOSED, compositionOf, declaredCodesFor, isIncomplete, qualif
 import { textOf as textOfThrown, withoutPaths } from "../plugins/moduleFile.js";
 import { refusedPromise } from "../plugins/refusedPromise.js";
 import { missesRules, ruleChecksOf, rulesInForce, sameRules } from "../plugins/ruleModule.js";
+import { RepositoryConfigRefusedError } from "../provenance/RepositoryGit.js";
 import { plainLine } from "../render/plainLine.js";
 import type { Secrets, SecretsStatus } from "../secrets/scanner.js";
 import type { RevalidateTier } from "../session/tier.js";

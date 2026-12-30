@@ -11,8 +11,8 @@ import { assert, layer } from "@effect/vitest";
 import { Git } from "@effected/git";
 import { GitFixture } from "@effected/git/testing";
 import { changeSince } from "@okfit/engine";
-import { asConsumerRepository } from "@okfit/profiles";
 import { DateTime, Effect, FileSystem, Layer, Path } from "effect";
+import { asConsumerRepository } from "../../src/provenance/RepositoryGit.js";
 import { GitFixtureRewrite } from "../utils/network.js";
 import { PlainPlatform } from "../utils/platform.js";
 

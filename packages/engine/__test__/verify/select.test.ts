@@ -7,8 +7,8 @@ import { Git, GitCommandError } from "@effected/git";
 import { GitFixture } from "@effected/git/testing";
 import type { ActorPattern } from "@okfit/core";
 import { Bundle, Derive, OkfitConfig } from "@okfit/core";
-import { Trust } from "@okfit/profiles";
 import { DateTime, Effect, Exit, Layer } from "effect";
+import { Trust } from "../../src/provenance/Trust.js";
 import { loadPreviews } from "../../src/verify/run.js";
 import type { PickerCandidate } from "../../src/verify/select.js";
 import {

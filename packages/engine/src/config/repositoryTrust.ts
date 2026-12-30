@@ -1,6 +1,6 @@
-import { asConsumerRepository, asDeclaredCheckout } from "@okfit/profiles";
 import type { Effect } from "effect";
 import { Option } from "effect";
+import { asConsumerRepository, asDeclaredCheckout } from "../provenance/RepositoryGit.js";
 import type { BundleEntry } from "./set.js";
 
 /**

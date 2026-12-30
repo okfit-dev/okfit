@@ -346,18 +346,40 @@ describe("unpack refuses", () => {
 		}),
 	);
 
-	it.live("headers without end, in no more time than it takes to read a few", () =>
+	it.effect("headers without end, and stops at the first entry they are too many for", () =>
 		Effect.gen(function* () {
 			const keys = (at: number) =>
 				Array.from({ length: 60_000 }, (_, key) => record(`k${(at * 60_000 + key).toString(36)}`, "1")).join("");
 			const globals = Array.from({ length: 10 }, (_, at) => ({ name: "g", type: "g", data: keys(at) }));
 			const files = Array.from({ length: 150 }, (_, at) => ({ name: `package/${at}` }));
-			const tar = tarOf(...globals, ...files);
-			const spread = tarOf(...files.flatMap((file, at) => [{ name: "g", type: "g" }, pax(`g${at}`, "1", "g"), file]));
-			const started = performance.now();
-			assert.include(yield* refusalOf(tar), "headers");
-			assert.include(yield* refusalOf(spread), "headers");
-			assert.isBelow(performance.now() - started, 2000);
+			const spread = (count: number) =>
+				files.slice(0, count).flatMap((file, at) => [{ name: "g", type: "g" }, pax(`g${at}`, "1", "g"), file]);
+			// The decoder copies every record in force for each entry it reaches, so what a refusal costs is how far it reads. That is
+			// counted in bytes: a clock says as much about the machine as about the archive.
+			const readBefore = (tar: Buffer) =>
+				Effect.gen(function* () {
+					let bytes = 0;
+					const chunks = Array.from({ length: Math.ceil(tar.length / 512) }, (_, at) =>
+						tar.subarray(at * 512, (at + 1) * 512),
+					);
+					const counted = Stream.fromIterable(chunks, { chunkSize: 1 }).pipe(
+						Stream.tap((chunk) =>
+							Effect.sync(() => {
+								bytes += chunk.length;
+							}),
+						),
+					);
+					const result = yield* Effect.result(unpack(counted, LIMITS));
+					assert.include(Result.isFailure(result) ? result.failure.message : "taken", "headers");
+					return bytes;
+				});
+			const slack = 16 * 512;
+			const first = tarOf(...globals, files[0]!).length - END.length;
+			assert.isAtMost(yield* readBefore(tarOf(...globals, ...files)), first + slack, "all in front of the first entry");
+			const over = tarOf(...spread(65)).length - END.length;
+			assert.isAtMost(yield* readBefore(tarOf(...spread(150))), over + slack, "one more in front of each entry");
+			// control: the limit is on what is in force, so 64 are taken
+			assert.lengthOf(Object.keys(yield* filesOf(tarOf(...spread(64)))), 64);
 		}),
 	);
 });

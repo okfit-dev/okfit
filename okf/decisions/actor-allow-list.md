@@ -6,21 +6,25 @@ tags:
   - security
 generated:
   by: okfit/claude-code
-  at: 2026-10-11T16:51:30Z
+  at: 2026-12-30T01:26:44Z
 status: stable
 sources:
   - id: derivation-ts
-    resource: ../../packages/profiles/src/Derivation.ts
+    resource: ../../packages/engine/src/provenance/Derivation.ts
 x-okfit-integrity:
   generated:
-    body: 49cf4e05418e7493
+    body: 2ae775b1ecc307fe
   verified:
     by: human:spencer
-    at: 2026-10-25T18:29:21Z
-    content: b126299d5404e47c
+    at: 2026-12-30T01:29:40Z
+    content: eecad92405b089cf
+    resources:
+      '../../packages/engine/src/provenance/Derivation.ts': e261147c6cb365c7
 verified:
   - by: human:spencer
     at: 2026-10-25T18:29:21Z
+  - by: human:spencer
+    at: 2026-12-30T01:29:40Z
 ---
 
 # A non-empty actors list is an allow-list and okfit never stores emails
@@ -58,4 +62,4 @@ See [A verification is bound to the content it covered](verification-binds-conte
 [Verification drift is a signal to weigh, never a gate](drift-is-a-signal.md)
 and [Human actor ids resolve through a five-step fallback order](profiles-human-actor-resolution.md).
 
-[^derivation-ts]: `../../packages/profiles/src/Derivation.ts`
+[^derivation-ts]: `../../packages/engine/src/provenance/Derivation.ts`

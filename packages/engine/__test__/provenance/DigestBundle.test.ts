@@ -7,9 +7,9 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, describe, it } from "@effect/vitest";
 import { JsoncFingerprint } from "@effected/jsonc";
 import { Effect } from "effect";
-import { Derivation } from "../src/Derivation.js";
+import { Derivation } from "../../src/provenance/Derivation.js";
 
-const okfRoot = join(import.meta.dirname, "..", "..", "..", "okf");
+const okfRoot = join(import.meta.dirname, "..", "..", "..", "..", "okf");
 const markdownUnder = (dir: string): Array<string> =>
 	readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
 		entry.isDirectory()

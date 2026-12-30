@@ -14,9 +14,9 @@ sources:
     title: GitFacts and DiskFacts, the services a check that declares requires is given.
   - resource: ../../packages/core/src/CoreChecks.ts
     title: The checks core owns, one per lint rule it used to run as a coarse step.
-  - resource: ../../packages/profiles/src/Provenance.ts
+  - resource: ../../packages/engine/src/provenance/Provenance.ts
     title: bodyCheck and gitCheck (both memoized), the two checks of generated-at-drift.
-  - resource: ../../packages/profiles/src/Trust.ts
+  - resource: ../../packages/engine/src/provenance/Trust.ts
     title: Trust.check, verified-drift as a built-in memoized check.
   - resource: ../../packages/profiles/src/okfit/publications.ts
     title: The publications check of okfit's own plugin (publication-drift and publication-orphan), returned by the plugin's checks.
@@ -51,23 +51,23 @@ x-okfit-integrity:
     body: ea6757e801669d07
   verified:
     by: human:spencer
-    at: 2026-12-29T14:03:46Z
-    content: cca55aa69555941e
+    at: 2026-12-30T01:29:40Z
+    content: 2960771a06d1eb7c
     resources:
       '../../packages/core/src/Check.ts': cf44c1d22c0e5d27
       '../../packages/core/src/Facts.ts': 028d75e47c37b399
       '../../packages/core/src/OutsideFacts.ts': cc5a81941498108e
       '../../packages/core/src/CoreChecks.ts': 57edd439c0555c7e
-      '../../packages/profiles/src/Provenance.ts': e8c066bc47109bb1
-      '../../packages/profiles/src/Trust.ts': fb8ffef0ff20fc8d
-      '../../packages/profiles/src/okfit/publications.ts': 860c7f146f8d38ae
-      '../../packages/engine/src/checks/runner.ts': bd56a8c48c477fc1
-      '../../packages/engine/src/checks/registry.ts': b188050d7b089888
-      '../../packages/engine/src/checks/outside.ts': 65dffe25adc19c9d
-      '../../packages/engine/src/checks/engineChecks.ts': 2be79e4e2929b9e9
+      '../../packages/engine/src/provenance/Provenance.ts': e8c066bc47109bb1
+      '../../packages/engine/src/provenance/Trust.ts': fb8ffef0ff20fc8d
+      '../../packages/profiles/src/okfit/publications.ts': 5d639dc22caaf267
+      '../../packages/engine/src/checks/runner.ts': d630a16c1606192c
+      '../../packages/engine/src/checks/registry.ts': 0d090ed10df0f873
+      '../../packages/engine/src/checks/outside.ts': e07443e43a6a2562
+      '../../packages/engine/src/checks/engineChecks.ts': fc452e5c197a6280
       '../../packages/engine/src/checks/status.ts': 87f5b6902fd7d449
       '../../packages/engine/__test__/checks/refresh.test.ts': 949a56820e6ba839
-      '../../packages/engine/__test__/checks/runner.test.ts': 44c3b98c67a526c5
+      '../../packages/engine/__test__/checks/runner.test.ts': f23e8f0d28053059
 verified:
   - by: human:spencer
     at: 2026-12-13T19:27:29Z
@@ -93,6 +93,8 @@ verified:
     at: 2026-12-27T17:34:59Z
   - by: human:spencer
     at: 2026-12-29T14:03:46Z
+  - by: human:spencer
+    at: 2026-12-30T01:29:40Z
 ---
 
 # A check is declared in core as data with an Effect run, and the engine reruns it by what it read

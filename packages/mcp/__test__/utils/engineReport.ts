@@ -1,6 +1,7 @@
 import { Git } from "@effected/git";
 import { Timestamp } from "@okfit/core";
 import {
+	GitHistory,
 	JsonEnvelope,
 	StaleEnvelope,
 	collectSet,
@@ -11,7 +12,6 @@ import {
 	setEnvelope,
 	staleSetReport,
 } from "@okfit/engine";
-import { GitHistory } from "@okfit/profiles";
 import { Effect, Layer, Option, Path, Schema } from "effect";
 import { resolveSet } from "../../src/internal/servedSet.js";
 import { PlatformLayer } from "./harness.js";

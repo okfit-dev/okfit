@@ -3,7 +3,7 @@ import { join } from "node:path";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { Bundle } from "@okfit/core";
-import { Derivation } from "@okfit/profiles";
+import { Derivation } from "@okfit/engine";
 import type { Scope } from "effect";
 import { Effect, Layer } from "effect";
 import { acquireTempDir } from "./tempDir.js";

@@ -1,12 +1,12 @@
 import { join, relative, sep } from "node:path";
 import { Git, GitRef } from "@effected/git";
-import { refusedRepositoryKeys } from "@okfit/profiles";
 import { Effect, FileSystem, Option, Path, Schema } from "effect";
 import { heldFiles } from "../config/access.js";
 import type { BundleSet, CheckoutEntry } from "../config/set.js";
 import { escapesRoot } from "../confinement.js";
 import { scrubbedFailureText } from "../failureText.js";
 import { CONTROL, MountGitError, escapePattern, refusedConfigKeys } from "../mounts/plumbing.js";
+import { refusedRepositoryKeys } from "../provenance/RepositoryGit.js";
 
 /**
  * What a writable checkout's working tree holds beyond `HEAD`, once the generated files are set aside.

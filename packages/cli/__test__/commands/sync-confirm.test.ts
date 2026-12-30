@@ -6,7 +6,7 @@ import { CliUiTest } from "@effected/cli-kit/ui/testing";
 import { Git } from "@effected/git";
 import { OkfitConfig } from "@okfit/core";
 import type { SyncOptions } from "@okfit/engine";
-import { Derivation, GitHistory } from "@okfit/profiles";
+import { Derivation, GitHistory } from "@okfit/engine";
 import { Console, DateTime, Effect, Exit, Fiber, Layer, Option } from "effect";
 import { syncWithConfirm, writeCount } from "../../src/commands/sync-confirm.js";
 import { entryOf } from "../utils/entry.js";

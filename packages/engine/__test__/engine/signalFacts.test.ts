@@ -5,7 +5,6 @@ import { FactGraph } from "@effected/facts";
 import type { MemoryFileSystemSeed } from "@effected/memfs";
 import type { ActorPattern } from "@okfit/core";
 import { Bundle, LoadedConcept } from "@okfit/core";
-import { Trust } from "@okfit/profiles";
 import { Effect, FileSystem, Graph, Layer, Option } from "effect";
 import { Digest } from "effect/crypto";
 import type { EngineShape } from "../../src/engine/Engine.js";
@@ -13,6 +12,7 @@ import { makeGivenEngine } from "../../src/engine/Engine.js";
 import type { EventOutcome } from "../../src/engine/events.js";
 import { ownParse } from "../../src/engine/reportFacts.js";
 import type { LoadedProfile } from "../../src/plugins/compose.js";
+import { Trust } from "../../src/provenance/Trust.js";
 import { ROOT, moduleConcept, sessionConfig } from "../utils/bundle.js";
 import {
 	NO_GIT_CHECKS,

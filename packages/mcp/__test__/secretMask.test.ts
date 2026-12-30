@@ -1,7 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Bundle } from "@okfit/core";
-import { SecretEngine, SecretEngineError } from "@okfit/engine";
-import { Derivation } from "@okfit/profiles";
+import { Derivation, SecretEngine, SecretEngineError } from "@okfit/engine";
 import { Effect, FileSystem, Layer } from "effect";
 import { copyFixtureProject } from "./utils/fixtureProject.js";
 import { PlatformLayer, makeHarness } from "./utils/harness.js";

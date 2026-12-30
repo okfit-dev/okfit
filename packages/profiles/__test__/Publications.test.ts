@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, describe, it } from "@effect/vitest";
 import { MarkdownDocument, MarkdownParseOptions } from "@effected/markdown";
@@ -5,7 +6,6 @@ import type { LintLevel, NamespacedCode, ReferencedConcepts } from "@okfit/core"
 import { Concept, ConceptId, Diagnostic, Facts, LoadedBundle, LoadedConcept, OkfitConfig } from "@okfit/core";
 import { DateTime, Effect, Layer, Option, Result } from "effect";
 import { Digest } from "effect/crypto";
-import { Derivation } from "../src/Derivation.js";
 import { okfitPlugin } from "../src/okfit/plugin.js";
 import { Publications } from "../src/Publications.js";
 import { checks } from "./utils/softwareProject.js";
@@ -72,7 +72,7 @@ const sourceB = conceptAt(
 const surface = conceptAt("surfaces/readme.md", "Surface", { type: "Surface" }, "---\ntype: Surface\n---\n\n# S\n");
 
 const digestOf = (c: LoadedConcept) =>
-	Derivation.bodyDigest(c.document.source).pipe(Effect.provide(NodeCrypto.layerDigest));
+	Publications.bodyDigest(c.document.source).pipe(Effect.provide(NodeCrypto.layerDigest));
 
 /** A Publication at `publications/pr.md` whose frontmatter text matches `raw`. */
 const publication = (raw: Record<string, unknown>, frontmatterYaml: string): LoadedConcept =>
@@ -183,9 +183,7 @@ describe("publication findings over a bundle", () => {
 	it.effect("reads renders[].body (16 hex) and a legacy 64-hex body_sha256 by prefix; drift says renders[i].body", () =>
 		Effect.gen(function* () {
 			const a = yield* digestOf(sourceA);
-			const full = yield* Derivation.digestFull(Derivation.body(sourceA.document.source)).pipe(
-				Effect.provide(NodeCrypto.layerDigest),
-			);
+			const full = createHash("sha256").update(Publications.bodyOf(sourceA.document.source)).digest("hex");
 			const fresh = publication(
 				{ "x-okfit-surface": "../surfaces/readme.md", "x-okfit-renders": [{ path: "../interfaces/a.md", body: a }] },
 				`x-okfit-surface: ../surfaces/readme.md\nx-okfit-renders:\n  - path: ../interfaces/a.md\n    body: ${a}\n`,

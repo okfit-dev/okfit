@@ -1,8 +1,7 @@
 import type { Git } from "@effected/git";
 import type { AppDirs, Xdg } from "@effected/xdg";
 import type { LoadedBundle } from "@okfit/core";
-import type { Distribution, PluginResolver } from "@okfit/engine";
-import type { GitHistory } from "@okfit/profiles";
+import type { Distribution, GitHistory, PluginResolver } from "@okfit/engine";
 import type { FileSystem, Path } from "effect";
 import { Effect, Option, Ref, Semaphore } from "effect";
 import { Toolkit } from "effect/ai";

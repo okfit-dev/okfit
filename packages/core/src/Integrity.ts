@@ -6,7 +6,7 @@ const DIGEST_RE = /^[0-9a-f]{16}$/u;
 
 /**
  * An okfit digest: the first 16 lowercase hex characters (64 bits) of SHA-256 over the
- * input bytes `@okfit/profiles` defines. A signal, not a tamper seal. Core holds the
+ * input bytes `@okfit/engine` defines. A signal, not a tamper seal. Core holds the
  * shape and never computes one.
  * @public
  */

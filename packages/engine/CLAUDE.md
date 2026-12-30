@@ -551,6 +551,34 @@ src/
     scaffold.ts                   -- CONFIG_RELATIVE_PATH, ScaffoldOptions, ScaffoldFile,
                                       configValue, targetPaths, files (pure/Effect-typed, no process);
                                       KNOWLEDGE_REPO_CONFIG, knowledgeRepoTargets (`init --knowledge-repo`)
+  provenance/               -- who wrote a concept and when, and whether what a person verified is still what it says (moved from `@okfit/profiles`):
+    Trust.ts            -- Trust facade: signal/signals, evaluate, `verified-drift` as a check; `Trust.check` (@internal; memoized, document scope, reads
+                           Facts.Document and Facts.Actors, needs Digest; built in under every profile, no clock read) is the `verified-drift` lint (it shares `integrityOf` and
+                           `driftFinding` with the signal)
+    GitHistory.ts       -- PathHistoryEntry, GitHistoryError, PathLogOptions, GitHistoryShape, GitHistory service (layer, makeTest, layerTest);
+                           a thin adapter over `@effected/git`'s `Git.log` -- scopes the whole-repository log to one
+                           path (`--follow`, `--diff-merges=first-parent`) and decodes it into `PathHistoryEntry`.
+                           No `internal/` spawn modules remain: `Git.log` owns the spawn, the argv, the record
+                           parsing, and the stderr classification.
+    RepositoryGit.ts    -- inBundleRepository (a bundle-repository read: the kit's strict allow-list by default, its pin form
+                           inside asConsumerRepository), asConsumerRepository (the grant, ignored inside a sealed scope),
+                           asDeclaredCheckout (seals strict), RepositoryTrust (the Context.Reference behind both;
+                           it and asConsumerRepository are @internal trust grants, read by `repositoryTrustFor`, not on the index),
+                           RepositoryConfigRefusedError (a refusal, keys redacted) and refusedRepositoryKeys
+    BodyProvenance.ts   -- BodyCommitted | BodyUncommitted tagged union
+    Derivation.ts       -- Writer, GitIdentity, the four actor errors (HumanActorUnresolvedError, AgentActorUnconfiguredError, ActorConfigInvalidError, HumanActorNotAllowedError), Derivation facade: body, digest, bodyDigest, contentDigest, generatedAt, digestBytes (bytes, CRLF folded to LF: a cited file's digest), humanActorId, generatedBy, verifier, staleAfter
+                           bodyDigest/contentDigest are 16-hex SHA-256 prefixes via core's `Digest` service (`effect/crypto`) (issue #19); core holds the field, never computes it
+    Canonical.ts        -- Canonical facade: contentInput (a Result: the exact string a content digest hashes, via
+                           @effected/jsonc's RFC 8785 canonicalization), EXCLUDED_KEYS; ContentUnhashableError (an
+                           unpaired surrogate is refused, never hashed; okfit#327)
+    Provenance.ts       -- Provenance facade: `Provenance.bodyCheck` and `Provenance.gitCheck`, the generated-at-drift lint (S-8); not a Profile member;
+                           ranges at generated.at's own value (phase 4 decision 2), range-less only when the concept's document has no frontmatter
+                           Two tiers: x-okfit-integrity.generated.body when recorded (pure, no git, catches a dirty body), the git date walk otherwise
+                           Registered as two engine checks, `Provenance.bodyCheck` (@internal; memoized, document scope, reads Facts.Document,
+                           needs only Digest: tier 1) and `Provenance.gitCheck` (@internal; memoized, document scope, `requires: ["git", "disk"]`, reads Facts.Document, needs
+                           GitFacts and Path (the document's file and directory are `Path.join` and `dirname` of the root): tier 2, one document at a time, every git answer asked of `GitFacts` (which the engine keeps per git
+                           revision), over `Derivation.generatedAtWith` and `GitHistory.make(gitFacts)`; a document outside git answers [] and
+                           says nothing for tier 1). Run one document at a time; a bundle outside git still reports tier 1
   render/
     context.ts                     -- ContextEnvelope/ContextType/ContextTag/ContextCheckoutEnvelope, contextEnvelope (envelope half;
                                     `checkouts` is omitted when none are declared; `checks` and `config_states` are always present and
@@ -608,15 +636,15 @@ Tests live in `__test__/`, never in `src/`; see `__test__/CLAUDE.md`.
   profiles' peers, needs: `@okfit/core`'s peers (`effect`,
   `@effected/config-file`, `@effected/glob`, `@effected/jsonc`,
   `@effected/markdown`, `@effected/markdown-lint`, `@effected/toml`, `@effected/walker`,
-  `@effected/yaml`), `@okfit/profiles`'s peers (`@effected/git`,
-  `@effected/glob`, `@effected/jsonc`, `@effected/markdown`, `@effected/walker`,
+  `@effected/yaml`), `@okfit/profiles`'s peers (`@effected/markdown`,
   `@okfit/core`), and the engine's own wiring
-  (`@effected/app`, `@effected/commands`, `@effected/files`, `@effected/package-json`, `@effected/xdg`, `@effected/store`,
+  (`@effected/app`, `@effected/commands`, `@effected/files`, `@effected/git`, `@effected/package-json`, `@effected/xdg`, `@effected/store`,
   `@effect/platform-node`). Several of these are never imported directly by
   a file under `src/` -- they satisfy a peer of a dependency this package
   DOES import directly. Do not "clean up" an apparently-unused entry:
   removing one breaks whichever dependency declared it as a peer, at
   install time, not at a lint pass that can catch it.
+- **`Derivation` leaves two choices to its caller.** It never rewrites `generated.by` on re-derivation and never substitutes `now` for an uncommitted body. `writer` and `cwd` are explicit arguments.
 - **The XDG namespace literal exists exactly once.** `OKFIT_APP_NAMESPACE`
   in `platform.ts` is the only place the `"okfit"` application namespace is
   spelled out; every front end provides `OkfitPlatform`

@@ -297,8 +297,7 @@ Tests live in `__test__/`, never in `src/`; see `__test__/CLAUDE.md`.
   peers, need: `@okfit/core`'s peers (`effect`, `@effected/config-file`,
   `@effected/glob`, `@effected/jsonc`, `@effected/markdown`, `@effected/markdown-lint`,
   `@effected/toml`, `@effected/walker`, `@effected/yaml`), `@okfit/profiles`'s
-  peers (`@effected/git`, `@effected/glob`, `@effected/jsonc`, `@effected/markdown`,
-  `@effected/walker`, `@okfit/core`), and the
+  peers (`@effected/markdown`, `@okfit/core`), and the
   CLI's own wiring (`@effect/platform-node` for `NodeRuntime`,
   `@effected/cli-kit`). `@okfit/engine` itself declares no `peerDependencies` —
   there is nothing of engine's to satisfy here. Several

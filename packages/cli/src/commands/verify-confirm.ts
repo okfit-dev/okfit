@@ -1,10 +1,8 @@
 import { CliInteractive } from "@effected/cli-kit";
 import { CliUi, Confirm } from "@effected/cli-kit/ui";
 import type { OkfitConfig } from "@okfit/core";
-import type { BundleEntry, ChangeSince } from "@okfit/engine";
-import { changeSince, inspectDrift } from "@okfit/engine";
-import type { DriftReason } from "@okfit/profiles";
-import { Derivation } from "@okfit/profiles";
+import type { BundleEntry, ChangeSince, DriftReason } from "@okfit/engine";
+import { Derivation, changeSince, inspectDrift } from "@okfit/engine";
 import type { DateTime } from "effect";
 import { Console, Effect } from "effect";
 import { CITED_PATCH_LINES, printPatch, sinceText } from "../render/patch.js";

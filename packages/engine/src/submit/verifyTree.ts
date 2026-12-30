@@ -1,11 +1,11 @@
 import { relative, sep } from "node:path";
 import { Diagnostic } from "@okfit/core";
-import { asDeclaredCheckout } from "@okfit/profiles";
 import { DateTime, Effect, FileSystem, Option, Path } from "effect";
 import { provideConfig } from "../config/layer.js";
 import { resolveProjectConfig } from "../config/resolve.js";
 import type { BundleEntry } from "../config/set.js";
 import { resolveBundleSet } from "../config/set.js";
+import { asDeclaredCheckout } from "../provenance/RepositoryGit.js";
 import { CHECKOUT_UNSETTLED } from "../settle/unsettled.js";
 import { runSync } from "../sync/run.js";
 import { diagnosticsOf, runSet } from "../validate/runSet.js";
@@ -58,7 +58,7 @@ const isError = (d: { readonly severity: string }): boolean => d.severity === "e
  * `RepositoryConfigRefusedError`, `PlatformError`).
  *
  * The worktree is another repository's content. This runs no git read of its own; the whole call is sealed with
- * `asDeclaredCheckout` (`@okfit/profiles`), so the reads it reaches (`runSync`'s, the profile derivation's) run under
+ * `asDeclaredCheckout` (`provenance/RepositoryGit.ts`), so the reads it reaches (`runSync`'s, the profile derivation's) run under
  * the kit's strict allow-list whatever their entries grant: a tree whose config holds a key outside it fails with
  * `RepositoryConfigRefusedError`, the keys named. The armed test pins that no program the worktree's config names runs
  * here.

@@ -10,17 +10,19 @@ tags:
   - dx
 generated:
   by: okfit/claude-code
-  at: 2026-12-29T04:10:09Z
+  at: 2026-12-30T01:26:44Z
 x-okfit-integrity:
   generated:
-    body: bcfcdb9779babb11
+    body: 7591fd6b8af9c51d
   verified:
     by: human:spencer
-    at: 2026-12-29T14:03:46Z
-    content: a88e767d56165166
+    at: 2026-12-30T01:29:40Z
+    content: 1a892fd424e124fb
 verified:
   - by: human:spencer
     at: 2026-12-29T14:03:46Z
+  - by: human:spencer
+    at: 2026-12-30T01:29:40Z
 ---
 
 # LSP
@@ -155,7 +157,7 @@ same kind instead offers `Mark verified by <actor> and set status: stable`
 (#215), one edit equal to what `okfit verify --stable` writes, when that
 actor has not yet verified it; the actor is cached per session
 handle. On a `verified-drift` diagnostic it offers a preferred `Re-verify as
-<actor>` quick fix. The already-verified check uses the profiles package's
+<actor>` quick fix. The already-verified check uses the engine's
 `Trust.evaluate` (given the concept's `generated`, so a binding older than the
 last change is not already verified), and the Re-verify quick fix needs the `verified-drift` diagnostic, so with that lint off only `Mark verified` is offered.
 A `resource-changed` diagnostic offers the same quick fix. For a concept that cites something, a verify action carries a command

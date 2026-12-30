@@ -3,6 +3,7 @@ import { Git } from "@effected/git";
 import { relativeWithin } from "@effected/walker";
 import type { Digest, LoadedConcept, RepositoryLocation } from "@okfit/core";
 import { Actor, OkfitConfig } from "@okfit/core";
+import { Publications } from "@okfit/profiles";
 import type { PlatformError } from "effect";
 import { DateTime, Duration, Effect, FileSystem, Option, Path, Runtime, Schema } from "effect";
 import { Digest as CoreDigest } from "effect/crypto";
@@ -11,9 +12,10 @@ import type { ContentUnhashableError } from "./Canonical.js";
 import { Canonical } from "./Canonical.js";
 import type { GitHistoryError, GitHistoryShape, PathHistoryEntry } from "./GitHistory.js";
 import { GitHistory } from "./GitHistory.js";
-import { body } from "./internal/body.js";
 import type { RepositoryConfigRefusedError } from "./RepositoryGit.js";
 import { inBundleRepository } from "./RepositoryGit.js";
+
+const { bodyOf: body, bodyDigest } = Publications;
 
 /**
  * Who is writing now. Explicit, never read from the environment (P-16).
@@ -122,7 +124,7 @@ export interface GeneratedAtOptions {
 }
 
 /**
- * Everything {@link Derivation.generatedAt} can fail with: profiles' own
+ * Everything {@link Derivation.generatedAt} can fail with: the engine's own
  * `GitHistoryError`, the `@effected/git` peer's errors (P-12), the
  * `PlatformError` of `realPath`/`readFileString` on `file`, and
  * {@link ConceptOutsideRepositoryError} when `file` resolves outside the repository (#351).
@@ -220,8 +222,6 @@ const digestBytes = (bytes: Uint8Array): Effect.Effect<Digest, never, CoreDigest
 	Effect.map(digestHex(bytes), (hex) => hex.slice(0, 16) as Digest);
 
 const digest = (text: string): Effect.Effect<Digest, never, CoreDigest.Digest> => digestBytes(encoder.encode(text));
-
-const bodyDigest = (source: string): Effect.Effect<Digest, never, CoreDigest.Digest> => digest(body(source));
 
 const contentDigest = (
 	raw: Readonly<Record<string, unknown>>,
@@ -430,8 +430,8 @@ export class Derivation {
 	 *     `Option.none` for an older entry counts as "differs", never a defect (decision 56).
 	 * `config` is reserved and ignored (P-48). Never writes, never reads `by` (P-40).
 	 *
-	 * Every git spawn here, `GitHistory.pathLog`'s included, runs under {@link inBundleRepository}, discovery read once
-	 * for the whole derivation: the kit's strict allow-list unless the caller granted {@link asConsumerRepository}, its
+	 * Every git spawn here, `GitHistory.pathLog`'s included, runs under `inBundleRepository`, discovery read once
+	 * for the whole derivation: the kit's strict allow-list unless the caller granted `asConsumerRepository`, its
 	 * pin form then. No program the repository's own config names runs, and a refused config fails with
 	 * {@link RepositoryConfigRefusedError} (key names redacted, never values).
 	 */

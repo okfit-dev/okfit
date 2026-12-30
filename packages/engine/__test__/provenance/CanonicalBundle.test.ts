@@ -7,10 +7,10 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, describe, it } from "@effect/vitest";
 import { Bundle } from "@okfit/core";
 import { Effect, Layer } from "effect";
-import { Derivation } from "../src/Derivation.js";
+import { Derivation } from "../../src/provenance/Derivation.js";
 
 const platform = Layer.mergeAll(NodeFileSystem.layer, NodePath.layer);
-/** Loads the whole okf/ bundle from disk, which outlasts the 5 s default under a parallel full run. */
+/** Loads the whole okf/ bundle from disk, which outlasts the default limit under a parallel full run. */
 const BUNDLE_LOAD_TIMEOUT = 30_000;
 
 describe("Canonical.contentInput", () => {
@@ -18,7 +18,7 @@ describe("Canonical.contentInput", () => {
 		"the migrated okf/decisions/comparable-version.md still hashes to its recorded verified.content",
 		() =>
 			Effect.gen(function* () {
-				const root = join(import.meta.dirname, "..", "..", "..", "okf");
+				const root = join(import.meta.dirname, "..", "..", "..", "..", "okf");
 				const bundle = yield* Bundle.load({ root }).pipe(Effect.provide(platform));
 				const concept = [...bundle.concepts.values()].find((c) => c.id === "decisions/comparable-version");
 				assert.isDefined(concept);

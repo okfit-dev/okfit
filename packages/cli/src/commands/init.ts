@@ -6,6 +6,7 @@ import { OKF_SPEC_VERSION, OkfitConfig, OkfitConfigFile, SCHEMA_DIRECTIVE } from
 import type { LoadedProfile, RenderedDiagnostic, ScaffoldOptions } from "@okfit/engine";
 import {
 	CONFIG_RELATIVE_PATH,
+	GitHistory,
 	InitOverwriteError,
 	Now,
 	PluginResolver,
@@ -31,7 +32,6 @@ import {
 	run,
 	targetPaths,
 } from "@okfit/engine";
-import { GitHistory } from "@okfit/profiles";
 import { Console, DateTime, Effect, FileSystem, Layer, Option, Path, Result } from "effect";
 import { Command, Flag } from "effect/cli";
 import { configFlag } from "../internal/bundle-flag.js";

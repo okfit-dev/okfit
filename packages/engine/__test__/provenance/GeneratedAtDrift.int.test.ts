@@ -11,9 +11,9 @@ import type { GitFacts } from "@okfit/core";
 import { Bundle, OkfitConfig } from "@okfit/core";
 import { Effect, Layer } from "effect";
 import type { Digest } from "effect/crypto";
-import { Derivation } from "../../src/Derivation.js";
-import { git, initRepo, makeTempDir, removeDir } from "../utils/git.js";
-import { provenanceLint, realGitFacts } from "../utils/provenance.js";
+import { Derivation } from "../../src/provenance/Derivation.js";
+import { git, initRepo, makeTempDir, removeDir } from "../utils/historyRepo.js";
+import { provenanceLint, realGitFacts } from "../utils/provenanceChecks.js";
 
 // P-30: both live layers over the real spawner; provideMerge keeps FileSystem, Path, Digest and the
 // spawner in scope (`NodeServices.layer` carries no crypto since Effect 4.1, so `NodeCrypto.layerDigest` joins it).
