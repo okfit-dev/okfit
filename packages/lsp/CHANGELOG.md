@@ -1,5 +1,35 @@
 # @okfit/lsp
 
+## 0.19.0
+
+### Breaking Changes
+
+#### A `[styles]` table in a config is not read
+
+- The editor shows a `config-unknown-key` finding for it.
+
+- **Migration:** put your rules in a plugin whose style extends `okfit/plain`, declare it in `[plugins.<name>]`, and write `style = "<plugin>/<style>"` under `[bundle]`.
+
+### Features
+
+- The editor shows the findings of style rules from plugins, each with the name of its rule at the end of the message.
+- A bundle that selects `plain` gets more of them: words at `warn`, and long sentences, long paragraphs and "since" after a comma at `info`.
+- `plugin-style-invalid` shows rules or styles of a plugin that do not fit together. [#844][#844]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @okfit/core | dependency | updated | 0.25.0 | 0.26.0 |
+| @okfit/engine | dependency | updated | 0.37.0 | 0.38.0 |
+| @okfit/profiles | dependency | updated | 0.22.0 | 0.23.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#844]: https://github.com/okfit-dev/okfit/pull/844
+
 ## 0.18.1
 
 ### Dependencies

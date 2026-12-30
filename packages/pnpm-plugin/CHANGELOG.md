@@ -1,5 +1,26 @@
 # @okfit/pnpm-plugin-okfit
 
+## 0.1.20
+
+### Maintenance
+
+#### Updates 8 catalog:okfit versions
+
+- `@okfit/cli` ^0.29.1 -> ^0.30.0 (peer ^0.30.0)
+- `@okfit/core` ^0.25.0 -> ^0.26.0 (peer ^0.26.0)
+- `@okfit/engine` ^0.37.0 -> ^0.38.0 (peer ^0.38.0)
+- `@okfit/lsp` ^0.18.1 -> ^0.19.0 (peer ^0.19.0)
+- `@okfit/mcp` ^0.24.1 -> ^0.25.0 (peer ^0.25.0)
+- `@okfit/plugin` ^0.6.23 -> ^0.6.24 (peer ^0.6.0)
+- `@okfit/profiles` ^0.22.0 -> ^0.23.0 (peer ^0.23.0)
+- `@okfit/sdk` ^0.1.0 -> ^0.2.0 (peer ^0.2.0) [#761][#761]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#761]: https://github.com/okfit-dev/okfit/pull/761
+
 ## 0.1.19
 
 ### Maintenance
