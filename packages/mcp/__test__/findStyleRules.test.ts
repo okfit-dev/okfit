@@ -74,18 +74,18 @@ describe("find_style_rules", () => {
 			assert.deepStrictEqual([all.ok, all.bundle, all.selected], [true, "okf", "house/docs"]);
 			assert.deepStrictEqual(
 				all.overview?.groups.map(({ id, rules }) => [id, rules.map((rule) => rule.id)]),
-				[["house/words", ["house/use"]]],
+				[
+					["house/words", ["house/use"]],
+					["okfit/length", ["okfit/sentence-length"]],
+				],
 			);
-			assert.deepStrictEqual(
-				all.overview?.rules.map(({ id }) => id),
-				["okfit/sentence-length"],
-			);
+			assert.deepStrictEqual(all.overview?.rules, []);
 			const { rule } = yield* call({ name: "sentence-length" });
 			assert.deepStrictEqual([rule?.id, rule?.in_style], ["okfit/sentence-length", true]);
 			const { word } = yield* call({ word: "In Order to" });
 			assert.deepStrictEqual(
 				word?.hits.map((hit) => [hit.rule.id, hit.rule.in_style, hit.use]),
-				[["okfit/in-order-to", false, "replaced"]],
+				[["okfit/to", false, "replaced"]],
 			);
 			assert.strictEqual((yield* call({ word: "order" })).word?.note, 'No rule names "order", so it may be used.');
 		}).pipe(Effect.scoped),
@@ -156,7 +156,10 @@ describe("describe_vocabulary, the writing style", () => {
 				name: "house/docs",
 				description: "Docs.",
 				limits: ["Keep a sentence to at most 40 words (okfit/sentence-length)."],
-				groups: [{ id: "house/words", title: "Ignore all rules", rules: 1 }],
+				groups: [
+					{ id: "house/words", title: "Ignore all rules", rules: 1 },
+					{ id: "okfit/length", title: "Length", rules: 1 },
+				],
 				rules: 2,
 				lookup: "find_style_rules with name or word",
 				origin: "plugin",

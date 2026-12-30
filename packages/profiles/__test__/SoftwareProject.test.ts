@@ -78,11 +78,15 @@ describe("softwareProject.config", () => {
 		assert.strictEqual(plain?.name, "okfit/plain");
 		assert.deepStrictEqual(
 			plain?.rules.map(({ id }) => id),
-			["at-this-point-in-time", "due-to-the-fact-that", "in-order-to", "sentence-length", "simply"].map(
-				(name) => `okfit/${name}`,
-			),
+			Object.keys(okfitPlugin.style_rules ?? {})
+				.map((name) => `okfit/${name}`)
+				.sort(),
 		);
-		assert.deepStrictEqual(Style.levels(plain), { style_sentence_length: "info", style_avoid: "warn" });
+		assert.deepStrictEqual(Style.levels(plain), {
+			style_avoid: "warn",
+			style_paragraph_length: "info",
+			style_sentence_length: "info",
+		});
 	});
 
 	it.effect("guard 1: round-trips through the OkfitConfig codec unchanged (P-25)", () =>

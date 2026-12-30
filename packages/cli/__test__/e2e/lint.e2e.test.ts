@@ -328,7 +328,7 @@ describe("okfit lint: a writing style", () => {
 	it.effect("a bundle that selects plain gets both findings at their levels; one that selects nothing gets none", () =>
 		Effect.gen(function* () {
 			assert.deepStrictEqual(yield* styleLines('style = "plain"'), [
-				'a.md style-avoid warning "in order to": write "to" (okfit/in-order-to)',
+				'a.md style-avoid warning "in order to": write "to" (okfit/to)',
 				"a.md style-sentence-length info Sentence has 50 words; the limit is 40 (okfit/sentence-length)",
 			]);
 			assert.deepStrictEqual(yield* styleLines(""), []);

@@ -10,6 +10,7 @@ __test__/
   utils/
     shapes.ts                     # `shapeOf(type)`, `bodyOf(line)` (a body from a `REAL_HEADINGS` line) and `departures(type, body)`
     softwareProject.ts            # the `PluginApi` built from core's values, the plugin's checks by id, `configOf(plugin, profile)` and `runCheck(id, bundle, off?)`
+    styleRules.ts                 # `bookOf(...plugins)`, `foundIn(rules, text)` and `styleProblems(book, style)`, which `packages/plugin/__test__/houseStyle.test.ts` uses too
   fixtures/
     realHeadings.ts               # the section headings of this repository's 124 concepts of the ten shaped types, a static copy
     software-project/             # clean bundle: zero conformance and lint diagnostics under the merged profile config
@@ -20,6 +21,7 @@ __test__/
   SoftwareProject.contract.test.ts # `okfitPlugin` decodes through `Plugin.decode`, code defaults, its checks report every code it declares, the `builtin` subpath
   SoftwareProject.test.ts         # round-trip, README TOML fence, type table, layout/types, guidance style guards
   SoftwareProject.shapes.test.ts  # the ten shapes: what each requires, no notes, the profile's own scaffold and presets, the five departures of the real headings
+  styles.test.ts                  # the shipped style rules: sound, grouped, and each spelling and pattern proved by an example
   SoftwareProject.check.test.ts   # the project check and the conformance tier over the fixture bundles (the lints those bundles raise are asserted in @okfit/engine)
 ```
 

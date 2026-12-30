@@ -129,7 +129,7 @@
 			"file": "a.md",
 			"code": "style-avoid",
 			"severity": "warning",
-			"message": "\"in order to\": write \"to\" (okfit/in-order-to)",
+			"message": "\"in order to\": write \"to\" (okfit/to)",
 			"range": {
 				"offset": 312,
 				"length": 11,

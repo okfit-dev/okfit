@@ -75,7 +75,7 @@ describe("okfit style", () => {
 			assert.strictEqual(pattern?.kind === "word" ? pattern.patterns[0]?.pattern : "", "/a<U+202E>b/u");
 			const word = yield* runOkfit(["style", "--word", "In Order  To"], sandbox);
 			assert.strictEqual(word.exitCode, 0);
-			assert.include(word.stdout, '"in order to": write "to" (okfit/in-order-to)');
+			assert.include(word.stdout, '"in order to": write "to" (okfit/to)');
 			assert.include(word.stdout, "the bundle's style does not include this rule");
 			const none = yield* runOkfit(["style", "--word", "order"], sandbox);
 			assert.deepStrictEqual([none.exitCode, none.stdout], [0, 'No rule names "order", so it may be used.\n']);
@@ -123,10 +123,10 @@ describe("okfit style", () => {
 	it.effect("refuses a name nothing has with those near it, in both formats", () =>
 		Effect.gen(function* () {
 			const sandbox = yield* seeded(project('style = "house/docs"'));
-			const result = yield* runOkfit(["style", "in-ordr-to"], sandbox);
+			const result = yield* runOkfit(["style", "sinse-for-because"], sandbox);
 			assert.strictEqual(result.exitCode, 64);
-			assert.include(result.stderr, "did you mean okfit/in-order-to?");
-			const error = yield* runOkfit(["style", "in-ordr-to", "--format", "json"], sandbox);
+			assert.include(result.stderr, "did you mean okfit/since-for-because?");
+			const error = yield* runOkfit(["style", "sinse-for-because", "--format", "json"], sandbox);
 			assert.strictEqual(error.exitCode, 64);
 			assert.include(error.stdout, "StyleNameError");
 		}).pipe(Effect.provide(NodeServices.layer)),
