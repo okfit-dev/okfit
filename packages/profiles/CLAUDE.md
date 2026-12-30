@@ -17,7 +17,7 @@ src/
     plugin.ts           -- `okfitPlugin`: the definition (`types` with the Project scaffold and ten document shapes, `tags`, `style_groups`, `style_rules`, `styles`, `codes`, `checks`) and its profile `software-project` (`concepts`, `bundle.non_concepts`,
                          `lint` with the six shape codes `off`, `docs_presets`, `layout`); the README's TOML fence decodes to its definition tables
     styles/             -- the writing-style rules, one file per group or two (`preferred` in `word.ts` makes the rule of one word); `index.ts` holds `STYLE_GROUPS`, `STYLE_RULES` and `PLAIN`,
-                         the style `plain` that has all of them: declared, selected by nobody, in our own words. A project's own spelling choices belong in its own plugin, as in `tools/style.ts` of `okfit-dev/okf`
+                         the style `plain` that has all of them: declared, selected by nobody, in our own words. A project's own spelling choices belong in its own plugin, as in `bundles/tooling/style.ts` of `okfit-dev/okf`
     project.ts          -- the `okfit/project` check, built from what `checks(okfit)` receives, never core imported by value (bundle scope, memoized, reads `Facts.Bundle`): `project-missing`, `project-multiple`, `project-not-at-root`
     publications.ts     -- the `okfit/publications` check (bundle scope, memoized, reads `Facts.Bundle` and `Facts.ReferencedConcepts`, needs Digest): `publication-drift` (a named source, `Publications.isNamedSource`, by the digest that fact holds, named only as the page wrote it), `publication-orphan` (never for a named source: the engine's `references` check reports it);
                          honours `off` per code, so a code set to `off` hashes no source

@@ -44,7 +44,7 @@ Start at `bundles/shared/bundles/tooling/index.md` for the full map; by area:
 - **Documentation surfaces and published pages** (where each kind of docs
   lives, how it is written, and which pages are rendered from the bundle) --
   `tooling:surfaces/*`, `tooling:publications/*`.
-- **This repository's own writing rules** (the style `house/docs` that the pages are held to) -- `bundles/shared/tools/style.ts`.
+- **This repository's own writing rules** (the style `house/docs` that the pages are held to) -- `bundles/shared/bundles/tooling/style.ts`.
 - **Rules contributors and agents must follow** -- `tooling:conventions/*`.
   The bullets below are the ones a session needs immediately; full
   rationale and citations live in the bundle.
