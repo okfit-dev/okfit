@@ -86,8 +86,6 @@ const VALUES = [
 	"RepoIdentity",
 	"Shape",
 	"Style",
-	"StyleDeclaration",
-	"StylePhrase",
 	"StyleBook",
 	"StyleEdge",
 	"StyleNode",

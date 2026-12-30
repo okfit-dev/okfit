@@ -504,10 +504,21 @@ const FIFTY_WORDS = `It ${"runs and ".repeat(24)}ends.`;
 /** One concept that departs from `plain` twice, and holds the same phrase in code, where it is nobody's prose. */
 const STYLE_BODY = `${FIFTY_WORDS} Run it in order\nto see. Never \`in order to\`.`;
 
+/** A plugin whose style `docs` avoids one phrase of its own. */
+const HOUSE = `export default {
+	contract: 1,
+	name: "house",
+	style_rules: {
+		ends: { title: "ends", guidance: "Write stops.", level: "info", check: { kind: "word", word: "stops", replaces: { ends: "report" } } },
+	},
+	styles: { docs: { rules: { ends: true } } },
+};
+`;
+
 /**
  * A bundle that selects the default profile's style `plain`, whose type `Entry` wants a section of five words. `aa` holds the
- * same concept, is mounted and selects nothing, so nothing is reported for it; `bb` selects a style of its own, with one
- * phrase of its own; and a README outside the bundles is no concept, so no style judges it.
+ * same concept, is mounted and selects nothing, so nothing is reported for it; `bb` selects a style of its own plugin, with
+ * one phrase of its own; and a README outside the bundles is no concept, so no style judges it.
  */
 export const STYLE_TREE: CodesProject = {
 	committed: {
@@ -537,7 +548,8 @@ export const STYLE_TREE: CodesProject = {
 		"aa/okfit.toml": OWN(""),
 		"aa/index.md": "# Index\n",
 		"aa/a.md": concept("Note", "status: stable\n", STYLE_BODY),
-		"bb/okfit.toml": OWN('style = "house"\n\n[styles.house.rules.avoid]\nlevel = "info"\nphrases = { ends = { use = "stops" } }\n'),
+		"bb/okfit.toml": OWN('style = "house/docs"\n\n[plugins.house]\npath = "house.mjs"\n'),
+		"bb/house.mjs": HOUSE,
 		"bb/index.md": "# Index\n",
 		"bb/a.md": concept("Note", "status: stable\n", STYLE_BODY),
 	},

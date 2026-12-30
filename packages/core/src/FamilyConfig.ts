@@ -10,7 +10,7 @@ import type { OkfitConfig } from "./OkfitConfig.js";
 
 /**
  * A plugin the bundle uses, the one its profile comes from or one its config declares, as the checks of a config's names
- * need it: the local names of its codes, its styles and its profiles. All are `undefined` when the plugin did not load:
+ * need it: the local names of its codes and its profiles. Both are `undefined` when the plugin did not load:
  * then nobody knows its names, and none is called unknown.
  *
  * @public
@@ -18,7 +18,6 @@ import type { OkfitConfig } from "./OkfitConfig.js";
 export interface KnownPlugin {
 	readonly name: string;
 	readonly codes: ReadonlyArray<string> | undefined;
-	readonly styles: ReadonlyArray<string> | undefined;
 	readonly profiles: ReadonlyArray<string> | undefined;
 }
 

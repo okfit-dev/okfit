@@ -50,7 +50,7 @@ import { PluginTables } from "./PluginTable.js";
 import { Reference } from "./Reference.js";
 import { RepoIdentity } from "./RepoIdentity.js";
 import { ShapeDeclaration } from "./Shape.js";
-import { StyleSelection, StyleTables } from "./Style.js";
+import { StyleSelection } from "./Style.js";
 
 // `LintLevel`, `LintTable` and the rest of the `[lint]` schemas live in ./LintTable.js; they stay reachable from this module.
 export { LintConfig, LintLevel, LintNamespaceTable, LintTable };
@@ -854,7 +854,6 @@ export const okfitConfigFields = Schema.Struct({
 					"Severities and rule settings for some of the files, keyed by an id of your choice. An override beats the base tables for the files it selects; when several select a file they apply in the order of their ids, and the last one that sets a code wins. An override's `[lint.markdown] default` sets every code of the family that the same override does not name, even one that an earlier override or the base table names. Tables with the same id in several config layers merge.",
 			}),
 	),
-	styles: Schema.optionalKey(StyleTables),
 	types: Schema.optionalKey(
 		Schema.Record(Schema.String, TypeDeclaration)
 			// A type name is not refused for a hidden character: #581 declares one on purpose, and every front end cleans a name it shows.
@@ -1110,9 +1109,10 @@ export const okfitConfigFields = Schema.Struct({
 				Schema.Struct({ path: Schema.optionalKey(Schema.String), package: Schema.optionalKey(Schema.String) }),
 			),
 			allow_code: Schema.optionalKey(Schema.Boolean),
+			styles: Schema.optionalKey(Schema.Literal(true)),
 		}).annotate({
 			description:
-				"Wire bookkeeping, set by a decode and never written back: a `[bundle.profile]` table, which nothing reads, and the `allow_code` of a `[profiles]` table, whose false still keeps plugins off. The `config-unknown-key` check says what to write for each.",
+				"Wire bookkeeping, set by a decode and never written back: a `[bundle.profile]` table and a `[styles]` table, which nothing reads, and the `allow_code` of a `[profiles]` table, whose false still keeps plugins off. The `config-unknown-key` check says what to write for each.",
 		}),
 	),
 	// Wire bookkeeping, not a key a human writes: set by a decode (`unknownPathsOf` over the raw document) when a known table
@@ -1199,7 +1199,6 @@ export const okfitConfigDocumentFields = Schema.StructWithRest(
 		lint: okfitConfigFields.fields.lint,
 		markdown: okfitConfigFields.fields.markdown,
 		overrides: okfitConfigFields.fields.overrides,
-		styles: okfitConfigFields.fields.styles,
 		types: okfitConfigFields.fields.types,
 		tags: okfitConfigFields.fields.tags,
 	}),
@@ -1289,8 +1288,8 @@ const OkfitConfigWire = RawTable.pipe(
 					else if (key === "overrides") known[key] = withoutOverrideStrays(value);
 					else if (key === "bundle") known[key] = withoutProfileTable(value);
 					else if (KNOWN_KEYS.has(key)) known[key] = value;
-					// An old table: `replacedOf` and `unknownPathsOf` name what it holds.
-					else if (key !== "profiles") extensions[key] = value;
+					// Two old tables: `replacedOf` and `unknownPathsOf` name what they hold.
+					else if (key !== "profiles" && key !== "styles") extensions[key] = value;
 				}
 				const unknownPaths = unknownPathsOf(raw);
 				const replaced = replacedOf(raw);
@@ -1394,6 +1393,7 @@ const LINT_KEY: Record<LintCode, LintTableKey> = {
 	"plugin-contract-unsupported": "plugin_contract_unsupported",
 	"plugin-not-loaded": "plugin_not_loaded",
 	"plugin-definition-clash": "plugin_definition_clash",
+	"plugin-style-invalid": "plugin_style_invalid",
 	"shape-section-missing": "shape_section_missing",
 	"shape-section-order": "shape_section_order",
 	"shape-section-content": "shape_section_content",
@@ -1473,6 +1473,7 @@ const DEFAULT_LINT: Required<typeof LintTable.Type> = {
 	plugin_contract_unsupported: "error",
 	plugin_not_loaded: "info",
 	plugin_definition_clash: "warn",
+	plugin_style_invalid: "warn",
 	shape_section_missing: "warn",
 	shape_section_order: "info",
 	shape_section_content: "warn",

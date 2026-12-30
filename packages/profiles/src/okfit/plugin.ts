@@ -4,7 +4,7 @@ import { ProfileKeys } from "../ProfileKeys.js";
 import { DOCS_PRESETS } from "./presets/index.js";
 import { projectCheck } from "./project.js";
 import { publicationsCheck } from "./publications.js";
-import { PLAIN } from "./styles.js";
+import { PLAIN, STYLE_RULES } from "./styles.js";
 
 /** The `[types.Project.scaffold]` body: the text `okfit init` writes into `project.md`, under `# {title}`. */
 const PROJECT_BODY = [
@@ -45,6 +45,7 @@ const PROJECT_BODY = [
 export const okfitPlugin: PluginDefinition = definePlugin({
 	name: "okfit",
 	description: "What okfit ships: the software-project profile, with its types, tags, writing style and checks.",
+	style_rules: STYLE_RULES,
 	styles: { plain: PLAIN },
 	types: {
 		Project: {

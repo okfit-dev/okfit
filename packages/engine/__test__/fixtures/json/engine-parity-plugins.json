@@ -46,7 +46,7 @@
 	"summary": {
 		"conformance_errors": 0,
 		"lint_errors": 3,
-		"lint_warnings": 1,
+		"lint_warnings": 2,
 		"lint_info": 1,
 		"profile_errors": 0,
 		"migration_findings": 0,
@@ -82,6 +82,14 @@
 			"code": "plugin-definition-clash",
 			"severity": "warning",
 			"message": "the type \"Note\" is defined by the plugin \"aa\" and the plugin \"bb\": that of the plugin \"aa\" is used, the first by name; leave it out of the `types` list of all but one",
+			"bundle": "okf"
+		},
+		{
+			"source": "core.lint",
+			"file": "<root>/okfit.toml",
+			"code": "plugin-style-invalid",
+			"severity": "warning",
+			"message": "the plugin \"aa\": the style \"aa/docs\" names the rule \"aa/gone\", which does not exist",
 			"bundle": "okf"
 		},
 		{

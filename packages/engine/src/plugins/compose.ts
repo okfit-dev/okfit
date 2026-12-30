@@ -1,5 +1,5 @@
 import type { AnyCheck, KnownPlugin, OkfitConfig, PluginCode, PluginDeclaration, ProfileDefinition } from "@okfit/core";
-import { Plugin } from "@okfit/core";
+import { Plugin, StyleBook } from "@okfit/core";
 import { Option } from "effect";
 import { untrustedLine } from "../render/plainLine.js";
 import type { LoadedPlugin } from "./load.js";
@@ -19,8 +19,8 @@ export interface LoadedProfile {
 	readonly plugin: LoadedPlugin;
 	readonly definition: ProfileDefinition;
 	/**
-	 * What it brings as the partial config merged as `DEFAULTS < profile < file`: its own tables, the types and tags it takes
-	 * of its plugin, and the plugin's styles, bare and as `<plugin>/<style>`.
+	 * What it brings as the partial config merged as `DEFAULTS < profile < file`: its own tables, and the types and tags it
+	 * takes of its plugin.
 	 */
 	readonly config: OkfitConfig;
 }
@@ -62,7 +62,6 @@ export type DeclaredCodes = Readonly<Record<string, PluginCode>>;
 export interface DefinitionOwners {
 	readonly types: ReadonlyMap<string, string>;
 	readonly tags: ReadonlyMap<string, string>;
-	readonly styles: ReadonlyMap<string, string>;
 }
 
 /**
@@ -73,10 +72,15 @@ export interface DefinitionOwners {
 export interface Composition {
 	/**
 	 * What is merged between okfit's defaults and the project's file: the types and tags taken from plugins, then the profile's
-	 * tables over them, and every loaded plugin's styles as `<plugin>/<style>`. `undefined` when there is none of it.
+	 * tables over them. `undefined` when there is none of it.
 	 */
 	readonly config: OkfitConfig | undefined;
-	/** The plugin each type, tag and style of `config` was taken from: of a clash, the one whose definition is used. */
+	/**
+	 * The writing styles of the plugins okfit ships, whichever profile was chosen, then of every declared plugin that loaded, in
+	 * the order the config declares them. Bundles with the same plugins hold the same book.
+	 */
+	readonly styles: StyleBook;
+	/** The plugin each type and tag of `config` was taken from: of a clash, the one whose definition is used. */
 	readonly owners: DefinitionOwners;
 	/** The checks added to okfit's own: those of every plugin in force. */
 	readonly checks: ReadonlyArray<AnyCheck>;
@@ -94,7 +98,7 @@ export interface Composition {
  * @internal
  */
 export interface ComposeProblem {
-	readonly code: PluginRefusal["code"] | "plugin-definition-clash" | "config-unknown-key";
+	readonly code: PluginRefusal["code"] | "plugin-definition-clash" | "plugin-style-invalid" | "config-unknown-key";
 	/** The plugin whose `[plugins.<name>]` table it is about; absent when it is about `[bundle] profile`. */
 	readonly plugin?: string;
 	readonly message: string;
@@ -102,10 +106,33 @@ export interface ComposeProblem {
 
 const NO_CHECKS: ReadonlyArray<AnyCheck> = [];
 
+/** The books made so far, by the plugins they are made of, one step for each plugin. */
+interface HeldBook {
+	readonly after: WeakMap<LoadedPlugin, HeldBook>;
+	book?: StyleBook;
+}
+
+const books: HeldBook = { after: new WeakMap() };
+
+/** The book of the styles of `plugins`. A list of the same plugins always gives the same one, so compositions still compare. */
+const bookOf = (plugins: ReadonlyArray<LoadedPlugin>): StyleBook => {
+	let held = books;
+	for (const plugin of plugins) {
+		const next = held.after.get(plugin) ?? { after: new WeakMap() };
+		held.after.set(plugin, next);
+		held = next;
+	}
+	held.book ??= StyleBook.of(
+		plugins.map(({ origin, definition }) => ({ ...definition, builtin: origin === "builtin" })),
+	);
+	return held.book;
+};
+
 /** The composition of a bundle with no profile and no plugin. @internal */
 export const NOTHING_COMPOSED: Composition = {
 	config: undefined,
-	owners: { types: new Map(), tags: new Map(), styles: new Map() },
+	styles: StyleBook.empty,
+	owners: { types: new Map(), tags: new Map() },
 	checks: NO_CHECKS,
 	codes: new Map(),
 	loaded: [],
@@ -143,10 +170,10 @@ const compositionOfProfile = (profile: LoadedProfile): Composition => {
 	const { config, plugin } = profile;
 	const made: Composition = {
 		config,
+		styles: bookOf([plugin]),
 		owners: {
 			types: new Map(allOf(plugin, config.types)),
 			tags: new Map(allOf(plugin, config.tags)),
-			styles: new Map(allOf(plugin, config.styles)),
 		},
 		...givenBy([plugin]),
 		plugins: [],
@@ -167,6 +194,21 @@ export const compositionOf = (bundle: {
 }): Composition =>
 	bundle.composition ?? Option.match(bundle.profile, { onNone: () => NOTHING_COMPOSED, onSome: compositionOfProfile });
 
+/**
+ * What a bundle whose config declares no plugin gets: its profile, and the writing styles of every plugin okfit ships,
+ * whatever the profile.
+ *
+ * @public
+ */
+export const shippedComposition = (
+	builtins: ReadonlyArray<LoadedPlugin>,
+	profile: Option.Option<LoadedProfile>,
+): Composition => {
+	const composition = compositionOf({ profile });
+	const styles = bookOf(builtins);
+	return styles === composition.styles ? composition : { ...composition, styles };
+};
+
 /** The codes declared in the namespace of `code`; `undefined` for a code with none, and for a namespace nobody declares. @internal */
 export const declaredCodesFor = ({ codes }: Composition, code: string): DeclaredCodes | undefined =>
 	codes.get(code.slice(0, Math.max(0, code.indexOf("/"))));
@@ -180,11 +222,10 @@ export const knownPluginsOf = ({ loaded, plugins }: Composition): ReadonlyArray<
 	...loaded.map(({ name, definition }) => ({
 		name,
 		codes: Object.keys(definition.codes ?? {}),
-		styles: Object.keys(definition.styles ?? {}),
 		profiles: Object.keys(definition.profiles ?? {}),
 	})),
 	...plugins.flatMap(({ name, plugin }) =>
-		plugin === undefined ? [{ name, codes: undefined, styles: undefined, profiles: undefined }] : [],
+		plugin === undefined ? [{ name, codes: undefined, profiles: undefined }] : [],
 	),
 ];
 
@@ -235,10 +276,6 @@ const pick = <A>(
 				}),
 			);
 
-/** The styles of a plugin under the names every bundle may select them by, `<plugin>/<style>`. */
-const qualifiedStyles = ({ name, definition }: LoadedPlugin): NonNullable<OkfitConfig["styles"]> =>
-	Object.fromEntries(Object.entries(definition.styles ?? {}).map(([style, rules]) => [`${name}/${style}`, rules]));
-
 /** The profiles built so far, by the plugin they are of. */
 const built = new WeakMap<LoadedPlugin, Map<string, LoadedProfile>>();
 
@@ -257,7 +294,6 @@ const profileOf = (plugin: LoadedPlugin, name: string): LoadedProfile | undefine
 		definition: chosen,
 		config: {
 			...tables,
-			...(definition.styles === undefined ? {} : { styles: { ...definition.styles, ...qualifiedStyles(plugin) } }),
 			...(definition.types === undefined ? {} : { types: pick(definition.types, types) }),
 			...(definition.tags === undefined ? {} : { tags: pick(definition.tags, tags) }),
 			extensions: {},
@@ -444,7 +480,7 @@ const undefinedNames = (declaration: PluginDeclaration, plugin: LoadedPlugin): R
 
 /**
  * Puts a bundle's profile and the plugins its config declares together. Pure: what loaded and what the config says go in, one
- * value comes out, and the order of the tables in the file changes nothing of it.
+ * value comes out, and the order of the tables in the file decides one thing alone: what a plugin's `style_graph` is given.
  *
  * @remarks
  * - A bare name picks a profile okfit ships and `<plugin>/<profile>` that of any plugin. It brings the types and tags it lists, or all of the plugin's, and the
@@ -452,8 +488,10 @@ const undefinedNames = (declaration: PluginDeclaration, plugin: LoadedPlugin): R
  * - Any other plugin gives the types and tags its declaration lists, and nothing without a list.
  * - A type or a tag two sources define is reported once and taken whole from one: the profile, else the plugin whose name is
  *   first in code-point order.
- * - Every declared plugin that loaded gives its checks, its codes and its styles, chosen or not. One okfit ships gives them
- *   when the profile is of it, so a bundle that chose another profile gets nothing it did not name.
+ * - Every declared plugin that loaded gives its checks and its codes, chosen or not. One okfit ships gives them when the
+ *   profile is of it, so a bundle that chose another profile gets nothing it did not name.
+ * - The writing styles are those of every plugin okfit ships, then of every declared plugin that loaded: a style does nothing
+ *   until a bundle selects it. What a `style_graph` throws or returns is a problem like any other.
  *
  * @internal
  */
@@ -480,7 +518,7 @@ export const compose = ({ requested, builtins, declared, outcomes }: ComposeInpu
 		problem === undefined ? [] : [{ code: "config-unknown-key", message: untrustedLine(problem) }];
 	const inForce = Option.fromUndefinedOr(profile);
 	if (plugins.length === 0) {
-		return { profile: inForce, composition: compositionOf({ profile: inForce }), problems: wrongProfile };
+		return { profile: inForce, composition: shippedComposition(builtins, inForce), problems: wrongProfile };
 	}
 
 	const loaded = plugins.flatMap(({ plugin }) => (plugin === undefined ? [] : [plugin]));
@@ -513,24 +551,19 @@ export const compose = ({ requested, builtins, declared, outcomes }: ComposeInpu
 	];
 	const types = winners("types", sources);
 	const tags = winners("tags", sources);
-	const given = [
-		...(profile === undefined ? [] : [{ plugin: profile.plugin, styles: profile.config.styles }]),
-		...loaded.map((plugin) => ({ plugin, styles: qualifiedStyles(plugin) })),
-	];
-	const styles = Object.assign({}, ...given.map((from) => from.styles));
-	const styleOwners = given.flatMap((from) => allOf(from.plugin, from.styles));
+	const styles = bookOf([...builtins, ...names.flatMap((name) => loaded.filter((plugin) => plugin.name === name))]);
 	const some = (table: object): boolean => Object.keys(table).length > 0;
 	const config: OkfitConfig = {
 		...(profile?.config ?? { extensions: {} }),
 		...(some(types.definitions) ? { types: types.definitions } : {}),
 		...(some(tags.definitions) ? { tags: tags.definitions } : {}),
-		...(some(styles) ? { styles } : {}),
 	};
 	return {
 		profile: inForce,
 		composition: {
 			config: profile === undefined && Object.keys(config).length === 1 ? undefined : config,
-			owners: { types: types.owners, tags: tags.owners, styles: new Map(styleOwners) },
+			styles,
+			owners: { types: types.owners, tags: tags.owners },
 			...givenBy(owner?.origin === "builtin" ? [owner, ...loaded] : loaded),
 			plugins,
 		},
@@ -545,6 +578,11 @@ export const compose = ({ requested, builtins, declared, outcomes }: ComposeInpu
 			}),
 			...types.clashes,
 			...tags.clashes,
+			...styles.problems.map(({ plugin, message }) => ({
+				code: "plugin-style-invalid" as const,
+				plugin,
+				message: untrustedLine(`the plugin "${plugin}": ${message}`),
+			})),
 		],
 	};
 };

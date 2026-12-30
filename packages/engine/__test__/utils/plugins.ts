@@ -68,7 +68,8 @@ export default {
 	name: ${JSON.stringify(name)},
 	types: { ${type}: { description: "A ${type} of ${name}." } },
 	tags: { "${name}-tag": { description: "A tag of ${name}." } },
-	styles: { plain: { rules: { "sentence-length": { max_words: 5 } } } },
+	style_rules: { short: { title: "Short", guidance: "At most 5 words.", check: { kind: "sentence-length", max_words: 5 } } },
+	styles: { plain: { rules: { short: true } } },
 	codes: { found: { description: "One was found.", default: "${level}" } },
 	profiles: { home: { description: "Everything of ${name}.", lint: { status_missing: "off" } } },
 	checks: (okfit) => [

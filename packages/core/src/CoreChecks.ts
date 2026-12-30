@@ -398,19 +398,17 @@ export const CoreChecks = {
 	),
 	/**
 	 * `style-avoid` for one concept: each phrase the bundle's writing style avoids. Reads `Facts.Style` and `Facts.Prose`, and
-	 * looks at the prose only when the style lists a phrase.
+	 * the prose is built only when the style reports a phrase.
 	 */
 	styleAvoid: conceptCheck("style-avoid", { style: Facts.Style, prose: Facts.Prose }, (concept, { style, prose }) =>
-		style?.avoid === undefined || prose === undefined ? [] : placed(concept, Style.avoid(prose, style.avoid)),
+		style === undefined || prose === undefined ? [] : placed(concept, Style.avoid(prose, style)),
 	),
 	/** `style-sentence-length` for one concept: each sentence over the style's limit. Reads what `style-avoid` reads, as lazily. */
 	styleSentenceLength: conceptCheck(
 		"style-sentence-length",
 		{ style: Facts.Style, prose: Facts.Prose },
 		(concept, { style, prose }) =>
-			style?.sentenceLength === undefined || prose === undefined
-				? []
-				: placed(concept, Style.sentenceLength(prose, style.sentenceLength)),
+			style === undefined || prose === undefined ? [] : placed(concept, Style.sentenceLength(prose, style)),
 	),
 	/**
 	 * `hard-wrapped-paragraph` for one Markdown file, concept or not, in a bundle or outside every one: each paragraph

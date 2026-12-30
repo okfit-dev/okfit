@@ -218,10 +218,10 @@ export type {
 export { Shape } from "./Shape.js";
 export { Source, UsageWindow } from "./Source.js";
 export { DerivedStatus, Status } from "./Status.js";
-export type { ResolvedStyle, StyleConfig, StyleFinding } from "./Style.js";
-export { Style, StyleDeclaration, StylePhrase } from "./Style.js";
-// `ResolvedStyle` of StyleBook.js is left out while Style.js exports another type of that name.
+export type { StyleChoice, StyleFinding } from "./Style.js";
+export { Style } from "./Style.js";
 export type {
+	ResolvedStyle,
 	ResolvedStyleRule,
 	StyleEdgeInput,
 	StyleGraph,

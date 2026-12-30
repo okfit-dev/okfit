@@ -162,6 +162,7 @@ describe("Diagnostic", () => {
 				"plugin-contract-unsupported",
 				"plugin-not-loaded",
 				"plugin-definition-clash",
+				"plugin-style-invalid",
 				"shape-section-missing",
 				"shape-section-order",
 				"shape-section-content",

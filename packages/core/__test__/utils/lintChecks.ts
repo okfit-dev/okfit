@@ -16,7 +16,6 @@ import { OkfVersion } from "../../src/OkfVersion.js";
 import { Prose } from "../../src/Prose.js";
 import { Scaffold } from "../../src/Scaffold.js";
 import { Shape } from "../../src/Shape.js";
-import { Style } from "../../src/Style.js";
 import type { ValidationReport } from "../../src/Validate.js";
 import { Validate, loadTimeLint } from "../../src/Validate.js";
 
@@ -132,7 +131,8 @@ export const lintOf = (
 				}
 				if (key === Facts.Outline)
 					return document?.concept === undefined ? undefined : MarkdownOutline.of(document.concept.document);
-				if (key === Facts.Style) return Style.resolve(config);
+				// The check of a style runs in the engine, whose composition has the plugins it comes from.
+				if (key === Facts.Style) return undefined;
 				if (key === Facts.Prose)
 					return document?.concept === undefined ? undefined : Prose.of(document.concept.document);
 				if (key === Facts.Suppressions) return [];

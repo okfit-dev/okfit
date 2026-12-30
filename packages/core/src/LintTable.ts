@@ -426,6 +426,14 @@ export const LintTable = Schema.Struct({
 			default: "warn",
 		}),
 	),
+	plugin_style_invalid: Schema.optionalKey(
+		LintLevel.annotate({
+			title: "plugin-style-invalid",
+			description:
+				'The writing-style rules of a plugin that did load have a mistake: a name that does not exist, styles that extend each other in a circle, two rules that contradict each other, or a `style_graph` that gives nothing okfit can use. A style that reaches the mistake checks nothing. Default "warn".',
+			default: "warn",
+		}),
+	),
 	surface_unmatched: Schema.optionalKey(
 		LintLevel.annotate({
 			title: "surface-unmatched",
@@ -533,7 +541,7 @@ export const LintTable = Schema.Struct({
 		LintLevel.annotate({
 			title: "style-avoid",
 			description:
-				'A concept uses a phrase the bundle\'s writing style avoids, as whole words outside code. The phrases are those of the `[styles.<name>]` that `[bundle] style` selects, which also sets the level; with none selected nothing is reported whatever this key says. Default "off".',
+				'A concept uses a phrase the bundle\'s writing style avoids, as whole words outside code. The phrases are those that the rules of the style `[bundle] style` selects report, which also set the level; with none selected nothing is reported whatever this key says. Default "off".',
 			default: "off",
 		}),
 	),
@@ -720,6 +728,7 @@ export const PROFILE_MAY_DEFAULT: Readonly<Record<LintKey, boolean>> = Object.fr
 	plugin_contract_unsupported: false,
 	plugin_not_loaded: false,
 	plugin_definition_clash: false,
+	plugin_style_invalid: false,
 	secret_detected: false,
 	markdown_rules_unloadable: false,
 	markdown_rules_skipped: false,

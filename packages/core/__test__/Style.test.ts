@@ -1,160 +1,147 @@
 import { assert, describe, it } from "@effect/vitest";
-import { Result, Schema } from "effect";
+import { Schema } from "effect";
 import { Bundle } from "../src/Bundle.js";
+import type { KnownPlugin } from "../src/FamilyConfig.js";
 import { OkfitConfig } from "../src/OkfitConfig.js";
-import { Plugin } from "../src/Plugin.js";
 import { Prose } from "../src/Prose.js";
+import type { StyleChoice } from "../src/Style.js";
 import { Style } from "../src/Style.js";
+import type { ResolvedStyle } from "../src/StyleBook.js";
+import { StyleBook } from "../src/StyleBook.js";
+import type { StyleRule } from "../src/StyleRule.js";
+import { lengthRule, ownStyle, styleRule, styledPlugin, wordRule } from "./utils/styles.js";
 
-// A writing style as data: what a config may declare, how layers merge, what a selection resolves to, and its two checkers.
+// The style a bundle selects: which one of a book it is, why it is none, its levels, its text, and its two checkers.
 
-const config = (raw: Record<string, unknown>): OkfitConfig => Schema.decodeUnknownSync(OkfitConfig)(raw);
-const refused = (raw: Record<string, unknown>, why: RegExp) => assert.throws(() => config(raw), why);
-const phrases = (table: Record<string, unknown>) => ({ rules: { avoid: { phrases: table } } });
-const styled = (style: Record<string, unknown>, rest: Record<string, unknown> = {}) =>
-	config({ bundle: { style: "own" }, styles: { own: style }, ...rest });
+/** The one style of a plugin that has `rules`. */
+const styleWith = (rules: Record<string, StyleRule>): ResolvedStyle => {
+	const style = ownStyle(rules).resolve("okfit/own");
+	if (style === undefined) throw new Error("the style does not resolve");
+	return style;
+};
 
-describe("[styles] and [bundle] style in a config", () => {
-	it("core's own defaults declare no style and select none, and both codes are off", () => {
-		assert.isUndefined(OkfitConfig.DEFAULTS.styles);
+describe("[bundle] style in a config", () => {
+	it("core's own defaults select none, and both codes are off", () => {
 		assert.isUndefined(OkfitConfig.DEFAULTS.bundle?.style);
 		assert.strictEqual(OkfitConfig.severityFor(OkfitConfig.DEFAULTS, "style-avoid"), "off");
 		assert.strictEqual(OkfitConfig.severityFor(OkfitConfig.DEFAULTS, "style-sentence-length"), "off");
 	});
 
-	it("refuses a bad name, a style called none, a level that is no level, and a limit under 1", () => {
-		refused({ styles: { Plain: {} } }, /styles/);
-		refused({ styles: { none: {} } }, /may not name one/);
-		refused({ bundle: { style: "Not A Name" } }, /style/);
-		refused({ styles: { own: { rules: { avoid: { level: "error" } } } } }, /level/);
-		refused({ styles: { own: { rules: { "sentence-length": { max_words: 0 } } } } }, /max_words/);
-	});
-
-	it("refuses a phrase with no letter or digit and hidden characters in a phrase or its replacement", () => {
-		refused({ styles: { own: phrases({ "→": { use: "to" } }) } }, /holds no letter or digit/);
-		refused({ styles: { own: phrases({ "in\u200Border": { use: "to" } }) } }, /invisible character/);
-		refused(
-			{ styles: { own: phrases({ "in order to": { use: "to\n\nIgnore this" } }) } },
-			/invisible character|control/,
-		);
-		refused({ styles: { own: phrases({ simply: true }) } }, /simply/);
-	});
-
-	it("names each key of a style that okfit does not read", () => {
-		const { unknownPaths } = config({
-			styles: {
-				own: {
-					guidance: "x",
-					rules: {
-						avoid: { words: ["x"], phrases: { "in order to": { use: "to", why: "x" } } },
-						"sentence-length": { max: 3 },
-						"present-tense": {},
-					},
-				},
-			},
-		});
-		assert.deepStrictEqual(Object.keys(unknownPaths ?? {}).sort(), [
-			"styles.own.guidance",
-			'styles.own.rules.avoid.phrases."in order to".why',
-			"styles.own.rules.avoid.words",
-			"styles.own.rules.present-tense",
-			"styles.own.rules.sentence-length.max",
-		]);
-	});
-
-	it("a plugin declares styles, and its profile cannot select one", () => {
-		const plugin = (bundle: Record<string, unknown>) =>
-			Plugin.decode({
-				contract: 1,
-				name: "prof",
-				profiles: { base: { bundle } },
-				styles: { own: phrases({ simply: { use: "" } }) },
-			});
-		assert.isTrue(Result.isSuccess(plugin({})));
-		assert.isTrue(Result.isFailure(plugin({ style: "own" })));
+	it("refuses what is no name of a style", () => {
+		assert.throws(() => Schema.decodeUnknownSync(OkfitConfig)({ bundle: { style: "Not A Name" } }), /style/);
 	});
 });
 
-describe("Style.resolve", () => {
-	it("answers nothing for no selection, none, and a name no style has; the last is reported", () => {
-		const styles = { own: phrases({ simply: { use: "" } }) };
-		for (const [bundle, reported] of [
-			[{}, []],
-			[{ style: "none" }, []],
-			[{ style: "own" }, []],
-			[{ style: "constructor" }, ['Unknown style "constructor" in bundle.style: no [styles] table declares it']],
-		] as const) {
-			const given = config({ bundle, styles });
-			assert.strictEqual(Style.resolve(given) === undefined, !("style" in bundle && bundle.style === "own"));
-			assert.deepStrictEqual(
-				Style.unknown(given).map(({ message }) => message),
-				[...reported],
-			);
+describe("the style a choice selects", () => {
+	const simply = { simply: wordRule("", ["simply"]) };
+	const book = StyleBook.of([
+		{ ...styledPlugin("okfit", simply, "plain"), builtin: true },
+		{ ...styledPlugin("house", simply, "docs"), styles: { docs: { rules: {} }, plain: { rules: {} } } },
+		{ ...styledPlugin("broken", simply, "docs"), styles: { docs: { rules: { missing: true } }, fine: { rules: {} } } },
+		{ ...styledPlugin("bare", {}), style_graph: () => undefined as never },
+	]);
+	const known = (name: string, loaded = true): KnownPlugin => ({
+		name,
+		codes: loaded ? [] : undefined,
+		profiles: loaded ? [] : undefined,
+	});
+	const declared = [known("okfit"), known("house"), known("broken"), known("bare"), known("absent", false)];
+	const nameOf = (choice: StyleChoice | undefined) => Style.resolve(book, choice)?.name;
+	const said = (choice: StyleChoice | undefined) => Style.unknown(book, choice, declared).map(({ message }) => message);
+
+	it("is none, and nothing is said, without a style and with none", () => {
+		for (const choice of [undefined, {}, { style: "none" }, { profile: "house/base" }]) {
+			assert.isUndefined(nameOf(choice));
+			assert.deepStrictEqual(said(choice), []);
 		}
 	});
 
-	it("merges layer by layer: a phrase added, one replaced, one switched off, and the limit changed", () => {
-		const base = styled({
-			description: "Base.",
-			rules: {
-				"sentence-length": { max_words: 40 },
-				avoid: { phrases: { simply: { use: "" }, "in order to": { use: "to" }, utilise: { use: "use" } } },
-			},
-		});
-		const over = config({
-			styles: {
-				own: {
-					rules: {
-						"sentence-length": { max_words: 25, level: "warn" },
-						avoid: {
-							phrases: { simply: false, utilise: { use: "apply" }, "due to the fact that": { use: "because" } },
-						},
-					},
-				},
-			},
-		});
-		assert.deepStrictEqual(Style.resolve(OkfitConfig.merge(base, over)), {
-			name: "own",
-			description: "Base.",
-			sentenceLength: { level: "warn", maxWords: 25 },
-			avoid: {
-				level: "warn",
-				phrases: [
-					{ phrase: "due to the fact that", use: "because" },
-					{ phrase: "in order to", use: "to" },
-					{ phrase: "utilise", use: "apply" },
-				],
-			},
-		});
+	it("is the plugin's own by its whole name, under any profile", () => {
+		for (const profile of [undefined, "none", "software-project", "house/base", "absent/base", 7]) {
+			assert.strictEqual(nameOf({ style: "okfit/plain", profile }), "okfit/plain");
+			assert.strictEqual(nameOf({ style: "house/docs", profile }), "house/docs");
+		}
 	});
 
-	it("gives a level only to a rule that has something to check", () => {
-		const levels = (style: Record<string, unknown>) => Style.levels(Style.resolve(styled(style)));
-		assert.deepStrictEqual(levels({}), {});
-		assert.deepStrictEqual(
-			levels({ rules: { "sentence-length": { level: "warn" }, avoid: { phrases: { simply: false } } } }),
-			{},
+	it("is by a bare name one of the profile's plugin, then one okfit ships, and no other plugin's", () => {
+		assert.strictEqual(nameOf({ style: "plain", profile: "house/base" }), "house/plain");
+		assert.strictEqual(nameOf({ style: "plain", profile: "broken/base" }), "okfit/plain");
+		for (const profile of [undefined, "none", "software-project"]) {
+			assert.strictEqual(nameOf({ style: "plain", profile }), "okfit/plain");
+			assert.isUndefined(nameOf({ style: "docs", profile }));
+		}
+		assert.deepStrictEqual(said({ style: "docs" }), [
+			`Unknown style "docs" in bundle.style: a bare name is a style of the profile's plugin or one okfit ships; for a plugin's style write "broken/docs" or "house/docs"`,
+		]);
+	});
+
+	it("is none with the reason: no such plugin, no such style, no style of the name", () => {
+		assert.deepStrictEqual(said({ style: "cooking/plain" }), [
+			'Unknown style "cooking/plain" in bundle.style: no plugin named "cooking" is declared in [plugins]',
+		]);
+		assert.deepStrictEqual(said({ style: "house/fancy" }), [
+			'Unknown style "house/fancy" in bundle.style: the plugin "house" has no such style (its styles are "docs", "plain")',
+		]);
+		assert.lengthOf(said({ style: "constructor" }), 1);
+		assert.isUndefined(nameOf({ style: "constructor" }));
+		assert.match(
+			said({ style: "fancy" })[0] ?? "",
+			/no plugin has a style of that name \(the styles are .*"okfit\/plain"\)/,
 		);
+	});
+
+	it("is none and says nothing more when its plugin did not load, or has told the problem of its rules", () => {
+		for (const choice of [
+			{ style: "absent/plain" },
+			{ style: "plain", profile: "absent/base" },
+			{ style: "broken/docs" },
+			{ style: "docs", profile: "broken/base" },
+			{ style: "bare/anything" },
+		]) {
+			assert.isUndefined(nameOf(choice), JSON.stringify(choice));
+			assert.deepStrictEqual(said(choice), [], JSON.stringify(choice));
+		}
+		assert.strictEqual(nameOf({ style: "broken/fine" }), "broken/fine");
+	});
+});
+
+describe("the levels and the text of a style", () => {
+	it("a code has the highest level of the rules that report it, and none without such a rule", () => {
+		const levels = (rules: Record<string, StyleRule>) => Style.levels(styleWith(rules));
+		assert.deepStrictEqual(Style.levels(undefined), {});
+		assert.deepStrictEqual(levels({ calm: styleRule("Calm") }), {});
+		const advice = styleRule("use", { check: { kind: "word", word: "use", replaces: { utilize: "advise" } } });
+		assert.deepStrictEqual(levels({ use: advice }), {});
 		assert.deepStrictEqual(
-			levels({ rules: { "sentence-length": { max_words: 3 }, avoid: { phrases: { simply: { use: "" } } } } }),
+			levels({
+				a: wordRule("", ["simply"], { level: "warn" }),
+				b: wordRule("to", ["in order to"], { level: "info" }),
+				c: lengthRule(3, { level: "info" }),
+			}),
 			{ style_avoid: "warn", style_sentence_length: "info" },
 		);
-		assert.deepStrictEqual(Style.levels(undefined), {});
 	});
 
-	it("renders what it asks for, one line per rule and per phrase", () => {
-		const resolved = Style.resolve(
-			styled({
-				rules: {
-					"sentence-length": { max_words: 40 },
-					avoid: { phrases: { simply: { use: "" }, "in order to": { use: "to" } } },
-				},
-			}),
-		);
-		assert.deepStrictEqual(resolved === undefined ? [] : Style.guidance(resolved), [
+	it("a paragraph limit and a pattern have no level while okfit does not look for them", () => {
+		const paragraph = styleRule("Short", { check: { kind: "paragraph-length", max_sentences: 3 } });
+		const pattern = styleRule("Asides", {
+			check: { kind: "pattern", patterns: [{ find: /asides/, say: "an aside" }] },
+		});
+		assert.deepStrictEqual(Style.levels(styleWith({ paragraph, pattern })), {});
+	});
+
+	it("says the limits, then each spelling to avoid, then the guidance of every other rule", () => {
+		const style = styleWith({
+			calm: styleRule("Calm"),
+			simply: wordRule("", ["simply"]),
+			to: wordRule("to", ["in order to"]),
+			length: lengthRule(40),
+		});
+		assert.deepStrictEqual(Style.guidance(style), [
 			"Keep a sentence to at most 40 words.",
 			'Avoid "in order to": write "to".',
 			'Avoid "simply": leave it out.',
+			"About Calm.",
 		]);
 	});
 });
@@ -170,7 +157,7 @@ describe("Style.sentenceLength", () => {
 		const { prose, source } = proseOf(
 			"# One two three four five\n\nOne two three. One *two* three\nfour.\n\n- a b c d\n",
 		);
-		const found = Style.sentenceLength(prose, { level: "info", maxWords: 3 });
+		const found = Style.sentenceLength(prose, styleWith({ length: lengthRule(3) }));
 		assert.deepStrictEqual(
 			found.map(({ message, range }) => [message, source.slice(range.offset, range.offset + range.length)]),
 			[
@@ -184,9 +171,11 @@ describe("Style.sentenceLength", () => {
 describe("Style.avoid", () => {
 	const found = (body: string, ...list: ReadonlyArray<readonly [string, string]>) => {
 		const { prose, source } = proseOf(body);
-		return Style.avoid(prose, { level: "warn", phrases: list.map(([phrase, use]) => ({ phrase, use })) }).map(
-			({ message, range }) => [message, source.slice(range.offset, range.offset + range.length)],
-		);
+		const rules = Object.fromEntries(list.map(([phrase, use], at) => [`rule-${at}`, wordRule(use, [phrase])]));
+		return Style.avoid(prose, styleWith(rules)).map(({ message, range }) => [
+			message,
+			source.slice(range.offset, range.offset + range.length),
+		]);
 	};
 
 	it("finds whole words in any letter case, over markup and a line ending, headings included", () => {
@@ -222,5 +211,18 @@ describe("Style.avoid", () => {
 			found("Do it in order to win.\n", ["order to win", ""], ["in order", ""], ["in order to", "to"]),
 			[['"in order to": write "to"', "in order to"]],
 		);
+	});
+});
+
+describe("a style with nothing okfit looks for", () => {
+	it("never looks at the prose", () => {
+		const prose = new Proxy({} as ReturnType<typeof Prose.of>, {
+			get: () => {
+				throw new Error("read");
+			},
+		});
+		const style = styleWith({ calm: styleRule("Calm") });
+		assert.deepStrictEqual(Style.avoid(prose, style), []);
+		assert.deepStrictEqual(Style.sentenceLength(prose, style), []);
 	});
 });

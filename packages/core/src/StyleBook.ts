@@ -91,6 +91,8 @@ export interface StyleGraphApi {
  */
 export interface StyleSource {
 	readonly name: string;
+	/** Whether okfit ships the plugin: a bare name of a style is looked up in it. */
+	readonly builtin?: boolean;
 	readonly style_groups?: Readonly<Record<string, StyleGroup>>;
 	readonly style_rules?: Readonly<Record<string, StyleRule>>;
 	readonly styles?: Readonly<Record<string, StyleDefinition>>;
@@ -161,6 +163,15 @@ export interface StyleBook {
 	readonly graph: StyleGraph;
 	/** Every mistake, in the order the plugins are declared. */
 	readonly problems: ReadonlyArray<StyleProblem>;
+	/** The plugins it was made of, in the order they are declared; none for a book with nothing in it. */
+	readonly plugins: ReadonlyArray<{ readonly name: string; readonly builtin: boolean }>;
+	/** The id of every style, sound or not, in code-point order. */
+	readonly styles: ReadonlyArray<string>;
+	/**
+	 * What became of the style `id`: `broken` when it does not resolve, or when its plugin's `style_graph` gave nothing to use
+	 * and might have made it; `undefined` when there is no such style.
+	 */
+	readonly state: (id: string) => "sound" | "broken" | undefined;
 	/** The style `id`; `undefined` when there is none, and when it reaches a rule, a group or a style with a problem. */
 	readonly resolve: (id: string) => ResolvedStyle | undefined;
 	readonly rule: (id: string) => StyleRuleEntry | undefined;
@@ -235,7 +246,12 @@ const qualified = (plugin: string, name: string): string => (name.includes("/") 
 const localName = (plugin: string, id: string): string | undefined =>
 	id.startsWith(`${plugin}/`) ? id.slice(plugin.length + 1) : undefined;
 
-const nameProblem = (kind: OwnNode["kind"], name: string): string | undefined => {
+/**
+ * Why `name` may not name a style, a rule or a group; `undefined` when it may.
+ *
+ * @internal
+ */
+export const styleNameProblem = (kind: "style" | "rule" | "group", name: string): string | undefined => {
 	if (!LOCAL_NAME_PATTERN.test(name)) {
 		return `${shown(name)} is no name for a ${kind}: a lower-case letter, then lower-case letters, digits or hyphens, up to 64 characters in all`;
 	}
@@ -287,7 +303,7 @@ const partOfFields = (source: StyleSource, report: (message: string) => void): P
 		fields: object,
 		edges: ReadonlyArray<readonly [string, unknown]>,
 	) => {
-		const problem = nameProblem(kind, name);
+		const problem = styleNameProblem(kind, name);
 		if (problem !== undefined) return report(problem);
 		const id = `${plugin}/${name}`;
 		const node = decodeNode({ kind, id, ...fields });
@@ -443,7 +459,7 @@ const partOfGraph = (
 			}
 			continue;
 		}
-		const problem = nameProblem(kind, local);
+		const problem = styleNameProblem(kind, local);
 		if (problem !== undefined) refuse(problem);
 		else if (nodes.has(key)) refuse(`style_graph gives the ${kind} ${shown(id)} twice`);
 		else nodes.set(key, node);
@@ -597,7 +613,7 @@ const bookOf = (
 	parts: ReadonlyArray<Part>,
 	suspects: ReadonlySet<string>,
 	report: (plugin: string, message: string) => void,
-): Omit<StyleBook, "problems"> => {
+): Omit<StyleBook, "problems" | "plugins"> => {
 	const { graph, index } = assemble(parts);
 	const nodeOf = <K extends NodeKind>(kind: K, id: string): Extract<StyleNode, { readonly kind: K }> | undefined => {
 		const at = index.get(keyOf(kind, id));
@@ -762,6 +778,11 @@ const bookOf = (
 	});
 	return {
 		graph,
+		styles: sorted(resolved.keys()),
+		state: (id) => {
+			if (resolved.get(id) !== undefined) return "sound";
+			return resolved.has(id) || suspects.has(pluginOf(id)) ? "broken" : undefined;
+		},
 		resolve: (id) => resolved.get(id),
 		rule: (id) => {
 			const rule = plainRule(id);
@@ -777,7 +798,11 @@ const bookOf = (
 	};
 };
 
-const EMPTY: StyleBook = Object.freeze({ ...bookOf([], new Set(), () => undefined), problems: Object.freeze([]) });
+const EMPTY: StyleBook = Object.freeze({
+	...bookOf([], new Set(), () => undefined),
+	problems: Object.freeze([]),
+	plugins: Object.freeze([]),
+});
 
 const of = (sources: ReadonlyArray<StyleSource>): StyleBook => {
 	const brings = ({ style_groups, style_rules, styles, style_graph }: StyleSource): boolean =>
@@ -811,7 +836,14 @@ const of = (sources: ReadonlyArray<StyleSource>): StyleBook => {
 		parts.push(made ?? own);
 	}
 	const book = bookOf(parts, suspects, report);
-	return { ...book, problems: [...problems.values()].flat() };
+	return {
+		...book,
+		problems: [...problems.values()].flat(),
+		plugins: parts.map(({ name }) => ({
+			name,
+			builtin: sources.some((source) => source.name === name && source.builtin === true),
+		})),
+	};
 };
 
 /**

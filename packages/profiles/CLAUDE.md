@@ -1,7 +1,7 @@
 # @okfit/profiles
 
 Opinionated layer over `@okfit/core`. Ships the plugin `okfit`, a `definePlugin` of `@okfit/sdk` like any other plugin's
-(types, tags, styles, codes, checks), with its one profile `software-project` (lint severities, docs presets, layout),
+(types, tags, writing-style rules and styles, codes, checks), with its one profile `software-project` (lint severities, docs presets, layout),
 and the names and Publication helpers it shares with the engine. Provenance, trust and the git code are the engine's
 (`packages/engine/src/provenance/`). Core stays opinion-free; everything that
 says what a bundle *should* contain lives here.
@@ -14,9 +14,9 @@ src/
   builtin.ts          -- `BUILTIN_PLUGINS` (the subpath `@okfit/profiles/builtin`): the plugins okfit ships, which the front ends
                          (cli, mcp, lsp) hand to the engine's `configServicesLayer` or `PluginResolver.layer`; the engine does not import this subpath
   okfit/              -- the built-in plugin, on core's contract:
-    plugin.ts           -- `okfitPlugin`: the definition (`types` with the Project scaffold and ten document shapes, `tags`, `styles`, `codes`, `checks`) and its profile `software-project` (`concepts`, `bundle.non_concepts`,
+    plugin.ts           -- `okfitPlugin`: the definition (`types` with the Project scaffold and ten document shapes, `tags`, `style_rules`, `styles`, `codes`, `checks`) and its profile `software-project` (`concepts`, `bundle.non_concepts`,
                          `lint` with the six shape codes `off`, `docs_presets`, `layout`); the README's TOML fence decodes to its definition tables
-    styles.ts           -- `PLAIN`, the writing style `plain`: declared, selected by nobody, in our own words
+    styles.ts           -- `STYLE_RULES` and `PLAIN`, the writing style `plain` that has all of them: declared, selected by nobody, in our own words
     project.ts          -- the `okfit/project` check, built from what `checks(okfit)` receives, never core imported by value (bundle scope, memoized, reads `Facts.Bundle`): `project-missing`, `project-multiple`, `project-not-at-root`
     publications.ts     -- the `okfit/publications` check (bundle scope, memoized, reads `Facts.Bundle` and `Facts.ReferencedConcepts`, needs Digest): `publication-drift` (a named source, `Publications.isNamedSource`, by the digest that fact holds, named only as the page wrote it), `publication-orphan` (never for a named source: the engine's `references` check reports it);
                          honours `off` per code, so a code set to `off` hashes no source

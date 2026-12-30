@@ -15,7 +15,14 @@ import { diagnosticsOf, runSet } from "../../src/validate/runSet.js";
 import { machineEnv } from "../utils/configEnv.js";
 import { withDir } from "../utils/git.js";
 import { TestPlatform } from "../utils/platform.js";
-import { conceptText, installedPlugin, loadsOf, pluginModule, uniqueKey } from "../utils/plugins.js";
+import {
+	conceptText,
+	installedPlugin,
+	loadsOf,
+	mountedPluginProject,
+	pluginModule,
+	uniqueKey,
+} from "../utils/plugins.js";
 import { HOSTILE_PROSE } from "../utils/profiles.js";
 import { entryNamed, writeTree } from "../utils/set.js";
 
@@ -220,6 +227,61 @@ describe("[bundle] profile and style", { timeout: TIMEOUT }, () => {
 			);
 			assert.lengthOf(having(bare, "style-sentence-length"), 1);
 			assert.lengthOf(having(bare, "config-unknown-key"), 0);
+		}),
+	);
+
+	it.effect(
+		"rules with a mistake are one finding on the file that declares the plugin, and its style does nothing",
+		() =>
+			Effect.gen(function* () {
+				const lines = yield* reported(
+					project(
+						RECIPES,
+						recipesAt({ extra: 'style_graph: () => { throw new Error("no graph"); },' }),
+						'profile = "none"\nstyle = "recipes/plain"\n',
+					),
+				);
+				assert.lengthOf(lines, 2, lines.join("\n"));
+				const [told = "", ...rest] = having(lines, "plugin-style-invalid");
+				assert.lengthOf(rest, 0);
+				assert.match(told, /^warning plugin-style-invalid okfit\.toml: the plugin "recipes": .*no graph/);
+				const off = yield* reported(
+					project(
+						`[lint]\nplugin_style_invalid = "off"\n\n${RECIPES}`.replace("[lint]\n", ""),
+						recipesAt({ extra: "style_graph: () => 1," }),
+						'profile = "none"\nstyle = "recipes/plain"\n',
+					),
+				);
+				assert.lengthOf(having(off, "style"), 0, off.join("\n"));
+			}),
+	);
+
+	it.effect("a bare style in the local file is looked up in the plugin of the profile the other file names", () =>
+		Effect.gen(function* () {
+			const lines = yield* reported({
+				...project(RECIPES, recipesAt(), 'profile = "recipes/home"\n'),
+				"okfit.local.toml": '[bundle]\nstyle = "plain"\n',
+			});
+			assert.lengthOf(having(lines, "config-unknown-key"), 0, lines.join("\n"));
+		}),
+	);
+
+	it.effect("a mounted bundle whose plugin may not run has no style, and one finding says why", () =>
+		Effect.gen(function* () {
+			const mounted = (checkout = "") => {
+				const tree = mountedPluginProject(uniqueKey(), checkout);
+				const own = tree["ss/aa/okfit.toml"] ?? "";
+				return {
+					...tree,
+					"ss/aa/okfit.toml": own.replace('profile = "none"\n', 'profile = "none"\nstyle = "recipes/plain"\n'),
+					"ss/aa/a.md": conceptText("Recipe", "This sentence has rather more than five words in it."),
+				};
+			};
+			const refused = yield* reported(mounted());
+			assert.lengthOf(having(refused, "plugin-not-loaded"), 1, refused.join("\n"));
+			assert.lengthOf(having(refused, "style"), 0, refused.join("\n"));
+			// Control: with the checkout trusted the mounted bundle is judged by its own plugin's style.
+			assert.lengthOf(having(yield* reported(mounted("trusted = true\n")), "style-sentence-length"), 1);
 		}),
 	);
 });

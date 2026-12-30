@@ -550,7 +550,13 @@ describe("a project that declares plugins", () => {
 						codesIn(report)
 							.filter((code) => code.startsWith("plugin-"))
 							.sort(),
-						["plugin-contract-unsupported", "plugin-definition-clash", "plugin-not-loaded", "plugin-unloadable"],
+						[
+							"plugin-contract-unsupported",
+							"plugin-definition-clash",
+							"plugin-not-loaded",
+							"plugin-style-invalid",
+							"plugin-unloadable",
+						],
 					);
 					rewrite(STORED_PLUGINS, report);
 					if (!WRITE) assert.deepStrictEqual(report, storedAt(STORED_PLUGINS));

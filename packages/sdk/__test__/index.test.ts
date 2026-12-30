@@ -1,10 +1,10 @@
 import { assert, describe, it } from "@effect/vitest";
-import type { PluginApi, PluginDefinition, ProfileDefinition } from "@okfit/core";
-import { Plugin } from "@okfit/core";
+import type { PluginApi, PluginDefinition, ProfileDefinition, StyleGraphInput } from "@okfit/core";
+import { Plugin, StyleBook } from "@okfit/core";
 import { Result } from "effect";
 import type { CheckedPlugin } from "../src/index.js";
 import * as Sdk from "../src/index.js";
-import { definePlugin, defineProfile } from "../src/index.js";
+import { definePlugin, defineProfile, defineStyle, defineStyleRule } from "../src/index.js";
 
 /** The design's example, a check included. */
 const recipes = definePlugin({
@@ -33,8 +33,13 @@ const recipes = definePlugin({
 const decodes = (plugin: unknown): boolean => Result.isSuccess(Plugin.decode(plugin));
 
 describe("@okfit/sdk", () => {
-	it("exports the two functions and nothing else at run time", () => {
-		assert.deepStrictEqual(Object.keys(Sdk).sort(), ["definePlugin", "defineProfile"]);
+	it("exports the four functions and nothing else at run time", () => {
+		assert.deepStrictEqual(Object.keys(Sdk).sort(), [
+			"definePlugin",
+			"defineProfile",
+			"defineStyle",
+			"defineStyleRule",
+		]);
 	});
 });
 
@@ -116,7 +121,7 @@ describe("definePlugin, what does not compile", () => {
 	});
 
 	it("a key a type, a style, a code or a table of a profile does not have", () => {
-		// @ts-expect-error a style has a description and rules
+		// @ts-expect-error a style has a description, a parent and rules
 		assert.isFalse(decodes(definePlugin({ name: "recipes", styles: { friendly: { avoid: {} } } })));
 		// @ts-expect-error a misspelt key of a type
 		assert.isFalse(decodes(definePlugin({ name: "recipes", types: { Recipe: { require: ["serves"] } } })));
@@ -143,7 +148,9 @@ describe("definePlugin, what does not compile", () => {
 		const plugin = definePlugin({
 			name: "recipes",
 			types,
-			styles: { plain: { description: "Plain.", rules: { "sentence-length": { max_words: 30 } } } },
+			style_groups: { tone: { title: "Tone" } },
+			style_rules: { short: { title: "Short", guidance: "Be brief.", group: "tone" } },
+			styles: { plain: { description: "Plain.", rules: { short: true, "okfit/simply": { level: "info" } } } },
 			profiles: {
 				cookbook: {
 					bundle: { non_concepts: ["**/README.md"] },
@@ -175,5 +182,74 @@ describe("defineProfile", () => {
 	it("a profile whose names the compiler cannot see is left for okfit to judge", () => {
 		const wide: ProfileDefinition = { types: ["Menu"] };
 		assert.isFalse(decodes(definePlugin({ name: "recipes", types: { Recipe: {} }, profiles: { wide } })));
+	});
+});
+
+/** A rule written apart, with a pattern. */
+const asides = defineStyleRule({
+	title: "Asides",
+	guidance: "Leave asides out.",
+	check: { kind: "pattern", patterns: [{ find: /\(see below\)/giu, say: "an aside" }] },
+});
+
+describe("writing styles", () => {
+	it("a rule and a style are returned as they are, and a plugin takes both", () => {
+		const input = { title: "Short", guidance: "Be brief." };
+		assert.strictEqual(defineStyleRule(input), input);
+		const style = { extends: "okfit/plain", rules: { asides: true } } as const;
+		assert.strictEqual(defineStyle(style), style);
+		const plugin = definePlugin({ name: "house", style_rules: { asides }, styles: { docs: defineStyle(style) } });
+		assert.isTrue(decodes(plugin));
+	});
+
+	it("a pattern written in place is a pattern, and compiles", () => {
+		const plugin = definePlugin({
+			name: "house",
+			style_rules: {
+				asides: {
+					title: "Asides",
+					guidance: "Leave asides out.",
+					check: { kind: "pattern", patterns: [{ find: /\(see below\)/giu, say: "an aside" }] },
+				},
+			},
+		});
+		assert.isTrue(decodes(plugin));
+	});
+
+	it("a key a rule, its check, a group or a style does not have does not compile", () => {
+		// @ts-expect-error a misspelt key of a rule
+		const rule = defineStyleRule({ title: "Short", guidance: "Be brief.", guidence: "x" });
+		assert.isFalse(decodes(definePlugin({ name: "house", style_rules: { rule } })));
+		// @ts-expect-error a style has rules, not a rule
+		const style = defineStyle({ rule: {} });
+		assert.isFalse(decodes(definePlugin({ name: "house", styles: { style } })));
+		const inPlace = definePlugin({
+			name: "house",
+			// @ts-expect-error a misspelt key of a rule in place
+			style_rules: { short: { title: "Short", guidance: "Be brief.", guidence: "x" } },
+		});
+		assert.isFalse(decodes(inPlace));
+		// @ts-expect-error a group has a title and a description
+		assert.isFalse(decodes(definePlugin({ name: "house", style_groups: { tone: { title: "Tone", name: "x" } } })));
+	});
+
+	it("style_graph gets what it needs to add an edge by hand, typed, and its graph is used", () => {
+		const plugin = definePlugin({
+			name: "house",
+			style_rules: { asides, short: { title: "Short", guidance: "Be brief." } },
+			styles: { docs: { rules: { asides: true } } },
+			style_graph: ({ Graph, Option }, graph) => {
+				const open: StyleGraphInput = graph;
+				const at = (id: string) =>
+					Graph.findNode(open, (node) => node.kind === "rule" && node.id === id).pipe(Option.getOrThrow);
+				return Graph.mutate(open, (mutable) => {
+					Graph.addEdge(mutable, at("house/asides"), at("house/short"), { kind: "related" });
+				});
+			},
+		});
+		assert.isTrue(decodes(plugin));
+		const book = StyleBook.of([plugin]);
+		assert.deepStrictEqual(book.problems, []);
+		assert.deepStrictEqual(book.rule("house/asides")?.related, ["house/short"]);
 	});
 });

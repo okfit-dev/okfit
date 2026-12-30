@@ -1,11 +1,11 @@
 /**
- * What an okfit plugin is written with: {@link definePlugin}, {@link defineProfile} and the types of a plugin. It imports
- * nothing at run time.
+ * What an okfit plugin is written with: {@link definePlugin}, {@link defineProfile}, {@link defineStyleRule},
+ * {@link defineStyle} and the types of a plugin. It imports nothing at run time.
  *
  * @packageDocumentation
  */
 
-import type { PluginDefinition, ProfileDefinition } from "@okfit/core";
+import type { PluginDefinition, ProfileDefinition, StyleDefinition, StyleRule } from "@okfit/core";
 
 export type {
 	AnyCheck,
@@ -15,6 +15,21 @@ export type {
 	ProfileDefinition,
 	ProfileDocsPreset,
 	ProfileLayout,
+	StyleCheck,
+	StyleDefinition,
+	StyleEdge,
+	StyleEdgeInput,
+	StyleExample,
+	StyleGraph,
+	StyleGraphApi,
+	StyleGraphInput,
+	StyleGroup,
+	StyleLevel,
+	StyleNode,
+	StyleNodeInput,
+	StylePattern,
+	StyleRule,
+	StyleRuleChange,
 } from "@okfit/core";
 
 /**
@@ -37,14 +52,14 @@ export interface UnknownKey<Key> {
 }
 
 /**
- * `Value` with a key that no member of `Shape` has made an {@link UnknownKey}, at every depth outside a list: the compiler checks for unknown keys only
+ * `Value` with a key that no member of `Shape` has made an {@link UnknownKey}, at every depth outside a list and a pattern: the compiler checks for unknown keys only
  * where a literal meets its type, and {@link definePlugin} infers the type instead.
  *
  * @public
  */
 export type KnownKeys<Value, Shape> = unknown extends Shape
 	? Value
-	: Value extends string | number | boolean | null | undefined | ReadonlyArray<unknown>
+	: Value extends string | number | boolean | null | undefined | RegExp | ReadonlyArray<unknown>
 		? Value
 		: {
 				readonly [Key in keyof Value]: [ValueAt<Shape, Key>] extends [never]
@@ -74,7 +89,7 @@ export type CheckedPlugin<P> = {
 							: UnknownKey<Field>;
 				};
 			}
-		: Key extends "checks"
+		: Key extends "checks" | "style_graph"
 			? P[Key]
 			: Key extends keyof PluginInput
 				? KnownKeys<P[Key], PluginInput[Key]>
@@ -87,6 +102,8 @@ export type CheckedPlugin<P> = {
  * that lists a type or a tag the plugin does not define does not compile.
  *
  * Write `checks` with what okfit passes to it, never with a copy of `effect` or `@okfit/core` that the plugin imports.
+ *
+ * A writing style is `styles`, which names rules of `style_rules`; `style_graph` adds by hand what those tables cannot say.
  *
  * @example
  *
@@ -113,3 +130,31 @@ export const definePlugin = <const P extends PluginInput>(
  * @public
  */
 export const defineProfile = <const P extends ProfileDefinition>(profile: P): P => profile;
+
+/**
+ * Defines a writing-style rule on its own, for a plugin that keeps each in a file. It returns its argument. A key a rule does
+ * not have does not compile.
+ *
+ * @example
+ *
+ * ```ts
+ * import { defineStyleRule } from "@okfit/sdk";
+ *
+ * export const useNotUtilize = defineStyleRule({
+ *   title: "use",
+ *   guidance: "Write \"use\".",
+ *   check: { kind: "word", word: "use", replaces: { utilize: "report" } },
+ * });
+ * ```
+ *
+ * @public
+ */
+export const defineStyleRule = (rule: StyleRule): StyleRule => rule;
+
+/**
+ * Defines a writing style on its own, for a plugin that keeps each in a file. It returns its argument. A key a style does not
+ * have does not compile.
+ *
+ * @public
+ */
+export const defineStyle = (style: StyleDefinition): StyleDefinition => style;

@@ -68,14 +68,20 @@ export default definePlugin({
 `;
 
 /** It has types to remove, so that Node, and no build, is what reads it. */
-const HOUSE_RULES = `import { definePlugin } from "@okfit/sdk";
+const HOUSE_RULES = `import type { StyleRule } from "@okfit/sdk";
+import { definePlugin, defineStyle, defineStyleRule } from "@okfit/sdk";
 
-interface Phrase {
-  readonly use: string;
-}
-const phrases: Record<string, Phrase> = { utilize: { use: "use" } };
+const use: StyleRule = defineStyleRule({
+  title: "use",
+  guidance: "Write use.",
+  check: { kind: "word", word: "use", replaces: { utilize: "report" } },
+});
 
-export default definePlugin({ name: "house-rules", styles: { plain: { rules: { avoid: { phrases } } } } });
+export default definePlugin({
+  name: "house-rules",
+  style_rules: { use },
+  styles: { plain: defineStyle({ rules: { use: true } }) },
+});
 `;
 
 const DISH =

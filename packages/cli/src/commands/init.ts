@@ -30,6 +30,7 @@ import {
 	resolveProjectConfig,
 	resolveProjectRoot,
 	run,
+	shippedComposition,
 	targetPaths,
 } from "@okfit/engine";
 import { Console, DateTime, Effect, FileSystem, Layer, Option, Path, Result } from "effect";
@@ -290,7 +291,12 @@ export const initProgram = (input: InitInput, cwd: string) =>
 					yield* Console.error(`warning: unknown profile "${profileName}"; continuing with defaults`);
 				}
 
-				const mergedBase = yield* mergeResolvedConfig(Option.getOrUndefined(loaded)?.config, fileConfig);
+				const composition = shippedComposition(builtins, loaded);
+				const mergedBase = yield* mergeResolvedConfig(
+					Option.getOrUndefined(loaded)?.config,
+					fileConfig,
+					composition.styles,
+				);
 				// The chosen bundle directory wins over every layer: it flows into the
 				// bundle root, the written config's `bundle.path`, and the self-validate.
 				const bundlePath = Option.isSome(input.addBundle) ? "." : answers.bundle;
@@ -385,10 +391,14 @@ export const initProgram = (input: InitInput, cwd: string) =>
 
 				// The git trust the self-validate's reads run under comes from where the boundary step placed the bundle: the
 				// consumer's own repository and a checkout of kind `path` get the pin form, one okfit manages stays strict.
-				const result = yield* run({ root: bundleRoot, projectRoot, config: merged, profile: loaded, now }).pipe(
-					repositoryTrustFor(placement),
-					Effect.provide(Layer.mergeAll(Git.layer, GitHistory.layer)),
-				);
+				const result = yield* run({
+					root: bundleRoot,
+					projectRoot,
+					config: merged,
+					profile: loaded,
+					composition,
+					now,
+				}).pipe(repositoryTrustFor(placement), Effect.provide(Layer.mergeAll(Git.layer, GitHistory.layer)));
 				const diagnostics = foldCheckFailures(
 					collect(result.report.conformance, result.report.lint, result.profileDiagnostics),
 				);

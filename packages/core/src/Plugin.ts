@@ -22,6 +22,9 @@ import {
 import type { OkfitConfig } from "./OkfitConfig.js";
 import { MarkdownTable, okfitConfigFields } from "./OkfitConfig.js";
 import { PluginNameShape } from "./PluginTable.js";
+import type { StyleSource } from "./StyleBook.js";
+import { styleNameProblem } from "./StyleBook.js";
+import { StyleDefinition, StyleGroup, StyleRule } from "./StyleRule.js";
 
 /**
  * The plugin contract's versions: the major this okfit writes and the inclusive range of majors it loads. A definition
@@ -338,7 +341,17 @@ export interface PluginDefinition {
 	readonly description?: string;
 	readonly types?: NonNullable<OkfitConfig["types"]>;
 	readonly tags?: NonNullable<OkfitConfig["tags"]>;
-	readonly styles?: NonNullable<OkfitConfig["styles"]>;
+	/** The groups its writing-style rules are shown under, by name. */
+	readonly style_groups?: Readonly<Record<string, StyleGroup>>;
+	/** Its writing-style rules, by name. A rule does nothing until a style includes it. */
+	readonly style_rules?: Readonly<Record<string, StyleRule>>;
+	/** Its writing styles, by name. A bundle selects one with `[bundle] style`. */
+	readonly styles?: Readonly<Record<string, StyleDefinition>>;
+	/**
+	 * Adds to the graph of rules by hand what the three tables cannot say. It gets okfit's own `Graph` and `Option`, and the
+	 * graph of the plugins declared before this one and of its own tables; it returns that graph, changed, or a new one.
+	 */
+	readonly style_graph?: NonNullable<StyleSource["style_graph"]>;
 	/** The codes the plugin's checks emit, keyed by name without the namespace. */
 	readonly codes?: Readonly<Record<string, PluginCode>>;
 	readonly profiles?: Readonly<Record<string, ProfileDefinition>>;
@@ -395,6 +408,12 @@ const ProfileFields = Schema.Struct({
 
 const NOT_MADE = "a plugin's definition has `contract: 1`, which `definePlugin` of @okfit/sdk adds";
 
+/** A function of the plugin, kept as it is and not called. */
+const functionThat = <F>(does: string) =>
+	Schema.declare((value: unknown): value is F => typeof value === "function", {
+		message: `Expected a function that ${does}`,
+	});
+
 const PluginFields = Schema.Struct({
 	contract: Schema.Literal(1)
 		.annotate({ message: NOT_MADE })
@@ -403,13 +422,16 @@ const PluginFields = Schema.Struct({
 	description: Schema.optionalKey(Schema.String),
 	types: okfitConfigFields.fields.types,
 	tags: okfitConfigFields.fields.tags,
-	styles: okfitConfigFields.fields.styles,
+	style_groups: Schema.optionalKey(Schema.Record(Schema.String, StyleGroup)),
+	style_rules: Schema.optionalKey(Schema.Record(Schema.String, StyleRule)),
+	styles: Schema.optionalKey(Schema.Record(Schema.String, StyleDefinition)),
+	style_graph: Schema.optionalKey(
+		functionThat<NonNullable<PluginDefinition["style_graph"]>>("takes the graph of style rules and returns a graph"),
+	),
 	codes: Schema.optionalKey(CodeTables),
 	profiles: Schema.optionalKey(Schema.Record(Schema.String, ProfileFields)),
 	checks: Schema.optionalKey(
-		Schema.declare((value: unknown): value is NonNullable<PluginDefinition["checks"]> => typeof value === "function", {
-			message: "Expected a function that takes what okfit passes in and returns the checks",
-		}),
+		functionThat<NonNullable<PluginDefinition["checks"]>>("takes what okfit passes in and returns the checks"),
 	),
 } satisfies Readonly<Record<keyof PluginDefinition, unknown>>);
 
@@ -445,6 +467,21 @@ const nameProblems = (key: string, table: object, decode: typeof decodeCodeName)
 			: problemsOfIssue(named.failure.issue).map(({ message }) => ({ path: [key, name], issue: message }));
 	});
 
+/** The names of the three style tables that are none. */
+const styleNameProblems = (plugin: Readonly<Record<string, unknown>>): ReadonlyArray<TableProblem> =>
+	(
+		[
+			["style_groups", "group"],
+			["style_rules", "rule"],
+			["styles", "style"],
+		] as const
+	).flatMap(([key, kind]) =>
+		Object.keys(tableOf(plugin[key])).flatMap((name) => {
+			const issue = styleNameProblem(kind, name);
+			return issue === undefined ? [] : [{ path: [key, name], issue }];
+		}),
+	);
+
 /**
  * What the fields' schema cannot say of a definition, read from the raw value so that a mistake the schema finds elsewhere
  * hides none of these. Whatever has the wrong form is the schema's to report.
@@ -455,7 +492,7 @@ const tableProblems = (plugin: Readonly<Record<string, unknown>>, builtin: boole
 		typeof name === "string" && !(builtin && name === BUILTIN_NAMESPACE) ? reservedNamespaceReason(name) : undefined;
 	const codes = tableOf(plugin.codes);
 	const profiles = tableOf(plugin.profiles);
-	const own = { name: String(name), codes: Object.keys(codes), styles: [], profiles: Object.keys(profiles) };
+	const own = { name: String(name), codes: Object.keys(codes), profiles: Object.keys(profiles) };
 	return [
 		...(reserved === undefined ? [] : [{ path: ["name"], issue: reserved }]),
 		...Object.keys(ProfileFields.fields)
@@ -464,6 +501,7 @@ const tableProblems = (plugin: Readonly<Record<string, unknown>>, builtin: boole
 		...nameProblems("codes", codes, decodeCodeName),
 		...coreCodeProblems(codes),
 		...nameProblems("profiles", profiles, decodeProfileName),
+		...styleNameProblems(plugin),
 		...Object.entries(profiles).flatMap(([id, value]) => {
 			const profile = tableOf(value);
 			const at = ["profiles", id];
@@ -527,7 +565,7 @@ const judge = (input: unknown, builtin: boolean): Result.Result<PluginDefinition
 export const Plugin: {
 	/**
 	 * Decodes a plugin's definition strictly: a key it does not know is a problem, and it reports every problem at once, each
-	 * with its key path. It calls nothing the plugin gives, `checks` included, and it never throws: a definition that
+	 * with its key path. It calls nothing the plugin gives, `checks` and `style_graph` included, and it never throws: a definition that
 	 * throws while it is read is one problem. A message may quote the plugin's own text, so what prints one must clean it.
 	 *
 	 * `builtin` is for the plugins okfit ships, the only ones that may be named `okfit`.

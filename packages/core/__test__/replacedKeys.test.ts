@@ -116,6 +116,28 @@ describe("a [profiles] table", () => {
 	);
 });
 
+describe("a [styles] table", () => {
+	it.effect("gives one finding that names plugins, whatever it holds, and no style", () =>
+		Effect.gen(function* () {
+			for (const styles of [
+				{ own: { rules: { avoid: { phrases: { simply: { use: "" } } } } } },
+				{ a: {}, b: 7 },
+				{},
+				7,
+			]) {
+				const config = yield* decodeConfig({ styles });
+				assert.deepStrictEqual(config.replaced, { styles: true });
+				assert.deepStrictEqual(config.extensions, {});
+				const [told = "", ...rest] = unknownConfigKeys(config);
+				assert.lengthOf(rest, 0);
+				for (const words of ["[styles] is not read", "definePlugin", "[plugins.<name>]", '<name>/<style>"']) {
+					assert.include(told, words);
+				}
+			}
+		}),
+	);
+});
+
 describe("the evidence of an old form", () => {
 	it.effect("is merged over the layers and never written back", () =>
 		Effect.gen(function* () {
@@ -137,7 +159,14 @@ describe("the evidence of an old form", () => {
 
 	it("is in no published schema", () => {
 		const text = JSON.stringify(Schema.toJsonSchemaDocument(okfitConfigDocumentFields, { onExcessProperty: "error" }));
-		for (const gone of ["allow_code", "okfit-profile", '"replaced"', "okfit trust", "OKFIT_TRUSTED_ROOTS"]) {
+		for (const gone of [
+			"allow_code",
+			'"styles"',
+			"okfit-profile",
+			'"replaced"',
+			"okfit trust",
+			"OKFIT_TRUSTED_ROOTS",
+		]) {
 			assert.notInclude(text, gone);
 		}
 	});

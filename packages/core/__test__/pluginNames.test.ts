@@ -9,14 +9,14 @@ import { unknownFamilyKeys } from "../src/FamilyConfig.js";
 import { unknownConfigKeys } from "../src/internal/checks/config.js";
 import { requiredKeyMissingFindings, unknownTypeFindings } from "../src/internal/checks/typeRules.js";
 import { OkfitConfig } from "../src/OkfitConfig.js";
-import { Style } from "../src/Style.js";
+import { StyleBook } from "../src/StyleBook.js";
+import { lengthRule, styledPlugin } from "./utils/styles.js";
 
-const RECIPES: KnownPlugin = { name: "recipes", codes: ["missing-photo"], styles: ["plain"], profiles: ["home"] };
-const REFUSED: KnownPlugin = { name: "broken", codes: undefined, styles: undefined, profiles: undefined };
+const RECIPES: KnownPlugin = { name: "recipes", codes: ["missing-photo"], profiles: ["home"] };
+const REFUSED: KnownPlugin = { name: "broken", codes: undefined, profiles: undefined };
 const OKFIT: KnownPlugin = {
 	name: "okfit",
 	codes: ["publication-orphan"],
-	styles: [],
 	profiles: ["software-project"],
 };
 
@@ -64,15 +64,7 @@ describe("the lint namespaces of plugins", () => {
 });
 
 describe("the style of a plugin", () => {
-	const configOf = (style: string, profile?: string): OkfitConfig => ({
-		...OkfitConfig.DEFAULTS,
-		bundle: { style, ...(profile === undefined ? {} : { profile }) },
-		styles: { "recipes/plain": { rules: {} } },
-	});
-	const unknown = (config: OkfitConfig, plugins: ReadonlyArray<KnownPlugin>) =>
-		Style.unknown(config, plugins).map(({ message }) => message);
-
-	it("decodes as a bare name or as <plugin>/<style>, and as nothing longer", () => {
+	it("is written as a bare name or as <plugin>/<style>, and as nothing longer", () => {
 		const decodes = (style: string) => Option.isSome(Schema.decodeUnknownOption(OkfitConfig)({ bundle: { style } }));
 		for (const style of ["plain", "recipes/plain", "none"]) assert.isTrue(decodes(style), style);
 		for (const style of ["/plain", "recipes/", "a/b/c", "Recipes/plain", "recipes/Plain"]) {
@@ -80,29 +72,12 @@ describe("the style of a plugin", () => {
 		}
 	});
 
-	it("resolves under its qualified name", () => {
-		assert.strictEqual(Style.resolve(configOf("recipes/plain"))?.name, "recipes/plain");
-		assert.deepStrictEqual(unknown(configOf("recipes/plain"), [RECIPES]), []);
-	});
-
-	it("is unknown with the reason: the plugin has none of that name, or no plugin has that name", () => {
-		assert.deepStrictEqual(unknown(configOf("recipes/fancy"), [RECIPES]), [
-			'Unknown style "recipes/fancy" in bundle.style: the plugin "recipes" has no such style (its styles are "plain")',
-		]);
-		assert.deepStrictEqual(unknown(configOf("cooking/plain"), [RECIPES]), [
-			'Unknown style "cooking/plain" in bundle.style: no plugin named "cooking" is declared in [plugins]',
-		]);
-	});
-
-	it("is not reported when its plugin did not load, by its qualified name or by the bare name of the profile's", () => {
-		assert.deepStrictEqual(unknown(configOf("broken/plain"), [REFUSED]), []);
-		assert.deepStrictEqual(unknown(configOf("plain", "broken/home"), [REFUSED]), []);
-		assert.lengthOf(unknown(configOf("plain", "software-project"), [REFUSED]), 1);
-	});
-
 	it("reaches unknownConfigKeys", () => {
-		assert.lengthOf(unknownConfigKeys(configOf("broken/plain"), []), 1);
-		assert.lengthOf(unknownConfigKeys(configOf("broken/plain"), [REFUSED]), 0);
+		const config: OkfitConfig = { ...OkfitConfig.DEFAULTS, bundle: { style: "recipes/own" } };
+		assert.lengthOf(unknownConfigKeys(config, []), 1);
+		assert.lengthOf(unknownConfigKeys(config, [{ ...REFUSED, name: "recipes" }]), 0);
+		const book = StyleBook.of([styledPlugin("recipes", { length: lengthRule(20) })]);
+		assert.lengthOf(unknownConfigKeys(config, [RECIPES], book), 0);
 	});
 });
 

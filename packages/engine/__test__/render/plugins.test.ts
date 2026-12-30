@@ -191,20 +191,17 @@ describe("where a definition is from", { timeout: 60_000 }, () => {
 		}),
 	);
 
-	it.effect("of a style the project changes, or declares itself, says so", () =>
+	it.effect("of a style is its plugin, and a [styles] table of the project changes nothing", () =>
 		Effect.gen(function* () {
-			const styled = (style: string) =>
-				Effect.map(
-					described(
-						project(
-							`profile = "recipes/home"\nstyle = "${style}"\n`,
-							`${PACKAGE}\n[styles.plain]\ndescription = "Ours."\n\n[styles.own.rules]\n`,
-						),
-					),
-					({ envelope }) => [envelope.style?.origin, envelope.style?.plugin],
-				);
-			assert.deepStrictEqual(yield* styled("plain"), ["both", "recipes"]);
-			assert.deepStrictEqual(yield* styled("own"), ["project", null]);
+			const { envelope } = yield* described(
+				project('profile = "recipes/home"\nstyle = "plain"\n', `${PACKAGE}\n[styles.plain]\ndescription = "Ours."\n`),
+			);
+			assert.deepInclude<unknown>(envelope.style, {
+				name: "recipes/plain",
+				description: null,
+				origin: "plugin",
+				plugin: "recipes",
+			});
 		}),
 	);
 });

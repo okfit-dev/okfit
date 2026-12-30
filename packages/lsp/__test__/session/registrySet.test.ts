@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
+import { StyleBook } from "@okfit/core";
 import type { BundleEntry, BundleSet } from "@okfit/engine";
 import { Effect, Logger, Option } from "effect";
 import { readOnlyReason } from "../../src/features/refusals.js";
@@ -297,7 +298,8 @@ describe("SessionRegistry over a bundle set", () => {
 		composition: {
 			config: undefined,
 			checks: [],
-			owners: { types: new Map(), tags: new Map(), styles: new Map() },
+			styles: StyleBook.empty,
+			owners: { types: new Map(), tags: new Map() },
 			codes: new Map(),
 			loaded: [],
 			plugins: [

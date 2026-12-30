@@ -4,6 +4,7 @@ import { unknownFamilyKeys, unknownMarkdownRules } from "../../FamilyConfig.js";
 import type { OkfitConfig } from "../../OkfitConfig.js";
 import { OkfVersion } from "../../OkfVersion.js";
 import { Style } from "../../Style.js";
+import { StyleBook } from "../../StyleBook.js";
 import { shown } from "../unsafeText.js";
 import type { Located } from "./located.js";
 
@@ -49,7 +50,7 @@ const moduleIn = (path: string): string => {
  * @public
  */
 export const replacedKeyMessages = ({ replaced }: Pick<OkfitConfig, "replaced">): ReadonlyArray<string> => {
-	const { profile, allow_code } = replaced ?? {};
+	const { profile, allow_code, styles } = replaced ?? {};
 	const from =
 		profile?.path !== undefined
 			? `path = ${shown(moduleIn(profile.path))}`
@@ -68,6 +69,11 @@ export const replacedKeyMessages = ({ replaced }: Pick<OkfitConfig, "replaced">)
 					allow_code
 						? "[profiles] allow_code = true does nothing: a plugin runs because the project's config declares it. Delete it"
 						: "[profiles] allow_code = false still keeps every plugin off, but it has a new form: write load_plugins = false at the top of the config",
+				]),
+		...(styles === undefined
+			? []
+			: [
+					'[styles] is not read: a plugin declares writing styles. Export the plugin from a module (definePlugin of @okfit/sdk) with its rules in style_rules and its styles in styles, declare it as [plugins.<name>], and write [bundle] style = "<name>/<style>"',
 				]),
 	];
 };
@@ -95,20 +101,24 @@ export const configUnknownKeyFindings = (
 /**
  * The message of every key of `config` that okfit ignores, as `config-unknown-key` words them: the unknown top-level
  * keys, what it says in a form no longer read, the dotted paths ignored under a known table, then the lint keys that set nothing under `plugins`, every
- * plugin the bundle uses. It answers whatever level the config sets `config_unknown_key` to.
+ * plugin the bundle uses, and a `[bundle] style` that no style of `styles` has. It answers whatever level the config sets
+ * `config_unknown_key` to.
  *
  * @public
  */
 export const unknownConfigKeys = (
 	config: OkfitConfig,
 	plugins: ReadonlyArray<KnownPlugin> = [],
+	styles: StyleBook = StyleBook.empty,
 ): ReadonlyArray<string> =>
 	configUnknownKeyFindings(
 		Object.keys(config.extensions),
 		Object.keys(config.unknownPaths ?? {}).sort(),
-		[...unknownFamilyKeys(config, plugins), ...unknownMarkdownRules(config), ...Style.unknown(config, plugins)].map(
-			({ message }) => message,
-		),
+		[
+			...unknownFamilyKeys(config, plugins),
+			...unknownMarkdownRules(config),
+			...Style.unknown(styles, config.bundle, plugins),
+		].map(({ message }) => message),
 		replacedKeyMessages(config),
 	).map(({ message }) => message);
 

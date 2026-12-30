@@ -2,8 +2,9 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import { Toml } from "@effected/toml";
-import { OkfitConfig, Style } from "@okfit/core";
+import { OkfitConfig, Style, StyleBook } from "@okfit/core";
 import { Effect, Schema } from "effect";
+import { okfitPlugin } from "../src/okfit/plugin.js";
 import { ProfileKeys } from "../src/ProfileKeys.js";
 import { softwareProject } from "./utils/softwareProject.js";
 
@@ -48,41 +49,40 @@ describe("softwareProject.config", () => {
 		}),
 	);
 
-	it.effect(
-		"sets only bundle, concepts, lint, styles, types, tags and extensions; actors stays unset (P-25, P-17)",
-		() =>
-			Effect.sync(() => {
-				assert.strictEqual(softwareProject.name, "software-project");
-				assert.deepStrictEqual(Object.keys(config).sort(), [
-					"bundle",
-					"concepts",
-					"extensions",
-					"lint",
-					"styles",
-					"tags",
-					"types",
-				]);
-				assert.deepStrictEqual(config.lint, {
-					status_missing: "warn",
-					shape_section_missing: "off",
-					shape_section_order: "off",
-					shape_section_content: "off",
-					shape_section_unexpected: "off",
-					shape_section_duplicate: "off",
-					shape_lead_missing: "off",
-				});
-				assert.isUndefined(config.actors);
-				assert.deepStrictEqual(config.extensions, {});
-				assert.deepStrictEqual(config.concepts, { required: ["title", "description"], tags: { required: [] } });
-			}),
+	it.effect("sets only bundle, concepts, lint, types, tags and extensions; actors stays unset (P-25, P-17)", () =>
+		Effect.sync(() => {
+			assert.strictEqual(softwareProject.name, "software-project");
+			assert.deepStrictEqual(Object.keys(config).sort(), ["bundle", "concepts", "extensions", "lint", "tags", "types"]);
+			assert.deepStrictEqual(config.lint, {
+				status_missing: "warn",
+				shape_section_missing: "off",
+				shape_section_order: "off",
+				shape_section_content: "off",
+				shape_section_unexpected: "off",
+				shape_section_duplicate: "off",
+				shape_lead_missing: "off",
+			});
+			assert.isUndefined(config.actors);
+			assert.deepStrictEqual(config.extensions, {});
+			assert.deepStrictEqual(config.concepts, { required: ["title", "description"], tags: { required: [] } });
+		}),
 	);
 
 	it("declares the style plain and selects none, so its rules read nothing until a bundle asks", () => {
-		assert.deepStrictEqual(Object.keys(config.styles ?? {}), ["plain"]);
+		const book = StyleBook.of([{ ...okfitPlugin, builtin: true }]);
+		assert.deepStrictEqual(book.problems, []);
+		assert.deepStrictEqual(book.styles, ["okfit/plain"]);
 		assert.isUndefined(config.bundle?.style);
-		assert.isUndefined(Style.resolve(config));
-		const plain = Style.resolve({ ...config, bundle: { style: "plain" } });
-		assert.strictEqual(plain?.name, "plain");
+		assert.isUndefined(Style.resolve(book, config.bundle));
+		const plain = Style.resolve(book, { style: "plain" });
+		assert.strictEqual(plain?.name, "okfit/plain");
+		assert.deepStrictEqual(plain === undefined ? [] : Style.guidance(plain), [
+			"Keep a sentence to at most 40 words.",
+			'Avoid "at this point in time": write "now".',
+			'Avoid "due to the fact that": write "because".',
+			'Avoid "in order to": write "to".',
+			'Avoid "simply": leave it out.',
+		]);
 		assert.deepStrictEqual(Style.levels(plain), { style_sentence_length: "info", style_avoid: "warn" });
 	});
 
@@ -97,7 +97,9 @@ describe("softwareProject.config", () => {
 			const match = TOML_FENCE.exec(readFileSync(README, "utf8"));
 			assert.isNotNull(match, "README.md has no ```toml fence");
 			const parsed = yield* Toml.parse(match?.[1] ?? "");
-			assert.deepStrictEqual(decode(parsed), config);
+			// A `[styles]` table is read by nobody and said so elsewhere; every table that is read is the profile's.
+			const { replaced: _, ...read } = decode(parsed);
+			assert.deepStrictEqual(read, config);
 		}),
 	);
 
