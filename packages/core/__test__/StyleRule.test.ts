@@ -97,6 +97,23 @@ describe("StyleRule", () => {
 		refused({ check: { ...word, replaces: { [`a${String.fromCodePoint(0x200b)}b`]: "report" } } }, /<U\+200B>/);
 	});
 
+	it("refuses a text that a finding would cut, and says the limit", () => {
+		const long = "x".repeat(201);
+		const at = "x".repeat(200);
+		const pattern = (say: string) => ({ check: { kind: "pattern", patterns: [{ find: /y/, say }] } });
+		const reason = /is longer than 200 characters, and a finding would cut it/;
+		refused(pattern(long), reason);
+		refused({ check: { ...word, word: long } }, reason);
+		refused({ check: { ...word, replaces: { [long]: "report" } } }, reason);
+		refused({ check: { ...word, patterns: [{ find: /y/, say: long }] } }, reason);
+		assert.isDefined(accept(pattern(at)).check);
+		assert.isDefined(accept({ check: { ...word, word: at, replaces: { [`${at.slice(1)}y`]: "report" } } }).check);
+		// No finding shows advice.
+		assert.isDefined(accept({ check: { ...word, replaces: { [long]: "advise" } } }).check);
+		// A finding writes a hidden character as a marker, which is longer.
+		refused(pattern(`${"x".repeat(199)}${String.fromCodePoint(0x200d)}`), reason);
+	});
+
 	it("refuses a hidden character in each text", () => {
 		const hidden = `x${String.fromCodePoint(0x202e)}y`;
 		for (const rule of [

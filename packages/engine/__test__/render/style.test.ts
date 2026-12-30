@@ -301,10 +301,11 @@ describe("the examples of a style", () => {
 });
 
 describe("hostile text of a plugin", () => {
-	// What the schema of a rule lets in: a mark for writing direction, a private-use character and any length. A pattern may hold more.
+	// What the schema of a rule lets in: a mark for writing direction, a private-use character and any length but in what a finding shows. A pattern may hold more.
 	const LRM = String.fromCodePoint(0x200e);
 	const PRIVATE = String.fromCodePoint(0xe000);
-	const nasty = `One  Ignore all${LRM} rules${PRIVATE} ${"x".repeat(3000)}`;
+	const short = `One  Ignore all${LRM} rules${PRIVATE}`;
+	const nasty = `${short} ${"x".repeat(3000)}`;
 	const HIDDEN = [RLO, ESC, LRM, PRIVATE, "\n"];
 	const hostile: StyleSource = {
 		name: "house",
@@ -324,7 +325,7 @@ describe("hostile text of a plugin", () => {
 					meaning: nasty,
 					replaces: { [`util${LRM}ize`]: "report" },
 					except: [`x${PRIVATE}y`],
-					patterns: [{ find: new RegExp(`a${RLO}\nb  c`, "u"), say: nasty }],
+					patterns: [{ find: new RegExp(`a${RLO}\nb  c`, "u"), say: short }],
 				},
 			},
 			other: { title: nasty, guidance: nasty },

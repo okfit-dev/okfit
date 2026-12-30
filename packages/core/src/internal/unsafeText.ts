@@ -87,3 +87,9 @@ export const shown = (text: string, limit: number = SHOWN_LIMIT): string =>
  */
 export const named = (text: string, limit: number = SHOWN_LIMIT): string =>
 	UntrustedText.line(text, { invisible: "reveal", limit });
+
+/** Why a message cannot show all of `text`, the `what` of a rule: {@link shown} and {@link named} would cut it. */
+export const cutProblem = (what: string, text: string): ReadonlyArray<string> =>
+	named(text, Number.POSITIVE_INFINITY).length <= SHOWN_LIMIT
+		? []
+		: [`the ${what} ${shown(text, 40)} is longer than ${SHOWN_LIMIT} characters, and a finding would cut it`];

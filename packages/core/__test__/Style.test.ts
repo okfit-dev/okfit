@@ -352,6 +352,15 @@ describe("the words of a style", () => {
 		assert.lengthOf(avoided("A PR title and a pr title.\n", exact), 1);
 	});
 
+	it("are correct inside the rule's own word, for a spelling and for a pattern, in the word's exact case", () => {
+		const rules = { pr: wordWith("PR title", ["title"], { patterns: [{ find: /\bPR\b/iu, say: "write it out" }] }) };
+		assert.deepStrictEqual(avoided("The PR *title* and the PR\ntitle are long.\n", rules), []);
+		assert.deepStrictEqual(
+			avoided("The pr title, a PR and a title.\n", rules).map(([, text]) => text),
+			["pr", "title", "PR", "title"],
+		);
+	});
+
 	it("may be searched for with patterns as well, which report what the pattern says", () => {
 		const rules = {
 			use: wordWith("use", ["utilize"], { patterns: [{ find: /utiliz\w+/iu, say: 'write a form of "use"' }] }),
@@ -430,6 +439,19 @@ describe("the patterns of a style", () => {
 		const hidden = String.fromCodePoint(0x200d);
 		const [found] = avoided("A bad word.\n", { x: patternRule([/bad/u, `do${hidden}not`]) });
 		assert.notInclude(found?.[0] ?? hidden, hidden);
+	});
+});
+
+describe("the range of a finding", () => {
+	it("is the source under it after a CRLF, an emoji, a combining mark, a no-break space and a code span", () => {
+		const [emoji, accent, space] = [0x1f600, 0x301, 0xa0].map((point) => String.fromCodePoint(point));
+		const before = `One\r\ntwo ${emoji} cafe${accent}${space}and \`c${emoji}\` `;
+		const body = `${before}*utilize*, since\r\nutilize${space}it ${emoji} since.\r\n`;
+		const rules = { use: wordRule("use", ["utilize", "utilize it"]), since: patternRule([/, since\b/u, "no"]) };
+		assert.deepStrictEqual(
+			avoided(body, rules).map(([, text]) => text),
+			["utilize", ", since", `utilize${space}it`],
+		);
 	});
 });
 

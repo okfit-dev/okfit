@@ -159,12 +159,18 @@ describe("Prose.of", () => {
 
 	it("takes the outermost pair, whose opening mark starts the sentence or follows a space", () => {
 		assert.deepStrictEqual(counted("One (two (three four) five) six.\n"), [[3, "4: two (three four) five"]]);
-		assert.deepStrictEqual(counted("Open file(s) or call(a (b c) d) now.\n"), [[10]]);
+		assert.deepStrictEqual(counted("Open file(s) now.\n"), [[4]]);
 		assert.deepStrictEqual(counted("(One two) three. (Four five.) Six\n(seven eight).\n"), [
 			[2, "2: One two"],
 			[1, "2: Four five."],
 			[2, "2: seven eight"],
 		]);
+	});
+
+	it("finds an aside inside a pair that is none, and none inside an aside", () => {
+		assert.deepStrictEqual(counted("call(a (b c d) e) z.\n"), [[5, "3: b c d"]]);
+		assert.deepStrictEqual(counted("call(a (b (c) d) e (f g)) z.\n"), [[6, "3: b (c) d", "2: f g"]]);
+		assert.deepStrictEqual(counted("See (call(a (b c) d) e) z.\n"), [[3, "6: call(a (b c) d) e"]]);
 	});
 
 	it("looks at no mark without its partner, none in code and no pair without a word", () => {

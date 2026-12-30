@@ -18,7 +18,7 @@ export type SentenceName = "heading" | "procedure-step" | "list-item" | "explana
 
 /**
  * An aside: the text between a pair of parentheses in one sentence, when the opening one starts the sentence or follows a
- * space, so `file(s)` holds none. One inside another belongs to the outer one. Parentheses in code are not looked at, and
+ * space, so `file(s)` holds none. An aside inside another belongs to the outer one. Parentheses in code are not looked at, and
  * neither is one whose partner is not in the same sentence: an aside that a sentence ends in is none.
  *
  * @public
@@ -82,15 +82,18 @@ const nameOf = ({ kind }: ProseParagraph): SentenceName => {
 	}
 };
 
-/** The outermost pairs of parentheses in `hidden` from `start` to `end`, each by the offsets of its two marks, in order. */
-const pairsIn = (hidden: string, start: number, end: number): ReadonlyArray<{ open: number; close: number }> => {
+/**
+ * The outermost asides in `hidden` from `start` to `end`, each by the offsets of its two marks, in order. A pair that is no
+ * aside, as in `file(s)`, hides none inside it.
+ */
+const asidesIn = (hidden: string, start: number, end: number): ReadonlyArray<{ open: number; close: number }> => {
 	const opened: Array<number> = [];
 	const pairs: Array<{ open: number; close: number }> = [];
 	for (let at = start; at < end; at++) {
 		if (hidden[at] === "(") opened.push(at);
 		if (hidden[at] !== ")") continue;
 		const open = opened.pop();
-		if (open === undefined) continue;
+		if (open === undefined || (open > start && !/\s/u.test(hidden[open - 1] ?? ""))) continue;
 		// A pair ends after every pair inside it.
 		while ((pairs.at(-1)?.open ?? -1) > open) pairs.pop();
 		pairs.push({ open, close: at });
@@ -107,9 +110,9 @@ const sentencesOf = (paragraph: ProseParagraph): ReadonlyArray<ProseSentence> =>
 		firstIndex(words, ({ offset }) => offset >= end) - firstIndex(words, ({ offset }) => offset >= start);
 	return paragraph.sentences.map(({ text, start, range }) => {
 		const end = start + text.length;
-		const asides = pairsIn(hidden, start, end).flatMap(({ open, close }) => {
+		const asides = asidesIn(hidden, start, end).flatMap(({ open, close }) => {
 			const inside = wordsFrom(open, close);
-			if (inside === 0 || (open > start && !/\s/u.test(hidden[open - 1] ?? ""))) return [];
+			if (inside === 0) return [];
 			const span = { offset: open + 1, length: close - open - 1 };
 			return [{ text: paragraph.text.slice(open + 1, close), words: inside, range: paragraph.sourceRange(span) }];
 		});

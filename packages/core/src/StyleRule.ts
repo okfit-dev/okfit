@@ -1,6 +1,6 @@
 import { Schema, SchemaTransformation } from "effect";
 import { nameIsVisible, namesAreVisible } from "./internal/hiddenNames.js";
-import { shown, unsafeTextProblem } from "./internal/unsafeText.js";
+import { cutProblem, shown, unsafeTextProblem } from "./internal/unsafeText.js";
 
 /** A plugin's own prose: one line with no hidden character. What prints one must still clean it. */
 const text = (what: string, description: string) =>
@@ -90,17 +90,21 @@ const PatternData = Schema.Union([RegularExpression, PatternSource.check(pattern
 	),
 );
 
-const say = filled("text", 'What to write in its place, as the end of a sentence: `write "because" for a reason`.');
+const say = filled(
+	"text",
+	'What to write in its place, as the end of a sentence: `write "because" for a reason`. At most 200 characters.',
+).check(Schema.makeFilter((value: string) => cutProblem("text", value)));
 
 /**
- * One regular expression a rule searches a sentence with, and what to say when it matches.
+ * One regular expression a rule searches a sentence with, and what to say when it matches. A match that reaches code is
+ * dropped whole, so keep `find` short: `/, since\b/i` and not `/, since.*$/i`.
  *
  * @public
  */
 export const StylePattern = Schema.Struct({
 	find: RegularExpression.annotate({
 		description:
-			"What to search for. It reads one sentence or heading at a time and never sees code. It may not match an empty text, and it must be valid with the flag `u`.",
+			"What to search for. It reads one sentence or heading at a time and never sees code: a match that reaches code is dropped whole, so keep a pattern short. It may not match an empty text, and it must be valid with the flag `u`.",
 	}),
 	say,
 });
@@ -122,7 +126,9 @@ const except = Schema.Array(Schema.String)
 
 const word = text("word", "The word to write. An empty text says to omit what it replaces.").check(
 	Schema.makeFilter((value: string) =>
-		value !== "" && value.trim() === "" ? "the word is blank: write it empty to omit" : untrimmed("word", value),
+		value !== "" && value.trim() === ""
+			? "the word is blank: write it empty to omit"
+			: [...untrimmed("word", value), ...cutProblem("word", value)],
 	),
 );
 
@@ -133,10 +139,14 @@ const replaces = Schema.Record(Schema.String, Schema.Literals(["report", "advise
 		examples: [{ "allow-list": "report", whitelist: "advise" }],
 	})
 	.check(
-		Schema.makeFilter((spellings: object) =>
-			Object.keys(spellings).flatMap((spelling) =>
+		Schema.makeFilter((spellings: Readonly<Record<string, "report" | "advise">>) =>
+			Object.entries(spellings).flatMap(([spelling, mode]) =>
 				unsafeTextProblem(spelling) === undefined
-					? [...unfindable("spelling", [spelling]), ...untrimmed("spelling", spelling)]
+					? [
+							...unfindable("spelling", [spelling]),
+							...untrimmed("spelling", spelling),
+							...(mode === "report" ? cutProblem("spelling", spelling) : []),
+						]
 					: [`the spelling ${shown(spelling)} may not hold a control, bidi, zero-width or other invisible character`],
 			),
 		),

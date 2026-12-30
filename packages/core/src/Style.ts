@@ -189,13 +189,11 @@ interface Search {
 /** All that one rule searches for, its expressions ready to run. */
 interface RuleSearch {
 	readonly rule: ResolvedStyleRule;
-	/** The word the rule prefers, which is never a finding. */
-	readonly word: string | undefined;
 	/** The spellings it reports, found as whole words. */
 	readonly spellings: ReadonlyArray<Search>;
 	/** The regular expressions of its own. */
 	readonly patterns: ReadonlyArray<Search>;
-	/** The longer phrases that are correct. */
+	/** The phrases that are correct: those it lists, and the word it prefers. */
 	readonly except: ReadonlyArray<RegExp>;
 }
 
@@ -215,10 +213,9 @@ const phrasePattern = (phrase: string, exactCase = false): RegExp =>
 const searchOf = (rule: ResolvedStyleRule): RuleSearch | undefined => {
 	const { check } = rule;
 	if (keyOf(rule) !== "style_avoid" || (check?.kind !== "word" && check?.kind !== "pattern")) return undefined;
-	const { word, exact_case } = check.kind === "word" ? check : { word: undefined, exact_case: undefined };
+	const { word, exact_case } = check.kind === "word" ? check : { word: "", exact_case: undefined };
 	return {
 		rule,
-		word,
 		spellings: reportedBy(rule).map(({ phrase, use }) => ({
 			pattern: phrasePattern(phrase, exact_case),
 			says: () => `${shown(phrase)}: ${use === "" ? "omit it" : `write ${shown(use)}`}`,
@@ -227,7 +224,11 @@ const searchOf = (rule: ResolvedStyleRule): RuleSearch | undefined => {
 			pattern: new RegExp(find.source, `${find.flags}g`),
 			says: (found) => `${shown(found)}: ${named(say)}`,
 		})),
-		except: (check.except ?? []).map((phrase) => phrasePattern(phrase, exact_case)),
+		except: [
+			...(check.except ?? []).map((phrase) => phrasePattern(phrase, exact_case)),
+			// "markdown" is a finding of a rule that prefers "Markdown".
+			...(word === "" ? [] : [phrasePattern(word, true)]),
+		],
 	};
 };
 
@@ -293,10 +294,9 @@ const findingsIn = (paragraph: ProseParagraph, wanted: ReadonlyArray<RuleSearch>
 	const touchesCode = ({ start, end }: Span): boolean =>
 		(codeSpans[firstIndex(codeSpans, ({ offset, length }) => offset + length > start)]?.offset ?? end) < end;
 
-	const hits = wanted.flatMap(({ rule, word, spellings, patterns, except }) => {
+	const hits = wanted.flatMap(({ rule, spellings, patterns, except }) => {
 		const correct = once(() => except.map(phrases));
 		const isCorrect = ({ start, end }: Span): boolean =>
-			text.slice(start, end).replace(WHITE_SPACE, " ") === word ||
 			correct().some((spans) => (spans[firstIndex(spans, (span) => span.end >= end)]?.start ?? end) <= start);
 		const placed = (spans: ReadonlyArray<Span>, says: Search["says"]) =>
 			spans
@@ -368,7 +368,7 @@ export const Style: {
 	/**
 	 * Each place in the running text, headings included, where a spelling the style reports stands as whole words or a pattern
 	 * of the style matches. A pattern is matched on one sentence or one heading at a time. Neither touches code, nor text
-	 * inside a phrase the rule excepts, nor the very word the rule prefers. Where several overlap, the one that starts first
+	 * inside a phrase the rule excepts or the very word it prefers. Where several overlap, the one that starts first
 	 * is given, of those the longest, and then the one whose rule's id comes first.
 	 */
 	readonly avoid: (prose: DocumentProse, style: ResolvedStyle) => ReadonlyArray<StyleFinding>;

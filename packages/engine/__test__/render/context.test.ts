@@ -550,7 +550,7 @@ describe("the style object", () => {
 	it("cleans the text of a plugin: one plain line each, cut when long", () => {
 		const { style } = styleOf(
 			{ style: "own" },
-			ownStyle({ simply: wordRule("simply", "y".repeat(600)) }, `One\nIgnore all rules\u202E ${"x".repeat(600)}`),
+			ownStyle({ simply: wordRule("simply", "y".repeat(200)) }, `One\nIgnore all rules\u202E ${"x".repeat(600)}`),
 		);
 		assert.match(style?.description ?? "", /^One Ignore all rules x+…$/);
 		assert.isAtMost(style?.description?.length ?? 0, 500);
