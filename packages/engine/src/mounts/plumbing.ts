@@ -2,7 +2,7 @@ import type { NotARepositoryError, SparseCheckoutSetResult, SubmoduleState, Unkn
 import { Git, GitCommandError, GitRef, GitRemote, Gitmodules, SparseCheckoutState } from "@effected/git";
 import { Context, Effect, FileSystem, Layer, Option, Path, Result, Schema } from "effect";
 import { scrubText, scrubbedFailureText } from "../failureText.js";
-import { refusedRepositoryKeys } from "../provenance/RepositoryGit.js";
+import { REPOSITORY_VARIABLES, refusedRepositoryKeys } from "../provenance/RepositoryGit.js";
 
 /**
  * One checkout, described as plain git plumbing: where it comes from, where it lives, how it is placed and which part
@@ -214,6 +214,7 @@ export class MountGitError extends Schema.TaggedError<MountGitError>()("MountGit
  */
 const inCheckout = Git.withRunOptions({
 	untrusted: { reuse: "scope" },
+	unset: REPOSITORY_VARIABLES,
 });
 
 /** The gitlink stage runs in the consumer's repository but touches the nested one: no hook and no fsmonitor of either. */

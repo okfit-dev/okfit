@@ -77,6 +77,33 @@ export const RepositoryTrust: Context.Reference<RepositoryTrustValue> = Context.
 	{ defaultValue: () => ({ consumer: false, sealed: false }) },
 );
 
+/**
+ * The variables that point git at one repository. git exports some of them to a hook, and they then name the repository
+ * whose hook it is: in another one, git would read the wrong config, index and history. The caller's own config
+ * (`GIT_CONFIG_COUNT`, `GIT_CONFIG_PARAMETERS`) names no repository and stays.
+ *
+ * @internal
+ */
+export const REPOSITORY_VARIABLES: ReadonlyArray<string> = [
+	"GIT_DIR",
+	"GIT_WORK_TREE",
+	"GIT_IMPLICIT_WORK_TREE",
+	"GIT_COMMON_DIR",
+	"GIT_INDEX_FILE",
+	"GIT_OBJECT_DIRECTORY",
+	"GIT_ALTERNATE_OBJECT_DIRECTORIES",
+	"GIT_SHALLOW_FILE",
+	"GIT_PREFIX",
+];
+
+/**
+ * Runs git in a checkout as its own directory says, whatever repository the environment names: for every declared
+ * checkout, and never for the project's own repository, whose hook's index holds what is being committed.
+ *
+ * @internal
+ */
+export const inOwnRepository = Git.withRunOptions({ unset: REPOSITORY_VARIABLES });
+
 const pin = Git.withRunOptions({ untrusted: { reuse: "scope", repositoryConfig: "pin" } });
 const strict = Git.withRunOptions({ untrusted: { reuse: "scope" } });
 
@@ -124,4 +151,4 @@ export const asConsumerRepository = <A, E, R>(self: Effect.Effect<A, E, R>): Eff
  * @public
  */
 export const asDeclaredCheckout = <A, E, R>(self: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
-	Effect.provideService(self, RepositoryTrust, { consumer: false, sealed: true });
+	Effect.provideService(inOwnRepository(self), RepositoryTrust, { consumer: false, sealed: true });

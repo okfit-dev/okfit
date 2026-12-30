@@ -11,7 +11,8 @@
 // refusal is okfit's `RepositoryConfigRefusedError`, its keys redacted. Real git in temp directories, under the kit's
 // `GitFixture` environment.
 
-import { assert, describe, layer } from "@effect/vitest";
+import { join } from "node:path";
+import { assert, describe, it, layer } from "@effect/vitest";
 import { Git } from "@effected/git";
 import { GitFixture } from "@effected/git/testing";
 import { OkfitConfig } from "@okfit/core";
@@ -20,12 +21,13 @@ import { repositoryTrustFor } from "../../src/config/repositoryTrust.js";
 import { selectBundles } from "../../src/config/set.js";
 import { GitHistory } from "../../src/provenance/GitHistory.js";
 import { asConsumerRepository, asDeclaredCheckout, inBundleRepository } from "../../src/provenance/RepositoryGit.js";
-import { planSync } from "../../src/sync/run.js";
+import { planSync, runSync } from "../../src/sync/run.js";
 import { diagnosticsOf, runSet } from "../../src/validate/runSet.js";
 import { changeSince } from "../../src/verify/diff.js";
 import { loadPreviews } from "../../src/verify/run.js";
 import { NO_GIT_CHECKS } from "../utils/engine.js";
 import { entryOf } from "../utils/entry.js";
+import { TestPlatform } from "../utils/platform.js";
 import { setAt, writeTree } from "../utils/set.js";
 import { GitFixtureLayer } from "../utils/spawns.js";
 
@@ -307,4 +309,66 @@ describe("runSet", () => {
 				}),
 		);
 	});
+});
+
+/** The fixture's run options drop a hook's variables from every spawn in their scope, so okfit runs here outside of it. */
+const HookLayer = Layer.mergeAll(Git.layer, GitHistory.layer).pipe(Layer.provideMerge(TestPlatform));
+
+describe("a checkout read from the project's own git hook", () => {
+	// git exports these to a hook. They name the project, and the checkout is another repository.
+	const fromHookOf = <A, E, R>(project: string, self: Effect.Effect<A, E, R>) =>
+		Effect.acquireUseRelease(
+			Effect.sync(() => {
+				const saved = { GIT_DIR: process.env.GIT_DIR, GIT_INDEX_FILE: process.env.GIT_INDEX_FILE };
+				process.env.GIT_DIR = join(project, ".git");
+				process.env.GIT_INDEX_FILE = join(project, ".git", "index");
+				return saved;
+			}),
+			() => self,
+			(saved) =>
+				Effect.sync(() => {
+					for (const [key, value] of Object.entries(saved)) {
+						if (value === undefined) delete process.env[key];
+						else process.env[key] = value;
+					}
+				}),
+		);
+
+	for (const [kind, unmanagedCheckout] of [
+		["one okfit manages", false],
+		["one of kind path", true],
+	] as const) {
+		it.effect(`${kind}: its own config and index answer, not the project's`, () =>
+			Effect.gen(function* () {
+				const fs = yield* FileSystem.FileSystem;
+				const project = yield* repoWith(ORDINARY).pipe(Effect.provide(TrustLayer));
+				const mounted = yield* repoWith([]).pipe(Effect.provide(TrustLayer));
+				yield* fs.writeFileString(join(mounted.bundleRoot, "b.md"), CONCEPT);
+				yield* GitFixture.git(mounted.repo, ["add", "okf/b.md"]).pipe(Effect.provide(TrustLayer));
+				const staged = (repo: string) =>
+					GitFixture.git(repo, ["diff", "--cached", "--name-only"]).pipe(Effect.provide(TrustLayer));
+				const contents = GitFixture.git(mounted.repo, ["show", ":okf/b.md"]).pipe(Effect.provide(TrustLayer));
+				const before = yield* contents;
+				const result = yield* fromHookOf(
+					project.repo,
+					runSync({
+						dryRun: false,
+						bundleRoot: mounted.bundleRoot,
+						entry: {
+							...entryOf(mounted.bundleRoot, "read-write"),
+							checkout: Option.some("shared"),
+							...(unmanagedCheckout ? { unmanagedCheckout } : {}),
+						},
+						config: OkfitConfig.DEFAULTS,
+						modes: new Set(["generated"]),
+						staged: { at: NOW },
+					}).pipe(Effect.provide(HookLayer)),
+				);
+				assert.deepStrictEqual(result.generated.written, ["b"]);
+				// The stamped page is staged where it lives, and the commit under way gains nothing.
+				assert.notStrictEqual(yield* contents, before);
+				assert.strictEqual(yield* staged(project.repo), "");
+			}).pipe(Effect.provide(TestPlatform)),
+		);
+	}
 });

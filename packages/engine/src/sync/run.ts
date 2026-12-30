@@ -14,7 +14,7 @@ import type { BodyProvenance } from "../provenance/BodyProvenance.js";
 import type { GeneratedAtError } from "../provenance/Derivation.js";
 import { ConceptOutsideRepositoryError, Derivation } from "../provenance/Derivation.js";
 import type { GitHistory } from "../provenance/GitHistory.js";
-import { inBundleRepository } from "../provenance/RepositoryGit.js";
+import { inBundleRepository, inOwnRepository } from "../provenance/RepositoryGit.js";
 import type { GeneratedProvenance, GeneratedSyncResult } from "./generated.js";
 import { syncGenerated } from "./generated.js";
 import { escapesBundle, syncIndex } from "./index.js";
@@ -499,7 +499,11 @@ export const applySyncPlan = Effect.fn("Sync.applySyncPlan")(function* (plan: Sy
 		const realRoot = refusals.length === 0 ? "" : yield* fs.realPath(plan.result.bundleRoot);
 		const refused = new Set(refusals.map((entry) => path.join(realRoot, entry.relative)));
 		const files = plan.restage.files.filter((file) => !refused.has(file));
-		if (files.length > 0) yield* (yield* Git).add(plan.restage.repoRoot, files);
+		if (files.length > 0) {
+			const add = (yield* Git).add(plan.restage.repoRoot, files);
+			// From a hook, git would put a checkout's file in the index of the project being committed.
+			yield* Option.isSome(plan.entry.checkout) ? inOwnRepository(add) : add;
+		}
 	}
 	return refuseWrites({ ...plan.result, dryRun: false }, refusals);
 });
