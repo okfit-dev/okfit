@@ -35,8 +35,15 @@ const preferred = (
 const all = <Mode extends "report" | "advise">(mode: Mode, ...spellings: ReadonlyArray<string>): Record<string, Mode> =>
 	Object.fromEntries(spellings.map((spelling) => [spelling, mode]));
 
+/** `find`, but not in a path, a URL, a package name, a setting or a flag. */
+const inProse = (form: string, find: string): string =>
+	`\\b(?=${form})(?<![/\\\\@.~:=][\\w.-]{0,60})(?<!(?:^|\\W)-[\\w-]{0,60})(?:${find})(?![\\w'’-]{0,60}(?:[/\\\\]|[.@:=]\\w))`;
+
 /** `form` where a list of whole words does not find it: joined to another word by a hyphen, or with an apostrophe after it. */
-const joined = (form: string): string => `(?<=\\w-)${form}\\b|\\b${form}(?=-\\w|['’])`;
+const joined = (form: string): string => inProse(form, `(?<=\\w-)${form}\\b|${form}(?=-\\w|['’])`);
+
+/** `form` with an apostrophe after it, straight or curly, or with "-based". */
+const possessive = (form: string): RegExp => new RegExp(inProse(form, `${form}(?=['’]|-based\\b)`), "i");
 
 interface AmericanEntry extends Pick<WordEntry, "part" | "meaning"> {
 	/** The part of every form that differs, in British and in American spelling. */
@@ -63,7 +70,7 @@ const american = (
 		replaces: all("report", ...Object.keys(forms)),
 		patterns: [
 			{
-				find: new RegExp(`\\b(?:un|re-?)${form}\\b|${joined(form)}`, "i"),
+				find: new RegExp(`${inProse("un|re", `(?:un|re-?)${form}\\b`)}|${joined(form)}`, "i"),
 				say: `use the American spelling, as in "${word}"`,
 			},
 		],
@@ -79,7 +86,9 @@ const spelling = {
 		meaning: "The block of YAML at the top of a Markdown file.",
 		guidance: "Write it as one word.",
 		why: "The word names one thing, and a search finds one spelling.",
-		replaces: all("report", "front matter", "front matter's", "front-matter"),
+		replaces: all("report", "front matter", "front-matter"),
+		patterns: [{ find: possessive("front[\\s-]matter"), say: 'write "frontmatter"' }],
+		// A name is passed over in any letter case.
 		except: ["Front Matter CMS"],
 		examples: [
 			{ bad: "The title is in the front matter.", good: "The title is in the frontmatter." },
@@ -96,7 +105,10 @@ const spelling = {
 		contrasts: ["denylist"],
 		replaces: all("report", "allow-list", "allow-lists", "whitelist", "whitelists"),
 		// The verb has another word, which a list cannot say.
-		patterns: [{ find: /\b(?:allow-|white)list(?:ed|ing)\b/i, say: 'write a form of "allow"' }],
+		patterns: [
+			{ find: /\b(?:allow-|white)list(?:ed|ing)\b/i, say: 'write a form of "allow"' },
+			{ find: possessive("(?:allow-|white)lists?"), say: 'write "allowlist"' },
+		],
 		examples: [
 			{ bad: "Add the host to the allow-list.", good: "Add the host to the allowlist." },
 			{ bad: "Both allow-lists are empty.", good: "Both allowlists are empty." },
@@ -104,6 +116,7 @@ const spelling = {
 			{ bad: "Two whitelists apply.", good: "Two allowlists apply." },
 			{ bad: "Only an allow-listed host may connect.", good: "Only an allowed host may connect." },
 			{ bad: "Avoid whitelisting a whole network.", good: "Avoid allowing a whole network." },
+			{ bad: "Use a whitelist-based check.", good: "Use a check with an allowlist." },
 		],
 	}),
 	denylist: preferred("denylist", {
@@ -113,7 +126,10 @@ const spelling = {
 		guidance: 'Write the noun as one word, and use "refuse" for the verb.',
 		why: "The word says what the list does, and one spelling is easier to search for.",
 		replaces: all("report", "deny-list", "deny-lists", "blacklist", "blacklists"),
-		patterns: [{ find: /\b(?:deny-|black)list(?:ed|ing)\b/i, say: 'write a form of "refuse"' }],
+		patterns: [
+			{ find: /\b(?:deny-|black)list(?:ed|ing)\b/i, say: 'write a form of "refuse"' },
+			{ find: possessive("(?:deny-|black)lists?"), say: 'write "denylist"' },
+		],
 		examples: [
 			{ bad: "The deny-list names three commands.", good: "The denylist names three commands." },
 			{ bad: "The two deny-lists are merged.", good: "The two denylists are merged." },
@@ -121,6 +137,7 @@ const spelling = {
 			{ bad: "Old blacklists are deleted.", good: "Old denylists are deleted." },
 			{ bad: "A blacklisted address gets no answer.", good: "A refused address gets no answer." },
 			{ bad: "Try deny-listing the address.", good: "Try refusing the address." },
+			{ bad: "The blacklist's last entry is old.", good: "The last entry of the denylist is old." },
 		],
 	}),
 	"file-name": preferred("file name", {
@@ -145,7 +162,9 @@ const spelling = {
 		guidance: "Write it as one word.",
 		why: "The word names one thing, and the service in our code has the same spelling.",
 		related: ["okfit/directory"],
-		replaces: all("report", "file system", "file system's", "file systems", "file-system", "file-systems"),
+		replaces: all("report", "file system", "file systems", "file-system", "file-systems"),
+		patterns: [{ find: possessive("file[\\s-]systems?"), say: 'write "filesystem"' }],
+		// The names are passed over in any letter case.
 		except: ["File System Access API", "Network File System"],
 		examples: [
 			{ bad: "The file system is read-only.", good: "The filesystem is read-only." },
@@ -310,6 +329,7 @@ const VERBS: ReadonlyArray<readonly [stem: string, entry: Pick<AmericanEntry, "m
 				normalised: "Compare the normalised paths.",
 				normalising: "Try normalising the text first.",
 				normalisation: "The normalisation is a separate step.",
+				normalisations: "The two normalisations differ.",
 			},
 			joined: "Never store a non-normalised path.",
 		},
@@ -324,6 +344,7 @@ const VERBS: ReadonlyArray<readonly [stem: string, entry: Pick<AmericanEntry, "m
 				serialised: "Print the serialised form.",
 				serialising: "A cycle stops it from serialising the graph.",
 				serialisation: "Test the serialisation of a date.",
+				serialisations: "Compare the two serialisations.",
 			},
 			joined: "The re-serialised file is the same.",
 		},
@@ -338,6 +359,7 @@ const VERBS: ReadonlyArray<readonly [stem: string, entry: Pick<AmericanEntry, "m
 				summarised: "The results are summarised in a table.",
 				summarising: "Start by summarising the report.",
 				summarisation: "The summarisation of a long log takes a minute.",
+				summarisations: "Both summarisations omit the date.",
 			},
 			joined: "Keep an unsummarised copy of the log.",
 		},
@@ -352,6 +374,7 @@ const VERBS: ReadonlyArray<readonly [stem: string, entry: Pick<AmericanEntry, "m
 				initialised: "The cache is initialised at the start.",
 				initialising: "The server is initialising.",
 				initialisation: "The initialisation takes one second.",
+				initialisations: "Two initialisations run at the same time.",
 			},
 			joined: "A task reads an uninitialised value.",
 		},
@@ -366,6 +389,7 @@ const VERBS: ReadonlyArray<readonly [stem: string, entry: Pick<AmericanEntry, "m
 				authorised: "The client is not authorised.",
 				authorising: "The page for authorising an app is new.",
 				authorisation: "Keep the authorisation for one day.",
+				authorisations: "List the authorisations of the app.",
 			},
 			joined: "The server refuses an unauthorised request.",
 		},
@@ -380,6 +404,7 @@ const VERBS: ReadonlyArray<readonly [stem: string, entry: Pick<AmericanEntry, "m
 				organised: "The docs are organised by task.",
 				organising: "Before organising the files, make a copy.",
 				organisation: "The organisation of the directories is the same.",
+				organisations: "Two organisations use the app.",
 			},
 			joined: "The section is unorganised.",
 		},
@@ -394,6 +419,7 @@ const VERBS: ReadonlyArray<readonly [stem: string, entry: Pick<AmericanEntry, "m
 				customised: "The prompt is customised for each host.",
 				customising: "The page explains customising the report.",
 				customisation: "Each customisation is in one file.",
+				customisations: "Remove all customisations.",
 			},
 			joined: "The uncustomised theme is gray.",
 		},
@@ -408,6 +434,7 @@ const VERBS: ReadonlyArray<readonly [stem: string, entry: Pick<AmericanEntry, "m
 				optimised: "The image is optimised for the web.",
 				optimising: "Before optimising the build, measure it.",
 				optimisation: "Measure each optimisation.",
+				optimisations: "The two optimisations are small.",
 			},
 			joined: "The unoptimised build is slower.",
 		},
@@ -429,9 +456,9 @@ const words = {
 		meaning: "A directory tree that git tracks, with its history.",
 		guidance: "Write the word out, and write the config key `repo` as code.",
 		why: "The short form is spoken language, and it is also the name of a key.",
-		replaces: all("advise", "repo", "repos"),
-		// The pattern reports them, but not in a longer word such as an in-repo link, in a path or in a setting.
-		patterns: [{ find: /(?<![\w./~-])repos?(?![\w/=-]|\.\w)/i, say: 'write "repository"' }],
+		replaces: {},
+		// Not in a longer word such as an in-repo link, in a path, in a setting or in a reference such as `repo#1`.
+		patterns: [{ find: /(?<![\w./~-])repos?(?![\w/=@#-]|[.:]\w)/i, say: 'write "repository"' }],
 		examples: [
 			{ bad: "Clone the repo.", good: "Clone the repository." },
 			{ bad: "Three repos use it.", good: "Three repositories use it." },
@@ -446,9 +473,9 @@ const words = {
 		why: "A reader who is new to git hosts does not know the letters.",
 		related: ["okfit/merge"],
 		exact_case: true,
-		replaces: all("advise", "PR", "PRs"),
-		// The pattern reports them, but not before a word with a capital letter, which makes a name.
-		patterns: [{ find: /\bPRs?\b(?! [A-Z])/, say: 'write "pull request"' }],
+		replaces: {},
+		// Not before a word such as "Title", which makes a name.
+		patterns: [{ find: /\bPRs?\b(?! [A-Z][a-z])/, say: 'write "pull request"' }],
 		examples: [
 			{ bad: "Open a PR for the fix.", good: "Open a pull request for the fix." },
 			{ bad: "Two PRs are open.", good: "Two pull requests are open." },
@@ -461,7 +488,8 @@ const words = {
 		meaning: "An entry in a directory that points to another path.",
 		guidance: 'Write the words out the first time, and "link" after that when the kind is clear.',
 		why: "The short form is jargon, and the full words are in the manual of every system.",
-		replaces: { ...all("report", "symlink", "symlink's", "symlinks"), "soft link": "advise" },
+		replaces: { ...all("report", "symlink", "symlinks"), "soft link": "advise" },
+		patterns: [{ find: possessive("symlinks?"), say: 'write "symbolic link"' }],
 		examples: [
 			{ bad: "The path is a symlink.", good: "The path is a symbolic link." },
 			{ bad: "The symlink's target is missing.", good: "The target of the symbolic link is missing." },

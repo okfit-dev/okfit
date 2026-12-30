@@ -100,6 +100,7 @@ export const WORD_CHOICE = {
 		meaning: "Do something with a tool, a file or a value.",
 		guidance: 'Write "use" for a tool, a file or a value.',
 		why: "The longer words say the same and are harder to read.",
+		// Whole words, so "over-utilized" is not reported: "use" does not replace it.
 		replaces: {
 			utilize: "report",
 			utilizes: "report",
@@ -112,6 +113,8 @@ export const WORD_CHOICE = {
 			// The noun has a meaning of its own: how much of something is in use.
 			utilization: "advise",
 			utilisation: "advise",
+			utilizations: "advise",
+			utilisations: "advise",
 			leverage: "advise",
 			"make use of": "advise",
 		},

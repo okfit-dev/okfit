@@ -66,6 +66,9 @@ describe("the shipped style rules", () => {
 			"CPU utilization is 80%, and disk utilisation is low.",
 			"The command okfit markdown rules.",
 			"Its markdown language id is not set.",
+			"The markdown language ID, the markdown language ids and a markdown language identifier.",
+			"Okfit markdown rules are listed.",
+			"The disk is over-utilized.",
 			"The rules apply in order to every file, in order to each file and in order to all files.",
 			"A simply typed language and a simply connected space.",
 		]) {

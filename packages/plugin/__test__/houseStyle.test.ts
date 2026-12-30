@@ -43,6 +43,10 @@ describe("this repository's own style rules", () => {
 			"The analysis of the organism, and a promise.",
 			"An allowlist, a denylist and the project's own bundle.",
 			"The PR Body check and the PR Title check.",
+			"See src/colour-map.ts, https://example.com/colour-guide and @x/colour-tools.",
+			"See filename-rules.md, src/filename-parser.ts and src/a-filename-parser.ts, and pass --filename-only.",
+			"See docs/unrecognised-keys.md, colour-guide/index.md, whitelist-based.md and src/symlink-based/run.ts.",
+			"Write repo:okfit, repo:owner/name, repo@main or repo#task.",
 			"Clone it to ~/repos or work/repo, and pass repo=okfit.",
 			"The File System Access API, the Network File System and Front Matter CMS.",
 			"The copy was left out of date, and a retry can leave out of order entries out of sync.",
@@ -65,6 +69,21 @@ describe("this repository's own style rules", () => {
 			["The symlink's target.", "symbolic-link"],
 			["The repo's license.", "repository"],
 			["The PR's title.", "pull-request"],
+			["Every PR CI runs on.", "pull-request"],
+			["It is a PR I open.", "pull-request"],
+			["The file system’s limit.", "filesystem"],
+			["The file-system's limit.", "filesystem"],
+			["The front matter’s first key.", "frontmatter"],
+			["The symlink’s target.", "symbolic-link"],
+			["A symlink-based layout.", "symbolic-link"],
+			["The whitelist’s entries.", "allowlist"],
+			["A whitelist-based check.", "allowlist"],
+			["The blacklist’s entries.", "denylist"],
+			["A blacklist-based check.", "denylist"],
+			["The colour’s name.", "color"],
+			["It is colour-coded.", "color"],
+			["The organisations differ.", "organize"],
+			["Two re-initialisations.", "initialize"],
 			["A re-serialised value.", "serialize"],
 			["An uninitialised value.", "initialize"],
 			["A non-normalised path.", "normalize"],
@@ -78,8 +97,16 @@ describe("this repository's own style rules", () => {
 	});
 
 	it("answer a lookup of a word they replace, in each of its forms", () => {
-		const texts = ["normalise", "normalised", "behavioural", "colouring", "blacklist", "PR", "PRs", "repo", "markdown"];
+		const texts = ["normalise", "normalised", "behavioural", "colouring", "blacklist", "optimisations", "markdown"];
 		for (const text of texts) assert.isNotEmpty(book.words(text), text);
+	});
+
+	it("report the short forms, and call none of them advice", () => {
+		for (const id of ["house/repository", "house/pull-request"]) {
+			const { check } = book.rule(id) ?? {};
+			assert.deepStrictEqual(check?.kind === "word" ? check.replaces : undefined, {}, id);
+		}
+		for (const text of ["PR", "PRs", "repo", "repos"]) assert.lengthOf(foundIn(own, text), 1, text);
 	});
 
 	it("keep deny for the access guard", () => {

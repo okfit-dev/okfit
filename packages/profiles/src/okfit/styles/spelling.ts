@@ -14,7 +14,7 @@ export const SPELLING = {
 		// Only before a word that shows the format is meant, and in no command `okfit markdown` or `markdown` language id.
 		patterns: [
 			{
-				find: /(?<!\bokfit )\bmarkdown(?= (?:files?|documents?|text|body|syntax|formatting|rules?|bullets?|language(?! id\b)|LSP)\b)/,
+				find: /(?<!\b[Oo]kfit )\bmarkdown(?= (?:files?|documents?|text|body|syntax|formatting|rules?|bullets?|language(?! (?:[Ii][Dd]s?|identifiers?)\b)|LSP)\b)/,
 				say: 'write "Markdown"',
 			},
 		],
