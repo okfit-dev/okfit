@@ -1,5 +1,13 @@
 # @okfit/sdk
 
+## 0.2.1
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @okfit/core | dependency | updated | 0.26.0 | 0.27.0 |
+
 ## 0.2.0
 
 ### Breaking Changes

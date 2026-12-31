@@ -1,5 +1,17 @@
 # @okfit/core
 
+## 0.27.0
+
+### Features
+
+- `[checkouts.<name>] sparse` lists the files and directories of a mounted repository to check out, and everything else in it stays out of the working tree. An entry is a plain path, not a pattern. [#848][#848]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#848]: https://github.com/okfit-dev/okfit/pull/848
+
 ## 0.26.0
 
 ### Breaking Changes
