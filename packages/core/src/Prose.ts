@@ -1,6 +1,8 @@
-import type { MarkdownDocument, MarkdownRange, ProseParagraph } from "@effected/markdown";
-import { MarkdownProse } from "@effected/markdown";
+import type { MarkdownRange, ProseParagraph } from "@effected/markdown";
+import { MarkdownDocument, MarkdownProse } from "@effected/markdown";
+import { Option, Result } from "effect";
 import { firstIndex, withoutCode } from "./internal/proseSearch.js";
+import { findFrontmatterText } from "./internal/yamlPathSpan.js";
 
 /**
  * What a sentence is in its document, read from the block it stands in:
@@ -55,6 +57,25 @@ export interface ProseSentence {
 }
 
 /**
+ * A paragraph of a concept's `title` or `description`. Its `paragraph` maps to the value and not to the document, so take a
+ * place in the document from `sourceRange`.
+ *
+ * @public
+ */
+export interface ProseField {
+	readonly key: "title" | "description";
+	readonly paragraph: ProseParagraph;
+	/**
+	 * The document's source under a span of the paragraph's text: the whole value where the file writes it in another way than
+	 * it reads, as a folded or an escaped one.
+	 */
+	readonly sourceRange: (span: { readonly offset: number; readonly length: number }) => {
+		readonly offset: number;
+		readonly length: number;
+	};
+}
+
+/**
  * The prose of one document, read when it is first asked for and once: a check that has nothing to look for pays nothing.
  *
  * @public
@@ -64,6 +85,8 @@ export interface DocumentProse {
 	readonly paragraphs: ReadonlyArray<ProseParagraph>;
 	/** Their sentences, in order. */
 	readonly sentences: ReadonlyArray<ProseSentence>;
+	/** The frontmatter's `title` and `description`, which are in neither of the two above. */
+	readonly fields: ReadonlyArray<ProseField>;
 }
 
 /** A word written in lower case that may open a sentence, since it is a name: `savvy-web/systems`, `utf-8`, `md5`. */
@@ -128,26 +151,54 @@ const sentencesOf = (paragraph: ProseParagraph): ReadonlyArray<ProseSentence> =>
 	});
 };
 
+const paragraphsOf = (document: MarkdownDocument): ReadonlyArray<ProseParagraph> =>
+	MarkdownProse.of(document, { skip: ["table", "blockquote", "footnoteDefinition", "image"], names: isName })
+		.paragraphs;
+
+const fieldsOf = (document: MarkdownDocument): ReadonlyArray<ProseField> => {
+	const node = Option.getOrUndefined(document.frontmatter);
+	if (node === undefined) return [];
+	return (["title", "description"] as const).flatMap((key) => {
+		const found = findFrontmatterText(document.source, node, [key]);
+		if (found === undefined) return [];
+		const parsed = MarkdownDocument.parseResult(found.value);
+		if (Result.isFailure(parsed)) return [];
+		const { span, start } = found;
+		return paragraphsOf(parsed.success).map((paragraph) => ({
+			key,
+			paragraph,
+			sourceRange: (within: Parameters<ProseField["sourceRange"]>[0]) => {
+				if (start === undefined) return span;
+				const { offset, length } = paragraph.sourceRange(within);
+				return { offset: start + offset, length };
+			},
+		}));
+	});
+};
+
 class LazyProse implements DocumentProse {
 	readonly #document: MarkdownDocument;
 	#paragraphs: ReadonlyArray<ProseParagraph> | undefined;
 	#sentences: ReadonlyArray<ProseSentence> | undefined;
+	#fields: ReadonlyArray<ProseField> | undefined;
 
 	constructor(document: MarkdownDocument) {
 		this.#document = document;
 	}
 
 	get paragraphs(): ReadonlyArray<ProseParagraph> {
-		this.#paragraphs ??= MarkdownProse.of(this.#document, {
-			skip: ["table", "blockquote", "footnoteDefinition", "image"],
-			names: isName,
-		}).paragraphs;
+		this.#paragraphs ??= paragraphsOf(this.#document);
 		return this.#paragraphs;
 	}
 
 	get sentences(): ReadonlyArray<ProseSentence> {
 		this.#sentences ??= this.paragraphs.flatMap(sentencesOf);
 		return this.#sentences;
+	}
+
+	get fields(): ReadonlyArray<ProseField> {
+		this.#fields ??= fieldsOf(this.#document);
+		return this.#fields;
 	}
 }
 

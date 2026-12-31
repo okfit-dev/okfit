@@ -106,11 +106,11 @@ describe("the cost of a writing style", () => {
 					"a.md style-sentence-length info",
 					"b.md style-sentence-length info",
 				]);
-				// Three concepts; both checks share one view, and the index is no concept.
-				assert.strictEqual(builds(), 3);
+				// Three concepts, each with its body and its title; both checks share one view, and the index is no concept.
+				assert.strictEqual(builds(), 6);
 				const outcome = yield* edit(engine, doc("A", "Do it to win."));
 				assert.deepStrictEqual(styleRuns(outcome), ["style-avoid a.md", "style-sentence-length a.md"]);
-				assert.strictEqual(builds(), 4);
+				assert.strictEqual(builds(), 8);
 				assert.deepStrictEqual(yield* found(engine), ["b.md style-sentence-length info"]);
 			}),
 		).pipe(Effect.provide(enginePlatform(SEED))),

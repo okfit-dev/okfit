@@ -71,6 +71,7 @@ describe("the shipped style rules", () => {
 			"The disk is over-utilized.",
 			"The rules apply in order to every file, in order to each file and in order to all files.",
 			"A simply typed language and a simply connected space.",
+			"The same rule can be written more simply.",
 		]) {
 			assert.deepStrictEqual(foundIn(rules, text), [], text);
 		}
