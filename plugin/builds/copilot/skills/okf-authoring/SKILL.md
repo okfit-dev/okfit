@@ -96,7 +96,7 @@ of writing the file: it fills the type's scaffold (the frontmatter, body and
 file name the bundle's config declares for it), so the file starts with the
 right keys, a `status: draft` and a `generated` block, and lands in the
 directory the layout gives the type. Call `mcp-describe_vocabulary`
-(or run `<okfit> context --format json`) first: each type lists its scaffold's options (`--set` names), which are
+with `types: ["<type>"]` (or run `<okfit> context --format json`) first: the type's entry in `type_details` lists its scaffold's options (`--set` names), which are
 required, and the values an option takes. Then run it, one `--set` per option:
 
 ```bash
@@ -121,8 +121,8 @@ required, and the values an option takes. Then run it, one `--set` per option:
 
 ## Find the sections a type requires
 
-`mcp-describe_vocabulary` (or `okfit context
---format json`) gives each type's `shape`: the sections its body holds, their
+`mcp-describe_vocabulary` with `types: ["<type>"]` (or `okfit context
+--format json`) gives the type's `shape`: the sections its body holds, their
 order and what each must contain. Read it before you write or restructure a
 body, for the bundle you are writing in, and use its headings as given. A type with
 no `shape`, or an okfit that does not report one, asks for no sections: follow
@@ -132,7 +132,7 @@ shape does not name are allowed unless `extra_sections` is `forbid`. `okfit new`
 leaves them empty: write each one. Never fill a section with invented text to
 satisfy it: say what is missing in your report.
 
-The same answer lists `markdown_rules`: the Markdown rules that report in this
+With `include: ["markdown_rules"]` the same answer lists `markdown_rules`: the Markdown rules that report in this
 bundle, with their settings and the files each override is for. Write to them.
 An okfit that does not report them tells you with `okfit validate` instead.
 
@@ -154,7 +154,7 @@ A finding ends with the name of its rule, as in `(okfit/to)`: call the tool with
    `PROFILES/SoftwareProject.ts:16` sets `["title", "description"]`). The
    session-start hook lists only type names and one-line descriptions: before
    writing a concept, call `mcp-describe_vocabulary`
-   (or run `okfit context --format json`) for its type's required fields and
+   with `types: ["<type>"]` (or run `okfit context --format json`) for its type's required fields and
    authoring guidance. To find the concepts a change touches, ask the MCP
    query tools first (`mcp-list_concepts`,
    `mcp-get_concept`, and

@@ -68,10 +68,36 @@ const AllParam = Schema.optionalKey(
 	}),
 );
 
-/** `describe_vocabulary`'s arguments: the bundle to describe. @public */
-export const DescribeVocabularyParams = Schema.Struct({ bundle: BundleParam });
+/** The long parts of the vocabulary `describe_vocabulary` leaves out until `include` names them. @public */
+export const VocabularyPart = Schema.Literals(["checks", "codes", "docs_presets", "markdown_rules"]);
+/** @public */
+export type VocabularyPart = typeof VocabularyPart.Type;
+
+/** `describe_vocabulary`'s arguments: the bundle to describe, the types to describe in full and the long parts to add. @public */
+export const DescribeVocabularyParams = Schema.Struct({
+	bundle: BundleParam,
+	types: Schema.optionalKey(
+		Schema.Array(Schema.String).annotate({
+			description: "Type names to describe in full, in type_details: guidance, fields, scaffold options and sections",
+		}),
+	),
+	include: Schema.optionalKey(
+		Schema.Array(VocabularyPart).annotate({ description: "Long parts to add to the answer; none by default" }),
+	),
+});
 /** @public */
 export type DescribeVocabularyParams = typeof DescribeVocabularyParams.Type;
+
+/** One concept type in brief, enough to choose one: `type_details` holds the rest of it. @public */
+export const VocabularyType = Schema.Struct({
+	name: ContextType.fields.name,
+	description: ContextType.fields.description,
+	required: ContextType.fields.required,
+	require_verified: ContextType.fields.require_verified,
+	origin: ContextType.fields.origin,
+});
+/** @public */
+export type VocabularyType = typeof VocabularyType.Type;
 
 /** `describe_vocabulary`'s found result (§5.2), the `ok: true` member, naming the bundle it describes. @public */
 export const DescribeVocabularyFound = Schema.Struct({
@@ -88,17 +114,23 @@ export const DescribeVocabularyFound = Schema.Struct({
 	/** The bundle's plugins: the built-in one its profile is of, then every one its config declares, loaded or not. */
 	plugins: Schema.Array(ContextPlugin),
 	agent: Schema.NullOr(Schema.String),
-	types: Schema.Array(ContextType),
+	/** Every declared type in brief. */
+	types: Schema.Array(VocabularyType),
+	/** The types the call named, in full and in the order of `types`; omitted when it named none. */
+	type_details: Schema.optionalKey(Schema.Array(ContextType)),
 	tags: Schema.Array(ContextTag),
 	/** The writing style the bundle selects; omitted when it selects none, or one that cannot be used. */
 	style: Schema.optionalKey(ContextStyle),
-	/** The markdown rules that report somewhere in the bundle, with their settings. */
-	markdown_rules: Schema.Array(ContextMarkdownRule),
-	/** The codes of core and of the plugins, each with its default and its severity under the config. */
-	codes: Schema.Array(ContextCode),
-	docs_presets: Schema.Array(DocsPreset),
-	/** Every check the bundle's engine registers, in registry order, with its resolved severity and whether it runs. */
-	checks: Schema.Array(CheckStatusEntry),
+	/** How to ask for what this answer leaves out. */
+	more: Schema.String,
+	/** The markdown rules that report somewhere in the bundle, with their settings; only when `include` names it. */
+	markdown_rules: Schema.optionalKey(Schema.Array(ContextMarkdownRule)),
+	/** The codes of core and of the plugins, each with its default and its severity under the config; only when `include` names it. */
+	codes: Schema.optionalKey(Schema.Array(ContextCode)),
+	/** The docs presets of the profile, `[]` when it has none; only when `include` names it. */
+	docs_presets: Schema.optionalKey(Schema.Array(DocsPreset)),
+	/** Every check the bundle's engine registers, in registry order, with its resolved severity and whether it runs; only when `include` names it. */
+	checks: Schema.optionalKey(Schema.Array(CheckStatusEntry)),
 	/** The state of each config file the call read: `committed`, or `rejected` with the reason where a rejected file is tolerated. */
 	config_states: Schema.Array(ConfigSourceState),
 });

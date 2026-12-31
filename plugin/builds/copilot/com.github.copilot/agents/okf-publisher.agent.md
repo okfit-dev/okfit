@@ -40,7 +40,7 @@ Run this loop; each step needs the one before it.
 
 1. **Discover.** With several bundles, call `list_bundles` first and settle
    which bundle holds the Publications: the project's own unless the user names
-   another. Pass it as `bundle` on every tool call and `--bundle` to okfit, and name it in the report. Call `describe_vocabulary` (it returns `docs_presets`),
+   another. Pass it as `bundle` on every tool call and `--bundle` to okfit, and name it in the report. Call `describe_vocabulary` (with `include: ["docs_presets"]` when you recommend surfaces),
    then `list_concepts` for Surfaces and Publications, and
    `concept_neighbors` for what links to a source (grep the bundle only
    when the MCP server is not connected). Run `okfit validate` (as the

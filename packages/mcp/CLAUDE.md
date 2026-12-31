@@ -44,7 +44,8 @@ src/
     ConceptSummary.ts          -- the one shared concept summary schema
     tools.ts                   -- per-tool Parameters/Success structs
   tools/
-    describeVocabulary.ts      -- Tool.make + handler, one file per tool; also answers `checks` (the engine's `describeChecks` over the
+    describeVocabulary.ts      -- Tool.make + handler, one file per tool; brief by default, because Claude Code refuses a result over 25,000 tokens: `types` adds `type_details`,
+                                  `include` adds `checks`, `codes`, `docs_presets` and `markdown_rules`; `checks` (the engine's `describeChecks` over the
                                   bundle's config and profile) and `config_states` (`describeConfigStates` over the set's sources); each description and guidance is cleaned
                                   when the bundle is not the project's own or the string is a profile's (`entry.profileProse`, the engine's `isProfileProse`), and raw only
                                   where the project's own config wrote it; a docs preset's name and description are always cleaned (a profile's data); the

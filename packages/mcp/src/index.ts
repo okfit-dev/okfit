@@ -52,6 +52,8 @@ export {
 	StaleReportSuccess,
 	StyleNameNotFound,
 	ValidateBundleParams,
+	VocabularyPart,
+	VocabularyType,
 } from "./schema/tools.js";
 export type { PlatformServices, ServerOptions } from "./server.js";
 export { ServerLayer } from "./server.js";

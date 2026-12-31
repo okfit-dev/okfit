@@ -58,9 +58,9 @@ describe("describe_vocabulary", () => {
 
 	it.effect("lists the secrets check as unavailable, with the reason, where no scanner can be made", () =>
 		Effect.gen(function* () {
-			const { result } = yield* call("project");
+			const { result } = yield* call("project", { include: ["checks"] });
 			const { checks } = result.structuredContent as DescribeVocabularyFound;
-			const secrets = checks.find((check) => check.id === "secrets");
+			const secrets = checks?.find((check) => check.id === "secrets");
 			assert.deepStrictEqual(
 				[secrets?.status, secrets?.reason, secrets?.severity],
 				["unavailable", "the Betterleaks SDK is not installed", "error"],
@@ -70,16 +70,17 @@ describe("describe_vocabulary", () => {
 
 	it.effect("lists every check with its status and every config file read as committed", () =>
 		Effect.gen(function* () {
-			const { root, result } = yield* call("project");
+			const { root, result } = yield* call("project", { include: ["checks"] });
 			assert.notOk(result.isError);
 			const data = result.structuredContent as DescribeVocabularyFound;
-			assert.isAbove(data.checks.length, 20);
+			const checks = data.checks ?? [];
+			assert.isAbove(checks.length, 20);
 			// Each check once, with its own declaration.
-			assert.strictEqual(new Set(data.checks.map((check) => check.id)).size, data.checks.length);
-			const links = data.checks.find((check) => check.id === "broken-links");
+			assert.strictEqual(new Set(checks.map((check) => check.id)).size, checks.length);
+			const links = checks.find((check) => check.id === "broken-links");
 			assert.deepStrictEqual(links?.codes, ["broken-links"]);
 			assert.strictEqual(links?.status, "implemented");
-			assert.isTrue(data.checks.every((check) => check.last_run === undefined));
+			assert.isTrue(checks.every((check) => check.last_run === undefined));
 			// The fixture's own config file is the one source the call read.
 			assert.deepStrictEqual(data.config_states, [
 				{ path: `${root}/.config/okfit.toml`, tier: "project", state: "committed", reason: null },
@@ -89,15 +90,17 @@ describe("describe_vocabulary", () => {
 
 	it.effect("its result schema carries every check status, and an unavailable one only with its reason", () =>
 		Effect.gen(function* () {
-			const { result } = yield* call("project");
+			const { result } = yield* call("project", { include: ["checks"] });
 			const data = result.structuredContent as DescribeVocabularyFound;
+			const first = data.checks?.[0];
+			assert.isDefined(first);
 			const decode = Schema.decodeUnknownEffect(DescribeVocabularySuccess);
 			for (const status of CheckStatusName.literals) {
-				const check = { ...data.checks[0], status, ...(status === "unavailable" ? { reason: "no scanner" } : {}) };
+				const check = { ...first, status, ...(status === "unavailable" ? { reason: "no scanner" } : {}) };
 				const decoded = (yield* decode({ ...data, checks: [check] })) as DescribeVocabularyFound;
 				assert.deepStrictEqual(decoded.checks, [check], status);
 			}
-			const bare = { ...data.checks[0], status: "unavailable" };
+			const bare = { ...first, status: "unavailable" };
 			assert.strictEqual((yield* Effect.flip(decode({ ...data, checks: [bare] })))._tag, "SchemaError");
 		}).pipe(Effect.scoped),
 	);
@@ -156,20 +159,21 @@ describe("describe_vocabulary docs_presets", () => {
 			yield* fs.writeFileString(configPath, text.replace('profile = "none"', 'profile = "software-project"'));
 			const harness = yield* makeHarness(root);
 			yield* harness.initialize;
-			const result = yield* harness.callTool("describe_vocabulary", {});
+			const result = yield* harness.callTool("describe_vocabulary", { include: ["docs_presets"] });
 			const data = result.structuredContent as DescribeVocabularyFound;
 			assert.strictEqual(data.profile, "software-project");
-			assert.deepStrictEqual(data.docs_presets.map((p) => p.name).sort(), [
+			const presets = data.docs_presets ?? [];
+			assert.deepStrictEqual(presets.map((p) => p.name).sort(), [
 				"monorepo-router",
 				"monorepo-shared-docs",
 				"npm-package",
 				"site",
 			]);
 			assert.deepStrictEqual(
-				data.docs_presets.filter((p) => p.additive).map((p) => p.name),
+				presets.filter((p) => p.additive).map((p) => p.name),
 				["site"],
 			);
-			for (const preset of data.docs_presets) {
+			for (const preset of presets) {
 				assert.isAbove(preset.surfaces.length, 0);
 				for (const s of preset.surfaces) {
 					assert.strictEqual(s.frontmatter.type, "Surface");
@@ -181,7 +185,7 @@ describe("describe_vocabulary docs_presets", () => {
 
 	it.effect("returns no docs_presets when the profile is none", () =>
 		Effect.gen(function* () {
-			const { result } = yield* call("project");
+			const { result } = yield* call("project", { include: ["docs_presets"] });
 			const data = result.structuredContent as DescribeVocabularyFound;
 			assert.strictEqual(data.profile, null);
 			assert.deepStrictEqual(data.docs_presets, []);
@@ -211,6 +215,86 @@ describe("describe_vocabulary docs_presets", () => {
 			assert.isTrue(
 				data.config_states.filter((state) => state.tier !== "plugin").every((s) => s.state === "committed"),
 			);
+		}).pipe(Effect.provide(NodeServices.layer), Effect.scoped),
+	);
+});
+
+/** A project on the software-project profile, whose vocabulary is the largest okfit ships. */
+const software = Effect.gen(function* () {
+	const root = yield* copyFixtureProject("project");
+	const fs = yield* FileSystem.FileSystem;
+	const config = `${root}/.config/okfit.toml`;
+	const text = yield* fs.readFileString(config);
+	yield* fs.writeFileString(config, text.replace('profile = "none"', 'profile = "software-project"'));
+	const harness = yield* makeHarness(root);
+	yield* harness.initialize;
+	return (args: Record<string, unknown>) => harness.callTool("describe_vocabulary", args);
+});
+
+describe("describe_vocabulary's size", () => {
+	// Claude Code refuses a tool result over 25,000 tokens, and the whole vocabulary was one.
+	it.effect("answers software-project in brief, naming every type and how to get the rest", () =>
+		Effect.gen(function* () {
+			const result = yield* (yield* software)({});
+			const data = result.structuredContent as DescribeVocabularyFound;
+			assert.isBelow(result.content[0]?.text?.length ?? Number.POSITIVE_INFINITY, 16_000);
+			for (const part of ["type_details", "checks", "codes", "docs_presets", "markdown_rules"])
+				assert.notProperty(data, part);
+			const decision = data.types.find((type) => type.name === "Decision");
+			assert.deepStrictEqual(Object.keys(decision ?? {}), [
+				"name",
+				"description",
+				"required",
+				"require_verified",
+				"origin",
+			]);
+			assert.isTrue(decision?.require_verified);
+			assert.include(data.more, "types:");
+			assert.include(data.more, "include:");
+		}).pipe(Effect.provide(NodeServices.layer), Effect.scoped),
+	);
+
+	it.effect("describes in full the types the call names, once each, and no other", () =>
+		Effect.gen(function* () {
+			const result = yield* (yield* software)({ types: ["Module", "Decision", "Module"] });
+			const data = result.structuredContent as DescribeVocabularyFound;
+			assert.deepStrictEqual(
+				data.type_details?.map((type) => type.name),
+				["Decision", "Module"],
+			);
+			const decision = data.type_details?.[0];
+			assert.isString(decision?.guidance);
+			assert.isNotEmpty(decision?.scaffold?.options);
+			assert.isNotEmpty(decision?.shape?.sections);
+			assert.isAbove(data.types.length, 10);
+			assert.isBelow(result.content[0]?.text?.length ?? Number.POSITIVE_INFINITY, 24_000);
+		}).pipe(Effect.provide(NodeServices.layer), Effect.scoped),
+	);
+
+	it.effect("adds only the part include names", () =>
+		Effect.gen(function* () {
+			const ask = yield* software;
+			const parts = ["checks", "codes", "docs_presets", "markdown_rules"];
+			for (const part of parts) {
+				const data = (yield* ask({ include: [part] })).structuredContent as Record<string, unknown>;
+				assert.isArray(data[part], part);
+				assert.deepStrictEqual(
+					parts.filter((other) => other in data),
+					[part],
+				);
+			}
+		}).pipe(Effect.provide(NodeServices.layer), Effect.scoped),
+	);
+
+	it.effect("refuses a type the config does not declare, naming the ones it does", () =>
+		Effect.gen(function* () {
+			const ask = yield* software;
+			for (const name of ["Decison", "constructor"]) {
+				const result = yield* ask({ types: ["Module", name] });
+				assert.isTrue(result.isError, name);
+				assert.include(result.content[0]?.text ?? "", `"${name}" is not a type declared by`);
+				assert.include(result.content[0]?.text ?? "", "Decision");
+			}
 		}).pipe(Effect.provide(NodeServices.layer), Effect.scoped),
 	);
 });

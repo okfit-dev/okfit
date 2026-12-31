@@ -24,6 +24,8 @@ import { McpToolError } from "../errors.js";
 
 import { isBundleRefusal } from "../internal/bundleRefusal.js";
 
+import { declaredKey, unknownName } from "../internal/declaredNames.js";
+
 import { isOwnName, resolveProject, selectEntry } from "../internal/servedSet.js";
 
 import { unattributedLine, untrustedLine } from "../internal/untrustedText.js";
@@ -31,7 +33,11 @@ import type { DescribeVocabularyParams } from "../schema/tools.js";
 import { DescribeVocabularySuccess, DescribeVocabularyParams as Params } from "../schema/tools.js";
 
 const DESCRIPTION =
-	"Returns one bundle's okfit configuration: roots, profile, plugins and which of them loaded, agent actor, every concept type (its origin, how a new concept is scaffolded, its pending keys, its body sections) and tag, its writing style, codes, markdown rules, docs_presets, checks (severity and status, never when last run) and config_states. Call this first, before filtering or writing any concept.";
+	"Returns one bundle's okfit configuration in brief: roots, profile, plugins, agent actor, writing style, tags and every concept type. Call this before filtering or writing any concept, with types: the types you will write, for each one's guidance, fields, scaffold and body sections. include adds the lint codes, checks, markdown rules or docs presets, which are long.";
+
+/** How a caller gets the rest, in every answer: an agent that knows only the brief one reads it there. */
+const MORE =
+	'Call again with types: ["<name>"] for a type\'s guidance, fields, scaffold and body sections, and with include: any of checks, codes, docs_presets, markdown_rules.';
 
 /**
  * No `dependencies`: since Effect 4.1 a declared dependency becomes a
@@ -189,15 +195,30 @@ export const handleDescribeVocabulary = (projectRoot: string, params: DescribeVo
 		const { set } = yield* resolveProject(projectRoot);
 		const entry = yield* selectEntry(set, params.bundle, { allowAbsentOwn: true });
 		if (isBundleRefusal(entry)) return entry;
+		const own = isOwnName(set, entry.name);
+		const include = new Set(params.include);
+		const names = { own, name: entry.name };
+		const declared = entry.config.types;
+		const wanted = new Set(
+			yield* Effect.forEach(params.types ?? [], (type) =>
+				Effect.flatMap(declaredKey("type", declared, type, names), (key) =>
+					Object.hasOwn(declared ?? {}, key)
+						? Effect.succeed(key)
+						: Effect.fail(unknownName("type", type, Object.keys(declared ?? {}), names)),
+				),
+			),
+		);
 		// Nothing is run, so no check carries a `last_run`; the secret scanner is made and closed, to say whether it can be.
-		const checks = describeChecks({
-			config: entry.config,
-			profile: entry.profile,
-			composition: entry.composition,
-			secretsPolicy: entry.secretsPolicy,
-			ruleModules: entry.ruleModules,
-			secrets: Option.getOrUndefined(yield* describeSecrets(entry)),
-		});
+		const checks = include.has("checks")
+			? describeChecks({
+					config: entry.config,
+					profile: entry.profile,
+					composition: entry.composition,
+					secretsPolicy: entry.secretsPolicy,
+					ruleModules: entry.ruleModules,
+					secrets: Option.getOrUndefined(yield* describeSecrets(entry)),
+				})
+			: [];
 		// Every config file this call read is committed (a rejected one fails the call); a plugin whose current text was refused is listed rejected.
 		const configStates = describeConfigStates(
 			set.sources,
@@ -223,7 +244,7 @@ export const handleDescribeVocabulary = (projectRoot: string, params: DescribeVo
 			configStates,
 			profileDescription,
 		});
-		const vocabulary = cleanVocabulary(envelope.types, envelope.tags, isOwnName(set, entry.name), entry.profileProse);
+		const vocabulary = cleanVocabulary(envelope.types, envelope.tags, own, entry.profileProse);
 		const docsPresets = Option.match(entry.profile, {
 			onNone: () => [],
 			onSome: (p) => p.definition.docs_presets ?? [],
@@ -241,30 +262,48 @@ export const handleDescribeVocabulary = (projectRoot: string, params: DescribeVo
 			profile_description: envelope.profile_description,
 			plugins: envelope.plugins,
 			agent: nullable(envelope.actors.agent, UntrustedText.verbatim),
-			types: vocabulary.types,
+			types: vocabulary.types.map(({ name, description, required, require_verified, origin }) => ({
+				name,
+				description,
+				required,
+				require_verified,
+				origin,
+			})),
+			...(params.types === undefined
+				? {}
+				: { type_details: vocabulary.types.filter((_, index) => wanted.has(envelope.types[index]?.name ?? "")) }),
 			tags: vocabulary.tags,
 			// Its texts are one plain line each already.
 			...(envelope.style === undefined
 				? {}
 				: { style: { ...envelope.style, lookup: "find_style_rules with name or word" } }),
-			markdown_rules: envelope.markdown_rules.map(cleanMarkdownRule),
-			codes: envelope.codes.map((code) => ({
-				...code,
-				code: UntrustedText.verbatim(code.code),
-				owner: UntrustedText.verbatim(code.owner),
-				description: untrustedLine(code.description),
-			})),
-			checks,
+			more: MORE,
 			config_states: configStates.map((state) => ({
 				...state,
 				path: UntrustedText.verbatim(state.path),
 			})),
-			docs_presets: docsPresets.map((preset) => ({
-				// A preset is a profile's data, third-party text whichever bundle it is shown for.
-				name: untrustedLine(preset.name),
-				description: untrustedLine(preset.description),
-				additive: preset.additive,
-				surfaces: preset.surfaces.map((s) => ({ file: s.file, frontmatter: { ...s.frontmatter }, body: s.body })),
-			})),
+			...(include.has("markdown_rules") ? { markdown_rules: envelope.markdown_rules.map(cleanMarkdownRule) } : {}),
+			...(include.has("codes")
+				? {
+						codes: envelope.codes.map((code) => ({
+							...code,
+							code: UntrustedText.verbatim(code.code),
+							owner: UntrustedText.verbatim(code.owner),
+							description: untrustedLine(code.description),
+						})),
+					}
+				: {}),
+			...(include.has("checks") ? { checks } : {}),
+			...(include.has("docs_presets")
+				? {
+						docs_presets: docsPresets.map((preset) => ({
+							// A preset is a profile's data, third-party text whichever bundle it is shown for.
+							name: untrustedLine(preset.name),
+							description: untrustedLine(preset.description),
+							additive: preset.additive,
+							surfaces: preset.surfaces.map((s) => ({ file: s.file, frontmatter: { ...s.frontmatter }, body: s.body })),
+						})),
+					}
+				: {}),
 		};
 	});

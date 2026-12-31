@@ -28,7 +28,7 @@ interface Described {
 	readonly profile_plugin: string | null;
 	readonly profile_description: string | null;
 	readonly plugins: ReadonlyArray<Plugin>;
-	readonly types: ReadonlyArray<Definition>;
+	readonly type_details?: ReadonlyArray<Definition>;
 }
 interface Row {
 	readonly name: string;
@@ -74,7 +74,7 @@ describe("the plugins of a bundle over MCP", () => {
 	it.effect("describe_vocabulary lists each with its origin and state, and the profile's own", () =>
 		Effect.gen(function* () {
 			const { root, call } = yield* served;
-			const answer = (yield* call("describe_vocabulary", {})) as Described;
+			const answer = (yield* call("describe_vocabulary", { types: ["Tool"] })) as Described;
 			const [broken, tools, ...rest] = answer.plugins;
 			assert.lengthOf(rest, 0);
 			assert.deepStrictEqual(tools, {
@@ -92,7 +92,7 @@ describe("the plugins of a bundle over MCP", () => {
 				["tools/kit", "tools", "A toolbox."],
 			);
 			assert.deepInclude(
-				answer.types.find(({ name }) => name === "Tool"),
+				answer.type_details?.find(({ name }) => name === "Tool"),
 				{ origin: "plugin", plugin: "tools" },
 			);
 			for (const line of stringsOf(answer.plugins, [])) {
