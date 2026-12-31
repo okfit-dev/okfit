@@ -1,5 +1,23 @@
 # @okfit/profiles
 
+## 0.24.0
+
+### Features
+
+- The writing style `plain` has two more rules, for symbols that stand for a word. `okfit/and` reports a plus sign between two things, as in "a title + a description", and `okfit/about` reports a tilde before a number, as in "\~30 seconds". Neither reports a sum, joined characters or a range of versions. [#856][#856]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @okfit/core | dependency | updated | 0.28.0 | 0.28.1 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#856]: https://github.com/okfit-dev/okfit/pull/856
+
 ## 0.23.2
 
 ### Bug Fixes
