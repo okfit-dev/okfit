@@ -1,5 +1,25 @@
 # @okfit/cli
 
+## 0.32.1
+
+### Bug Fixes
+
+- The JSON Schema document of the config file names its address in `okfit-dev/okfit`, where the repository is now, and `okfit init` writes that address in the `#:schema` line of a new config. To move a config you already have, change `spencerbeggs/okfit` to `okfit-dev/okfit` in that line. [#857][#857]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @okfit/core | dependency | updated | 0.28.0 | 0.28.1 |
+| @okfit/engine | dependency | updated | 0.39.2 | 0.39.3 |
+| @okfit/profiles | dependency | updated | 0.23.2 | 0.24.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#857]: https://github.com/okfit-dev/okfit/pull/857
+
 ## 0.32.0
 
 ### Features
