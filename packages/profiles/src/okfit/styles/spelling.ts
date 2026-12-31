@@ -43,4 +43,32 @@ export const SPELLING = {
 		replaces: { "and/or": "report" },
 		examples: [{ bad: "Pass a name and/or a path.", good: "Pass a name, a path, or both." }],
 	}),
+	and: preferred("and", {
+		group: "short-forms",
+		part: "conjunction",
+		meaning: "Joins two things.",
+		guidance: 'Write "and" between two things, and keep the plus sign for a sum and for characters that are joined.',
+		why: "A plus sign does not say whether the two things are used together, one after the other or as one.",
+		replaces: {},
+		// Not beside a whole number or a code point: that is a sum, or characters joined to one text. Nor where the text is
+		// about the symbol, as in "the + key".
+		patterns: [
+			{
+				find: /(?<=\s)(?<!(?:^|\s)(?:\d{1,9}|U\+[\dA-F]{4,6})\s)\+(?=\s)(?!\s(?:\d|U\+|(?:signs?|keys?|characters?|symbols?|operators?|buttons?)\b))/,
+				say: 'write "and"',
+			},
+		],
+		examples: [{ bad: "The page needs a title + a description.", good: "The page needs a title and a description." }],
+	}),
+	about: preferred("about", {
+		group: "short-forms",
+		part: "adverb",
+		meaning: "Near a number, but not exactly it.",
+		guidance: 'Write "about" before a number that is not exact.',
+		why: "Before a number, a tilde can also mean a range of versions.",
+		replaces: {},
+		// Not before a version, such as `~5.9`, `~4.x` or `~4.<minor>.0`, whose tag is no text.
+		patterns: [{ find: /(?<![\w/~^.=])~(?=\d{1,9}(?!\d|\.[\dx*.]))/, say: 'write "about"' }],
+		examples: [{ bad: "The scan takes ~30 seconds.", good: "The scan takes about 30 seconds." }],
+	}),
 } satisfies Record<string, StyleRule>;

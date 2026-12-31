@@ -17,7 +17,7 @@ describe("the shipped style rules", () => {
 			rules.map(({ id }) => id),
 			Object.keys(okfitPlugin.style_rules ?? {}).map((name) => `okfit/${name}`),
 		);
-		assert.lengthOf(rules, 44);
+		assert.lengthOf(rules, 46);
 	});
 
 	it("each have a group, a reason and examples that prove every spelling and pattern", () => {
@@ -72,6 +72,10 @@ describe("the shipped style rules", () => {
 			"The rules apply in order to every file, in order to each file and in order to all files.",
 			"A simply typed language and a simply connected space.",
 			"The same rule can be written more simply.",
+			"The sum 2 + 2 and the position + 1 are numbers.",
+			"The letter a + U+0301 looks like one character, and U+200B + d looks like d.",
+			"C++ and the + key.",
+			"The range ~5.9, the range ~4.x and the range ~4.<minor>.0 are versions, and ~/bin is a directory.",
 		]) {
 			assert.deepStrictEqual(foundIn(rules, text), [], text);
 		}
@@ -85,6 +89,25 @@ describe("the shipped style rules", () => {
 			"The markdown language.",
 		])
 			assert.deepStrictEqual(foundIn(rules, text), ['"markdown": write "Markdown" (okfit/markdown)'], text);
+	});
+
+	it("find a plus sign and a tilde that stand for a word", () => {
+		const and = '"+": write "and" (okfit/and)';
+		for (const text of [
+			"The project uses Effect v4 + the kit.",
+			"CommonMark 0.31.2 + GFM.",
+			"It reads `a` + `b`.",
+			"One client (path + migrator).",
+		])
+			assert.deepStrictEqual(foundIn(rules, text), [and], text);
+		assert.deepStrictEqual(foundIn(rules, "Lint + types + tests."), [and, and]);
+		for (const text of [
+			"It takes ~30 seconds.",
+			"A ~250-line function.",
+			"It reads ~4,000 files.",
+			"The count is ~60.",
+		])
+			assert.deepStrictEqual(foundIn(rules, text), ['"~": write "about" (okfit/about)'], text);
 	});
 
 	it("say of since what because says of it: right for a time, unclear after a comma", () => {

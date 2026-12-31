@@ -455,7 +455,7 @@ A shape you declare yourself needs the same under this profile. A project can ch
 
 ## Writing style
 
-The plugin has one writing style, `plain`: 44 rules for plain technical English. It is okfit's own advice and follows no published standard. It does nothing until a bundle selects it:
+The plugin has one writing style, `plain`: 46 rules for plain technical English. It is okfit's own advice and follows no published standard. It does nothing until a bundle selects it:
 
 ```toml
 [bundle]
