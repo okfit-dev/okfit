@@ -1,5 +1,25 @@
 # @okfit/mcp
 
+## 0.25.1
+
+### Bug Fixes
+
+- `sparse` in `[checkouts.<name>]` is a known key, and `bundles = [...]` no longer hides bundles that are in a subfolder of the mounted repository. [#848][#848]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @okfit/core | dependency | updated | 0.26.0 | 0.27.0 |
+| @okfit/engine | dependency | updated | 0.38.0 | 0.39.0 |
+| @okfit/profiles | dependency | updated | 0.23.0 | 0.23.1 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#848]: https://github.com/okfit-dev/okfit/pull/848
+
 ## 0.25.0
 
 ### Breaking Changes
