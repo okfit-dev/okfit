@@ -183,11 +183,12 @@ describe("the levels and the words of a style", () => {
 	});
 });
 
-const proseOf = (body: string) => {
-	const { concept } = Bundle.parseFile("a.md", `---\ntype: Note\ntitle: T\n---\n\n${body}`);
+const readProse = (text: string) => {
+	const { concept } = Bundle.parseFile("a.md", text);
 	if (concept === undefined) throw new Error("no concept");
 	return { prose: Prose.of(concept.document), source: concept.document.source };
 };
+const proseOf = (body: string) => readProse(`---\ntype: Note\ntitle: T\n---\n\n${body}`);
 
 describe("Style.sentenceLength", () => {
 	const found = (body: string, limit: number) => {
@@ -281,8 +282,9 @@ describe("Style.avoid", () => {
 });
 
 /** What the style with `rules` avoids in `body`: each message with the text it is about. */
-const avoided = (body: string, rules: Record<string, StyleRule>, style = styleWith(rules)) => {
-	const { prose, source } = proseOf(body);
+const avoided = (body: string, rules: Record<string, StyleRule>, style = styleWith(rules)) =>
+	avoidedIn(proseOf(body), style);
+const avoidedIn = ({ prose, source }: ReturnType<typeof proseOf>, style: ResolvedStyle) => {
 	return Style.avoid(prose, style).map(({ message, range }) => [
 		message,
 		source.slice(range.offset, range.offset + range.length),
@@ -455,6 +457,49 @@ describe("the range of a finding", () => {
 			avoided(body, rules).map(([, text]) => text),
 			["utilize", ", since", `utilize${space}it`],
 		);
+	});
+});
+
+describe("the words of a title and a description", () => {
+	const rules = { simply: wordRule("", ["simply"]), to: wordRule("to", ["in order to"]) };
+	const inFrontmatter = (...lines: ReadonlyArray<string>) =>
+		avoidedIn(readProse(["---", "type: Note", ...lines, "---", "", "# T", ""].join("\n")), styleWith(rules)).map(
+			([, text]) => text,
+		);
+
+	it("are found at their own place, plain and quoted, before those of the body", () => {
+		const source = "---\ntype: Note\ntitle: Simply win\ndescription: 'Run it in order to win'\n---\n\nSimply go.\n";
+		assert.deepStrictEqual(avoidedIn(readProse(source), styleWith(rules)), [
+			['"simply": omit it (okfit/simply)', "Simply"],
+			['"in order to": write "to" (okfit/to)', "in order to"],
+			['"simply": omit it (okfit/simply)', "Simply"],
+		]);
+		assert.deepStrictEqual(inFrontmatter('title: "Simply win"'), ["Simply"]);
+	});
+
+	it("have the whole value as their place where the file writes it in another way than it reads", () => {
+		assert.deepStrictEqual(inFrontmatter("description: Run it in order", "  to win"), ["Run it in order\n  to win"]);
+		assert.deepStrictEqual(inFrontmatter("description: 'It''s simply fine'"), ["'It''s simply fine'"]);
+	});
+
+	it("are not looked for in code, in another key, or in a value that is no text", () => {
+		assert.deepStrictEqual(inFrontmatter("title: The `simply` flag", "note: simply", "tags: [simply]"), []);
+		assert.deepStrictEqual(inFrontmatter("title: 7", "description: [simply]"), []);
+		assert.deepStrictEqual(inFrontmatter("title:", "description: ''"), []);
+	});
+
+	it("are right in a file with CRLF line endings", () => {
+		const source = "---\r\ntype: Note\r\ntitle: Simply win\r\n---\r\n\r\nFine.\r\n";
+		assert.deepStrictEqual(
+			avoidedIn(readProse(source), styleWith(rules)).map(([, text]) => text),
+			["Simply"],
+		);
+	});
+
+	it("count for no limit of length", () => {
+		const { prose } = readProse("---\ntype: Note\ndescription: One two three four. Five six.\n---\n\nOne.\n");
+		assert.deepStrictEqual(Style.sentenceLength(prose, styleWith({ s: lengthRule(2) })), []);
+		assert.deepStrictEqual(Style.paragraphLength(prose, styleWith({ p: paragraphRule(1) })), []);
 	});
 });
 

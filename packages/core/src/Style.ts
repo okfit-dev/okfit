@@ -274,10 +274,18 @@ const isWholeWords = (words: ReadonlyArray<ProseWord>, { start, end }: Span): bo
 const avoidFindings = (prose: DocumentProse, style: ResolvedStyle): ReadonlyArray<StyleFinding> => {
 	const wanted = searchesOf(style);
 	if (wanted.length === 0) return [];
-	return prose.paragraphs.flatMap((paragraph) => findingsIn(paragraph, wanted));
+	return [
+		...prose.fields.flatMap(({ paragraph, sourceRange }) => findingsIn(paragraph, wanted, sourceRange)),
+		...prose.paragraphs.flatMap((paragraph) => findingsIn(paragraph, wanted, (span) => paragraph.sourceRange(span))),
+	];
 };
 
-const findingsIn = (paragraph: ProseParagraph, wanted: ReadonlyArray<RuleSearch>): ReadonlyArray<StyleFinding> => {
+/** What `wanted` finds in one paragraph; `sourceRange` gives the document's source under a span of its text. */
+const findingsIn = (
+	paragraph: ProseParagraph,
+	wanted: ReadonlyArray<RuleSearch>,
+	sourceRange: (span: StyleFinding["range"]) => StyleFinding["range"],
+): ReadonlyArray<StyleFinding> => {
 	const { text, codeSpans } = paragraph;
 	const words = once(() => paragraph.words());
 	const phrases = (pattern: RegExp): ReadonlyArray<Span> =>
@@ -324,7 +332,7 @@ const findingsIn = (paragraph: ProseParagraph, wanted: ReadonlyArray<RuleSearch>
 		.flatMap(({ rule, start, end, says }) => {
 			if (start < covered) return [];
 			covered = end;
-			return [finding(rule, says, paragraph.sourceRange({ offset: start, length: end - start }))];
+			return [finding(rule, says, sourceRange({ offset: start, length: end - start }))];
 		});
 };
 
@@ -370,7 +378,7 @@ export const Style: {
 	 */
 	readonly paragraphLength: (prose: DocumentProse, style: ResolvedStyle) => ReadonlyArray<StyleFinding>;
 	/**
-	 * Each place in the running text, headings included, where a spelling the style reports stands as whole words or a pattern
+	 * Each place in the frontmatter's `title` and `description` and in the running text, headings included, where a spelling the style reports stands as whole words or a pattern
 	 * of the style matches. A pattern is matched on one sentence or one heading at a time. Neither touches code, nor text
 	 * inside a phrase the rule excepts or the word it prefers in its exact case. Where several overlap, the one that starts first
 	 * is given, of those the longest, and then the one whose rule's id comes first.

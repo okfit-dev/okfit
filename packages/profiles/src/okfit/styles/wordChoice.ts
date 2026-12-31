@@ -161,6 +161,11 @@ export const WORD_CHOICE = {
 		why: "A step that is easy for the writer can be hard for the reader.",
 		group,
 		examples: [{ bad: "Simply add the key to the file.", good: "Add the key to the file." }],
-		check: { kind: "word", word: "", replaces: { simply: "report" }, except: ["simply typed", "simply connected"] },
+		check: {
+			kind: "word",
+			word: "",
+			replaces: { simply: "report" },
+			except: ["simply typed", "simply connected", "more simply"],
+		},
 	},
 } satisfies Record<string, StyleRule>;

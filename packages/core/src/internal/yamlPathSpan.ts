@@ -98,6 +98,38 @@ export const findFrontmatterScalarSource = (
 	return source === "" ? undefined : source;
 };
 
+/** A text value of the frontmatter: what it reads as, its span, and where that text starts when the file has it as it reads. */
+export interface FrontmatterText {
+	readonly value: string;
+	readonly span: OffsetSpan;
+	/** The file offset of `value`; `undefined` when quotes escape, or folding joins, any part of it. */
+	readonly start: number | undefined;
+}
+
+/**
+ * The text at `path`, or `undefined` when there is none: no such key, a value that is no text or is empty, or a fatal
+ * re-parse.
+ *
+ * @internal
+ */
+export const findFrontmatterText = (
+	text: string,
+	node: Frontmatter,
+	path: ReadonlyArray<string | number>,
+): FrontmatterText | undefined => {
+	const parsed = parsedYamlOf(node);
+	if (Result.isFailure(parsed) || parsed.success.contents === null) return undefined;
+	const hit = parsed.success.contents.find(path as YamlPath);
+	if (Option.isNone(hit) || !(hit.value instanceof YamlScalar) || typeof hit.value.value !== "string") return undefined;
+	const { value } = hit.value;
+	const span = findFrontmatterPathSpan(text, node, path);
+	if (span === undefined || value.trim() === "") return undefined;
+	const quote = hit.value.style === "plain" ? 0 : 1;
+	const start = span.offset + quote;
+	const verbatim = span.length === value.length + 2 * quote && text.startsWith(value, start);
+	return { value, span, start: verbatim ? start : undefined };
+};
+
 /**
  * The file span of the key at `path` (its last segment must be a mapping key), or `undefined` when the key is not
  * written or the re-parse is fatal.

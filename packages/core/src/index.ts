@@ -187,7 +187,7 @@ export type {
 } from "./Plugin.js";
 export { Plugin } from "./Plugin.js";
 export { PluginDeclaration } from "./PluginTable.js";
-export type { DocumentProse, ProseAside, ProseSentence, SentenceName } from "./Prose.js";
+export type { DocumentProse, ProseAside, ProseField, ProseSentence, SentenceName } from "./Prose.js";
 export { Prose } from "./Prose.js";
 export type { NamedReference } from "./Reference.js";
 export { Reference } from "./Reference.js";
