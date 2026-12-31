@@ -1,5 +1,23 @@
 # @okfit/cli
 
+## 0.31.1
+
+### Bug Fixes
+
+- `okfit bundles add` and `okfit bundles mount` work for a new submodule whose `branch` is not the repository's default branch. The add failed with `is not a commit and a branch … cannot be created from it`. [#850][#850]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @okfit/engine | dependency | updated | 0.39.0 | 0.39.1 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#850]: https://github.com/okfit-dev/okfit/pull/850
+
 ## 0.31.0
 
 ### Features
