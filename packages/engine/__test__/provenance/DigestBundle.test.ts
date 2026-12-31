@@ -1,4 +1,4 @@
-// The digest against JsoncFingerprint over a corpus that takes in every file of this repository's own okf/ bundle. Only
+// The digest against JsoncFingerprint over a corpus that takes in every page of this repository's own mounted bundle. Only
 // the okf tier runs it (lib/scripts/test-tiers.ts); the golden values are in Digest.test.ts.
 
 import { readFileSync, readdirSync } from "node:fs";
@@ -9,7 +9,7 @@ import { JsoncFingerprint } from "@effected/jsonc";
 import { Effect } from "effect";
 import { Derivation } from "../../src/provenance/Derivation.js";
 
-const okfRoot = join(import.meta.dirname, "..", "..", "..", "..", "okf");
+const okfRoot = join(import.meta.dirname, "..", "..", "..", "..", "okf", "tooling");
 const markdownUnder = (dir: string): Array<string> =>
 	readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
 		entry.isDirectory()
@@ -32,7 +32,7 @@ const corpus: ReadonlyArray<readonly [string, string]> = [
 ];
 
 describe("Derivation.digestFull", () => {
-	it.effect("is byte-identical to JsoncFingerprint.hashText over the corpus and the okf bundle", () =>
+	it.effect("is byte-identical to JsoncFingerprint.hashText over the corpus and the mounted bundle", () =>
 		Effect.gen(function* () {
 			assert.isAbove(corpus.length, 8);
 			for (const [label, text] of corpus) {

@@ -2,7 +2,8 @@ import type { NotARepositoryError, SparseCheckoutSetResult, SubmoduleState, Unkn
 import { Git, GitCommandError, GitRef, GitRemote, Gitmodules, SparseCheckoutState } from "@effected/git";
 import { Context, Effect, FileSystem, Layer, Option, Path, Result, Schema } from "effect";
 import { scrubText, scrubbedFailureText } from "../failureText.js";
-import { refusedRepositoryKeys } from "../provenance/RepositoryGit.js";
+import { REPOSITORY_VARIABLES, refusedRepositoryKeys } from "../provenance/RepositoryGit.js";
+import { joinHistory } from "./history.js";
 
 /**
  * One checkout, described as plain git plumbing: where it comes from, where it lives, how it is placed and which part
@@ -23,7 +24,7 @@ export interface MountSpec {
 	readonly kind: "submodule" | "clone";
 	/** The superproject root (absolute): where `.gitmodules` and `.git/info/exclude` live. */
 	readonly superproject: string;
-	/** Cone-mode directories; `None` is a full checkout. */
+	/** The files and directories to check out, relative to the checkout's root, and nothing else; `None` is a full checkout. */
 	readonly sparse: Option.Option<ReadonlyArray<string>>;
 	/** `None` follows the remote's default branch. */
 	readonly branch: Option.Option<string>;
@@ -163,8 +164,6 @@ export type MountSkipReason =
 	| "not-mounted"
 	/** A merge, rebase, cherry-pick, revert or bisect is in progress; `detail` names it. */
 	| "in-progress"
-	/** The sparse change would remove ignored files from the working tree; `detail` names some. */
-	| "ignored-files"
 	/** The checkout's own git config holds a key git does not write for a checkout; `detail` names up to five and counts them. */
 	| "local-config"
 	/** HEAD has no commit yet, so there is nothing to compare or fast-forward. */
@@ -216,6 +215,7 @@ export class MountGitError extends Schema.TaggedError<MountGitError>()("MountGit
  */
 const inCheckout = Git.withRunOptions({
 	untrusted: { reuse: "scope" },
+	unset: REPOSITORY_VARIABLES,
 });
 
 /** The gitlink stage runs in the consumer's repository but touches the nested one: no hook and no fsmonitor of either. */
@@ -444,8 +444,7 @@ const make = Effect.gen(function* () {
 						entry.split("/").some((segment) => segment === ".." || segment === ".") ||
 						GLOB.test(entry) ||
 						CONTROL.test(entry);
-					if (bad)
-						return yield* refuse(spec, `sparse entry ${JSON.stringify(entry)} is not a plain relative directory`);
+					if (bad) return yield* refuse(spec, `sparse entry ${JSON.stringify(entry)} is not a plain relative path`);
 				}
 			}
 		});
@@ -741,18 +740,15 @@ const make = Effect.gen(function* () {
 		});
 
 	/**
-	 * Where git keeps (or would keep) the git directory of the submodule named `name`: `<git dir>/modules/<name>` AND
-	 * `<common git dir>/modules/<name>`. They are one directory in a main work tree; in a LINKED worktree git keeps the
-	 * module under that worktree's own git directory (`<common>/worktrees/<wt>/modules/<name>`), so the common one alone
-	 * misses it. The name can differ from the path and may hold slashes. Superproject reads, so not under the mode.
+	 * Where git keeps (or would keep) the git directory of the submodule named `name`: `modules/<name>` under the git
+	 * directory of this very work tree. In a LINKED worktree that is `<common>/worktrees/<wt>/modules/<name>`, and the one
+	 * under the common git directory belongs to the main work tree: git never uses it here, so it is no leftover. The name
+	 * can differ from the path and may hold slashes. A superproject read, so not under the mode.
 	 */
-	const moduleDirs = (spec: MountSpec, name: string): Effect.Effect<ReadonlyArray<string>> =>
-		Effect.gen(function* () {
-			const own = yield* git.gitDir(spec.superproject).pipe(Effect.option);
-			const common = yield* git.commonDir(spec.superproject).pipe(Effect.option);
-			const roots = [...Option.toArray(own), ...Option.toArray(common)];
-			return [...new Set(roots)].map((root) => path.join(root, "modules", ...name.split("/")));
-		});
+	const moduleDir = (spec: MountSpec, name: string): Effect.Effect<Option.Option<string>> =>
+		git
+			.gitDir(spec.superproject)
+			.pipe(Effect.option, Effect.map(Option.map((root) => path.join(root, "modules", ...name.split("/")))));
 
 	/** A module directory as a caller may read it: relative to the superproject, else to the common git dir, never absolute. */
 	const describeModule = (spec: MountSpec, dir: string): Effect.Effect<string> =>
@@ -769,7 +765,7 @@ const make = Effect.gen(function* () {
 
 	/**
 	 * The git directory of a registered submodule whose path is empty, when one is already there: `git submodule deinit`
-	 * keeps it with its config and hooks, and `submodule update --init` would reuse it. See {@link moduleDirs} for where.
+	 * keeps it with its config and hooks, and `submodule update --init` would reuse it. See {@link moduleDir} for where.
 	 */
 	const leftoverOf = (spec: MountSpec): Effect.Effect<Option.Option<string>, MountGitError> =>
 		spec.kind !== "submodule"
@@ -777,10 +773,10 @@ const make = Effect.gen(function* () {
 			: Effect.gen(function* () {
 					const registered = yield* submoduleOf(spec);
 					if (Option.isNone(registered)) return Option.none<string>();
-					for (const dir of yield* moduleDirs(spec, registered.value.entry.name)) {
-						if (yield* exists(spec, dir)) return Option.some(yield* describeModule(spec, dir));
-					}
-					return Option.none<string>();
+					const dir = yield* moduleDir(spec, registered.value.entry.name);
+					return Option.isSome(dir) && (yield* exists(spec, dir.value))
+						? Option.some(yield* describeModule(spec, dir.value))
+						: Option.none<string>();
 				});
 
 	const readState = (spec: MountSpec, following?: string): Effect.Effect<MountState, MountGitError> =>
@@ -823,6 +819,12 @@ const make = Effect.gen(function* () {
 					Effect.map(() => "fetched" as "fetched" | "missing"),
 					// The remote has no such branch (`origin/HEAD` names one that was deleted): a state, not a failure.
 					Effect.catchTag("UnknownRefError", () => Effect.succeed("missing" as const)),
+					// Behind the fetch, so a failure of it is the same `unavailable`.
+					Effect.tap((step) =>
+						step === "fetched"
+							? joinHistory(spec.path, spec.url, branch).pipe(Effect.provideService(Git, git))
+							: Effect.void,
+					),
 					inCheckout,
 				),
 		).pipe(Effect.mapError(fail(spec, "fetch")));
@@ -839,46 +841,29 @@ const make = Effect.gen(function* () {
 	/** How many skip-worktree paths the walk reads before it has enough to name. */
 	const FLAGGED_LIMIT = 6;
 
-	/**
-	 * Work a sparse change that drops a directory would delete without `status` ever showing it: ignored files (the
-	 * kit's `ignoredFiles`, a wholly ignored directory as one path) and tracked files flagged skip-worktree or
-	 * assume-unchanged that EXIST on disk (git hides their edits; files outside the current cone carry skip-worktree and
-	 * are absent, so they never count). Only paths outside the new cone count. The flagged list stops at {@link FLAGGED_LIMIT}
-	 * paths. The ignored list is whole (git reports it in one call): each path once, a file under a listed directory
-	 * folded into it, a directory ending in a slash.
-	 */
-	const droppedWork = (spec: MountSpec, wanted: ReadonlyArray<string>) =>
-		Effect.gen(function* () {
-			const wholly = (dir: string) => wanted.some((entry) => dir === entry || dir.startsWith(`${entry}/`));
-			const filesKept = (dir: string) =>
-				dir === "" || wholly(dir) || wanted.some((entry) => entry.startsWith(`${dir}/`));
-			const dirOf = (file: string) => (file.includes("/") ? file.slice(0, file.lastIndexOf("/")) : "");
+	/** Whether the selection keeps `file`: an entry is the file itself or a directory above it. */
+	const keeps = (wanted: ReadonlyArray<string>, file: string): boolean =>
+		wanted.some((entry) => file === entry || file.startsWith(`${entry}/`));
 
+	/**
+	 * Edits a sparse change would delete without `status` ever showing them: tracked files outside the selection that are
+	 * flagged skip-worktree or assume-unchanged and EXIST on disk (git hides their edits; files outside the current
+	 * selection carry skip-worktree and are absent, so they never count). Stops at {@link FLAGGED_LIMIT} paths. Ignored and
+	 * untracked files need no check: git leaves them where they are when the selection names exact paths.
+	 */
+	const hiddenEdits = (spec: MountSpec, wanted: ReadonlyArray<string>) =>
+		Effect.gen(function* () {
 			const flagged: Array<string> = [];
 			for (const entry of yield* git.lsFiles(spec.path).pipe(Effect.mapError(fail(spec, "ls-files")))) {
 				if (flagged.length >= FLAGGED_LIMIT) break;
-				if (!(entry.skipWorktree || entry.assumeUnchanged) || filesKept(dirOf(entry.path))) continue;
+				if (!(entry.skipWorktree || entry.assumeUnchanged) || keeps(wanted, entry.path)) continue;
 				if (yield* fs.exists(path.join(spec.path, entry.path)).pipe(Effect.orElseSucceed(() => false)))
 					flagged.push(entry.path);
 			}
-
-			const listed = [
-				...new Set(
-					yield* git.ignoredFiles(spec.path, { directory: true }).pipe(Effect.mapError(fail(spec, "ignored-files"))),
-				),
-			];
-			const directories = listed.filter((entry) => entry.endsWith("/"));
-			const ignored = listed.filter((entry) => {
-				if (!entry.endsWith("/")) {
-					return !filesKept(dirOf(entry)) && !directories.some((dir) => entry.startsWith(dir));
-				}
-				const dir = entry.slice(0, -1);
-				return !wholly(dir) && !wanted.some((keep) => keep.startsWith(`${dir}/`));
-			});
-			return { flagged, ignored };
+			return flagged;
 		});
 
-	/** What a sparse change did: skipped (dirty, or it would delete ignored files), and what git left behind. */
+	/** What a sparse change did: skipped (dirty), and what git left behind. */
 	const applySparse = (
 		spec: MountSpec,
 		dirty: boolean,
@@ -897,41 +882,22 @@ const make = Effect.gen(function* () {
 				yield* git.sparseCheckoutDisable(spec.path).pipe(Effect.mapError(fail(spec, "sparse-disable")));
 				return nothing;
 			}
-			// The kit normalises as git does: trailing, doubled and leading slashes, duplicates and covered entries.
 			const wanted = SparseCheckoutState.canonicalCone(spec.sparse.value);
-			// In cone mode the kit lists the selection canonically (trailing slash stripped, deduplicated, sorted).
-			if (current.enabled && current.cone && sameList(current.patterns, wanted)) return nothing;
+			// Anchored at the checkout's root: without the slash git would match an entry of one segment at any depth.
+			const patterns = wanted.map((entry) => `/${entry}`);
+			if (current.enabled && !current.cone && sameList(current.patterns, patterns)) return nothing;
 			if (dirty) return skipFor("dirty", why);
-			const removes =
-				!current.enabled ||
-				!current.cone ||
-				current.patterns.some((entry) => !wanted.some((keep) => entry === keep || entry.startsWith(`${keep}/`)));
-			if (removes) {
-				const dropped = yield* droppedWork(spec, wanted);
-				if (dropped.flagged.length > 0) {
-					return skipFor(
-						"dirty",
-						Option.some(
-							`tracked file(s) marked skip-worktree or assume-unchanged would be removed from the working tree: ${namedWithRest(dropped.flagged, 3)}`,
-						),
-					);
-				}
-				const ignored = dropped.ignored;
-				if (ignored.length > 0) {
-					const dirs = ignored.filter((entry) => entry.endsWith("/")).length;
-					const files = ignored.length - dirs;
-					const counts = [
-						...(files > 0 ? [`${String(files)} ignored file(s)`] : []),
-						...(dirs > 0 ? [`${String(dirs)} wholly ignored director(y/ies)`] : []),
-					].join(" and ");
-					return skipFor(
-						"ignored-files",
-						Option.some(`${counts} would be removed from the working tree: ${namedWithRest(ignored, 5)}`),
-					);
-				}
+			const hidden = yield* hiddenEdits(spec, wanted);
+			if (hidden.length > 0) {
+				return skipFor(
+					"dirty",
+					Option.some(
+						`tracked file(s) marked skip-worktree or assume-unchanged would be removed from the working tree: ${namedWithRest(hidden, 3)}`,
+					),
+				);
 			}
 			const result: SparseCheckoutSetResult = yield* git
-				.sparseCheckoutSet(spec.path, wanted, { cone: true })
+				.sparseCheckoutSet(spec.path, patterns, { cone: false })
 				.pipe(Effect.mapError(fail(spec, "sparse-set")));
 			const left = [...result.leftBehind, ...result.untrackedDirectories];
 			return {
@@ -1210,7 +1176,7 @@ const make = Effect.gen(function* () {
 		Effect.gen(function* () {
 			const left: Array<string> = [];
 			if (!pathExisted && (yield* fs.exists(spec.path).pipe(Effect.orElseSucceed(() => false)))) left.push(relative);
-			for (const dir of yield* moduleDirs(spec, spec.name)) {
+			for (const dir of Option.toArray(yield* moduleDir(spec, spec.name))) {
 				if (!modulesBefore.has(dir) && (yield* fs.exists(dir).pipe(Effect.orElseSucceed(() => false))))
 					left.push(yield* describeModule(spec, dir));
 			}
@@ -1225,6 +1191,37 @@ const make = Effect.gen(function* () {
 				`a git directory already exists at ${module} and okfit never initialises over one it did not create: remove it, or run \`git submodule update --init -- ${relative}\` by hand`,
 			),
 		}) as const;
+
+	/**
+	 * Moves a clean submodule forward to the commit the project records, when that is ahead of it: the project was pulled
+	 * and a newer pin came with it. Local work, a commit the project does not have yet, another branch, or a pin the remote
+	 * no longer serves leave the checkout where it is.
+	 */
+	const followPin = (spec: MountSpec, state: Repository): Effect.Effect<MountAction, MountGitError> =>
+		Effect.gen(function* () {
+			const pin = Option.getOrUndefined(state.pin);
+			if (pin === undefined || !pin.moved || state.dirty || state.head === "") return "unchanged";
+			if (Option.isSome(state.branch) && state.branch.value !== state.following) return "unchanged";
+			if (Option.isSome(yield* projectBusy(spec))) return "unchanged";
+			if (state.following !== "") {
+				const fetched = yield* fetchBranch(spec, state.following);
+				if (Result.isFailure(fetched) || fetched.success === "missing") return "unchanged";
+			}
+			const shared = yield* git.mergeBaseOption(spec.path, "HEAD", pin.commit).pipe(
+				inCheckout,
+				Effect.orElseSucceed(() => Option.none<string>()),
+			);
+			// Only a pin that HEAD leads to: never back, never across.
+			if (!Option.contains(shared, state.head)) return "unchanged";
+			return yield* git.mergeFastForward(spec.path, pin.commit).pipe(
+				inCheckout,
+				Effect.as<MountAction>("fast-forwarded"),
+				Effect.catchTag(["FastForwardRefusedError", "DirtyWorktreeError", "OperationInProgressError"], () =>
+					Effect.succeed<MountAction>("unchanged"),
+				),
+				Effect.mapError(fail(spec, "merge-fast-forward")),
+			);
+		});
 
 	const mountSubmodule = (spec: MountSpec, state: MountState) =>
 		Effect.gen(function* () {
@@ -1259,7 +1256,10 @@ const make = Effect.gen(function* () {
 			if (state._tag === "Repository") {
 				const guarded = guard(spec, state);
 				if (Option.isSome(guarded)) return yield* finish(spec, "skipped", guarded.value);
-				if (Option.isSome(registered)) return yield* withSparse(spec, "unchanged", state.dirty, dirtyDetail(state));
+				if (Option.isSome(registered)) {
+					const moved = yield* followPin(spec, state);
+					return yield* withSparse(spec, moved, state.dirty, dirtyDetail(state));
+				}
 			}
 			if (state._tag === "Directory") return yield* finish(spec, "skipped", { reason: "not-a-repository" });
 			if (state._tag === "Missing" && state.leftoverModule !== undefined) {
@@ -1276,22 +1276,38 @@ const make = Effect.gen(function* () {
 				if (isLocalAddress(cloneFrom)) return yield* localOriginSkip(spec);
 				const updated = yield* refusable(
 					spec,
-					git.submoduleUpdate(spec.superproject, { init: true, paths: [relative] }),
+					git.submoduleUpdate(spec.superproject, {
+						init: true,
+						paths: [relative],
+						// git clones by the project's own `shallow` but fetches an older pin with all of its history.
+						...(registered.value.entry.shallow === true ? { depth: 1 } : {}),
+					}),
 				).pipe(Effect.mapError(fail(spec, "submodule-update")));
 				if (Result.isFailure(updated))
 					return yield* finish(spec, "unavailable", { detail: Option.some(updated.failure) });
+				const now = yield* readState(spec);
+				if (now._tag === "Repository" && now.following !== "") {
+					// The checkout is there and right: a remote that fails now only leaves the counts wrong until the next fetch.
+					yield* joinHistory(spec.path, spec.url, now.following).pipe(
+						Effect.provideService(Git, git),
+						inCheckout,
+						Effect.ignore,
+					);
+				}
 				return yield* withSparse(spec, "initialized", false, Option.none(), true);
 			}
 			if (isLocalAddress(spec.url)) return yield* localOriginSkip(spec);
 			const pathExisted = yield* exists(spec, spec.path);
 			const modulesBefore = new Set<string>();
-			for (const dir of yield* moduleDirs(spec, spec.name)) if (yield* exists(spec, dir)) modulesBefore.add(dir);
+			for (const dir of Option.toArray(yield* moduleDir(spec, spec.name)))
+				if (yield* exists(spec, dir)) modulesBefore.add(dir);
 			const added = yield* refusable(
 				spec,
 				git.submoduleAdd(spec.superproject, {
 					url: spec.url,
 					path: relative,
 					name: spec.name,
+					depth: 1,
 					...(Option.isSome(spec.branch) ? { branch: spec.branch.value } : {}),
 				}),
 			).pipe(
@@ -1314,6 +1330,13 @@ const make = Effect.gen(function* () {
 				),
 			);
 			if (Result.isFailure(added)) return yield* finish(spec, "unavailable", { detail: Option.some(added.failure) });
+			// `.gitmodules` says it too, so that every other clone of the project (a CI checkout) is as small.
+			yield* git
+				.configSet(spec.superproject, `submodule.${spec.name}.shallow`, "true", { file: ".gitmodules" })
+				.pipe(Effect.mapError(fail(spec, "gitmodules-shallow")));
+			yield* git
+				.add(spec.superproject, [".gitmodules"])
+				.pipe(stagingOnly, Effect.mapError(fail(spec, "stage-gitmodules")));
 			return yield* withSparse(spec, "added", false, Option.none(), true);
 		});
 
@@ -1389,15 +1412,15 @@ const make = Effect.gen(function* () {
  * names the ones that now differ and every outcome that did not skip says so in `detail`.
  *
  * **A leftover module directory is never reused.** `git submodule deinit` keeps the module's git directory
- * (`<git dir>/modules/<name>`; a LINKED worktree superproject keeps it under its own git directory, so both that and the
- * common one are checked) with its config and hooks, and `submodule update --init` would run them: a registered submodule whose path is empty but whose
+ * (`<git dir>/modules/<name>`; a LINKED worktree superproject keeps it under its own git directory, and never uses the
+ * main work tree's) with its config and hooks, and `submodule update --init` would run them: a registered submodule whose path is empty but whose
  * module directory exists is `skipped` as `leftover-module` by `mount` and `update` (nothing is run, nothing deleted) and
  * `inspect` reports the directory as `leftoverModule` (relative to the superproject, else to the common git directory). `submodule add` of an unregistered one is refused by git itself over
  * an existing module directory.
  *
  * **Limits.** A fast-forward that overwrites an ignored file the remote now tracks is git's own contract and is not
- * guarded (a sparse change that would delete ignored files, in contrast, is skipped as `ignored-files`, and one that would
- * delete a tracked file flagged skip-worktree or assume-unchanged that exists on disk is skipped as `dirty`).
+ * guarded (a sparse change never deletes an ignored file, and one that would delete a tracked file flagged skip-worktree or
+ * assume-unchanged that exists on disk is skipped as `dirty`).
  *
  * `core.ignorecase` (which git itself writes on macOS and Windows) makes git drop one of two incoming files whose names
  * differ only by case, silently and with a clean status. That is git's own behaviour and is not guarded.
@@ -1412,7 +1435,7 @@ export class MountPlumbing extends Context.Service<
 			spec: MountSpec,
 			options: { readonly fetch: boolean },
 		) => Effect.Effect<MountState, MountGitError>;
-		/** Puts the checkout there. A submodule is never moved off its pinned commit. */
+		/** Puts the checkout there. A submodule goes to the commit the project records, and never past it. */
 		readonly mount: (spec: MountSpec) => Effect.Effect<MountOutcome, MountGitError>;
 		/**
 		 * Fast-forwards the checkout to the followed branch; a submodule's gitlink is staged, never committed. Limit: a

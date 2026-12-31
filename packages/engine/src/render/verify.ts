@@ -44,7 +44,7 @@ export type VerifyEnvelope = typeof VerifyEnvelope.Type;
  * `path` is already the display form — `displayRoot(cwd, bundle.root, path)`
  * joined to the bundle-relative `concept.path` — because `LoadedConcept.path`
  * alone would print `decisions/cli-exit-codes.md`, not
- * `okf/decisions/cli-exit-codes.md` (contract §12 note 5).
+ * `tooling:decisions/cli-exit-codes` (contract §12 note 5).
  *
  * @public
  */

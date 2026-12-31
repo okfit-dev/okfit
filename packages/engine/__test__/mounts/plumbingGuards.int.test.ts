@@ -22,7 +22,6 @@ import {
 	NetworkPlumbingLive,
 	PlumbingLive,
 	cloneSpec,
-	countingPlumbing,
 	fingerprint,
 	makeWorld,
 	recordedPlumbing,
@@ -52,91 +51,32 @@ const untouched = (root: string, run: Effect.Effect<MountOutcome, MountGitError,
 		return outcome;
 	});
 
-const addExcludePattern = (checkout: string, pattern: string) => {
-	const exclude = join(checkout, ".git", "info", "exclude");
-	mkdirSync(join(checkout, ".git", "info"), { recursive: true });
-	writeFileSync(exclude, `${pattern}\n`, { flag: "a" });
-};
-
 layer(PlumbingLive)("MountPlumbing: ignored files are never lost to a sparse change", (it) => {
-	const ignoredClone = (w: World) =>
-		Effect.gen(function* () {
-			const fs = yield* FileSystem.FileSystem;
-			const plumbing = yield* MountPlumbing;
-			const spec = cloneSpec(w);
-			yield* plumbing.mount(spec);
-			addExcludePattern(spec.path, "*.log");
-			yield* fs.writeFileString(join(spec.path, "c", "important.log"), "keep me\n");
-			return { spec, plumbing, fs };
-		});
-
-	it.effect("dropping a directory that holds an ignored file is skipped, and git's own change would have lost it", () =>
-		Effect.gen(function* () {
-			const w = yield* makeWorld;
-			const { spec, plumbing, fs } = yield* ignoredClone(w);
-			assert.strictEqual(gitOut(spec.path, ["status", "--porcelain"]), "", "ignored, so not dirty");
-			const out = yield* untouched(spec.path, plumbing.mount({ ...spec, sparse: some(["a"]) }));
-			assert.strictEqual(out.action, "skipped");
-			assert.strictEqual(reasonOf(out), "ignored-files");
-			assert.include(detailOf(out), "1 ignored file(s)");
-			assert.include(detailOf(out), "c/important.log");
-			assert.strictEqual(yield* fs.readFileString(join(spec.path, "c", "important.log")), "keep me\n");
-			assert.strictEqual(gitRun(spec.path, ["sparse-checkout", "list"]).status, 128, "sparse was not enabled");
-			// The control: git itself, run directly, deletes it without a word.
-			gitOut(spec.path, ["sparse-checkout", "set", "a"]);
-			assert.isFalse(yield* fs.exists(join(spec.path, "c", "important.log")));
-		}),
-	);
-
-	it.effect("names at most five paths and counts the rest", () =>
-		Effect.gen(function* () {
-			const w = yield* makeWorld;
-			const { spec, plumbing, fs } = yield* ignoredClone(w);
-			for (let index = 0; index < 6; index++)
-				yield* fs.writeFileString(join(spec.path, "b", `x${String(index)}.log`), "x");
-			const out = yield* plumbing.mount({ ...spec, sparse: some(["a"]) });
-			assert.strictEqual(reasonOf(out), "ignored-files");
-			assert.include(detailOf(out), "7 ignored file(s)", "the exact count, never a lower bound");
-			assert.notInclude(detailOf(out), "at least");
-			assert.include(detailOf(out), ", and 2 more");
-		}),
-	);
-
-	it.effect("an ignored file inside the kept directories, and a change that only adds, need no check", () =>
-		Effect.gen(function* () {
-			const w = yield* makeWorld;
-			const { spec, plumbing, fs } = yield* ignoredClone(w);
-			yield* fs.writeFileString(join(spec.path, "a", "mine.log"), "mine\n");
-			yield* fs.writeFileString(join(spec.path, "root.log"), "root\n");
-			yield* fs.remove(join(spec.path, "c", "important.log"));
-			const first = yield* plumbing.mount({ ...spec, sparse: some(["a"]) });
-			assert.strictEqual(first.action, "unchanged");
-			assert.deepStrictEqual(files(spec.path), ["a/f.md", "a/mine.log", "root.log", "root.md"]);
-			// Adding b drops nothing.
-			yield* fs.writeFileString(join(spec.path, "a", "more.log"), "m\n");
-			const added = yield* plumbing.mount({ ...spec, sparse: some(["a", "b"]) });
-			assert.strictEqual(added.action, "unchanged");
-			assert.deepStrictEqual(Option.isNone(added.reason), true);
-			assert.isTrue(files(spec.path).includes("a/more.log"));
-			assert.isTrue(files(spec.path).includes("b/f.md"));
-		}),
-	);
-
-	it.effect("a submodule is guarded the same way", () =>
-		Effect.gen(function* () {
-			const fs = yield* FileSystem.FileSystem;
-			const plumbing = yield* MountPlumbing;
-			const w = yield* makeWorld;
-			const spec = submoduleSpec(w, { sparse: some(["a", "c"]) });
-			yield* plumbing.mount(spec);
-			const gitDir = gitOut(spec.path, ["rev-parse", "--absolute-git-dir"]);
-			mkdirSync(join(gitDir, "info"), { recursive: true });
-			writeFileSync(join(gitDir, "info", "exclude"), "*.log\n", { flag: "a" });
-			yield* fs.writeFileString(join(spec.path, "c", "important.log"), "keep me\n");
-			const out = yield* untouched(spec.path, plumbing.mount({ ...spec, sparse: some(["a"]) }));
-			assert.strictEqual(reasonOf(out), "ignored-files");
-		}),
-	);
+	for (const [kind, specOf] of [
+		["clone", cloneSpec],
+		["submodule", submoduleSpec],
+	] as const) {
+		it.effect(`${kind}: an ignored file outside the list stays where it is`, () =>
+			Effect.gen(function* () {
+				const plumbing = yield* MountPlumbing;
+				const w = yield* makeWorld;
+				const spec = specOf(w);
+				yield* plumbing.mount(spec);
+				const gitDir = gitOut(spec.path, ["rev-parse", "--absolute-git-dir"]);
+				mkdirSync(join(gitDir, "info"), { recursive: true });
+				writeFileSync(join(gitDir, "info", "exclude"), "*.log\n", { flag: "a" });
+				writeFileSync(join(spec.path, "c", "important.log"), "keep me\n");
+				writeFileSync(join(spec.path, "root.log"), "keep me too\n");
+				const out = yield* plumbing.mount({ ...spec, sparse: some(["a"]) });
+				assert.strictEqual(out.action, "unchanged");
+				assert.deepStrictEqual(files(spec.path), ["a/f.md", "c/important.log", "root.log"]);
+				// The control: selecting whole directories, as git does by default, deletes it without a word.
+				gitOut(spec.path, ["sparse-checkout", "disable"]);
+				gitOut(spec.path, ["sparse-checkout", "set", "--cone", "a"]);
+				assert.notInclude(files(spec.path), "c/important.log");
+			}),
+		);
+	}
 });
 
 layer(PlumbingLive)("MountPlumbing: an operation in progress", (it) => {
@@ -757,7 +697,7 @@ plainIt.describe("MountPlumbing: a sparse list is compared as git reads it", () 
 				const plumbing = yield* MountPlumbing;
 				const spec = cloneSpec(w, { sparse: some(["a", "a/x", "b//c"]) });
 				yield* plumbing.mount(spec);
-				assert.deepStrictEqual(sets(), [["a", "b/c"]]);
+				assert.deepStrictEqual(sets(), [["/a", "/b/c"]]);
 				yield* plumbing.mount(spec);
 				yield* plumbing.mount({ ...spec, sparse: some(["b/c/", "a"]) });
 				assert.strictEqual(sets().length, 1, "no repeat set");
@@ -947,60 +887,4 @@ layer(PlumbingLive)("MountPlumbing: a skipped clone writes nothing anywhere", (i
 			}),
 		);
 	}
-});
-
-// The counters, not the clock, prove the walk stops: a counted `readDirectory` is the cost.
-plainIt.describe("MountPlumbing: the ignored-file walk is bounded", () => {
-	plainIt.effect("it counts every wholly ignored directory once, exactly", () =>
-		Effect.gen(function* () {
-			const counter = { reads: 0 };
-			yield* Effect.gen(function* () {
-				const plumbing = yield* MountPlumbing;
-				const w = yield* makeWorld;
-				const spec = cloneSpec(w);
-				yield* plumbing.mount(spec);
-				addExcludePattern(spec.path, "*.log");
-				for (let index = 0; index < 40; index++) {
-					mkdirSync(join(spec.path, "c", `d${String(index)}`), { recursive: true });
-					writeFileSync(join(spec.path, "c", `d${String(index)}`, "x.log"), "x");
-				}
-				counter.reads = 0;
-				const out = yield* plumbing.mount({ ...spec, sparse: some(["a"]) });
-				assert.strictEqual(reasonOf(out), "ignored-files");
-				assert.include(detailOf(out), "40 wholly ignored director(y/ies)");
-				assert.notInclude(detailOf(out), "ignored file(s)", "a directory is not counted as a file");
-				assert.notInclude(detailOf(out), "at least");
-				assert.include(detailOf(out), ", and 35 more");
-				// readState's own listings (two) plus the root, b, c and six of the forty directories.
-				assert.isBelow(counter.reads, 16, `read ${String(counter.reads)} directories`);
-			}).pipe(Effect.provide(countingPlumbing(counter)));
-		}),
-	);
-
-	plainIt.effect("a nested repository is one path and is never entered", () =>
-		Effect.gen(function* () {
-			const counter = { reads: 0 };
-			yield* Effect.gen(function* () {
-				const plumbing = yield* MountPlumbing;
-				const w = yield* makeWorld;
-				const spec = cloneSpec(w);
-				yield* plumbing.mount(spec);
-				addExcludePattern(spec.path, "c/inner/");
-				const inner = join(spec.path, "c", "inner");
-				mkdirSync(join(inner, "deep"), { recursive: true });
-				gitOut(inner, ["init", "-q"]);
-				for (let index = 0; index < 30; index++) writeFileSync(join(inner, "deep", `f${String(index)}.txt`), "x");
-				assert.strictEqual(gitOut(spec.path, ["status", "--porcelain"]), "", "ignored, so not dirty");
-				counter.reads = 0;
-				const out = yield* plumbing.mount({ ...spec, sparse: some(["a"]) });
-				assert.strictEqual(reasonOf(out), "ignored-files");
-				assert.include(detailOf(out), "1 wholly ignored director(y/ies)");
-				assert.notInclude(detailOf(out), "ignored file(s)");
-				assert.include(detailOf(out), "c/inner/");
-				assert.notInclude(detailOf(out), "deep");
-				assert.isBelow(counter.reads, 8, `read ${String(counter.reads)} directories: inner was entered`);
-				assert.isTrue(existsSync(join(inner, "deep", "f29.txt")));
-			}).pipe(Effect.provide(countingPlumbing(counter)));
-		}),
-	);
 });

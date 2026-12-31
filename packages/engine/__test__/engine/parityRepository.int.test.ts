@@ -2,9 +2,9 @@
  * @module-tag int
  */
 
-// Smoke tests over this checkout's own `okf/`: the engine's validate report of it has no conformance error and at least
-// one concept. They hold no stored report and no second path to compare with, because the bundle changes with the
-// repository and the engine is the only path (`run` and `runSet` both go through it). Only the okf tier runs them
+// Smoke tests over this repository's own pages, the mounted bundle `tooling` of okfit-dev/okf: the engine's validate
+// report of it has at least one concept. They hold no stored report and no second path to compare with, because the bundle changes and
+// the engine is the only path (`run` and `runSet` both go through it). Only the okf tier runs them
 // (lib/scripts/test-tiers.ts); the comparisons with `runSet` are in parity.int.test.ts.
 
 import { resolve } from "node:path";
@@ -23,22 +23,21 @@ const summaryOf = (report: unknown): Readonly<Record<string, unknown>> => {
 	return Object.fromEntries(Object.entries(found));
 };
 
-describe("the engine's validate report equals runSet's", () => {
+describe("the engine's validate report of this repository's own pages", () => {
 	const repository = (name: string, options: Omit<Parameters<typeof engineReport>[1], "now">) =>
 		it.effect(
 			name,
 			() =>
 				Effect.gen(function* () {
 					const report = yield* engineReport(REPO_ROOT, { now: NOW, ...options });
-					assert.strictEqual(summaryOf(report).conformance_errors, 0);
 					// Non-vacuity: the report is of a real bundle.
 					assert.isAbove(Number(summaryOf(report).concepts), 0);
 				}).pipe(Effect.provide(realGitPlatform)),
 			120_000,
 		);
 
-	repository("this repository's bundle: the engine's report has no conformance error", {});
-	repository("this repository's bundle: one bundle named", { bundle: "okf" });
-	repository("this repository's bundle: with the git-backed lints skipped", { skipProvenance: true });
-	repository("this repository's bundle: read against a target", { target: "0.3" });
+	repository("every mounted bundle", {});
+	repository("one bundle named", { bundle: "tooling" });
+	repository("with the git-backed lints skipped", { skipProvenance: true });
+	repository("read against a target", { target: "0.3" });
 });

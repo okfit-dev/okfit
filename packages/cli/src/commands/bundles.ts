@@ -402,6 +402,12 @@ const addFlags = {
 		Flag.optional,
 		Flag.withDescription("comma-separated bundle names to take (default: every bundle the repository discovers)"),
 	),
+	sparse: Flag.String("sparse").pipe(
+		Flag.optional,
+		Flag.withDescription(
+			"comma-separated files and directories to check out, relative to the repository (default: all of them); its okfit config always comes along",
+		),
+	),
 	access: Flag.Literals("access", ["read", "read-write"] as const).pipe(
 		Flag.optional,
 		Flag.withDescription("read or read-write (default: the schema's)"),
@@ -425,9 +431,9 @@ const addFlags = {
 };
 
 /**
- * Splits `--bundles a,b`: each name trimmed. An empty element stays and the config's own name check refuses it.
+ * Splits `--bundles a,b` and `--sparse a,b`: each element trimmed. An empty one stays and the config's own check refuses it.
  */
-const splitBundles = (value: string): ReadonlyArray<string> => value.split(",").map((name) => name.trim());
+const splitList = (value: string): ReadonlyArray<string> => value.split(",").map((name) => name.trim());
 
 /** A failure that exits 1 and carries no exit code of its own: its text on stderr, and under `--format json` the error envelope with code 1. */
 const failure = (error: { readonly message: string }, json: boolean, distribution: Option.Option<Distribution>) =>
@@ -455,6 +461,7 @@ export const handleAdd = (input: {
 	readonly url: Option.Option<string>;
 	readonly branch: Option.Option<string>;
 	readonly bundles: Option.Option<string>;
+	readonly sparse: Option.Option<string>;
 	readonly access: Option.Option<"read" | "read-write">;
 	readonly purpose: Option.Option<string>;
 	readonly local: boolean;
@@ -485,7 +492,8 @@ export const handleAdd = (input: {
 				path: Option.getOrElse(input.path, () => `bundles/${name}`),
 				kind: Option.getOrElse(input.kind, () => (input.local ? "clone" : "submodule")),
 				branch: input.branch,
-				bundles: Option.map(input.bundles, splitBundles),
+				bundles: Option.map(input.bundles, splitList),
+				sparse: Option.map(input.sparse, splitList),
 				access: input.access,
 				purpose: input.purpose,
 			};

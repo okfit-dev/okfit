@@ -227,36 +227,42 @@ describe("access", () => {
 });
 
 describe("the spec handed to the plumbing", () => {
-	it.effect("carries the URL as written, the branch, sparse = bundles (None when omitted) and the real path", () =>
-		withDir("okfit-run-", (dir) =>
-			Effect.gen(function* () {
-				const real = join(dir, "real-vendor");
-				yield* writeTree(dir, { "real-vendor/keep": "k" });
-				yield* Effect.promise(() => symlink(real, join(dir, "vendor")));
-				const set = yield* project(
-					dir,
-					checkout("alpha", 'kind = "clone"\nbundles = ["xx", "yy"]\nbranch = "dev"', "vendor/alpha") +
-						checkout("bravo", 'kind = "clone"', "bravo"),
-				);
-				const rec = recordingMounts();
-				yield* over(rec, mountCheckouts(set, { names: [] }));
-				const [a, b] = rec.calls.map((c) => c.spec);
-				assert.strictEqual(a?.url, "https://github.com/o/alpha.git");
-				assert.deepStrictEqual(a?.sparse, Option.some(["xx", "yy"]));
-				assert.deepStrictEqual(a?.branch, Option.some("dev"));
-				assert.strictEqual(
-					a?.path,
-					join(real, "alpha"),
-					"the path the resolver resolved: the link inside the project is followed once, here",
-				);
-				assert.deepStrictEqual(b?.sparse, Option.none());
-				assert.deepStrictEqual(b?.branch, Option.none());
-				assert.strictEqual(b?.path, join(dir, "bravo"));
-				// The report still shows the declared (lexical) path.
-				const reports = yield* over(rec, inspectCheckouts(set, { fetch: false, names: ["alpha"] }));
-				assert.strictEqual(reports[0]?.path, "vendor/alpha");
-			}),
-		),
+	it.effect(
+		"carries the URL as written, the branch, the files to check out (with the okfit config) and the real path",
+		() =>
+			withDir("okfit-run-", (dir) =>
+				Effect.gen(function* () {
+					const real = join(dir, "real-vendor");
+					yield* writeTree(dir, { "real-vendor/keep": "k" });
+					yield* Effect.promise(() => symlink(real, join(dir, "vendor")));
+					const set = yield* project(
+						dir,
+						checkout("alpha", 'kind = "clone"\nsparse = ["docs/xx", "README.md"]\nbranch = "dev"', "vendor/alpha") +
+							// Choosing bundles chooses no files: they may sit in any folder of the repository.
+							checkout("bravo", 'kind = "clone"\nbundles = ["xx"]', "bravo"),
+					);
+					const rec = recordingMounts();
+					yield* over(rec, mountCheckouts(set, { names: [] }));
+					const [a, b] = rec.calls.map((c) => c.spec);
+					assert.strictEqual(a?.url, "https://github.com/o/alpha.git");
+					assert.deepStrictEqual(
+						a?.sparse,
+						Option.some(["docs/xx", "README.md", ".okfit.toml", "okfit.toml", ".config/okfit.toml"]),
+					);
+					assert.deepStrictEqual(a?.branch, Option.some("dev"));
+					assert.strictEqual(
+						a?.path,
+						join(real, "alpha"),
+						"the path the resolver resolved: the link inside the project is followed once, here",
+					);
+					assert.deepStrictEqual(b?.sparse, Option.none());
+					assert.deepStrictEqual(b?.branch, Option.none());
+					assert.strictEqual(b?.path, join(dir, "bravo"));
+					// The report still shows the declared (lexical) path.
+					const reports = yield* over(rec, inspectCheckouts(set, { fetch: false, names: ["alpha"] }));
+					assert.strictEqual(reports[0]?.path, "vendor/alpha");
+				}),
+			),
 	);
 
 	it.effect("a url key is where the checkout is fetched from; without one the URL is derived from repo", () =>

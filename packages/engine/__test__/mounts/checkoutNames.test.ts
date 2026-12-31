@@ -96,6 +96,7 @@ describe("checkout names that plain objects already answer to", () => {
 							kind: "clone",
 							branch: Option.none(),
 							bundles: Option.none(),
+							sparse: Option.none(),
 							access: Option.none(),
 							purpose: Option.none(),
 						},

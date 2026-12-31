@@ -2,6 +2,8 @@ import { relative, sep } from "node:path";
 import { Diagnostic } from "@okfit/core";
 import { DateTime, Effect, FileSystem, Option, Path } from "effect";
 import { provideConfig } from "../config/layer.js";
+import { knowledgeConfigFile } from "../config/projectBundle.js";
+import { readConfigFile } from "../config/readConfigFile.js";
 import { resolveProjectConfig } from "../config/resolve.js";
 import type { BundleEntry } from "../config/set.js";
 import { resolveBundleSet } from "../config/set.js";
@@ -43,7 +45,7 @@ const isError = (d: { readonly severity: string }): boolean => d.severity === "e
  * Regenerates (`index` and `log` sync) the touched bundles of a worktree, then validates every present bundle.
  *
  * @remarks
- * The worktree is resolved as a standalone knowledge repository: its root `okfit.toml` (which names its bundles
+ * The worktree is resolved as a standalone knowledge repository: its config (`knowledgeConfigFile`, which names its bundles
  * through `[bundle_set] discover`), with no user or system config and no local overlay. `touched` holds bundle root
  * directories relative to `tree`. A touched bundle's errors (conformance, lint, profile, and its own config's) are
  * `blocking`; an untouched bundle's errors are counted in `notes`, because a submit does not own them. A touched
@@ -51,7 +53,7 @@ const isError = (d: { readonly severity: string }): boolean => d.severity === "e
  * `blocking` too, with one `bundle-config-invalid` diagnostic, and so are the set's own error findings, under
  * bundle `""`.
  *
- * Fails with `ConfigPathNotFoundError` when the tree has no root `okfit.toml`, `ConfigMalformedError` when it does not
+ * Fails with `ConfigPathNotFoundError` when the tree has no such config, `ConfigMalformedError` when it does not
  * parse, `BundleSetConfigError` when the set cannot exist, `BundleLoadError`, `GeneratedAtError`,
  * `SyncPlanStaleError` or `BundleReadOnlyError` from the regeneration, and the git and filesystem failures of the
  * validation (`GitHistoryError`, `GitCommandError`, `UnknownRefError`, `ConceptOutsideRepositoryError`,
@@ -69,7 +71,16 @@ export const verifyTree = Effect.fn("Submit.verifyTree")(function* (tree: string
 	const fs = yield* FileSystem.FileSystem;
 	const path = yield* Path.Path;
 	const realTree = yield* fs.realPath(tree);
-	const explicit = Option.some(path.join(tree, "okfit.toml"));
+	const explicit = Option.some(
+		yield* knowledgeConfigFile({
+			checkout: "",
+			dir: tree,
+			real: realTree,
+			anchors: [{ path: tree, real: realTree }],
+			checkouts: [],
+			read: readConfigFile,
+		}),
+	);
 	const resolved = yield* resolveProjectConfig({
 		pathArg: Option.some(tree),
 		explicitConfigPath: explicit,

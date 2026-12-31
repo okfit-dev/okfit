@@ -3,7 +3,7 @@
  * `effected package build` replaces `process.env.__PACKAGE_VERSION__` with the
  * package version at build time (K-32); `"0.0.0"` is the unbuilt-source
  * fallback. The engine's version is a separate number (see
- * okf/decisions/comparable-version.md).
+ * tooling:decisions/comparable-version).
  *
  * @public
  */

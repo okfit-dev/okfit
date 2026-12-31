@@ -25,7 +25,7 @@
 		{
 			"assist": { "enabled": false },
 			"formatter": { "enabled": false },
-			"includes": ["bundles/**"],
+			"includes": ["okf/**"],
 			"linter": { "enabled": false }
 		}
 	],

@@ -38,7 +38,7 @@ __test__/
 - **Never inline large test data in test files.** Extract it to `fixtures/`.
 - **Never define shared mocks or helper functions in test files.** Extract them
   to the appropriate `utils/` directory so other tests can reuse them.
-- **A case that reads this repository's own `okf/` goes in a file named in
+- **A case that reads this repository's own mounted pages goes in a file named in
   `OKF_TESTS`** (`lib/scripts/test-tiers.ts`): `e2e/server-lifecycleBundle.e2e.test.ts`
   holds those of the lifecycle suite, and only the `okf` tier (`pnpm ci:okf`) runs
   it. The two share `e2e/utils/session.ts`.

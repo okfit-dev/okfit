@@ -172,7 +172,7 @@ names any file it did not record. `okfit/concepts` entries carry `tier` and `int
 
 Diagnostics, navigation, hover, code actions and commands, shipped through
 phase 5 of the LSP roadmap; see the project's own
-`okf/roadmaps/lsp-server-and-vscode-extension.md` for the full plan.
+[`roadmaps/lsp-server-and-vscode-extension`](https://github.com/okfit-dev/okf/blob/main/tooling/roadmaps/lsp-server-and-vscode-extension.md) for the full plan.
 
 ## License
 

@@ -26,6 +26,43 @@ describe("[checkouts.<name>] trusted", () => {
 	);
 });
 
+describe("[checkouts.<name>] sparse", () => {
+	const sparse = (value: unknown) =>
+		decodeConfig({ checkouts: { kit: { repo: "acme/kit", path: "kit", sparse: value } } });
+
+	it.effect("takes files and directories, at any depth", () =>
+		Effect.gen(function* () {
+			const config = yield* sparse(["bundles", "docs/a b", "CLAUDE.md", ".github/x.yml"]);
+			assert.deepStrictEqual(config.checkouts?.kit?.sparse, ["bundles", "docs/a b", "CLAUDE.md", ".github/x.yml"]);
+		}),
+	);
+
+	it.effect("refuses an empty list and an entry that is a pattern or leaves the repository", () =>
+		Effect.gen(function* () {
+			yield* Effect.flip(sparse([]));
+			for (const entry of [
+				"",
+				" a",
+				"a ",
+				"/a",
+				"../a",
+				"a/./b",
+				"*.md",
+				"a?",
+				"a[b]",
+				"{a,b}",
+				"!a",
+				"-a",
+				"a\\b",
+				"a\nb",
+			]) {
+				const error = yield* Effect.flip(sparse(["ok", entry]));
+				assert.include(String(error), "Expected", JSON.stringify(entry));
+			}
+		}),
+	);
+});
+
 describe("private on [bundles.<name>] and [checkouts.<name>]", () => {
 	it.effect("decodes as a boolean in both tables and is absent unless written", () =>
 		Effect.gen(function* () {

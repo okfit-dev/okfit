@@ -39,7 +39,7 @@ docs/superpowers/
 .mcp.json
 .claude/dogfood/
 
-# Scratchpad ghost workspace working areas (see okf/modules/scratchpad.md)
+# Scratchpad ghost workspace working areas (see tooling:modules/scratchpad)
 scratchpad/probes/
 scratchpad/__test__/*.test.ts
 

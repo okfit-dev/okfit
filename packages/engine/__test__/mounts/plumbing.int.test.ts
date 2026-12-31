@@ -134,7 +134,7 @@ layer(PlumbingLive)("MountPlumbing: mount a submodule", (it) => {
 			const state = repo(out.state);
 			// A gitlink that is staged and not committed yet: `staged`.
 			assert.deepStrictEqual(state.pin, some({ commit: yield* w.remote.head(), moved: false, staged: true }));
-			assert.deepStrictEqual(dirs(spec.path), ["a/f.md", "b/f.md", "root.md"]);
+			assert.deepStrictEqual(dirs(spec.path), ["a/f.md", "b/f.md"]);
 			const status = gitOut(w.superRoot, ["status", "--porcelain"]).split("\n").sort();
 			assert.deepStrictEqual(status, ["A  .gitmodules", "A  vendor/docs"]);
 			assert.strictEqual(gitOut(w.superRoot, ["rev-parse", "HEAD"]), headBefore);
@@ -163,7 +163,7 @@ layer(PlumbingLive)("MountPlumbing: mount a submodule", (it) => {
 			assert.strictEqual((yield* plumbing.inspect(spec, { fetch: false }))._tag, "Missing");
 			const out = yield* plumbing.mount(spec);
 			assert.strictEqual(out.action, "initialized");
-			assert.deepStrictEqual(dirs(spec.path), ["a/f.md", "root.md"]);
+			assert.deepStrictEqual(dirs(spec.path), ["a/f.md"]);
 			// The pin is where it was: detached at the recorded commit.
 			const state = repo(out.state);
 			assert.deepStrictEqual(state.branch, Option.none());
@@ -191,6 +191,41 @@ layer(PlumbingLive)("MountPlumbing: mount a submodule", (it) => {
 					Option.getOrThrow,
 				),
 			);
+		}),
+	);
+
+	it.effect("a pin the project pulled is followed: forward only, and never over local work", () =>
+		Effect.gen(function* () {
+			const fs = yield* FileSystem.FileSystem;
+			const plumbing = yield* MountPlumbing;
+			const w = yield* makeWorld;
+			const spec = submoduleSpec(w);
+			yield* plumbing.mount(spec);
+			const old = gitOut(spec.path, ["rev-parse", "HEAD"]);
+			const next = yield* w.remote.push({ "a/new.md": "n\n" }, "more");
+			const pinTo = (commit: string) =>
+				gitOut(w.superRoot, ["update-index", "--cacheinfo", `160000,${commit},vendor/docs`]);
+			pinTo(next);
+
+			yield* fs.writeFileString(join(spec.path, "root.md"), "edited\n");
+			yield* unchanged(spec.path, plumbing.mount(spec));
+			gitOut(spec.path, ["checkout", "-q", "--", "root.md"]);
+
+			const out = yield* plumbing.mount(spec);
+			assert.strictEqual(out.action, "fast-forwarded");
+			assert.strictEqual(gitOut(spec.path, ["rev-parse", "HEAD"]), next);
+			assert.isFalse(Option.exists(repo(out.state).pin, (pin) => pin.moved));
+
+			// An older pin does not take the checkout back.
+			pinTo(old);
+			assert.strictEqual((yield* unchanged(spec.path, plumbing.mount(spec))).action, "unchanged");
+			// Nor does a pin the remote does not have.
+			pinTo("1".repeat(40));
+			assert.strictEqual((yield* unchanged(spec.path, plumbing.mount(spec))).action, "unchanged");
+			// Nor is a local commit left behind.
+			pinTo(yield* w.remote.push({ "a/third.md": "n\n" }, "third"));
+			gitOut(spec.path, ["commit", "-q", "--allow-empty", "-m", "local work"]);
+			assert.strictEqual((yield* unchanged(spec.path, plumbing.mount(spec))).action, "unchanged");
 		}),
 	);
 
@@ -352,6 +387,38 @@ layer(PlumbingLive)("MountPlumbing: update a submodule", (it) => {
 		}),
 	);
 
+	it.effect("a new submodule holds one commit, and the project records that; an old pin still counts as behind", () =>
+		Effect.gen(function* () {
+			const plumbing = yield* MountPlumbing;
+			const w = yield* makeWorld;
+			yield* w.remote.push({ "a/second.md": "n\n" }, "second");
+			const commits = (dir: string) => gitOut(dir, ["rev-list", "--count", "HEAD"]);
+			const spec = submoduleSpec(w);
+			yield* plumbing.mount(spec);
+			assert.strictEqual(commits(spec.path), "1");
+			assert.strictEqual(gitOut(w.superRoot, ["config", "-f", ".gitmodules", "submodule.docs.shallow"]), "true");
+			assert.deepStrictEqual(gitOut(w.superRoot, ["status", "--porcelain"]).split("\n").sort(), [
+				"A  .gitmodules",
+				"A  vendor/docs",
+			]);
+			gitOut(w.superRoot, ["commit", "-q", "-m", "add docs"]);
+
+			yield* w.remote.push({ "a/third.md": "n\n" }, "third");
+			const next = yield* w.remote.push({ "a/fourth.md": "n\n" }, "fourth");
+			const fresh = join(w.dir, "fresh");
+			gitOut(w.dir, ["clone", "-q", w.superRoot, fresh]);
+			const there = submoduleSpec(w, { superproject: fresh, path: join(fresh, "vendor", "docs") });
+			yield* plumbing.mount(there);
+			// Right after the mount, and without another fetch.
+			for (const fetch of [false, true]) {
+				const seen = repo(yield* plumbing.inspect(there, { fetch }));
+				assert.deepStrictEqual([seen.ahead, seen.behind], [0, 2], `fetch: ${String(fetch)}`);
+			}
+			assert.strictEqual((yield* plumbing.update(there)).action, "pinned");
+			assert.strictEqual(gitOut(there.path, ["rev-parse", "HEAD"]), next);
+		}),
+	);
+
 	it.effect("a detached submodule at its pin is fast-forwarded too", () =>
 		Effect.gen(function* () {
 			const plumbing = yield* MountPlumbing;
@@ -491,17 +558,57 @@ layer(PlumbingLive)("MountPlumbing: sparse selection", (it) => {
 	const selection = (root: string) =>
 		gitRun(root, ["sparse-checkout", "list"]).stdout.trim().split("\n").filter(Boolean).sort();
 
-	it.effect("the list is applied on mount (clone and submodule), root files stay", () =>
+	it.effect("exactly the listed files and directories are checked out, on a clone and on a submodule", () =>
 		Effect.gen(function* () {
 			const plumbing = yield* MountPlumbing;
 			const w = yield* makeWorld;
 			const clone = cloneSpec(w, { sparse: some(["a", "b"]) });
 			yield* plumbing.mount(clone);
-			assert.deepStrictEqual(dirs(clone.path), ["a/f.md", "b/f.md", "root.md"]);
-			assert.deepStrictEqual(selection(clone.path), ["a", "b"]);
-			const sub = submoduleSpec(w, { sparse: some(["c"]), path: join(w.superRoot, "vendor", "sub") });
+			assert.deepStrictEqual(dirs(clone.path), ["a/f.md", "b/f.md"]);
+			assert.deepStrictEqual(selection(clone.path), ["/a", "/b"]);
+			const sub = submoduleSpec(w, { sparse: some(["c", "root.md"]), path: join(w.superRoot, "vendor", "sub") });
 			yield* plumbing.mount(sub);
 			assert.deepStrictEqual(dirs(sub.path), ["c/f.md", "root.md"]);
+		}),
+	);
+
+	it.effect("an entry names one place: a file or directory of that name deeper down stays out", () =>
+		Effect.gen(function* () {
+			const plumbing = yield* MountPlumbing;
+			const w = yield* makeWorld;
+			yield* w.remote.push({ "b/a/deep.md": "d\n", "b/root.md": "r\n" }, "the same names, deeper");
+			const spec = submoduleSpec(w, { sparse: some(["a", "root.md"]) });
+			yield* plumbing.mount(spec);
+			assert.deepStrictEqual(dirs(spec.path), ["a/f.md", "root.md"]);
+		}),
+	);
+
+	it.effect("a file the branch gains outside the list stays out after an update", () =>
+		Effect.gen(function* () {
+			const plumbing = yield* MountPlumbing;
+			const w = yield* makeWorld;
+			const spec = submoduleSpec(w, { sparse: some(["a"]) });
+			yield* plumbing.mount(spec);
+			yield* w.remote.push({ "a/new.md": "n\n", "new-root.md": "x\n", "b/new.md": "x\n" }, "more");
+			assert.strictEqual((yield* plumbing.update(spec)).action, "pinned");
+			assert.deepStrictEqual(dirs(spec.path), ["a/f.md", "a/new.md"]);
+		}),
+	);
+
+	it.effect("a checkout that selected whole directories (cone mode) moves to the exact list", () =>
+		Effect.gen(function* () {
+			const plumbing = yield* MountPlumbing;
+			const w = yield* makeWorld;
+			const spec = submoduleSpec(w);
+			yield* plumbing.mount(spec);
+			gitOut(spec.path, ["sparse-checkout", "set", "--cone", "a"]);
+			assert.deepStrictEqual(
+				dirs(spec.path),
+				["a/f.md", "root.md"],
+				"the control: cone mode keeps the files at the root",
+			);
+			yield* plumbing.mount({ ...spec, sparse: some(["a"]) });
+			assert.deepStrictEqual(dirs(spec.path), ["a/f.md"]);
 		}),
 	);
 
@@ -513,12 +620,12 @@ layer(PlumbingLive)("MountPlumbing: sparse selection", (it) => {
 			yield* plumbing.mount(spec);
 			const out = yield* plumbing.mount({ ...spec, sparse: some(["c"]) });
 			assert.strictEqual(out.action, "unchanged");
-			assert.deepStrictEqual(dirs(spec.path), ["c/f.md", "root.md"]);
-			assert.deepStrictEqual(selection(spec.path), ["c"]);
+			assert.deepStrictEqual(dirs(spec.path), ["c/f.md"]);
+			assert.deepStrictEqual(selection(spec.path), ["/c"]);
 			const clone = cloneSpec(w, { sparse: some(["a"]) });
 			yield* plumbing.mount(clone);
 			yield* plumbing.mount({ ...clone, sparse: some(["b"]) });
-			assert.deepStrictEqual(dirs(clone.path), ["b/f.md", "root.md"]);
+			assert.deepStrictEqual(dirs(clone.path), ["b/f.md"]);
 		}),
 	);
 
@@ -533,7 +640,7 @@ layer(PlumbingLive)("MountPlumbing: sparse selection", (it) => {
 			const out = yield* unchanged(spec.path, plumbing.mount({ ...spec, sparse: some(["b"]) }));
 			assert.strictEqual(out.action, "skipped");
 			assert.strictEqual(reasonOf(out), "dirty");
-			assert.deepStrictEqual(selection(spec.path), ["a", "b"]);
+			assert.deepStrictEqual(selection(spec.path), ["/a", "/b"]);
 			assert.strictEqual(yield* fs.readFileString(join(spec.path, "a", "f.md")), "edited\n");
 			// The same list on the same dirty checkout is not a change at all.
 			const same = yield* plumbing.mount(spec);
@@ -548,7 +655,7 @@ layer(PlumbingLive)("MountPlumbing: sparse selection", (it) => {
 			const w = yield* makeWorld;
 			const spec = submoduleSpec(w, { sparse: some(["a"]) });
 			yield* plumbing.mount(spec);
-			assert.deepStrictEqual(dirs(spec.path), ["a/f.md", "root.md"]);
+			assert.deepStrictEqual(dirs(spec.path), ["a/f.md"]);
 			yield* plumbing.mount({ ...spec, sparse: Option.none() });
 			assert.deepStrictEqual(dirs(spec.path), ["a/f.md", "b/f.md", "c/f.md", "root.md"]);
 			assert.strictEqual(gitRun(spec.path, ["sparse-checkout", "list"]).status, 128, "no longer sparse");
@@ -570,12 +677,12 @@ plainIt.describe("MountPlumbing: the same list is not applied again", () => {
 				const spec = cloneSpec(w, { sparse: some(["a", "b"]) });
 				const plumbing = yield* MountPlumbing;
 				yield* plumbing.mount(spec);
-				assert.deepStrictEqual(sets(), [["a", "b"]], "the first mount sets it");
+				assert.deepStrictEqual(sets(), [["/a", "/b"]], "the first mount sets it");
 				yield* plumbing.mount(spec);
 				yield* plumbing.mount({ ...spec, sparse: some(["b", "a/"]) });
 				assert.strictEqual(sets().length, 1, "unchanged lists make no call");
 				yield* plumbing.mount({ ...spec, sparse: some(["c"]) });
-				assert.deepStrictEqual(sets()[1], ["c"]);
+				assert.deepStrictEqual(sets()[1], ["/c"]);
 			}).pipe(Effect.provide(recordedPlumbing(recorder)));
 		}),
 	);
@@ -841,7 +948,7 @@ layer(AnyProtocolPlumbingLive)("MountPlumbing: arguments are data", (it) => {
 		}),
 	);
 
-	it.effect("sparse entries that are not plain relative directories are refused before git runs", () =>
+	it.effect("sparse entries that are not plain relative paths are refused before git runs", () =>
 		Effect.gen(function* () {
 			const fs = yield* FileSystem.FileSystem;
 			const plumbing = yield* MountPlumbing;

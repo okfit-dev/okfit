@@ -8,7 +8,7 @@ name: Release Tests
 # workspace. It runs only on the release PR (changeset-release/main) and on dispatch: what it checks gates a release,
 # not an ordinary merge. The head-branch check lives on the job's `if:` because `pull_request` has no head-branch
 # filter, and the same-repository check keeps a fork branch of that name out. A job its `if:` skips still reports its
-# check, as skipped. A pull request that changes only okf/ does not start the workflow.
+# check, as skipped.
 #
 # Cache trust comes from the job's GitHub token, not from a shared secret: the job signs in to the hosted turbo cache at
 # cache.savvyweb.systems, which reads the token's claims and gives a pull request its own lane.
@@ -16,8 +16,6 @@ name: Release Tests
 on:
   pull_request:
     branches: [main]
-    paths-ignore:
-      - "okf/**"
   workflow_dispatch:
 
 concurrency:

@@ -2,3 +2,7 @@
 	path = .repos/effect
 	url = https://github.com/Effect-TS/effect.git
 	shallow = true
+[submodule "shared"]
+	path = okf
+	url = https://github.com/okfit-dev/okf.git
+	shallow = true

@@ -2,15 +2,15 @@
 
 The `okfit` bin: `okfit validate`, `okfit init`, `okfit context`,
 `okfit verify`, and `okfit sync` -- the full list is
-`okf/interfaces/cli-commands.md`'s to keep, not counted here. Built on
+`tooling:interfaces/cli-commands`'s to keep, not counted here. Built on
 `effect/cli` for the command tree, flags, and help;
 `@effected/cli-kit` for output and failure rendering. This package is a
 presentation shell over `@okfit/engine`: config discovery and the
 validate/verify/sync/init/context programs live there, not here -- see
-`okf/decisions/engine-front-end-split.md`.
+`tooling:decisions/engine-front-end-split`.
 `--bundle`, `--no-local` and the per-command behaviour over several bundles are in
-`okf/interfaces/cli-commands.md`; why a command with no target acts on every bundle it
-may act on is `okf/decisions/cli-acts-on-every-writable-bundle.md`.
+`tooling:interfaces/cli-commands`; why a command with no target acts on every bundle it
+may act on is `tooling:decisions/cli-acts-on-every-writable-bundle`.
 
 `okfit context` prints the same orientation data (project root, bundle
 root, config path, profile, vocabulary, and the engine's `checks` with each
@@ -133,7 +133,7 @@ src/
                               <version>` at the end when main() was given a distribution
                               (CliRuntime.main's `distribution` option appends it); the engine and
                               OKF numbers are the ones a reader compares
-                              (okf/decisions/comparable-version.md)
+                              (tooling:decisions/comparable-version)
   errors.ts                -- renderFailure and its private helpers only; the typed error
                               classes themselves (ConfigPathNotFoundError,
                               InitOverwriteError, ConfigMalformedError,
@@ -237,7 +237,7 @@ src/
                                       line, `escape: "invisible"`): a bidi, zero-width or other invisible character in a path, title or
                                       config value is written as `\uXXXX`, and parses back to the same value
     repository.ts                 -- askRepository, printRepository: the Markdown files outside every bundle that `lint` covers
-                                      (`okf/decisions/repository-scope.md`): which targets are theirs, their findings, their text; namingScope: the refusal of a target that is in neither
+                                      (`tooling:decisions/repository-scope`): which targets are theirs, their findings, their text; namingScope: the refusal of a target that is in neither
     lint-fixes.ts                 -- fixOutside: the same `--fix` over the files outside the bundles; fixLint: `lint --fix` over one bundle or a set (the engine's `applyFixes` per bundle, the text, the `lint_fixes` data); checkCodes: the `--code` refusal
     print-set.ts                  -- printSetText: validate/lint text over a set (a heading per bundle, one line for a mounted code repository's own, the set's own
                                       findings under `project`, one line per not-mounted bundle); one bundle prints as before
@@ -286,7 +286,7 @@ Tests live in `__test__/`, never in `src/`; see `__test__/CLAUDE.md`.
   decision, read through the ambient `ConfigProvider`, never a `process`
   read this package performs itself -- see [okfit's front ends build on
   @effected/{engine,cli,mcp} rather than hand-rolled
-  equivalents](../../okf/decisions/effected-kit-adoption.md).
+  equivalents](tooling:decisions/effected-kit-adoption).
   Every file under `render/` is pure or Effect-typed with no `process`
   access and no `@effect/platform-node` import. This package imports
   nothing from `@effected/app` at all -- enforced as a blanket
@@ -321,7 +321,7 @@ Tests live in `__test__/`, never in `src/`; see `__test__/CLAUDE.md`.
   are separate `import type` statements. TSDoc on every `src/`
   export: `@public` for what `index.ts` and `main.ts` export, `@internal` for the rest. Tab indentation.
 - `effected.toml` bundles every runtime dependency into the package and drops `dependencies` from the published manifest
-  (`okf/decisions/programs-are-bundled.md`). Its `bundle` list repeats `dependencies`: add a new one to both.
+  (`tooling:decisions/programs-are-bundled`). Its `bundle` list repeats `dependencies`: add a new one to both.
   `dist/prod/issues.json`'s `warnings` array stays empty.
 - Commits are conventional, DCO signed, and never on `main`.
-- Telemetry: `okf/interfaces/telemetry.md` is the contract for OTLP export at the three entry points.
+- Telemetry: `tooling:interfaces/telemetry` is the contract for OTLP export at the three entry points.

@@ -215,6 +215,6 @@ pnpm --filter @okfit/vscode-extension types:check
 The F5 debug path (launching the "Run okfit extension" configuration) and
 the packaged-build smoke test are in `README.md`.
 
-See [VS Code Extension](../okf/modules/vscode-extension.md) for the full
+See VS Code Extension (`tooling:modules/vscode-extension`) for the full
 Module concept: server resolution, views and commands, and the
 publishing Runbook.

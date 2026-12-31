@@ -6,10 +6,10 @@ validate/verify/sync/init/context programs shared by `@okfit/cli` and
 Neither front end duplicates this logic; `@okfit/cli` renders it as a
 human/JSON CLI, `@okfit/mcp` serves it as MCP tools, and `@okfit/mcp`
 depends on this package directly rather than on `@okfit/cli` -- see
-`okf/decisions/engine-front-end-split.md` for why.
+`tooling:decisions/engine-front-end-split` for why.
 The bundle set, the local config overlay, access and named references live in
 `src/config/`, `src/validate/` and `src/graph/`; see
-`okf/roadmaps/multi-bundle-sets.md` and `okf/modules/engine.md`.
+`tooling:roadmaps/multi-bundle-sets` and `tooling:modules/engine`.
 
 ## Layout
 
@@ -157,7 +157,7 @@ src/
                                `AtomicFile.checkConfined` call: Confined, Inside with the real location `resolved` or `wouldResolve`, or Outside
                                by the refusal's own `linkLeads`; a link loop and a dangling link whose text leads back to itself are Outside,
                                never a failure or a hang)
-  cited/                    -- the files a concept cites (`okf/decisions/cited-code-changed-signal.md`):
+  cited/                    -- the files a concept cites (`tooling:decisions/cited-code-changed-signal`):
                                 digest.ts (fileDigest: one file, confined, bounded, never a special file), files.ts (readCited, the one function recording and
                                 checking share; CITED_REASONS), record.ts (citedDigests: the map a verification writes, and what it left out),
                                 signal.ts (CitedState, citedSignals over a bundle in one pass, changedFinding). `Engine.cited` answers for one concept
@@ -178,10 +178,10 @@ src/
                                cannot edit is `unrecordable`, never forged
   engine/                   -- the engine over the fact graph; its public surface (makeEngine, Engine, resolveFolderSet,
                                 runEntries and the event and state types) is in the barrel, the rest is internal (see
-                                `okf/modules/engine.md#the-engine`). The fact graph is the kit package `@effected/facts`
+                                `tooling:modules/engine#the-engine`). The fact graph is the kit package `@effected/facts`
                                 (`FactGraph.make()`, `FactGraph.set`, `family.peek` answering an `Option`), not code in this
                                 package: it is internal here, `src/index.ts` names nothing from it, and no file in the
-                                workspace imports `effect/reactivity` (see `okf/decisions/fact-graph-on-effect-reactivity.md`)
+                                workspace imports `effect/reactivity` (see `tooling:decisions/fact-graph-on-effect-reactivity`)
     Engine.ts               -- makeEngine (public; `makeEngineWith` with no test extras), Engine, EngineOptions,
                                 EngineFolderServices (includes PluginResolver), EngineServices (public); makeGivenEngine (internal: takes only folders given with their set, so no discovery services; `run`, `runSet` and most engine tests), makeEngineWith (internal: the engine's own tests)
                                 (both take a last `EngineExtra { checks? }` that replaces `BUILTIN_CHECKS`; only tests pass it), EngineShape (internal: Engine plus `snapshot`
@@ -337,14 +337,14 @@ src/
                                   with comments is never kept, and one with none takes the path it always took. A finding `aboutCheck` made is never suppressed
                                 The engine runs it after each step and merges the diagnostics into the published
                                 `RunResult.report.lint`: a step's lint is the runner's diagnostics and nothing else
-  secrets/                  -- the `secrets` check's scanner (`okf/modules/engine.md#secrets`): engine.ts (SecretEngine, the seam a test fakes),
+  secrets/                  -- the `secrets` check's scanner (`tooling:modules/engine#secrets`): engine.ts (SecretEngine, the seam a test fakes),
                                 betterleaks.ts (betterleaksLayer: the only file that names the SDK), config.ts, policy.ts (whose rules scan a mounted
                                 bundle), scanner.ts (makeSecrets), position.ts, findings.ts, mask.ts,
                                 reader.ts (makeSecretsReader: scans a text in hand, with no check run), describe.ts (every word a front end says when it was not checked; openSecrets, the asker that shares its scanners)
   facts/
     keys.ts                 -- `memberKey`/`rootOfKey`/`fileOfKey`/`inRoot`, the one format of a `root\0file` member key (pure strings); the
                                 graph itself is `@effected/facts` (its `FactGraph.watch` and `FactGraph.nodeId` tell the runner what
-                                moved), see `okf/decisions/fact-graph-on-effect-reactivity.md`
+                                moved), see `tooling:decisions/fact-graph-on-effect-reactivity`
   external/
     ExternalReferences.ts    -- ReferenceState, ReferenceCheck, ExternalReferences.layerNoop
                                  (phase 7 adds layerHttp)
@@ -399,7 +399,7 @@ src/
                                 touches no stamp or digest and names the verified concepts that drift; an unsettled, unreadable
                                 or not UTF-8 file is `refused`; a failed write is `FixWriteError`
     write.ts                -- writeFixes, selects, RefusedFix (internal): what `applyFixes` and `fixRepository` do with a plan: refuse, write, report
-  repository/               -- the Markdown files outside every bundle that `[markdown] files` names (`okf/decisions/repository-scope.md`)
+  repository/               -- the Markdown files outside every bundle that `[markdown] files` names (`tooling:decisions/repository-scope`)
     files.ts                -- lintsRepositoryFiles, repositoryFiles (git's list, or a pruned walk where there is no repository, git installed or not; asks nothing when the
                                 config names no files), repositoryCandidate (one path, git not asked), RepositoryFilesError (exit 3)
     lint.ts                 -- repositoryLinter, textLinter: judge a text by core's `documents: "all"` checks, pure (no graph, disk or git); textLinter also as
@@ -675,4 +675,4 @@ Tests live in `__test__/`, never in `src/`; see `__test__/CLAUDE.md`.
   `operation === "confine"` or a hand-matched `PermissionDenied`: a missing root is a "confine"
   failure that is no refusal, and `update` reports a refused lock path as `operation: "lock"`.
 - Commits are conventional, DCO signed, and never on `main`.
-- Telemetry: `okf/interfaces/telemetry.md` is the contract for OTLP export at the three entry points.
+- Telemetry: `tooling:interfaces/telemetry` is the contract for OTLP export at the three entry points.

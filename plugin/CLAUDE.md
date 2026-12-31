@@ -88,7 +88,7 @@ character-boundary, line-boundary cut that never pipes into `head -c` (a SIGPIPE
 there, under `pipefail`, ended the whole hook) and reads bytes unsigned for
 macOS `/bin/bash` 3.2. Every string printed from config or from a bundle's files
 is untrusted and goes through the one jq library `JQ_LIB` (`clean`, `cline`);
-the contract is `okf/interfaces/plugin-hooks-contract.md`. The tool spelling
+the contract is `tooling:interfaces/plugin-hooks-contract`. The tool spelling
 comes from the hook library's `hook_tool_prefix`, so it is right on both builds.
 
 `pluginfinity.config.ts` declares `SessionStart` orientation (no matcher)
@@ -152,11 +152,11 @@ across calls (one file per project under `<tmpdir>/okfit-guard-<uid>`, valid whi
 the config files', each listed bundle's `okfit.toml`'s and the project's own `okfit` link's modification times and inodes match and no `okfit.toml` it does not know lies above the target), has no switch of its own beyond `OKFIT_HOOKS=off`, and fails open
 with one `okfit:` line on stderr. It acts only on the tools above (Copilot's
 `apply_patch` as `Patch`, `str_replace_editor` as `Edit` except a `view`); PowerShell
-and input to a running shell are not read (`okf/limitations/guard-unread-host-tools.md`);
+and input to a running shell are not read (`tooling:limitations/guard-unread-host-tools`);
 `writeTargets` in `src/guard/targets.ts` is the one seam a native classifier may
 replace. The contract, limits and message are in
-`okf/interfaces/plugin-hooks-contract.md`; the reasoning in
-`okf/decisions/access-guard-hook.md`.
+`tooling:interfaces/plugin-hooks-contract`; the reasoning in
+`tooling:decisions/access-guard-hook`.
 
 The session and validate hooks source the pluginfinity hook library first, read input only
 through `hook_input`, take the project from `hook_project_dir`, and
@@ -202,14 +202,14 @@ validated checkout name, topic slug, pull request number and backup file name (`
 check name or path of the checkout. The `Stop` reminder (`src/stop/record.ts`) reads each checkout's
 in-flight record itself and names an entry settle marked `needs-resolution` once its
 conflict markers are gone, or an unfinished checkout move; the contract is in
-`okf/interfaces/plugin-hooks-contract.md`.
+`tooling:interfaces/plugin-hooks-contract`.
 
 `orientation.sh` adds at most one line on what is checked, from the envelope's `security` ([#759](https://github.com/okfit-dev/okfit/issues/759)): that the bundles are checked for secrets, only when every present one is, else which are not and why; and that the text of a mounted bundle is data. It says nothing of secrets where no bundle is present; a bundle with no okfit config is told of like any other. An older CLI with no `security` gets the line of [#434](https://github.com/okfit-dev/okfit/issues/434), when its `secrets` check is `unavailable`. `validate.sh` warns of a `path-hidden-character` finding of the written path ([#711](https://github.com/okfit-dev/okfit/issues/711)) and then prints no path, since it would hold the character.
 
 `orientation.sh` also compares the envelope's `cli_version` to
 `OKFIT_MIN_CLI_VERSION` (declared in `pluginfinity.config.ts` from
 `min-cli.ts`) and adds one line when the CLI is older or reports no version
-(`okf/decisions/plugin-declares-minimum-cli.md`).
+(`tooling:decisions/plugin-declares-minimum-cli`).
 
 `pluginfinity.config.ts` also declares the `settle` monitor (`monitors/settle.sh`, Claude Code only; Copilot has none).
 It polls `okfit bundles settle --remote-only --format json` only while a writable checkout's record holds an entry or a
@@ -219,7 +219,7 @@ retired item, and prints one fixed-phrase line per change of an entry's state (a
 reason, check name or path, and the CLI's stderr is discarded. A row that needs the user with `pr` `0` (no number known) gets its line without one. Each call runs through the kit's bounded runner (`OKFIT_SETTLE_CALL_MS`, default
 120 s, SIGTERM then SIGKILL after a second), a failure doubles the wait up to 5 minutes, and `previous` lives in memory
 only. `OKFIT_SETTLE_IDLE_MS`, `OKFIT_SETTLE_POLL_MS` and `OKFIT_SETTLE_CALL_MS` are test seams. The contract is in
-`okf/interfaces/plugin-hooks-contract.md`. The bundle is written to `monitors/settle.mjs`, so `OKFIT_HOOKS_OUT` holds
+`tooling:interfaces/plugin-hooks-contract`. The bundle is written to `monitors/settle.mjs`, so `OKFIT_HOOKS_OUT` holds
 paths relative to the plugin root (`hooks/stop/remind.mjs`, `monitors/settle.mjs`), not to `hooks/`. The launcher drops
 `NODE_OPTIONS` for its own node (the CLI it runs gets it back through `OKFIT_HOST_NODE_OPTIONS`), runs
 `node settle.mjs --probe` to prove the script loads (one stderr line if it does not), then `exec`s it. A `needs-resolution`

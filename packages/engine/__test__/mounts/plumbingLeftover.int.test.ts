@@ -106,6 +106,30 @@ layer(PlumbingLive)("MountPlumbing: a leftover submodule directory is never init
 		);
 	}
 
+	it.effect("a second worktree mounts what the main work tree has mounted, and never touches its module", () =>
+		Effect.gen(function* () {
+			const plumbing = yield* MountPlumbing;
+			const w = yield* makeWorld;
+			const main = submoduleSpec(w);
+			yield* plumbing.mount(main);
+			gitOut(w.superRoot, ["commit", "-q", "-m", "add docs"]);
+			const module = join(w.superRoot, ".git", "modules", "docs");
+			const marker = join(w.dir, "main-post-checkout.marker");
+			mkdirSync(join(module, "hooks"), { recursive: true });
+			writeMarkerScript(join(module, "hooks", "post-checkout"), marker);
+			const before = treeBytes(module);
+			const sup = join(w.dir, "wt");
+			gitOut(w.superRoot, ["worktree", "add", "-q", "-b", "wt", sup]);
+			const spec = submoduleSpec(w, { superproject: sup, path: join(sup, "vendor", "docs") });
+			const out = yield* plumbing.mount(spec);
+			assert.strictEqual(out.action, "initialized");
+			assert.isTrue(existsSync(join(spec.path, "a", "f.md")));
+			assert.isTrue(existsSync(join(w.superRoot, ".git", "worktrees", "wt", "modules", "docs")));
+			assert.isFalse(ran(marker), "the main work tree's hook did not run");
+			assert.deepStrictEqual(treeBytes(module), before);
+		}),
+	);
+
 	it.effect("a LINKED WORKTREE superproject: the module under its own git directory is found, nothing runs", () =>
 		Effect.gen(function* () {
 			const fs = yield* FileSystem.FileSystem;

@@ -1,6 +1,6 @@
 # @okfit/pnpm-plugin-okfit
 
-A published pnpm **config dependency** (not a library): it serves `catalog:okfit` and its `catalog:okfit:peers` twin to consuming workspaces, so a consumer writes `"@okfit/plugin": "catalog:okfit"` and the version moves with the plugin. Same pattern as `@savvy-web/pnpm-plugin-silk` and `@vitest-agent/pnpm-plugin-vitest-agent`. Load the `rolldown-pnpm-config` skill before touching any of it. Bundle concept: `okf/modules/pnpm-plugin.md`.
+A published pnpm **config dependency** (not a library): it serves `catalog:okfit` and its `catalog:okfit:peers` twin to consuming workspaces, so a consumer writes `"@okfit/plugin": "catalog:okfit"` and the version moves with the plugin. Same pattern as `@savvy-web/pnpm-plugin-silk` and `@vitest-agent/pnpm-plugin-vitest-agent`. Load the `rolldown-pnpm-config` skill before touching any of it. Bundle concept: `tooling:modules/pnpm-plugin`.
 
 ## Layout
 

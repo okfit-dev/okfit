@@ -1,6 +1,6 @@
 import type { Effect } from "effect";
 import { Option } from "effect";
-import { asConsumerRepository, asDeclaredCheckout } from "../provenance/RepositoryGit.js";
+import { asConsumerRepository, asDeclaredCheckout, inOwnRepository } from "../provenance/RepositoryGit.js";
 import type { BundleEntry } from "./set.js";
 
 /**
@@ -10,6 +10,9 @@ import type { BundleEntry } from "./set.js";
  * its git config, themselves. A bundle in a checkout okfit manages is sealed under the strict allow-list
  * (`asDeclaredCheckout`). With no entry nothing is granted, so the reads stay strict: a caller that does not know whose
  * repository it reads fails closed.
+ *
+ * In every declared checkout, one of `kind = "path"` too, git goes by the directory alone and not by the repository that a
+ * hook's environment names (`inOwnRepository`).
  *
  * It is for reads. What ends in a git write in a checkout stays strict (`sync --staged`), by `strictInCheckout`.
  *
@@ -22,7 +25,9 @@ export const repositoryTrustFor =
 			? self
 			: Option.isSome(entry.checkout) && entry.unmanagedCheckout !== true
 				? asDeclaredCheckout(self)
-				: asConsumerRepository(self);
+				: Option.isSome(entry.checkout)
+					? asConsumerRepository(inOwnRepository(self))
+					: asConsumerRepository(self);
 
 /**
  * The placement of `entry` with every declared checkout held to the strict allow-list, one of `kind = "path"` too: for a

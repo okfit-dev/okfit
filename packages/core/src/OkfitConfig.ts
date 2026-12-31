@@ -715,6 +715,14 @@ const repositoryPathProblem = (value: string): string | undefined => {
 	return undefined;
 };
 
+/** Why `value` is not a path that `sparse` can select, or `undefined` when it is one. */
+const sparsePathProblem = (value: string): string | undefined => {
+	if (value.trim() !== value) return "starts or ends with a space";
+	if (/^[-!]/.test(value)) return 'starts with "-" or "!"';
+	if (/[*?[\]{}]/.test(value)) return "is a pattern: name the file or the directory itself";
+	return repositoryPathProblem(value);
+};
+
 type LintTableKey = keyof typeof LintTable.fields;
 
 /**
@@ -954,6 +962,25 @@ export const okfitConfigFields = Schema.Struct({
 							"Which of the repository's bundles to take. Absent: every bundle its root config discovers, and the bundle a code repository's own config names.",
 						examples: [["patterns", "kit"]],
 					}),
+				),
+				sparse: Schema.optionalKey(
+					Schema.Array(
+						Schema.String.check(
+							Schema.makeFilter((value: string) => {
+								const problem = sparsePathProblem(value);
+								return problem === undefined
+									? true
+									: `Expected a file or directory inside the repository, but ${JSON.stringify(value)} ${problem}`;
+							}),
+						),
+					)
+						.annotate({
+							title: "Files to check out",
+							description:
+								"The files and directories of the repository to check out, relative to its root; everything else in it stays out of the working tree. The repository's okfit config always comes along, because its bundles are found through it. Absent: the whole repository. For a checkout okfit manages (`submodule` or `clone`). Git does not record the selection, so a clone made without okfit holds every file until `okfit bundles mount` runs.",
+							examples: [["bundles", "CLAUDE.md"]],
+						})
+						.check(Schema.isMinLength(1)),
 				),
 				access: Schema.optionalKey(Access),
 				trusted: Schema.optionalKey(

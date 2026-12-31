@@ -6,7 +6,7 @@ import type { BundleSet, CheckoutEntry } from "../config/set.js";
 import { escapesRoot } from "../confinement.js";
 import { scrubbedFailureText } from "../failureText.js";
 import { CONTROL, MountGitError, escapePattern, refusedConfigKeys } from "../mounts/plumbing.js";
-import { refusedRepositoryKeys } from "../provenance/RepositoryGit.js";
+import { REPOSITORY_VARIABLES, refusedRepositoryKeys } from "../provenance/RepositoryGit.js";
 
 /**
  * What a writable checkout's working tree holds beyond `HEAD`, once the generated files are set aside.
@@ -46,6 +46,7 @@ export interface CheckoutEdits {
 export const inCheckout = Git.withRunOptions({
 	untrusted: { reuse: "scope" },
 	env: { GIT_NO_LAZY_FETCH: "1" },
+	unset: REPOSITORY_VARIABLES,
 });
 
 const GENERATED = new Set(["index.md", "log.md"]);

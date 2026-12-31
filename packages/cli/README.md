@@ -1,6 +1,6 @@
 # @okfit/cli
 
-The `okfit` command line for [Open Knowledge Format (OKF)](https://github.com/open-knowledge-format/open-knowledge-format/blob/main/SPEC.md) v0.3 bundles: `okfit validate`, `okfit init`, `okfit context`, `okfit verify`, `okfit query`, `okfit mv`, `okfit new`, `okfit bundles`, `okfit plugins install`, `okfit style`, and `okfit sync`. The full subcommand list is `okf/interfaces/cli-commands.md`'s to keep, not this sentence's to count.
+The `okfit` command line for [Open Knowledge Format (OKF)](https://github.com/open-knowledge-format/open-knowledge-format/blob/main/SPEC.md) v0.3 bundles: `okfit validate`, `okfit init`, `okfit context`, `okfit verify`, `okfit query`, `okfit mv`, `okfit new`, `okfit bundles`, `okfit plugins install`, `okfit style`, and `okfit sync`. The full subcommand list is [`interfaces/cli-commands`](https://github.com/okfit-dev/okf/blob/main/tooling/interfaces/cli-commands.md)'s to keep, not this sentence's to count.
 
 > **Part of the okfit kit.** Most users want **[@okfit/plugin](https://www.npmjs.com/package/@okfit/plugin)**, which pulls this package in automatically.
 
@@ -530,7 +530,7 @@ committing it. Both skip a checkout with local work (uncommitted changes, local 
 and never discard anything; only checkouts declaring `kind = "submodule"` or `"clone"` are managed.
 Exit `0` includes a skipped or unavailable checkout; `64` is an unknown checkout name or a config error;
 `1` is a git failure on a checkout or a named checkout that is invalid. The full contract is
-`okf/interfaces/cli-commands.md`'s.
+[`interfaces/cli-commands`](https://github.com/okfit-dev/okf/blob/main/tooling/interfaces/cli-commands.md)'s.
 
 ### `okfit mv`
 
@@ -582,7 +582,7 @@ next: write the body, then okfit sync and okfit validate
 ```
 
 `--format json` prints one schema-1 envelope (`bundle`, `type`, `file`, `path`, `dry_run`, `pending`,
-`generated_by`, `exit_code`). The full contract is `okf/interfaces/cli-commands.md`'s.
+`generated_by`, `exit_code`). The full contract is [`interfaces/cli-commands`](https://github.com/okfit-dev/okf/blob/main/tooling/interfaces/cli-commands.md)'s.
 
 ### `okfit style`
 

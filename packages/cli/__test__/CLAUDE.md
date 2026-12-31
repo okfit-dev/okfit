@@ -135,7 +135,7 @@ __test__/
   environment, and never `extendEnv`.
 - **One deliberate exception to the hermetic-sandbox rule
   (dogfood decisions.md F-13).** `e2e/dogfood.e2e.test.ts` is a
-  structural smoke check of okfit's own already-committed `okf/` bundle and `.config/okfit.toml`
+  smoke check of okfit over its own mounted pages and `.config/okfit.toml`
   at the real repository root (resolved from `import.meta.dirname`,
   never `process.cwd()`) — it is not testing
   config discovery, so it never builds a `Sandbox`. It passes the real

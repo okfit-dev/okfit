@@ -1,8 +1,8 @@
 # CLAUDE.md — the scratchpad probe workspace
 
-**Concept:** `okf/modules/scratchpad.md` — Load when: changing this workspace's
+**Concept:** `tooling:modules/scratchpad` — Load when: changing this workspace's
 committed shell or its ghost-workspace exclusions; it also names the sibling
-`okf/glossary/ghost-workspace.md` term this workspace is an instance of. Do not
+`tooling:glossary/ghost-workspace` term this workspace is an instance of. Do not
 restate that material here.
 
 This is the repo's **probe venue**: a private workspace whose only job is
