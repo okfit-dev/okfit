@@ -1,5 +1,17 @@
 # @okfit/engine
 
+## 0.39.1
+
+### Bug Fixes
+
+- `MountPlumbing.mount` can add a submodule that follows a branch other than the remote's default. The add failed, because git fetched only the default branch. Such a submodule now gets the full history when it is added, and one on the default branch still gets one commit. [#850][#850]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#850]: https://github.com/okfit-dev/okfit/pull/850
+
 ## 0.39.0
 
 ### Breaking Changes
