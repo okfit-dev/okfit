@@ -1,4 +1,4 @@
-#:schema https://raw.githubusercontent.com/spencerbeggs/okfit/main/schemas/1.0/config.json
+#:schema https://raw.githubusercontent.com/okfit-dev/okfit/main/schemas/1.0/config.json
 
 # The pages about this repository are in the bundle `tooling` of okfit-dev/okf, beside those of okfit's other
 # repositories. The submodule `okf` holds them all, at the commit this repository was written against:

@@ -177,7 +177,7 @@ describe("okfitConfigDocumentFields", () => {
 	it("carries the root title and a description ending in the docs URL", () => {
 		const root = document();
 		assert.strictEqual(root.title, "okfit config");
-		assert.isTrue(String(root.description).endsWith("\nhttps://github.com/spencerbeggs/okfit#configuration"));
+		assert.isTrue(String(root.description).endsWith("\nhttps://github.com/okfit-dev/okfit#configuration"));
 	});
 
 	it("promises no fix for a shape finding, which no front end offers yet (#715)", () => {

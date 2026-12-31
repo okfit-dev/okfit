@@ -1,6 +1,6 @@
 {
 	"$schema": "http://json-schema.org/draft-07/schema#",
-	"$id": "https://raw.githubusercontent.com/spencerbeggs/okfit/main/schemas/1.0/config.json",
+	"$id": "https://raw.githubusercontent.com/okfit-dev/okfit/main/schemas/1.0/config.json",
 	"type": "object",
 	"properties": {
 		"okf_version": {
@@ -4744,6 +4744,6 @@
 		}
 	],
 	"title": "okfit config",
-	"description": "okfit's TOML config file (OKF spec 4.2). Unrecognized top-level keys are preserved verbatim and produce a config-unknown-key warning, never a validation error.\nhttps://github.com/spencerbeggs/okfit#configuration",
+	"description": "okfit's TOML config file (OKF spec 4.2). Unrecognized top-level keys are preserved verbatim and produce a config-unknown-key warning, never a validation error.\nhttps://github.com/okfit-dev/okfit#configuration",
 	"x-tombi-toml-version": "v1.1.0"
 }
