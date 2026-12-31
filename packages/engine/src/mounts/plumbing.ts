@@ -804,6 +804,20 @@ const make = Effect.gen(function* () {
 					Effect.mapError(fail(spec, "remote-head")),
 				);
 
+	/**
+	 * Whether `git submodule add` can take one commit of history: git then fetches only the remote's default branch, and
+	 * fails on any other. Also `false` when the remote does not say which that is; the add itself then gives the reason.
+	 */
+	const addsShallow = (spec: MountSpec): Effect.Effect<boolean> =>
+		Option.match(spec.branch, {
+			onNone: () => Effect.succeed(true),
+			onSome: (branch) =>
+				git.remoteHead(spec.superproject, spec.url).pipe(
+					Effect.map((head) => Option.contains(head, `refs/heads/${branch}`)),
+					Effect.orElseSucceed(() => false),
+				),
+		});
+
 	/** Names `spec.url` and an explicit refspec, never the remote `origin`: its `uploadpack` and `fetch` settings are not consulted. */
 	const fetchBranch = (spec: MountSpec, branch: string) =>
 		refusable(
@@ -1301,13 +1315,14 @@ const make = Effect.gen(function* () {
 			const modulesBefore = new Set<string>();
 			for (const dir of Option.toArray(yield* moduleDir(spec, spec.name)))
 				if (yield* exists(spec, dir)) modulesBefore.add(dir);
+			const shallow = yield* addsShallow(spec);
 			const added = yield* refusable(
 				spec,
 				git.submoduleAdd(spec.superproject, {
 					url: spec.url,
 					path: relative,
 					name: spec.name,
-					depth: 1,
+					...(shallow ? { depth: 1 } : {}),
 					...(Option.isSome(spec.branch) ? { branch: spec.branch.value } : {}),
 				}),
 			).pipe(
