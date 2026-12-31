@@ -419,6 +419,56 @@ layer(PlumbingLive)("MountPlumbing: update a submodule", (it) => {
 		}),
 	);
 
+	it.effect(
+		"a branch that is not the remote's default is added and followed, in a fresh clone of the project too",
+		() =>
+			Effect.gen(function* () {
+				const plumbing = yield* MountPlumbing;
+				const w = yield* makeWorld;
+				yield* w.remote.push({ "dev.md": "dev\n" }, "dev work", { branch: "dev" });
+				const pinned = yield* w.remote.push({ "dev2.md": "dev\n" }, "more dev", { branch: "dev" });
+				const spec = submoduleSpec(w, { branch: some("dev") });
+				const added = yield* plumbing.mount(spec);
+				assert.strictEqual(added.action, "added");
+				assert.strictEqual(gitOut(spec.path, ["rev-parse", "HEAD"]), pinned);
+				const state = repo(added.state);
+				assert.deepStrictEqual([state.following, state.ahead, state.behind], ["dev", 0, 0]);
+				assert.strictEqual(gitOut(w.superRoot, ["config", "-f", ".gitmodules", "submodule.docs.branch"]), "dev");
+				assert.strictEqual(gitOut(w.superRoot, ["config", "-f", ".gitmodules", "submodule.docs.shallow"]), "true");
+				gitOut(w.superRoot, ["commit", "-q", "-m", "add docs"]);
+
+				const next = yield* w.remote.push({ "dev3.md": "dev\n" }, "newest dev", { branch: "dev" });
+				const fresh = join(w.dir, "fresh");
+				gitOut(w.dir, ["clone", "-q", w.superRoot, fresh]);
+				const there = submoduleSpec(w, {
+					branch: some("dev"),
+					superproject: fresh,
+					path: join(fresh, "vendor", "docs"),
+				});
+				assert.strictEqual((yield* plumbing.mount(there)).action, "initialized");
+				assert.strictEqual(gitOut(there.path, ["rev-parse", "HEAD"]), pinned);
+				for (const [project, at] of [
+					[w.superRoot, spec],
+					[fresh, there],
+				] as const) {
+					assert.strictEqual((yield* plumbing.update(at)).action, "pinned");
+					assert.strictEqual(gitOut(at.path, ["rev-parse", "HEAD"]), next);
+					assert.match(gitOut(project, ["ls-files", "-s", "vendor/docs"]), new RegExp(`^160000 ${next} 0\\t`));
+				}
+			}),
+	);
+
+	it.effect("the remote's default branch, named, still gives one commit", () =>
+		Effect.gen(function* () {
+			const plumbing = yield* MountPlumbing;
+			const w = yield* makeWorld;
+			yield* w.remote.push({ "a/second.md": "n\n" }, "second");
+			const spec = submoduleSpec(w, { branch: some("main") });
+			assert.strictEqual((yield* plumbing.mount(spec)).action, "added");
+			assert.strictEqual(gitOut(spec.path, ["rev-list", "--count", "HEAD"]), "1");
+		}),
+	);
+
 	it.effect("a detached submodule at its pin is fast-forwarded too", () =>
 		Effect.gen(function* () {
 			const plumbing = yield* MountPlumbing;
