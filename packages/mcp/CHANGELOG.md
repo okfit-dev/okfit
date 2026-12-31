@@ -1,5 +1,25 @@
 # @okfit/mcp
 
+## 0.26.0
+
+### Features
+
+- `style-avoid` also reports the words of a concept's `title` and `description`. Until now it read the body alone, so a title could keep a word that its heading no longer had. The limits on the length of sentences and paragraphs still count the body only. [#854][#854]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @okfit/core | dependency | updated | 0.27.0 | 0.28.0 |
+| @okfit/engine | dependency | updated | 0.39.1 | 0.39.2 |
+| @okfit/profiles | dependency | updated | 0.23.1 | 0.23.2 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#854]: https://github.com/okfit-dev/okfit/pull/854
+
 ## 0.25.2
 
 ### Dependencies

@@ -1,5 +1,17 @@
 # @okfit/core
 
+## 0.28.0
+
+### Features
+
+- `Style.avoid` also reads the `title` and `description` of a concept's frontmatter. `DocumentProse` has them as `fields`, each a `ProseField` with its own `sourceRange`. A finding points at the word, or at the whole value when the value is folded or escaped. [#854][#854]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#854]: https://github.com/okfit-dev/okfit/pull/854
+
 ## 0.27.0
 
 ### Features
