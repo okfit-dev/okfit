@@ -1,5 +1,14 @@
 # @okfit/engine
 
+## 0.39.2
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @okfit/core | dependency | updated | 0.27.0 | 0.28.0 |
+| @okfit/profiles | dependency | updated | 0.23.1 | 0.23.2 |
+
 ## 0.39.1
 
 ### Bug Fixes

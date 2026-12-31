@@ -1,5 +1,24 @@
 # @okfit/profiles
 
+## 0.23.2
+
+### Bug Fixes
+
+- The style rule `okfit/simply` no longer reports "more simply", which says how a thing is done. [#854][#854]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @okfit/core | dependency | updated | 0.27.0 | 0.28.0 |
+| @okfit/sdk | dependency | updated | 0.2.1 | 0.2.2 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#854]: https://github.com/okfit-dev/okfit/pull/854
+
 ## 0.23.1
 
 ### Dependencies
