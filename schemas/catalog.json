@@ -7,9 +7,9 @@
 			".okfit.toml",
 			"**/.config/okfit.toml"
 		],
-		"url": "https://raw.githubusercontent.com/spencerbeggs/okfit/main/schemas/1.0/config.json",
+		"url": "https://raw.githubusercontent.com/okfit-dev/okfit/main/schemas/1.0/config.json",
 		"versions": {
-			"1.0": "https://raw.githubusercontent.com/spencerbeggs/okfit/main/schemas/1.0/config.json"
+			"1.0": "https://raw.githubusercontent.com/okfit-dev/okfit/main/schemas/1.0/config.json"
 		}
 	}
 ]

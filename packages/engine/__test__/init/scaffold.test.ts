@@ -281,7 +281,7 @@ describe("KNOWLEDGE_REPO_CONFIG (okfit init --knowledge-repo)", () => {
 		assert.strictEqual(
 			KNOWLEDGE_REPO_CONFIG,
 			[
-				"#:schema https://raw.githubusercontent.com/spencerbeggs/okfit/main/schemas/1.0/config.json",
+				"#:schema https://raw.githubusercontent.com/okfit-dev/okfit/main/schemas/1.0/config.json",
 				"",
 				"[bundle_set]",
 				'discover = ["*/okfit.toml"]',

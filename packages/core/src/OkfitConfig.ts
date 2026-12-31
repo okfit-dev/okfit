@@ -1183,7 +1183,7 @@ export const CONFIG_SCHEMA_VERSION = "1.0" as const;
  * @public
  */
 export const okfitConfigSchemaHost = HostedSchema.github({
-	repo: "spencerbeggs/okfit",
+	repo: "okfit-dev/okfit",
 	path: "schemas",
 	name: "config",
 	versions: [CONFIG_SCHEMA_VERSION],
@@ -1233,7 +1233,7 @@ export const okfitConfigDocumentFields = Schema.StructWithRest(
 ).annotate({
 	title: "okfit config",
 	description:
-		"okfit's TOML config file (OKF spec 4.2). Unrecognized top-level keys are preserved verbatim and produce a config-unknown-key warning, never a validation error.\nhttps://github.com/spencerbeggs/okfit#configuration",
+		"okfit's TOML config file (OKF spec 4.2). Unrecognized top-level keys are preserved verbatim and produce a config-unknown-key warning, never a validation error.\nhttps://github.com/okfit-dev/okfit#configuration",
 	"x-tombi-toml-version": "v1.1.0",
 });
 

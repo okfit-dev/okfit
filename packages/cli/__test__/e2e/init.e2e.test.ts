@@ -298,7 +298,7 @@ describe("okfit init", () => {
 		const config = await readFile(`${cwd}/.config/okfit.toml`, "utf8");
 		assert.strictEqual(
 			config.split("\n")[0],
-			"#:schema https://raw.githubusercontent.com/spencerbeggs/okfit/main/schemas/1.0/config.json",
+			"#:schema https://raw.githubusercontent.com/okfit-dev/okfit/main/schemas/1.0/config.json",
 		);
 	});
 
@@ -420,7 +420,7 @@ describe("okfit init", () => {
 
 describe("okfit init --knowledge-repo and --add-bundle", () => {
 	const KR_FILE = [
-		"#:schema https://raw.githubusercontent.com/spencerbeggs/okfit/main/schemas/1.0/config.json",
+		"#:schema https://raw.githubusercontent.com/okfit-dev/okfit/main/schemas/1.0/config.json",
 		"",
 		"[bundle_set]",
 		'discover = ["*/okfit.toml"]',
