@@ -1,5 +1,13 @@
 # @okfit/lsp
 
+## 0.20.2
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @okfit/engine | dependency | updated | 0.39.3 | 0.40.0 |
+
 ## 0.20.1
 
 ### Dependencies
