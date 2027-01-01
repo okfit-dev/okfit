@@ -1,5 +1,24 @@
 # @okfit/cli
 
+## 0.33.0
+
+### Features
+
+- `okfit context --type <Type>` prints one concept type alone and in full: its guidance, required keys, fields with their allowed values, scaffold and body sections. Repeat the flag for more types. It works with `--bundle` and `--format json`, and refuses a type the config does not declare with the names of the ones it does. The whole context is too long for an agent that is about to write one concept.
+- `@okfit/engine` exports `ContextTypesEnvelope` and `contextTypesEnvelope`, the JSON behind it. [#864][#864]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @okfit/engine | dependency | updated | 0.39.3 | 0.40.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#864]: https://github.com/okfit-dev/okfit/pull/864
+
 ## 0.32.1
 
 ### Bug Fixes
