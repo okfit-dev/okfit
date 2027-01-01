@@ -230,7 +230,9 @@ A finding ends with the name of its rule, as in `(okfit/to)`: call the tool with
    bad anchor from that hint rather than guessing. Anchors follow
    `github-slugger`: lowercase, punctuation dropped, each space one hyphen
    with no collapsing, so `## A — B` is `#a--b`.
-9. Only `index.md` and `log.md` are reserved, at any depth.
+9. Only `index.md` and `log.md` are reserved, at any depth. Never add a page
+   to either by hand: after you write or edit a concept, run `<okfit> sync`,
+   which writes both.
 10. A subdirectory `index.md` carries no frontmatter. The bundle-root
     `index.md` may carry `okf_version`, `title`, `description` and `license`
     (spec §8.1); `okfit sync` keeps them and `okfit init` writes `title` and
