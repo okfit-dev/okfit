@@ -62,8 +62,8 @@ names the chosen bundle and the reason in its report.
 Calls `describe_vocabulary` for orientation before making any edit — the
 project and bundle roots, the active profile, the agent actor, and the
 resolved type and tag vocabulary — and with `types` naming the types it
-will write, for their guidance and sections, falling back to `okfit context --format
-json` when the MCP tools are not available in this session. Uses
+will write, for their guidance and sections, falling back to `okfit context` and then
+`okfit context --type <Type>` when the MCP tools are not available in this session. Uses
 `list_concepts` and `get_concept` to find and read existing concepts
 before writing a new one, and `concept_neighbors` for the links and
 back-links a change touches, which grep cannot show; it greps the bundle
