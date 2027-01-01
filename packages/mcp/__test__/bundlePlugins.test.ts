@@ -15,6 +15,7 @@ interface Plugin {
 	readonly origin: string;
 	readonly declared_as: string | null;
 	readonly version: string | null;
+	readonly description: string | null;
 	readonly state: string;
 	readonly reason: string | null;
 }
@@ -42,7 +43,7 @@ const write = (file: string, text: string): void => {
 };
 
 const TOOLS =
-	'export default { contract: 1, name: "tools", types: { Tool: { description: "One tool." } }, profiles: { kit: { description: "A toolbox." } } };\n';
+	'export default { contract: 1, name: "tools", description: "What the shed holds.", types: { Tool: { description: "One tool." } }, profiles: { kit: { description: "A toolbox." } } };\n';
 
 /** The mounted set whose own bundle declares two plugins, one that throws, and whose bundle `api` declares one of its own. */
 const served = Effect.gen(function* () {
@@ -82,6 +83,7 @@ describe("the plugins of a bundle over MCP", () => {
 				origin: "path",
 				declared_as: "plug/tools.mjs",
 				version: null,
+				description: "What the shed holds.",
 				state: "loaded",
 				reason: null,
 			});

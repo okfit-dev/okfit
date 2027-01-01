@@ -84,14 +84,15 @@ const PLUGIN_ORIGIN: Readonly<Record<ContextPlugin["origin"], string>> = {
 	package: "package",
 };
 
-/** The `plugins:` block: one line per plugin with what became of it and where it is from, then why when it did not load. */
+/** The `plugins:` block: one line per plugin with what became of it and where it is from, then what it says it is, then why when it did not load. */
 const pluginLines = ({ plugins }: ContextEnvelope): ReadonlyArray<string> =>
 	plugins.length === 0
 		? []
 		: [
 				"plugins:",
-				...plugins.flatMap(({ name, state, origin, declared_as: declared, version, reason }) => [
+				...plugins.flatMap(({ name, state, origin, declared_as: declared, version, description, reason }) => [
 					`  ${oneLine(name)}  ${PLUGIN_STATE[state]}  ${PLUGIN_ORIGIN[origin]}${declared === null ? "" : ` ${oneLine(declared)}`}${version === null ? "" : `, version ${oneLine(version)}`}`,
+					...(description === null ? [] : [`    description: ${oneLine(description)}`]),
 					...(reason === null ? [] : [`    why: ${oneLine(reason)}`]),
 				]),
 			];

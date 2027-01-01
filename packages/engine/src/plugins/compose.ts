@@ -104,6 +104,15 @@ export interface ComposeProblem {
 	readonly message: string;
 }
 
+/**
+ * Whether one of `problems` is about `[bundle] profile`. Such a finding says what to write instead, so nothing warns of
+ * the same name on stderr.
+ *
+ * @internal
+ */
+export const reportsProfile = (problems: ReadonlyArray<ComposeProblem>): boolean =>
+	problems.some(({ plugin }) => plugin === undefined);
+
 const NO_CHECKS: ReadonlyArray<AnyCheck> = [];
 
 /** The books made so far, by the plugins they are made of, one step for each plugin, then by the names that did not load. */

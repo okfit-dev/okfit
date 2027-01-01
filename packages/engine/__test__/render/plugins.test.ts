@@ -56,10 +56,18 @@ const described = (tree: Tree) =>
 		}),
 	).pipe(Effect.provide(TestPlatform));
 
-const OKFIT = { name: "okfit", origin: "builtin", declared_as: null, version: null, state: "loaded", reason: null };
-const LOCAL_LOADED = { ...OKFIT, name: "local", origin: "path", declared_as: "tools/local.js" };
+const OKFIT = {
+	name: "okfit",
+	origin: "builtin",
+	declared_as: null,
+	version: null,
+	description: "What okfit ships: the software-project profile, with its types, tags, writing style and checks.",
+	state: "loaded",
+	reason: null,
+};
+const LOCAL_LOADED = { ...OKFIT, name: "local", origin: "path", declared_as: "tools/local.js", description: null };
 const RECIPES_LOADED = {
-	...OKFIT,
+	...LOCAL_LOADED,
 	name: "recipes",
 	origin: "package",
 	declared_as: "@acme/recipes",
@@ -93,6 +101,27 @@ describe("the plugins of a bundle", { timeout: 60_000 }, () => {
 			const none = yield* described(project('profile = "none"\n', ""));
 			assert.deepStrictEqual(none.envelope.plugins, []);
 			assert.deepStrictEqual(none.row?.plugins, []);
+		}),
+	);
+
+	it.effect("are listed with what each says it is, and one that did not load with nothing", () =>
+		Effect.gen(function* () {
+			const files = {
+				"tools/local.js": pluginModule("local", { extra: 'description: "The house rules.",' }),
+				...installedPlugin(
+					"@acme/recipes",
+					'export default { contract: 1, name: "other", description: "Not ours." };\n',
+				),
+			};
+			const { envelope } = yield* described(project("", `${PACKAGE}\n${LOCAL}`, files));
+			assert.deepStrictEqual(
+				envelope.plugins.map(({ name, state, description }) => [name, state, description]),
+				[
+					["okfit", "loaded", OKFIT.description],
+					["local", "loaded", "The house rules."],
+					["recipes", "refused", null],
+				],
+			);
 		}),
 	);
 
@@ -134,14 +163,20 @@ describe("the plugins of a bundle", { timeout: 60_000 }, () => {
 			const long = JSON.stringify(`${HOSTILE_PROSE}${"x".repeat(2000)}`);
 			const { envelope } = yield* described(
 				project('profile = "recipes/home"\n', `${PACKAGE.replace('version = "1.2.0"\n', "")}\n${LOCAL}`, {
-					...installedPlugin("@acme/recipes", pluginModule("recipes"), HOSTILE_PROSE),
+					...installedPlugin(
+						"@acme/recipes",
+						pluginModule("recipes", { extra: `description: ${long},` }),
+						HOSTILE_PROSE,
+					),
 					"tools/local.js": `throw new Error(${long});\n`,
 				}),
 			);
 			const [local, recipes] = envelope.plugins;
 			assert.strictEqual(recipes?.version, "[31m x y");
 			assert.isAtMost(local?.reason?.length ?? 0, 500);
-			for (const text of [local?.reason, recipes?.version]) assert.notMatch(String(text), /\p{Cc}|\u202e/u);
+			assert.isAtMost(recipes?.description?.length ?? 501, 500);
+			for (const text of [local?.reason, recipes?.version, recipes?.description])
+				assert.notMatch(String(text), /\p{Cc}|\u202e/u);
 		}),
 	);
 });

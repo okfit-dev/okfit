@@ -73,6 +73,7 @@ describe("a declared plugin, through the built bin", () => {
 					origin: "path",
 					declared_as: "tools/recipes.js",
 					version: null,
+					description: null,
 					state: "loaded",
 					reason: null,
 				},

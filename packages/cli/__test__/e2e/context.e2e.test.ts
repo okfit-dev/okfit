@@ -133,6 +133,7 @@ describe("okfit context: human format", () => {
 				...HUMAN_LINES.filter((line) => line.startsWith("profile description: ")),
 				"plugins:",
 				"  okfit  loaded  built in",
+				"    description: What okfit ships: the software-project profile, with its types, tags, writing style and checks.",
 				`index.md: ${join(bundleRoot, "index.md")} (exists)`,
 				"agent: (unset)",
 				"security:",
@@ -192,7 +193,16 @@ describe("okfit context --format json", () => {
 					profile_plugin: "okfit",
 					profile_description: EXPECTED_VOCABULARY.profile_description,
 					plugins: [
-						{ name: "okfit", origin: "builtin", declared_as: null, version: null, state: "loaded", reason: null },
+						{
+							name: "okfit",
+							origin: "builtin",
+							declared_as: null,
+							version: null,
+							description:
+								"What okfit ships: the software-project profile, with its types, tags, writing style and checks.",
+							state: "loaded",
+							reason: null,
+						},
 					],
 					index_path: join(bundleRoot, "index.md"),
 					index_exists: true,
