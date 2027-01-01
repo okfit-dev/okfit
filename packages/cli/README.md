@@ -11,7 +11,7 @@ okfit [--help] [--version]
 okfit validate [targets...] [--root <dir>] [--config <file>] [--format human|json] [--skip-provenance] [--require-secrets] [--document <bundle-path>] [--target 0.3 [--fix [--only okf-version|root-relative-path]... [--dry-run]]] [--help]
 okfit lint [targets...] [--root <dir>] [--config <file>] [--format human|json] [--skip-provenance] [--require-secrets] [--fix [--code <code>]... [--dry-run]] [--help]
 okfit init [--root <dir>] [--profile <name>] [--bundle <dir>] [--config-location <name>] [--knowledge-repo | --add-bundle <name>] [--config <file>] [--help]
-okfit context [--root <dir>] [--trust] [--index-text] [--config <file>] [--format human|json] [--help]
+okfit context [--root <dir>] [--type <Type>]... [--bundle <name>] [--trust] [--index-text] [--config <file>] [--format human|json] [--help]
 okfit verify [<target>...] [--root <dir>] [--all] [--type <Type>]... [--stable|--draft] [--revoke] [--no-diff] [--config <file>] [--at <iso>] [--dry-run] [--format human|json] [--help]
 okfit query list [--root <dir>] [--type <Type>]... [--tag <tag>]... [--status draft|stable|deprecated]... [--verified|--unverified] [--drifted] [--code-changed] [--stale] [--config <file>] [--format human|json]
 okfit query get <targets...> [--root <dir>] [--config <file>] [--format human|json]
@@ -302,6 +302,8 @@ tags:
   security  Concerns trust boundaries, secrets, permissions, or attack surface.
   testing  Concerns how the system is verified: strategy, fixtures, and coverage policy.
 ```
+
+`okfit context --type <Type>` prints that type alone and in full, which is what you need before you write a concept of it: its guidance, the keys it requires, each field with its description and allowed values, how `okfit new` makes one, and the sections of its body. Repeat the flag for more types. With `--format json` the output holds `types`, with the same entries as the whole context, beside `schema`, `cli_version`, `bundle_root` and `config_path`. It exits `64` for a type that the config does not declare, and names the ones it does. It cannot be combined with `--trust` or `--index-text`.
 
 `okfit context --trust` also loads the bundle and adds a trust summary:
 how many concepts are drifted (edited since a human verified them), stale

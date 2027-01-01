@@ -269,7 +269,9 @@ export {
 	ContextTag,
 	ContextTrust,
 	ContextType,
+	ContextTypesEnvelope,
 	contextEnvelope,
+	contextTypesEnvelope,
 	describeProfile,
 } from "./render/context.js";
 export type { Distribution } from "./render/distribution.js";

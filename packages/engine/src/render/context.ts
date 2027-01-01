@@ -451,6 +451,22 @@ export const ContextEnvelope = Schema.Struct({
 export type ContextEnvelope = typeof ContextEnvelope.Type;
 
 /**
+ * What `okfit context --type` prints: the types it names, each as {@link ContextEnvelope} has it, and the bundle and config
+ * file they are of. The whole envelope is too long for an agent that is about to write one concept.
+ *
+ * @public
+ */
+export const ContextTypesEnvelope = Schema.Struct({
+	schema: Schema.Literal(1),
+	cli_version: Schema.NullOr(Schema.String),
+	bundle_root: Schema.String,
+	config_path: Schema.NullOr(Schema.String),
+	types: Schema.Array(ContextType),
+});
+/** @public */
+export type ContextTypesEnvelope = typeof ContextTypesEnvelope.Type;
+
+/**
  * What a bundle's profile and plugins add to its context: which plugins there are, the codes they declare, and for each type,
  * each tag where it was declared (and for each type how a concept of it is made and what its body holds), and the style the
  * bundle selects. Built by {@link describeProfile}.
@@ -693,6 +709,60 @@ export const describeProfile = (input: {
 	};
 };
 
+/** Every type of the merged config, sorted by name, with what its profile and plugins say of it. */
+const typeEntries = (config: OkfitConfig, described: ProfileDescription): ReadonlyArray<ContextType> =>
+	Object.entries(config.types ?? {})
+		.map(([name, decl]) => {
+			const typeInfo = described.types.get(name);
+			return {
+				name,
+				description: decl.description ?? null,
+				guidance: decl.guidance ?? null,
+				required: decl.required ?? null,
+				require_verified: decl.require_verified ?? null,
+				fields: Object.entries(decl.fields ?? {})
+					.map(([fieldName, field]) => ({
+						name: fieldName,
+						description: field.description,
+						kind: field.kind ?? null,
+						values:
+							field.values === undefined
+								? null
+								: Object.entries(field.values).map(([valueName, description]) => ({ name: valueName, description })),
+					}))
+					.toSorted((a, b) => byName(a.name, b.name)),
+				origin: typeInfo?.origin ?? "project",
+				plugin: typeInfo?.plugin ?? null,
+				scaffold: typeInfo?.scaffold ?? null,
+				scaffold_error: typeInfo?.scaffoldError ?? null,
+				pending: typeInfo?.pending ?? [],
+				shape: typeInfo?.shape ?? null,
+			};
+		})
+		.toSorted((a, b) => byName(a.name, b.name));
+
+/**
+ * Builds the envelope of the types in `names`, sorted by name and each once. A name the config does not declare is left
+ * out: the caller refuses it first.
+ *
+ * @public
+ */
+export const contextTypesEnvelope = (input: {
+	readonly bundleRoot: string;
+	readonly configPath: string | null;
+	readonly config: OkfitConfig;
+	readonly profileDescription: ProfileDescription;
+	readonly names: ReadonlyArray<string>;
+	/** The running `@okfit/cli` version; absent becomes `null` on the wire. */
+	readonly cliVersion?: string;
+}): ContextTypesEnvelope => ({
+	schema: 1,
+	cli_version: input.cliVersion ?? null,
+	bundle_root: input.bundleRoot,
+	config_path: input.configPath,
+	types: typeEntries(input.config, input.profileDescription).filter(({ name }) => input.names.includes(name)),
+});
+
 /**
  * Build the envelope from the merged config. `types`/`tags` sort by `name`
  * with plain code-unit comparison, never locale-dependent — the same rule
@@ -763,35 +833,7 @@ export const contextEnvelope = (input: {
 		...(input.indexBytes === undefined ? {} : { index_bytes: input.indexBytes }),
 		...(input.indexUnreadable === undefined ? {} : { index_unreadable: input.indexUnreadable }),
 		actors: { agent: input.config.actors?.agent ?? null },
-		types: Object.entries(input.config.types ?? {})
-			.map(([name, decl]) => {
-				const typeInfo = described.types.get(name);
-				return {
-					name,
-					description: decl.description ?? null,
-					guidance: decl.guidance ?? null,
-					required: decl.required ?? null,
-					require_verified: decl.require_verified ?? null,
-					fields: Object.entries(decl.fields ?? {})
-						.map(([fieldName, field]) => ({
-							name: fieldName,
-							description: field.description,
-							kind: field.kind ?? null,
-							values:
-								field.values === undefined
-									? null
-									: Object.entries(field.values).map(([valueName, description]) => ({ name: valueName, description })),
-						}))
-						.toSorted((a, b) => byName(a.name, b.name)),
-					origin: typeInfo?.origin ?? "project",
-					plugin: typeInfo?.plugin ?? null,
-					scaffold: typeInfo?.scaffold ?? null,
-					scaffold_error: typeInfo?.scaffoldError ?? null,
-					pending: typeInfo?.pending ?? [],
-					shape: typeInfo?.shape ?? null,
-				};
-			})
-			.toSorted((a, b) => byName(a.name, b.name)),
+		types: typeEntries(input.config, described),
 		tags: Object.entries(input.config.tags ?? {})
 			.map(([name, decl]) => ({
 				name,

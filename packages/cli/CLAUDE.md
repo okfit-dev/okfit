@@ -17,7 +17,7 @@ root, config path, profile, vocabulary, and the engine's `checks` with each
 one's status, the `config_states`, the `plugins` with their states, the `codes`, and each type's `origin`, `plugin` and `scaffold`, and the checkout another project declares around this one)
 without loading the bundle — cheap
 enough for a Claude Code hook to call on every session and every in-bundle
-write.
+write. With `--type` it prints only the named types, in full, and skips the checkout, GitHub and secret-scanner work.
 
 Config loading has two branches (K-10/K-57), chosen once per invocation in
 `@okfit/engine`'s `config/layer.ts#buildConfigLayer`, both built as one
@@ -193,7 +193,7 @@ src/
                                     write whose re-resolve fails is still reported (set_error, exit 64); a BundleSetConfigError prints
                                     a hint naming the clashing declarations; ProjectGitError is the engine's, exit 1 (its own marker)
   render/
-    context.ts                  -- humanContext (human half; the envelope half is
+    context.ts                  -- humanContext and humanContextTypes, the text of --type (human half; the envelope half is
                                     @okfit/engine's ContextEnvelope/contextEnvelope; prints a `check <id>: <status>`
                                     line per check that is not implemented, a `config rejected` line per rejected
                                     source and `checks: <n> implemented`; `profile source:`/`profile description:`,

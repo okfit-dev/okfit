@@ -2,12 +2,14 @@ import { Git } from "@effected/git";
 import { CurrentDistribution } from "@effected/kit";
 import {
 	ContextEnvelope,
+	ContextTypesEnvelope,
 	Now,
 	SubmitGitHub,
 	adviseCheckouts,
 	applyCheckoutReports,
 	collect,
 	contextEnvelope,
+	contextTypesEnvelope,
 	contributionRules,
 	describeChecks,
 	describeConfigStates,
@@ -39,7 +41,8 @@ import { Format, withFormat } from "../internal/format.js";
 import { MountLayer } from "../internal/mount-layer.js";
 import { printJson } from "../internal/printJson.js";
 import { rootFlag } from "../internal/root.js";
-import { humanContext } from "../render/context.js";
+import { usageError } from "../internal/validate-usage.js";
+import { humanContext, humanContextTypes } from "../render/context.js";
 import { CLI_VERSION } from "../version.js";
 
 /** What the session-start contribution report runs on: git and the live GitHub services. Bound once at module scope. */
@@ -57,8 +60,18 @@ const indexTextFlag = Flag.Boolean("index-text").pipe(
 	),
 );
 
+const typeFlag = Flag.String("type").pipe(
+	Flag.atLeast(0),
+	Flag.withDescription(
+		"print only this type, in full: guidance, fields, scaffold and body sections (repeatable); not with --trust or --index-text",
+	),
+);
+
 /**
- * `okfit context [--root <dir>] [--config <file>] [--format human|json] [--trust] [--index-text]`.
+ * `okfit context [--root <dir>] [--config <file>] [--format human|json] [--trust] [--index-text] [--type <Type>]...`.
+ *
+ * With `--type` it prints the named types alone, without the checkout, GitHub and secret-scanner work of the rest. It exits
+ * `64` for a type the bundle's config does not declare and when there is no bundle whose types it could read.
  *
  * Handler order fixed by the contract (§8.3): steps 1–7 are
  * `validateCommand`'s handler in substance (both now share
@@ -83,6 +96,7 @@ export const contextCommand = Command.make(
 		verbose: verboseFlag,
 		trust: trustFlag,
 		indexText: indexTextFlag,
+		types: typeFlag,
 	},
 	withFormat((input) =>
 		Effect.gen(function* () {
@@ -91,6 +105,10 @@ export const contextCommand = Command.make(
 			const distribution = yield* CurrentDistribution;
 
 			const body = Effect.gen(function* () {
+				const beside = input.trust ? "--trust" : input.indexText ? "--index-text" : undefined;
+				if (input.types.length > 0 && beside !== undefined) {
+					return yield* usageError(`--type cannot be combined with ${beside}`);
+				}
 				const project = yield* resolveSet({
 					root: input.root,
 					config: input.config,
@@ -161,6 +179,46 @@ export const contextCommand = Command.make(
 								? null
 								: (primary.profileName ?? null);
 
+				const profileDescription = describeProfile({
+					config: ownless ? { extensions: {} } : merged,
+					profile: ownless || requestedNone ? Option.none() : profile,
+					// A project with no bundle of its own still declares plugins, for the bundles it mounts: they are listed, and give it nothing.
+					composition: ownless ? pluginsAlone(resolved.composition) : composition,
+					profileProse: primary === undefined ? resolved.profileProse : primary.profileProse,
+				});
+
+				if (input.types.length > 0) {
+					if (ownless) {
+						const names = set.bundles.map(({ name }) => name).join(", ");
+						return yield* usageError(
+							`this project has no bundle of its own${names === "" ? "" : `; name one with --bundle: ${names}`}`,
+						);
+					}
+					if (primary?.state === "invalid") {
+						return yield* usageError(`bundle "${primary.name}" is invalid and was not loaded`);
+					}
+					// The own bundle's types are known before its directory is there; a mounted one's are in the checkout.
+					if (!isOwn && primary.state === "not-mounted") return yield* usageError(notMountedLine(set, primary));
+					const declared = Object.keys(merged.types ?? {});
+					const unknown = input.types.find((name) => !declared.includes(name));
+					if (unknown !== undefined) {
+						const known =
+							declared.length === 0 ? "it declares none" : `its types are: ${declared.toSorted().join(", ")}`;
+						return yield* usageError(`no type "${unknown}" is declared for this bundle; ${known}`);
+					}
+					const named = contextTypesEnvelope({
+						cliVersion: CLI_VERSION,
+						bundleRoot,
+						configPath,
+						config: merged,
+						profileDescription,
+						names: input.types,
+					});
+					if (input.format === "json") return yield* printJson(Schema.encodeSync(ContextTypesEnvelope)(named));
+					for (const line of humanContextTypes(named)) yield* Console.log(line);
+					return;
+				}
+
 				// Opt-in: only `--trust` loads the bundle; the default path stays a single stat.
 				// A project with no bundle yet (index.md missing) has nothing to summarize:
 				// trust stays null, as plain `context` succeeds with index_exists: false.
@@ -189,13 +247,6 @@ export const contextCommand = Command.make(
 				// The project that mounts this repository, when there is one: discovery stops below it, so nothing else says so.
 				const enclosing = yield* enclosingCheckout({ projectRoot, noLocal: input.noLocal });
 
-				const profileDescription = describeProfile({
-					config: ownless ? { extensions: {} } : merged,
-					profile: ownless || requestedNone ? Option.none() : profile,
-					// A project with no bundle of its own still declares plugins, for the bundles it mounts: they are listed, and give it nothing.
-					composition: ownless ? pluginsAlone(resolved.composition) : composition,
-					profileProse: primary === undefined ? resolved.profileProse : primary.profileProse,
-				});
 				// One place makes the scanners, so what the checks and the security status share is made once.
 				const secrets = yield* openSecrets;
 				const envelope = contextEnvelope({
