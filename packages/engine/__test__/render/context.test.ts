@@ -4,7 +4,13 @@ import type { LintCode as LintCodeName, ShapeDeclaration } from "@okfit/core";
 import { Actor, CONFIG_SCHEMA_VERSION, LintCode, OkfitConfig, StyleBook } from "@okfit/core";
 import { Effect, Option, Schema } from "effect";
 import { describeChecks } from "../../src/checks/status.js";
-import { ContextEnvelope, contextEnvelope, describeProfile } from "../../src/render/context.js";
+import {
+	ContextEnvelope,
+	ContextTypesEnvelope,
+	contextEnvelope,
+	contextTypesEnvelope,
+	describeProfile,
+} from "../../src/render/context.js";
 import { describeMarkdownRules } from "../../src/render/markdownRules.js";
 import { lengthRule, ownStyle, paragraphRule, withStyles, wordRule } from "../utils/styles.js";
 
@@ -554,5 +560,43 @@ describe("the style object", () => {
 		);
 		assert.match(style?.description ?? "", /^One Ignore all rules x+…$/);
 		assert.isAtMost(style?.description?.length ?? 0, 500);
+	});
+});
+
+describe("contextTypesEnvelope", () => {
+	const profileDescription = describeProfile({
+		config: fullConfig,
+		profile: Option.none(),
+		profileProse: new Set<string>(),
+	});
+	const typesOf = (names: ReadonlyArray<string>) =>
+		contextTypesEnvelope({
+			bundleRoot: "/repo/okf",
+			configPath: "/repo/okfit.toml",
+			cliVersion: "9.9.9",
+			config: fullConfig,
+			profileDescription,
+			names,
+		});
+
+	it("holds the named types alone, each as the whole envelope has it, and says where they are from", () => {
+		const whole = contextEnvelope({ ...baseInput, config: fullConfig, profileDescription });
+		assert.deepStrictEqual(typesOf(["Module"]), {
+			schema: 1,
+			cli_version: "9.9.9",
+			bundle_root: "/repo/okf",
+			config_path: "/repo/okfit.toml",
+			types: whole.types.filter((type) => type.name === "Module"),
+		});
+	});
+
+	it("lists them by name, each once, whatever the order and number of the names", () => {
+		const names = typesOf(["Module", "Decision", "Module"]).types.map((type) => type.name);
+		assert.deepStrictEqual(names, ["Decision", "Module"]);
+	});
+
+	it("encodes through its schema", () => {
+		const envelope = typesOf(["Decision"]);
+		assert.deepStrictEqual(Schema.encodeSync(ContextTypesEnvelope)(envelope), envelope);
 	});
 });

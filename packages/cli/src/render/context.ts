@@ -6,6 +6,7 @@ import type {
 	ContextScaffoldOption,
 	ContextShapeSection,
 	ContextType,
+	ContextTypesEnvelope,
 	SecurityStatus,
 } from "@okfit/engine";
 import { READ_ONLY_BY_CONFIG, READ_ONLY_BY_REPOSITORY } from "@okfit/engine";
@@ -19,16 +20,21 @@ const renderField = (field: ContextType["fields"][number]): string =>
 			? `${oneLine(field.name)} (${field.kind})`
 			: oneLine(field.name);
 
+/** What every concept of the type must have: its required keys, and a verification. */
+const requiredLines = (type: ContextType): ReadonlyArray<string> => [
+	...(type.required !== null && type.required.length > 0
+		? [`    required: ${type.required.map(oneLine).join(", ")}`]
+		: []),
+	...(type.require_verified === true ? ["    verified: required"] : []),
+];
+
 /**
  * The constraint lines under one type bullet (issue #33): what `validate`
  * will require of a concept of this type, so an agent learns it here and
  * not from a lint error. Empty for a type that declares none.
  */
 const constraintLines = (type: ContextType): ReadonlyArray<string> => [
-	...(type.required !== null && type.required.length > 0
-		? [`    required: ${type.required.map(oneLine).join(", ")}`]
-		: []),
-	...(type.require_verified === true ? ["    verified: required"] : []),
+	...requiredLines(type),
 	...(type.fields.length > 0 ? [`    fields: ${type.fields.map(renderField).join(", ")}`] : []),
 ];
 
@@ -165,6 +171,39 @@ const styleLines = (envelope: ContextEnvelope): ReadonlyArray<string> => {
 				`  ${countOf(style.rules, "rule")} in all; look one up: ${oneLine(style.lookup)}`,
 			];
 };
+
+/** `name  description`, or the name alone when there is none. */
+const described = (name: string, description: string | null): string =>
+	description === null ? oneLine(name) : `${oneLine(name)}  ${oneLine(description)}`;
+
+/** The `fields:` block of one type in full: each field with its description, then its allowed values with theirs. */
+const fieldLines = ({ fields }: ContextType): ReadonlyArray<string> =>
+	fields.length === 0
+		? []
+		: [
+				"    fields:",
+				...fields.flatMap(({ name, kind, description, values }) => [
+					`      ${described(kind === null ? name : `${name} (${kind})`, description)}`,
+					...(values ?? []).map((value) => `        ${described(value.name, value.description)}`),
+				]),
+			];
+
+/**
+ * The text of `okfit context --type`: each type with its guidance, what a concept of it must have, its fields, how
+ * `okfit new` makes one and the sections of its body, with an empty line between two types.
+ *
+ * @internal
+ */
+export const humanContextTypes = ({ types }: ContextTypesEnvelope): ReadonlyArray<string> =>
+	types.flatMap((type, index) => [
+		...(index === 0 ? [] : [""]),
+		described(type.name, type.description),
+		...(type.guidance === null ? [] : [`    guidance: ${oneLine(type.guidance)}`]),
+		...requiredLines(type),
+		...fieldLines(type),
+		...scaffoldLines(type),
+		...shapeLines(type),
+	]);
 
 /** The files an override of a markdown rule is for: its globs, then its kinds. */
 const overrideFiles = ({ files, kinds }: ContextMarkdownRuleOverride): string =>
