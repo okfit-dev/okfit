@@ -9,7 +9,7 @@ import { Console, Effect, FileSystem, Option, Path, Struct } from "effect";
 import type { Digest } from "effect/crypto";
 import type { ConfigMalformedError } from "../errors.js";
 import type { ComposeProblem, Composition, LoadedProfile } from "../plugins/compose.js";
-import { compose, pluginNotesOf, qualifiedProfile } from "../plugins/compose.js";
+import { compose, pluginNotesOf, qualifiedProfile, reportsProfile } from "../plugins/compose.js";
 import type { PluginRequest, PluginRun } from "../plugins/gate.js";
 import { pluginRun, refusingKey } from "../plugins/gate.js";
 import type { ModuleSourceNote } from "../plugins/moduleFile.js";
@@ -155,7 +155,7 @@ export interface ResolveProjectConfigInput {
 
 /**
  * `DEFAULTS < the file's profile < the severity layers < the file` (`mergeConfig`): resolves the profile the file names (`bundle.profile`, else the
- * default; `"none"` skips it), warns about an unknown name and continues with defaults (K-4), and merges. The one
+ * default; `"none"` skips it), warns about an unknown name that is no finding and continues with defaults (K-4), and merges. The one
  * step `resolveProjectConfig` and a mounted bundle's governing config share. `warned` is the unknown names the resolution
  * has warned about: one in it is not told again, and one told now is added. `plugins` says how each plugin `file`
  * declares is asked for, from where, and whether it may run; without it none is. A bare name is
@@ -195,7 +195,7 @@ export const mergeWithProfile = (
 		});
 		const { composition, profile } = composed;
 		const bare = requested !== "none" && qualifiedProfile(requested) === undefined;
-		if (bare && Option.isNone(profile) && !warned.has(requested)) {
+		if (bare && Option.isNone(profile) && !reportsProfile(composed.problems) && !warned.has(requested)) {
 			warned.add(requested);
 			yield* Console.error(`warning: unknown profile "${UntrustedText.verbatim(requested)}"; continuing with defaults`);
 		}

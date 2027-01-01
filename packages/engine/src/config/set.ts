@@ -7,7 +7,7 @@ import { Diagnostic, OkfitConfig, Reference, RepoIdentity, unknownConfigKeys } f
 import { Effect, FileSystem, Option, Path, PlatformError, Runtime, Schema, Struct } from "effect";
 import type { Digest } from "effect/crypto";
 import type { ComposeProblem, Composition, LoadedProfile } from "../plugins/compose.js";
-import { knownPluginsOf } from "../plugins/compose.js";
+import { knownPluginsOf, reportsProfile } from "../plugins/compose.js";
 import type { PluginRun, ProjectPlugins } from "../plugins/gate.js";
 import { pluginRequestFor, pluginRun, refusingKey } from "../plugins/gate.js";
 import type { ModuleSourceNote } from "../plugins/moduleFile.js";
@@ -2209,10 +2209,17 @@ export const resolveBundleSetWith = (
 		});
 		// Read every bundle's governing config first: whether git is asked about the consumer's repository depends on them.
 		const governings = new Map<Draft, Governing>();
-		// One warning per unknown profile name in one resolution: the project's own name was told when its config was resolved.
+		// One warning per unknown profile name in one resolution: the project's own name was told when its config was resolved,
+		// unless it is a finding there, which says nothing of a bundle that names it too.
 		const warned = new Set<string>();
 		const ownProfile = declared.bundle?.profile;
-		if (ownProfile !== undefined && ownProfile !== "none" && Option.isNone(resolved.profile)) warned.add(ownProfile);
+		if (
+			ownProfile !== undefined &&
+			ownProfile !== "none" &&
+			Option.isNone(resolved.profile) &&
+			!reportsProfile(resolved.pluginProblems)
+		)
+			warned.add(ownProfile);
 		const defaultGoverning = yield* mergeWithProfile({ extensions: {} }, warned);
 		const projectPlugins: ProjectPlugins = {
 			declared: declared.plugins ?? {},

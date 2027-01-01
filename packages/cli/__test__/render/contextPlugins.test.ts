@@ -10,6 +10,7 @@ const LOCAL: ContextPlugin = {
 	origin: "path",
 	declared_as: "tools/local.ts",
 	version: null,
+	description: null,
 	state: "loaded",
 	reason: null,
 };
@@ -61,6 +62,24 @@ describe("the plugins of okfit context", () => {
 			"    why: importing the module threw: no",
 		]);
 		assert.notInclude(linesOf({}), "plugins:");
+	});
+
+	it("say what they are for under the line, before why an earlier version runs", () => {
+		const described: ContextPlugin = { ...LOCAL, description: "The house\u202e rules." };
+		const kept: ContextPlugin = {
+			...described,
+			name: "zz",
+			state: "retained",
+			reason: "importing the module threw: no",
+		};
+		assert.deepStrictEqual(blockOf(linesOf({ plugins: [described, kept, RECIPES] }), "plugins:"), [
+			"  local  loaded  file tools/local.ts",
+			"    description: The house rules.",
+			"  zz  an earlier version runs  file tools/local.ts",
+			"    description: The house rules.",
+			"    why: importing the module threw: no",
+			"  recipes  loaded  package @acme/recipes, version 1.2.0",
+		]);
 	});
 
 	it("are listed for a project with no bundle of its own too", () => {

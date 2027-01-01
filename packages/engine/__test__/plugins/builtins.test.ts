@@ -7,8 +7,9 @@ import { resolveBundleSet } from "../../src/config/set.js";
 import { PluginResolver, withoutPluginCode } from "../../src/plugins/resolver.js";
 import { withDir } from "../utils/git.js";
 import { PlainPlatform, TestPlatform } from "../utils/platform.js";
+import { pluginModule } from "../utils/plugins.js";
 import { fixtureBuiltin, probe, resolvedProfile, resolverOver, testPlugins } from "../utils/profiles.js";
-import { entryNamed, gitAnswering, resolvedAt, writeTree } from "../utils/set.js";
+import { entryNamed, gitAnswering, resolvedAt, setAt, writeTree } from "../utils/set.js";
 
 describe("the plugins okfit ships", { timeout: 60_000 }, () => {
 	it.effect('a built-in named fixture resolves [bundle] profile = "fixture"', () =>
@@ -76,6 +77,45 @@ describe("the plugins okfit ships", { timeout: 60_000 }, () => {
 				assert.notInclude(String(lines[0]), esc);
 				assert.include(String(lines[0]), "warning: unknown profile");
 			}),
+	);
+
+	it.effect("a bare name that a declared plugin has a profile of is the finding alone, with no warning beside it", () =>
+		withDir("okfit-builtins-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, {
+					"okfit.toml": '[bundle]\npath = "okf"\nprofile = "home"\n\n[plugins.local]\npath = "local.js"\n',
+					"okf/index.md": "# Index\n",
+					"package.json": '{ "type": "module" }\n',
+					"local.js": pluginModule("local"),
+				});
+				const set = yield* setAt(dir);
+				const findings = set.issues.concat(entryNamed(set, "okf").issues).map(({ message }) => message);
+				assert.lengthOf(
+					findings.filter((message) => message.includes('write "local/home"')),
+					1,
+				);
+				assert.deepStrictEqual(yield* TestConsole.errorLines, []);
+			}),
+		).pipe(Effect.provide(TestPlatform)),
+	);
+
+	it.effect("a bundle with no such plugin is still warned about the name that was only a finding for the project", () =>
+		withDir("okfit-builtins-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, {
+					"okfit.toml":
+						'[bundle]\npath = "okf"\nprofile = "home"\n\n[plugins.local]\npath = "local.js"\n\n[bundles.other]\npath = "other"\n',
+					"okf/index.md": "# Index\n",
+					"package.json": '{ "type": "module" }\n',
+					"local.js": pluginModule("local"),
+					"other/okfit.toml": '[bundle]\npath = "."\nprofile = "home"\n',
+				});
+				yield* setAt(dir);
+				assert.deepStrictEqual(yield* TestConsole.errorLines, [
+					'warning: unknown profile "home"; continuing with defaults',
+				]);
+			}),
+		).pipe(Effect.provide(TestPlatform)),
 	);
 
 	it.effect('"none" is a profile no built-in has, and says nothing', () =>

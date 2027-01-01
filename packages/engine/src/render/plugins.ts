@@ -15,7 +15,8 @@ export type ContextPluginState = typeof ContextPluginState.Type;
 /**
  * One plugin of a bundle. `origin` is `builtin` for one okfit ships, `path` for a file and `package` for an npm package;
  * `declared_as` is that path or package as the config writes it, `null` for a built-in one. `version` is the installed
- * package's when it loaded, else the one the config declares, `null` when there is none. `reason` says why `state` is not
+ * package's when it loaded, else the one the config declares, `null` when there is none. `description` is what the plugin that
+ * runs says it is, its own prose, and `null` when it says nothing or none runs. `reason` says why `state` is not
  * `loaded`, and is `null` when it is. Every string is one plain line of at most 500 characters.
  *
  * @public
@@ -25,6 +26,7 @@ export const ContextPlugin = Schema.Struct({
 	origin: Schema.Literals(["builtin", "path", "package"]),
 	declared_as: Schema.NullOr(Schema.String),
 	version: Schema.NullOr(Schema.String),
+	description: Schema.NullOr(Schema.String),
 	state: ContextPluginState,
 	reason: Schema.NullOr(Schema.String),
 });
@@ -48,14 +50,16 @@ export const describePlugins = (bundle: Parameters<typeof compositionOf>[0]): Re
 				origin: plugin.origin,
 				declared_as: line(plugin.display),
 				version: line(plugin.version),
+				description: line(plugin.definition.description),
 				state: "loaded" as const,
 				reason: null,
 			})),
-		...plugins.map(({ name, origin, display, version, state, refusal }) => ({
+		...plugins.map(({ name, origin, display, version, plugin, state, refusal }) => ({
 			name: untrustedLine(name),
 			origin,
 			declared_as: untrustedLine(display),
 			version: line(version),
+			description: line(plugin?.definition.description),
 			state,
 			reason: line(refusal?.reason),
 		})),

@@ -84,7 +84,15 @@ describe("describeProfile", () => {
 			const described = describe_(loaded);
 			assert.deepStrictEqual([described.plugin, described.description], ["recipes", "A recipe collection."]);
 			assert.deepStrictEqual(described.plugins, [
-				{ name: "recipes", origin: "builtin", declared_as: null, version: null, state: "loaded", reason: null },
+				{
+					name: "recipes",
+					origin: "builtin",
+					declared_as: null,
+					version: null,
+					description: null,
+					state: "loaded",
+					reason: null,
+				},
 			]);
 			assert.deepStrictEqual(profileOwned(described.codes), [
 				{

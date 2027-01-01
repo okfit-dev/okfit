@@ -202,6 +202,7 @@ describe("okfit context prints a profile's text clean", () => {
 						origin: "package" as const,
 						declared_as: HOSTILE_PROSE,
 						version: HOSTILE_PROSE,
+						description: HOSTILE_PROSE,
 						state: "retained" as const,
 						reason: HOSTILE_PROSE,
 					},

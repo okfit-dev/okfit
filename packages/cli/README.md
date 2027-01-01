@@ -900,7 +900,7 @@ one above:
  "profile_requested": null,
  "profile_plugin": "okfit",
  "profile_description": "...",
- "plugins": [{ "name": "okfit", "origin": "builtin", "declared_as": null, "version": null, "state": "loaded", "reason": null }],
+ "plugins": [{ "name": "okfit", "origin": "builtin", "declared_as": null, "version": null, "description": "What okfit ships: the software-project profile, with its types, tags, writing style and checks.", "state": "loaded", "reason": null }],
  "index_path": "/abs/path/to/my-repo/okf/index.md",
  "index_exists": true,
  "actors": { "agent": null },
@@ -926,7 +926,7 @@ profile `okfit` does not recognise — `profile` is `null` but
 --format human` prints `profile: (none) (requested <name>, unknown)` in
 that one case.
 
-`plugins` lists the plugin okfit ships that the profile is of, then every plugin the config declares, loaded or not. `origin` is `builtin`, `path` or `package`, `declared_as` is that path or package as the config writes it, and `state` is `loaded`, `retained` (an earlier version runs, because the current one does not load) or `refused` (it did not load), with the `reason` for the last two. `profile_plugin` names the plugin the profile is of, and `profile_description` is what the profile says it is; both are `null` when `profile` is. The human format names the plugin on the `profile:` line and prints a `plugins:` block, where a refused plugin reads `NOT LOADED` with a `why:` line under it.
+`plugins` lists the plugin okfit ships that the profile is of, then every plugin the config declares, loaded or not. `origin` is `builtin`, `path` or `package`, `declared_as` is that path or package as the config writes it, `description` is what the plugin says it is (`null` when it does not say or did not load), and `state` is `loaded`, `retained` (an earlier version runs, because the current one does not load) or `refused` (it did not load), with the `reason` for the last two. `profile_plugin` names the plugin the profile is of, and `profile_description` is what the profile says it is; both are `null` when `profile` is. The human format names the plugin on the `profile:` line and prints a `plugins:` block, where a refused plugin reads `NOT LOADED` with a `why:` line under it.
 
 `codes` lists okfit's own codes and those the plugins declare (`{ code, owner, source, default, severity, description }`, sorted by code), and
 each entry of `types` carries `origin` (`plugin`, `project` or `both`), `plugin` (the plugin it is from, `null` for the project's own), `scaffold`
