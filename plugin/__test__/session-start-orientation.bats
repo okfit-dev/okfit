@@ -493,13 +493,13 @@ _cli_version_stub() {
 }
 
 @test "a CLI older than the built default floor is told to upgrade (#487, #708)" {
-	_cli_version_stub 0.28.0
+	_cli_version_stub 0.32.1
 	for target in $TARGETS; do
 		_run "$target"
 		assert_hook_exit 0
-		[[ "$(context_text)" == *"expects CLI >= 0.29.0; this project resolves 0.28.0. Update @okfit/cli"* ]]
+		[[ "$(context_text)" == *"expects CLI >= 0.33.0; this project resolves 0.32.1. Update @okfit/cli"* ]]
 	done
-	_cli_version_stub 0.29.0
+	_cli_version_stub 0.33.0
 	for target in $TARGETS; do
 		_run "$target"
 		assert_hook_exit 0
@@ -1000,7 +1000,7 @@ _full_envelope() {
 		_run "$target"
 		assert_hook_exit 0
 		ctx="$(context_text)"
-		for step in 'describe_vocabulary with types: ["<Type>"] (or run `okfit context --format json`)' 'concept_neighbors (or `okfit query list|get|neighbors`)' 'validate_bundle (or `okfit validate`)' 'stale_report (or `okfit stale`)'; do
+		for step in 'describe_vocabulary with types: ["<Type>"] (or run `okfit context --type <Type>`)' 'concept_neighbors (or `okfit query list|get|neighbors`)' 'validate_bundle (or `okfit validate`)' 'stale_report (or `okfit stale`)'; do
 			[[ "$ctx" == *"$step"* ]] || {
 				echo "$target: the instructions lack $step" >&2
 				return 1
@@ -1165,7 +1165,7 @@ _stub_style() {
 		[ "$n" -ge 1500 ]
 		[ "$n" -lt 6000 ]
 		[[ "$ctx" == *"How to work in this project"* ]]
-		[[ "$ctx" == *'`okfit context --bundle <name> --format json`'* ]]
+		[[ "$ctx" == *'run `okfit context --bundle <name>` for the bundle'"'"'s types, then again with `--type <Type>` for its required fields, sections and guidance.'* ]]
 		[[ "$ctx" == *$'\nCheckouts ('*$'\n- shared (present, read-write): okf '* ]]
 		[[ "$ctx" == *$'\nBundles ('*$'\n- tooling (present, read-write): okf/tooling '* ]]
 	done
@@ -1179,7 +1179,7 @@ _stub_style() {
 		local ctx
 		ctx="$(context_text)"
 		[[ "$ctx" == *"How to work in this project (it has no usable bundle of its own, so a call names one: the okfit MCP tools take a bundle after list_bundles, and the okfit CLI works too):"* ]]
-		[[ "$ctx" == *'`okfit context --bundle <name> --format json`'* ]]
+		[[ "$ctx" == *'run `okfit context --bundle <name>` for the bundle'"'"'s types, then again with `--type <Type>` for its required fields, sections and guidance.'* ]]
 		[[ "$ctx" == *'`okfit query list`, `okfit query get <id>`, `okfit query neighbors <id>`'* ]]
 		[[ "$ctx" == *'`okfit validate`'* ]]
 		[[ "$ctx" == *'`--bundle <name>`'* ]]
@@ -1584,6 +1584,7 @@ _check_cap() {
 		ctx="$(context_text)"
 		[[ "$ctx" == "okfit bundle: $PROJECT_DIR/okf (profile: software-project)"* ]]
 		[[ "$ctx" == *"the bundle directory $PROJECT_DIR/okf does not exist, so the okfit MCP tools cannot read it; \`okfit init\` creates it"* ]]
+		[[ "$ctx" == *'run `okfit context --type <Type>` for its required fields, sections and guidance.'* ]]
 		[[ "$ctx" == *'`okfit query list`'* && "$ctx" == *'`okfit validate`'* ]]
 		[[ "$ctx" != *"describe_vocabulary"* && "$ctx" != *"list_concepts"* && "$ctx" != *"validate_bundle"* && "$ctx" != *"mcp__plugin"* ]]
 		_has_line "$ctx" "- Module: A module"

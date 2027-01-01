@@ -11,4 +11,4 @@
  * the workspace `@okfit/cli` version. See
  * `tooling:decisions/plugin-declares-minimum-cli`.
  */
-export const MIN_CLI_VERSION = "0.29.0";
+export const MIN_CLI_VERSION = "0.33.0";

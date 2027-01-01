@@ -519,7 +519,7 @@ if [ -n "$bundle_root" ] && [ "$bundle_state" = ok ]; then
 	tool_naming=""
 	[ -n "$tool_prefix" ] && tool_naming="; in this host a tool is named ${tool_prefix}<tool>"
 	instructions="How to work in this bundle (okfit MCP server \"mcp\"${tool_naming}; if deferred, load their schemas first):
-- Before writing or editing a concept, call describe_vocabulary with types: [\"<Type>\"] (or run \`okfit context --format json\`): its fields, guidance, sections.
+- Before writing or editing a concept, call describe_vocabulary with types: [\"<Type>\"] (or run \`okfit context --type <Type>\`): its fields, guidance, sections.
 - To read, prefer list_concepts, get_concept and concept_neighbors (or \`okfit query list|get|neighbors\`) over opening files; with several bundles call list_bundles first and pass bundle; okf://index is its map.
 - After editing, run \`okfit sync\` (writes index.md and log.md; never edit them), then call validate_bundle (or \`okfit validate\`).
 - stale_report (or \`okfit stale\`) lists what to re-verify; only a human verifies."
@@ -536,12 +536,12 @@ elif [ -n "$bundle_root" ]; then
 		*) bundle_why="cannot be read (check its permissions), so the okfit MCP tools cannot read it; use the okfit CLI" ;;
 	esac
 	instructions="How to work in this project (the bundle directory ${bundle_display} ${bundle_why}):
-- Before writing or editing a concept, run \`okfit context --format json\` for the types, required fields and authoring guidance.
+- Before writing or editing a concept, run \`okfit context --type <Type>\` for its required fields, sections and guidance.
 - To read: \`okfit query list\`, \`okfit query get <id>\`, \`okfit query neighbors <id>\`.
 - After editing, run \`okfit sync\` (writes index.md and log.md; never edit them), then \`okfit validate\`. Only a human verifies (\`okfit verify\`)."
 else
 	instructions="How to work in this project (it has no usable bundle of its own, so a call names one: the okfit MCP tools take a bundle after list_bundles, and the okfit CLI works too):
-- Before writing or editing a concept, run \`okfit context --bundle <name> --format json\` for the bundle's types, required fields and authoring guidance.
+- Before writing or editing a concept, run \`okfit context --bundle <name>\` for the bundle's types, then again with \`--type <Type>\` for its required fields, sections and guidance.
 - To read: \`okfit query list\`, \`okfit query get <id>\`, \`okfit query neighbors <id>\`.
 - After editing, run \`okfit sync\` (writes index.md and log.md; never edit them), then \`okfit validate\`.
 - With several bundles, name one with \`--bundle <name>\`. Only a human verifies (\`okfit verify\`)."
@@ -843,12 +843,12 @@ ${types_lines}"
 			[ "$types_shown" -gt "$types_total" ] && types_shown=$types_total
 			types_text="${types_text}
 
-[truncated at ${fit_lim} bytes; $((types_total - types_shown)) of ${types_total} types not shown (the list is ${fit_bytes} bytes) — call describe_vocabulary (or run \`okfit context --format json\`) for the rest]"
+[truncated at ${fit_lim} bytes; $((types_total - types_shown)) of ${types_total} types not shown (the list is ${fit_bytes} bytes) — call describe_vocabulary (or run \`okfit context\`) for the rest]"
 			types_text=${types_text#$'\n\n'}
 			budget_left=$((budget_left - $(byte_len "$types_text") + types_fitted_bytes))
 		elif [ "${types_total:-0}" -gt 200 ] 2>/dev/null; then
 			# The list holds at most 200 types; the byte fit did not cut, so say the count cut.
-			types_note="[200 of ${types_total} types shown — call describe_vocabulary (or run \`okfit context --format json\`) for the rest]"
+			types_note="[200 of ${types_total} types shown — call describe_vocabulary (or run \`okfit context\`) for the rest]"
 			types_text="${types_text}
 
 ${types_note}"
@@ -1016,7 +1016,7 @@ ${index_note}"
 	if [ -n "$tags_lines" ]; then
 		tags_text="Tags (names only):
 ${tags_lines}"
-		fit tags_text "$tags_text" 600 "the tag list is" 'call describe_vocabulary (or run `okfit context --format json`) for all of it'
+		fit tags_text "$tags_text" 600 "the tag list is" 'call describe_vocabulary (or run `okfit context`) for all of it'
 	fi
 
 	CONTEXT="${head_text}"

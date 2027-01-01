@@ -8,6 +8,7 @@ PLUGIN_ROOT="$(cd "$(dirname "$BATS_TEST_FILENAME")/.." && pwd)"
 SKILLS="$PLUGIN_ROOT/skills"
 AGENTS="$PLUGIN_ROOT/agents"
 BUNDLES_COMMAND="$PLUGIN_ROOT/../packages/cli/src/commands/bundles.ts"
+CONTEXT_COMMAND="$PLUGIN_ROOT/../packages/cli/src/commands/context.ts"
 
 # _pointer_command — the shell block okf-context prints for finding pointers.
 _pointer_command() {
@@ -33,6 +34,16 @@ _pointer_command() {
 		}
 	done
 	[ "$checked" -gt 2 ]
+}
+
+@test "the skills and agents read one type with okfit context --type, a flag the command declares" {
+	local text named
+	text="$(cat "$SKILLS/okf-authoring/SKILL.md" "$AGENTS/okf-docs.md" | tr '\n' ' ' | tr -s ' ')"
+	# the whole JSON is far longer than the one type an author needs
+	[[ "$text" != *'context --format json'* ]]
+	named="$(grep -oiE '(okfit|<okfit>) context --type <type>' <<<"$text" | wc -l)"
+	[ "$named" -eq 5 ]
+	grep -qE 'Flag\.[a-zA-Z]+\("type"' "$CONTEXT_COMMAND"
 }
 
 @test "okf-context's pointer search finds each spelling in CLAUDE.md and AGENTS.md, and no URL" {
