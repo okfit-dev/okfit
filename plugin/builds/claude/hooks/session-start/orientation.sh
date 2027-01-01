@@ -518,11 +518,11 @@ if [ -n "$bundle_root" ] && [ "$bundle_state" = ok ]; then
 	tool_prefix=$(hook_tool_prefix mcp 2>/dev/null || true)
 	tool_naming=""
 	[ -n "$tool_prefix" ] && tool_naming="; in this host a tool is named ${tool_prefix}<tool>"
-	instructions="How to work in this bundle (tools of the okfit MCP server \"mcp\"${tool_naming}; if deferred, load their schemas first):
+	instructions="How to work in this bundle (okfit MCP server \"mcp\"${tool_naming}; if deferred, load their schemas first):
 - Before writing or editing a concept, call describe_vocabulary with types: [\"<Type>\"] (or run \`okfit context --format json\`): its fields, guidance, sections.
 - To read, prefer list_concepts, get_concept and concept_neighbors (or \`okfit query list|get|neighbors\`) over opening files; with several bundles call list_bundles first and pass bundle; okf://index is its map.
-- After editing, call validate_bundle (or \`okfit validate\`).
-- stale_report (or \`okfit stale\`) lists what needs re-verifying; only a human verifies."
+- After editing, run \`okfit sync\` (writes index.md and log.md; never edit them), then call validate_bundle (or \`okfit validate\`).
+- stale_report (or \`okfit stale\`) lists what to re-verify; only a human verifies."
 elif [ -n "$bundle_root" ]; then
 	case "$bundle_state" in
 		missing)
@@ -538,12 +538,12 @@ elif [ -n "$bundle_root" ]; then
 	instructions="How to work in this project (the bundle directory ${bundle_display} ${bundle_why}):
 - Before writing or editing a concept, run \`okfit context --format json\` for the types, required fields and authoring guidance.
 - To read: \`okfit query list\`, \`okfit query get <id>\`, \`okfit query neighbors <id>\`.
-- After editing, run \`okfit validate\`. Only a human verifies (\`okfit verify\`)."
+- After editing, run \`okfit sync\` (writes index.md and log.md; never edit them), then \`okfit validate\`. Only a human verifies (\`okfit verify\`)."
 else
 	instructions="How to work in this project (it has no usable bundle of its own, so a call names one: the okfit MCP tools take a bundle after list_bundles, and the okfit CLI works too):
 - Before writing or editing a concept, run \`okfit context --bundle <name> --format json\` for the bundle's types, required fields and authoring guidance.
 - To read: \`okfit query list\`, \`okfit query get <id>\`, \`okfit query neighbors <id>\`.
-- After editing, run \`okfit validate\`.
+- After editing, run \`okfit sync\` (writes index.md and log.md; never edit them), then \`okfit validate\`.
 - With several bundles, name one with \`--bundle <name>\`. Only a human verifies (\`okfit verify\`)."
 fi
 
@@ -564,7 +564,7 @@ else
 fi
 # A command handed to the user (verify above all: only a human verifies) goes in a block they can edit and run with `!`.
 instructions="${instructions}
-- When the user is to run okfit themselves (verify, only a human's to run; or sync, validate), give the commands in a \`\`\`bash code block, one complete command per line, never in prose, for example \`${run_as} verify <id>\` (\`--stable\` would also promote a draft)."
+- Give okfit commands the user is to run (verify, sync, validate) in a \`\`\`bash code block, one complete command per line, never in prose, like \`${run_as} verify <id>\` (\`--stable\` would also promote a draft)."
 
 # --- the notes that close the block (kept whole, bounded by their own sources) -----
 # C-6.7/C-6.8: appended (not substituted — branch 5 still has a vocabulary,
