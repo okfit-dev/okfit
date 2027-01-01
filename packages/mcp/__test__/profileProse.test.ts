@@ -16,12 +16,18 @@ import { UNSAFE, stringsOf } from "./utils/unsafeText.js";
 const Services = Layer.mergeAll(PlatformLayer, Git.layer.pipe(Layer.provide(PlatformLayer)));
 const Hostile = PluginResolver.layer({ builtins: [hostileBuiltin] });
 
+/** Every part of the answer: each hostile type in full, and what `include` adds. */
+const ALL = {
+	types: ["Menu", "Note", "Recipe"],
+	include: ["checks", "codes", "docs_presets", "markdown_rules"],
+} as const;
+
 /** The vocabulary of the fixture project under `profile = "hx"`, with `extra` appended to its config. */
 const vocabulary = (extra: string) =>
 	Effect.gen(function* () {
 		const root = yield* copyFixtureProject("project");
 		writeFileSync(`${root}/.config/okfit.toml`, `[bundle]\npath = "bundle"\nprofile = "hx"\n\n${extra}`);
-		return yield* handleDescribeVocabulary(root, {}).pipe(Effect.provide(Hostile), Effect.provide(Services));
+		return yield* handleDescribeVocabulary(root, ALL).pipe(Effect.provide(Hostile), Effect.provide(Services));
 	}).pipe(Effect.scoped);
 
 interface ScaffoldOptions {
@@ -34,7 +40,7 @@ interface Found {
 	readonly profile_plugin: string | null;
 	readonly profile_description: string | null;
 	readonly codes: ReadonlyArray<{ readonly code: string; readonly owner: string; readonly description: string }>;
-	readonly types: ReadonlyArray<{
+	readonly type_details: ReadonlyArray<{
 		readonly name: string;
 		readonly origin: string;
 		readonly scaffold_error: string | null;
@@ -57,7 +63,7 @@ describe("describe_vocabulary over the project's own bundle", () => {
 	it.effect("hands a profile's descriptions and guidance cleaned", () =>
 		Effect.gen(function* () {
 			const found = (yield* vocabulary("")) as unknown as Found;
-			const note = found.types.find((type) => type.name === "Note");
+			const note = found.type_details.find((type) => type.name === "Note");
 			const owner = note?.fields.find((field) => field.name === "owner");
 			const texts = [
 				note?.description,
@@ -85,7 +91,7 @@ describe("describe_vocabulary over the project's own bundle", () => {
 				assert.include(String(text), "[31m x y");
 			}
 			// The profile's `description`, a code's description and a scaffold's text are in the answer too
-			// (`profile_description`, `codes`, `types[].scaffold`); no string of it carries a control either.
+			// (`profile_description`, `codes`, `type_details[].scaffold`); no string of it carries a control either.
 			// A preset body is Markdown to write (its own guards run at decode), so its lines are the one exception.
 			for (const text of stringsOf(result, ["body"])) assert.notMatch(text, UNSAFE);
 		}),
@@ -97,7 +103,7 @@ describe("describe_vocabulary over the project's own bundle", () => {
 			const found = (yield* vocabulary(
 				`[types.Note]\ndescription = "mine \\u001b[1m x\\ny"\n\n[tags.own-tag]\ndescription = "own \\u001b[1m"\n`,
 			)) as unknown as Found;
-			const note = found.types.find((type) => type.name === "Note");
+			const note = found.type_details.find((type) => type.name === "Note");
 			// The project's own description: raw, as it is today
 			assert.strictEqual(note?.description, `mine ${raw}[1m x\ny`);
 			assert.strictEqual(found.tags.find((tag) => tag.name === "own-tag")?.description, `own ${raw}[1m`);
@@ -135,7 +141,8 @@ describe("describe_vocabulary's profile fields", () => {
 		() =>
 			Effect.gen(function* () {
 				const found = (yield* vocabulary("")) as unknown as Found;
-				const options = (type: string) => found.types.find((entry) => entry.name === type)?.scaffold?.options ?? [];
+				const options = (type: string) =>
+					found.type_details.find((entry) => entry.name === type)?.scaffold?.options ?? [];
 				const texts = [
 					options("Menu").find((option) => option.name === "title")?.description,
 					options("Menu").find((option) => option.name === "kind")?.description,
@@ -149,7 +156,7 @@ describe("describe_vocabulary's profile fields", () => {
 					assert.notMatch(String(text), UNSAFE);
 					assert.include(String(text), "[31m x y");
 				}
-				assert.strictEqual(found.types.find((entry) => entry.name === "Menu")?.origin, "plugin");
+				assert.strictEqual(found.type_details.find((entry) => entry.name === "Menu")?.origin, "plugin");
 			}),
 	);
 
@@ -159,7 +166,7 @@ describe("describe_vocabulary's profile fields", () => {
 			const found = (yield* vocabulary(
 				`[types.Menu.scaffold.options.title]\ndescription = "mine \\u001b[1m"\nrequired = true\n`,
 			)) as unknown as Found;
-			const menu = found.types.find((entry) => entry.name === "Menu");
+			const menu = found.type_details.find((entry) => entry.name === "Menu");
 			assert.strictEqual(menu?.origin, "both");
 			assert.strictEqual(
 				menu?.scaffold?.options.find((option) => option.name === "title")?.description,
@@ -178,11 +185,11 @@ describe("describe_vocabulary over a mounted bundle's scaffold", () => {
 				`${root}/mounts/notes/api/okfit.toml`,
 				`[bundle]\nprofile = "none"\n\n[types.Note]\ndescription = "A note."\n\n[types.Note.scaffold.options.title]\ndescription = "t \\u001b[31m\\u202e x\\ny"\nrequired = true\n\n[types.Note.scaffold.options.description]\ndescription = "d"\nrequired = true\n`,
 			);
-			const found = (yield* handleDescribeVocabulary(root, { bundle: "api" }).pipe(
+			const found = (yield* handleDescribeVocabulary(root, { bundle: "api", types: ["Note"] }).pipe(
 				Effect.provide(Hostile),
 				Effect.provide(Services),
 			)) as unknown as Found;
-			const title = found.types
+			const title = found.type_details
 				.find((entry) => entry.name === "Note")
 				?.scaffold?.options.find((option) => option.name === "title");
 			// control: the option is there and its text survived as text
@@ -198,11 +205,14 @@ describe("describe_vocabulary over a mounted bundle's scaffold", () => {
 				`${root}/mounts/notes/api/okfit.toml`,
 				`[bundle]\nprofile = "none"\n\n[types."Bad\\u001b[31m\\u202ex\\ny"]\ndescription = "A bad one."\n\n[types."Bad\\u001b[31m\\u202ex\\ny".scaffold.options.title]\ndescription = "t"\nrequired = true\n`,
 			);
-			const found = (yield* handleDescribeVocabulary(root, { bundle: "api" }).pipe(
-				Effect.provide(Hostile),
-				Effect.provide(Services),
-			)) as unknown as Found;
-			const failed = found.types.find((entry) => entry.scaffold_error !== null);
+			const ask = (params: Parameters<typeof handleDescribeVocabulary>[1]) =>
+				handleDescribeVocabulary(root, params).pipe(Effect.provide(Hostile), Effect.provide(Services));
+			// An agent only ever sees the cleaned name, so it asks by that one.
+			const brief = (yield* ask({ bundle: "api" })) as unknown as { readonly types: ReadonlyArray<{ name: string }> };
+			const shown = brief.types.map(({ name }) => name).filter((name) => name.startsWith("Bad"));
+			assert.lengthOf(shown, 1);
+			const found = (yield* ask({ bundle: "api", types: shown })) as unknown as Found;
+			const failed = found.type_details.find((entry) => entry.scaffold_error !== null);
 			// control: the failure is there and its text survived as text
 			assert.include(String(failed?.scaffold_error), "Bad");
 			assert.notMatch(String(failed?.scaffold_error), UNSAFE);
@@ -220,11 +230,11 @@ describe("describe_vocabulary's facts `okfit new` would tell", () => {
 					`${root}/mounts/notes/api/okfit.toml`,
 					`[bundle]\nprofile = "none"\n\n[types.Note]\ndescription = "A note."\nrequired = ["sources", "tags"]\n\n[types.Topic]\ndescription = "A topic."\n`,
 				);
-				const found = (yield* handleDescribeVocabulary(root, { bundle: "api" }).pipe(
+				const found = (yield* handleDescribeVocabulary(root, { bundle: "api", types: ["Note", "Topic"] }).pipe(
 					Effect.provide(Hostile),
 					Effect.provide(Services),
 				)) as unknown as Found;
-				const pending = (type: string) => found.types.find((entry) => entry.name === type)?.pending;
+				const pending = (type: string) => found.type_details.find((entry) => entry.name === type)?.pending;
 				assert.deepStrictEqual(pending("Note"), ["sources", "tags"]);
 				assert.deepStrictEqual(pending("Topic"), []);
 			}).pipe(Effect.scoped),

@@ -519,7 +519,7 @@ if [ -n "$bundle_root" ] && [ "$bundle_state" = ok ]; then
 	tool_naming=""
 	[ -n "$tool_prefix" ] && tool_naming="; in this host a tool is named ${tool_prefix}<tool>"
 	instructions="How to work in this bundle (tools of the okfit MCP server \"mcp\"${tool_naming}; if deferred, load their schemas first):
-- Before writing or editing a concept, call describe_vocabulary (or run \`okfit context --format json\`): the type's required fields and authoring guidance.
+- Before writing or editing a concept, call describe_vocabulary with types: [\"<Type>\"] (or run \`okfit context --format json\`): its fields, guidance, sections.
 - To read, prefer list_concepts, get_concept and concept_neighbors (or \`okfit query list|get|neighbors\`) over opening files; with several bundles call list_bundles first and pass bundle; okf://index is its map.
 - After editing, call validate_bundle (or \`okfit validate\`).
 - stale_report (or \`okfit stale\`) lists what needs re-verifying; only a human verifies."

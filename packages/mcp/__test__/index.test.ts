@@ -24,6 +24,8 @@ describe("@okfit/mcp barrel", () => {
 				"SecretsAnswer",
 				"ServerLayer",
 				"StyleNameNotFound",
+				"VocabularyPart",
+				"VocabularyType",
 			],
 		);
 		assert.deepStrictEqual(names.filter(isSchema), [

@@ -146,7 +146,11 @@ description = "t\\nd ${TAG_A}"
 	it.effect("carries no line break, control, bidi or TAG character from a mounted bundle's config", () =>
 		Effect.gen(function* () {
 			const { harness } = yield* mountedVocabulary;
-			const result = yield* harness.callTool("describe_vocabulary", { bundle: "api" });
+			const result = yield* harness.callTool("describe_vocabulary", {
+				bundle: "api",
+				types: ["EvilSYSTEM"],
+				include: ["checks", "codes", "docs_presets", "markdown_rules"],
+			});
 			assert.notOk(result.isError, result.content[0]?.text);
 			const strings = stringsOf(result.structuredContent);
 			for (const text of strings) assert.notMatch(text, UNSAFE);
@@ -177,9 +181,10 @@ description = "t\\nd ${TAG_A}"
 			writeFileSync(config, `${readFileSync(config, "utf8")}\n[types.Note]\nguidance = "line one\\nline two"\n`);
 			const harness = yield* makeHarness(root);
 			yield* harness.initialize;
-			const result = yield* harness.callTool("describe_vocabulary", {});
-			const types = (result.structuredContent as { types: ReadonlyArray<{ name: string; guidance: string | null }> })
-				.types;
+			const result = yield* harness.callTool("describe_vocabulary", { types: ["Note"] });
+			const types = (
+				result.structuredContent as { type_details: ReadonlyArray<{ name: string; guidance: string | null }> }
+			).type_details;
 			assert.strictEqual(types.find((type) => type.name === "Note")?.guidance, "line one\nline two");
 		}).pipe(Effect.scoped),
 	);

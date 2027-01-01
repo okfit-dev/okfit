@@ -82,7 +82,7 @@ four re-orient). It calls `okfit context --format json` once — never
 `okfit validate`, which would load the whole bundle just to learn where it
 is — and turns the result into a compact `additionalContext` (never more than
 6,000 bytes): the bundle root, profile and trust line; a short "how to work"
-block that names the MCP tools (`describe_vocabulary` before writing a
+block that names the MCP tools (`describe_vocabulary` with the type's name before writing a
 concept, `list_bundles` first when the project has several bundles (then pass `bundle`),
 `list_concepts`, `get_concept` and `concept_neighbors` to read,
 `validate_bundle` after editing, `stale_report`), or the equivalent `okfit`

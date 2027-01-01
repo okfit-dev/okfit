@@ -1000,7 +1000,7 @@ _full_envelope() {
 		_run "$target"
 		assert_hook_exit 0
 		ctx="$(context_text)"
-		for step in 'describe_vocabulary (or run `okfit context --format json`)' 'concept_neighbors (or `okfit query list|get|neighbors`)' 'validate_bundle (or `okfit validate`)' 'stale_report (or `okfit stale`)'; do
+		for step in 'describe_vocabulary with types: ["<Type>"] (or run `okfit context --format json`)' 'concept_neighbors (or `okfit query list|get|neighbors`)' 'validate_bundle (or `okfit validate`)' 'stale_report (or `okfit stale`)'; do
 			[[ "$ctx" == *"$step"* ]] || {
 				echo "$target: the instructions lack $step" >&2
 				return 1
