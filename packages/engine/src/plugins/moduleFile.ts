@@ -6,7 +6,7 @@ import type { FileSystem } from "effect";
 import { Duration, Effect, Path, Redacted, Schedule, Schema } from "effect";
 import { Digest } from "effect/crypto";
 import { schemaIssueText, scrubText } from "../failureText.js";
-import { untrustedLine } from "../render/plainLine.js";
+import { errorLine } from "../render/plainLine.js";
 import { refusedPromise } from "./refusedPromise.js";
 
 /**
@@ -84,13 +84,13 @@ export const textOf = (found: unknown): string => {
 };
 
 /**
- * A path, a message or a thrown value from a module's own code, as one cleaned line with no absolute path in it. `known`
- * are the real paths of what is loaded.
+ * A path, a message or a thrown value from a module's own code, as one cleaned line with no absolute path in it, without its
+ * middle when it is long. `known` are the real paths of what is loaded.
  *
  * @internal
  */
 export const cleaned = (scope: CleaningScope, known: ReadonlyArray<string>, text: string): string =>
-	untrustedLine(withoutPaths(scope, known, text));
+	errorLine(withoutPaths(scope, known, text));
 
 /** The directories {@link cleaned} knows by name. */
 interface CleaningScope {

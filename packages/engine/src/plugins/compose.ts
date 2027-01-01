@@ -1,7 +1,7 @@
 import type { AnyCheck, KnownPlugin, OkfitConfig, PluginCode, PluginDeclaration, ProfileDefinition } from "@okfit/core";
 import { Plugin, StyleBook } from "@okfit/core";
 import { Option } from "effect";
-import { untrustedLine } from "../render/plainLine.js";
+import { errorLine, untrustedLine } from "../render/plainLine.js";
 import type { LoadedPlugin } from "./load.js";
 import type { ModuleSourceNote } from "./moduleFile.js";
 import type { PluginOutcome, PluginPlace, PluginRefusal, PluginSources } from "./resolver.js";
@@ -607,7 +607,7 @@ export const compose = ({ requested, builtins, declared, outcomes }: ComposeInpu
 			...styles.problems.map(({ plugin, message }) => ({
 				code: "plugin-style-invalid" as const,
 				plugin,
-				message: untrustedLine(`the plugin "${plugin}": ${message}`),
+				message: errorLine(`the plugin "${plugin}": ${message}`),
 			})),
 		],
 	};

@@ -8,6 +8,7 @@ import { Digest } from "effect/crypto";
 import { MAX_MODULE_BYTES, MODULE_IMPORT_LIMIT, MODULE_IMPORT_TIMEOUT } from "../../src/plugins/moduleFile.js";
 import type { PluginOutcome, PluginResolverShape, PluginScope } from "../../src/plugins/resolver.js";
 import { PluginResolver } from "../../src/plugins/resolver.js";
+import { UNTRUSTED_LINE_CAP } from "../../src/render/plainLine.js";
 import { withDir } from "../utils/git.js";
 import { PlainPlatform } from "../utils/platform.js";
 import { writeTree } from "../utils/set.js";
@@ -388,6 +389,35 @@ describe("a plugin's module is loaded totally", { timeout: 60_000 }, () => {
 			),
 		);
 	}
+
+	it.effect("a long error keeps its start and its end, where the cause often stands", () =>
+		withDir("okfit-plugin-", (dir) =>
+			Effect.gen(function* () {
+				yield* writeTree(dir, {
+					"p.mjs": `throw new Error("step one " + "and so on ".repeat(200) + "the port is taken");\n`,
+				});
+				const { reason } = refusalOf(yield* resolve(yield* fresh, "recipes", { path: "p.mjs" }, scopeOf(dir)));
+				assert.isAtMost(reason.length, UNTRUSTED_LINE_CAP);
+				assert.match(reason, /^importing the module threw: step one .* … .*the port is taken$/u);
+			}),
+		),
+	);
+
+	it.effect("a long list of problems names whole ones and counts the rest", () =>
+		withDir("okfit-plugin-", (dir) =>
+			Effect.gen(function* () {
+				const types = Object.fromEntries(Array.from({ length: 40 }, (_, at) => [`Type${at}`, { description: 3 }]));
+				const definition = { contract: 1, name: "recipes", types };
+				yield* writeTree(dir, { "p.mjs": `export default ${JSON.stringify(definition)};\n` });
+				const { reason } = refusalOf(yield* resolve(yield* fresh, "recipes", { path: "p.mjs" }, scopeOf(dir)));
+				assert.isAtMost(reason.length, UNTRUSTED_LINE_CAP);
+				const parts = reason.split("; ");
+				const last = parts.pop();
+				for (const part of parts) assert.match(part, /^types\.Type\d+\.description: Expected string$/u);
+				assert.strictEqual(last, `and ${40 - parts.length} more`);
+			}),
+		),
+	);
 
 	it.effect("a definition of a later contract is plugin-contract-unsupported", () =>
 		withDir("okfit-plugin-", (dir) =>

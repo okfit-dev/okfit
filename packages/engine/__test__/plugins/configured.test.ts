@@ -494,6 +494,43 @@ describe("where a plugin may run", { timeout: TIMEOUT }, () => {
 		}),
 	);
 
+	it.effect("whatever a user-level or system config says under [plugins], which no run fails over", () =>
+		Effect.gen(function* () {
+			const wrong = ['[plugins."Bad Name"]\npath = "x.js"\n', "[plugins.good]\nversion = 3\n", "plugins = 3\n"];
+			for (const [file, text] of [USER, SYSTEM].flatMap((each) => wrong.map((said) => [each, said] as const))) {
+				const below = yield* withheld((module) => ({ ...project(RECIPES, module), [file]: text }));
+				assert.strictEqual(below.loads, 1, text);
+				assert.lengthOf(having(below.lines, `config-misplaced-key ${file}`), 1, below.lines.join("\n"));
+				assert.lengthOf(below.lines, 2, below.lines.join("\n"));
+				const governing = yield* withheld((module) => {
+					const { "okfit.toml": _, ...rest } = project("", module);
+					return { ...rest, [file]: text };
+				});
+				assert.lengthOf(having(governing.lines, `config-misplaced-key ${file}`), 1, governing.lines.join("\n"));
+			}
+			// The rest of such a file still counts: its refusal holds.
+			const refusing = yield* withheld((module) => ({
+				...project(RECIPES, module),
+				[USER]: `load_plugins = false\n${wrong[0]}`,
+			}));
+			assert.strictEqual(refusing.loads, 0);
+			assert.include(having(refusing.lines, "plugin-not-loaded")[0], "in the user config");
+		}),
+	);
+
+	it.effect("and a wrong table in the project's own config, or a wrong key elsewhere in the user's, still fails", () =>
+		Effect.gen(function* () {
+			const trees: ReadonlyArray<Tree> = [
+				project('[plugins."Bad Name"]\npath = "x.js"\n'),
+				{ ...project(""), [USER]: "load_plugins = 3\n" },
+			];
+			for (const tree of trees) {
+				const error = yield* Effect.flip(withheld(() => tree));
+				assert.strictEqual(error._tag, "ConfigValidationError");
+			}
+		}),
+	);
+
 	/** A project that mounts the bundle `aa` of the checkout `ss`, whose own config declares the plugin. */
 	const mounted =
 		(checkout: string, consumer = "", bundle = "") =>

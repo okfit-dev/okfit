@@ -8,7 +8,7 @@ import { compositionOf, declaredCodesFor } from "../plugins/compose.js";
 import type { ModuleSourceNote } from "../plugins/moduleFile.js";
 import type { RuleModule } from "../plugins/ruleModule.js";
 import { ruleChecksOf } from "../plugins/ruleModule.js";
-import { untrustedLine } from "../render/plainLine.js";
+import { errorLine, untrustedLine } from "../render/plainLine.js";
 import { ReportSource } from "../render/source.js";
 import { secretsReason } from "../secrets/describe.js";
 import type { SecretsPolicy } from "../secrets/policy.js";
@@ -163,7 +163,7 @@ const unloadedRulesOf = (modules: ReadonlyArray<RuleModule> | undefined): Readon
 				kind: "memoized",
 				severity: "off",
 				...(state === "unloadable"
-					? { status: "unavailable" as const, reason: untrustedLine(refusal ?? "the module did not load") }
+					? { status: "unavailable" as const, reason: errorLine(refusal ?? "the module did not load") }
 					: { status: UNLOADED_RULES[state] }),
 				requires: [],
 			},
@@ -277,7 +277,7 @@ export const describeConfigStates = (
 		const rejection = rejections.get(path);
 		return rejection === undefined
 			? { path, tier, state: "committed", reason: null }
-			: { path, tier, state: "rejected", reason: untrustedLine(rejection.message) };
+			: { path, tier, state: "rejected", reason: errorLine(rejection.message) };
 	};
 	const named = new Set(sources.map((source) => source.path));
 	const listed = sources.map((source) => state(source.path, source.tier));
@@ -291,7 +291,7 @@ export const describeConfigStates = (
 	const refusals = [...refused].flatMap(([path, { refusal = "", role }]) =>
 		named.has(path) || rejections.has(path)
 			? []
-			: [{ path, tier: role, state: "rejected" as const, reason: untrustedLine(refusal) }],
+			: [{ path, tier: role, state: "rejected" as const, reason: errorLine(refusal) }],
 	);
 	return [...listed, ...unnamed, ...refusals];
 };

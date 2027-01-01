@@ -2,7 +2,7 @@ import type { PluginDeclaration, PluginDefinition } from "@okfit/core";
 import type { FileSystem } from "effect";
 import { Context, Effect, Layer, Option, Path, Result } from "effect";
 import type { Digest } from "effect/crypto";
-import { untrustedLine } from "../render/plainLine.js";
+import { problemsLine, untrustedLine } from "../render/plainLine.js";
 import type { LoadedPlugin } from "./load.js";
 import { loadPlugin } from "./load.js";
 import { makeLoadCache } from "./loadCache.js";
@@ -17,6 +17,7 @@ import {
 	readText,
 	resolveModule,
 	textOf,
+	withoutPaths,
 } from "./moduleFile.js";
 import type { ReadPackage } from "./packages.js";
 import { BY_MANAGER, findPackage, packageEntry, readPackage } from "./packages.js";
@@ -442,7 +443,14 @@ export class PluginResolver extends Context.Service<PluginResolver, PluginResolv
 								);
 								return Result.isSuccess(loaded)
 									? { plugin: loaded.success }
-									: { refusal: refusal(loaded.failure.code, loaded.failure.problems.join("; "), known) };
+									: {
+											refusal: refusal(
+												loaded.failure.code,
+												// Without their paths first: a cut could leave part of one that no longer reads as a path.
+												problemsLine(loaded.failure.problems.map((problem) => withoutPaths(scope, known, problem))),
+												known,
+											),
+										};
 							}).pipe(
 								Effect.catchDefect((defect) =>
 									Effect.succeed({
