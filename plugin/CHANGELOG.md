@@ -1,5 +1,19 @@
 # @okfit/ai-plugins
 
+## 0.26.0
+
+### Features
+
+- Without the MCP tools, an agent now reads the one concept type it is about to write with `okfit context --type <Type>`. The session-start text, the `okf-authoring` skill and the `okf-docs` agent sent it to the whole `okfit context --format json` before, which is about 73,000 characters for a software project; one type is about 1,000.
+- In a project that only mounts bundles, the session-start text tells an agent to list a bundle's types with `okfit context --bundle <name>` first.
+- The plugin expects `@okfit/cli` 0.33.0 or newer, the first release with `--type`. With an older one, the session-start text says to update it. [#866][#866]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#866]: https://github.com/okfit-dev/okfit/pull/866
+
 ## 0.25.2
 
 ### Bug Fixes

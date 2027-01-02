@@ -1,6 +1,6 @@
 {
 	"name": "@okfit/lsp",
-	"version": "0.20.2",
+	"version": "0.20.3",
 	"private": true,
 	"description": "Language Server Protocol server for okfit: background diagnostics for an Open Knowledge Format (OKF) bundle in any LSP client, Claude Code included.",
 	"keywords": ["okf", "open-knowledge-format", "lsp", "language-server", "claude", "effect"],
