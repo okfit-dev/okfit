@@ -1,5 +1,32 @@
 # @okfit/cli
 
+## 0.34.0
+
+### Features
+
+- `okfit context` and the MCP tool `describe_vocabulary` say what each plugin is for. Each entry of `plugins` has a new `description`, the plugin's own, and `null` when it gives none or did not load.
+
+### Bug Fixes
+
+- A bare `[bundle] profile` that one of the project's plugins has is now reported once, by the finding that says how to write it (`"house/notes"` for `"notes"`). The `unknown profile` warning on stderr no longer appears beside it. [#868][#868]
+- A mistake under `[plugins]` in a user-level or system config, such as a name with a space in it, no longer stops okfit in every project on the machine. Only a project's config declares plugins, so okfit does not read that table and reports it once as ignored (`config-misplaced-key`). Any other mistake in such a file still fails the run.
+- A long error from a plugin keeps its start and its end and loses its middle. It lost its end before, where the cause often stands.
+- A plugin with many problems has as many of them named in full as fit, and the rest counted (`and 14 more`). [#869][#869]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @okfit/engine | dependency | updated | 0.40.0 | 0.41.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#868]: https://github.com/okfit-dev/okfit/pull/868
+
+[#869]: https://github.com/okfit-dev/okfit/pull/869
+
 ## 0.33.0
 
 ### Features
