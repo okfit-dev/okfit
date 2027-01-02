@@ -122,6 +122,18 @@ describe("lint:md over the staged files", { timeout: 60_000 }, () => {
 		for (const file of left) assert.strictEqual(held.read(file), WRONG);
 	});
 
+	it("does the same before the bundles are mounted, and still fails on a config it cannot read", () => {
+		const unmounted = CONFIG.replace('path = "bundles/shared"', 'path = "bundles/absent"');
+		const held = project({ ".config/okfit.toml": unmounted, ".changeset/a.md": WRONG });
+		assert.deepStrictEqual(held.lint("--fix", ".changeset/a.md"), {
+			status: 0,
+			output: "lint:md: no file to lint among those named\n",
+		});
+		assert.strictEqual(held.read(".changeset/a.md"), WRONG);
+		const broken = project({ ".config/okfit.toml": `${unmounted}[` });
+		assert.strictEqual(broken.lint("--fix", ".changeset/a.md").status, 1);
+	});
+
 	it("fixes the named files and no other, whatever their names", () => {
 		const names = ["--fix.md", "a b.md", "a{b,c}.md", "[x].md", "it's (one).md", "a!*.mdx", "docs/a.md", "a.md"];
 		const held = project(Object.fromEntries([...names, "ab.md", "x.md"].map((file) => [file, WRONG])));

@@ -4,7 +4,7 @@ import { IntegrityHash, NpmConfig, NpmRegistry } from "@effected/npm";
 import { NpmHttpClient } from "@effected/npm/node";
 import { Context, Duration, Effect, FileSystem, Layer, Option, Path, Schema } from "effect";
 import { HttpClient } from "effect/http";
-import { untrustedLine } from "../render/plainLine.js";
+import { errorLine } from "../render/plainLine.js";
 import { CheckoutLockProcess, lockOwner } from "../submit/lock.js";
 import { DownloadLimits, boundedClient, hostOf, inflated, verifiedArchive } from "./boundedDownload.js";
 import type { PluginInstallRow } from "./install.js";
@@ -113,7 +113,7 @@ const PRESENT: Outcome = { state: "present" };
 
 const failed = (target: CacheTarget, { message }: LoadStop): Outcome => ({
 	state: "failed",
-	reason: untrustedLine(target.copy === undefined ? message : `${message}. The older copy stays in use`),
+	reason: errorLine(target.copy === undefined ? message : `${message}. The older copy stays in use`),
 });
 
 /** What {@link downloader} works with. */

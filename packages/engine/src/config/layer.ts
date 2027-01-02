@@ -3,8 +3,8 @@ import { ConfigCodecError, ConfigResolver, ConfigValidationError, MergeStrategy 
 import { TomlCodec } from "@effected/config-file/toml";
 import { AppDirs, CurrentPlatform, NativeDirs, Xdg } from "@effected/xdg";
 import { OkfitConfig, OkfitConfigFile } from "@okfit/core";
-import type { Layer, PlatformError } from "effect";
-import { Cause, Effect, FileSystem, Option, Path, Result } from "effect";
+import type { PlatformError } from "effect";
+import { Cause, Context, Effect, FileSystem, Layer, Option, Path, Predicate, Result } from "effect";
 import { ConfigMalformedError, ConfigPathNotFoundError } from "../errors.js";
 
 /**
@@ -42,6 +42,10 @@ import { ConfigMalformedError, ConfigPathNotFoundError } from "../errors.js";
  * straight through as `upwardWalk`'s own `cwd` so nothing in this module
  * reads the process.
  *
+ * Without an explicit path the project's file and the machine's own tiers are two chains, asked in that order, because they are
+ * decoded differently: see {@link machineConfigLayer}. `discover`, `load` and `loadOrDefault` answer over both. `save` and
+ * `update` know the project's chain alone, and okfit calls neither.
+ *
  * `App.layer`, `AppStore` and `AppCache` appear nowhere, so no
  * `store.db`/`cache.db` is ever created (K-9).
  *
@@ -67,29 +71,64 @@ export const buildConfigLayer = (options: {
 				resolvers: [ConfigResolver.explicitPath(options.explicitConfigPath.value)],
 				xdg: false,
 			})
-		: AppConfig.layer(OkfitConfigFile, {
-				filename: "config.toml",
-				schema: OkfitConfig,
-				codec: TomlCodec,
-				strategy: MergeStrategy.firstMatch(),
-				parseOptions: { errors: "all" },
-				resolvers: [
-					ConfigResolver.upwardWalk({
-						filenames: [".okfit.toml", "okfit.toml", ".config/okfit.toml"],
-						cwd: options.discoveryCwd,
-						stopAtMarker: [".git"],
-						name: "project",
-					}),
-				],
-				systemEtc: options.systemConfigDir === undefined ? true : { dir: options.systemConfigDir },
-			});
+		: overMachineTiers(
+				AppConfig.layer(OkfitConfigFile, {
+					filename: "config.toml",
+					schema: OkfitConfig,
+					codec: TomlCodec,
+					strategy: MergeStrategy.firstMatch(),
+					parseOptions: { errors: "all" },
+					resolvers: [
+						ConfigResolver.upwardWalk({
+							filenames: [".okfit.toml", "okfit.toml", ".config/okfit.toml"],
+							cwd: options.discoveryCwd,
+							stopAtMarker: [".git"],
+							name: "project",
+						}),
+					],
+					xdg: false,
+				}),
+				machineConfigLayer(options),
+			);
+
+/** The config service of a project's chain, whose sources go on with those of the machine's own tiers. */
+const overMachineTiers = <R>(
+	project: Layer.Layer<OkfitConfigFile, never, R>,
+	machine: Layer.Layer<OkfitConfigFile, never, R>,
+): Layer.Layer<OkfitConfigFile, never, R> =>
+	Layer.effect(
+		OkfitConfigFile,
+		Effect.gen(function* () {
+			const own = Context.get(yield* Layer.build(project), OkfitConfigFile);
+			const below = Context.get(yield* Layer.build(machine), OkfitConfigFile);
+			const discover = Effect.zipWith(own.discover, below.discover, (first, rest) => [...first, ...rest]);
+			return {
+				...own,
+				discover,
+				load: Effect.flatMap(discover, ([winner]) => (winner === undefined ? own.load : Effect.succeed(winner.value))),
+				loadOrDefault: (fallback: OkfitConfig) => Effect.map(discover, ([winner]) => winner?.value ?? fallback),
+			};
+		}),
+	);
+
+/**
+ * TOML whose `[plugins]` says only that it is there. Only a project's config declares plugins, and a file of the machine's own
+ * tiers that does is told so; what stands in the table is not read, so a wrong name in it cannot stop every run on the machine.
+ */
+const MACHINE_CODEC: typeof TomlCodec = {
+	...TomlCodec,
+	parse: (raw) =>
+		Effect.map(TomlCodec.parse(raw), (document) =>
+			Predicate.hasProperty(document, "plugins") ? { ...document, plugins: {} } : document,
+		),
+};
 
 /**
  * The `OkfitConfigFile` layer over the machine's own tiers alone: the user's XDG file, the native one and the system `/etc`
  * one, with no project resolver. `discover` on it lists exactly the sources below a project file, which is what a run with
  * `--config` (whose own layer reads the one explicit path and nothing else) still needs to ask them: what each says of
  * `load_plugins`, whose `false` is a machine-wide refusal that a flag cannot lift. A malformed file there fails the read, as
- * it does without `--config`.
+ * it does without `--config`, except for what stands under `[plugins]`, which is not read.
  *
  * @internal
  */
@@ -100,7 +139,7 @@ export const machineConfigLayer = (options?: {
 	AppConfig.layer(OkfitConfigFile, {
 		filename: "config.toml",
 		schema: OkfitConfig,
-		codec: TomlCodec,
+		codec: MACHINE_CODEC,
 		strategy: MergeStrategy.firstMatch(),
 		parseOptions: { errors: "all" },
 		systemEtc: options?.systemConfigDir === undefined ? true : { dir: options.systemConfigDir },
